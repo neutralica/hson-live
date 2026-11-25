@@ -438,8 +438,9 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
   const directory = prepare("part-reference-policy");
   const consumer = join(directory, "part-references.ts");
   const localEvent = '"<hson:event on:click local:run <> >"';
-  const event = '"<hson:event on:click host:run <> >"';
-  const definitions = '{ components: { parts: { button: { kind: "document", document: "<button hson:part event:run/>", events: { run: ' + event
+  const hostEvent = '"<hson:event on:click host:run <> >"';
+  const optionalEvent = '"<hson:event on:click local:go selection:str=%{label} <> >"';
+  const definitions = '{ components: { parts: { button: { kind: "document", document: "<button hson:part event:run/>", events: { run: ' + hostEvent
     + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } }';
   const source = 'import { Hson, hsonLiveMap } from "hson-live";\n'
     + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<hson-part lib="absent" at="heading"/>` } });\n'
@@ -452,7 +453,7 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     + 'locus.actions.define("run", () => {}, { args: { required: true } });\n'
     + 'const Args = Hson.schema`<type "data" root <object <selection "string">>>`;\n'
     + 'const optional = hsonLiveMap.fromLibraries({ components: { parts: { card: { kind: "document", document: "<p hson:part str:local=%{label?} event:go/>",'
-    + ' events: { go: "<hson:event on:click local:go selection:str=%{label} <> >" } } } },'
+    + ' events: { go: ' + optionalEvent + ' } } } },'
     + ' page: { document: Hson.document`<hson-part at=components/card/>` } });\n'
     + 'optional.actions.define("go", () => {}, { args: { schema: Args } });\n'
     + 'hsonLiveMap.fromLibraries({ components: { parts: { broken: { kind: "document", document: Hson.document`<button hson:part "^{missing}"/>` } } } });\n';
@@ -466,10 +467,10 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
   const program = ts.createProgram(parsed.fileNames, parsed.options);
   const diagnostics = static_part_reference_diagnostics(collect_part_source_facts(ts, program))
     .filter(issue => issue.file === consumer);
+  const partDiagnostics = diagnostics.filter(issue => issue.code.startsWith("HSON_PART_"));
   const missingLocal = '"^{missing}"';
   const start = source.indexOf(missingLocal);
-  // The Event attachments and Action declarations above carry no inferred execution contract.
-  assert.deepEqual(diagnostics.map(issue => [issue.code, issue.start, issue.end]), [
+  assert.deepEqual(partDiagnostics.map(issue => [issue.code, issue.start, issue.end]), [
     ["HSON_PART_LIBRARY_UNKNOWN", 122, 130],
     ["HSON_PART_MEMBER_UNKNOWN", 244, 252],
     ["HSON_PART_ARGUMENT_MISSING", 409, 459],
@@ -477,11 +478,20 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     ["HSON_PART_ARGUMENT_INVALID", 683, 690],
     ["HSON_PART_REFERENCE_INVALID", start, start + missingLocal.length],
   ]);
-  const numeric = diagnostics.find(issue => issue.code === "HSON_PART_ARGUMENT_INVALID" && issue.message.includes("finite JSON number"));
+  const numeric = partDiagnostics.find(issue => issue.code === "HSON_PART_ARGUMENT_INVALID" && issue.message.includes("finite JSON number"));
   assert.ok(numeric);
   assert.equal(source.slice(numeric.start, numeric.end), '"1e309"');
+  const eventDiagnostics = diagnostics.filter(issue => issue.code.startsWith("HSON_EVENT_"));
+  assert.deepEqual(eventDiagnostics.map(issue => [issue.code, source.slice(issue.start, issue.end),
+    issue.related?.map(({ start, end }) => source.slice(start, end))]), [
+    ["HSON_EVENT_INPUT_REQUIRED", localEvent, ["true", "event:run"]],
+    ["HSON_EVENT_INPUT_REQUIRED", hostEvent, ["true", "event:run"]],
+    ["HSON_EVENT_ARGUMENT_MISSING", optionalEvent, ["Args", "event:go"]],
+  ]);
   const before = snapshot(directory);
-  succeed(generate(directory));
+  const generated = generate(directory);
+  succeed(generated);
+  assert.deepEqual(JSON.parse(generated.stdout.trim()).diagnostics, []);
   assert.deepEqual(verify_schema_compiler_project(config).manifest.diagnostics, []);
   check_schema_project(config, verify_schema_compiler_project(config), false);
   const cli = spawnSync(process.execPath, [join(root, "dist/hson-schema.mjs"), "check", "--project", config], { cwd: root, encoding: "utf8", timeout: 120_000 });
