@@ -8,7 +8,10 @@
     "skipLibCheck": false,
     "noEmit": true,
     "types": ["node", "vscode"],
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "paths": {
+      "hson-live": ["../../dist/index.d.ts"]
+    }
   },
   "include": [
     "src/**/*.ts",
@@ -18,6 +21,7 @@
     "tests/runtime.test.ts",
     "tests/house.test.ts",
     "tests/bindings.test.ts",
+    "tests/fixtures/diagnostics-schema-proof.ts",
     "tests/native-semantic-tokens.test.ts",
     "tests/workspace-diagnostics.test.ts",
     "tests/settings.test.ts",

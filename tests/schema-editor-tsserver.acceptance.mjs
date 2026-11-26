@@ -928,7 +928,7 @@ const loc = hsonLiveMap.locus.create({
     ]) assert.deepEqual(await hsonErrors(valid), []);
     await editConsumer(consumer);
   });
-  await check("optional Event captures retain Part diagnostics independently of static Action contracts", async () => {
+  await check("omitted optional Event captures project an empty input separately from Part diagnostics", async () => {
     const operand = 'selection:str=%{label}';
     const source = [
       'import { Hson, hsonLiveMap } from "hson-live";',
@@ -939,20 +939,30 @@ const loc = hsonLiveMap.locus.create({
       '} } }, page: { document: Hson.document`<hson-part at=bits/card/>` } });',
       'map.actions.define("go", () => {}, { args: { schema: Args } });',
     ].join("\n");
-    for (const text of [source, source.replace('selection "string"', 'selection <optional "string">')]) {
+    const hsonErrors = async text => {
       await editConsumer(text);
-      assert.deepEqual((await diagnostics("consumer.ts")).filter(error => error.code === 95002), []);
+      return (await diagnostics("consumer.ts")).filter(error => error.code === 95002);
+    };
+    const missingSelection = /Action "go" requires argument "selection"/;
+    const omitted = await hsonErrors(source);
+    assert.equal(omitted.length, 1, JSON.stringify(omitted));
+    assert.match(omitted[0].text, missingSelection);
+    assert.deepEqual(omitted[0].relatedInformation.map(info => info.message), ["Action argument Schema.", "Event attachment."]);
+    for (const valid of [
+      source.replace('selection "string"', 'selection <optional "string">'),
+      source.replace(operand + ' ', '').replace('str:local=%{label?} ', ''),
+      source.replace('at=bits/card', 'at=bits/card label:str="provided"'),
+    ]) {
+      assert.deepEqual(await hsonErrors(valid), [], valid);
     }
     const required = source.replace("%{label?}", "%{label}");
-    await editConsumer(required);
-    const errors = (await diagnostics("consumer.ts")).filter(error => error.code === 95002);
+    const errors = await hsonErrors(required);
     assert.equal(errors.length, 1, JSON.stringify(errors));
     assert.match(errors[0].text, /Missing Part parameter "label"/);
     const at = required.indexOf("<hson-part at=bits/card");
     assert.deepEqual(errors[0].start, location(required, at));
     assert.deepEqual(errors[0].end, location(required, at + "<hson-part at=bits/card".length));
-    await editConsumer(source);
-    assert.deepEqual((await diagnostics("consumer.ts")).filter(error => error.code === 95002), []);
+    assert.deepEqual(await hsonErrors(source), omitted);
     await editConsumer(consumer);
   });
   await check("real tsserver never writes authored source or generated evidence to disk", async () => {

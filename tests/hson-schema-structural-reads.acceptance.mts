@@ -63,11 +63,14 @@ void [value, invalid];
   }));
 });
 check("structural construction, reads, independent proposals and certificates typecheck", () => {
-  for (const action of ["generate", "build"]) {
-    const result = spawnSync(process.execPath, ["--import=tsx", "scripts/hson-schema.mts", action, "--project", resolve(fixture, "tsconfig.json")], { cwd: root, encoding: "utf8", timeout: 60_000 });
-    assert.equal(result.status, 0, result.stdout + result.stderr);
+  // The semantic value model imports generated producers from both projects.
+  for (const project of [fixture, resolve(root, "tests/fixtures/hson-schema-document")]) {
+    for (const action of ["generate", "build"]) {
+      const result = spawnSync(process.execPath, ["--import=tsx", "scripts/hson-schema.mts", action, "--project", resolve(project, "tsconfig.json")], { cwd: root, encoding: "utf8", timeout: 60_000 });
+      assert.equal(result.status, 0, result.error?.message ?? result.stdout + result.stderr);
+    }
   }
-  // The fixture above uses exact optionals and checked indexes. These repository
+  // The fixtures above use exact optionals and checked indexes. These repository
   // tests also import runtime source, so use the source project's strict settings.
   const options: ts.CompilerOptions = { strict: true,
     target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
