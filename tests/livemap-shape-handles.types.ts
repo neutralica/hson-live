@@ -1,6 +1,6 @@
 import { Hson, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import type { LiveMapDocumentLibrary, LivePath } from "../src/types/livemap.types.ts";
-import type { Evidence as GeneratedPageEvidence } from "./fixtures/hson-schema-document/out/internal/hson-schema/producer.ts/PageSchema.hson-schema.generated.js";
+import type { PageEvidence as GeneratedPageEvidence } from "./fixtures/hson-schema-document/out/internal-document.js";
 
 type ShapeState = Readonly<{
   object: Readonly<{ value: number }>;
@@ -78,7 +78,7 @@ if (false) {
   // @ts-expect-error Text locations do not own document content insertion.
   page.at([0, 0]).insert(0, "next");
 
-  const PageSchema = Hson.schema`<type "document" tag "main" attrs <props <id "string" hidden <optional "flag">>> content <sequence [<tag "section" content "string">]>>` as unknown as HsonSchema<
+  const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" attrs <props <id "string" hidden <optional "flag">>> content <sequence [<tag "section" content "string">]>>` as Parameters<typeof Hson.schema.fromHson>[0]) as unknown as HsonSchema<
     GeneratedPageEvidence["value"],
     "document"
   >;

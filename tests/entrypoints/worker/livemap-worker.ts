@@ -17,7 +17,7 @@ import {
 const map = hsonLiveMap.fromLibraries({
   state: {
     json: { ready: true, items: [1, 2] },
-    schema: Hson.schema`<type "data" root <object <ready "boolean" items <array "number">>>>`,
+    schema: Hson.schema`<hson:schema:data <object <'ready' <boolean> 'items' <array <number>>>>>`,
   },
 });
 const pointerParts = hsonLiveMap.fromLibraries({
@@ -71,7 +71,7 @@ void scalar.data.must("value").at([]).asScalar();
 void ANY_DOCUMENT.toHson();
 
 const documentMap = hsonLiveMap.fromLibraries({
-  page: { document: `<html <head/> <body <main <button id="target" "Save"/>/>/>/>`, schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" attrs <props <id "string">> content "string">]>>]>>]>>` },
+  page: { document: `<html <head/> <body <main <button id="target" "Save"/>/>/>/>`, schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" attrs <props <id "string">> content "string">]>>]>>]>>` as import("hson-live/hson").HsonSchemaData) },
 });
 const page = documentMap.doc.must("page");
 if (page.mode === "document") {

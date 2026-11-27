@@ -1,5 +1,5 @@
 // @hson-diagnostics-ignore-file
-<data
+<hson:schema:data
   <object <
     'dashboardId' <string>
     'widgets' <array maxlen="12" unique={

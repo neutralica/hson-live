@@ -7,8 +7,8 @@ import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import { authority_definitions_from_catalog_fixture, create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { structured_css_fixture } from "./helpers/structured-css-fixture.mts";
 
-const Count = Hson.schema`<type "data" root <object <value "number">>>`;
-const Secret = Hson.schema`<type "data" root <object <token "string">>>`;
+const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const Secret = Hson.schema`<hson:schema:data <object <'token' <string>>>>`;
 const listener = { event: "click", target: "element", capture: false, once: false, passive: false,
   missingTarget: "ignore", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false } as const;
 const descriptor: InteractionDescriptor = { id: "save", kind: "browser", key: "save", args: null,
@@ -267,7 +267,7 @@ const sheet: string = "main { display: block; } @keyframes pulse { from { opacit
   assert.equal(governed.doc.must("page").css.snapshot(), bare.doc.must("page").css.snapshot());
   governed.dispose();
 }
-const authored = hsonLiveMap.locus.create({ "home": { document: '<html <head/> <body <main "Home"/>/>/>', schema: Hson.schema`<type "document">`, stylesheet: sheet, access: "shared" }, "slide01": { document: '<html <head/> <body <main "Slide"/>/>/>', schema: Hson.schema`<type "document">`, stylesheet: sheet, access: "shared" } });
+const authored = hsonLiveMap.locus.create({ "home": { document: '<html <head/> <body <main "Home"/>/>/>', schema: Hson.schema`<hson:schema:document any>`, stylesheet: sheet, access: "shared" }, "slide01": { document: '<html <head/> <body <main "Slide"/>/>/>', schema: Hson.schema`<hson:schema:document any>`, stylesheet: sheet, access: "shared" } });
 assert.equal(authored.rev, 0);
 assert.ok(authored.doc.must("home").render().includes(`>${sheet}</style>`));
 const initialSheet = locus_map_internal(authored).capture().libraries.find((entry) => entry.name === "home")?.css;

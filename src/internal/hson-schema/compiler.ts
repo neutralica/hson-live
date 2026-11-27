@@ -1,9 +1,5 @@
-import type { HsonNode } from "../../core/types.js";
-import { projected_value_from_hson_node } from "../../core/projected-value-graph.js";
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 
-import { parse_hson_with_provenance } from "../hson-source-provenance/parse-hson-with-provenance.js";
-import type { HsonSourceProvenance, HsonSourceRange } from "../hson-source-provenance/hson-source-provenance.js";
 import {
   CANONICAL_SCHEMA_FORMAT,
   CANONICAL_SCHEMA_EVALUATOR_LIMITS,
@@ -18,7 +14,10 @@ import { evaluate_canonical_projected_schema } from "../canonical-schema/evaluat
 import { is_public_attr_name } from "../../core/public-attrs.js";
 import { is_valid_hson_data_name } from "../../core/hson-name.js";
 import type { HsonSemanticPrimitive } from "../../core/types.js";
-import { resolve_projected_hson_location } from "../../api/livemap/livemap.editor.js";
+import {
+  schema_source_span,
+  type HsonSchemaDefinitionSource, type HsonSchemaSourceRole, type HsonSchemaSourceRange,
+} from "./definition-source.js";
 import { ordered_projected_value_equal } from "../../core/ordered-projected-value.js";
 
 /** Lookup-only decoder view. ownKeys retains authored integer-like member order. */
@@ -30,10 +29,7 @@ function ordered_definition_view(value: OrderedProjectedValue): unknown {
   return new Proxy(target, { ownKeys: () => value.entries.map(([name]) => name) });
 }
 
-/** Data-root order is shared by validation and editor introspection. */
-export const HSON_SCHEMA_DATA_ROOT_ORDER = ["type", "defs", "root"] as const;
-
-export function valid_data_root_fields(fields: readonly string[]): boolean {
+function valid_data_root_fields(fields: readonly string[]): boolean {
   const terminal = fields[1] === "defs" ? 2 : 1;
   return fields[0] === "type" && fields.length === terminal + 1 && fields[terminal] === "root";
 }
@@ -51,7 +47,8 @@ export type HsonSchemaIssue = Readonly<{
   code: HsonSchemaIssueCode;
   path: readonly (string | number)[];
   message: string;
-  range?: HsonSourceRange;
+  range?: HsonSchemaSourceRange;
+  sourceCode?: string;
 }>;
 
 export type HsonSchemaRefinement = Readonly<{
@@ -109,13 +106,13 @@ export type HsonSchemaRangedNode = HsonSchemaSemanticNode
 export type HsonSchemaDefinition = Readonly<{
   name: string;
   schema: HsonSchemaDataSemanticNode | HsonSchemaDocumentElement;
-  range: HsonSourceRange;
+  range: HsonSchemaSourceRange;
 }>;
 
 export type HsonSchemaReferenceUse = Readonly<{
   name: string;
   schema: Extract<HsonSchemaDataSemanticNode, { kind: "ref" }> | Extract<HsonSchemaDocumentItem, { kind: "document-ref" }>;
-  range: HsonSourceRange;
+  range: HsonSchemaSourceRange;
 }>;
 
 /**
@@ -126,14 +123,14 @@ export type HsonSchemaReferenceUse = Readonly<{
 export type HsonSchemaDefinitionSymbol = Readonly<{
   id: string;
   name: string;
-  declarationRange: HsonSourceRange;
+  declarationRange: HsonSchemaSourceRange;
   capability: "data" | "document-item";
-  referenceRanges: readonly HsonSourceRange[];
+  referenceRanges: readonly HsonSchemaSourceRange[];
 }>;
 
 export type HsonSchemaReferenceSymbol = Readonly<{
   name: string;
-  range: HsonSourceRange;
+  range: HsonSchemaSourceRange;
   requiredCapability: "data" | "document-item";
   targetId?: string;
 }>;
@@ -150,8 +147,8 @@ export type CompiledHsonSchema = Readonly<{
   referenceUses: readonly HsonSchemaReferenceUse[];
   symbols: HsonSchemaSymbolTable;
   graph: VerifiedCanonicalSchemaGraph;
-  provenance: HsonSourceProvenance;
-  semanticRanges: ReadonlyMap<HsonSchemaRangedNode, HsonSourceRange>;
+  source: HsonSchemaDefinitionSource;
+  semanticRanges: ReadonlyMap<HsonSchemaRangedNode, HsonSchemaSourceRange>;
   canonicalNodeCount: number;
   canonicalRefCount: number;
   documentRepeatCount: number;
@@ -165,63 +162,49 @@ export type HsonSchemaCompilation =
 
 type JsonObject = Record<string, unknown>;
 
-/**
- * Editor-neutral compiler for the frozen Hson Schema MVP. It parses only data
- * Hson, validates the recursive bootstrap domain, decodes the human vocabulary,
- * and finally subjects the lowered graph to the canonical verifier.
- */
-export function compile_hson_schema(source: string): HsonSchemaCompilation {
-  let parsed: ReturnType<typeof parse_hson_with_provenance>;
-  try {
-    parsed = parse_hson_with_provenance(source);
-  } catch (error) {
-    return failure("INVALID_ROOT", [], error instanceof Error ? error.message : "Invalid Hson Schema source.");
-  }
+/** Check one normalized, ordered definition and lower it to the verified execution graph. */
+export function compile_hson_schema_definition(
+  orderedDefinition: OrderedProjectedValue, source: HsonSchemaDefinitionSource,
+): HsonSchemaCompilation {
+  const materialized = ordered_definition_view(orderedDefinition);
+  const fail = (code: HsonSchemaIssueCode, path: readonly (string | number)[], message: string) =>
+    failure(code, path, message, source.kind === "authored" ? diagnostic_range(path, source) : undefined);
 
-  let materialized: unknown;
-  let orderedDefinition: OrderedProjectedValue;
-  try {
-    orderedDefinition = projected_value_from_hson_node(parsed.value);
-    materialized = ordered_definition_view(orderedDefinition);
-  } catch (error) {
-    return failure("INVALID_ROOT", [], error instanceof Error ? error.message : "Schema must be ordinary data Hson.");
-  }
-
-  if (!is_object(materialized)) return failure("INVALID_ROOT", [], "Hson Schema root must be an object.");
+  if (!is_object(materialized)) return fail("INVALID_ROOT", [], "Hson Schema root must be an object.");
   const rootKeys = Object.keys(materialized);
   if (materialized.type === "data" && !valid_data_root_fields(rootKeys)) {
-    return failure("INVALID_ROOT", [], 'Data Hson Schema requires `type "data"`, optional `defs`, then required `root`.');
+    return fail("INVALID_ROOT", [], 'Data Hson Schema requires `type "data"`, optional `defs`, then required `root`.');
   }
   const bootstrapResult = evaluate_canonical_projected_schema(HSON_SCHEMA_MVP_BOOTSTRAP, orderedDefinition);
   const exhausted = bootstrapResult.issues.find(entry => entry.evidence.kind === "resource-limit");
   if (exhausted) {
-    return failure("INVALID_SCHEMA_EXPRESSION", exhausted.path, "Hson Schema exceeds the MVP resource limits.");
+    return fail("INVALID_SCHEMA_EXPRESSION", exhausted.path, "Hson Schema exceeds the MVP resource limits.");
   }
 
   const issues: HsonSchemaIssue[] = [];
-  const ranges = new Map<HsonSchemaRangedNode, HsonSourceRange>();
+  const ranges = new Map<HsonSchemaRangedNode, HsonSchemaSourceRange>();
   const referenceUses: HsonSchemaReferenceUse[] = [];
   const definitionsInput = materialized.defs;
   if (definitionsInput !== undefined && !is_object(definitionsInput)) {
-    return failure("INVALID_ROOT", ["defs"], "`defs` must be one closed object of local Schema definitions.");
+    return fail("INVALID_ROOT", ["defs"], "`defs` must be one closed object of local Schema definitions.");
   }
   const definitionNames = new Set(Object.keys(definitionsInput ?? {}));
   const definitions: HsonSchemaDefinition[] = [];
   for (const [name, input] of Object.entries(definitionsInput ?? {})) {
     const path = ["defs", name] as const;
     let schema: HsonSchemaDataSemanticNode | HsonSchemaDocumentElement | undefined;
-    if (is_object(input) && "tag" in input) schema = decode_document_element(input, path, false, issues, ranges, parsed.value, parsed.provenance, definitionNames, referenceUses);
-    else schema = decode_expression(input, path, false, issues, ranges, parsed.value, parsed.provenance, definitionNames, referenceUses)?.schema;
-    if (schema !== undefined) definitions.push(Object.freeze({ name, schema, range: source_range(path, "name", parsed.value, parsed.provenance) }));
+    if (is_object(input) && "tag" in input) schema = decode_document_element(input, path, false, issues, ranges, source, definitionNames, referenceUses);
+    else schema = decode_expression(input, path, false, issues, ranges, source, definitionNames, referenceUses)?.schema;
+    if (schema !== undefined) definitions.push(Object.freeze({ name, schema, range: source_range(path, "name", source) }));
   }
   let semantic: HsonSchemaSemanticNode | undefined;
   if (materialized.type === "data") {
-    semantic = decode_expression(materialized.root, ["root"], false, issues, ranges, parsed.value, parsed.provenance, definitionNames, referenceUses)?.schema;
+    semantic = decode_expression(materialized.root, ["root"], false, issues, ranges, source, definitionNames, referenceUses)?.schema;
   } else if (materialized.type === "document") {
-    if (rootKeys[0] !== "type") return failure("INVALID_ROOT", [], 'Document Hson Schema root must begin with `type "document"`.');
-    semantic = decode_document_schema(materialized, [], issues, ranges, parsed.value, parsed.provenance, definitionNames, referenceUses);
+    if (rootKeys[0] !== "type") return fail("INVALID_ROOT", [], 'Document Hson Schema root must begin with `type "document"`.');
+    semantic = decode_document_schema(materialized, [], issues, ranges, source, definitionNames, referenceUses);
   } else {
-    return failure("INVALID_ROOT", [], 'Hson Schema root `type` must be exactly "data" or "document".');
+    return fail("INVALID_ROOT", [], 'Hson Schema root `type` must be exactly "data" or "document".');
   }
   validate_reference_capabilities(semantic, definitions, referenceUses, issues);
   validate_document_attr_capabilities(semantic, definitions, ranges, issues);
@@ -229,12 +212,13 @@ export function compile_hson_schema(source: string): HsonSchemaCompilation {
   const unionWork = { used: 0, comparisons: 0, exhausted: false };
   if (semantic !== undefined) validate_unions(semantic, definitionSchemas, ranges, unionWork, issues);
   for (const definition of definitions) validate_unions(definition.schema, definitionSchemas, ranges, unionWork, issues);
-  if (semantic === undefined || issues.length > 0) return Object.freeze({ ok: false, issues: Object.freeze(issues.map((entry) => with_issue_range(entry, parsed.value, parsed.provenance))), symbols: hson_schema_symbols(definitions, referenceUses) });
+  if (semantic === undefined || issues.length > 0) return Object.freeze({ ok: false, issues: Object.freeze(issues.map((entry) => with_issue_range(entry, source))), symbols: hson_schema_symbols(definitions, referenceUses) });
   if (!bootstrapResult.ok) {
     const first = bootstrapResult.issues[0];
-    return Object.freeze({ ok: false, issues: Object.freeze([Object.freeze({ code: "INVALID_SCHEMA_EXPRESSION", path: Object.freeze(first?.path ?? []), message: first === undefined
+    const entry: HsonSchemaIssue = Object.freeze({ code: "INVALID_SCHEMA_EXPRESSION", path: Object.freeze(first?.path ?? []), message: first === undefined
       ? "Schema does not match the MVP bootstrap language."
-      : `Schema does not match the MVP bootstrap language (${first.code}${first.expected === undefined ? "" : `: expected ${first.expected}`}).` })]), symbols: hson_schema_symbols(definitions, referenceUses) });
+      : `Schema does not match the MVP bootstrap language (${first.code}${first.expected === undefined ? "" : `: expected ${first.expected}`}).` });
+    return Object.freeze({ ok: false, issues: Object.freeze([source.kind === "authored" ? with_issue_range(entry, source) : entry]), symbols: hson_schema_symbols(definitions, referenceUses) });
   }
   const lowered = lower_hson_schema_semantic_with_sources(semantic, definitions);
   const verified = verify_canonical_schema_graph(lowered.graph);
@@ -242,9 +226,10 @@ export function compile_hson_schema(source: string): HsonSchemaCompilation {
     detached?: HsonSchemaDefinition): HsonSchemaCompilation => {
     const first = result.issues[0];
     const nodeIndex = first?.path[0] === "nodes" && typeof first.path[1] === "number" ? first.path[1] : undefined;
-    const source = nodeIndex === undefined ? undefined : sources[nodeIndex];
-    const range = (source && ranges.get(source)) ?? detached?.range;
-    const label = source?.kind === "ref" || source?.kind === "document-ref" ? ` Reference ${JSON.stringify(source.name)} is involved.` : "";
+    const nodeSource = nodeIndex === undefined ? undefined : sources[nodeIndex];
+    const range = (nodeSource && ranges.get(nodeSource))
+      ?? (source.kind === "authored" ? authored_anchor(detached ? ["defs", detached.name] : [], source) : detached?.range);
+    const label = nodeSource?.kind === "ref" || nodeSource?.kind === "document-ref" ? ` Reference ${JSON.stringify(nodeSource.name)} is involved.` : "";
     return Object.freeze({ ok: false, issues: Object.freeze([Object.freeze({
       code: "INVALID_SCHEMA_GRAPH", path: Object.freeze(detached ? ["defs", detached.name] : []),
       message: `${result.issues.map(entry => entry.message).join(" ")}${label}`, ...(range === undefined ? {} : { range }),
@@ -271,7 +256,7 @@ export function compile_hson_schema(source: string): HsonSchemaCompilation {
         referenceUses: Object.freeze(referenceUses),
         symbols: hson_schema_symbols(definitions, referenceUses),
         graph: verified.graph,
-        provenance: parsed.provenance,
+        source,
         semanticRanges: ranges,
         canonicalNodeCount: verified.graph.nodes.length,
         canonicalRefCount: verified.graph.nodes.filter((node) => node.kind === "projected-ref").length,
@@ -287,9 +272,8 @@ function decode_expression(
   path: readonly (string | number)[],
   memberPosition: boolean,
   issues: HsonSchemaIssue[],
-  ranges: Map<HsonSchemaRangedNode, HsonSourceRange>,
-  root: HsonNode,
-  provenance: HsonSourceProvenance,
+  ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>,
+  source: HsonSchemaDefinitionSource,
   definitionNames: ReadonlySet<string>,
   referenceUses: HsonSchemaReferenceUse[],
 ): Readonly<{ schema: HsonSchemaDataSemanticNode; optional: boolean }> | undefined {
@@ -297,7 +281,7 @@ function decode_expression(
     const schema = input === "string" || input === "number"
       ? Object.freeze({ kind: input, refinements: Object.freeze([]) } as const)
       : Object.freeze({ kind: input } as const);
-    bind_range(schema, path, ranges, root, provenance);
+    bind_range(schema, path, ranges, source);
     return Object.freeze({ schema, optional: false });
   }
   if (!is_object(input)) {
@@ -335,14 +319,14 @@ function decode_expression(
       else schema = Object.freeze({ kind: "exact", value: operand });
       break;
     case "object":
-      schema = decode_object_descriptor(input, path, issues, ranges, root, provenance, definitionNames, referenceUses);
+      schema = decode_object_descriptor(input, path, issues, ranges, source, definitionNames, referenceUses);
       break;
     case "optional": {
       if (!memberPosition) {
         issue(issues, "ILLEGAL_OPTIONAL", path, "`optional` is legal only as the direct Schema of a structure member.");
         break;
       }
-      const decoded = decode_expression(operand, [...path, "optional"], false, issues, ranges, root, provenance, definitionNames, referenceUses);
+      const decoded = decode_expression(operand, [...path, "optional"], false, issues, ranges, source, definitionNames, referenceUses);
       if (decoded?.optional) issue(issues, "ILLEGAL_OPTIONAL", path, "Nested `optional` is not supported.");
       if (decoded !== undefined) return Object.freeze({ schema: decoded.schema, optional: true });
       break;
@@ -350,7 +334,7 @@ function decode_expression(
     case "array": {
       const wrapper = decode_collection_wrapper("array", operand, path, issues);
       const itemInput = wrapper?.content ?? operand;
-      const decoded = decode_expression(itemInput, [...path, "array", ...(wrapper === undefined ? [] : ["content"])], false, issues, ranges, root, provenance, definitionNames, referenceUses);
+      const decoded = decode_expression(itemInput, [...path, "array", ...(wrapper === undefined ? [] : ["content"])], false, issues, ranges, source, definitionNames, referenceUses);
       if (decoded !== undefined) schema = Object.freeze({ kind: "array", item: decoded.schema, refinements: wrapper?.refinements ?? Object.freeze([]) });
       break;
     }
@@ -361,7 +345,7 @@ function decode_expression(
       else {
         const items: HsonSchemaDataSemanticNode[] = [];
         itemsInput.forEach((item, index) => {
-          const decoded = decode_expression(item, [...path, "tuple", ...(wrapper === undefined ? [] : ["content"]), index], false, issues, ranges, root, provenance, definitionNames, referenceUses);
+          const decoded = decode_expression(item, [...path, "tuple", ...(wrapper === undefined ? [] : ["content"]), index], false, issues, ranges, source, definitionNames, referenceUses);
           if (decoded !== undefined) items.push(decoded.schema);
         });
         schema = Object.freeze({ kind: "tuple", items: Object.freeze(items), refinements: wrapper?.refinements ?? Object.freeze([]) });
@@ -373,7 +357,7 @@ function decode_expression(
       else {
         const choices: HsonSchemaDataSemanticNode[] = [];
         operand.forEach((branch, index) => {
-          const decoded = decode_expression(branch, [...path, "union", index], false, issues, ranges, root, provenance, definitionNames, referenceUses);
+          const decoded = decode_expression(branch, [...path, "union", index], false, issues, ranges, source, definitionNames, referenceUses);
           if (decoded !== undefined) choices.push(decoded.schema);
         });
         if (choices.length === operand.length) schema = Object.freeze({ kind: "union", choices: Object.freeze(choices) });
@@ -384,8 +368,8 @@ function decode_expression(
       issue(issues, "UNKNOWN_SCHEMA_MEMBER", [...path, operator], `Unknown Hson Schema member ${JSON.stringify(operator)}.`);
   }
   if (schema === undefined) return undefined;
-  bind_range(schema, path, ranges, root, provenance);
-  if (schema.kind === "ref") referenceUses.push(Object.freeze({ name: schema.name, schema, range: scalar_source_range([...path, "ref"], root, provenance) ?? ranges.get(schema) ?? provenance.sourceRange }));
+  bind_range(schema, path, ranges, source);
+  if (schema.kind === "ref") referenceUses.push(Object.freeze({ name: schema.name, schema, range: source.range([...path, "ref"], "reference") ?? ranges.get(schema) ?? source.sourceRange }));
   return Object.freeze({ schema, optional: false });
 }
 
@@ -522,7 +506,7 @@ function has_duplicate_string_units(value: string): boolean {
   return false;
 }
 
-function decode_object_descriptor(input: JsonObject, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSourceRange>, root: HsonNode, provenance: HsonSourceProvenance, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDataSemanticNode | undefined {
+function decode_object_descriptor(input: JsonObject, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>, source: HsonSchemaDefinitionSource, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDataSemanticNode | undefined {
   const memberPath = [...path, "object"];
   if (!is_object(input.object)) {
     issue(issues, "INVALID_SCHEMA_EXPRESSION", memberPath, "`object` requires an ordered member map.");
@@ -530,16 +514,16 @@ function decode_object_descriptor(input: JsonObject, path: readonly (string | nu
   }
   const members: { name: string; optional: boolean; schema: HsonSchemaDataSemanticNode }[] = [];
   for (const [name, value] of Object.entries(input.object)) {
-    const decoded = decode_expression(value, [...memberPath, name], true, issues, ranges, root, provenance, definitionNames, referenceUses);
+    const decoded = decode_expression(value, [...memberPath, name], true, issues, ranges, source, definitionNames, referenceUses);
     if (decoded !== undefined) members.push(Object.freeze({ name, optional: decoded.optional, schema: decoded.schema }));
   }
   const additional = "any" in input
-    ? decode_expression(input.any, [...path, "any"], false, issues, ranges, root, provenance, definitionNames, referenceUses)?.schema
+    ? decode_expression(input.any, [...path, "any"], false, issues, ranges, source, definitionNames, referenceUses)?.schema
     : undefined;
   return Object.freeze({ kind: "object", members: Object.freeze(members), ...(additional === undefined ? {} : { additional }) });
 }
 
-function decode_document_element(input: JsonObject, path: readonly (string | number)[], rootDescriptor: boolean, issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSourceRange>, root: HsonNode, provenance: HsonSourceProvenance, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDocumentElement | undefined {
+function decode_document_element(input: JsonObject, path: readonly (string | number)[], rootDescriptor: boolean, issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>, source: HsonSchemaDefinitionSource, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDocumentElement | undefined {
   const allowed = new Set(rootDescriptor ? ["type", "defs", "tag", "attrs", "content"] : ["tag", "attrs", "content"]);
   for (const key of Object.keys(input)) if (!allowed.has(key)) issue(issues, "UNKNOWN_SCHEMA_MEMBER", [...path, key], `Unknown document Schema member ${JSON.stringify(key)}.`);
   if (rootDescriptor && input.type !== "document") issue(issues, "INVALID_ROOT", [...path, "type"], 'Document descriptor requires `type "document"`.');
@@ -547,38 +531,38 @@ function decode_document_element(input: JsonObject, path: readonly (string | num
   let attrs: readonly HsonSchemaDocumentAttr[] = Object.freeze([]);
   let attrsExact = false;
   if ("attrs" in input) {
-    const decoded = decode_document_attrs(input.attrs, [...path, "attrs"], issues, ranges, root, provenance, definitionNames, referenceUses);
+    const decoded = decode_document_attrs(input.attrs, [...path, "attrs"], issues, ranges, source, definitionNames, referenceUses);
     if (decoded !== undefined) { attrs = decoded.attrs; attrsExact = decoded.closed; }
   }
   const content = "content" in input
-    ? decode_document_content(input.content, [...path, "content"], issues, ranges, root, provenance, definitionNames, referenceUses)
+    ? decode_document_content(input.content, [...path, "content"], issues, ranges, source, definitionNames, referenceUses)
     : Object.freeze({ kind: "document-broad" as const });
   if (typeof input.tag !== "string" || input.tag.length === 0 || input.tag.startsWith("_hson_") || content === undefined) return undefined;
   const schema = Object.freeze({ kind: "document-element", tag: input.tag, attrs, attrsExact, content } as const);
-  bind_range(schema, path, ranges, root, provenance);
+  bind_range(schema, path, ranges, source);
   return schema;
 }
 
-function decode_document_schema(input: JsonObject, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSourceRange>, root: HsonNode, provenance: HsonSourceProvenance, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDocument | undefined {
+function decode_document_schema(input: JsonObject, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>, source: HsonSchemaDefinitionSource, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDocument | undefined {
   let content: HsonSchemaDocumentContent | undefined;
   if ("tag" in input) {
-    const element = decode_document_element(input, path, true, issues, ranges, root, provenance, definitionNames, referenceUses);
+    const element = decode_document_element(input, path, true, issues, ranges, source, definitionNames, referenceUses);
     if (element !== undefined) content = Object.freeze({ kind: "document-sequence", items: Object.freeze([element]) });
   } else {
     const allowed = new Set(["type", "defs", "content"]);
     for (const key of Object.keys(input)) if (!allowed.has(key)) issue(issues, "UNKNOWN_SCHEMA_MEMBER", [...path, key], `Unknown document Schema member ${JSON.stringify(key)}.`);
     if (input.type !== "document") issue(issues, "INVALID_ROOT", [...path, "type"], 'Document descriptor requires `type "document"`.');
     content = "content" in input
-      ? decode_document_content(input.content, [...path, "content"], issues, ranges, root, provenance, definitionNames, referenceUses)
+      ? decode_document_content(input.content, [...path, "content"], issues, ranges, source, definitionNames, referenceUses)
       : Object.freeze({ kind: "document-broad" as const });
   }
   if (content === undefined) return undefined;
   const schema = Object.freeze({ kind: "document", content } as const);
-  bind_range(schema, path, ranges, root, provenance);
+  bind_range(schema, path, ranges, source);
   return schema;
 }
 
-function decode_document_attrs(input: unknown, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSourceRange>, root: HsonNode, provenance: HsonSourceProvenance, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): Readonly<{ attrs: readonly HsonSchemaDocumentAttr[]; closed: boolean }> | undefined {
+function decode_document_attrs(input: unknown, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>, source: HsonSchemaDefinitionSource, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): Readonly<{ attrs: readonly HsonSchemaDocumentAttr[]; closed: boolean }> | undefined {
   if (!is_object(input)) { issue(issues, "INVALID_SCHEMA_EXPRESSION", path, "`attrs` requires one descriptor object."); return undefined; }
   for (const key of Object.keys(input)) if (key !== "props" && key !== "closed") issue(issues, "UNKNOWN_SCHEMA_MEMBER", [...path, key], `Unknown attrs descriptor member ${JSON.stringify(key)}.`);
   if (!("props" in input) || !is_object(input.props)) { issue(issues, "INVALID_SCHEMA_EXPRESSION", [...path, "props"], "`attrs.props` requires one object of candidate attribute Schemas."); return undefined; }
@@ -586,21 +570,21 @@ function decode_document_attrs(input: unknown, path: readonly (string | number)[
   const attrs: HsonSchemaDocumentAttr[] = [];
   for (const [name, value] of Object.entries(input.props)) {
     if (!is_public_attr_name(name)) { issue(issues, "INVALID_SCHEMA_EXPRESSION", [...path, "props", name], `Invalid public attribute name ${JSON.stringify(name)}.`); continue; }
-    const decoded = decode_attr_expression(value, [...path, "props", name], issues, ranges, root, provenance, definitionNames, referenceUses);
+    const decoded = decode_attr_expression(value, [...path, "props", name], issues, ranges, source, definitionNames, referenceUses);
     if (decoded !== undefined) attrs.push(Object.freeze({ name, ...decoded }));
   }
   return Object.freeze({ attrs: Object.freeze(attrs), closed: input.closed === true });
 }
 
-function decode_attr_expression(input: unknown, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSourceRange>, root: HsonNode, provenance: HsonSourceProvenance, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): Readonly<{ optional: boolean } & (Readonly<{ flag: true }> | Readonly<{ flag: false; schema: HsonSchemaDataSemanticNode }>)> | undefined {
+function decode_attr_expression(input: unknown, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>, source: HsonSchemaDefinitionSource, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): Readonly<{ optional: boolean } & (Readonly<{ flag: true }> | Readonly<{ flag: false; schema: HsonSchemaDataSemanticNode }>)> | undefined {
   if (input === "flag") return Object.freeze({ optional: false, flag: true });
   if (is_object(input) && Object.keys(input).length === 1 && "optional" in input) {
-    const inner = decode_attr_expression(input.optional, [...path, "optional"], issues, ranges, root, provenance, definitionNames, referenceUses);
+    const inner = decode_attr_expression(input.optional, [...path, "optional"], issues, ranges, source, definitionNames, referenceUses);
     if (inner === undefined) return undefined;
     if (inner.optional) { issue(issues, "ILLEGAL_OPTIONAL", path, "Nested `optional` is not supported."); return undefined; }
     return inner.flag ? Object.freeze({ optional: true, flag: true }) : Object.freeze({ optional: true, flag: false, schema: inner.schema });
   }
-  const decoded = decode_expression(input, path, false, issues, ranges, root, provenance, definitionNames, referenceUses);
+  const decoded = decode_expression(input, path, false, issues, ranges, source, definitionNames, referenceUses);
   if (decoded === undefined) return undefined;
   if (decoded.schema.kind !== "string" && decoded.schema.kind !== "ref" && !(decoded.schema.kind === "exact" && typeof decoded.schema.value === "string")) {
     issue(issues, "INVALID_SCHEMA_EXPRESSION", path, "Authored valued attrs support `string` and exact strings in this document slice; canonical Hson stores authored attr values as strings.");
@@ -609,7 +593,7 @@ function decode_attr_expression(input: unknown, path: readonly (string | number)
   return Object.freeze({ optional: false, flag: false, schema: decoded.schema });
 }
 
-function decode_document_content(input: unknown, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSourceRange>, root: HsonNode, provenance: HsonSourceProvenance, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDocumentContent | undefined {
+function decode_document_content(input: unknown, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>, source: HsonSchemaDefinitionSource, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDocumentContent | undefined {
   if (input === "empty") return Object.freeze({ kind: "document-empty" });
   if (input === "string") return Object.freeze({ kind: "document-string-content" });
   if (!is_object(input)) {
@@ -623,10 +607,10 @@ function decode_document_content(input: unknown, path: readonly (string | number
       if (!Number.isSafeInteger(input.count) || (input.count as number) < 0) issue(issues, "INVALID_SCHEMA_EXPRESSION", [...path, "count"], "`count` requires one nonnegative safe integer.");
       else count = input.count as number;
     }
-    const item = decode_document_item(input.repeat, [...path, "repeat"], issues, ranges, root, provenance, definitionNames, referenceUses);
+    const item = decode_document_item(input.repeat, [...path, "repeat"], issues, ranges, source, definitionNames, referenceUses);
     if (item === undefined) return undefined;
     const schema = Object.freeze({ kind: "document-repeat", item, ...(count === undefined ? {} : { count }) } as const);
-    bind_range(schema, path, ranges, root, provenance);
+    bind_range(schema, path, ranges, source);
     return schema;
   }
   if (Object.keys(input).length !== 1 || !("sequence" in input) || !Array.isArray(input.sequence)) {
@@ -635,13 +619,13 @@ function decode_document_content(input: unknown, path: readonly (string | number
   }
   const items: HsonSchemaDocumentItem[] = [];
   input.sequence.forEach((item, index) => {
-    const decoded = decode_document_item(item, [...path, "sequence", index], issues, ranges, root, provenance, definitionNames, referenceUses);
+    const decoded = decode_document_item(item, [...path, "sequence", index], issues, ranges, source, definitionNames, referenceUses);
     if (decoded !== undefined) items.push(decoded);
   });
   return Object.freeze({ kind: "document-sequence", items: Object.freeze(items) });
 }
 
-function decode_document_item(input: unknown, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSourceRange>, root: HsonNode, provenance: HsonSourceProvenance, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDocumentItem | undefined {
+function decode_document_item(input: unknown, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>, source: HsonSchemaDefinitionSource, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDocumentItem | undefined {
   if (input === "string") {
     issue(issues, "INVALID_SCHEMA_EXPRESSION", path, "Mixed/string document items are not representable by the current Hson document grammar; use exact `content \"string\"` for textual content.");
     return undefined;
@@ -652,8 +636,8 @@ function decode_document_item(input: unknown, path: readonly (string | number)[]
     else {
       if (!definitionNames.has(name)) issue(issues, "INVALID_REFERENCE", [...path, "ref"], `Unknown local Schema definition ${JSON.stringify(name)}.`);
       const schema = Object.freeze({ kind: "document-ref", name } as const);
-      bind_range(schema, path, ranges, root, provenance);
-      referenceUses.push(Object.freeze({ name, schema, range: scalar_source_range([...path, "ref"], root, provenance) ?? ranges.get(schema) ?? provenance.sourceRange }));
+      bind_range(schema, path, ranges, source);
+      referenceUses.push(Object.freeze({ name, schema, range: source.range([...path, "ref"], "reference") ?? ranges.get(schema) ?? source.sourceRange }));
       return schema;
     }
     return undefined;
@@ -662,7 +646,7 @@ function decode_document_item(input: unknown, path: readonly (string | number)[]
     issue(issues, "INVALID_SCHEMA_EXPRESSION", path, "Document item must be an exact element descriptor or `ref`.");
     return undefined;
   }
-  return decode_document_element(input, path, false, issues, ranges, root, provenance, definitionNames, referenceUses);
+  return decode_document_element(input, path, false, issues, ranges, source, definitionNames, referenceUses);
 }
 
 export function lower_hson_schema_semantic(root: HsonSchemaSemanticNode, definitions: readonly HsonSchemaDefinition[] = Object.freeze([])): CanonicalSchemaGraph {
@@ -807,7 +791,7 @@ function validate_reference_capabilities(root: HsonSchemaSemanticNode | undefine
   }
 }
 
-function validate_document_attr_capabilities(root: HsonSchemaSemanticNode | undefined, definitions: readonly HsonSchemaDefinition[], ranges: ReadonlyMap<HsonSchemaRangedNode, HsonSourceRange>, issues: HsonSchemaIssue[]): void {
+function validate_document_attr_capabilities(root: HsonSchemaSemanticNode | undefined, definitions: readonly HsonSchemaDefinition[], ranges: ReadonlyMap<HsonSchemaRangedNode, HsonSchemaSourceRange>, issues: HsonSchemaIssue[]): void {
   if (root === undefined) return;
   const byName = new Map(definitions.map((definition) => [definition.name, definition.schema]));
   const attrCompatible = (schema: HsonSchemaDataSemanticNode, seen = new Set<string>()): boolean => {
@@ -852,7 +836,7 @@ function charge_union_work(work: UnionValidationWork): boolean {
   return true;
 }
 
-function validate_unions(root: HsonSchemaSemanticNode, definitions: ReadonlyMap<string, HsonSchemaDefinition["schema"]>, ranges: ReadonlyMap<HsonSchemaRangedNode, HsonSourceRange>, work: UnionValidationWork, issues: HsonSchemaIssue[]): void {
+function validate_unions(root: HsonSchemaSemanticNode, definitions: ReadonlyMap<string, HsonSchemaDefinition["schema"]>, ranges: ReadonlyMap<HsonSchemaRangedNode, HsonSchemaSourceRange>, work: UnionValidationWork, issues: HsonSchemaIssue[]): void {
   const seen = new Set<HsonSchemaSemanticNode>();
   const visitData = (schema: HsonSchemaDataSemanticNode): void => {
     if (work.exhausted) return;
@@ -1002,20 +986,24 @@ function is_object(value: unknown): value is JsonObject { return typeof value ==
 function is_ref_descriptor(value: unknown): value is Readonly<{ ref: unknown }> { return is_object(value) && Object.keys(value).length === 1 && "ref" in value; }
 function is_primitive(value: unknown): value is string | number | boolean | null { return value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value)); }
 function issue(issues: HsonSchemaIssue[], code: HsonSchemaIssueCode, path: readonly (string | number)[], message: string): void { issues.push(Object.freeze({ code, path: Object.freeze([...path]), message })); }
-function failure(code: HsonSchemaIssueCode, path: readonly (string | number)[], message: string): HsonSchemaCompilation { return Object.freeze({ ok: false, issues: Object.freeze([Object.freeze({ code, path: Object.freeze([...path]), message })]) }); }
-function bind_range(schema: HsonSchemaRangedNode, path: readonly (string | number)[], ranges: Map<HsonSchemaRangedNode, HsonSourceRange>, root: HsonNode, provenance: HsonSourceProvenance): void {
-  const location = resolve_projected_hson_location(root, path);
-  const range = location === undefined ? undefined : provenance.range({ kind: "node", path: location.valuePath, role: "coverage" });
-  ranges.set(schema, range ?? provenance.sourceRange);
+function failure(code: HsonSchemaIssueCode, path: readonly (string | number)[], message: string, range?: HsonSchemaSourceRange): HsonSchemaCompilation {
+  return Object.freeze({ ok: false, issues: Object.freeze([Object.freeze({ code, path: Object.freeze([...path]), message, ...(range === undefined ? {} : { range }) })]) });
 }
-function source_range(path: readonly (string | number)[], role: "name" | "coverage", root: HsonNode, provenance: HsonSourceProvenance): HsonSourceRange {
-  const location = resolve_projected_hson_location(root, path);
-  if (location === undefined) return provenance.sourceRange;
-  return provenance.range({ kind: "node", path: role === "name" ? location.wrapperPath : location.valuePath, role }) ?? provenance.sourceRange;
+function bind_range(schema: HsonSchemaRangedNode, path: readonly (string | number)[], ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>, source: HsonSchemaDefinitionSource): void {
+  ranges.set(schema, source_range(path, "coverage", source));
 }
-function scalar_source_range(path: readonly (string | number)[], root: HsonNode, provenance: HsonSourceProvenance): HsonSourceRange | undefined {
-  const location = resolve_projected_hson_location(root, path);
-  return location?.scalarValuePath === undefined ? undefined : provenance.range({ kind: "node", path: location.scalarValuePath, role: "value" });
+function source_range(path: readonly (string | number)[], role: HsonSchemaSourceRole, source: HsonSchemaDefinitionSource): HsonSchemaSourceRange {
+  return source.range(path, role) ?? (source.kind === "authored" ? authored_anchor(path, source) : source.sourceRange);
+}
+function authored_anchor(path: readonly (string | number)[], source: HsonSchemaDefinitionSource): HsonSchemaSourceRange {
+  for (let length = path.length; length >= 0; length -= 1) {
+    const coverage = source.range(path.slice(0, length), "coverage");
+    if (coverage !== undefined) return schema_source_span(coverage, "anchor");
+  }
+  return schema_source_span(source.sourceRange, "anchor");
+}
+function diagnostic_range(path: readonly (string | number)[], source: HsonSchemaDefinitionSource): HsonSchemaSourceRange | undefined {
+  return source.range(path, "diagnostic") ?? (source.kind === "authored" ? authored_anchor(path, source) : undefined);
 }
 
 function hson_schema_symbols(definitions: readonly HsonSchemaDefinition[], uses: readonly HsonSchemaReferenceUse[]): HsonSchemaSymbolTable {
@@ -1045,15 +1033,10 @@ function hson_schema_symbols(definitions: readonly HsonSchemaDefinition[], uses:
   }));
   return Object.freeze({ definitions: Object.freeze(definitionsWithReferences), references: Object.freeze(references) });
 }
-function with_issue_range(value: HsonSchemaIssue, root: HsonNode, provenance: HsonSourceProvenance): HsonSchemaIssue {
+function with_issue_range(value: HsonSchemaIssue, source: HsonSchemaDefinitionSource): HsonSchemaIssue {
   if (value.range !== undefined) return value;
-  const location = resolve_projected_hson_location(root, value.path);
-  if (location === undefined) return value;
-  const range = location.scalarValuePath === undefined ? undefined : provenance.range({ kind: "node", path: location.scalarValuePath, role: "value" });
-  const fallback = provenance.range({ kind: "node", path: location.wrapperPath, role: "name" })
-    ?? provenance.range({ kind: "node", path: location.valuePath, role: "coverage" });
-  const resolved = range ?? fallback;
-  return Object.freeze({ ...value, ...(resolved === undefined ? {} : { range: resolved }) });
+  const range = diagnostic_range(value.path, source);
+  return range === undefined ? value : Object.freeze({ ...value, range });
 }
 
 function count_recursive_sccs(graph: VerifiedCanonicalSchemaGraph): number {

@@ -33,10 +33,10 @@ function check(name: string, run: () => void): void {
   process.stdout.write(`ok ${checks} - ${name}\n`);
 }
 
-const TreeSchema: HsonSchema = Hson.schema`<type "document" defs <Node <tag "item" content <repeat <ref "Node">>>> tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <ref "Node">>>]>>]>>`;
-const TextSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`;
-const MultiSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>`;
-const DataSchema: HsonSchema = Hson.schema`<type "data" root <object <items <array "string">>>>`;
+const TreeSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" defs <Node <tag "item" content <repeat <ref "Node">>>> tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <ref "Node">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const TextSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const MultiSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array <string>>>>>`;
 const item = (): HsonNode => ({ $_tag: "item", $_content: [] });
 const tag = (value: unknown): string | undefined => is_Node(value) ? value.$_tag : undefined;
 const tree = (source: string) => hsonLiveMap.fromLibraries({ page: { document: source, schema: TreeSchema } });

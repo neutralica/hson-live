@@ -7,7 +7,7 @@ import type {
   HsonSchema,
 } from "hson-live";
 import { SameShapeOneSchema, SameShapeTwoSchema, UserSchema } from "./fixtures/hson-schema-mvp/out/producer.js";
-import { PageSchema } from "./fixtures/hson-schema-document/out/producer.js";
+import { PageSchema } from "./fixtures/hson-schema-document/out/internal-document.js";
 
 declare const canonical: HsonCanonical;
 declare const unproved: HsonDataValue;

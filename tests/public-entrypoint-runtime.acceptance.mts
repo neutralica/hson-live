@@ -161,7 +161,7 @@ check("construction facades preserve root and subpath identity and immutability"
     if (!Object.isFrozen(rootMap) || !Object.isFrozen(hson.liveMap)) throw new Error("LiveMap facade is mutable");
     if (!Object.isFrozen(rootTree) || !Object.isFrozen(hson.liveTree)) throw new Error("LiveTree facade is mutable");
     if ("fromTrustedHtml" in hson.liveMap || "fromUntrustedHtml" in hson.liveMap) throw new Error("browser compatibility shape remains");
-    const registry = rootMap.fromLibraries({ page: { document: "<main/>", schema: Hson.schema\`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>\` } });
+    const registry = rootMap.fromLibraries({ page: { document: "<main/>", schema: Hson.schema.fromHson(\`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>\`) } });
     if (registry.doc.must("page").mode !== "document" || registry.doc.must("page").root().$_content.length !== 1) throw new Error("named document registry did not close");
     if (subpathMap.fromLibraries !== rootMap.fromLibraries) throw new Error("registry constructor identity diverged");
     let genericEmptyRejected = false;
@@ -287,7 +287,7 @@ const directHsonDataSources = new Map<string, string>([
     import { hsonLiveMap } from "hson-live/livemap";
     import { Hson } from "hson-live/hson";
 
-    const schema = Hson.schema\`<type "data" root <object <value "number">>>\`;
+    const schema = Hson.schema\`<hson:schema:data <object <'value' <number>>>>\`;
     const map = hsonLiveMap.fromLibraries({ state: { json: { value: -0 }, schema } });
     if ("behaviors" in map || map.behaviors !== undefined) throw new Error("LiveMap exposes the retired receiver");
     const value = Hson.data.from(map.data.must("state").snap());
@@ -340,7 +340,7 @@ for (const order of [
     if (modules.some((module) => Object.hasOwn(module, "HsonData"))) throw new Error("retired public constructor returned");
     const { hsonLiveMap } = await import("hson-live/livemap");
     const { Hson } = await import("hson-live/hson");
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: -0 }, schema: Hson.schema\`<type "data" root <object <value "number">>>\` } });
+    const map = hsonLiveMap.fromLibraries({ state: { json: { value: -0 }, schema: Hson.schema\`<hson:schema:data <object <'value' <number>>>>\` } });
     if (!Object.is(map.data.must("state").snap(["value"]), -0)) throw new Error("conversion changed by import order");
   `);
 }

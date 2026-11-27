@@ -1,5 +1,5 @@
 import * as messages from "./diagnostic-messages.js";
-import { admit_hson_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
+import { admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { HSON_TAGGED_TEMPLATE_REQUIRED } from "../../../src/api/transform/hson-admission.js";
 import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { reject_portable_quid_tokens } from "../../../src/api/transform/parsers/parse-hson-source.js";
@@ -31,7 +31,7 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
   const end = valueEnd === undefined ? undefined : literal.boundaries[valueEnd];
   const span = primary && end !== undefined && end >= primary.end ? { start: primary.start, end } : undefined;
   return {
-    message: error instanceof Error ? error.message : kind === undefined ? messages.hsonAdmissionFailed : `Hson.${kind} requires ${kind === "schema" ? "Schema-definition data" : `${kind}-mode Hson`}.`,
+    message: error instanceof Error ? error.message : kind === undefined ? messages.hsonAdmissionFailed : `Hson.${kind} requires ${`${kind}-mode Hson`}.`,
     range: span ?? primary ?? fallback, source: "Hson", code: details?.code,
     precision: span !== undefined ? "exact" : !primary ? "fallback" : mapSource === undefined && details?.source?.index === literal.raw.length ? "eof" : "point",
     related: (details?.related ?? []).flatMap(item => {
@@ -44,11 +44,26 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
 export function diagnose_hson_tag(source: HsonTaggedTemplateSource): readonly DocumentDiagnosticSpec[] {
   // Reuse D5's raw-template newline/UTF-16 correspondence, with zero holes.
   const literal = hson_tagged_literal(source);
-  const escapeRanges = source.authoringKind === "event" ? hson_tagged_escape_ranges(source) : [];
+  const escapeRanges = source.authoringKind === "event" || source.authoringKind === "schema" ? hson_tagged_escape_ranges(source) : [];
   try {
     if (source.authoringKind === "event") {
       parse_hson_event_tagged_source(source, literal.raw, escapeRanges);
       return [];
+    }
+    if (source.authoringKind === "schema") {
+      const { compilation: result } = compile_hson_schema_tagged_source(source, literal, escapeRanges);
+      if (result.ok) return [];
+      return result.issues.map(issue => {
+        const start = literal.boundaries[issue.range?.start ?? -1];
+        const end = literal.boundaries[issue.range?.end ?? -1];
+        const exact = start !== undefined && end !== undefined && issue.range?.accuracy === "exact";
+        return {
+          range: start === undefined || end === undefined ? source.bodyRange : { start, end },
+          source: "Hson Schema", code: issue.sourceCode ?? issue.code,
+          message: exact ? issue.message : issue.message + " (source anchor)",
+          precision: exact ? "exact" : "anchor", related: [],
+        };
+      });
     }
     const raw = admit_hson_tagged_source(source);
     // Known duplicate names will fail governed admission; diagnose them while
@@ -81,6 +96,11 @@ export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, l
     range: source.substitutionRanges[0]!, source: "Hson", code: HSON_TAGGED_TEMPLATE_REQUIRED,
     precision: "exact", related: [],
   }];
+  if (source.authoringKind === "schema") return literalQuadsOnly ? [] : [{
+    message: "Hson.schema requires a substitution-free tagged template.",
+    range: source.substitutionRanges[0]!, source: "Hson", code: "HSON_SCHEMA_INTERPOLATION_FORBIDDEN",
+    precision: "exact", related: [],
+  }];
   const site = interpolation_site(source, source.fileName);
   const literal = site.literals[0]!;
   const preview = scan_hson_template_segments(
@@ -100,11 +120,6 @@ export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, l
     }
     return undefined;
   };
-  if (source.authoringKind === "schema") return [{
-    message: "Hson.schema requires a substitution-free tagged template.",
-    range: source.substitutionRanges[0]!, source: "Hson", code: "HSON_SCHEMA_INTERPOLATION_FORBIDDEN",
-    precision: "exact", related: [],
-  }];
   const quadDiagnostics: DocumentDiagnosticSpec[] = [];
   const names = new Map<string, AuthoredQuadDeclaration>();
   const collector: HsonSourceLexicalCollector = {

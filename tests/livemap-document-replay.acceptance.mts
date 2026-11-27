@@ -23,9 +23,9 @@ function check(name: string, run: () => void): void {
   }
   process.stdout.write(`ok ${++checks} - ${name}\n`);
 }
-const Empty = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
-const Paragraph = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>`;
-const Data = Hson.schema`<type "data" root <object <value "number">>>`;
+const Empty = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const Paragraph = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const Data = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
 const ordinary = (source = "<main/>") => hsonLiveMap.fromLibraries({ page: { document: source, schema: Empty } });
 const exact = (source: string, schema = Empty) => admit_exact_runtime_livemap_libraries({
   page: { document: parse_hson_exact_runtime(`<html <head/> <body ${source}/>/>`, { allowTopLevelDocumentText: true }), schema },
@@ -87,7 +87,7 @@ check("document restore installs a coherent later state", () => {
   assert.equal(target.doc.must("page").document.byQuid("000000003"), undefined);
 });
 check("capture and restore preserve an empty body and later first insertion", () => {
-  const schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <repeat <tag "item" content "empty">>>]>>`;
+  const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <repeat <tag "item" content "empty">>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const source = hsonLiveMap.fromLibraries({ page: { document: '<html/>', schema } });
   const target = hsonLiveMap.fromLibraries({ page: { document: "<item/>", schema } });
   target.restore(source.capture());

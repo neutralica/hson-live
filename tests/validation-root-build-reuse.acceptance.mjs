@@ -96,11 +96,11 @@ try {
       assert.deepEqual(f.trace(), [{ type: "build" }, { type: "body", name }]);
     }
   });
-  await check("one orchestrated root build executes all three original wrapper destinations", async () => {
+  await check("one orchestrated root build executes all four original wrapper destinations", async () => {
     const f = fixture(), result = await f.run();
     assert.equal(result.exitStatus, 0);
     assert.equal(result.report.rootBuildInvocations, 1);
-    assert.equal(result.report.rootBuildReuses, 3);
+    assert.equal(result.report.rootBuildReuses, 4);
     assert.deepEqual(f.trace(), [{ type: "build" }, ...names.map(name => ({ type: "body", name }))]);
     assert(result.report.stages.every(stage => stage.status === "passed"));
     for (const row of result.report.stages.slice(2)) {
@@ -112,7 +112,7 @@ try {
     assert.notEqual(second.exitStatus, 0, "previous run's intact outputs cannot authorize another run");
     assert.match(second.report.stages[1].error, /this validation invocation/);
     assert.notEqual(second.reportPath, result.reportPath);
-    assert.equal(f.trace().length, 4);
+    assert.equal(f.trace().length, 5);
   });
   await check("failed standalone prerequisite never executes its body", () => {
     const f = fixture({ buildTail: "process.exit(19);" });
@@ -126,7 +126,7 @@ try {
     const result = await f.run([f.rows()[0], unrelated, ...f.rows(names)]);
     assert.equal(result.exitStatus, 0);
     assert.equal(result.report.rootBuildInvocations, 1);
-    assert.equal(result.report.rootBuildReuses, 3);
+    assert.equal(result.report.rootBuildReuses, 4);
     assert.equal(result.report.stages[2].status, "passed");
   });
   await check("collect-all preserves a guarded root build across an unrelated failure", async () => {
@@ -134,16 +134,16 @@ try {
     const unrelated = { name: "unrelated", executable: process.execPath, args: ["-e", "process.exit(11)"] };
     const result = await f.run([f.rows()[0], unrelated, ...f.rows(names)], { collectAll: true });
     assert.equal(result.exitStatus, 11);
-    assert.equal(result.report.rootBuildReuses, 3);
-    assert.deepEqual(result.report.stages.slice(1).map(row => row.status), ["passed", "failed", "passed", "passed", "passed"]);
+    assert.equal(result.report.rootBuildReuses, 4);
+    assert.deepEqual(result.report.stages.slice(1).map(row => row.status), ["passed", "failed", "passed", "passed", "passed", "passed"]);
     assert.deepEqual(f.trace(), [{ type: "build" }, ...names.map(name => ({ type: "body", name }))]);
   });
   await check("collect-all continues guarded consumers after an original suite failure", async () => {
     const f = fixture({ bodyTail: `if(process.env.HSON_VALIDATION_STAGE===${JSON.stringify(names[0])}) process.exit(23);` });
     const result = await f.run(f.rows(), { collectAll: true });
     assert.equal(result.exitStatus, 23);
-    assert.equal(result.report.rootBuildReuses, 2);
-    assert.deepEqual(result.report.stages.slice(1).map(row => row.status), ["passed", "failed", "passed", "passed"]);
+    assert.equal(result.report.rootBuildReuses, 3);
+    assert.deepEqual(result.report.stages.slice(1).map(row => row.status), ["passed", "failed", "passed", "passed", "passed"]);
     assert.deepEqual(f.trace(), [{ type: "build" }, ...names.map(name => ({ type: "body", name }))]);
   });
   await check("collect-all blocks failed root-build dependents and runs independent work", async () => {
@@ -151,7 +151,7 @@ try {
     const independent = { name: "independent", executable: process.execPath, args: ["-e", "process.exit(0)"] };
     const result = await f.run([...f.rows(), independent], { collectAll: true });
     assert.notEqual(result.exitStatus, 0);
-    assert.deepEqual(result.report.stages.slice(1).map(row => row.status), ["failed", "blocked", "blocked", "blocked", "passed"]);
+    assert.deepEqual(result.report.stages.slice(1).map(row => row.status), ["failed", "blocked", "blocked", "blocked", "blocked", "passed"]);
     assert.deepEqual(f.trace(), [{ type: "build" }]);
   });
   await check("failed orchestrated prerequisite cannot be reused even when continuation is requested", async () => {

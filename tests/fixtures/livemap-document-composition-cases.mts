@@ -325,7 +325,7 @@ export function document_composition_cases(check: (name: string, run: () => void
     assert.throws(() => expand_document_composition('test', () => ({ root: deep.root }), document_composition_options({ maxDepth: 2 }), (lib, at) => readPart(map, lib, at)), /depth/);
     atomic(map, () => doc(map).document.flags.set({ kind: 'path', path: [0,0,1,0,0] }, 'part:optional'), /construction/);
     atomic(map, () => map.addLibraries({ emptyPage: { document: '<hson-part lib="parts" at="empty"/>' } }), /exactly one/);
-    atomic(map, () => map.addLibraries({ constrained: { document: '<hson-part lib="parts" at="empty"/>', schema: Hson.schema`<type "document" tag "section">` } }));
+    atomic(map, () => map.addLibraries({ constrained: { document: '<hson-part lib="parts" at="empty"/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "section">` as Parameters<typeof Hson.schema.fromHson>[0]) } }));
   });
 
   check("optional Parts: strict presence, OR semantics, static content and direct whole-value omission", () => {
@@ -1100,7 +1100,7 @@ function retained_composition_cases(check: (name: string, run: () => void) => vo
     const before=map.capture(),ledger=aggregate.identityEpoch().issued(),position=aggregate.hostedPosition();
     overwrite_hson_node(raw,hsonTransform.fromJson({x:part('<p hson:part/>'),late:part('<p')}).toNode());
     assert.deepEqual(map.capture(),before);assert.equal(aggregate.identityEpoch().issued(),ledger);assert.deepEqual(aggregate.hostedPosition(),position);
-    const schema=Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "p" content "empty">]>>]>>`;
+    const schema=Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "p" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     map.addLibraries({valid:{document:'<hson-part lib="parts" at="x"/>',schema}});
     assert.equal(doc(map,"valid").schema.get(),schema);
     atomic(map,()=>doc(map,"valid").document.content.replace({kind:"path",path:[0,0,1,0]},0,element('<i/>')), { code: "SCHEMA_VALIDATION" });

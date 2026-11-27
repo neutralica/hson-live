@@ -78,19 +78,6 @@ const expectedPrimaryProjects = new Map<string, string>([
   ["tests/entrypoints/node/livehost-node.ts", "tests/entrypoints/node/tsconfig.json"],
   ["tests/entrypoints/browser/livetree-browser.ts", "tests/entrypoints/browser/tsconfig.json"],
 ]);
-const schema2Directory = "experiments/schema2";
-const schema2Project = `${schema2Directory}/tsconfig.json`;
-const schema2Files = tracked.filter((file) => dirname(file) === schema2Directory);
-assert.ok(schema2Files.length > 0, "Expected TypeScript sources in the private Schema 2.0 project.");
-for (const file of schema2Files) {
-  const owners = inventory.owners.get(file) ?? [];
-  assert.ok(owners.some((owner) => owner.project === schema2Project && owner.role === "primary" && owner.inclusion === "root"),
-    `${file} must be a root of the primary Schema 2.0 project.`);
-  assert.equal(owners.some((owner) => owner.project === "tsconfig.json"), false,
-    `${file} must stay outside the production TypeScript program.`);
-  expectedPrimaryProjects.set(file, schema2Project);
-}
-
 const repairedAudit = audit_editor_parity(repositoryRoot, [...expectedPrimaryProjects.keys()], manifest.projects, inventory);
 assert.deepEqual(repairedAudit.errors, []);
 assert.equal(repairedAudit.configuredOrdinary, expectedPrimaryProjects.size);

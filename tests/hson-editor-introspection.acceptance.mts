@@ -8,7 +8,8 @@ import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { hson_grammar_checkpoint, hson_interpolation_roles, scan_hson_template_segments, tokenize_hson, type HsonInterpolationRole } from "../src/api/transform/parsers/tokenize-hson.ts";
-import { compile_hson_schema } from "../src/internal/hson-schema/compiler.ts";
+import { observe_hson_schema_source } from "../src/internal/hson-schema/authored/editor-source.ts";
+import { compile_hson_schema_declaration } from "../src/internal/hson-schema/authored/compile-source.ts";
 import { query_hson_editor_context } from "../src/internal/editor-introspection/query.ts";
 import { interpolation_semantic_mismatch, type StaticInterpolationFamily } from "../src/internal/editor-introspection/interpolation-compatibility.ts";
 import { read_transform_error_details } from "../src/core/errors.ts";
@@ -75,7 +76,7 @@ assert.equal(checkpoint("< // comment", "data"), undefined);
 assert.equal(checkpoint("<a <div />", "data"), undefined);
 assert.equal(hson_grammar_checkpoint("<div/>", 3, "data"), undefined);
 
-const compiled = compile_hson_schema('<type "data" root <object <count "number" color "string" presentation <object <theme "string">>>>>');
+const compiled = compile_hson_schema_declaration('<hson:schema:data <object <\'count\' <number> \'color\' <string> \'presentation\' <object <\'theme\' <string>>>>>>');
 assert.equal(compiled.ok, true);
 if (!compiled.ok) throw new Error("Schema fixture failed to compile");
 const complete = (source: string) => query_hson_editor_context({ mode: "data", source, cursor: source.length, schema: compiled.value });
@@ -84,75 +85,34 @@ assert.deepEqual(complete("<count 1 co").candidates.map(candidate => candidate.l
 assert.deepEqual(complete("<presentation <th").candidates.map(candidate => candidate.label), ["theme"]);
 assert.deepEqual(complete("<co").checkpoint?.range, { start: 1, end: 3 });
 assert.deepEqual(query_hson_editor_context({ mode: "data", source: "<co", cursor: 3 }).candidates, []);
-assert.deepEqual(query_hson_editor_context({ mode: "schema", source: '<type "data" ro', cursor: 15 }).candidates.map(candidate => candidate.label), ["root"]);
-for (const [source, labels] of [
-  ['<type "data" defs <> ', ["root"]],
-  ['<type "data" root "string" ', []],
-  ['<type "data" content <> ', []],
-  ['<type "data" expression "string" ', []],
-  ['<type "data" co', []],
-  ['<type "data" ex', []],
-] as const) {
-  assert.deepEqual(query_hson_editor_context({ mode: "schema", source, cursor: source.length }).candidates.map(candidate => candidate.label), labels);
-}
-
-for (const [marked, labels, replacement] of [
-  ["<|", ["type"], ""], ['<| type "data">', [], ""],
-  ['<type "data" |', ["defs", "root"], ""],
-  ['<type "data" | defs <>>', [], ""], ['<type "data" defs <> |', ["root"], ""],
-  ['<type "data" | root "string">', ["defs"], ""],
-  ['<type "data" defs <> | root <object <>>>', [], ""],
-  ['<type "data" root <object <>> |', [], ""], ['<type "data" root "string" |', [], ""],
-  ['<type "data" ro|ot <object <>>>', ["root"], "root"],
-  ['// 🧭\r\n<type "data" defs <> ro|ot "number">', ["root"], "root"],
-  ['<type "data" de|fs <> // >\r\n> // trailing >', ["defs"], "defs"],
-  ['<type "data" de|fs <Foo <ref "Missing">>>', [], "defs"],
-  ['<ty|pe "data">', ["type"], "type"],
-  ['<ty|pe "document" content "empty">', [], "type"],
-  ['<defs <> type "data" |', [], ""],
-] as const) {
-  const cursor = marked.indexOf("|"), source = marked.replace("|", "");
-  const result = query_hson_editor_context({ mode: "schema", source, cursor });
-  const start = replacement ? source.indexOf(replacement) : cursor;
-  assert.deepEqual(result.checkpoint?.range, { start, end: start + replacement.length });
-  assert.deepEqual(result.candidates.map(item => item.label), labels);
-}
-
 for (const [marked, expected] of [
-  ['<type "data" r| <x> root "string">', []],
-  ['<type "data" r| <x <y>> root "string">', []],
-  ['<type "data" |root "string">', ["root"]],
-  ['<type "data" |root <> root <object <>>>', ["defs"]],
-  ['<type "data" defs <> |defs "number">', ["root"]],
-  ['<type "data" |defs "string">', ["root"]],
-  ['<type "data" // first 🪷\r\n | // next\r\n root "string">', ["defs"]],
-  ['<type "data" |// comment\r\n root "string">', ["defs"]],
-  ['<type "data" // first 🪷| here\r\n root "string">', []],
+  ["<hson:schema:doc|", ["hson:schema:document"]],
+  ["<hson:schema:document a|", ["any"]],
+  ["<hson:schema:data <obj|", ["object"]],
+  ['<hson:schema:data <array minl|', ["minlen"]],
+  ["<hson:schema:data <object <'name' opt|", ["optional"]],
+  ['<hson:schema:data <array unique={|', []],
+  ['<hson:schema:data <exact "|">>', []],
 ] as const) {
   const cursor = marked.indexOf("|"), source = marked.replace("|", "");
-  const { checkpoint, candidates } = query_hson_editor_context({ mode: "schema", source, cursor });
-  assert.deepEqual(candidates.map(item => item.label), expected, marked);
-  for (const candidate of candidates) {
-    assert.ok(checkpoint);
-    const { start, end } = checkpoint.range;
-    const text = start === end ? candidate.insertText + " <>" : candidate.insertText;
-    assert.ok(compile_hson_schema(source.slice(0, start) + text + source.slice(end)).ok, marked);
-  }
+  const completion = observe_hson_schema_source(source, cursor).completion;
+  assert.deepEqual(completion?.kind === "syntax" ? completion.names : [], expected, marked);
+  if (completion) assert.ok(completion.range.start <= cursor && cursor <= completion.range.end);
 }
 
-const union = compile_hson_schema('<type "data" defs <U <union [<object <kind <exact "left"> shared "string" left "number">>, <object <kind <exact "right"> shared "string" right "number">>]>> root <ref "U">>');
+const union = compile_hson_schema_declaration('<hson:schema:data <defs <\'U\' <union [<object <\'kind\' <exact "left"> \'shared\' <string> \'left\' <number>>>, <object <\'kind\' <exact "right"> \'shared\' <string> \'right\' <number>>>]>>> <ref "U">>');
 assert.equal(union.ok, true);
 if (union.ok) assert.deepEqual(query_hson_editor_context({ mode: "data", source: "<", cursor: 1, schema: union.value }).candidates.map(candidate => candidate.label), ["kind", "shared"]);
 
 const contextual: { schema: string; cases: { name: string; body: string; expected: string[] }[] } = JSON.parse(readFileSync(new URL("./fixtures/contextual-completion.json", import.meta.url), "utf8"));
-const contextualSchema = compile_hson_schema(contextual.schema);
+const contextualSchema = compile_hson_schema_declaration(contextual.schema);
 assert.ok(contextualSchema.ok, JSON.stringify(contextualSchema));
 for (const { name, body, expected } of contextual.cases) {
   const result = query_hson_editor_context({ mode: "data", source: body.replace("|", ""), cursor: body.indexOf("|"), schema: contextualSchema.value });
   assert.deepEqual(result.candidates.map(candidate => candidate.label), expected, name);
 }
-const optionalTuple = compile_hson_schema('<type "data" root <object <pair <tuple ["number", <optional "string">]>>>>');
-assert.ok(!optionalTuple.ok && optionalTuple.issues.some(issue => issue.code === "ILLEGAL_OPTIONAL"), "Optional tuple entries are not accepted grammar");
+const optionalTuple = compile_hson_schema_declaration('<hson:schema:data <object <\'pair\' <tuple [<number>, <optional>]>>>>');
+assert.ok(!optionalTuple.ok && optionalTuple.issues.some(issue => issue.code === "INVALID_SCHEMA_EXPRESSION"), "Optional tuple entries are not accepted grammar");
 
 const roles = query_hson_editor_context({ mode: "document", source: '<main "" />', slots: [{ offset: 7, substitution: 0 }] }).interpolationRoles;
 assert.deepEqual(roles, ["quoted-string"]);

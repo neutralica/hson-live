@@ -64,7 +64,7 @@ try {
   ], { encoding: "utf8" });
   if (bundle.status !== 0) throw new Error(bundle.stderr || "Document SSR browser bundle failed.");
 
-  const LocalPageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" data-revision <optional "string">>> content <sequence [<tag "p" content "string">]>>]>>]>>`;
+  const LocalPageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" data-revision <optional "string">>> content <sequence [<tag "p" content "string">]>>]>>]>>`);
   const localMap = admit_exact_runtime_livemap_libraries({
     page: { document: parse_hson_exact_runtime(`<html <head/> <body <main id="local-ssr" <p @000005201 "ab"/>/>/>/>`, { allowTopLevelDocumentText: true }), schema: LocalPageSchema },
   });
@@ -72,7 +72,7 @@ try {
   const local = localMap.cut({ html: "page" });
   assert.doesNotMatch(local.html, /hson:quid|000005201/);
   assert.doesNotMatch(JSON.stringify(local.libs), /000005201|"quid"/);
-  const FullPageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content <sequence [<tag "title" content "string">]>>, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`;
+  const FullPageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content <sequence [<tag "title" content "string">]>>, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`);
   const fullMap = hson.liveMap.fromLibraries({ page: { document: `<html <head <title "SSR"/>/> <body <main "whole"/>/>/>`, schema: FullPageSchema } });
   const full = fullMap.cut({ html: "page" });
   const quadCuts = [false, true].map(multiple => {
@@ -84,8 +84,8 @@ try {
     assert.doesNotMatch(cut.html, /hson:quid/);
     return { multiple, cut, serverQuids };
   });
-  const LocalLibrariesStateSchema = Hson.schema`<type "data" root <object <count "number">>>`;
-  const LocalLibrariesPageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string">> content <sequence [<tag "button" content "empty">]>>]>>]>>`;
+  const LocalLibrariesStateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+  const LocalLibrariesPageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string">> content <sequence [<tag "button" content "empty">]>>]>>]>>`);
   const localSelectionMap = admit_exact_runtime_livemap_libraries({
     state: { json: { count: 7 }, schema: LocalLibrariesStateSchema },
     omitted: { json: true },
@@ -95,9 +95,9 @@ try {
   assert.doesNotMatch(localSelection.html, /hson:quid|000005204/);
   assert.doesNotMatch(JSON.stringify(localSelection.libs), /000005204|identityEpoch|issuedQuids|"identity"|"quid"/);
 
-  const StateSchema = Hson.schema`<type "data" root <object <count "number">>>`;
-  const PageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" data-recovered <optional "string">>> content <sequence [<tag "button" attrs <props <data-async <optional "string">>> content "empty">]>>]>>]>>`;
-  const AdminSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" attrs <props <data-recovered <optional "string">>> content "empty">]>>]>>`;
+  const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+  const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" data-recovered <optional "string">>> content <sequence [<tag "button" attrs <props <data-async <optional "string">>> content "empty">]>>]>>]>>`);
+  const AdminSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" attrs <props <data-recovered <optional "string">>> content "empty">]>>]>>`);
   const browserInteraction = Object.freeze({
     id: "ssr-click",
     subject: Object.freeze({ library: "page", path: [0, 0, 1, 0, 0, 0, 0] }),

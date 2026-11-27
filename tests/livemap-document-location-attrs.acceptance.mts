@@ -31,10 +31,10 @@ const check = (name: string, run: () => void): void => {
     testEvents.terminal("fail");
     throw error;
   } checks += 1; process.stdout.write(`ok ${checks} - ${name}\n`); };
-const EmptyMain = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
-const TextMain = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`;
-const ButtonMain = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" content "empty">]>>]>>]>>`;
-const SectionMain = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "section" content <sequence [<tag "button" content "empty">]>>]>>]>>]>>`;
+const EmptyMain = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const TextMain = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const ButtonMain = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" content "empty">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const SectionMain = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "section" content <sequence [<tag "button" content "empty">]>>]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const registry = (source: string) => {
   const schema = source.includes("<section") ? SectionMain : source.includes("<button") ? ButtonMain : source.includes('"text"') ? TextMain : EmptyMain;
   return hsonLiveMap.fromLibraries({ page: { document: source, schema } });

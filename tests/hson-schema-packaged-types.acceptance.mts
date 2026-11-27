@@ -5,19 +5,18 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import test from "node:test";
-import { generate_hson_schema_evidence } from "../../src/internal/hson-schema/generated-evidence.js";
-import { compile_schema_source } from "./compile-source.js";
+import { generate_hson_schema_evidence } from "../src/internal/hson-schema/generated-evidence.js";
 
-const root = resolve(import.meta.dirname, "../..");
+const root = resolve(import.meta.dirname, "..");
 const temporary = mkdtempSync(join(tmpdir(), "hson-schema2-types-"));
 process.once("exit", () => rmSync(temporary, { recursive: true, force: true }));
 const installed = join(temporary, "node_modules/hson-live");
 cpSync(join(root, "node_modules"), join(temporary, "node_modules"), {
-  recursive: true, dereference: true, filter: path => !basename(path).startsWith("."),
+  recursive: true, dereference: true, filter: path => !basename(path).startsWith(".") && path !== join(root, "node_modules/node_modules"),
 });
 mkdirSync(installed, { recursive: true });
 // Exercise the published file list and entrypoints from a fresh build.
-const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", temporary], {
+const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", temporary, "--cache", join(temporary, "npm-cache")], {
   cwd: root, encoding: "utf8", shell: process.platform === "win32",
 });
 assert.equal(packed.status, 0, [packed.stdout, packed.stderr, packed.error?.message].join("\n"));
@@ -47,11 +46,9 @@ function run(...args: string[]): string {
 }
 
 function evidence(name: string, authored: string) {
-  const result = compile_schema_source(authored);
-  assert.ok(result.ok, result.ok ? undefined : JSON.stringify(result.issues));
   return {
-    source: result.schema1Source,
-    generated: generate_hson_schema_evidence(name, result.schema1Source, `index.ts#${name}`),
+    source: authored,
+    generated: generate_hson_schema_evidence(name, authored, `index.ts#${name}`),
   };
 }
 function useEvidence(name: string, source: string): string {
@@ -64,7 +61,7 @@ test("public materialized dynamic and optional reads require narrowing, includin
   const names = ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__", "ordinary"];
   const optional = names.map(name => `'${name}' optional <ref "Numeric">`).join(" ");
   const required = names.map(name => `'${name}' <ref "Numeric">`).join(" ");
-  const rows = evidence("Rows", `<data <defs <
+  const rows = evidence("Rows", `<hson:schema:data <defs <
     'Numeric' <number>
     'ExactRow' <object <${optional}>>
     'OpenRow' <object <${optional} any <number>>>
@@ -76,7 +73,7 @@ test("public materialized dynamic and optional reads require narrowing, includin
     'maybe' optional <ref "ExactRow">
     any <number>
   >>>`);
-  const open = evidence("Open", "<data <object any <number>>>");
+  const open = evidence("Open", "<hson:schema:data <object any <number>>>");
   const directory = project("reads", `
 ${imports}
 ${useEvidence("Rows", rows.source)}
@@ -176,14 +173,14 @@ try {
 
 test("packed Data reads, LiveMap projections and write proposals keep separate guarantees", () => {
   const schemas = {
-    Broad: evidence("Broad", "<data <any>>"),
-    Nested: evidence("Nested", "<data <object <'value' <any>>>>"),
-    Open: evidence("Open", `<data <defs <
+    Broad: evidence("Broad", "<hson:schema:data <any>>"),
+    Nested: evidence("Nested", "<hson:schema:data <object <'value' <any>>>>"),
+    Open: evidence("Open", `<hson:schema:data <defs <
       'Child' <object <'name' <string> 'size' optional <number> 'children' optional <array <ref "Child">>>>
     >> <object <
       'id' <string> 'required' <number> 'size' optional <number> 'child' <ref "Child"> any <number>
     >>>`),
-    Closed: evidence("Closed", "<data <object <'id' <string> 'toString' <number> 'size' optional <number>>>>"),
+    Closed: evidence("Closed", "<hson:schema:data <object <'id' <string> 'toString' <number> 'size' optional <number>>>>"),
   };
   const directory = project("read-write", `
 ${imports}
@@ -354,10 +351,10 @@ for (const size of [() => 1, undefined, "wrong"]) {
 
 test("packed object projections and proposals distinguish definite keys and own candidate fields", () => {
   const schemas = {
-    Exact: evidence("Exact", "<data <object <'id' <string> 'toString' <number> 'valueOf' <number> 'maybe' optional <number>>>>"),
-    Open: evidence("Open", "<data <object <'id' <string> 'toString' <number> 'constructor' optional <number> any <number>>>>"),
-    Empty: evidence("Empty", "<data <object>>"),
-    State: evidence("State", `<data <defs <
+    Exact: evidence("Exact", "<hson:schema:data <object <'id' <string> 'toString' <number> 'valueOf' <number> 'maybe' optional <number>>>>"),
+    Open: evidence("Open", "<hson:schema:data <object <'id' <string> 'toString' <number> 'constructor' optional <number> any <number>>>>"),
+    Empty: evidence("Empty", "<hson:schema:data <object>>"),
+    State: evidence("State", `<hson:schema:data <defs <
       'Node' <object <'n' <number> 'constructor' optional <number> 'children' <array <ref "Node">>>>
     >> <object <
       'label' <string> 'toString' optional <number> 'count' optional <number>
@@ -521,7 +518,7 @@ function chain(prefix: string, count: number, terminal: string): string {
 }
 
 const count = 2400;
-const authoredChain = `<data <defs <${chain("T", count, "<number>")}>> <object any <ref "T0">>>`;
+const authoredChain = `<hson:schema:data <defs <${chain("T", count, "<number>")}>> <object any <ref "T0">>>`;
 
 test("stock TypeScript compiles a standalone generated declaration for 2,400 aliases", () => {
   const { source, generated } = evidence("Rows", authoredChain);
@@ -555,7 +552,7 @@ void [last, certified, invalid, other];
 });
 
 test("stock TypeScript preserves terminal shapes, named aliases and productive recursion", () => {
-  const { source, generated } = evidence("Shapes", `<data <defs <
+  const { source, generated } = evidence("Shapes", `<hson:schema:data <defs <
     ${chain("Short", 3, '<ref "Leaf">')}
     ${chain("Medium", 192, '<ref "Leaf">')}
     ${chain("Independent", 4, "<boolean>")}
@@ -615,4 +612,63 @@ export const certified = Rows.certify({});
   run(cli, "check", "--project", config);
   run(stockCompiler, "-p", summary.project, "--pretty", "false", "--noEmit");
   assert.equal(readFileSync(join(directory, "index.ts"), "utf8"), input);
+});
+
+test("public declaration generates, withdraws, and restores evidence for a running LiveMap consumer", () => {
+  const input = `
+import { Hson, type HsonDocument, type JsonFromSchema } from "hson-live/hson";
+import { hsonLiveMap } from "hson-live/livemap";
+export const State = Hson.schema\`<hson:schema:data
+  <defs <'Lane' <object <'label' <string> 'children' <array <ref "Lane">>>>>>
+  <object <'label' <string> 'lanes' optional <array <ref "Lane">> any <number int min="0">>>
+>\`;
+const Page = Hson.schema\`<hson:schema:document any>\`;
+const document: HsonDocument<typeof Page> = Page.certify(Hson.document\`<main "ok"/>\`);
+const app = hsonLiveMap.fromLibraries({
+  state: { json: { label: "Demo", clicks: 1, lanes: [{ label: "A", children: [] }] }, schema: State },
+  page: { document, schema: Page },
+});
+const state = app.data.must("state");
+const value: JsonFromSchema<typeof State> = state.snap();
+const label: string = value.label;
+const lanes: unknown = value.lanes;
+const first: unknown = Array.isArray(lanes) ? lanes[0]?.label : undefined;
+const clicks: unknown = value["clicks"];
+if (label !== "Demo" || first !== "A" || clicks !== 1 || app.doc.must("page").mode !== "document") {
+  throw new Error("Unexpected governed application state.");
+}
+state.at([]).asObject()!.object.setKey("clicks", 2);
+if (state.snap(["clicks"]) !== 2) throw new Error("Typed wildcard mutation did not publish.");
+// @ts-expect-error known property and recursive children maintain their read structure
+const wrong: number = value.label;
+void wrong;
+`;
+  const directory = project("public-live-map", input);
+  const file = join(directory, "index.ts");
+  const config = join(directory, "tsconfig.json");
+  const generated = JSON.parse(run(cli, "generate", "--project", config));
+  const evidenceFile = join(generated.project, "../evidence/index.ts/State.hson-schema.generated.ts");
+  const before = readFileSync(evidenceFile, "utf8");
+  assert.match(before, /readonly label: string/);
+  assert.match(before, /readonly lanes\?/);
+  run(cli, "build", "--project", config);
+  run(join(directory, "out/index.js"));
+
+  const invalid = input.replace('min="0"', 'min="oops"') +
+    'export const MissingExact = Hson.schema`<hson:schema:data <exact>>`;\n' +
+    'export const MissingItem = Hson.schema`<hson:schema:data <array>>`;\n';
+  writeFileSync(file, invalid);
+  const rejected = spawnSync(process.execPath, [cli, "generate", "--project", config], { encoding: "utf8" });
+  assert.notEqual(rejected.status, 0);
+  const line = invalid.split("\n").findIndex(text => text.includes("oops")) + 1;
+  const column = invalid.split("\n")[line - 1]!.indexOf("min=") + 1;
+  assert.match(rejected.stderr, new RegExp(`index\\.ts:${line}:${column}: State \\[SCHEMA_LOWERING\\]:`));
+  assert.match(rejected.stderr, /MissingExact \[SCHEMA_LOWERING\] \(anchor\):/);
+  assert.match(rejected.stderr, /MissingItem \[SCHEMA_LOWERING\] \(anchor\):/);
+  assert.throws(() => readFileSync(evidenceFile), { code: "ENOENT" });
+
+  writeFileSync(file, input);
+  run(cli, "generate", "--project", config);
+  assert.equal(readFileSync(evidenceFile, "utf8"), before);
+  run(cli, "check", "--project", config);
 });

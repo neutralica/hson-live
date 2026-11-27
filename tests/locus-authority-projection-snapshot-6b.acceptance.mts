@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
 import { corrupt_tagged_payload } from "./helpers/tagged-codec-fixture.mts";
 import { client_projection_map } from "./helpers/client-projection.mts";
@@ -11,12 +12,12 @@ import { make_locus_session_manager } from "../src/api/locus/locus.session.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
 import { encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 
-const DataSchema: HsonSchema = Hson.schema`<type "data" root <object <value "string">>>`;
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
-const LocalDocSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`;
-const PrivateSchema: HsonSchema = Hson.schema`<type "data" root <object <PRIVATE_SCHEMA_SENTINEL "string">>>`;
-const UnselectedSchema: HsonSchema = Hson.schema`<type "data" root <object <UNSELECTED_SCHEMA_SENTINEL "string">>>`;
-const HiddenDocSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "hidden" content "empty">]>>]>>`;
+const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+const PageSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`);
+const LocalDocSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`);
+const PrivateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'PRIVATE_SCHEMA_SENTINEL' <string>>>>`;
+const UnselectedSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'UNSELECTED_SCHEMA_SENTINEL' <string>>>>`;
+const HiddenDocSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "hidden" content "empty">]>>]>>`);
 const listener = Object.freeze({ event: "click", target: "element" as const, capture: false, once: false,
   passive: false, missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false, stopImmediatePropagation: false });
 
@@ -67,7 +68,7 @@ assert.deepEqual(decoded, projected);
 const equivalentSource = { ...decoded, libraries: decoded.libraries.map(entry => ({ ...entry, schema: ` ${entry.schema} ` })) };
 assert.deepEqual(admit_authority_projection_snapshot(equivalentSource), decoded);
 assert.throws(() => admit_authority_projection_snapshot({ ...equivalentSource,
-  libraries: equivalentSource.libraries.map(entry => ({ ...entry, schema: '<type "data" root "any">' })) }), /malformed/i);
+  libraries: equivalentSource.libraries.map(entry => ({ ...entry, schema: '<hson:schema:data <any>>' })) }), /malformed/i);
 assert.equal(decoded.revision, map.rev);
 assert.equal(decoded.projectionDigest, effective.digest);
 assert.deepEqual(decoded.writableDocuments, ["allowedPage"]);

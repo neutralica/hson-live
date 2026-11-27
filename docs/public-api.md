@@ -77,7 +77,7 @@ trust-ingress acceptance tests.
 import { hsonLiveMap } from "hson-live/livemap";
 import { Hson } from "hson-live/hson";
 
-const StateSchema = Hson.schema`<type "data" root <object <count "number">>>`;
+const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
 const map = hsonLiveMap.fromLibraries({ state: { data: { count: 0 }, schema: StateSchema } });
 map.data.must("state").at(["count"]).set(1);
 const count = map.data.must("state").at(["count"]).snap();
@@ -115,7 +115,7 @@ import { reflect_document } from "hson-live/mirror";
 import { hsonTransform } from "hson-live/transform";
 import { Hson } from "hson-live/hson";
 
-const PageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+const PageSchema = Hson.schema`<hson:schema:document any>`;
 const map = hsonLiveMap.fromLibraries({
   page: { document: hsonTransform.fromTrustedHtml("<main/>").toNode(), schema: PageSchema },
 });

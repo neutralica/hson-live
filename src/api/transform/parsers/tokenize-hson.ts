@@ -48,15 +48,10 @@ export type HsonGrammarCheckpoint = Readonly<{
   existing: readonly string[];
   range: Readonly<{ start: number; end: number }>;
   openContainers: readonly ("object" | "array" | "element")[];
-  rootType?: "data" | "document";
   /** Interior of a scanner-proven quoted value, including an unfinished EOF value. */
   quoted?: Readonly<{ complete: boolean; closingDelimiters: readonly string[] }>;
   /** Authored data observed by the scanner; interpolation values remain unknown. */
   dataFacts?: readonly HsonEditorDataFact[];
-  /** Incomplete source at a Schema root member checkpoint. */
-  schemaContinuation?: "missing-operand" | "unterminated";
-  /** Scanner-confirmed closing delimiter for a complete Schema envelope. */
-  schemaRootClose?: number;
   /** Scanner-owned header observation, including attributes after the cursor. */
   element?: Readonly<{ tag: string; start: number; attributes: readonly RawAttr[]; contentTags: readonly string[] }>;
   attribute?: string;
@@ -72,37 +67,22 @@ export function hson_grammar_checkpoint(
   source: string, cursor: number, mode: HsonEditorMode,
   slots: readonly HsonTemplateSlot[] = [],
 ): HsonGrammarCheckpoint | undefined {
-  if (!Number.isInteger(cursor) || cursor < 0 || cursor > source.length || source.length > 128_000) return undefined;
+  if (mode === "schema" || !Number.isInteger(cursor) || cursor < 0 || cursor > source.length || source.length > 128_000) return undefined;
   const stop = {};
   let result: HsonGrammarCheckpoint | undefined;
   const dataFacts: HsonEditorDataFact[] = [];
   const scanner = new HsonScanner(source, 0, undefined, mode === "data" || mode === "document" ? slots : slots.filter(slot => slot.offset < cursor),
-    mode === "schema" ? "data" : mode, slots.map(() => ""), mode, cursor, checkpoint => {
-      if (result === undefined || (mode === "document" || mode === "schema" && result.kind === "member" && result.path.length === 0) && result.kind === checkpoint.kind
+    mode, slots.map(() => ""), mode, cursor, checkpoint => {
+      if (result === undefined || mode === "document" && result.kind === checkpoint.kind
         && result.range.start === result.range.end && checkpoint.range.start < checkpoint.range.end) result = checkpoint;
-      // Schema root fields, Data discriminators and Document attributes may follow the cursor. Stop at
-      // the first syntax failure, retaining only facts the scanner actually saw.
-      if (mode !== "data" && mode !== "document" && !(mode === "schema" && result.kind === "member" && result.path.length === 0)) throw stop;
+      // Data discriminators and Document attributes may follow the cursor.
+      if (mode !== "data" && mode !== "document") throw stop;
     }, undefined, undefined, mode === "document", fact => { dataFacts.push(fact); });
   try { scanner.scan(); } catch (error) {
     if (error !== stop && result === undefined) return undefined;
-    const details = read_transform_error_details(error);
-    const code = details?.code;
-    if ((mode === "data" || mode === "schema") && code === "HSON_OBJECT_DUPLICATE_MEMBER") return undefined;
-    if (mode === "schema" && result?.kind === "member" && result.path.length === 0) {
-      if (code === "HSON_CONTAINER_UNTERMINATED") return { ...result, schemaContinuation: "unterminated", dataFacts };
-      // A missing operand is editable only at the observed name. An error in
-      // a nested operand may still hide later siblings of the root.
-      if (code === "missing-object-member-value" && details?.source?.index === result.range.start) {
-        return { ...result, schemaContinuation: "missing-operand", dataFacts };
-      }
-      return undefined;
-    }
+    if (mode === "data" && read_transform_error_details(error)?.code === "HSON_OBJECT_DUPLICATE_MEMBER") return undefined;
   }
-  if (result && (mode === "data" || mode === "schema" && result.kind === "member" && result.path.length === 0)) {
-    return { ...result, dataFacts, ...(mode === "schema" && scanner.schemaRootClose !== undefined
-      ? { schemaRootClose: scanner.schemaRootClose } : {}) };
-  }
+  if (result && mode === "data") return { ...result, dataFacts };
   return result;
 }
 
@@ -347,8 +327,6 @@ class HsonScanner {
   private readonly editorContainers: ("object" | "array" | "element")[] = [];
   private readonly editorClosingDelimiters: string[] = [];
   private editorExisting: readonly string[] = [];
-  private editorRootType: "data" | "document" | undefined;
-  schemaRootClose: number | undefined;
   private editorCommentEof = false;
   private editorElement: HsonGrammarCheckpoint["element"];
   private editorAttribute: string | undefined;
@@ -663,7 +641,7 @@ class HsonScanner {
   }
 
   private observeData(value: { kind: "scalar"; value: string | number | boolean | null } | { kind: "object" | "array" | "unknown" | "member" }, start: number): void {
-    if (this.editorMode === "data" || this.editorMode === "schema" && this.editorPath.length === 1) this.editorDataFact?.({ ...value, path: [...this.editorPath], range: { start, end: this.index } });
+    if (this.editorMode === "data") this.editorDataFact?.({ ...value, path: [...this.editorPath], range: { start, end: this.index } });
   }
 
   private bareValueCheckpoint(start: number, raw: string): void {
@@ -685,7 +663,7 @@ class HsonScanner {
           ...(this.editorElement === undefined ? {} : { element: this.editorElement }),
           ...(this.editorAttribute === undefined ? {} : { attribute: this.editorAttribute }),
           ...(pendingValue ? { pendingValue: true } : {}),
-          openContainers: [...this.editorContainers], ...(this.editorRootType === undefined ? {} : { rootType: this.editorRootType }) });
+          openContainers: [...this.editorContainers] });
       }
     }
     if (this.collector?.completionSlot === undefined) return;
@@ -794,7 +772,7 @@ class HsonScanner {
     this.assertNesting(depth);
     const openPos = this.position();
     const closeKind = this.editorMode === undefined ? this.classifyAngleCloser(openPos) : this.editorAngleCloser(openPos);
-    if (this.editorMode === "data" || this.editorMode === "schema") {
+    if (this.editorMode === "data") {
       if (closeKind !== CLOSE_KIND.obj) this.fail("element syntax is not a data value", openPos, "HSON_STRUCTURAL_MODE_CROSSING");
     } else if (this.editorMode === "document" && closeKind !== CLOSE_KIND.elem) {
       this.fail("object syntax is not document content", openPos, "HSON_STRUCTURAL_MODE_CROSSING");
@@ -822,7 +800,7 @@ class HsonScanner {
       const code = read_transform_error_details(error)?.code;
       if (code !== "HSON_CONTAINER_UNTERMINATED"
         && !(code === "HSON_STRING_UNTERMINATED" && this.editorMode !== "canonical" && this.editorCursor === this.source.length)) throw error;
-      if (this.editorMode === "data" || this.editorMode === "schema") return CLOSE_KIND.obj;
+      if (this.editorMode === "data") return CLOSE_KIND.obj;
       if (this.editorMode === "document") return CLOSE_KIND.elem;
       throw error;
     }
@@ -853,7 +831,7 @@ class HsonScanner {
       return;
     }
 
-    this.skipTrivia(false, true);
+    this.skipTrivia();
     this.completionSlot("member");
     if (this.atEnd()) this.fail(`unterminated object`, openPos, "HSON_CONTAINER_UNTERMINATED");
 
@@ -869,7 +847,7 @@ class HsonScanner {
         this.fail(`invalid persisted QUID "${value}"`, quidPos, "HSON_OBJECT_QUID_INVALID");
       }
       quid = { value, start: quidPos, end: this.previousPosition() };
-      const separated = this.skipTrivia(false, true);
+      const separated = this.skipTrivia();
       if (this.peek() !== ">" && !separated) {
         this.fail(
           `required trivia is missing after persisted object QUID declaration`,
@@ -941,12 +919,8 @@ class HsonScanner {
       const nameEnd = this.index;
       this.completionSlot("member", namePos.index);
       assert_authored_hson_source_name(name, namePos);
-      // The edited name is removed by replacement. All other declarations
-      // still participate in the scanner's ordinary duplicate check.
-      const editingName = this.editorMode === "schema" && this.editorPath.length === 0 &&
-        this.editorCursor !== undefined && this.editorCursor >= namePos.index && this.editorCursor <= nameEnd;
       const first = declarations.get(name);
-      if (!editingName && first !== undefined) {
+      if (first !== undefined) {
         this.fail(
           `[duplicate-object-member] duplicate Hson object member "${name}"; first declared at ${first.line}:${first.col} (index ${first.index})`,
           namePos,
@@ -954,7 +928,7 @@ class HsonScanner {
           [{ role: "first-declaration", pos: first }],
         );
       }
-      if (!editingName) declarations.set(name, namePos);
+      declarations.set(name, namePos);
       this.editorExisting = [...declarations.keys()];
       this.editorPath.push(name);
       this.observeData({ kind: "member" }, namePos.index);
@@ -995,12 +969,11 @@ class HsonScanner {
         coverageEnd: memberEnd,
       });
 
-      const separated = this.skipTrivia(false, true);
+      const separated = this.skipTrivia();
       if (separated) this.completionSlot("member");
       if (this.atEnd()) this.fail(`unterminated object`, openPos, "HSON_CONTAINER_UNTERMINATED");
       if (this.peek() === ">") {
         const closePos = this.position();
-        if (this.editorMode === "schema" && this.editorContainers.length === 1) this.schemaRootClose = closePos.index;
         this.consumeExpected(">");
         const token = this.emit(CREATE_END_TOKEN(CLOSE_KIND.obj, closePos));
         if (this.collector !== undefined) this.recordToken(token, {
@@ -1032,13 +1005,6 @@ class HsonScanner {
     if (ch === `"`) {
       const pos = this.position();
       const value = this.scanContentString();
-      if (this.editorMode === "schema" && this.editorPath.length === 1) {
-        try {
-          const parsed: unknown = JSON.parse(value.raw);
-          if (typeof parsed === "string") this.observeData({ kind: "scalar", value: parsed }, pos.index);
-          if (memberName === "type" && (parsed === "data" || parsed === "document")) this.editorRootType = parsed;
-        } catch { /* Invalid strings are handled by the scanner. */ }
-      }
       const token = this.emit({ ...CREATE_TEXT_TOKEN(value.raw, true, pos), ...(value.directValue === undefined ? {} : { directValue: value.directValue }) });
       if (this.collector !== undefined) this.recordToken(token, {
         roles: { coverage: { start: pos.index, end: this.index }, value: { start: pos.index, end: this.index } },
@@ -1730,13 +1696,13 @@ class HsonScanner {
 
   private quotedValueCheckpoint(start: number, complete: boolean): void {
     const cursor = this.editorCursor;
-    if (this.editorMode !== "schema" && this.editorMode !== "data" || cursor === undefined || cursor < start || cursor > this.index) return;
+    if (this.editorMode !== "data" || cursor === undefined || cursor < start || cursor > this.index) return;
     // Without a closing quote, only an EOF cursor with an unambiguous value
     // prefix is editable. Never consume a malformed suffix or another member.
     if (!complete && (cursor !== this.index || /[\r\n<>«»]/.test(this.source.slice(start, this.index)))) return;
     this.editorCheckpoint?.({ kind: "value", path: [...this.editorPath], existing: [...this.editorExisting],
       range: { start, end: this.index }, openContainers: [...this.editorContainers],
-      ...(this.editorRootType === undefined ? {} : { rootType: this.editorRootType }), quoted: { complete, closingDelimiters: [...this.editorClosingDelimiters].reverse() } });
+      quoted: { complete, closingDelimiters: [...this.editorClosingDelimiters].reverse() } });
   }
 
   private editorStringObservation(): EditorStringObservation | undefined {
@@ -2232,7 +2198,7 @@ class HsonScanner {
     this.fail(`unterminated angle construct`, openPos, "HSON_CONTAINER_UNTERMINATED");
   }
 
-  private skipTrivia(framing = false, memberTrivia = false): boolean {
+  private skipTrivia(framing = false): boolean {
     const start = this.index;
     while (true) {
       while (this.slotHere() === undefined && !this.atEnd()
@@ -2257,10 +2223,6 @@ class HsonScanner {
       }
       if (afterSlash !== "/") return this.index !== start;
 
-      // A following comment ends this whitespace interval. Observe its member
-      // slot now, before scanning on to the next token or comment.
-      if (memberTrivia && this.editorMode === "schema" && this.editorPath.length === 0 &&
-        this.editorCursor !== undefined && this.editorCursor <= this.index) this.completionSlot("member");
       const commentStart = this.index;
       this.consumeExpected("/");
       this.consumeExpected("/");

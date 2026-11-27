@@ -202,6 +202,7 @@ export type HsonTaggedTemplateDiscoveryResult = Readonly<{
   interpolated: readonly InterpolatedEmbeddedHsonTemplate[];
   /** Recovered Event editing regions, excluded from complete-source admission. */
   incompleteEvents: readonly (HsonTaggedTemplateSource | InterpolatedEmbeddedHsonTemplate)[];
+  incompleteSchemas: readonly HsonTaggedTemplateSource[];
 }>;
 
 export function create_hson_source_program(
@@ -870,6 +871,7 @@ export function discover_hson_tagged_templates(
     sources: Object.freeze([]),
     interpolated: Object.freeze([]),
     incompleteEvents: Object.freeze([]),
+    incompleteSchemas: Object.freeze([]),
   });
   if (typeof fileName !== "string"
     || typeof hostText !== "string"
@@ -889,6 +891,7 @@ export function discover_hson_tagged_templates(
   const sources: HsonTaggedTemplateSource[] = [];
   const interpolated: InterpolatedEmbeddedHsonTemplate[] = [];
   const incompleteEvents: (HsonTaggedTemplateSource | InterpolatedEmbeddedHsonTemplate)[] = [];
+  const incompleteSchemas: HsonTaggedTemplateSource[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isTaggedTemplateExpression(node)) {
       const tag = hson_authoring_tag(ts, node);
@@ -965,6 +968,11 @@ export function discover_hson_tagged_templates(
               bodyRange: { start: bodyRange.start, end: templateRange.end } });
           }
         }
+        if (!discovered && tag.kind === "schema" && ts.isNoSubstitutionTemplateLiteral(node.template)
+          && node.template.isUnterminated && hostText[templateRange.start] === "`") {
+          incompleteSchemas.push({ authoringKind: "schema", fileName, hostText, tagRange, templateRange,
+            bodyRange: { start: bodyRange.start, end: templateRange.end } });
+        }
       }
     }
     ts.forEachChild(node, visit);
@@ -974,5 +982,6 @@ export function discover_hson_tagged_templates(
     sources: Object.freeze(sources),
     interpolated: Object.freeze(interpolated),
     incompleteEvents: Object.freeze(incompleteEvents),
+    incompleteSchemas: Object.freeze(incompleteSchemas),
   });
 }

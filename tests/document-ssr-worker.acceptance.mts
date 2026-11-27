@@ -1,12 +1,13 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import assert from "node:assert/strict";
 import { hsonLiveMap } from "../src/api/livemap/index.ts";
 import { Hson } from "../src/hson-authoring.ts";
 import { encode_ssr_bootstrap } from "../src/api/ssr/index.ts";
 import { repository_typescript_worker } from "./helpers/repository-typescript-worker.mts";
 
-const map = hsonLiveMap.fromLibraries({ page: { document: `<main <p "worker"/>/>`, schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>` } });
+const map = hsonLiveMap.fromLibraries({ page: { document: `<main <p "worker"/>/>`, schema: SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>`) } });
 const node = map.cut({ html: "page" });
-const largeMap = hsonLiveMap.fromLibraries({ page: { document: `<main "worker-large:${"x".repeat(5 * 1_024 * 1_024)}"/>`, schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` } });
+const largeMap = hsonLiveMap.fromLibraries({ page: { document: `<main "worker-large:${"x".repeat(5 * 1_024 * 1_024)}"/>`, schema: SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`) } });
 const largeLibs = largeMap.cut({ html: "page" }).libs;
 const worker = await new Promise<Readonly<{
   html: string;

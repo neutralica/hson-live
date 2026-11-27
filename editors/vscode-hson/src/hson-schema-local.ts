@@ -1,12 +1,7 @@
 import ts from "typescript";
 
-import { compile_hson_schema } from "../../../src/internal/hson-schema/compiler.js";
-import { admit_hson_source } from "../../../src/api/transform/hson-admission.js";
-import { admit_canonical_hson_data_value } from "../../../src/api/data/hson-data-hson.js";
-import { create_hson_source_program, discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
-import { read_embedded_hson_body } from "../../../src/internal/embedded-hson/embedded-hson-source.js";
+import { create_hson_source_program } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 
-export type LocalHsonSchemaDiagnostic = Readonly<{ start: number; end: number; code: string; message: string }>;
 export type LocalHsonSchemaDeclaration = Readonly<{ name: string; start: number; end: number; template: string; templateStart: number; templateEnd: number }>;
 
 type SchemaSyntax = Readonly<{
@@ -14,21 +9,6 @@ type SchemaSyntax = Readonly<{
   template: ts.NoSubstitutionTemplateLiteral;
   sourceFile: ts.SourceFile;
 }>;
-
-/** Fast authoring feedback backed by the same pure compiler as the build analyzer. */
-export function local_hson_schema_diagnostics(fileName: string, text: string, program?: ts.Program): readonly LocalHsonSchemaDiagnostic[] {
-  const diagnostics: LocalHsonSchemaDiagnostic[] = [];
-  for (const source of discover_hson_tagged_templates(fileName, text, program, undefined, ts).sources) {
-    if (source.authoringKind !== "schema") continue;
-    const sourceText = read_embedded_hson_body(source);
-    try { admit_canonical_hson_data_value(admit_hson_source(sourceText)); }
-    catch { continue; } // Base authoring diagnostics own invalid data syntax/context.
-    const result = compile_hson_schema(sourceText);
-    const templateStart = source.bodyRange.start;
-    if (!result.ok) for (const issue of result.issues) diagnostics.push(Object.freeze({ start: templateStart + (issue.range?.start ?? 0), end: templateStart + (issue.range?.end ?? sourceText.length), code: issue.code, message: issue.message }));
-  }
-  return Object.freeze(diagnostics);
-}
 
 /** Binding-aware discovery only; generation and freshness remain shared tooling authority. */
 export function local_hson_schema_declarations(text: string, fileName = "schema.ts"): readonly LocalHsonSchemaDeclaration[] {

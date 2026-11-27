@@ -1,6 +1,7 @@
 import type ts from "typescript";
 import { hson_source_syntactic_eligibility, is_official_hson_package_binding } from "../embedded-hson/discover-hson-tagged-templates.js";
-import { admit_hson_tagged_template } from "../embedded-hson/hson-tagged-source-admission.js";
+import { compile_hson_schema_tagged_source, hson_tagged_source } from "../embedded-hson/hson-tagged-source-admission.js";
+import type { HsonSchemaCompilation } from "./compiler.js";
 import { immutable_source_declaration } from "./schema-identity.js";
 
 export type DiscoveredHsonSchemaDeclaration = Readonly<{
@@ -13,13 +14,14 @@ export type DiscoveredHsonSchemaDeclaration = Readonly<{
   complete: boolean;
   eligible: boolean;
   source?: string;
+  compilation?: HsonSchemaCompilation;
   admissionError?: string;
 }>;
 
 /**
  * Recognition remains available for diagnostics when admission fails. Only an
  * unambiguous producer admitted by the shared tag contract is proof-eligible;
- * callers must still compile its admitted source as a valid Schema definition.
+ * a valid production compilation is also required for generated evidence.
  */
 export function discover_hson_schema_declarations(
   typescript: typeof ts,
@@ -43,8 +45,15 @@ export function discover_hson_schema_declarations(
     const complete = typescript.isNoSubstitutionTemplateLiteral(tagged.template) && !tagged.template.isUnterminated;
     let source: string | undefined;
     let admissionError: string | undefined;
+    let compilation: HsonSchemaCompilation | undefined;
     if (complete) {
-      try { source = admit_hson_tagged_template(typescript, tagged, "schema"); }
+      try {
+        const site = hson_tagged_source(typescript, tagged, "schema");
+        if (site === undefined || "substitutionRanges" in site) throw new TypeError("Expected a direct Hson.schema tagged template.");
+        const authored = compile_hson_schema_tagged_source(site);
+        source = authored.literal.raw;
+        compilation = authored.compilation;
+      }
       catch (error) { admissionError = error instanceof Error ? error.message : "Hson Schema tagged-template admission failed."; }
     }
     output.push(Object.freeze({
@@ -52,6 +61,7 @@ export function discover_hson_schema_declarations(
       ambiguous, complete, eligible: !ambiguous && source !== undefined && binding.eligible
         && is_official_hson_package_binding(tagged.tag.expression, "Hson", checker, true, typescript, eligible),
       ...(source === undefined ? {} : { source }),
+      ...(compilation === undefined ? {} : { compilation }),
       ...(admissionError === undefined ? {} : { admissionError }),
     }));
   }

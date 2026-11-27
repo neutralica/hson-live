@@ -1,7 +1,7 @@
 import { hsonLiveMap } from "hson-live/livemap";
 import type { LocusActionContext } from "hson-live/locus";
 import type { EchoLibrary } from "hson-live/echo";
-import { firstSchema } from "./fixtures/hson-schema-document/out/deck.js";
+import { firstSchema } from "./fixtures/hson-schema-document/out/internal-document.js";
 const definition = { document: '<html <head/> <body/>/>', schema: firstSchema };
 const map = hsonLiveMap.fromLibraries({ page: definition });
 const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } });
@@ -93,7 +93,7 @@ broad.doc.must("page").at([]).id("button")?.flags.has("checked");
 broad.doc.must("page").at([]).asElement()?.attrs.must.get("title");
 
 
-import { PageSchema } from "./fixtures/hson-schema-document/out/producer.js";
+import { PageSchema } from "./fixtures/hson-schema-document/out/internal-document.js";
 const strict = hsonLiveMap.locus.create({ "page": { document: '<main id="hero" <section "body"/>/>', schema: PageSchema, access: "shared" } });
 // Generated graph evidence retains document shape; attribute rules are validated at admission,
 // matching local LiveMap's materialized-graph evidence contract.

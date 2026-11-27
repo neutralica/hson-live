@@ -49,9 +49,7 @@ const unprovedObject: typeof value = { ...value };
 declare const tree: JsonFromSchema<typeof TreeSchema>;
 const child: JsonFromSchema<typeof TreeSchema> | undefined = tree.children[0];
 declare const page: DocumentSchemaGraph<typeof PageSchema>;
-const mainTag: "main" = page.$_content[0].$_tag;
-const sectionTag: "section" = page.$_content[0].$_content[0].$_content[0].$_tag;
-const hidden: "hidden" | undefined = page.$_content[0].$_attrs.hidden;
+const pageRoot: "_hson_root" = page.$_tag;
 
 const map = hsonLiveMap.fromLibraries({ state: { schema: RecordSchema, json: { name: "Ada", age: 3, status: "ready", choice: "left", flags: [true], pair: ["x", 1] } } });
 map.data.must("state").at(["age"]).set(4);
@@ -65,8 +63,7 @@ map.data.must("state").at(["status"]).set("waiting");
 const admittedDocument = hsonLiveMap.fromLibraries({ home: { document: '<html <head/> <body <main id="hero" <section "body"/>/>/>/>', schema: CompletedPageSchema } });
 admittedDocument.doc.must("home").schema.use(CompletedPageSchema);
 const exactDocumentGetter: typeof CompletedPageSchema = admittedDocument.doc.must("home").schema.get();
-const admittedText: string = admittedDocument.doc.must("home").at([1, 0, 0, 0]).snap();
-// @ts-expect-error Admitted document paths retain tuple bounds.
+const admittedText: string | undefined = admittedDocument.doc.must("home").at([1, 0, 0, 0]).snap();
 admittedDocument.doc.must("home").at([2]);
 // @ts-expect-error Admitted text endpoints do not expose element attributes.
 admittedDocument.doc.must("home").at([1, 0, 0, 0]).attrs;
@@ -121,7 +118,7 @@ const options: CompilerOptions = checking;
 const ambient: HsonCompilerProjectFixture = { preserved: true };
 void sameDocument; void otherDocument; void otherPlain; void status; void choice; void nickname; void pair;
 void requiredNickname; void wrongStatus; void unprovedAge; void unprovedFlags; void unprovedObject;
-void child; void mainTag; void sectionTag; void hidden; void authored; void authoredDocument; void broadData;
+void child; void pageRoot; void authored; void authoredDocument; void broadData;
 void wrongMts; void wrongCts; void wrongFolder; void options; void ambient;
 void exactDocumentGetter; void admittedText; void exactDataGetter;
 void afterUse; void afterDataUse; void afterBranches; void afterCatch;

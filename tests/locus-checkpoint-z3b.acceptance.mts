@@ -31,9 +31,9 @@ import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap
 import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { cut8_checkpoint_cases } from "./fixtures/cut8-checkpoint-cases.mts";
 
-const Data: HsonSchema = Hson.schema`<type "data" root <object <value "string">>>`;
-const Page: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>`;
-const Buttons: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>`;
+const Data: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+const Page: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const Buttons: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 
 function socket_pair(): { client: LocusWebSocketLike; server: LocusWebSocketLike; serverSent: string[] } {
   const toServer = new Set<(raw: string) => void>();
@@ -485,7 +485,7 @@ await case_("missing and corrupt chunks, bad descriptors, schema and tail gaps f
 await case_("durable graph tails reject malformed current tagged content without historical fallback", async () => {
   const adapter = new MemoryCheckpointAdapter();
   const id = "z3b-strict-tagged-tail";
-  const source = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: Hson.schema`<type "document">` } });
+  const source = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: Hson.schema`<hson:schema:document any>` } });
   const options = authority_definition_from_fixture_options({ map: source, persistence: adapter, logicalMapId: id,
     libraries: [{ name: "page", ownership: "shared" as const }], defaultProjection: { libraries: ["page"] } });
   const locus = await resume_locus_fixture({ ...options, authorizeProjection: () => ({ libraries: ["page"] }) });

@@ -36,9 +36,9 @@ const document = Hson.document\`
 ${body}\`;
 
 // Schema: names, strings, primitives and structure
-const schema = Hson.schema\`<type "document" tag "section"
+const schema = Hson.schema.fromHson(\`<schema "hson:schema" type "document" tag "section"
   content <sequence «<tag "h1">, <tag "p">»>
->\`;
+>\`);
 const data = Hson.data\`<count 42 enabled true empty null>\`;
 const result = deck.render(slide);
 `;

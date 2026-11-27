@@ -183,7 +183,7 @@ await case_("failed durable topology append leaves authority and publication unt
   assert.deepEqual(published, []);
   assert.deepEqual(adapter.state(locus.logicalMapId)?.commits, []);
   assert.throws(() => map.data.must("rejected"), /Unknown/);
-  const numberSchema = Hson.schema`<type "data" root <object <value "number">>>`;
+  const numberSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
   await assert.rejects(add_private(locus, {
     valid: { json: { value: 1 } },
     invalid: { json: { value: "wrong" }, schema: numberSchema },

@@ -1,6 +1,7 @@
 import type ts from "typescript";
 import { discover_hson_schema_declarations } from "./schema-discovery.js";
-import { compile_hson_schema, type CompiledHsonSchema } from "./compiler.js";
+import { compile_hson_schema_declaration } from "./authored/compile-source.js";
+import type { CompiledHsonSchema } from "./compiler.js";
 import { is_official_hson_package_binding, read_supported_hson_import_symbols } from "../embedded-hson/discover-hson-tagged-templates.js";
 import { evaluate_static_schema_candidate, type StaticDocumentLibraryContext } from "./candidate-evaluation.js";
 import { resolve_immutable_schema } from "./schema-identity.js";
@@ -446,7 +447,7 @@ export function static_schema_candidate_diagnostics(typescript: typeof ts, progr
   const sourceCandidates = static_source_candidates(typescript, checker, program, parseEvent);
   for (const source of sources) for (const found of discover_hson_schema_declarations(typescript, source, checker, sourceCandidates.eligible)) {
     if (!found.eligible || found.source === undefined) continue;
-    const compiled = compile_hson_schema(found.source);
+    const compiled = compile_hson_schema_declaration(found.source);
     if (compiled.ok) schemas.set(found.declaration, { declaration: found.declaration, name: found.name, compiled: compiled.value });
   }
   const schema = (input: ts.Expression, work: PartOwnershipWork, depth: number, use: "value" | "type-query" = "value"): Schema | undefined =>

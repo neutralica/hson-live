@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { mixed_stage_interaction_cases } from "./fixtures/interaction-mixed-stage-cases.mts";
 import { local_behavior_cases } from "./fixtures/local-behavior-cases.mts";
 import { document_listener_cases } from "./fixtures/document-listener-cases.mts";
@@ -47,8 +48,8 @@ import { runtime_for_tree } from "../src/api/livetree/runtime/livetree-runtime.t
 
 install_fake_document();
 
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" content "empty">]>>]>>]>>`;
-const StateSchema: HsonSchema = Hson.schema`<type "data" root <object <count "number">>>`;
+const PageSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" content "empty">]>>]>>]>>`);
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
 let quidSequence = 8340;
 let currentQ = "000008340";
 const listener: InteractionListener = Object.freeze({
@@ -592,7 +593,7 @@ await check("native and direct invocations enforce the same input contract and r
     calls++;
     if (event !== undefined) throw rejected;
     return input;
-  }, { args: { required: true, schema: Hson.schema`<type "data" root <object <value "number">>>` } });
+  }, { args: { required: true, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>` } });
   const dispose = activate_interactions({ map, tree: reflection.tree, onFailure: failure => { failures.push(failure); } });
   try {
     const directFailure = await map.actions.trigger("typed", {});
@@ -618,7 +619,7 @@ await check("native and direct invocations enforce the same input contract and r
 
 await check("canonical local clicks distinguish omitted arguments from an empty object", () => {
   const map = map_fixture();
-  const schema = Hson.schema`<type "data" root <object <>>>`;
+  const schema = Hson.schema`<hson:schema:data <object <>>>`;
   const reflection = hsonMirror(map.doc.must("page"));
   const target = new Target();
   link_node_to_el(retained_subject(reflection.tree.find.must.byQuid(currentQ)), target as unknown as Element);

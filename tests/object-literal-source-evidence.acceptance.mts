@@ -134,29 +134,25 @@ check("dynamic computed keys and later admissions keep their original uncertaint
   }
 });
 check("Schema candidates ignore phantom Libraries but retain real own-property failures", () => {
-  const articleSchema = '<type "document" tag "article">';
-  // Library admission completes the article into an HTML document before applying the Schema.
-  const completedSchema = '<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "article">]>>]>>';
+  const schema = '<hson:schema:data <object <\'kind\' <exact "article">>>>';
   for (const spelling of ['__proto__', '"__proto__"']) {
-    const prefix = imports + 'const S = Hson.schema`' + completedSchema + '`;\n';
-    const phantom = spelling + ': { document: Hson.document`<aside/>`, schema: S }';
-    const valid = prefix + 'maps.fromLibraries({ ' + phantom + ', page: { document: Hson.document`<article/>`, schema: S } });';
+    const prefix = imports + 'const S = Hson.schema`' + schema + '`;\n';
+    const phantom = spelling + ': { json: { kind: "aside" }, schema: S }';
+    const valid = prefix + 'maps.fromLibraries({ ' + phantom + ', page: { json: { kind: "article" }, schema: S } });';
     const result = inspect(valid);
     assert.deepEqual(result.facts.batches[0]!.libraries.map(library => library.name), ['page']);
     assert.deepEqual(result.schemas, []); assert.deepEqual(result.published, []);
-    const rootMismatch = inspect(valid.replace(completedSchema, articleSchema));
+    const rootMismatch = inspect(valid.replace('<exact "article">', '<exact "other">'));
     assert.deepEqual(rootMismatch.schemas.map(diagnostic => diagnostic.code), ['INVALID_LITERAL']);
     assert.equal(rootMismatch.published.length, 1);
-    assert.match(String(rootMismatch.published[0]!.messageText), /received "html"/);
-    assert.deepEqual(rootMismatch.schemas[0]!.related?.map(info => info.message), ['Document Schema admission for Library "page".']);
-    const invalid = valid.replace('page:', '["page"]:').replace('<article/>', '<aside/>');
+    assert.match(String(rootMismatch.published[0]!.messageText), /received.*article/);
+    const invalid = valid.replace('page:', '["page"]:').replace('kind: "article"', 'kind: "aside"');
     const own = inspect(invalid);
     assert.deepEqual(own.schemas.map(diagnostic => diagnostic.code), ['INVALID_LITERAL']);
     assert.equal(own.published.length, 1);
-    assert.match(String(own.published[0]!.messageText), /received "aside"/);
+    assert.match(String(own.published[0]!.messageText), /received.*aside/);
     const { start, end } = own.schemas[0]!;
-    assert.equal(start, invalid.lastIndexOf('<aside/>') + 1);
-    assert.equal(invalid.slice(start, end), 'aside');
+    assert.equal(invalid.slice(start, end), '{ kind: "aside" }');
   }
 });
 check("JSON evidence preserves own __proto__ keys without admitting custom prototypes", () => {

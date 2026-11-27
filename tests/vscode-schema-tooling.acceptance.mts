@@ -39,7 +39,7 @@ const config = join(project, "tsconfig.json");
 const baseConfig = join(project, "tsconfig.base.json");
 writeFileSync(baseConfig, JSON.stringify({ compilerOptions: { strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, target: "ESNext", module: "NodeNext", moduleResolution: "NodeNext", forceConsistentCasingInFileNames: false } }, null, 2));
 writeFileSync(config, JSON.stringify({ extends: "./tsconfig.base.json", include: ["./*.ts"] }, null, 2));
-writeFileSync(source, 'import { Hson } from "hson-live";\nexport const UserSchema = Hson.schema`<type "data" root <object <name "string">>>`;\n');
+writeFileSync(source, 'import { Hson } from "hson-live";\nexport const UserSchema = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\n');
 writeFileSync(candidate, 'import { Hson, type HsonData } from "hson-live"; import { UserSchema } from "./schema.js";\nconst candidate: HsonData<typeof UserSchema> = Hson.data`<name "Ada">`; void candidate;\n');
 
 const tool = resolve_workspace_hson_schema_tool(project);
@@ -88,13 +88,13 @@ await waitFor(() => current(watchOutput.slice(beforeCandidateRecovery)), "watch 
 const beforeConfigCycle = watchOutput.length;
 writeFileSync(baseConfig, readFileSync(baseConfig, "utf8").replace('"forceConsistentCasingInFileNames": false', '"forceConsistentCasingInFileNames": true'));
 await waitFor(() => current(watchOutput.slice(beforeConfigCycle)), "watch did not react to the extended project configuration");
-writeFileSync(source, original.replace('name "string"', 'name "string" age <optional "number">'));
+writeFileSync(source, original.replace("'name' <string>", "'name' <string> 'age' optional <number>"));
 await waitFor(() => existsSync(artifact("UserSchema")) && /readonly age\?:/.test(readFileSync(artifact("UserSchema"), "utf8")), "watch did not regenerate valid Schema evidence");
 const beforeError = watchOutput.length;
-writeFileSync(source, readFileSync(source, "utf8").replace('age <optional "number">', "age <broken"));
+writeFileSync(source, readFileSync(source, "utf8").replace("'age' optional <number>", "'age' <broken"));
 await waitFor(() => current(watchOutput.slice(beforeError), true), "watch did not surface an invalid Schema");
 const beforeRecovery = watchOutput.length;
-writeFileSync(source, readFileSync(source, "utf8").replace("age <broken", 'age <optional "number">'));
+writeFileSync(source, readFileSync(source, "utf8").replace("'age' <broken", "'age' optional <number>"));
 await waitFor(() => current(watchOutput.slice(beforeRecovery)), "watch did not recover after correcting the Schema");
 writeFileSync(source, readFileSync(source, "utf8").replaceAll("UserSchema", "AccountSchema"));
 writeFileSync(candidate, readFileSync(candidate, "utf8").replaceAll("UserSchema", "AccountSchema"));

@@ -1,5 +1,5 @@
 // @hson-diagnostics-ignore-file
-<data
+<hson:schema:data
   <object <
     'customerId' <string prefix="cus-" minlen="5" maxlen="32">
     'displayName' <string minlen="1" maxlen="80">

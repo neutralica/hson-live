@@ -9,8 +9,8 @@ import { install_libraries_snapshot } from "../src/api/livemap/index.ts";
 
 const Q1 = "000000v71";
 const Q2 = "000000v72";
-const Empty = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
-const Nested = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "i" content "empty">]>>]>>]>>`;
+const Empty = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const Nested = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "i" content "empty">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 export const HSON_LIVE_TEST_METADATA = Object.freeze({
   id: "livemap.capture-categories", title: "Registry document capture identity boundary",
   category: "LiveMap", runtime: "node",

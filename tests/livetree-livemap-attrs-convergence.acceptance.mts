@@ -34,7 +34,7 @@ function check(name: string, run: () => void): void {
   process.stdout.write(`ok ${checks} - ${name}\n`);
 }
 
-const MainSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+const MainSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 function owners(source = `<main a="one" b="two" selected/>`): { tree: LiveTree; map: LiveMapDocumentLibrary } {
   const tree = hson.liveTree.fromHson(source);
   const map = hson.liveMap.fromLibraries({ page: { document: source, schema: MainSchema } }).doc.must("page");

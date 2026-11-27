@@ -1,5 +1,5 @@
-import type { OrderedProjectedValue } from "../../src/core/ordered-projected-value.js";
-import { assert_canonical_hson_data_value } from "../../src/core/projected-value-graph.js";
+import type { OrderedProjectedValue } from "../../../core/ordered-projected-value.js";
+import { assert_canonical_hson_data_value } from "../../../core/projected-value-graph.js";
 
 /**
  * Construct one record per authored occurrence, bottom-up and in source order.
@@ -14,10 +14,8 @@ import { assert_canonical_hson_data_value } from "../../src/core/projected-value
  * and keeps authored spans in an identity-keyed sidecar. Schema interpretation
  * belongs to lower_schema_definition.
  *
- * Coverage roadmap: Data collection shorthand emits content first, followed by
- * headers in order. Historical permutations need an explicit ordered-field form.
- * D11 configured uniqueness is covered. Document roots, mixed/element definitions,
- * tags, attributes, content, sequences and counted repetition remain future work.
+ * Data collection shorthand lowers content first, followed by headers in order.
+ * The Document root uses only the broad any marker in this authored grammar.
  */
 
 /** A decoded literal body or braced Data operand. Containers use the existing ordered factories. */

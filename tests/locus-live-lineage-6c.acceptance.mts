@@ -9,8 +9,8 @@ import { project_authority_snapshot } from "../src/api/locus/locus.authority-pro
 import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_locus_live_revision_internal } from "../src/api/locus/locus.live-projection.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "string">>>]>>]>>`;
-const DataSchema: HsonSchema = Hson.schema`<type "data" root <object <value "string">>>`;
+const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "string">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
 const authority = hsonLiveMap.fromLibraries({
   page: { document: "<main <item \"old\"/>/>", schema: PageSchema },
   privateData: { json: { value: "PRIVATE_SENTINEL" }, schema: DataSchema },

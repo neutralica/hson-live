@@ -13,6 +13,7 @@
         }
       ],
       "binding": {
+        "schemaRole": "operation",
         "scopes": [
           "entity.name.type.hson",
           "entity.name.type.quoted.hson"
@@ -32,6 +33,7 @@
         }
       ],
       "binding": {
+        "schemaRole": "member",
         "scopes": [
           "entity.other.attribute-name.hson"
         ],
@@ -90,6 +92,7 @@
         }
       ],
       "binding": {
+        "schemaRole": "constraint",
         "scopes": [
           "entity.other.attribute-name.system.hson"
         ],
@@ -116,6 +119,7 @@
         }
       ],
       "binding": {
+        "schemaRole": "definition",
         "scopes": [
           "meta.part.selector.library.hson"
         ],
@@ -188,6 +192,7 @@
         }
       ],
       "binding": {
+        "schemaRole": "modifier",
         "scopes": [
           "constant.language.flag.hson"
         ],
@@ -206,6 +211,7 @@
         }
       ],
       "binding": {
+        "schemaRole": "head",
         "scopes": [
           "keyword.declaration.part.hson"
         ],
@@ -401,6 +407,7 @@
         }
       ],
       "binding": {
+        "schemaRole": "reference",
         "scopes": [
           "variable.other.property.hson"
         ],
@@ -893,6 +900,7 @@
         }
       ],
       "binding": {
+        "schemaRole": "operand",
         "context": "meta.attribute.value.hson",
         "scopes": [
           "string.quoted.double.hson",

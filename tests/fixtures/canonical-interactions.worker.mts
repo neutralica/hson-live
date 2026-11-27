@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../../src/api/schema/hson-schema.js";
 import assert from "node:assert/strict";
 import { create_locus_fixture } from "../helpers/locus-definition-fixture.mts";
 import { retained_subject } from "../helpers/retained-livetree-subject.mts";
@@ -51,8 +52,8 @@ try {
   omitted.off(); explicit.off();
 } finally { standalone.remove(); }
 
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" content "empty">]>>]>>]>>`;
-const StateSchema: HsonSchema = Hson.schema`<type "data" root <object <count "number">>>`;
+const PageSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" content "empty">]>>]>>]>>`);
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
 const QUID = "000008399";
 const listener: InteractionListener = Object.freeze({
   event: "click", target: "element", capture: false, once: false, passive: false,

@@ -10,9 +10,9 @@ import type { HsonCanonical } from "../src/api/transform/transform.types.ts";
 import type { HsonNode } from "../src/core/types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-const HtmlPageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content <sequence [<tag "style" content "string">]>>, <tag "body" content "empty">]>>`;
-const ScriptSchema = Hson.schema`<type "document" tag "script" attrs <props <src "string">> content "empty">`;
-const StyleSchema = Hson.schema`<type "document" tag "style" content "string">`;
+const HtmlPageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content <sequence [<tag "style" content "string">]>>, <tag "body" content "empty">]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const ScriptSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "script" attrs <props <src "string">> content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
+const StyleSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "style" content "string">` as Parameters<typeof Hson.schema.fromHson>[0]);
 
 export const HSON_LIVE_TEST_METADATA = Object.freeze({
   id: "hson.hson-document",

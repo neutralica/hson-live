@@ -29,46 +29,51 @@ Durable Locus checkpoints require the fixed interaction binding. Replay validate
 The reserved slot and registry use the same structural Schema, including Document subjects and `eventArgs`. Its definition digest is `6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438`. Admission and recovery also enforce exact subject alternatives and the cross-field rules below.
 
 ```hson
-<type "data" root <object <descriptors <array <union [
-  <object <
-    id "string"
-    subject <object <library "string" path <optional <array <number <int true min 0>>>> kind <optional <exact "document">>>>
-    listener <object <
-      event "string"
-      target <union [<exact "element">, <exact "document">, <exact "window">]>
-      capture "boolean"
-      once "boolean"
-      passive "boolean"
-      missingTarget <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
-      preventDefault "boolean"
-      stopPropagation "boolean"
-      stopImmediatePropagation "boolean"
-    >>
-    kind <exact "browser">
-    key "string"
-    args <optional "any">
-    eventArgs <optional <array <array "any">>>
-  >>,
-  <object <
-    id "string"
-    subject <object <library "string" path <optional <array <number <int true min 0>>>> kind <optional <exact "document">>>>
-    listener <object <
-      event "string"
-      target <union [<exact "element">, <exact "document">, <exact "window">]>
-      capture "boolean"
-      once "boolean"
-      passive "boolean"
-      missingTarget <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
-      preventDefault "boolean"
-      stopPropagation "boolean"
-      stopImmediatePropagation "boolean"
-    >>
-    kind <exact "locus">
-    key "string"
-    payload <optional "any">
-    eventArgs <optional <array <array "any">>>
-  >>
-]>>>>>
+<hson:schema:data <object <'descriptors' <array <union [<object <
+          'id' <string>
+          'subject' <object <
+            'library' <string>
+            'path' optional <array <number int min="0">>
+            'kind' optional <exact "document">
+          >>
+          'listener' <object <
+            'event' <string>
+            'target' <union [<exact "element">, <exact "document">, <exact "window">]>
+            'capture' <boolean>
+            'once' <boolean>
+            'passive' <boolean>
+            'missingTarget' <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
+            'preventDefault' <boolean>
+            'stopPropagation' <boolean>
+            'stopImmediatePropagation' <boolean>
+          >>
+          'kind' <exact "browser">
+          'key' <string>
+          'args' optional <any>
+          'eventArgs' optional <array <array <any>>>
+        >>, <object <
+          'id' <string>
+          'subject' <object <
+            'library' <string>
+            'path' optional <array <number int min="0">>
+            'kind' optional <exact "document">
+          >>
+          'listener' <object <
+            'event' <string>
+            'target' <union [<exact "element">, <exact "document">, <exact "window">]>
+            'capture' <boolean>
+            'once' <boolean>
+            'passive' <boolean>
+            'missingTarget' <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
+            'preventDefault' <boolean>
+            'stopPropagation' <boolean>
+            'stopImmediatePropagation' <boolean>
+          >>
+          'kind' <exact "locus">
+          'key' <string>
+          'payload' optional <any>
+          'eventArgs' optional <array <array <any>>>
+        >>]>>>>>
 ```
 
 Unknown fields, hybrid variants, malformed listener settings, invalid document paths, and duplicate IDs fail canonical admission before publication or revision movement. Descriptor IDs are globally unique across the entire root, including shared and local partitions. `replace_interaction` and `remove_interaction` select that global ID and reject missing IDs. Lower-level transitions, portable restoration, authority snapshots, replay, and reconcile enforce the same uniqueness rule.

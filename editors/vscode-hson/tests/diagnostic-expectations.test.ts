@@ -5,7 +5,6 @@ import { create_hson_source_program, discover_hson_tagged_templates } from "../.
 import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
 import { apply_hson_diagnostic_expectations, type ExpectationRegion } from "../src/diagnostic-expectations.js";
 import { produce_document_diagnostics, type DocumentDiagnosticSpec } from "../src/document-diagnostics.js";
-import { local_hson_schema_diagnostics } from "../src/hson-schema-local.js";
 
 const prefix = 'import { Hson, hsonTransform } from "hson-live";\n';
 const canonicalCode = "HSON_INTERPOLATION_CANONICAL_STATIC_TYPE";
@@ -360,7 +359,7 @@ check("ordinary diagnostics retain exact parity with no real directive", () => {
   }
 });
 
-check("one processor handles complete-template and positional codes but does not broaden targets or Schema scope", () => {
+check("one processor handles template diagnostics including the Schema compiler", () => {
   for (const [code, body] of [
     ["HSON_NUMBER_LEADING_PLUS", 'Hson.canonical`+1`;'],
     ["HSON_INTERPOLATION_POSITION_INVALID", 'Hson.document`<main attr=${bad}/>`;'],
@@ -371,9 +370,8 @@ check("one processor handles complete-template and positional codes but does not
   }
   const ordinaryCall = prefix + '// @hson-expect-error HSON_NUMBER_LEADING_PLUS\nhsonTransform.fromHson("+1");';
   assert.deepEqual(produce(ordinaryCall).map(item => item.code), ["HSON_NUMBER_LEADING_PLUS", "HSON_EXPECT_ERROR_UNUSED"]);
-  const schema = prefix + '// @hson-expect-error UNKNOWN_SCHEMA_MEMBER\nconst S = Hson.schema`<type "data" root <object <name <literal "x">>>>`;';
-  assert.deepEqual(produce(schema).map(item => item.code), ["HSON_EXPECT_ERROR_UNUSED"]);
-  assert.deepEqual(local_hson_schema_diagnostics("/workspace/expectations.ts", schema).map(item => item.code), ["UNKNOWN_SCHEMA_MEMBER"]);
+  const schema = prefix + '// @hson-expect-error SCHEMA_LOWERING\nconst S = Hson.schema`<hson:schema:data <object <\'name\' <literal>>>>`;';
+  assert.deepEqual(produce(schema), []);
 });
 
 check("unsupported diagnostic hosts do not acquire directive semantics", () => {

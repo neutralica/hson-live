@@ -7,7 +7,7 @@ import { start_node_application_host } from "hson-live/livehost/node";
 declare const documentLibrary: LiveMapDocumentLibrary;
 declare const element: Element;
 declare const socket: LocusWebSocketLike;
-const pageDefinition = { document: "<main/>", schema: Hson.schema`<type "document" tag "main" content <repeat <tag "p" content "empty">>>` };
+const pageDefinition = { document: "<main/>", schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content <repeat <tag "p" content "empty">>>` as Parameters<typeof Hson.schema.fromHson>[0]) };
 const registry = hsonLiveMap.fromLibraries({ page: pageDefinition });
 const locus = hsonLiveMap.locus.create({ "page": { ...pageDefinition, access: "shared" } });
 const checked: Locus<typeof registry> = locus;

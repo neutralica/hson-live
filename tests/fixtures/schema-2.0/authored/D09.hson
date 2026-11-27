@@ -1,5 +1,5 @@
 // @hson-diagnostics-ignore-file
-<data
+<hson:schema:data
   <defs <
     'Entry' <union [<ref "Link">, <ref "Section">]>
     'Link' <object <

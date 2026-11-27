@@ -14,7 +14,7 @@ function interaction_schema(): HsonSchema {
     listener <object <event "string" target <union [<exact "element">, <exact "document">, <exact "window">]>
       capture "boolean" once "boolean" passive "boolean" missingTarget <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
       preventDefault "boolean" stopPropagation "boolean" stopImmediatePropagation "boolean">>`;
-  return HsonSchema.fromHson(`<type "data" root <object <descriptors <array <union [
+  return HsonSchema.fromHson(`<schema "hson:schema" type "data" root <object <descriptors <array <union [
     <object <${common} kind <exact "browser"> key "string" args <optional "any"> eventArgs <optional <array <array "any">>>>>,
     <object <${common} kind <exact "locus"> key "string" payload <optional "any"> eventArgs <optional <array <array "any">>>>>
   ]>>>>>`);

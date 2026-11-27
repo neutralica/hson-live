@@ -62,7 +62,7 @@ await check("cross-file producer records cannot publish proof and invalidation w
     "hson-live": [join(root, "dist/index.d.ts")], "hson-live/hson": [join(root, "dist/hson-authoring.d.ts")],
     "hson-live/livemap": [join(root, "dist/api/livemap/index.d.ts")],
   } }, files: ["good.ts", "bad.ts", "consumer.ts"] }));
-  const producer = 'import { Hson } from "hson-live";\r\nexport const S = Hson.schema`// ok\r\n<type "data" root <object <name "string">>>`;\r\n';
+  const producer = 'import { Hson } from "hson-live";\r\nexport const S = Hson.schema`// ok\r\n<hson:schema:data <object <\'name\' <string>>>>`;\r\n';
   const invalid = producer.replace("// ok", "// \\8");
   const badPath = join(directory, "bad.ts"), consumerPath = join(directory, "consumer.ts");
   writeFileSync(join(directory, "good.ts"), producer); writeFileSync(badPath, invalid);
@@ -122,17 +122,17 @@ await check("cross-file producer records cannot publish proof and invalidation w
     fabricate = false; await watch.poll(); assertUnproven();
   } finally { watch.stop(); }
 });
-await check("Part source changes rejudge unchanged receiving consumers without expanding compiler input", async () => {
+await check("Data source changes rejudge unchanged receiving consumers without expanding compiler input", async () => {
   const directory = join(project, "part-consumer"); mkdirSync(directory);
   const config = join(directory, "tsconfig.json"), partPath = join(directory, "part.ts"), consumerPath = join(directory, "consumer.ts");
   writeFileSync(join(directory, "package.json"), '{"type":"module"}');
   writeFileSync(config, JSON.stringify({ compilerOptions: { strict: true, target: "ESNext", module: "NodeNext", moduleResolution: "NodeNext", types: [], paths: {
     "hson-live": [join(root, "dist/index.d.ts")],
   } }, files: ["part.ts", "consumer.ts"] }));
-  const part = 'import { Hson } from "hson-live"; export const title = Hson.document`<h1 hson:part "Hello"/>`;';
+  const part = 'import { Hson } from "hson-live"; export const title = Hson.data`<title "Hello">`;';
   const consumer = 'import { Hson, hsonLiveMap } from "hson-live"; import { title } from "./part.js";\n'
-    + 'const Page = Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "h1">]>>]>>]>>`;\n'
-    + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main <hson-part lib="bits" at="title"/>/>`, schema: Page }, bits: { parts: { title: { kind: "document", document: title } } } });\n';
+    + 'const Page = Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;\n'
+    + 'hsonLiveMap.fromLibraries({ page: { hson: title, schema: Page } });\n';
   writeFileSync(partPath, part); writeFileSync(consumerPath, consumer);
   let analyses = 0;
   const watch = create_schema_compiler_project_watch(config, (_config, program) => {
@@ -145,22 +145,20 @@ await check("Part source changes rejudge unchanged receiving consumers without e
     assert.deepEqual(current().manifest.diagnostics, []);
     const first = current().manifest.publication;
     await watch.poll(); assert.equal(analyses, 1); assert.equal(current().manifest.publication, first);
-    writeFileSync(partPath, part.replace("<h1", "<p")); await watch.poll();
+    writeFileSync(partPath, part.replace('"Hello"', '3')); await watch.poll();
     assert.equal(analyses, 2);
     // Invalid manifests remain inspectable but cannot establish current proof.
     const manifestPath = join(directory, ".hson/compiler-input/tsconfig.json/manifest.json");
     const invalid = JSON.parse(readFileSync(manifestPath, "utf8"));
     assert.equal(invalid.diagnostics.length, 1);
-    assert.match(invalid.diagnostics[0], /expected "h1"; received "p"/);
+    assert.match(invalid.diagnostics[0], /expected string; received number/);
     assert.throws(current, /Static Hson does not satisfy/);
     // This callback isolates candidate diagnostics; the editor/CLI regressions
     // separately verify that each rejected producer's own error remains visible.
-    for (const producer of ['Hson.document`// \\8\n<p/>`', 'Hson?.document`<p/>`', 'Hson.document?.`<p/>`']) {
-      writeFileSync(partPath, `import { Hson } from "hson-live"; export const title = ${producer};`);
-      await watch.poll();
-      assert.deepEqual(current().manifest.diagnostics, [], producer);
-      assert.equal(readFileSync(consumerPath, "utf8"), consumer);
-    }
+    writeFileSync(partPath, 'import { Hson } from "hson-live"; export const title = Hson.data`<broken`;');
+    await watch.poll();
+    assert.deepEqual(current().manifest.diagnostics, []);
+    assert.equal(readFileSync(consumerPath, "utf8"), consumer);
     writeFileSync(partPath, 'export declare const title: string;'); await watch.poll();
     assert.deepEqual(current().manifest.diagnostics, []);
     const mirrored = current().files.get(join(directory, ".hson/compiler-input/tsconfig.json/sources/consumer.ts"))!.toString();
@@ -169,7 +167,7 @@ await check("Part source changes rejudge unchanged receiving consumers without e
     assert.equal(readFileSync(consumerPath, "utf8"), consumer);
     writeFileSync(partPath, part); await watch.poll();
     assert.deepEqual(current().manifest.diagnostics, []);
-    assert.equal(analyses, 7);
+    assert.equal(analyses, 5);
   } finally { watch.stop(); }
 });
 await check("Part reference editor errors do not enter Schema Watch failure policy", async () => {
@@ -339,7 +337,7 @@ function preserve(): void {
   for (const [path, bytes] of authored) assert.deepEqual(readFileSync(join(project, path)), bytes, path);
   assert.equal(existsSync(join(output, "revisions")), false);
 }
-const schema = (name: string, value = "a") => `export const ${name} = Hson.schema\`<type "data" root <object <value <exact "${value}">>>>\`;\n`;
+const schema = (name: string, value = "a") => `export const ${name} = Hson.schema\`<hson:schema:data <object <'value' <exact "${value}">>>>\`;\n`;
 const imports = 'import { Hson } from "hson-live";\r\n';
 const valid = () => imports + schema("S") + schema("Twin") + schema("B", "b");
 const base = { compilerOptions: { strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
@@ -469,9 +467,9 @@ try {
   });
   await check("static proof overlays, document mode and refinement evidence share the existing compiler", async () => {
     write("precision.ts", `import { Hson, type HsonAuthored, type HsonDataValue, type HsonDocument, type JsonFromSchema } from "hson-live";
-export const Refined = Hson.schema\`<type "data" root <object <age <number <int true min 0>>>>>\`;
-export const Document = Hson.schema\`<type "document">\`;
-export const Text = Hson.schema\`<type "document" content "string">\`;
+export const Refined = Hson.schema\`<hson:schema:data <object <'age' <number int min="0">>>>\`;
+export const Document = Hson.schema\`<hson:schema:document any>\`;
+export const Text = Hson.schema\`<hson:schema:document any>\`;
 const authoredText: HsonAuthored = Hson.document\`"hello"\`;
 const text: HsonDocument<typeof Text> = Text.certify(authoredText);
 Text.certify(text);

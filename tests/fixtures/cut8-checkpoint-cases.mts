@@ -17,10 +17,10 @@ import { write_semantic_checkpoint } from "../../src/api/locus/locus.aggregate.p
 import { FileCheckpointAdapter } from "../helpers/file-checkpoint-adapter.mts";
 import { style_branch, style_leaf, assert_style_fidelity } from "./cut8-copy-cases.mts";
 
-const Data = Hson.schema`<type "data" root "any">`;
-const Numeric = Hson.schema`<type "data" root <object <negative "number" ordinary "number">>>`;
-const Exact = Hson.schema`<type "data" root <object <negative <exact -0>>>>`;
-const Page = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+const Data = Hson.schema`<hson:schema:data <any>>`;
+const Numeric = Hson.schema`<hson:schema:data <object <'negative' <number> 'ordinary' <number>>>>`;
+const Exact = Hson.schema`<hson:schema:data <object <'negative' <exact -0>>>>`;
+const Page = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const data_fixture = (negative = -0) => ({ negative, ordinary: 0, other: 1,
   nested: { pair: [-0, 0], deeper: [{ negative: -0 }] } });
 const document_fixture = (): HsonNode => ({ $_tag: "_hson_root", $_content: [style_branch()] });

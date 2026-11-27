@@ -1,6 +1,8 @@
+import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import ts from "typescript";
 import { create_hson_source_program, discover_hson_tagged_templates, hson_source_syntactic_eligibility, type HsonTaggedTemplateDiscoveryResult } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
-import { compile_hson_schema, type CompiledHsonSchema } from "../../../src/internal/hson-schema/compiler.js";
+import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
+import type { CompiledHsonSchema } from "../../../src/internal/hson-schema/compiler.js";
 import { query_hson_editor_context, type HsonEditorCandidate } from "../../../src/internal/editor-introspection/query.js";
 import { complete_authored_event, map_event_completions, query_hson_event_completion, tagged_event_completion_context } from "../../../src/internal/editor-introspection/event-completion.js";
 import { interpolation_site, raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
@@ -49,7 +51,7 @@ export class HsonEditorCompletionCache {
         if (oldest !== undefined) this.documents.delete(oldest);
       }
     }
-    const site = [...cached.discovery.interpolated, ...cached.discovery.sources, ...cached.discovery.incompleteEvents]
+    const site = [...cached.discovery.interpolated, ...cached.discovery.sources, ...cached.discovery.incompleteEvents, ...cached.discovery.incompleteSchemas]
       .filter(source => offset >= source.bodyRange.start && offset <= source.bodyRange.end)
       .sort((a, b) => a.bodyRange.end - a.bodyRange.start - (b.bodyRange.end - b.bodyRange.start))[0];
     if (site === undefined || site.authoringKind === "event" || site.authoringKind === "document") {
@@ -87,14 +89,25 @@ export class HsonEditorCompletionCache {
       }, source => source.replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{"));
     }
     const interpolated = cached.discovery.interpolated.find(source => source === site);
-    if (site.authoringKind === "schema" && interpolated === undefined) {
-      const reference = schema_reference_completion(text.slice(site.bodyRange.start, site.bodyRange.end), offset - site.bodyRange.start);
-      if (reference !== undefined) return reference.definitions.map((definition, index) => ({
-        range: { start: site.bodyRange.start + reference.range.start, end: site.bodyRange.start + reference.range.end },
-        candidate: { label: definition.name, kind: "reference", insertText: template_reference_text(definition.name),
-          detail: definition.capability === "data" ? "Hson Schema definition" : "Hson Schema document definition",
+    if (site.authoringKind === "schema") {
+      if (interpolated !== undefined) return [];
+      const literal = raw_hson_template_literal(text, site.bodyRange);
+      const cursor = literal.boundaries.indexOf(offset);
+      if (cursor < 0) return [];
+      const checkpoint = observe_hson_schema_source(literal.raw, cursor).completion;
+      if (checkpoint === undefined) return [];
+      const start = literal.boundaries[checkpoint.range.start], end = literal.boundaries[checkpoint.range.end];
+      if (start === undefined || end === undefined) return [];
+      const range = { start, end };
+      if (checkpoint.kind === "syntax") return checkpoint.names.map((name, index) => ({
+        range, candidate: { label: name, kind: "syntax", insertText: name, detail: "Hson Schema",
           sortText: String(index).padStart(4, "0") },
       }));
+      const reference = schema_reference_completion(literal.raw, cursor);
+      return reference?.definitions.map((definition, index) => ({
+        range, candidate: { label: definition.name, kind: "reference", insertText: template_reference_text(definition.name),
+          detail: "Hson Schema definition", sortText: String(index).padStart(4, "0") },
+      })) ?? [];
     }
     let source: string, cursor: number, slots: readonly HsonTemplateSlot[] = [];
     let map: (range: Readonly<{ start: number; end: number }>) => Readonly<{ start: number; end: number }> | undefined;
@@ -153,7 +166,7 @@ export class HsonEditorCompletionCache {
     if (source === undefined) return null;
     const raw = source;
     if (!this.schemas.has(raw)) {
-      const compiled = compile_hson_schema(raw);
+      const compiled = compile_hson_schema_declaration(raw);
       this.schemas.set(raw, compiled.ok ? compiled.value : null);
       if (this.schemas.size > 16) {
         const oldest = this.schemas.keys().next().value;

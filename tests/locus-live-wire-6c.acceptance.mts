@@ -18,7 +18,7 @@ import { make_locus_hosted_projection_policy, normalize_locus_effective_projecti
 import { project_locus_live_transition_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT } from "../src/api/locus/locus.live-projection.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 
-const Schema: HsonSchema = Hson.schema`<type "data" root <object <value "string">>>`;
+const Schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
 const map = hsonLiveMap.fromLibraries({
   A: { json: { value: "A0" }, schema: Schema },
   B: { json: { value: "B0" }, schema: Schema },
@@ -241,7 +241,7 @@ assert.equal(tightMap.rev, 0);
 assert.equal(tightConnection.received.filter((raw) => ["commit", "progress"].includes(JSON.parse(raw).type)).length, 0);
 tightServer.dispose();
 
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const interactionMap = hsonLiveMap.fromLibraries({
   page: { document: "<main/>", schema: PageSchema },
   hiddenDoc: { document: "<main/>", schema: PageSchema },
@@ -279,7 +279,7 @@ assert.equal(JSON.parse(interactionProgress).type, "progress");
 assert.equal(interactionProgress.includes("HIDDEN_INTERACTION_TWO_WIRE_SENTINEL"), false);
 interactionServer.dispose();
 for (const invalid of invalid_tagged_graphs) {
-  const source = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: Hson.schema`<type "document">` } });
+  const source = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: Hson.schema`<hson:schema:document any>` } });
   const server = create_locus_hosted_aggregate_authority_internal({ map: source,
     libraries: [{ name: "page", ownership: "shared" }], defaultProjection: { libraries: ["page"] },
     authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }) });

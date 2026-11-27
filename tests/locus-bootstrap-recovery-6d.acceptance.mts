@@ -22,10 +22,10 @@ import { encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import { INTERACTION_RESERVED_LIBRARY_KEY } from "../src/internal/interaction-storage.ts";
 import { install_fake_document } from "./helpers/fake-document.mts";
 
-const VisibleSchema: HsonSchema = Hson.schema`<type "data" root <object <value "string">>>`;
-const PrivateSchema: HsonSchema = Hson.schema`<type "data" root <object <PRIVATE_SCHEMA_SENTINEL "string">>>`;
-const UnselectedSchema: HsonSchema = Hson.schema`<type "data" root <object <UNSELECTED_SCHEMA_SENTINEL "string">>>`;
-const LocalSchema: HsonSchema = Hson.schema`<type "data" root <object <value "string">>>`;
+const VisibleSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+const PrivateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'PRIVATE_SCHEMA_SENTINEL' <string>>>>`;
+const UnselectedSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'UNSELECTED_SCHEMA_SENTINEL' <string>>>>`;
+const LocalSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
 
 for (const kind of ["empty metadata", "nested empty metadata", "permuted array"] as const) {
   const authority = hsonLiveMap.fromLibraries({ state: { json: { items: ["a", "b"] } } });
@@ -373,7 +373,7 @@ function data_library(map: LiveMap | undefined, name: string) {
 }
 
 {
-  const DocumentSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+  const DocumentSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const map = hsonLiveMap.fromLibraries({
     page: { document: "<main/>", schema: DocumentSchema },
     PRIVATE_NAME_SENTINEL: { document: "<main/>", schema: DocumentSchema },
@@ -462,7 +462,7 @@ function data_library(map: LiveMap | undefined, name: string) {
 }
 
 {
-  const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+  const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const map = hsonLiveMap.fromLibraries({
     page: { document: "<main/>", schema: PageSchema },
     PRIVATE_NAME_SENTINEL: { document: "<main/>", schema: PageSchema },
@@ -607,8 +607,8 @@ for (const mode of ["reconcile", "replay"] as const) {
 
 {
   install_fake_document();
-  const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
-  const PanelSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`;
+  const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+  const PanelSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: PageSchema } });
   const server = create_locus_hosted_aggregate_authority_internal({ map,
     libraries: [{ name: "page", ownership: "shared" }],
@@ -686,8 +686,8 @@ for (const mode of ["reconcile", "replay"] as const) {
 }
 
 {
-  const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
-  const PanelSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`;
+  const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+  const PanelSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const map = hsonLiveMap.fromLibraries({
     page: { document: "<main/>", schema: PageSchema },
     PRIVATE_NAME_SENTINEL: { document: "<main/>", schema: PageSchema },

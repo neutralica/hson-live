@@ -26,7 +26,7 @@ hsonMirror(page);
 
 // Preserve the previously passing Schema-backed and explicitly annotated forms.
 const schematized = hsonLiveMap.fromLibraries({
-  page: { document: '<main "Ready"/>', schema: Hson.schema`<type "document" tag "main" content "string">` },
+  page: { document: '<main "Ready"/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "string">` as Parameters<typeof Hson.schema.fromHson>[0]) },
 });
 reflect_document(schematized.doc.must("page"));
 declare const legacy: LiveMapDocumentLibrary;

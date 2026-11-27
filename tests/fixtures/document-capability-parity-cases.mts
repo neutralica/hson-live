@@ -5,8 +5,8 @@ import { bind_locus_websocket } from "hson-live/locus";
 import { test_echo_transport } from "../helpers/public-echo-websocket-transport.mts";
 // This governing schema describes the admitted page; raw element-schema fixtures
 // continue to test the lower-level structural schema language separately.
-const PageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" hidden <optional "flag">>> content <sequence [<tag "section" content "string">]>>]>>]>>`;
-import { firstSchema } from "./hson-schema-document/out/deck.js";
+const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" hidden <optional "flag">>> content <sequence [<tag "section" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+import { firstSchema } from "./hson-schema-document/out/internal-document.js";
 
 const source = '<main id="page" <section id="nested" <button id="button" title="old" disabled="disabled" keep="value"/>/>/>';
 const definition = { document: source };

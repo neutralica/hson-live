@@ -132,7 +132,7 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     assert.equal(doc.q("buttonOne")!.active, true);
   });
   check("nested q writes obey the immutable governing Document Schema", () => {
-    const schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "nav" content <repeat <tag "button" content "empty">>>>>]>>]>>`;
+    const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "nav" content <repeat <tag "button" content "empty">>>>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const map = hsonLiveMap.fromLibraries({ parts: { parts: { nav: part('<nav hson:part <button @:buttonOne/>/>') } },
       page: { document: '<main <hson-part @:nav lib="parts" at="nav"/>/>', schema } });
     const doc = page(map), child = doc.q("nav")!.q("buttonOne")!, before = doc.snap(), rev = map.rev;
@@ -453,7 +453,7 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     atomic(map, () => one.attrs.set("title", "disposed")); two.attrs.set("title", "live");
   });
   check("public q rejects Schema exactness and managed edits atomically", () => {
-    const schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>`;
+    const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const map = authored({ page: { document: '<main @:page <button @:nextButton/>/>', schema } });
     const location = page(map).q("nextButton")!, root = page(map).q("page")!;
     atomic(map, () => location.replace(hsonTransform.fromHson('<aside/>').toNode().$_content[0]!));

@@ -9,10 +9,10 @@ type RuntimeShape = Readonly<{
 }>;
 type ArrayShape = Readonly<{ flags: readonly number[] }>;
 
-const DataSchema = Hson.schema`<type "data" root <object <count "number" nested <object <value "number">>>>>` as HsonSchema<RuntimeShape, "data">;
-const ArraySchema = Hson.schema`<type "data" root <object <flags <array <content "number" unique true minlen 1 maxlen 3>>>>>` as HsonSchema<ArrayShape, "data">;
-const DynamicSchema = Hson.schema`<type "data" root <object <maybe <optional "any"> choice "any">>>`;
-const PageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" hidden <optional "flag">>> content <sequence [<tag "section" content "string">]>>]>>]>>`;
+const DataSchema = Hson.schema`<hson:schema:data <object <'count' <number> 'nested' <object <'value' <number>>>>>>` as HsonSchema<RuntimeShape, "data">;
+const ArraySchema = Hson.schema`<hson:schema:data <object <'flags' <array unique minlen="1" maxlen="3" <number>>>>>` as HsonSchema<ArrayShape, "data">;
+const DynamicSchema = Hson.schema`<hson:schema:data <object <'maybe' optional <any> 'choice' <any>>>>`;
+const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" hidden <optional "flag">>> content <sequence [<tag "section" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 
 const map = admit_exact_runtime_livemap_libraries({
   state: {

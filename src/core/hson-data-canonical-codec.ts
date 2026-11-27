@@ -10,6 +10,7 @@ import {
   is_ordered_projected_object,
   type OrderedProjectedValue,
 } from "./ordered-projected-value.js";
+import type { HsonSourceProvenanceBuilder } from "../internal/hson-source-provenance/hson-source-provenance.js";
 
 /** Canonical serializer for the data-only Hson grammar. */
 export function serialize_canonical_hson_data(
@@ -51,13 +52,17 @@ function emit_canonical_hson_data(value: OrderedProjectedValue, depth: number, c
 
 /** Admit ordinary Hson syntax without materializing ordered members through JS objects. */
 export function parse_canonical_hson_data(source: string): OrderedProjectedValue {
-  const root = parse_hson_source(source, (raw) => {
+  return canonical_hson_data_from_node(parse_canonical_hson_data_source(source));
+}
+
+/** Parse a potential Data source with optional lexical evidence before projecting the value. */
+export function parse_canonical_hson_data_source(source: string, provenance?: HsonSourceProvenanceBuilder): HsonNode {
+  return parse_hson_source(source, (raw) => {
     // Attributes cannot belong to canonical data, regardless of their spelling or value.
     // Reject before document-only decoding; generic data never imports the CSS receiver.
     if (raw.length !== 0) throw new TypeError("Hson data cannot carry attributes or authored metadata.");
     return { attrs: {}, meta: {} };
-  }, {}, undefined, false);
-  return canonical_hson_data_from_node(root);
+  }, {}, provenance, false);
 }
 
 /** Validate a parser-produced Data graph directly, including composed template graphs. */

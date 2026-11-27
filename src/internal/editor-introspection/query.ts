@@ -2,7 +2,7 @@ import { hson_grammar_checkpoint, hson_interpolation_roles, type HsonEditorMode,
 import { serialize_hson_tag_name } from "../../api/transform/utils/hson-utils/hson-tag-helpers.js";
 import { serialize_primitive_hson } from "../../api/transform/utils/primitive-utils/serialize-primitive.utils.js";
 import { decode_hson_content_string } from "../../core/hson-content-string.js";
-import { compile_hson_schema, HSON_SCHEMA_DATA_ROOT_ORDER, valid_data_root_fields, type CompiledHsonSchema, type HsonSchemaDataSemanticNode } from "../hson-schema/compiler.js";
+import type { CompiledHsonSchema, HsonSchemaDataSemanticNode } from "../hson-schema/compiler.js";
 import type { PartSourceFacts, PartDocumentSource, PartConnectorSource } from "../hson-schema/part-source.js";
 import { part_candidates } from "./part-completion.js";
 import { project_schema_data, schema_object_member, type SchemaDataPath } from "../hson-schema/data-projection.js";
@@ -54,8 +54,7 @@ export function query_hson_editor_context(input: Readonly<{
     return { checkpoint, candidates: source === undefined ? [] : part_candidates(input.source, input.cursor!, checkpoint, input.parts.facts, source.document, input.parts.offset),
       interpolationRoles, expectedKinds: expected_kinds(checkpoint) };
   }
-  const candidates = input.mode === "schema" ? schema_candidates(checkpoint, input.source)
-    : input.mode === "data" && input.schema !== undefined ? data_candidates(input.schema, checkpoint)
+  const candidates = input.mode === "data" && input.schema !== undefined ? data_candidates(input.schema, checkpoint)
     : input.mode === "data" || input.mode === "canonical" ? grammar_candidates(checkpoint) : [];
   let prefix = input.source.slice(checkpoint.range.start, input.cursor);
   if (checkpoint.quoted !== undefined && input.mode === "data") {
@@ -87,38 +86,6 @@ function grammar_candidates(context: HsonGrammarCheckpoint): readonly HsonEditor
   return [item("true", "literal", "true", "Hson boolean", 0), item("false", "literal", "false", "Hson boolean", 1),
     item("null", "literal", "null", "Hson null", 2), item("<", "syntax", "<", "Hson object", 3),
     item("«", "syntax", "«", "Hson array", 4)];
-}
-
-function schema_candidates(context: HsonGrammarCheckpoint, source: string): readonly HsonEditorCandidate[] {
-  if (context.kind !== "member" || context.path.length !== 0) return [];
-  const before: string[] = [], after: string[] = [];
-  let editingMember = false;
-  for (const fact of context.dataFacts ?? []) {
-    const name = fact.path[0];
-    if (typeof name !== "string" || fact.path.length !== 1) continue;
-    if (fact.kind === "member") {
-      editingMember = fact.range.start === context.range.start && fact.range.end === context.range.end;
-      if (fact.range.end <= context.range.start) before.push(name);
-      else if (fact.range.start >= context.range.end) after.push(name);
-    } else if (editingMember) continue;
-    else if (name === "type" && (fact.kind !== "scalar" || fact.value !== "data")) return [];
-    else if (name === "defs" && fact.kind !== "object") return [];
-  }
-  return HSON_SCHEMA_DATA_ROOT_ORDER.filter(name => {
-    const fields = [...before, name, ...after];
-    const needsRoot = !fields.includes("root");
-    if (!valid_data_root_fields(needsRoot ? [...fields, "root"] : fields)) return false;
-    if (context.range.start === context.range.end || context.schemaContinuation === "missing-operand") return true;
-    const edited = source.slice(0, context.range.start) + name + source.slice(context.range.end);
-    const unterminated = context.schemaContinuation === "unterminated";
-    if (!needsRoot) return compile_hson_schema(unterminated ? edited + "\n>" : edited).ok;
-    if (compile_hson_schema(unterminated ? edited + "\n>" : edited).ok) return true;
-    if (unterminated) return compile_hson_schema(edited + '\nroot "any">').ok;
-    if (context.schemaRootClose === undefined) return false;
-    const close = context.schemaRootClose + name.length - (context.range.end - context.range.start);
-    return compile_hson_schema(edited.slice(0, close) + ' root "any"' + edited.slice(close)).ok;
-  })
-    .map((name, index) => item(name, "member", name, "Hson Schema root member", index));
 }
 
 function data_candidates(schema: CompiledHsonSchema, context: HsonGrammarCheckpoint): readonly HsonEditorCandidate[] {

@@ -58,7 +58,7 @@ export type HsonDocument<
   readonly [HSON_SCHEMA_PROOF]: TSchema;
 };
 
-/** Portable canonical data that itself defines a valid Hson Schema. */
+/** Canonical Hson Data carrying the normalized definition in the `hson:schema` envelope. */
 export type HsonSchemaData = HsonData & {
   readonly [HSON_SCHEMA_DATA_BRAND]: true;
 };

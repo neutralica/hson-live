@@ -229,7 +229,7 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
       { earlier: { json: 2 }, bad: { document: '<hson-part lib="missing" at="x"/>' } },
       { earlier: { json: 2 }, bad: { document: '<hson-part lib="parts" at="missing"/>' } },
       { earlier: { json: 2 }, page },
-      { earlier: page, bad: { document: '<main <hson-part lib="parts" at="panel"/>/>', schema: Hson.schema`<type "document" tag "main" content "empty">` } },
+      { earlier: page, bad: { document: '<main <hson-part lib="parts" at="panel"/>/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]) } },
       { earlier: page, bad: { parts: { broken: { kind: "document", document: '<p' } } } },
     ];
     for (const definitions of invalid) { const verify = preserved(map); assert.throws(() => map.addLibraries(definitions)); verify(); }

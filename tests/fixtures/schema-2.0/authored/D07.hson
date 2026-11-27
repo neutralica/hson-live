@@ -1,5 +1,5 @@
 // @hson-diagnostics-ignore-file
-<data
+<hson:schema:data
   <defs <
     'Timestamp' <number int min="0">
     'Temperature' <union [<number min="-80" max="80">, <null>]>

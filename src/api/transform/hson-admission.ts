@@ -47,7 +47,7 @@ export function reconstruct_hson_interpolated_template(
   return scan_hson_template_segments(raw, substitutions);
 }
 
-/** Substitution-free admission retained for Schema and literal editor diagnostics. */
+/** Substitution-free canonical admission for literal editor diagnostics. */
 export function admit_hson(strings: TemplateStringsArray): HsonCanonical {
   return admit_hson_source(reconstruct_hson_interpolated_template(strings, []).source);
 }

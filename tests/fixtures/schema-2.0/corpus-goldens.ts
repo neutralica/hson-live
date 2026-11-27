@@ -1,8 +1,8 @@
-// Frozen Schema 1.0 sources, candidates and expectations from the feasibility corpus.
+// Independent portable definitions and certification cases from the feasibility corpus.
 export type CorpusGolden = Readonly<{
   id: "D02" | "D07" | "D09" | "D10" | "D11";
   digest: string;
-  schema: string;
+  definition: string;
   valid: string;
   invalid: string;
   expected: Readonly<Record<string, unknown>>;
@@ -15,7 +15,7 @@ export const corpus: readonly CorpusGolden[] = [
   {
     id: "D02",
     digest: "439775111ef3998d74d48366f6fade98b17a10ac770c19730f4472ce03e13133",
-    schema: `<
+    definition: `<schema "hson:schema"
   type "data"
   root <object <
     customerId <string <prefix "cus-" minlen 5 maxlen 32>>
@@ -76,7 +76,7 @@ export const corpus: readonly CorpusGolden[] = [
   {
     id: "D07",
     digest: "bb0dccd0e63fe1e26c271ac7145fe59ec0d8e3e742068f9f03860b2d077adade",
-    schema: `<
+    definition: `<schema "hson:schema"
   type "data"
   defs <
     Timestamp <number <int true min 0>>
@@ -116,7 +116,7 @@ export const corpus: readonly CorpusGolden[] = [
   {
     id: "D09",
     digest: "43d726737a594114c89d639cdb95d4c34d6a740443d59db833769c8ed8a073e1",
-    schema: `<
+    definition: `<schema "hson:schema"
   type "data"
   defs <
     Entry <union [<ref "Link">, <ref "Section">]>
@@ -167,7 +167,7 @@ export const corpus: readonly CorpusGolden[] = [
   {
     id: "D10",
     digest: "e33cde0321db3ca371ff5fdb835fe70270eacef707d7fb9e67e0380cce4a7d91",
-    schema: `<
+    definition: `<schema "hson:schema"
   type "data"
   defs <
     Paragraph <object <kind <exact "paragraph"> content "string">>
@@ -227,7 +227,7 @@ export const corpus: readonly CorpusGolden[] = [
   {
     id: "D11",
     digest: "9779a52eaaffb105f8064031168259ba1ae6982f8e3be82147450afc00751bb2",
-    schema: `<
+    definition: `<schema "hson:schema"
   type "data"
   root <object <
     dashboardId "string"

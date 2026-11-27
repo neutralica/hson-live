@@ -456,14 +456,14 @@ check("scanner evidence retains raw literal offsets and host CRLF correspondence
 });
 
 check("governing Schemas validate the resulting strings and retain authored qualification", () => {
-  const schema = Hson.schema`<type "document" tag "a" attrs <props <href <exact "/slides/2"> title <exact "Slide 2 of 3">> closed true> content "empty">`;
+  const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "a" attrs <props <href <exact "/slides/2"> title <exact "Slide 2 of 3">> closed true> content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
   const source = Hson.document`<a href="/slides/${2}" title="Slide ${2} of ${3}"/>`;
   const certified = schema.certify(source);
   assert.ok(typeof certified === "string");
   assert.deepEqual(Hson.document.toNode(ANY_DOCUMENT.certify(certified)).$_content[0], Hson.document.toNode(Reflect.apply(ANY_DOCUMENT.certify, ANY_DOCUMENT, [Reflect.apply(schema.certify, schema, [Hson.document`<a href="/slides/2" title="Slide 2 of 3"/>`])])).$_content[0]);
   assert.throws(() => schema.certify(Hson.document`<a href="/slides/${4}" title="Slide ${2} of ${3}"/>`));
   assert.throws(() => schema.certify(Hson.document`<a href="/slides/${'2" injected="yes'}" title="Slide ${2} of ${3}"/>`));
-  const data = Hson.schema`<type "data" root <object <label <exact "pre2post">>>>`;
+  const data = Hson.schema`<hson:schema:data <object <'label' <exact "pre2post">>>>`;
   assert.deepEqual((ANY_DATA.certify(Reflect.apply(data.certify, data, [Hson.data.parse`<label "pre${2}post">`]))).materialize(), { label: "pre2post" });
   assert.throws(() => data.certify(Hson.data.parse`<label "pre${3}post">`));
   const authored = Hson.document`<a @:slide title="Slide ${2}"/>`;

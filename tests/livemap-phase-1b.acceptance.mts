@@ -111,7 +111,7 @@ check("empty map admits a document and data atomically with top Schemas", () => 
 });
 
 check("existing handles survive unrelated admission and explicit Schema governs", () => {
-  const schema = Hson.schema`<type "data" root <object <count "number">>>`;
+  const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
   const map = hsonLiveMap.fromLibraries({ state: { json: { count: 2 } } });
   const state = map.data.must("state");
   const root = state.at([]);
@@ -152,7 +152,7 @@ check("failed admission leaves revision, registry, observers and identity alone"
   const epoch = livemap_identity_epoch_accounting(old);
   let observations = 0;
   const stop = map.commits.observe(() => { observations += 1; });
-  const narrow = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+  const narrow = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const claimed = parse_hson("<main/>", { allowTopLevelDocumentText: true });
   const child = claimed.$_content[0];
   if (!is_Node(child)) throw new Error("Expected document child.");

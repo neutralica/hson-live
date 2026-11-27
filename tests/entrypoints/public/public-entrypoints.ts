@@ -160,7 +160,7 @@ void encodedHostedLibraries;
 const hostedSession = await librariesAuthority.session.create({ libraries: ["page"] });
 const hostedLibrariesCut: LocusSessionHtmlNow = hostedSession.now({ html: "page" });
 void hostedLibrariesCut.libs;
-const dataMap = hsonLiveMap.fromLibraries({ state: { json: { count: 0 }, schema: Hson.schema`<type "data" root <object <count "number">>>` } });
+const dataMap = hsonLiveMap.fromLibraries({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
 void dataMap.cut().libs;
 void installedLibraries.map;
 void librariesSsr.document;
@@ -1145,7 +1145,7 @@ declare const pathHandle: LiveMapLibraryPathHandle;
 // @ts-expect-error LiveMap path handles have no public QUID identity.
 void pathHandle.quid;
 
-const publicDocumentMap = mapSubpath.fromLibraries({ page: { document: `<html <head/> <body <main/>/>/>`, schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` } }).doc.must("page");
+const publicDocumentMap = mapSubpath.fromLibraries({ page: { document: `<html <head/> <body <main/>/>/>`, schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as import("hson-live/hson").HsonSchemaData) } }).doc.must("page");
 {
   // @ts-expect-error Document LiveMaps expose no public live canonical-node debug escape.
   publicDocumentMap.debug.node([]);
@@ -1181,7 +1181,7 @@ const publicDocumentMap = mapSubpath.fromLibraries({ page: { document: `<html <h
   void documentAcquisitionIsPublic;
 }
 
-const projectedHsonLookalike = mapSubpath.fromLibraries({ state: { json: { value: { $_tag: "projected", $_content: [] } }, schema: Hson.schema`<type "data" root <object <value "any">>>` } }).data.must("state");
+const projectedHsonLookalike = mapSubpath.fromLibraries({ state: { json: { value: { $_tag: "projected", $_content: [] } }, schema: Hson.schema`<hson:schema:data <object <'value' <any>>>>` } }).data.must("state");
 bindingTree.bind.text(projectedHsonLookalike.at(["value"]));
 bindingTree.bind.attr(projectedHsonLookalike.at(["value"]), "data-projected");
 

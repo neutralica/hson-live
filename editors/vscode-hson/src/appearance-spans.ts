@@ -36,7 +36,7 @@ export class AppearanceSpanCache {
     const typescript = languageId === "typescript" || languageId === "typescriptreact";
     const tokens = typescript ? embedded_binding_highlights(grammar, snapshot)
       : overlay_binding_highlights(lexical, binding_highlights(snapshot));
-    const regions = [...snapshot.tags?.sources ?? [], ...snapshot.tags?.interpolated ?? []];
+    const regions = [...snapshot.tags?.sources ?? [], ...snapshot.tags?.interpolated ?? [], ...snapshot.tags?.incompleteSchemas ?? []];
     const spans = tokens.flatMap(token => {
       const role = roleFor(token);
       const region = regions.filter(source => source.bodyRange.start <= token.range.start && source.bodyRange.end >= token.range.end)

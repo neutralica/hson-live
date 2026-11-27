@@ -2,18 +2,40 @@ import { Hson, hsonLiveMap, type HsonDataValue, type JsonFromSchema, type LiveTr
 import type { LiveMapWriteValue } from "hson-live/livemap";
 import { SameShapeOneSchema, SameShapeTwoSchema, TreeSchema, UserSchema } from "./producer.js";
 
-export const DeckSchema = Hson.schema`<type "data" defs <
-  Block <union [
-    <object <kind <exact "paragraph"> text "string">>,
-    <object <kind <exact "heading"> text "string">>,
-    <object <kind <exact "code"> language <optional <union [<exact "json">, <exact "html">, <exact "hson">]>> source "string">>
-  ]>
-  Slide <object <id "string" title <optional "string"> column1 <array <ref "Block">>>>
-> root <object <slides <array <ref "Slide">>>>>`;
-export const MutualSchema = Hson.schema`<type "data" defs <
-  A <object <kind <exact "a"> children <array <ref "B">>>>
-  B <object <kind <exact "b"> children <array <ref "A">>>>
-> root <ref "A">>`;
+export const DeckSchema = Hson.schema`<hson:schema:data
+  <defs <
+    'Block' <union [<object <
+        'kind' <exact "paragraph">
+        'text' <string>
+      >>, <object <
+        'kind' <exact "heading">
+        'text' <string>
+      >>, <object <
+        'kind' <exact "code">
+        'language' optional <union [<exact "json">, <exact "html">, <exact "hson">]>
+        'source' <string>
+      >>]>
+    'Slide' <object <
+      'id' <string>
+      'title' optional <string>
+      'column1' <array <ref "Block">>
+    >>
+  >>
+  <object <'slides' <array <ref "Slide">>>>
+>`;
+export const MutualSchema = Hson.schema`<hson:schema:data
+  <defs <
+    'A' <object <
+      'kind' <exact "a">
+      'children' <array <ref "B">>
+    >>
+    'B' <object <
+      'kind' <exact "b">
+      'children' <array <ref "A">>
+    >>
+  >>
+  <ref "A">
+>`;
 
 type Block =
   | { readonly kind: "paragraph"; readonly text: string }
@@ -141,13 +163,22 @@ const helperSlides: readonly Slide[] = helper.slides;
 void [narrow, recursive, deepAge, mutualKind, two, helperSlides];
 
 // Authored names must not shadow syntax or built-ins used in generated types.
-const ReservedRefsSchema = Hson.schema`<type "data" defs <
-  Evidence <object <name "string">>
-  ReadonlyArray <array "string">
-  'string' "number"
-  '$SchemaRef2' "boolean"
-  'dash-name' <tuple []>
-> root <object <a <ref "Evidence"> b <ref "ReadonlyArray"> c <ref "string"> d <ref "$SchemaRef2"> e <ref "dash-name">>>>`;
+const ReservedRefsSchema = Hson.schema`<hson:schema:data
+  <defs <
+    'Evidence' <object <'name' <string>>>
+    'ReadonlyArray' <array <string>>
+    'string' <number>
+    '$SchemaRef2' <boolean>
+    'dash-name' <tuple []>
+  >>
+  <object <
+    'a' <ref "Evidence">
+    'b' <ref "ReadonlyArray">
+    'c' <ref "string">
+    'd' <ref "$SchemaRef2">
+    'e' <ref "dash-name">
+  >>
+>`;
 const reservedRefs: JsonFromSchema<typeof ReservedRefsSchema> = { a: { name: "Ada" }, b: ["one"], c: 3, d: true, e: [] };
 const reservedMap = hsonLiveMap.fromLibraries({ refs: { json: { a: { name: "Ada" }, b: [], c: 3, d: true, e: [] }, schema: ReservedRefsSchema } });
 reservedMap.data.must("refs").at(["e"]).replace(reservedRefs.e);
@@ -191,10 +222,19 @@ void [reservedRefs, emptyProposal, readonlyEmptyProposal, badEmptyProposal, badM
   nestedProposal, badNestedProposal, objectProposal, unionProposal, badUnionProposal,
   recursiveProposal, mutualProposal, badRecursiveProposal, badMutualProposal];
 
-export const WildcardSchema = Hson.schema`<type "data" defs <
-  Branch <object <id "string" next <optional <ref "Branch">> constructor "boolean" valueOf <optional "number">> any <ref "number">>
-  'number' "number"
-> root <ref "Branch">>`;
+export const WildcardSchema = Hson.schema`<hson:schema:data
+  <defs <
+    'Branch' <object <
+      'id' <string>
+      'next' optional <ref "Branch">
+      'constructor' <boolean>
+      'valueOf' optional <number>
+      any <ref "number">
+    >>
+    'number' <number>
+  >>
+  <ref "Branch">
+>`;
 function wildcardReads(carrier: HsonDataValue<typeof WildcardSchema>, key: string) {
   const value = carrier.materialize();
   const read = value[key];

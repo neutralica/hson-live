@@ -370,6 +370,8 @@
     "test:livemap-hson-schema-transition-proof": "node --import=tsx tests/livemap-hson-schema-transition-proof.acceptance.mts",
     "test:hson-schema-public-declarations": "node tests/hson-schema-public-declarations.acceptance.mjs",
     "test:hson-schema-structural-reads": "node --import=tsx tests/hson-schema-structural-reads.acceptance.mts",
+    "test:hson-schema-production": "node --import=tsx tests/hson-schema-production.acceptance.mts",
+    "test:hson-schema-packaged-types": "npm run build && node --import=tsx tests/hson-schema-packaged-types.acceptance.mts",
     "test:hson-schema-mvp": "node --import=tsx tests/hson-schema-mvp.acceptance.mts",
     "test:hson-schema-relational-unique": "node --import=tsx tests/hson-schema-relational-unique.acceptance.mts",
     "test:schema-diagnostic-correctness": "node --import=tsx tests/schema-diagnostic-correctness.acceptance.mts",

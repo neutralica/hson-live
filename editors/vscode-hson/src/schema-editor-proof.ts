@@ -1,9 +1,9 @@
 import type ts from "typescript";
-import { compile_hson_schema, type CompiledHsonSchema } from "../../../src/internal/hson-schema/compiler.js";
+import type { CompiledHsonSchema } from "../../../src/internal/hson-schema/compiler.js";
 import { evaluate_static_schema_candidate, type StaticSchemaEvaluation } from "../../../src/internal/hson-schema/candidate-evaluation.js";
 import { resolve_immutable_schema } from "../../../src/internal/hson-schema/schema-identity.js";
 import { hson_source_syntactic_eligibility, is_official_hson_package_binding, type HsonTaggedTemplateSource } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
-import { hson_tagged_source as tagged_source, admit_hson_tagged_template } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
+import { hson_tagged_source as tagged_source, compile_hson_schema_tagged_source, admit_hson_tagged_template } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { generate_hson_schema_evidence } from "../../../src/internal/hson-schema/generated-evidence.js";
 import { resolve_hson_schema_annotation } from "../../../src/internal/hson-schema/schema-annotation.js";
 import { diagnose_hson_tag, diagnose_hson_prefix } from "./tag-admission.js";
@@ -78,12 +78,14 @@ function resolve_schema_association(
     const producer = declaration.getSourceFile();
     const tagged = unwrap_tagged_schema(typescript, declaration.initializer);
     if (tagged === undefined || !is_official_member_tag(typescript, checker, tagged, "schema", eligible) || !typescript.isNoSubstitutionTemplateLiteral(tagged.template)) return undefined;
-    let source: string;
-    try { source = admit_hson_tagged_template(typescript, tagged, "schema"); }
+    const site = tagged_source(typescript, tagged, "schema");
+    if (site === undefined || "substitutionRanges" in site) return undefined;
+    let authored: ReturnType<typeof compile_hson_schema_tagged_source>;
+    try { authored = compile_hson_schema_tagged_source(site); }
     catch { return undefined; }
-    const compiled = compile_hson_schema(source);
+    const { compilation: compiled, literal } = authored;
     if (!compiled.ok) return undefined;
-    const expected = generate_hson_schema_evidence(declaration.name.text, source, "editor-assignment").declaration;
+    const expected = generate_hson_schema_evidence(declaration.name.text, literal.raw, "editor-assignment", compiled.value).declaration;
     const artifactPath = evidenceFile?.(producer.fileName, declaration.name.text);
     if (artifactPath === undefined) return undefined;
     const artifact = program.getSourceFile(artifactPath);

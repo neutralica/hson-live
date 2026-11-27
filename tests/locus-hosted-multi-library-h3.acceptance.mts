@@ -31,9 +31,9 @@ import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-cod
 import { admit_authority_projection_snapshot, project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 
-const StateSchema: HsonSchema = Hson.schema`<type "data" root <object <theme "string" count <number <int true min 0>> box <object <id "number">>>>>`;
-const ColorsSchema: HsonSchema = Hson.schema`<type "data" root <object <theme "string" accent "string">>>`;
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'count' <number int min="0"> 'box' <object <'id' <number>>>>>>`;
+const ColorsSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'accent' <string>>>>`;
+const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const QUID = "000008203";
 
 export const HSON_LIVE_TEST_METADATA = Object.freeze({

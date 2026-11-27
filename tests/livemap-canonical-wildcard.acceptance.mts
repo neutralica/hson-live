@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { inspect } from "node:util";
 import type { LiveMapProjectedDataOp } from "../src/api/livemap/livemap.transport.ts";
-import { encode_canonical_schema_graph_hson } from "../src/internal/canonical-schema/encode-hson.ts";
-import { CANONICAL_SCHEMA_FORMAT } from "../src/internal/canonical-schema/graph.ts";
-import { verify_canonical_schema_graph } from "../src/internal/canonical-schema/verify.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
 export const HSON_LIVE_TEST_METADATA = Object.freeze({
@@ -30,58 +26,7 @@ async function check(name: string, run: () => void | Promise<void>): Promise<voi
   }
 }
 
-const fixture = verify_canonical_schema_graph({
-  format: CANONICAL_SCHEMA_FORMAT,
-  capabilities: { projectedRoot: 0 },
-  nodes: [
-    { kind: "projected-object", exact: false, properties: [["id", 1], ["flex", 3]], additional: 4 },
-    { kind: "projected-optional", base: 2 },
-    { kind: "projected-string" },
-    { kind: "projected-optional", base: 4 },
-    { kind: "projected-object", exact: true, properties: [["items", 5], ["unique", 8]] },
-    { kind: "projected-array", item: 6 },
-    { kind: "projected-refinement", base: 7, rule: { kind: "number-lower-bound", inclusive: true, value: 0 } },
-    { kind: "projected-number" },
-    { kind: "projected-refinement", base: 9, rule: { kind: "array-unique-by-cases", by: "key",
-      cases: [["left", ["L"]], ["right", ["R"]], ["a", ["K"]], ["b", ["K"]]] } },
-    { kind: "projected-array", item: 10 },
-    { kind: "projected-object", exact: true, properties: [["key", 2]] },
-  ],
-});
-assert.ok(fixture.ok);
-
-// Bind one authored placeholder to a verified graph in this test process.
-// Snapshot restoration recompiles that placeholder through the same binding.
-const compiler = new URL("../src/internal/hson-schema/compiler.ts", import.meta.url).href;
-const codec = new URL("../src/internal/canonical-schema/encode-hson.ts", import.meta.url).href;
-const testCompiler = "data:text/javascript," + encodeURIComponent(`
-  import { compile_hson_schema as compile } from ${JSON.stringify(compiler)};
-  import { decode_canonical_schema_graph_hson as decode } from ${JSON.stringify(codec)};
-  const fixture = decode(${JSON.stringify(encode_canonical_schema_graph_hson(fixture.graph))});
-  if (!fixture.ok) throw new Error("Invalid test graph");
-  export function compile_hson_schema(source) {
-    const result = compile(source);
-    return result.ok && result.value.definitions.some(definition => definition.name === "CanonicalWildcardFixture")
-      ? { ok: true, value: Object.freeze({ ...result.value, graph: fixture.graph }) }
-      : result;
-  }
-`);
-const handleModule = new URL("../src/api/schema/hson-schema.ts", import.meta.url).href;
-const loader = "data:text/javascript," + encodeURIComponent(`
-  let handleModule, testCompiler;
-  export function initialize(fixture) {
-    ({ handleModule, testCompiler } = fixture);
-  }
-  export function resolve(specifier, context, next) {
-    if (context.parentURL === handleModule && specifier === "../../internal/hson-schema/compiler.js") {
-      return { url: testCompiler, shortCircuit: true };
-    }
-    return next(specifier, context);
-  }
-`);
-register(loader, { data: { handleModule, testCompiler } });
-const { HsonSchema, compiled_hson_schema_of } = await import("../src/api/schema/hson-schema.ts");
-const { hsonLiveMap } = await import("../src/index.ts");
+const { Hson, hsonLiveMap } = await import("../src/index.ts");
 const { HsonSchemaError } = await import("../src/api/livemap/livemap.error.ts");
 const { internal_livemap_aggregate_authority: authority } = await import("../src/api/livemap/livemap.internal.ts");
 const { make_portable_aggregate_commit, make_portable_aggregate_snapshot } = await import("../src/api/livemap/livemap.hosted.ts");
@@ -91,8 +36,13 @@ const { create_persistent_locus_hosted_aggregate_internal, load_persistent_locus
 const { LocusPersistenceError } = await import("../src/api/locus/locus.persistence.error.ts");
 const { MemoryCheckpointAdapter } = await import("./helpers/memory-checkpoint-adapter.mts");
 
-const schema = HsonSchema.fromHson('<type "data" defs <CanonicalWildcardFixture "boolean"> root "any">');
-assert.deepEqual(compiled_hson_schema_of(schema).graph, fixture.graph);
+const schema = Hson.schema`<hson:schema:data
+  <defs <'Entry' <object <
+    'items' <array <number min="0">>
+    'unique' <array unique={<by "key" cases [["left",["L"]],["right",["R"]],["a",["K"]],["b",["K"]]]>} <object <'key' <string>>>>
+  >>>>
+  <object <'id' optional <string> 'flex' optional <ref "Entry"> any <ref "Entry">>>
+>`;
 const value = { items: [1, 2], unique: [{ key: "left" }, { key: "right" }] };
 const makeMap = () => hsonLiveMap.fromLibraries({ state: { json: { id: "a", flex: value, x: value }, schema } });
 const operation = (projected: LiveMapProjectedDataOp) => ({
@@ -175,7 +125,7 @@ for (const route of ["hosted", "durable"] as const) {
   });
 }
 
-await check("checkpoint recovery validates a fixture graph reconstructed on replay", async () => {
+await check("checkpoint recovery validates the authored wildcard reconstructed on replay", async () => {
   const persistence = new MemoryCheckpointAdapter();
   const host = await create_persistent_locus_hosted_aggregate_internal({ map: makeMap(), persistence });
   const logicalId = host.logicalMapId;

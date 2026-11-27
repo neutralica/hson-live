@@ -231,7 +231,7 @@ check("candidate qualification rejects non-element attribute ownership before an
 });
 
 check("bound accepted revisions survive native failure and Mirror fences subsequent delegation", () => {
-  const schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "empty">]>>]>>`;
+  const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const map = hson.liveMap.fromLibraries({ page: { document: '<button a="before" b="before"/>', schema } });
   const binding = hsonMirror(map.doc.must("page")), tree = binding.tree.find.must.byTag("button");
   const subject = retained_subject(tree), el = new FakeElement("button"); link_node_to_el(subject, el as unknown as Element);

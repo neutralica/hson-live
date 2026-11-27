@@ -4,8 +4,8 @@ import * as hsonLiveMap from "hson-live/livemap";
 import type { LocusActionContext, LocusActionDefinitionOptions, LocusClientActionResult, LocusPersistenceAdapter, LocusTriggerResult } from "hson-live/locus";
 import type { HsonSchema } from "hson-live";
 
-const Count = Hson.schema`<type "data" root <object <value "number">>>`;
-const Page = Hson.schema`<type "document" tag "main" content "empty">`;
+const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const Page = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
 const sheet: string = "main { display: block; }";
 const definitions = {
   count: { json: { value: 1 }, schema: Count },

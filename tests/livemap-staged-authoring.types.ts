@@ -1,6 +1,6 @@
 import { hsonLiveMap, type HsonSchema, type Locus } from "../src/index.js";
 import type { LiveMapStagedWriter } from "../src/types/livemap.types.js";
-import type { Evidence as PageEvidence } from "./fixtures/hson-schema-document/out/internal/hson-schema/producer.ts/PageSchema.hson-schema.generated.js";
+import type { PageEvidence } from "./fixtures/hson-schema-document/out/internal-document.js";
 
 declare const stateSchema: HsonSchema<{ count: number; mode: "light" | "dark" }, "data">;
 declare const pageSchema: HsonSchema<PageEvidence["value"], "document">;

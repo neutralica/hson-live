@@ -1,4 +1,4 @@
-import { admit_hson, HSON_TAGGED_TEMPLATE_REQUIRED, reconstruct_hson_interpolated_template } from "./api/transform/hson-admission.js";
+import { HSON_TAGGED_TEMPLATE_REQUIRED, reconstruct_hson_interpolated_template } from "./api/transform/hson-admission.js";
 import { HsonDataValue, hson_data_from_value, hson_data_text_from_value } from "./api/data/hson-data.js";
 import { admit_canonical_hson_data_value } from "./api/data/hson-data-hson.js";
 import { ExactDocumentCarrier } from "./api/document/hson-document.js";
@@ -18,7 +18,7 @@ import { serialize_hson } from "./api/transform/serializers/serialize-hson.js";
 import { _throw_transform_err } from "./core/errors.js";
 import { is_transform_error } from "./core/errors.js";
 import { is_Node } from "./core/node-guards.js";
-import { HsonSchema } from "./api/schema/hson-schema.js";
+import { admit_authored_hson_schema, HsonSchema } from "./api/schema/hson-schema.js";
 import { parse_authored_event } from "./internal/authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "./internal/hson-declarative.js";
 export { ANY_DATA, ANY_DOCUMENT } from "./api/schema/hson-schema.js";
@@ -185,7 +185,8 @@ function schema_tag(strings: TemplateStringsArray): HsonSchema {
     _throw_transform_err("Hson.schema requires a substitution-free tagged template.", "Hson.schema", undefined, undefined,
       { code: HSON_TAGGED_TEMPLATE_REQUIRED, stage: "template-admission" });
   }
-  return HsonSchema.fromHson(admit_hson(strings));
+  const { source } = reconstruct_hson_interpolated_template(strings, []);
+  return admit_authored_hson_schema(source);
 }
 
 export const Hson = Object.freeze({

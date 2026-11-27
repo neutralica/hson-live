@@ -5,7 +5,6 @@ import { hson_highlights, load_hson_grammar, hsonTokenScopes } from "../src/high
 import { produce_document_diagnostics } from "../src/document-diagnostics.js";
 import { start_diagnostics, type DiagnosticDocument, type DiagnosticHost } from "../src/diagnostics.js";
 import { Hson } from "../../../src/hson-authoring.js";
-import { local_hson_schema_diagnostics } from "../src/hson-schema-local.js";
 import {
   HSON_LIBRARY_SEPARATOR_COLOR_ID,
   hson_identity_marker_parts,
@@ -16,6 +15,11 @@ import {
 import { markdown_hson_fence_marker_parts } from "../src/markdown-fence-marker.js";
 import { HSON_APPEARANCE } from "../src/appearance.js";
 import { hson_event_host_fixture } from "../../../tests/fixtures/hson-event-host.mjs";
+
+function local_hson_schema_diagnostics(fileName: string, text: string) {
+  return produce_document_diagnostics({ fileName, text, languageId: /\.tsx$/.test(fileName) ? "typescriptreact" : "typescript" })
+    .filter(item => item.source === "Hson Schema");
+}
 
 async function run(): Promise<void> {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
@@ -178,11 +182,10 @@ async function run(): Promise<void> {
   }
   const diagnose = (text: string) => produce_document_diagnostics({ fileName: "/workspace/baseline.ts", languageId: "typescript", text });
   check("standalone and embedded diagnostics agree on bare member/structural opener adjacency", () => {
-    const schema = '<type "data" defs<Age<number<int true min 0>> User<object<age<ref "Age">>>> root<ref "User">>';
+    const schema = '<hson:schema:data <defs <\'Age\' <number int min="0"> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
     assert.deepEqual(local_hson_schema_diagnostics('/workspace/schema.ts', source(schema).replace('Hson.canonical', 'Hson.schema')), []);
-    assert.doesNotThrow(() => Hson.schema`<type "data" defs<Age<number<int true min 0>> User<object<age<ref "Age">>>> root<ref "User">>`);
-    for (const body of ['<content<id "intro"> blocks«1, 2»>', '<blocks[1, 2]>',
-      '<type "data" root<object <id "string">>>']) {
+    assert.doesNotThrow(() => Hson.schema`<hson:schema:data <defs <'Age' <number int min="0"> 'User' <object <'age' <ref "Age">>>>> <ref "User">>`);
+    for (const body of ['<content<id "intro"> blocks«1, 2»>', '<blocks[1, 2]>', '<type "data" root<object <id "string">>>']) {
       assert.deepEqual(produce_document_diagnostics({ fileName: '/workspace/a.hson', languageId: 'hson', text: body }), []);
       assert.deepEqual(diagnose(source(body)), []);
       assert.deepEqual(produce_document_diagnostics({ fileName: '/workspace/a.tsx', languageId: 'typescriptreact', text: source(body) }), []);
@@ -302,7 +305,7 @@ async function run(): Promise<void> {
     assert.equal(markers(source('<thing 1>', "Hson", "Hson", "hson-live")).length, 4);
   });
   check("Schema authoring keeps soft Hson colors while lowercase hson alone owns the violet period", () => {
-    const text = 'import { Hson, hson } from "hson-live"; const S = Hson.schema`<type "data" root <object <name "string">>>`; Hson.schema.fromHson(S, Hson.canonical`<name "Ada">`); hson.liveMap;';
+    const text = 'import { Hson, hson } from "hson-live"; const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`; Hson.schema.fromHson(S, Hson.canonical`<name "Ada">`); hson.liveMap;';
     const authoringStarts = [text.indexOf("Hson.canonical`"), text.indexOf("Hson.schema.fromHson"), text.lastIndexOf("Hson.canonical`")];
     for (const start of authoringStarts) {
       const parts = referenceParts(text, "Hson", start);

@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../../src/api/schema/hson-schema.js";
 import { body_root, complete_hson } from "../helpers/document-library.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
@@ -14,7 +15,7 @@ import { STR_TAG } from "../../src/core/constants.ts";
 import type { HsonNode } from "../../src/core/types.ts";
 import type { CssMap } from "../../src/core/style.types.ts";
 import type { LiveMap } from "../../src/types/livemap.types.ts";
-import { compile_hson_schema } from "../../src/internal/hson-schema/compiler.ts";
+import { compile_portable_schema_definition } from "../../src/internal/hson-schema/portable-definition.ts";
 import { evaluate_static_schema_candidate } from "../../src/internal/hson-schema/candidate-evaluation.ts";
 import { atomic, doc, part } from "./livemap-document-composition-cases.mts";
 
@@ -335,7 +336,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
         atomic(map, () => doc(map).document.content.insert(target, 1, element(invocation(blocks))), /public late allocator failure/);
         assert.equal(allocations, 3);
       } finally { allocator(authority.identityEpoch().owner, undefined); }
-      const schema = Hson.schema`<type "document" defs <Item <tag "i" content "empty">> tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <ref "Item"> count 1>>]>>]>>`;
+      const schema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" defs <Item <tag "i" content "empty">> tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <ref "Item"> count 1>>]>>]>>`);
       const constrained = hsonLiveMap.fromLibraries({ parts: { parts: column }, page: { document: '<main <i/>/>', schema } });
       atomic(constrained, () => doc(constrained).document.content.insert(target, 1, element(invocation(blocks))));
       assert.equal(scopes(constrained), undefined);
@@ -392,7 +393,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
         const different = hsonLiveMap.fromLibraries({ parts: { parts: { ...column, heading: { ...column.heading, document: '<h1 hson:part "%{different}"/>' } } } });
         atomic(different, () => different.addLibraries({ bad: { document: invocation([blocks[1], blocks[0]]) } }), /received unexpected|receiving interface/);
         atomic(map, () => map.parts.parts.heading.replace(column.heading), /Immutable Part/);
-        const schema = Hson.schema`<type "document" tag "aside" content "empty">`;
+        const schema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "aside" content "empty">`);
         atomic(map, () => map.addLibraries({ bad: { document: invocation(blocks), schema } }));
         assert.equal(allocated, 0, 'all semantic validation precedes QUID issuance');
       } finally { allocator(aggregate.identityEpoch().owner, undefined); }
@@ -424,7 +425,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     });
     check("iteration: static Schema evaluation runs the shared composer", () => {
       const collection = new Map([['parts', { list: part(`<ul hson:part data:items="%{items}" <li ${kind === 'array' ? 'for:item' : 'per::item'}="^{items}"/>/>`) }]]);
-      const schema = compile_hson_schema('<type "document" defs <Item <tag "li" content "empty">> tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "ul" content <repeat <ref "Item"> count 2>>]>>]>>');
+      const schema = compile_portable_schema_definition('<schema "hson:schema" type "document" defs <Item <tag "li" content "empty">> tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "ul" content <repeat <ref "Item"> count 2>>]>>]>>');
       assert.ok(schema.ok);
       const context = { kind: 'document-library', name: 'page', parts: collection } as const;
       assert.equal(evaluate_static_schema_candidate(schema.value, { family: 'document', source: invocation(['a', 'b']) }, context).kind, 'valid');

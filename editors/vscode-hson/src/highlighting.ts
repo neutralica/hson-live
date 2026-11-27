@@ -1,5 +1,6 @@
 import { tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { authored_event_completion_checkpoint } from "../../../src/internal/hson-declarative.js";
+import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import * as messages from "./diagnostic-messages.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,7 +12,7 @@ import { discover_static_from_hson_sources } from "../../../src/internal/embedde
 import { map_static_hson_range } from "../../../src/internal/embedded-hson/static-hson-source.js";
 import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { EventBodyCache, type ReuseEventBody } from "./event-body-cache.js";
-import { event_token_type, hsonTypeForScope, hsonModifiersForScopes, type HsonTokenType } from "./appearance-internals.js";
+import { event_token_type, schema_token_classification, hsonTypeForScope, hsonModifiersForScopes, type HsonTokenType } from "./appearance-internals.js";
 
 import { binding_highlights, overlay_binding_highlights, type BindingSnapshot } from "./binding-intelligence.js";
 
@@ -97,6 +98,17 @@ function event_highlights(grammar: IGrammar, body: string, prefixLength: number)
   return overlay_binding_highlights(hson_literal_highlights(grammar, body, false), overlay);
 }
 
+function schema_highlights(grammar: IGrammar, body: string, prefixLength = body.length): readonly HsonHighlight[] {
+  const prefix = raw_hson_template_literal(body, { start: 0, end: prefixLength });
+  const overlay: HsonHighlight[] = observe_hson_schema_source(prefix.raw).spans.flatMap(({ role, start, end }) => {
+    const token = schema_token_classification(role);
+    const a = prefix.boundaries[start], b = prefix.boundaries[end];
+    if (token === undefined || a === undefined || b === undefined) return [];
+    return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, ...token, scopes: [] }));
+  });
+  return overlay_binding_highlights(hson_literal_highlights(grammar, body, false), overlay);
+}
+
 type HighlightDiscovery = Pick<BindingSnapshot, "tags" | "calls" | "eventHighlights">;
 
 export function hson_highlights(grammar: IGrammar, fileName: string, text: string,
@@ -118,6 +130,7 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
   const interpolated = tags.interpolated.map(source => ({ source, holes: source.substitutionRanges }));
   const islands = [...tags.sources.map(source => ({ source, holes: noHoles })),
     ...interpolated,
+    ...tags.incompleteSchemas.map(source => ({ source, holes: noHoles })),
     ...tags.incompleteEvents.map(source => ({ source, incomplete: true, holes: "substitutionRanges" in source ? source.substitutionRanges : noHoles })),
     ...calls.interpolated.map(source => ({ source, holes: source.substitutionRanges }))];
   for (const island of islands) {
@@ -139,11 +152,12 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
       offset = hole.end;
     }
     body += text.slice(offset, source.bodyRange.end);
-    const event = "authoringKind" in source && source.authoringKind === "event";
+    const kind = "authoringKind" in source ? source.authoringKind : undefined;
     // The observer stops at the first real JS hole. The lexical fallback can
     // still color subsequent literal portions, with all holes omitted from output.
     const prefixLength = (holes[0]?.start ?? source.bodyRange.end) - source.bodyRange.start;
-    const tokens = !event ? hson_literal_highlights(grammar, body) : reuseEvent === undefined
+    const tokens = kind === "schema" ? schema_highlights(grammar, body, prefixLength)
+      : kind !== "event" ? hson_literal_highlights(grammar, body) : reuseEvent === undefined
       ? event_highlights(grammar, body, prefixLength)
       : reuseEvent(JSON.stringify(["incomplete" in island, holes.map(hole => [
         hole.start - source.bodyRange.start, hole.end - source.bodyRange.start,

@@ -20,7 +20,7 @@ function during_capture<T extends object>(value: T, run: () => void): T {
 }
 
 async function retained_data_write_cases() {
-  const schema = Hson.schema`<type "data" root <object <value <optional "any"> required "number">>>`;
+  const schema = Hson.schema`<hson:schema:data <object <'value' optional <any> 'required' <number>>>>`;
   const definitions = { state: { json: { value: [{ n: 1 }], required: 1 }, schema } };
   const logicalMapId = "retained-data-writes";
   class PausedAppendAdapter extends MemoryCheckpointAdapter {
@@ -209,7 +209,7 @@ async function retained_data_write_cases() {
 }
 
 async function reentrant_collection_planning_cases() {
-  const schema = Hson.schema`<type "data" root <object <value "any" numbers <array "number">>>>`;
+  const schema = Hson.schema`<hson:schema:data <object <'value' <any> 'numbers' <array <number>>>>>`;
   const item = (n: number) => ({ n });
   const one = item(1), two = item(2), three = item(3), four = item(4);
   const definition = { json: { value: [one], numbers: [1] }, schema };
@@ -315,7 +315,7 @@ async function reentrant_collection_planning_cases() {
 
 async function delete_many_key_list_cases() {
   const initial = { keep: -0, drop: 1, tail: 2 };
-  const definition = { json: { value: initial, items: [1, 2] }, schema: Hson.schema`<type "data" root <object <value "any" items <array "number">>>>` };
+  const definition = { json: { value: initial, items: [1, 2] }, schema: Hson.schema`<hson:schema:data <object <'value' <any> 'items' <array <number>>>>>` };
   const hosted = { app: { ...definition, access: "shared" as const } };
   const persistence = new MemoryCheckpointAdapter();
   const options = { logicalMapId: "delete-many-key-lists", persistence };
@@ -447,8 +447,8 @@ async function delete_many_key_list_cases() {
 }
 
 export async function library_evidence_cases() {
-  const earlier = Hson.schema`<type "data" root <object <earlier "number">>>`;
-  const later = Hson.schema`<type "data" root <object <later "string">>>`;
+  const earlier = Hson.schema`<hson:schema:data <object <'earlier' <number>>>>`;
+  const later = Hson.schema`<hson:schema:data <object <'later' <string>>>>`;
   const definitions: { seed: { json: number }; maybe?: { json: { earlier: number }; schema: typeof earlier } } = { seed: { json: 1 } };
   const optionalMap = hsonLiveMap.fromLibraries(definitions);
   const receipt = optionalMap.addLibraries({ maybe: { json: { later: "present" }, schema: later } });
@@ -546,7 +546,7 @@ export async function library_evidence_cases() {
   assert.throws(() => stale.snap(), /another map authority/i);
   assert.throws(() => stale.array.push(3), /another map authority/i);
 
-  const schema = Hson.schema`<type "data" root <object <value <optional "any"> parent <optional <object <value "any">>>>>>`;
+  const schema = Hson.schema`<hson:schema:data <object <'value' optional <any> 'parent' optional <object <'value' <any>>>>>>`;
   let retainedRead: ReturnType<ReadDataLocation<unknown>["asArray"]>;
   const locus = hsonLiveMap.locus.create({ "state": { json: { value: [1], parent: { value: { n: 1 } } }, schema, access: "shared" } }, { actions: { inspect(context) {
       retainedRead = context.data.must("state").at(["value"]).asArray();

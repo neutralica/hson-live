@@ -129,12 +129,12 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
           if (!typescript.isIdentifier(declaration.name)) continue;
           const tag = declaration.initializer !== undefined && typescript.isTaggedTemplateExpression(declaration.initializer) ? declaration.initializer : undefined;
           const admitted = eligible.get(declaration);
-          if (supported && tag !== undefined && admitted?.source !== undefined
+          if (supported && tag !== undefined && admitted?.source !== undefined && admitted.compilation?.ok === true
             && typescript.isNoSubstitutionTemplateLiteral(tag.template) && !tag.template.isUnterminated) {
             try {
               const name = declaration.name.text;
               const identity = `${relative(dirname(projectPath), source.fileName).split(sep).join("/")}#${name}`;
-              const generated = generate_hson_schema_evidence(name, admitted.source, identity);
+              const generated = generate_hson_schema_evidence(name, admitted.source, identity, admitted.compilation.value);
               const file = virtual(source.fileName, name);
               const key = canonical(file);
               nextEvidence.set(key, snapshot(generated.declaration, evidence.get(key)));

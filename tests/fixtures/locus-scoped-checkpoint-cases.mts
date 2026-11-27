@@ -234,7 +234,7 @@ export async function scoped_checkpoint_cases(check: (name: string, run: () => P
         assert.equal(adapter.chunks.size, 0);
       }
       // A schema mismatch and invalid governed Part definition are also whole-candidate failures.
-      const schema = Hson.schema`<type "document" tag "p" content "empty">`.toHson();
+      const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "p" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]).toHson();
       const changedSchema = { ...checkpoint, registry: registry_from_entries(checkpoint.registry.libraries.map(entry => entry.name === "hidden"
         ? { ...entry, schema, schemaDigest: hson_schema_source_digest(schema) } : entry)) };
       assert.throws(() => restore(changedSchema));

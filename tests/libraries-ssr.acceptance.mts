@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { complete_html } from "./helpers/document-library.mts";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
@@ -19,9 +20,9 @@ import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts"
 import type { HsonNode } from "../src/core/types.ts";
 import { orderedRootReconstructionFixtures, forbid_structural_js_enumeration } from "./fixtures/structural-json-order-fixtures.mts";
 
-const StateSchema: HsonSchema = Hson.schema`<type "data" root <object <count "number">>>`;
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <title <optional "string">>> content <repeat <tag "item" content "empty">>>]>>]>>`;
-const AdminSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+const PageSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <title <optional "string">>> content <repeat <tag "item" content "empty">>>]>>]>>`);
+const AdminSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`);
 const QUID = "000009701";
 
 const testEvents = create_test_event_emitter("libraries.ssr");

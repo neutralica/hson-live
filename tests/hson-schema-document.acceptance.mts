@@ -5,7 +5,8 @@ import { performance } from "node:perf_hooks";
 import { ANY_DATA, Hson, hsonLiveMap, hsonTransform, type HsonSchema } from "../src/index.ts";
 import { HsonSchemaError } from "../src/api/livemap/livemap.error.js";
 import { HsonSchema as RuntimeHsonSchema } from "../src/api/schema/hson-schema.ts";
-import { compile_hson_schema } from "../src/internal/hson-schema/compiler.ts";
+import { compile_hson_schema_declaration } from "../src/internal/hson-schema/authored/compile-source.js";
+import { compile_portable_schema_definition } from "../src/internal/hson-schema/portable-definition.ts";
 import { generate_hson_schema_types } from "../src/internal/hson-schema/generate-types.ts";
 import { evaluate_canonical_document_schema } from "../src/internal/canonical-schema/evaluate.ts";
 import { parse_hson } from "../src/api/transform/parsers/parse-hson.ts";
@@ -35,15 +36,15 @@ const check = (name: string, run: () => void): void => {
     testEvents.terminal("fail");
     throw error;
   } console.log(`ok ${++checks} - ${name}`); };
-const schema = (body: string) => compile_hson_schema(`<type "document" ${body}>`);
+const schema = (body: string) => compile_portable_schema_definition(`<schema "hson:schema" type "document" ${body}>`);
 const evaluate = (source: string, candidate: string) => {
-  const compiled = compile_hson_schema(source);
+  const compiled = compile_portable_schema_definition(source);
   assert.equal(compiled.ok, true);
   if (!compiled.ok) throw new Error("unreachable");
   return evaluate_canonical_document_schema(compiled.value.graph, parse_hson(candidate));
 };
 const evaluateDocument = (source: string, candidate: string) => {
-  const compiled = compile_hson_schema(source);
+  const compiled = compile_portable_schema_definition(source);
   assert.equal(compiled.ok, true);
   if (!compiled.ok) throw new Error("unreachable");
   return evaluate_canonical_document_schema(compiled.value.graph, parse_hson(candidate));
@@ -58,13 +59,13 @@ check("unknown and illegal document descriptor members reject", () => {
   assert.equal(schema('tag <union [<exact "main">, <exact "section">]> content "empty"').ok, false);
 });
 check("string and exact empty content validate", () => {
-  assert.equal(evaluate('<type "document" tag "main" content "string">', '<main "hello"/>').ok, true);
-  assert.equal(evaluate('<type "document" tag "main" content "string">', '<main/>').ok, false);
-  assert.equal(evaluate('<type "document" tag "main" content "empty">', '<main/>').ok, true);
-  assert.equal(evaluate('<type "document" tag "main" content "empty">', '<main "extra"/>').ok, false);
+  assert.equal(evaluate('<schema "hson:schema" type "document" tag "main" content "string">', '<main "hello"/>').ok, true);
+  assert.equal(evaluate('<schema "hson:schema" type "document" tag "main" content "string">', '<main/>').ok, false);
+  assert.equal(evaluate('<schema "hson:schema" type "document" tag "main" content "empty">', '<main/>').ok, true);
+  assert.equal(evaluate('<schema "hson:schema" type "document" tag "main" content "empty">', '<main "extra"/>').ok, false);
 });
 check("fixed ordered nested element content validates exactly", () => {
-  const source = '<type "document" tag "main" content <sequence [<tag "header" content "empty">, <tag "section" content <sequence [<tag "p" content "string">]>>]>>';
+  const source = '<schema "hson:schema" type "document" tag "main" content <sequence [<tag "header" content "empty">, <tag "section" content <sequence [<tag "p" content "string">]>>]>>';
   assert.equal(evaluate(source, '<main <header/> <section <p "body"/>/>/>').ok, true);
   assert.equal(evaluate(source, '<main <section <p "body"/>/> <header/>/>').ok, false);
   assert.equal(evaluate(source, '<main <header/>/>').ok, false);
@@ -72,8 +73,8 @@ check("fixed ordered nested element content validates exactly", () => {
   assert.equal(schema('tag "main" content <sequence [<tag "header" content "empty">, "string"]>').ok, false);
 });
 check("repeat grammar lowers directly to canonical variable repetition", () => {
-  const source = '<type "document" tag "main" content <repeat <tag "item" content "empty">>>';
-  const compiled = compile_hson_schema(source);
+  const source = '<schema "hson:schema" type "document" tag "main" content <repeat <tag "item" content "empty">>>';
+  const compiled = compile_portable_schema_definition(source);
   assert.equal(compiled.ok, true);
   if (!compiled.ok) return;
   assert.equal(compiled.value.documentRepeatCount, 1);
@@ -85,7 +86,7 @@ check("repeat grammar lowers directly to canonical variable repetition", () => {
   assert.equal(evaluate(source, '<main <wrong/>/>').ok, false);
 });
 check("count is exact, admits zero, and rejects every malformed cardinality", () => {
-  const counted = (count: number) => `<type "document" tag "main" content <repeat <tag "item" content "empty"> count ${count}>>`;
+  const counted = (count: number) => `<schema "hson:schema" type "document" tag "main" content <repeat <tag "item" content "empty"> count ${count}>>`;
   assert.equal(evaluate(counted(0), '<main/>').ok, true);
   assert.equal(evaluate(counted(1), '<main <item/>/>').ok, true);
   assert.equal(evaluate(counted(3), '<main <item/> <item/> <item/>/>').ok, true);
@@ -95,15 +96,15 @@ check("count is exact, admits zero, and rejects every malformed cardinality", ()
     '<repeat <tag "item" content "empty"> count -1>',
     '<repeat <tag "item" content "empty"> count 1.5>',
     '<repeat <tag "item" content "empty"> count "2">',
-    '<repeat <tag "item" content "empty"> count 1 count 1>',
     '<repeat <tag "item" content "empty"> surprise true>',
     '<count 1>',
     '<repeat "string">',
   ]) assert.equal(schema(`tag "main" content ${content}`).ok, false, content);
+  assert.throws(() => schema('tag "main" content <repeat <tag "item" content "empty"> count 1 count 1>'), /duplicate/);
 });
 check("repeat ref shares definition authority and preserves recursive descendant validation", () => {
-  const source = '<type "document" defs <Code <string <prefix "ok-">> Item <tag "item" attrs <props <code <ref "Code">>> content "empty">> tag "main" content <repeat <ref "Item">>>';
-  const compiled = compile_hson_schema(source);
+  const source = '<schema "hson:schema" type "document" defs <Code <string <prefix "ok-">> Item <tag "item" attrs <props <code <ref "Code">>> content "empty">> tag "main" content <repeat <ref "Item">>>';
+  const compiled = compile_portable_schema_definition(source);
   assert.equal(compiled.ok, true);
   if (!compiled.ok) return;
   assert.equal(compiled.value.referenceUses.length, 2);
@@ -113,10 +114,10 @@ check("repeat ref shares definition authority and preserves recursive descendant
   if (repeat?.kind === "document-repeat") assert.equal(compiled.value.graph.nodes[repeat.item]?.kind, "document-element");
   assert.equal(evaluate(source, '<main <item code="ok-one"/> <item code="ok-two"/>/>').ok, true);
   assert.equal(evaluate(source, '<main <item code="bad"/>/>').ok, false);
-  assert.equal(compile_hson_schema('<type "document" defs <Data "string"> tag "main" content <repeat <ref "Data">>>').ok, false);
+  assert.equal(compile_portable_schema_definition('<schema "hson:schema" type "document" defs <Data "string"> tag "main" content <repeat <ref "Data">>>').ok, false);
 
-  const recursive = '<type "document" defs <Node <tag "node" content <repeat <ref "Node">>>> tag "main" content <repeat <ref "Node">>>';
-  const recursiveCompiled = compile_hson_schema(recursive);
+  const recursive = '<schema "hson:schema" type "document" defs <Node <tag "node" content <repeat <ref "Node">>>> tag "main" content <repeat <ref "Node">>>';
+  const recursiveCompiled = compile_portable_schema_definition(recursive);
   assert.equal(recursiveCompiled.ok, true);
   if (recursiveCompiled.ok) {
     assert.equal(recursiveCompiled.value.recursiveSccCount, 1);
@@ -127,9 +128,9 @@ check("repeat ref shares definition authority and preserves recursive descendant
   assert.equal(evaluate(recursive, '<main <node <wrong/>/>/>').ok, false);
 });
 check("repeated generated document content is readonly, nominal, and bounded", () => {
-  const generic = compile_hson_schema('<type "document" tag "main" content <repeat <tag "item" content "empty">>>');
-  const exact = compile_hson_schema('<type "document" tag "main" content <repeat <tag "item" content "empty"> count 2>>');
-  const large = compile_hson_schema('<type "document" tag "main" content <repeat <tag "item" content "empty"> count 10000>>');
+  const generic = compile_portable_schema_definition('<schema "hson:schema" type "document" tag "main" content <repeat <tag "item" content "empty">>>');
+  const exact = compile_portable_schema_definition('<schema "hson:schema" type "document" tag "main" content <repeat <tag "item" content "empty"> count 2>>');
+  const large = compile_portable_schema_definition('<schema "hson:schema" type "document" tag "main" content <repeat <tag "item" content "empty"> count 10000>>');
   assert.equal(generic.ok, true); assert.equal(exact.ok, true); assert.equal(large.ok, true);
   if (!generic.ok || !exact.ok || !large.ok) return;
   const genericTypes = generate_hson_schema_types("GenericRepeatSchema", generic.value.semantic, generic.value.definitions);
@@ -141,8 +142,8 @@ check("repeated generated document content is readonly, nominal, and bounded", (
   assert.ok(largeTypes.declarations.length < 10_000);
 });
 check("tagless document roots expose sequence and repeat semantics", () => {
-  const sequence = '<type "document" defs <Tail <tag "footer" content "empty">> content <sequence [<tag "header" content "empty">, <ref "Tail">]>>';
-  const compiled = compile_hson_schema(sequence);
+  const sequence = '<schema "hson:schema" type "document" defs <Tail <tag "footer" content "empty">> content <sequence [<tag "header" content "empty">, <ref "Tail">]>>';
+  const compiled = compile_portable_schema_definition(sequence);
   assert.equal(compiled.ok, true);
   if (compiled.ok) {
     assert.equal(compiled.value.semantic.kind, "document");
@@ -155,13 +156,13 @@ check("tagless document roots expose sequence and repeat semantics", () => {
   assert.equal(evaluateDocument(sequence, '<header/><footer/>').ok, true);
   assert.equal(evaluateDocument(sequence, '<footer/><header/>').ok, false);
   assert.equal(evaluateDocument(sequence, '<header/>').ok, false);
-  const repeated = '<type "document" defs <Item <tag "item" content "empty">> content <repeat <ref "Item"> count 2>>';
+  const repeated = '<schema "hson:schema" type "document" defs <Item <tag "item" content "empty">> content <repeat <ref "Item"> count 2>>';
   assert.equal(evaluateDocument(repeated, '<item/><item/>').ok, true);
   assert.equal(evaluateDocument(repeated, '<item/>').ok, false);
-  assert.equal(compile_hson_schema('<type "document" attrs <props <id "string">> content "empty">').ok, false);
+  assert.equal(compile_portable_schema_definition('<schema "hson:schema" type "document" attrs <props <id "string">> content "empty">').ok, false);
 });
 check("attrs default open, required, optional, flag, and optional flag semantics", () => {
-  const source = '<type "document" tag "main" attrs <props <id "string" state <exact "ready"> hidden "flag" inert <optional "flag"> title <optional "string">>> content "empty">';
+  const source = '<schema "hson:schema" type "document" tag "main" attrs <props <id "string" state <exact "ready"> hidden "flag" inert <optional "flag"> title <optional "string">>> content "empty">';
   assert.equal(evaluate(source, '<main id="hero" state="ready" hidden data-extra="yes"/>').ok, true);
   assert.equal(evaluate(source, '<main id="hero" state="ready" hidden inert title="ok"/>').ok, true);
   assert.equal(evaluate(source, '<main state="ready" hidden/>').ok, false);
@@ -170,7 +171,7 @@ check("attrs default open, required, optional, flag, and optional flag semantics
   assert.equal(schema('tag "main" attrs <props <count "number">> content "empty"').ok, false);
 });
 check("attrs explicit closed key set rejects undeclared attrs without exact-value semantics", () => {
-  const source = '<type "document" tag "main" attrs <props <id "string"> closed true> content "empty">';
+  const source = '<schema "hson:schema" type "document" tag "main" attrs <props <id "string"> closed true> content "empty">';
   assert.equal(evaluate(source, '<main id="hero"/>').ok, true);
   assert.equal(evaluate(source, '<main id="another-value"/>').ok, true);
   assert.equal(evaluate(source, '<main id="hero" data-extra="yes"/>').ok, false);
@@ -179,8 +180,8 @@ check("retired attrs exact closure spelling rejects", () => {
   assert.equal(schema('tag "main" attrs <props <id "string"> exact true> content "empty"').ok, false);
 });
 check("lowering is deterministic and canonically verified", () => {
-  const source = '<type "document" tag "main" attrs <props <id "string">> content <sequence [<tag "section" content "string">]>>';
-  const left = compile_hson_schema(source), right = compile_hson_schema(source);
+  const source = '<schema "hson:schema" type "document" tag "main" attrs <props <id "string">> content <sequence [<tag "section" content "string">]>>';
+  const left = compile_portable_schema_definition(source), right = compile_portable_schema_definition(source);
   assert.equal(left.ok, true); assert.equal(right.ok, true);
   if (left.ok && right.ok) {
     assert.deepEqual(left.value.graph, right.value.graph);
@@ -189,20 +190,20 @@ check("lowering is deterministic and canonically verified", () => {
   }
 });
 check("runtime document certification preserves canonical string identity", () => {
-  const pageSchema: HsonSchema = Hson.schema`<type "document" tag "main" attrs <props <id "string">> content <sequence [<tag "section" content "string">]>>`;
+  const pageSchema: HsonSchema = RuntimeHsonSchema.fromHson(`<schema "hson:schema" type "document" tag "main" attrs <props <id "string">> content <sequence [<tag "section" content "string">]>>`);
   const candidate = Hson.canonical`<main id="hero" data-extra="yes" <section "body"/>/>`;
   assert.equal(pageSchema.certify(candidate), candidate);
   assert.throws(() => pageSchema.certify(Hson.canonical`<main id="hero" <aside "body"/>/>`));
 });
 check("runtime certification uses canonical repeat and exact-count authority", () => {
-  const repeatSchema: HsonSchema = Hson.schema`<type "document" defs <Item <tag "item" content "empty">> tag "main" content <repeat <ref "Item"> count 2>>`;
+  const repeatSchema: HsonSchema = RuntimeHsonSchema.fromHson(`<schema "hson:schema" type "document" defs <Item <tag "item" content "empty">> tag "main" content <repeat <ref "Item"> count 2>>`);
   const candidate = Hson.canonical`<main <item/> <item/>/>`;
   assert.equal(repeatSchema.certify(candidate), candidate);
   assert.throws(() => repeatSchema.certify(Hson.canonical`<main <item/>/>`));
   assert.throws(() => repeatSchema.certify(Hson.canonical`<main <item/> <wrong/>/>`));
 });
 check("runtime multiNodeDocument certification preserves the identical canonical string", () => {
-  const multiNodeDocumentSchema: HsonSchema = Hson.schema`<type "document" defs <Item <tag "item" content "empty">> content <repeat <ref "Item"> count 2>>`;
+  const multiNodeDocumentSchema: HsonSchema = RuntimeHsonSchema.fromHson(`<schema "hson:schema" type "document" defs <Item <tag "item" content "empty">> content <repeat <ref "Item"> count 2>>`);
   const candidate = Hson.canonical`<item/><item/>`;
   assert.equal(multiNodeDocumentSchema.certify(candidate), candidate);
   assert.throws(() => multiNodeDocumentSchema.certify(Hson.canonical`<item/>`));
@@ -210,9 +211,9 @@ check("runtime multiNodeDocument certification preserves the identical canonical
 
 check("empty document Schema governs runtime graphs without certifying empty text", () => {
   const root = { $_tag: "_hson_root", $_content: [] };
-  const emptySequence: HsonSchema = Hson.schema`<type "document" content <sequence []>>`;
-  const emptyPermitting: HsonSchema = Hson.schema`<type "document" content <repeat <tag "item" content "empty">>>`;
-  const nonemptyRequiring: HsonSchema = Hson.schema`<type "document" content <repeat <tag "item" content "empty"> count 1>>`;
+  const emptySequence: HsonSchema = RuntimeHsonSchema.fromHson(`<schema "hson:schema" type "document" content <sequence []>>`);
+  const emptyPermitting: HsonSchema = RuntimeHsonSchema.fromHson(`<schema "hson:schema" type "document" content <repeat <tag "item" content "empty">>>`);
+  const nonemptyRequiring: HsonSchema = RuntimeHsonSchema.fromHson(`<schema "hson:schema" type "document" content <repeat <tag "item" content "empty"> count 1>>`);
   for (const schema of [emptySequence, emptyPermitting]) {
     assert.doesNotThrow(() => validate_hson_schema_graph(schema, root));
     assert.throws(() => schema.certify("" as never), /has no semantic value/);
@@ -220,7 +221,7 @@ check("empty document Schema governs runtime graphs without certifying empty tex
   assert.throws(() => validate_hson_schema_graph(nonemptyRequiring, root));
   assert.throws(() => nonemptyRequiring.certify("" as never), /has no semantic value/);
   assert.equal(emptyPermitting.certify(Hson.document`<item/>`), Hson.document`<item/>`);
-  const dataSchema: HsonSchema = Hson.schema`<type "data" root <object <value "string">>>`;
+  const dataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
   assert.throws(() => dataSchema.certify("" as never),
     (cause) => cause instanceof HsonSchemaError && cause.issues.some(issue => issue.code === "TYPE_MISMATCH" && issue.received === "string"));
   assert.equal(ANY_DATA.certify("").materialize(), "");
@@ -233,15 +234,14 @@ check("public and worker entrypoint Schema fixtures compile and admit their docu
     const literals = [...source.matchAll(/Hson\.schema`([^`]*)`/g)];
     assert.ok(literals.length > 0, `${path} has Schema fixtures`);
     for (const [, schemaSource] of literals) {
-      const compiled = compile_hson_schema(schemaSource);
+      const compiled = compile_hson_schema_declaration(schemaSource);
       assert.equal(compiled.ok, true, `${path}: ${compiled.ok ? "" : compiled.issues.map(issue => issue.message).join("; ")}`);
-      assert.doesNotThrow(() => RuntimeHsonSchema.fromHson(hsonTransform.fromHson(schemaSource).toHson().serialize()), path);
     }
-    const documentFixtures = [...source.matchAll(/document:\s*`([^`]*)`\s*,\s*schema:\s*Hson\.schema`([^`]*)`/g)];
+    const documentFixtures = [...source.matchAll(/document:\s*`([^`]*)`\s*,\s*schema:\s*Hson\.schema\.fromHson\(`([^`]*)`/g)];
     assert.equal(documentFixtures.length, 1, `${path} has one document registry fixture`);
     const [, documentSource, schemaSource] = documentFixtures[0]!;
     const document = Hson.document.fromHson(hsonTransform.fromHson(documentSource).toHson().serialize());
-    const schema = RuntimeHsonSchema.fromHson(hsonTransform.fromHson(schemaSource).toHson().serialize());
+    const schema = RuntimeHsonSchema.fromHson(schemaSource);
     assert.equal(schema.certify(document), document);
     const page = hsonLiveMap.fromLibraries({ page: { document: documentSource, schema } }).doc.must("page");
     assert.equal(page.mode, "document");
@@ -250,15 +250,15 @@ check("public and worker entrypoint Schema fixtures compile and admit their docu
 });
 
 const performanceCases = [
-  ["simple-repeat", '<type "document" tag "root" content <repeat <tag "item" content "empty">>>', '<root <item/> <item/>/>'],
-  ["exact-count", '<type "document" tag "root" content <repeat <tag "item" content "empty"> count 3>>', '<root <item/> <item/> <item/>/>'],
-  ["repeat-ref", '<type "document" defs <Item <tag "item" content "empty">> tag "root" content <repeat <ref "Item">>>', '<root <item/> <item/>/>'],
-  ["recursive-repeat", '<type "document" defs <Node <tag "node" content <repeat <ref "Node">>>> tag "root" content <repeat <ref "Node">>>', '<root <node/> <node <node/>/>/>'],
-  ["composed-document", '<type "document" defs <Code <string <prefix "ok-">> Item <tag "item" attrs <props <code <ref "Code">>> content <repeat <tag "part" content "empty"> count 2>>> tag "root" content <repeat <ref "Item"> count 2>>', '<root <item code="ok-a" <part/><part/>/> <item code="ok-b" <part/><part/>/>/>'],
+  ["simple-repeat", '<schema "hson:schema" type "document" tag "root" content <repeat <tag "item" content "empty">>>', '<root <item/> <item/>/>'],
+  ["exact-count", '<schema "hson:schema" type "document" tag "root" content <repeat <tag "item" content "empty"> count 3>>', '<root <item/> <item/> <item/>/>'],
+  ["repeat-ref", '<schema "hson:schema" type "document" defs <Item <tag "item" content "empty">> tag "root" content <repeat <ref "Item">>>', '<root <item/> <item/>/>'],
+  ["recursive-repeat", '<schema "hson:schema" type "document" defs <Node <tag "node" content <repeat <ref "Node">>>> tag "root" content <repeat <ref "Node">>>', '<root <node/> <node <node/>/>/>'],
+  ["composed-document", '<schema "hson:schema" type "document" defs <Code <string <prefix "ok-">> Item <tag "item" attrs <props <code <ref "Code">>> content <repeat <tag "part" content "empty"> count 2>>> tag "root" content <repeat <ref "Item"> count 2>>', '<root <item code="ok-a" <part/><part/>/> <item code="ok-b" <part/><part/>/>/>'],
 ] as const;
 const performanceTelemetry = performanceCases.map(([name, source, candidate]) => {
   const started = performance.now();
-  const compiled = compile_hson_schema(source);
+  const compiled = compile_portable_schema_definition(source);
   const compileMs = performance.now() - started;
   assert.equal(compiled.ok, true);
   if (!compiled.ok) throw new Error("unreachable");

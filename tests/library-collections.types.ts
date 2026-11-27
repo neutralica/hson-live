@@ -1,5 +1,6 @@
 import { hsonLiveMap, type HsonSchema } from "hson-live";
-import { DeckSchema, firstSchema } from "./fixtures/hson-schema-document/out/deck.js";
+import { DeckSchema } from "./fixtures/hson-schema-document/out/deck.js";
+import { firstSchema } from "./fixtures/hson-schema-document/out/internal-document.js";
 import type { LocusActionContext } from "hson-live/locus";
 const deck = { slides: [{ id: "one", column1: [{ kind: "code", content: "source", language: "json" }] }] };
 const map = hsonLiveMap.fromLibraries({ deck: { json: deck, schema: DeckSchema }, page: { document: '<html <head/> <body/>/>', schema: firstSchema } });

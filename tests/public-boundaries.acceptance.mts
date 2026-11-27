@@ -203,7 +203,7 @@ check("LiveMap exposes only detached canonical root copies", () => {
     `<html <head/> <body <button id="primary" data-user="kept" @000000001 "hello"/>/>/>`,
     { allowTopLevelDocumentText: true },
   );
-  const map = admit_exact_runtime_livemap_libraries({ page: { document: node, schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" attrs <props <id "string" data-user "string">> content "string">]>>]>>` } });
+  const map = admit_exact_runtime_livemap_libraries({ page: { document: node, schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" attrs <props <id "string" data-user "string">> content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]) } });
   const page = map.doc.must("page");
 
   assert.equal("node" in map, false);
@@ -229,7 +229,7 @@ check("LiveMap exposes only detached canonical root copies", () => {
 });
 
 check("detached public observations cannot mutate canonical ownership", () => {
-  const map = hson.liveMap.fromLibraries({ state: { json: { a: { b: 1 } }, schema: Hson.schema`<type "data" root <object <a <object <b "number">>>>>` } });
+  const map = hson.liveMap.fromLibraries({ state: { json: { a: { b: 1 } }, schema: Hson.schema`<hson:schema:data <object <'a' <object <'b' <number>>>>>>` } });
   const state = map.data.must("state");
   const baseline = state.snap();
   const beforeRev = map.rev;
@@ -244,7 +244,7 @@ check("detached public observations cannot mutate canonical ownership", () => {
 });
 
 check("document operations stay on the named library while restore stays on the registry", () => {
-  const map = admit_exact_runtime_livemap_libraries({ page: { document: parse_hson_exact_runtime(`<html <head/> <body <main @000000003/>/>/>`, { allowTopLevelDocumentText: true }), schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` } });
+  const map = admit_exact_runtime_livemap_libraries({ page: { document: parse_hson_exact_runtime(`<html <head/> <body <main @000000003/>/>/>`, { allowTopLevelDocumentText: true }), schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]) } });
   const page = map.doc.must("page");
   assert.equal(page.mode, "document");
   assert.equal(typeof map.restore, "function");
@@ -256,7 +256,7 @@ check("document operations stay on the named library while restore stays on the 
   assert.equal(Object.isFrozen(page.document.attrs.must), true);
   assert.equal(typeof page.document.content.insert, "function");
   assert.equal(typeof page.document.content.move, "function");
-  const data = hson.liveMap.fromLibraries({ state: { json: { value: 1 }, schema: Hson.schema`<type "data" root <object <value "number">>>` } }).data.must("state");
+  const data = hson.liveMap.fromLibraries({ state: { json: { value: 1 }, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>` } }).data.must("state");
   assert.equal("attrs" in data.at([]), false);
 });
 

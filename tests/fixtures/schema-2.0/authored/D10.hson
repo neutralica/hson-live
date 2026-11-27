@@ -1,5 +1,5 @@
 // @hson-diagnostics-ignore-file
-<data
+<hson:schema:data
   <defs <
     'Paragraph' <object <'kind' <exact "paragraph"> 'content' <string>>>
     'Heading' <object <'kind' <exact "heading"> 'content' <string>>>

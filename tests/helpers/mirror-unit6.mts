@@ -60,9 +60,9 @@ export function document_from_node(input: HsonNode): LiveMapDocumentLibrary {
 function schema_for_document(document: HsonNode): string {
   const children = semantic_children(document);
   if (children.length === 1 && is_Node(children[0]) && !children[0].$_tag.startsWith("_hson_")) {
-    return `<type "document" ${element_descriptor(children[0])}>`;
+    return `<schema "hson:schema" type "document" ${element_descriptor(children[0])}>`;
   }
-  return `<type "document" content ${content_descriptor(children)}>`;
+  return `<schema "hson:schema" type "document" content ${content_descriptor(children)}>`;
 }
 
 function semantic_children(node: HsonNode): readonly (HsonNode | string | number | boolean | null)[] {

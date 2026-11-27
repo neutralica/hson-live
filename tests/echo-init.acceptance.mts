@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { sha256_sync } from "../src/core/sha256-sync.ts";
 import { echo_map_internal } from "../src/internal/governor-maps.js";
@@ -444,9 +445,9 @@ for (const stage of ["message", "close"] as const) {
 // Local definitions are session-authorized initializers. Missing instances are
 // installed once; existing client-owned state survives scope and sync changes.
 {
-  const StateSchema = Hson.schema`<type "data" root <object <value "number">>>`;
-  const LocalSchema = Hson.schema`<type "data" root <object <value "number">>>`;
-  const PanelSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`;
+  const StateSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+  const LocalSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+  const PanelSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`);
   const cssSource = hsonLiveMap.fromLibraries({ panel: { document: "<aside/>", schema: PanelSchema } });
   cssSource.doc.must("panel").css.sel("aside").set.color("red");
   const validCss = cssSource.capture().libraries[0]!.css!;

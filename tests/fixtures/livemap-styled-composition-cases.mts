@@ -191,7 +191,7 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
   });
   check("failed Schema, exhausted allocation and reentrant inner work remain atomic", () => {
     const map=hsonLiveMap.fromLibraries({parts:{parts:{x:part('<p hson:part/>','anything {')}},state:{json:{count:0}},page:{document:'<aside/>'}});
-    atomic(map,()=>map.addLibraries({bad:{document:'<main <hson-part lib="parts" at="x"/>/>',schema:Hson.schema`<type "document" tag "main" content "empty">`}}));
+    atomic(map,()=>map.addLibraries({bad:{document:'<main <hson-part lib="parts" at="x"/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0])}}));
     allocator(owner(map).identityEpoch().owner,()=> 'invalid');
     try {atomic(map,()=>map.addLibraries({bad:{document:'<hson-part lib="parts" at="x"/>'}}),/QUID/);} finally {allocator(owner(map).identityEpoch().owner,undefined);}
     let inner=false;allocator(owner(map).identityEpoch().owner,()=>{if(!inner){inner=true;map.data.must('state').at(['count']).set(1);}return '123456789';});

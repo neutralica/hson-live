@@ -22,10 +22,10 @@ import type {
 import { create_test_event_emitter } from "./test-events.mjs";
 import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 
-const StateSchema: HsonSchema = Hson.schema`<type "data" root <object <theme "string" count <number <int true min 0>>>>>`;
-const ColorsSchema: HsonSchema = Hson.schema`<type "data" root <object <accent "string">>>`;
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>`;
-const ButtonSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'count' <number int min="0">>>>`;
+const ColorsSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'accent' <string>>>>`;
+const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const ButtonSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const RETIRED_QUID = "000008301";
 const ACTIVE_QUID = "000008302";
 const LOCAL_DOCUMENT_QUID = "000008303";

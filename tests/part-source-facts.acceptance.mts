@@ -33,7 +33,7 @@ import { hsonLiveMap as submap } from "hson-live/livemap";
 import * as namespace from "hson-live/livemap";
 import { parts as importedParts, definitions } from "./definitions.js";
 declare const dynamic: any, key: string, condition: boolean;
-const Page = Text.schema\`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "h1">]>>]>>]>>\`;
+const Page = Text.schema.fromHson(\`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "h1">]>>]>>]>>\`);
 const Shared = Text.document\`<main <hson-part lib="components" at="heading" content="hello" mixed-Case="x"/>/>\`;
 const deck = kit.liveMap.locus.create({ components: { parts: importedParts } });
 const fresh = maps.fromLibraries({ page: { document: Shared, schema: Page }, components: { parts: {
@@ -98,7 +98,7 @@ writeFileSync(join(directory, "definitions.ts"), 'import { Hson } from "hson-liv
   + 'export const parts = { heading: { kind: "document", document: heading } } as const;\n'
   + 'export const definitions = { components: { parts } };\n');
 writeFileSync(join(directory, "umbrella-only.ts"), 'import { Hson, hson, ANY_DOCUMENT } from "hson-live";\n'
-  + 'const S = Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "article">]>>]>>`;\n'
+  + 'const S = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "article">]>>]>>`);\n'
   + 'const loc = hson.liveMap.fromLibraries({ page: { document: "<aside/>", schema: S } });\n'
   + 'const advisory = hson.liveMap.fromLibraries({ page: { document: "<aside/>", schema: ANY_DOCUMENT } });\n'
   + 'advisory.doc.must("page").schema.use(S);\n');
@@ -239,17 +239,11 @@ check("declaration, attribute and placeholder ranges stay in original host coord
   assert.equal(queried?.document, doc("Shared")); assert.equal(queried?.connector, doc("Shared").connectors[0]);
   assert.equal(query_hson_part_source(facts, attr.nameLocation.file, -1), undefined);
 });
-check("Schema candidates still expand complete Parts and preserve independent diagnostic ranges", () => {
-  const diagnostics = static_schema_candidate_diagnostics(ts, program);
-  assert.equal(diagnostics.length, 3, JSON.stringify(diagnostics));
-  assert.ok(diagnostics.every(item => item.code === "INVALID_LITERAL"));
-  const umbrella = diagnostics.filter(item => item.file.endsWith("/umbrella-only.ts"));
-  assert.equal(umbrella.length, 1, "post-admission schema.use cannot govern the advisory Library");
-  assert.equal(program.getSourceFile(umbrella[0]!.file)!.text.slice(umbrella[0]!.start, umbrella[0]!.end), '"<aside/>"');
-  assert.ok(diagnostics.some(item => item.file.endsWith("/umbrella-only.ts") && item.message.includes('received "aside"')));
-  assert.ok(diagnostics.some(item => withCrlf.slice(item.start, item.end) === "aside"));
-  assert.ok(diagnostics.some(item => item.message.includes('received "p"')));
-  assert.ok(!diagnostics.some(item => item.message.includes('received "hson-part"')));
+check("permissive Document Schemas retain independent Part source facts", () => {
+  assert.deepEqual(static_schema_candidate_diagnostics(ts, program), []);
+  const shared = doc("Shared");
+  assert.ok(shared.connectors.length > 0);
+  assert.equal(shared.admission, "qualified");
 });
 // Independent source files keep malformed producers from invalidating unrelated candidates.
 function evidenceProject(name: string, files: Readonly<Record<string, string>>, roots = Object.keys(files)) {
@@ -433,39 +427,6 @@ check("optional Event and general Part proofs spend their shared Library prefix 
   }
 });
 
-check("Schema composition spends the outer inventory budget and keeps independent collection proofs", () => {
-  const schema = 'const S=Text.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p">]>>]>>]>>`;';
-  const document = (library: string) => `Text.document\`<main <hson-part lib="${library}" at="heading"/>/>\``;
-  const page = (library: string) => `{document:${document(library)},schema:S}`;
-  const part = '{kind:"document",document:"<h1 hson:part/>"}';
-  const collection = `{parts:{heading:${part}}}`;
-  const filler = Array.from({ length: 8188 }, (_, index) => `d${index}:{json:0},`).join("");
-  const inspect = (name: string, batch: string) => {
-    const input = imports + schema + `const map=maps.fromLibraries(${batch});`;
-    const test = evidenceProject(name, { "app.ts": input });
-    const read = () => static_schema_candidate_diagnostics(ts, test.program).filter(issue => issue.code === "INVALID_LITERAL")
-      .map(issue => input.slice(issue.start, issue.end));
-    const diagnostics = read();
-    assert.deepEqual(read(), diagnostics, name);
-    return { batch: test.batch("map"), diagnostics };
-  };
-  const ordinary = inspect("schema-bounded-ordinary", `{page:${page("components")},["components"]:${collection}}`);
-  assert.deepEqual(ordinary.diagnostics, [document("components")]);
-  const wrapped = inspect("schema-bounded-collection-depth", `{page:${page("components")},components:{parts:({heading:${part}})${"!".repeat(70)}}}`);
-  assert.equal(wrapped.batch.libraries.find(library => library.name === "components")?.memberCompleteness, "complete");
-  assert.deepEqual(wrapped.diagnostics, [document("components")]);
-  for (const [key, completeness] of [["components", "complete"], ['["components"]', "partial"]] as const) {
-    const result = inspect(`schema-bounded-${completeness}`, `{__proto__:null,${filler}page:${page("components")},${key}:${collection}}`);
-    assert.equal(result.batch.inventoryCompleteness, completeness);
-    assert.deepEqual(result.diagnostics, []);
-  }
-  const deep = '['.repeat(130) + '0' + ']'.repeat(130);
-  const sibling = inspect("schema-bounded-sibling", `{page:${page("components")},components:{__proto__:{deep:${deep}},parts:{heading:${part}}},`
-    + `peer:${page("sibling")},sibling:${collection}}`);
-  assert.deepEqual(sibling.diagnostics, [document("sibling")]);
-  assert.equal(sibling.batch.libraries.find(library => library.name === "sibling")?.members[0]?.knownWriteTarget, true);
-});
-
 check("imported mutable Parts retain lexical evidence and inline sibling write authority", () => {
   for (const [index, { name, source, dependencies }] of imported_part_write_cases.entries()) {
     const test = evidenceProject("namespace-write-" + index, { ...dependencies, "index.ts": source });
@@ -561,24 +522,24 @@ check("complete member enumeration agrees with collection validation for every s
 check("receiving admission provenance rejects Pick impostors and preserves genuine aliases", () => {
   const text = imports + [
     'import { receiver as importedReceiver } from "./owners.js";',
-    'const S = Text.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main">]>>]>>`;',
+    "const S = Text.schema`<hson:schema:data <object <'count' <number>>>>`;",
     'const real = kit.liveMap.locus.create({}); const alias = real; const alias2 = alias;',
     'const fake: Pick<typeof real, "admit"> = { admit: (...args) => real.admit(...args) };',
-    'const impostor = fake.admit({ page: { document: Text.document`<aside/>`, schema: S }, components: { parts: {} } });',
-    'const genuine = alias2.admit({ page: { document: Text.document`<main/>`, schema: S }, components: { parts: {} } });',
+    'const impostor = fake.admit({ state: { json: { count: "bad" }, schema: S }, components: { parts: {} } });',
+    'const genuine = alias2.admit({ state: { json: { count: 1 }, schema: S }, page: { document: Text.document`<main/>` }, components: { parts: {} } });',
     'const imported = importedReceiver.admit({ page: { document: Text.document`<main/>` } });',
     'const local = maps.create(); const localAlias = local;',
     'const fakeLocal: Pick<typeof local, "addLibraries"> = { addLibraries: (...args) => local.addLibraries(...args) };',
-    'const localImpostor = fakeLocal.addLibraries({ page: { document: Text.document`<aside/>`, schema: S } });',
-    'const genuineLocal = localAlias.addLibraries({ page: { document: Text.document`<main/>`, schema: S } });',
+    'const localImpostor = fakeLocal.addLibraries({ state: { json: { count: "bad" }, schema: S } });',
+    'const genuineLocal = localAlias.addLibraries({ state: { json: { count: 1 }, schema: S }, page: { document: Text.document`<main/>` } });',
     'const literalLocal = maps.fromLibraries({}); const literalAlias = literalLocal;',
     'const genuineLiteralLocal = literalAlias.addLibraries({ page: { document: Text.document`<main/>` } });',
     'const direct = kit.liveMap.locus.create({}).admit({ page: { document: Text.document`<main/>` } });',
     'declare const onlyTyped: typeof real;',
-    'const unknownOwner = onlyTyped.admit({ page: { document: Text.document`<aside/>`, schema: S } });',
+    'const unknownOwner = onlyTyped.admit({ state: { json: { count: "bad" }, schema: S } });',
     'async function restore(configuration: Parameters<typeof kit.liveMap.locus.resume>[1]) { const restored = await kit.liveMap.locus.resume({}, configuration);',
     'const resumedAdmission = restored.admit({ page: { document: Text.document`<main/>` } }); }',
-    'const actualFailure = alias.admit({ page: { document: Text.document`<aside/>`, schema: S } });',
+    'const actualFailure = alias.admit({ state: { json: { count: "bad" }, schema: S } });',
   ].join("\n");
   const test = evidenceProject("receiver-provenance", { "index.ts": text,
     "owners.ts": 'import { hsonLiveMap as api } from "hson-live/livemap"; export const receiver = api.locus.create({});' });
@@ -590,7 +551,7 @@ check("receiving admission provenance rejects Pick impostors and preserves genui
   }
   const diagnostics = static_schema_candidate_diagnostics(ts, test.program);
   assert.equal(diagnostics.length, 1, JSON.stringify(diagnostics));
-  assert.ok(diagnostics[0]!.message.includes('received "aside"'));
+  assert.ok(diagnostics[0]!.message.includes("received string"));
 });
 
 check("filtering direct, aliased and nested alternatives cannot upgrade receiving certainty", () => {
@@ -647,16 +608,16 @@ check("nested source queries choose the innermost authored segment and exclude e
 });
 check("malformed constructor and alias dependencies withdraw admission authority locally", () => {
   const text = imports + [
-    'const S = Text.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main">]>>]>>`;',
+    "const S = Text.schema`<hson:schema:data <object <'count' <number>>>>`;",
     'const observed = Text.document`<aside <hson-part lib="bits" at="heading"/>/>`;',
     'const brokenOwner = kit.liveMap.locus.create({ broken: });',
     'const brokenAlias = brokenOwner; const brokenAlias2 = brokenAlias;',
-    'const brokenAdmission = brokenAlias2.admit({ page: { document: observed, schema: S }, bits: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });',
+    'const brokenAdmission = brokenAlias2.admit({ page: { document: observed }, state: { json: { count: "bad" }, schema: S }, bits: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });',
     'const brokenLocal = maps.fromLibraries({ broken: }); const localAlias = brokenLocal;',
-    'const brokenAddition = localAlias.addLibraries({ bits: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } }, page: { document: observed, schema: S } });',
+    'const brokenAddition = localAlias.addLibraries({ bits: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } }, page: { document: observed }, state: { json: { count: "bad" }, schema: S } });',
     'const validOwner = kit.liveMap.locus.create({});',
-    'const validAdmission = validOwner.admit({ page: { document: observed, schema: S }, bits: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });',
-    'const validSibling = maps.fromLibraries({ page: { document: "<main/>", schema: S }, bits: { parts: {} } });',
+    'const validAdmission = validOwner.admit({ page: { document: observed }, state: { json: { count: "bad" }, schema: S }, bits: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });',
+    'const validSibling = maps.fromLibraries({ page: { document: "<main/>" }, state: { json: { count: 1 }, schema: S }, bits: { parts: {} } });',
   ].join("\r\n");
   const test = evidenceProject("constructor-dependencies", { "index.ts": text });
   assert.equal(test.program.getSyntacticDiagnostics().length, 2);
@@ -679,25 +640,26 @@ check("malformed constructor and alias dependencies withdraw admission authority
   assert.equal(test.document("observed").receivers.find(receiver => receiver.batch === test.batch("validAdmission").call)?.certainty, "certain");
   const diagnostics = static_schema_candidate_diagnostics(ts, test.program);
   assert.equal(diagnostics.length, 1, JSON.stringify(diagnostics));
-  assert.equal(diagnostics[0]!.start, test.document("observed").location.start);
-  assert.equal(diagnostics[0]!.end, test.document("observed").location.end);
+  assert.match(diagnostics[0]!.message, /expected number; received string/);
+  assert.equal(text.slice(diagnostics[0]!.start, diagnostics[0]!.end), '{ count: "bad" }');
 });
 
 check("malformed official imports retain observations but cannot authorize Part or Schema evidence", () => {
   const badHson = imports + [
     'import { Hson as BrokenText, type HsonDocument as BrokenDocument } from "hson-live',
-    'const S = Text.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main">]>>]>>`;',
-    'const RecoveredSchema = BrokenText.schema`<type "document" tag "main">`;',
+    'const S = Text.schema`<hson:schema:document any>`;',
+    'const RecoveredSchema = BrokenText.schema`<hson:schema:document any>`;',
     'const observed = BrokenText.document`<aside <hson-part lib="bits" at="heading"/> "%{mixed-Case}"/>`;',
     'const docAlias = observed; const nextAlias = docAlias;',
     'const badDocument = maps.fromLibraries({ page: { document: nextAlias, schema: S }, bits: { parts: { heading: { kind: "document", document: observed } } } });',
     'const badContract = maps.fromLibraries({ page: { document: "<aside/>", schema: RecoveredSchema } });',
     'const badAnnotation: BrokenDocument<typeof S> = Text.document`<aside/>`;',
-    'const validSibling = maps.fromLibraries({ page: { document: Text.document`<aside/>`, schema: S }, bits: { parts: {} } });',
+    "const Data = Text.schema`<hson:schema:data <object <'count' <number>>>>`;",
+    'const validSibling = maps.fromLibraries({ page: { document: Text.document`<aside/>`, schema: S }, state: { json: { count: "bad" }, schema: Data }, bits: { parts: {} } });',
   ].join("\r\n");
   const badMaps = imports + [
     'import { hson as brokenKit, hsonLiveMap as brokenMaps } from "hson-live',
-    'const S = Text.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main">]>>]>>`;',
+    'const S = Text.schema`<hson:schema:document any>`;',
     'const observedMap = Text.document`<aside <hson-part lib="bits" at="heading"/>/>`;',
     'const badUmbrella = brokenKit.liveMap.locus.create({ page: { document: observedMap, schema: S }, bits: { parts: {} } });',
     'const badDirect = brokenMaps.fromLibraries({ page: { document: observedMap, schema: S }, bits: { parts: {} } });',
@@ -736,7 +698,7 @@ check("malformed official imports retain observations but cannot authorize Part 
   const diagnostics = static_schema_candidate_diagnostics(ts, test.program);
   assert.equal(diagnostics.length, 1, JSON.stringify(diagnostics));
   assert.equal(diagnostics[0]!.file, source.fileName);
-  assert.equal(source.text.slice(diagnostics[0]!.start, diagnostics[0]!.end), "aside");
+  assert.equal(source.text.slice(diagnostics[0]!.start, diagnostics[0]!.end), '{ count: "bad" }');
 });
 
 check("imported immutable values validate every provenance hop without rejecting siblings", () => {
@@ -749,7 +711,7 @@ check("imported immutable values validate every provenance hop without rejecting
     'const alias = receiver;',
     'const badImported = alias.admit({ bits: { parts: {} } });',
     'const badDocumentAlias = importedDocument;',
-    'const S = Text.schema`<type "document" tag "main">`;',
+    'const S = Text.schema.fromHson(`<schema "hson:schema" type "document" tag "main">`);',
     'const badImportedDocument = maps.fromLibraries({ page: { document: badDocumentAlias, schema: S } });',
     'const badImportedSchema = maps.fromLibraries({ page: { document: "<aside/>", schema: importedSchema } });',
     'const valid = maps.fromLibraries({ bits: { parts: {} } });',
@@ -759,7 +721,7 @@ check("imported immutable values validate every provenance hop without rejecting
     'const validStar = validStarReceiver.admit({ bits: { parts: {} } });',
   ].join("\n");
   const test = evidenceProject("imported-alias-dependencies", { "index.ts": text,
-    "owners.ts": imports + 'export const receiver = maps.locus.create({}); export const document = Text.document`<aside/>`; export const schema = Text.schema`<type "document" tag "main">`;\nconst unrelated = ;',
+    "owners.ts": imports + 'export const receiver = maps.locus.create({}); export const document = Text.document`<aside/>`; export const schema = Text.schema.fromHson(`<schema "hson:schema" type "document" tag "main">`);\nconst unrelated = ;',
     "bridge.ts": 'import { receiver as recovered } from "./owners.js\nexport { recovered as receiver };',
     "star.ts": 'export * from "./owners.js\n',
     "valid-star.ts": 'export * from "./owners.js";' });
@@ -877,7 +839,7 @@ check('C1 whole and subtree forwarding retain original evidence and exact invoca
   }
 });
 check('C1 multiple forwarding edges accumulate paths and qualified transitions change the enclosing Library', () => {
-  const source = forwarding_fixture({ shape: '<nested <object <deep <object <title "number">>>>>', value: '<nested <deep <title 8>>>', forward: '^{outer.nested}',
+  const source = forwarding_fixture({ shape: "<'nested' <object <'deep' <object <'title' <number>>>>>>", value: '<nested <deep <title 8>>>', forward: '^{outer.nested}',
     body: '<section hson:part data:record="%{payload}" <hson-part at="C" final:data="^{record.deep}"/>/>' })
     .replace('const page=', 'const C=Hson.document`<p hson:part data:leaf="%{final}" "^{leaf.title}"/>`;const page=')
     .replace('at="B"', 'at="other/B"')
@@ -893,7 +855,7 @@ check('C1 multiple forwarding edges accumulate paths and qualified transitions c
 });
 check('C1 shared connectors retain independent roots, argument correlations and batch Library authority', () => {
   const source = forwarding_fixture().replace('const page=',
-    'const T=Hson.schema`<type "data" root <object <title "boolean">>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
+    'const T=Hson.schema`<hson:schema:data <object <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
     .replace('<hson-part at="components/A" incoming:data="${input.toHson()}"/>',
       '<main <hson-part at="components/A" incoming:data="${input.toHson()}"/> <hson-part at="components/A" incoming:data="${other.toHson()}"/>/>');
   const test = evidenceProject('c1-independent', { 'index.ts': source });
@@ -910,7 +872,7 @@ check('C1 shared connectors retain independent roots, argument correlations and 
   assert.deepEqual(children.map(context => context.library.name), ['components', 'components', 'other']);
   const correlated = evidenceProject('c1-correlations', { 'index.ts': forwarding_fixture({
     intermediate: '<section hson:part data:outer="%{incoming}" data:second="%{extra}" <hson-part at="B" payload:data="^{second}"/>/>'
-  }).replace('const page=', 'const T=Hson.schema`<type "data" root <object <title "boolean">>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
+  }).replace('const page=', 'const T=Hson.schema`<hson:schema:data <object <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
     .replace('incoming:data="${input.toHson()}"', 'incoming:data="${input.toHson()}" extra:data="${other.toHson()}"') });
   const child = part_data_contexts(correlated.facts, correlated.document('B'), 'payload');
   assert.equal(child.length, 1, 'one frame per invocation, not per receiving argument');
@@ -918,8 +880,8 @@ check('C1 shared connectors retain independent roots, argument correlations and 
 });
 check('C1 existing iterator origins preserve array/object selectors, shadowing and optional uncertainty', () => {
   const cases = [
-    { shape: '<rows <array <object <title "number">>>>', value: '<rows «»>', directive: 'for:outer="^{outer.rows}"', path: ['rows', null] },
-    { shape: '<rows <object <one <object <title "number">>>>>', value: '<rows <one <title 1>>>', directive: 'per:key:outer="^{outer.rows}"', path: ['rows', OBJECT_VALUE] },
+    { shape: "<'rows' <array <object <'title' <number>>>>>", value: '<rows «»>', directive: 'for:outer="^{outer.rows}"', path: ['rows', null] },
+    { shape: "<'rows' <object <'one' <object <'title' <number>>>>>>", value: '<rows <one <title 1>>>', directive: 'per:key:outer="^{outer.rows}"', path: ['rows', OBJECT_VALUE] },
   ];
   for (const [index, item] of cases.entries()) {
     const source = forwarding_fixture({ shape: item.shape, value: item.value,
@@ -1013,7 +975,7 @@ check('Data value evidence distinguishes literal strings, official source admiss
     [5, 'dynamic', 'advisory'],
     [6, 'fake.data.fromSource("<title \\"ok\\">")', 'advisory'],
   ] as const) {
-    const source = write_fixture({ shape: '<title "string">', value: '<title "ok">' })
+    const source = write_fixture({ shape: "<'title' <string>>", value: '<title "ok">' })
       .replace('declare const dynamic:any;', 'declare const dynamic:any; declare const fake:typeof Hson;')
       .replace('Hson.data.parse`<title "ok">`', expression);
     const test = evidenceProject('data-value-' + index, { 'index.ts': source });

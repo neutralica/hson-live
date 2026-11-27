@@ -1,8 +1,9 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import assert from "node:assert/strict";
 import { ANY_DATA, ANY_DOCUMENT, Hson, enable_interactions, hsonLiveMap } from "../src/index.ts";
 import { install_libraries_snapshot } from "../src/api/livemap/index.ts";
 import { INTERACTION_RESERVED_LIBRARY_KEY } from "../src/internal/interaction-storage.ts";
-import { compile_hson_schema } from "../src/internal/hson-schema/compiler.ts";
+import { compile_portable_schema_definition } from "../src/internal/hson-schema/portable-definition.ts";
 import { generate_hson_schema_types } from "../src/internal/hson-schema/generate-types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
@@ -25,17 +26,17 @@ function check(name: string, run: () => void): void {
 }
 
 check("family tops use ordinary canonical Schema and generated evidence", () => {
-  assert.equal(ANY_DATA.toHson(), '<\n  type "data"\n  root "any"\n>');
-  assert.equal(ANY_DOCUMENT.toHson(), '<type "document">');
-  for (const source of ['<type "data" root "any">', '<type "document">', '<type "document" tag "main">']) {
-    const compiled = compile_hson_schema(source);
+  assert.equal(ANY_DATA.toHson(), '<\n  schema "hson:schema"\n  type "data"\n  root "any"\n>');
+  assert.equal(ANY_DOCUMENT.toHson(), '<\n  schema "hson:schema"\n  type "document"\n>');
+  for (const source of ['<schema "hson:schema" type "data" root "any">', '<schema "hson:schema" type "document">', '<schema "hson:schema" type "document" tag "main">']) {
+    const compiled = compile_portable_schema_definition(source);
     assert.equal(compiled.ok, true, source);
     if (!compiled.ok) continue;
     const generated = generate_hson_schema_types("TopSchema", compiled.value.semantic, compiled.value.definitions);
     assert.match(generated.declarations, source.includes('"data"') ? /\$SchemaDataRead/ : /HsonNode/);
     if (source.includes('"document"')) assert.ok(generated.proofNodeCount > 0);
   }
-  assert.match(Hson.schema`<type "data" root "any">`.toHson(), /root "any"/);
+  assert.match(Hson.schema`<hson:schema:data <any>>`.toHson(), /root "any"/);
 });
 
 check("data top certifies every supported data family and rejects invalid material", () => {
@@ -47,9 +48,9 @@ check("data top certifies every supported data family and rejects invalid materi
 });
 
 check("document top accepts broad content while explicit empty and tag narrow", () => {
-  const broad = Hson.schema`<type "document">`;
-  const tagged = Hson.schema`<type "document" tag "main">`;
-  const empty = Hson.schema`<type "document" tag "main" content "empty">`;
+  const broad = Hson.schema`<hson:schema:document any>`;
+  const tagged = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "main">`);
+  const empty = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">`);
   for (const candidate of [Hson.document`"text"`, Hson.document`<main/>`, Hson.document`<main "text"/>`, Hson.document`<main <p "text"/>/>`, Hson.document`<article/>`, Hson.document`<a/><b/>`]) {
     assert.equal(broad.certify(candidate), candidate);
   }

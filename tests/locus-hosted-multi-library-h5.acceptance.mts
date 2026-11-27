@@ -27,9 +27,9 @@ import { create_locus_hosted_aggregate_authority_internal } from "../src/api/loc
 import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import type { LocusHostedAggregatePersistedCommit } from "../src/api/locus/locus.aggregate.persistence.ts";
 
-const StateSchema: HsonSchema = Hson.schema`<type "data" root <object <theme "string" count <number <int true min 0>>>>>`;
-const ColorsSchema: HsonSchema = Hson.schema`<type "data" root <object <theme "string" accent "string">>>`;
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'count' <number int min="0">>>>`;
+const ColorsSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'accent' <string>>>>`;
+const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const QUID = "000008205";
 const RECOVERY_QUID = "000008207";
 const RECOVERY_NEXT_QUID = "000008208";
@@ -369,7 +369,7 @@ await check("named document Echo authoring honors aggregate authorization and co
 
 await check("named Mirror text replacement carries empty portable lineage through Echo and Locus", async () => {
   install_fake_document();
-  const TextPageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "string">>>]>>]>>`;
+  const TextPageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "string">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const definitions = { page: { document: "<main <item \"old\"/>/>", schema: TextPageSchema } } as const;
   let serverMap = hsonLiveMap.fromLibraries(definitions);
   const locus = create_locus_fixture(authority_definition_from_fixture_options({ ...test_public_projection(serverMap), map: serverMap }));

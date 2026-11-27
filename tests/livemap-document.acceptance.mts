@@ -97,13 +97,13 @@ function mutate_content(content: readonly NodeContent[number][]): void {
   mutable.push({ $_tag: "changed-content", $_content: [] });
 }
 
-const MainText = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`;
-const MainP = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>`;
-const MainTwoP = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "p" content "string"> count 2>>]>>]>>`;
-const EmptyDocument = Hson.schema`<type "document" content <sequence []>>`;
-const TextDocument = Hson.schema`<type "document" content "string">`;
-const NumberData = Hson.schema`<type "data" root <object <value "number">>>`;
-const NumberArray = Hson.schema`<type "data" defs <Root <array "number">> root <ref "Root">>`;
+const MainText = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const MainP = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const MainTwoP = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "p" content "string"> count 2>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const EmptyDocument = Hson.schema.fromHson(`<schema "hson:schema" type "document" content <sequence []>>` as Parameters<typeof Hson.schema.fromHson>[0]);
+const TextDocument = Hson.schema.fromHson(`<schema "hson:schema" type "document" content "string">` as Parameters<typeof Hson.schema.fromHson>[0]);
+const NumberData = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const NumberArray = Hson.schema`<hson:schema:data <defs <'Root' <array <number>>>> <ref "Root">>`;
 
 check("registry construction stays canonical and DOM-free", () => {
   for (const removed of ["fromNode", "fromHson", "fromJson", "fromData", "fromDocument", "fromTrustedHtml", "fromUntrustedHtml"]) {

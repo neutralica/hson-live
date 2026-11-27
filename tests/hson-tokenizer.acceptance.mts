@@ -50,12 +50,13 @@ function check(name: string, fn: () => void): void {
 check("declaration dispatch selects separate adapters with original names and ranges", () => {
   const adapters = {
     "hson:event": (source: string) => source,
-    "hson:schema": (source: string, { nameRange }: HsonDeclarativeRecognition) => ({ schema: source, nameRange }),
+    "hson:schema:data": (source: string, { nameRange }: HsonDeclarativeRecognition) => ({ schema: source, nameRange }),
+    "hson:schema:document": (source: string) => ({ document: source }),
   };
   for (const newline of ["\n", "\r\n", "\r"]) {
     const prefix = `\t// 😀 <hson:query>${newline}  `;
     const head = `< // ignored <hson:custom>${newline}\t`;
-    const read = (domain: "hson:event" | "hson:schema") => {
+    const read = (domain: keyof typeof adapters) => {
       const source = prefix + head + domain + " \"unfinished body";
       const start = prefix.length + head.length;
       const recognition = recognize_hson_declaration(source);
@@ -63,12 +64,14 @@ check("declaration dispatch selects separate adapters with original names and ra
         nameRange: { start, end: start + domain.length }, position: { index: start, line: 3, column: 2 } });
       return recognition;
     };
-    const event = read("hson:event"), schema = read("hson:schema");
+    const event = read("hson:event"), schema = read("hson:schema:data");
     assert.equal(dispatch_hson_declaration(event, adapters), event.source);
     assert.equal(dispatch_hson_declaration(event, { "hson:event": adapters["hson:event"] }, "hson:event"), event.source);
-    const schemaResult: { schema: string } = dispatch_hson_declaration(schema, { "hson:schema": adapters["hson:schema"] }, "hson:schema");
+    const schemaResult: { schema: string } = dispatch_hson_declaration(schema, { "hson:schema:data": adapters["hson:schema:data"] }, "hson:schema:data");
     assert.deepEqual(schemaResult, { schema: schema.source, nameRange: schema.nameRange });
     assert.deepEqual(dispatch_hson_declaration(schema, adapters), schemaResult);
+    const document = read("hson:schema:document");
+    assert.deepEqual(dispatch_hson_declaration(document, adapters), { document: document.source });
     assert.throws(() => dispatch_hson_declaration(schema, adapters, "hson:event"), {
       code: "HSON_DECLARATIVE_DOMAIN_MISMATCH", source: schema.position, message: /Expected a <hson:event declaration, found <hson:schema/,
     });
@@ -80,8 +83,8 @@ check("declaration dispatch selects separate adapters with original names and ra
 
 check("declaration recognition reserves unsupported hson: names and classifies ordinary HSON separately", () => {
   const unexpected = () => assert.fail("A non-domain source reached a semantic adapter.");
-  const adapters = { "hson:event": unexpected, "hson:schema": unexpected };
-  for (const name of ["hson:query", "hson:declarative", "hson:custom", "hson:Event", "hson:eventual", "hson:schema-extra", "hson:e"]) {
+  const adapters = { "hson:event": unexpected, "hson:schema:data": unexpected, "hson:schema:document": unexpected };
+  for (const name of ["hson:query", "hson:schema", "hson:declarative", "hson:custom", "hson:Event", "hson:eventual", "hson:schema-extra", "hson:e"]) {
     const source = `<${name} "unfinished`;
     const recognition = recognize_hson_declaration(source);
     assert.equal(recognition.kind, "unsupported");
@@ -102,8 +105,8 @@ check("declaration recognition reserves unsupported hson: names and classifies o
 
 check("declaration heads distinguish incomplete prefixes from malformed syntax", () => {
   const unexpected = () => assert.fail("A malformed head reached a semantic adapter.");
-  const adapters = { "hson:event": unexpected, "hson:schema": unexpected };
-  for (const source of ["<", "<\t", "<hson", "<hson:", "<hson:even", "<hson:schem"]) {
+  const adapters = { "hson:event": unexpected, "hson:schema:data": unexpected, "hson:schema:document": unexpected };
+  for (const source of ["<", "<\t", "<hson", "<hson:", "<hson:even", "<hson:schem", "<hson:schema", "<hson:schema:doc"]) {
     const recognition = recognize_hson_declaration(source);
     assert.equal(recognition.kind, "incomplete", source);
     assert.equal(recognition.nameRange?.end, source.length);

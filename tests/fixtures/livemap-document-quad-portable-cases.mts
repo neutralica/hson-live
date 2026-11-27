@@ -636,7 +636,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     atomic(map, () => map.restore(invalid)); assert.throws(() => install_libraries_snapshot(invalid));
     const wrongRoot: HsonNode = { $_tag: "_hson_root", $_content: [{ $_tag: "main", $_content: [{ $_tag: "_hson_arr", $_content: [] }] }] };
     atomic(map, () => map.restore({ ...snapshot, libraries: [{ ...entry, root: encode_hosted_root(wrongRoot) }] }));
-    const restricted = authored({ page: { document: '<main @:only/>', schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` } });
+    const restricted = authored({ page: { document: '<main @:only/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]) } });
     const checkpoint = owner(restricted).captureSemanticCheckpoint();
     const incompatible = doc(restricted).root(); body_root(incompatible).$_tag = "aside";
     assert.throws(() => owner(restricted).installSemanticCheckpoint({ ...checkpoint,

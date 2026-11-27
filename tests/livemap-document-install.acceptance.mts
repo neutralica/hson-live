@@ -29,7 +29,7 @@ function check(name: string, run: () => void): void {
   process.stdout.write(`ok ${++checks} - ${name}\n`);
 }
 
-const PageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "string">>>]>>]>>`;
+const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "string">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 function registry(source: string) {
   return admit_exact_runtime_livemap_libraries({
     page: { document: parse_hson_exact_runtime(`<html <head/> <body ${source}/>/>`, { allowTopLevelDocumentText: true }), schema: PageSchema },
@@ -75,7 +75,7 @@ check("restoration is atomic on malformed snapshot metadata", () => {
 check("foreign registry Schema requires fresh installation", () => {
   const target = registry('<main <item "before"/>/>');
   const other = hsonLiveMap.fromLibraries({
-    page: { document: '<main "other"/>', schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` },
+    page: { document: '<main "other"/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]) },
   });
   const oldPage = target.doc.must("page");
   const before = target.capture();
@@ -118,7 +118,7 @@ check("restored state is detached from later source changes", () => {
 
 check("data libraries have no document snapshot method", () => {
   const map = hsonLiveMap.fromLibraries({ state: {
-    json: { value: 1 }, schema: Hson.schema`<type "data" root <object <value "number">>>`,
+    json: { value: 1 }, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>`,
   } });
   assert.equal(Reflect.get(map.data.must("state"), "install"), undefined);
   assert.equal(Reflect.get(map.data.must("state"), "restore"), undefined);

@@ -3,7 +3,9 @@ import { AUTHORED_EVENT_TAG } from "../core/authored-event-names.js";
 import { _throw_transform_err, is_transform_error, type TransformError, type TransformErrorSource } from "../core/errors.js";
 import type { HsonSourceRange } from "./hson-source-provenance/hson-source-provenance.js";
 
-const DOMAINS = [AUTHORED_EVENT_TAG, "hson:schema"] as const;
+export const DATA_SCHEMA_DECLARATION = "hson:schema:data";
+export const DOCUMENT_SCHEMA_DECLARATION = "hson:schema:document";
+const DOMAINS = [AUTHORED_EVENT_TAG, DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION] as const;
 export type HsonDeclarativeDomain = typeof DOMAINS[number];
 
 type SourceHead = Readonly<{

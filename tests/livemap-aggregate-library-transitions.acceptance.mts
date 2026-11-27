@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { Hson, hsonLiveMap } from "../src/index.ts";
@@ -7,8 +8,8 @@ import {
 import { create_test_event_emitter } from "./test-events.mjs";
 import type { JsonValue } from "../src/core/types.ts";
 
-const NumberSchema = Hson.schema`<type "data" root <object <value "number">>>`;
-const StringSchema = Hson.schema`<type "data" root <object <value "string">>>`;
+const NumberSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const StringSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
 const Q1 = "000000001";
 const Q2 = "000000002";
 const Q3 = "000000003";
@@ -152,7 +153,7 @@ check("a schema rejection in one affected library atomically rejects every candi
 });
 
 check("QUID claims are globally issued, resolve to library targets, and reject cross-library ABA reuse", () => {
-  const AnyData = Hson.schema`<type "data" root <object <active <optional "any"> retired <optional "any"> duplicate <optional "any"> reuse <optional "any">>>>`;
+  const AnyData = Hson.schema`<hson:schema:data <object <'active' optional <any> 'retired' optional <any> 'duplicate' optional <any> 'reuse' optional <any>>>>`;
   const { map, aggregate, data, colors } = pair(
     { active: {}, retired: {}, duplicate: {}, reuse: {} },
     { active: {}, retired: {}, reuse: {}, duplicate: {} },
@@ -188,7 +189,7 @@ check("QUID claims are globally issued, resolve to library targets, and reject c
 });
 
 check("failure in another library cannot partially issue a QUID claim", () => {
-  const AnyData = Hson.schema`<type "data" root <object <item <optional "any">>>>`;
+  const AnyData = Hson.schema`<hson:schema:data <object <'item' optional <any>>>>`;
   const { map, aggregate, data, colors } = pair({ item: {} }, { value: "blue" }, AnyData, StringSchema);
   const issuedBefore = aggregate.identityEpoch().issued().size;
 
@@ -205,7 +206,7 @@ check("failure in another library cannot partially issue a QUID claim", () => {
 check("a document-mode internal library can coexist under the same map authority", () => {
   const map = hsonLiveMap.fromLibraries({
     data: { json: { value: 1 }, schema: NumberSchema },
-    document: { document: "<main/>", schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence []>>]>>]>>` },
+    document: { document: "<main/>", schema: SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence []>>]>>]>>`) },
   });
   const aggregate = internal_livemap_aggregate_authority(map);
   const [data, document] = aggregate.libraries();

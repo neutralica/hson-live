@@ -4,7 +4,7 @@
 import { Hson, type HsonFromSchema, type JsonFromSchema } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
 
-const UserSchema = Hson.schema`<type "data" root <object <user <object <age "number">>>>>`;
+const UserSchema = Hson.schema`<hson:schema:data <object <'user' <object <'age' <number>>>>>>`;
 type UserHson = HsonFromSchema<typeof UserSchema>;
 type UserJson = JsonFromSchema<typeof UserSchema>;
 const user: UserHson = Hson.data`<user <age 37>>`;
@@ -51,11 +51,11 @@ Governing Document Schemas instead validate the [completed page](api-livemap.md#
 
 ## Any canonical data value
 
-`<type "data" root "any">` is the family-top Schema for every valid Hson data value. The exported `ANY_DATA` Schema has this definition. Use a narrower expression in `root` to constrain the accepted data. The family includes object, array, string, finite number, boolean, and null roots.
+`<hson:schema:data <any>>` is the family-top Schema for every valid Hson data value. The exported `ANY_DATA` Schema has this definition. Supply a narrower root expression to constrain the accepted Data. The family includes object, array, string, finite number, boolean, and null roots.
 
-`<type "document">` is the family-top Schema for every valid Hson document, equivalent to `ANY_DOCUMENT`. `<type "document" tag "main">` narrows only the root tag; its content remains unconstrained. `content "empty"` explicitly requires empty content. Both constants are ordinary `HsonSchema` values, with the usual `toHson()` and `certify()` behavior. Generated evidence for the data top uses `JsonValue`; document top evidence represents a canonical document root with broad valid content and retains its proof identity.
+`<hson:schema:document any>` accepts every valid HSON Document, equivalent to `ANY_DOCUMENT`. Both family constants support `toHson()` and `certify()`. Rich public Document declarations are deferred. The existing graph evaluator still enforces rich internal portable definitions.
 
-The authored data expression `"any"` accepts any canonical Hson data-mode
+The authored Data expression `<any>` accepts any canonical Hson data-mode
 value: strings, finite numbers (including `-0`), booleans, null, ordered dense
 arrays, and ordered arbitrary-key data objects, recursively. Empty arrays and
 objects are included. For example, broad interaction-shaped fields can be
@@ -63,11 +63,11 @@ expressed without a custom predicate:
 
 ```ts
 const InteractionFieldsSchema = Hson.schema`
-  <type "data" root <object <args "any" payload "any">>>
+  <hson:schema:data <object <'args' <any> 'payload' <any>>>>
 `;
 ```
 
-`"any"` does not mean arbitrary JavaScript. Document-mode Hson, document
+`<any>` accepts canonical Data only. Document-mode Hson, document
 identity metadata, undefined, non-finite numbers, bigint, symbols, functions,
 accessors, sparse arrays, cycles, class instances, DOM values, and other
 runtime capabilities remain outside canonical data admission. Normal Hson data
@@ -88,14 +88,12 @@ negative zero, ordered members, and valid own `__proto__` names. See the
 
 ## Finite string alphabets
 
-The `alphabet` member restricts a string to a finite declared repertoire and
+The `alphabet` constraint restricts a string to a finite declared repertoire and
 composes conjunctively with the existing string refinements:
 
 ```ts
 const PersistedIdSchema = Hson.schema`
-  <type "data" root <object <
-    id <string <len 9 alphabet "0123456789abcdefghjkmnpqrstvwxyz">>
-  >>>
+  <hson:schema:data <object <'id' <string len="9" alphabet="0123456789abcdefghjkmnpqrstvwxyz">>>>
 `;
 ```
 

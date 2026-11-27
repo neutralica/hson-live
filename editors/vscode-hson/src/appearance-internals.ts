@@ -1,3 +1,4 @@
+import type { SchemaAuthoringRole } from "../../../src/internal/hson-schema/authored/source-reader.js";
 import type { EventSourceRole } from "../../../src/internal/event-authoring-source.js";
 import catalog from "./appearance-catalog.json";
 /** Grammar and semantic classification contracts; appearance values live in palettes/house.json. */
@@ -152,4 +153,15 @@ for (const { binding } of Object.values(catalog.roles)) {
 
 export function event_token_type(role: EventSourceRole): HsonTokenType | undefined {
   return eventTypes.get(role);
+}
+
+export function schema_token_classification(role: SchemaAuthoringRole): Readonly<{ type: HsonTokenType; modifiers: readonly string[] }> | undefined {
+  return schemaTypes.get(role);
+}
+
+const schemaTypes = new Map<string, { type: HsonTokenType; modifiers: readonly string[] }>();
+for (const { binding } of Object.values(catalog.roles)) {
+  if (!("schemaRole" in binding)) continue;
+  const [type, ...modifiers] = binding.selector.split(".");
+  if (type !== undefined && isHsonTokenType(type)) schemaTypes.set(binding.schemaRole, { type, modifiers });
 }

@@ -256,7 +256,7 @@ await check("selection revalidates correspondence after capture and planning and
 });
 
 await check("document-bound scalar authoring succeeds without native controls and selected stays unsupported", async () => {
-  const schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "input" content "empty">]>>]>>`;
+  const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "input" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const map = hson.liveMap.fromLibraries({ page: { document: '<input value="authored"/>', schema } });
   const binding = hsonMirror(map.doc.must("page")); const tree = binding.tree.find.must.byTag("input");
   let commits = 0; const stop = map.commits.observe(() => commits++);
@@ -282,7 +282,7 @@ await check("standalone async facade retains its authored attribute route withou
 });
 
 await check("accepted bound scalar commits survive native attribute realization failure and Mirror fails explicitly", () => {
-  const schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "input" content "empty">]>>]>>`;
+  const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "input" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const map = hson.liveMap.fromLibraries({ page: { document: '<input/>', schema } });
   const binding = hsonMirror(map.doc.must("page")); const tree = binding.tree.find.must.byTag("input");
   const control = new Control("input"); control.attrs.set("hson:quid", tree.quid);

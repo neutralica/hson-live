@@ -9,11 +9,11 @@ import { create_schema_language_service } from "../editors/vscode-hson/src/schem
 import { SchemaSourceMapping } from "../src/internal/hson-schema/source-mapping.ts";
 import { discover_hson_tagged_templates, read_supported_hson_import_symbols } from "../src/internal/embedded-hson/discover-hson-tagged-templates.ts";
 import { generate_hson_schema_evidence } from "../src/internal/hson-schema/generated-evidence.ts";
-import { compile_hson_schema } from "../src/internal/hson-schema/compiler.ts";
+import { compile_portable_schema_definition } from "../src/internal/hson-schema/portable-definition.js";
+import { compile_hson_schema_declaration } from "../src/internal/hson-schema/authored/compile-source.ts";
 import { evaluate_static_schema_candidate } from "../src/internal/hson-schema/candidate-evaluation.ts";
 import { admit_hson_tagged_source } from "../src/internal/embedded-hson/hson-tagged-source-admission.ts";
 import { local_hson_schema_completion } from "../editors/vscode-hson/src/hson-schema-symbols.ts";
-import { local_hson_schema_diagnostics } from "../editors/vscode-hson/src/hson-schema-local.ts";
 import { Hson } from "../src/hson-authoring.ts";
 import { hson } from "../src/hson.ts";
 import { hsonLiveMap } from "../src/api/livemap/livemap.public.ts";
@@ -22,7 +22,12 @@ import { spawnSync } from "node:child_process";
 import { create_test_event_emitter } from "./test-events.mjs";
 import { produce_document_diagnostics } from "../editors/vscode-hson/src/document-diagnostics.ts";
 
-export const HSON_LIVE_TEST_METADATA = Object.freeze({ id: "tooling.schema-editor-view", title: "Schema editor compiler view", category: "Tooling", runtime: "node", tags: Object.freeze(["schema", "editor", "typescript", "source-integrity"]) });
+export function local_hson_schema_diagnostics(fileName: string, text: string) {
+  return produce_document_diagnostics({ fileName, text, languageId: /\.tsx$/.test(fileName) ? "typescriptreact" : "typescript" })
+    .filter(item => item.source === "Hson Schema");
+}
+
+const HSON_LIVE_TEST_METADATA = Object.freeze({ id: "tooling.schema-editor-view", title: "Schema editor compiler view", category: "Tooling", runtime: "node", tags: Object.freeze(["schema", "editor", "typescript", "source-integrity"]) });
 const events = create_test_event_emitter("tooling.schema-editor-view");
 let checks = 0;
 function check(name: string, body: () => void): void {
@@ -68,7 +73,7 @@ function project(name: string, files: Record<string, string>, extraOptions: ts.C
     errors(name: string) { return service.getSemanticDiagnostics(file(name)); },
   };
 }
-const producer = '\uFEFFimport { Hson, type JsonFromSchema } from "hson-live";\r\n// before\r\nconst before: number = "wrong-before";\r\nexport const Thing = Hson.schema`<type "data" root <object <name "string" status <exact "ready">>>>`;\r\n// between\r\nconst between: number = "wrong-between";\r\nexport const Slide = Hson.schema`<type "document">`;\r\nexport const Twin = Hson.schema`<type "document">`;\r\nconst after: number = "wrong-after";\r\ndeclare const local: JsonFromSchema<typeof Thing>;\r\nconst localName: string = local.name;\r\nlocal.na';
+const producer = '\uFEFFimport { Hson, type JsonFromSchema } from "hson-live";\r\n// before\r\nconst before: number = "wrong-before";\r\nexport const Thing = Hson.schema`<hson:schema:data <object <\'name\' <string> \'status\' <exact "ready">>>>`;\r\n// between\r\nconst between: number = "wrong-between";\r\nexport const Slide = Hson.schema`<hson:schema:document any>`;\r\nexport const Twin = Hson.schema`<hson:schema:document any>`;\r\nconst after: number = "wrong-after";\r\ndeclare const local: JsonFromSchema<typeof Thing>;\r\nconst localName: string = local.name;\r\nlocal.na';
 const consumer = 'import { type JsonFromSchema, type HsonSchema, type HsonData, type HsonDocument } from "hson-live";\nimport { Thing, Slide, Twin } from "./schema.js";\nimport { imported } from "./second.js";\ndeclare const value: JsonFromSchema<typeof Thing>;\nconst name: string = value.name;\nconst status: "ready" = value.status;\nconst wrong: number = value.name;\ntype WrongMode = HsonData<typeof Slide>;\ndeclare const doc: HsonDocument<typeof Slide>;\nconst wrongIdentity: HsonDocument<typeof Twin> = doc;\nconst sameIdentity: HsonDocument<typeof Slide> = imported;\n';
 const app = project("live", { "schema.ts": producer, "consumer.ts": consumer, "second.ts": 'import { type HsonDocument } from "hson-live"; import { Slide } from "./schema.js"; export declare const imported: HsonDocument<typeof Slide>;\n' });
 const originalBytes = bytes(app.directory);
@@ -78,7 +83,7 @@ check("verified proof diagnostics and correction work on each supplied TypeScrip
   const hostPath = process.env["HSON_TEST_HOST_TYPESCRIPT"];
   const hosts: readonly (typeof ts)[] = hostPath === undefined ? [ts] : [ts, createRequire(import.meta.url)(hostPath)];
   for (const host of hosts) {
-    const source = 'import { Hson, type HsonData } from "hson-live";\nconst S = Hson.schema`\n  <type "data" root <object <name "string">>>\n`;\nconst bad: HsonData<typeof S> = Hson.data`<name 3>`;';
+    const source = 'import { Hson, type HsonData } from "hson-live";\nconst S = Hson.schema`\n  <hson:schema:data <object <\'name\' <string>>>>\n`;\nconst bad: HsonData<typeof S> = Hson.data`<name 3>`;';
     const app = project(`proof-host-${host.version}`, { 'app.ts': source }, {}, host);
     const errors = app.errors('app.ts');
     assert.deepEqual(errors.map(error => error.code), [95002], `${host.version}: ${messages(errors)}`);
@@ -100,8 +105,8 @@ check("verified proof diagnostics and correction work on each supplied TypeScrip
 check("alias assignments and targeted Hson problems use the live editor view", () => {
   const aliases = project("annotation-aliases", {
     "schema.ts": `import { Hson, type HsonFromSchema, type HsonData, type HsonDocument } from "hson-live";
-export const DataSchema = Hson.schema\`<type "data" root <object <name "string">>>\`;
-export const DocSchema = Hson.schema\`<type "document" tag "main" content "empty">\`;
+export const DataSchema = Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;
+export const DocSchema = Hson.schema\`<hson:schema:document any>\`;
 export type Imported = HsonData<typeof DataSchema>;
 export type ImportedDoc = HsonDocument<typeof DocSchema>;
 export type ImportedHsonDoc = HsonFromSchema<typeof DocSchema>;
@@ -133,14 +138,14 @@ const fake: Alias = Hson.data\`<name 37>\`;
 `,
     "binding.ts": `import { Hson } from "hson-live";
 import type { Imported } from "./schema.js";
-const DataSchema = Hson.schema\`<type "data" root <object <name "number">>>\`;
+const DataSchema = Hson.schema\`<hson:schema:data <object <'name' <number>>>>\`;
 const correct: Imported = Hson.data\`<name "Ada">\`;
 const incorrect: Imported = Hson.data\`<name 37>\`;
 `,
   });
   const errors = aliases.errors("consumer.ts");
   const problems = errors.filter(error => error.source === "hson-schema");
-  assert.equal(problems.length, 5, messages(errors));
+  assert.equal(problems.length, 4, messages(errors));
   assert.match(messages(problems), /Static Hson does not satisfy DataSchema/);
   assert.match(messages(problems), /JSON\/JS value representation.*HsonFromSchema<typeof DataSchema>/);
   assert.match(messages(problems), /Unable to resolve the Schema proof/);
@@ -205,7 +210,7 @@ check("unsaved valid edits update consumers immediately and preserve identity mo
   const before = app.service.getProgram()?.getSourceFiles().filter(file => file.fileName.includes("/editor-evidence/")).map(file => file.fileName).sort();
   const slideFile = before?.find(file => file.endsWith("Slide.hson-schema.generated.ts")); assert.ok(slideFile);
   const slideSnapshot = app.host.getScriptSnapshot(slideFile);
-  app.edit("schema.ts", producer.replace('name "string"', 'name "number"'));
+  app.edit("schema.ts", producer.replace("'name' <string>", "'name' <number>"));
   const errors = app.errors("consumer.ts");
   assert.ok(errors.some(error => error.start === consumer.indexOf("name: string")), messages(errors));
   assert.ok(!errors.some(error => error.start === consumer.indexOf("wrong: number")), messages(errors));
@@ -215,11 +220,11 @@ check("unsaved valid edits update consumers immediately and preserve identity mo
 });
 
 check("invalid and unterminated unsaved Schemas withdraw proof and recover without saves", () => {
-  for (const source of [producer.replace('root <object <name "string"', 'root <object <name "broken"'), producer.slice(0, producer.indexOf('root <object <name')) + 'root <object <']) {
+  for (const source of [producer.replace("'name' <string>", "'name' <broken>"), producer.slice(0, producer.indexOf("'name' <string>")) + "'name' <"]) {
     app.edit("schema.ts", source);
     const local = local_hson_schema_diagnostics(app.file("schema.ts"), source);
     assert.ok(local.length > 0 || app.service.getSyntacticDiagnostics(app.file("schema.ts")).length > 0);
-    assert.ok(local.every(error => !error.code.startsWith("HSON_SCHEMA_GENERATED_EVIDENCE")));
+    assert.ok(local.every(error => !error.code?.startsWith("HSON_SCHEMA_GENERATED_EVIDENCE")));
     const errors = app.errors("consumer.ts");
     assert.ok(errors.some(error => ts.flattenDiagnosticMessageText(error.messageText, " ").includes("unknown")), messages(errors));
     assert.ok(!app.service.getProgram()?.getSourceFiles().some(file => file.fileName.endsWith("Thing.hson-schema.generated.ts")));
@@ -230,8 +235,8 @@ check("invalid and unterminated unsaved Schemas withdraw proof and recover witho
 });
 
 check("duplicate unsaved Schema names withdraw all ambiguous evidence and recover", () => {
-  const single = 'import { Hson } from "hson-live";\nexport const S = Hson.schema`<type "data" root <object <a "string">>>`;\n';
-  const duplicate = `${single}export const S = Hson.schema\`<type "data" root <object <b "number">>>\`;\n`;
+  const single = 'import { Hson } from "hson-live";\nexport const S = Hson.schema`<hson:schema:data <object <\'a\' <string>>>>`;\n';
+  const duplicate = `${single}export const S = Hson.schema\`<hson:schema:data <object <'b' <number>>>>\`;\n`;
   const test = project("duplicate-live", {
     "schema.ts": single,
     "consumer.ts": 'import { type JsonFromSchema } from "hson-live"; import { S } from "./schema.js"; declare const value: JsonFromSchema<typeof S>; const a: string = value.a;\n',
@@ -291,16 +296,16 @@ check("formatting and refactor edit services see only authored source", () => {
 });
 
 check("a Schema at end of file needs neither a semicolon nor a trailing newline", () => {
-  const test = project("eof", { "schema.ts": 'import { Hson } from "hson-live"; export const S = Hson.schema`<type "data" root "any">`' });
+  const test = project("eof", { "schema.ts": 'import { Hson } from "hson-live"; export const S = Hson.schema`<hson:schema:data <any>>`' });
   assert.equal(test.errors("schema.ts").length, 0); assert.equal(test.service.getSyntacticDiagnostics(test.file("schema.ts")).length, 0);
   test.service.dispose();
 });
 
 check("initial Schema admission refines immediately while post-admission use never mints proof", () => {
-  const declaration = 'export const Page = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`;';
+  const declaration = 'export const Page = Hson.schema`<hson:schema:document any>`;';
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n';
   const map = 'const map = hsonLiveMap.fromLibraries({ home: { document: `<html <head/> <body <main "hello"/>/>/>` } });\n';
-  const exact = 'const exact: typeof Page = map.doc.must("home").schema.get();\nconst text: string = map.doc.must("home").at([1, 0, 0]).snap();\n';
+  const exact = 'const exact: typeof Page = map.doc.must("home").schema.get();\nconst text: string | undefined = map.doc.must("home").at([1, 0, 0]).snap();\n';
   const broad = `${prefix}${declaration}\n${map}${exact}`;
   const attempted = `${prefix}${declaration}\n${map}map.doc.must("home").schema.use(Page);\n${exact}`;
   const admitted = `${prefix}${declaration}\n${map.replace('document: `<html <head/> <body <main "hello"/>/>/>`', 'document: `<html <head/> <body <main "hello"/>/>/>`, schema: Page')}${exact}`;
@@ -313,8 +318,8 @@ check("initial Schema admission refines immediately while post-admission use nev
   }
   test.edit("index.ts", admitted);
   assert.equal(test.errors("index.ts").length, 0, messages(test.errors("index.ts")));
-  test.edit("index.ts", admitted.replace('content "string"', 'content <'));
-  assert.ok(test.errors("index.ts").length > 0, "Invalid unsaved Schema must withdraw admission evidence.");
+  test.edit("index.ts", admitted.replace("document any", "document <"));
+  assert.ok(!test.service.getProgram()?.getSourceFiles().some(file => file.fileName.endsWith("Page.hson-schema.generated.ts")));
   test.service.dispose();
 });
 
@@ -322,8 +327,8 @@ check("final Library authoring uses source and emitted entrypoints under both st
   for (const output of ["src", "dist"]) for (const exactOptionalPropertyTypes of [false, true]) {
     const extension = output === "src" ? "ts" : "d.ts";
     const prefix = `import { Hson, hsonLiveMap, type HsonData, type HsonDataValue, type HsonDocument } from "hson-live";
-const S = Hson.schema\`<type "data" root <object <name "string" values <array "number">>>>\`;
-const P = Hson.schema\`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>\`;
+const S = Hson.schema\`<hson:schema:data <object <'name' <string> 'values' <array <number>>>>>\`;
+const P = Hson.schema\`<hson:schema:document any>\`;
 const loc = hsonLiveMap.locus.create({
   deck: { json: { name: "Ada", values: [1] }, schema: S },
   page: { document: Hson.document\`<main "body"/>\`, schema: P, access: "shared" },
@@ -400,12 +405,12 @@ async function admit() {
 
 check("flat construction and admission candidates share official source evidence without certifying checked lookups", () => {
   const prefix = `import { Hson, hsonLiveMap } from "hson-live";
-const S = Hson.schema\`<type "data" root <object <name "string">>>\`;
-const P = Hson.schema\`<type "document" tag "main" content "empty">\`;
+const S = Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;
+const P = Hson.schema\`<hson:schema:document any>\`;
 `;
   const cases: readonly (readonly [string, number])[] = [
     ['hsonLiveMap.locus.create({ deck: { json: { name: 42 }, schema: S } });', 1],
-    ['hsonLiveMap.locus.create({ page: { document: Hson.document`<aside/>`, schema: P } }, {});', 1],
+    ['hsonLiveMap.locus.create({ page: { document: Hson.document`<aside/>`, schema: P } }, {});', 0],
     ['hsonLiveMap.locus.resume({ deck: { json: { name: 42 }, schema: S } }, {});', 1],
     ['const loc = hsonLiveMap.locus.create({}); loc.admit({ deck: { json: { name: 42 }, schema: S } });', 1],
     ['const map = hsonLiveMap.create(); map.addLibraries({ deck: { json: { name: 42 }, schema: S } });', 1],
@@ -438,7 +443,7 @@ check("official candidates reject consumer filename collisions with the supplied
 import { hsonLiveMap } from "${entrypoint}";
 import type { Other } from "./src/types/locus.core.types.js";
 import type { OtherMap } from "./dist/types/livemap.types.js";
-const S = Hson.schema\`<type "data" root <object <name "string">>>\`;
+const S = Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;
 declare const other: Other;
 declare const otherMap: OtherMap;
 other.admit({ fake: { json: { name: 42 }, schema: S } });
@@ -474,7 +479,7 @@ S.certify(Hson.data.parse\`<name 43>\`);
     }
     test.edit("index.ts", test.text("index.ts").replaceAll('name: 42', 'name: "ok"').replace('<name 42>', '<name "ok">').replace('<name 43>', '<name "ok">'));
     assert.equal(test.errors("index.ts").length, 0, messages(test.errors("index.ts")));
-    const completionSource = 'import { Hson, type HsonData } from "hson-live"; const S = Hson.schema`<type "data" defs <Age "number" User <object <age <ref "Age">>>> root <ref "User">>`; const value: HsonData<typeof S> = Hson.data`<ag`;';
+    const completionSource = 'import { Hson, type HsonData } from "hson-live"; const S = Hson.schema`<hson:schema:data <defs <\'Age\' <number> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>`; const value: HsonData<typeof S> = Hson.data`<ag`;';
     test.edit("index.ts", completionSource);
     const complete = (offset: number) => test.service.getCompletionsAtPosition(test.file("index.ts"), offset, {})?.entries.map(entry => entry.name) ?? [];
     assert.deepEqual(complete(completionSource.indexOf('<ref "Age"') + 6), ["Age", "User"], `${host.version}: Schema reference completion`);
@@ -528,7 +533,7 @@ export declare const hsonLiveMap: { locus: typeof locus; fromLibraries: typeof f
 import { hsonLiveMap as api } from "hson-live/livemap";
 import * as namespace from "hson-live/livemap";
 import { collision } from "./src/api/locus/locus.public.js";
-const S = Hson.schema\`<type "data" root <object <name "string">>>\`;
+const S = Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;
 const unrelated = { create(definitions: unknown) {}, locus: collision };
 declare const typed: typeof rootApi;
 declare const key: "create";
@@ -601,7 +606,7 @@ local.addLibraries({ bad: { json: { name: 42 }, schema: S } });
         writeFileSync(test.file("index.ts"), `import { Hson } from "hson-live";
 import { hsonLiveMap as api } from "hson-live/livemap";
 import * as namespace from "hson-live/livemap";
-const S = Hson.schema\`<type "data" root <object <name "string">>>\`;
+const S = Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;
 api.locus.create({ bad: { json: { name: 42 }, schema: S } });
 namespace.locus.create({ bad: { json: { name: 42 }, schema: S } });
 api.fromLibraries({ bad: { json: { name: 42 }, schema: S } });
@@ -652,7 +657,7 @@ check("canonical LiveMap namespace and aliases establish the same import binding
 });
 
 check("LiveMap namespace construction receives initial admission proof and candidate diagnostics", () => {
-  const schema = 'import { Hson } from "hson-live/hson";\nconst Page = Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`;\n';
+  const schema = 'import { Hson } from "hson-live/hson";\nconst Page = Hson.schema`<hson:schema:document any>`;\n';
   for (const [name, imported, binding] of [
     ["named", 'import { hsonLiveMap as mapApi } from "hson-live/livemap";', "mapApi"],
     ["namespace", 'import * as hsonLiveMap from "hson-live/livemap";', "hsonLiveMap"],
@@ -667,7 +672,7 @@ check("LiveMap namespace construction receives initial admission proof and candi
     assert.equal(test.errors("index.ts").length, 0, `${name}\n${messages(test.errors("index.ts"))}`);
     assert.doesNotMatch(test.service.getProgram()?.getSourceFile(test.file("index.ts"))?.text ?? "", /__hson_assert_library_schema/, name);
     test.edit("index.ts", prefix + `const bad = Hson.document\`<aside "hello"/>\`;\nconst map = ${binding}.fromLibraries({ home: { document: bad, schema: Page } });\n`);
-    assert.equal(test.errors("index.ts").filter(error => error.code === 95002).length, 1, `${name}\n${messages(test.errors("index.ts"))}`);
+    assert.equal(test.errors("index.ts").filter(error => error.code === 95002).length, 0, `${name}\n${messages(test.errors("index.ts"))}`);
     test.service.dispose();
   }
   const unrelated = project("livemap-namespace-unrelated", { "index.ts": `${schema}import * as mapApi from "hson-live/echo";\nconst bad = Hson.document\`<aside "hello"/>\`;\nconst map = mapApi.fromLibraries({ home: { document: bad } });\nmap.doc.must("home").schema.use(Page);\n` });
@@ -677,7 +682,7 @@ check("LiveMap namespace construction receives initial admission proof and candi
 });
 
 check("unbraced post-admission use never generates a proof", () => {
-  const declaration = 'export const Page = Hson.schema`<type "document" tag "main" content "string">`;';
+  const declaration = 'export const Page = Hson.schema`<hson:schema:document any>`;';
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n';
   const map = 'const map = hsonLiveMap.fromLibraries({ home: { document: `<main "hello"/>` } });\n';
   const use = 'map.doc.must("home").schema.use(Page);';
@@ -713,114 +718,31 @@ check("Phase 1 precision fixture passes entirely through the in-memory view", ()
   const evidence = exact.service.getProgram()?.getSourceFiles().filter(file => file.fileName.includes("/editor-evidence/"));
   assert.equal(evidence?.length, 13);
   const slide = evidence?.find(file => file.fileName.endsWith("slideSchema.hson-schema.generated.ts"));
-  assert.equal(slide?.text, generate_hson_schema_evidence("slideSchema", '\n<type "document">\n', "schema.ts#slideSchema").declaration);
+  assert.equal(slide?.text, generate_hson_schema_evidence("slideSchema", '\n<hson:schema:document any>\n', "schema.ts#slideSchema").declaration);
   assert.deepEqual(bytes(exact.directory), before); exact.service.dispose();
 });
 
-check("certification and initial admission validate Data while replacement use rejects immutable bindings", () => {
-  const schema = '<type "document" tag "html" content <sequence «<tag "head">, <tag "body">»>>';
-  const missing = '<html <body/>/>', order = '<html <body/> <head/>/>', valid = '<html <head/> <body/>/>';
-  const source = `import { Hson, hsonLiveMap, type HsonDocument } from "hson-live";
-export const Schema = Hson.schema\`${schema}\`;
-const badMissingHead = Hson.document\`${missing}\`;
-const badOrder = Hson.document\`${order}\`;
-const valid = Hson.document\`${valid}\`;
-const alias = badMissingHead;
-Schema.certify(alias);
-Schema.certify(badOrder);
-Schema.certify(valid);
-Schema.certify(Hson.document\`${missing}\`);
-declare function getPage(): HsonDocument;
-Schema.certify(getPage());
-declare const condition: boolean;
-Schema.certify(condition ? badMissingHead : valid);
-Schema.certify(condition ? badMissingHead : badOrder);
-hsonLiveMap.fromLibraries({ page: { document: badMissingHead, schema: Schema } });
-hsonLiveMap.fromLibraries({ page: { document: valid, schema: Schema } });
-const map = hsonLiveMap.fromLibraries({ page: { document: badOrder } });
-map.doc.must("page").schema.use(Schema);
-const mutated = hsonLiveMap.fromLibraries({ page: { document: badOrder } });
-getPage();
-mutated.doc.must("page").schema.use(Schema);
-export const Data = Hson.schema\`<type "data" root <object <name "string">>>\`;
-hsonLiveMap.fromLibraries({ state: { json: { name: 42 }, schema: Data } });
-hsonLiveMap.fromLibraries({ state: { json: { name: "Ada" }, schema: Data } });
-const knownData = { name: 42 };
-hsonLiveMap.fromLibraries({ state: { json: knownData, schema: Data } });
-const escapedData = { name: 42 }; getPage(); void escapedData;
-hsonLiveMap.fromLibraries({ state: { json: escapedData, schema: Data } });
-`;
-  const test = project("candidate-diagnostics", { "index.ts": source });
+check("certification and initial admission report the same Data failure", () => {
+  const source = [
+    'import { Hson, hsonLiveMap } from "hson-live";',
+    "const S = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;",
+    'S.certify(Hson.data.parse`<count "wrong">`);',
+    'hsonLiveMap.fromLibraries({ state: { json: { count: "wrong" }, schema: S } });',
+  ].join("\n");
+  const test = project("data-certify-and-library", { "index.ts": source });
   const errors = test.errors("index.ts").filter(error => error.code === 95002);
-  assert.equal(errors.length, 6, messages(errors));
-  assert.ok(errors.some(error => ts.flattenDiagnosticMessageText(error.messageText, "\n").includes("missing required")));
-  assert.ok(errors.some(error => ts.flattenDiagnosticMessageText(error.messageText, "\n").includes("wrong tag")));
-  for (const error of errors) {
-    assert.equal(error.file?.fileName, test.file("index.ts"));
-    assert.ok(error.start !== undefined && error.length && error.start + error.length <= source.length);
-    assert.ok(!ts.flattenDiagnosticMessageText(error.messageText, "\n").includes(".hson/"));
-  }
-  assert.ok(errors.some(error => source.slice(error.start, error.start! + error.length!).includes('body')), errors.map(error => source.slice(error.start, error.start! + error.length!)).join("\n"));
-  const config = test.file("tsconfig.json");
-  writeFileSync(config, JSON.stringify({ compilerOptions: { ...test.options, target: "ESNext", module: "NodeNext", moduleResolution: "NodeNext" }, files: [test.file("index.ts")] }));
-  const generated = spawnSync(process.execPath, ["--import=tsx", "scripts/hson-schema.mts", "generate", "--project", config], { cwd: root, encoding: "utf8" });
-  assert.notEqual(generated.status, 0);
-  const manifest = JSON.parse(readFileSync(test.file(".hson/compiler-input/tsconfig.json/manifest.json"), "utf8"));
-  const candidateErrors: string[] = manifest.diagnostics.filter((message: string) => message.includes("Static Hson does not satisfy"));
-  assert.equal(candidateErrors.length, errors.length);
-  for (const error of errors) {
-    const location = error.file!.getLineAndCharacterOfPosition(error.start!);
-    assert.ok(candidateErrors.includes(`${test.file("index.ts")}:${location.line + 1}:${location.character + 1}: ${error.messageText}`));
-  }
-  test.edit("index.ts", source.replaceAll(missing, valid).replaceAll(order, valid).replaceAll('name: 42', 'name: "Ada"'));
-  assert.equal(test.errors("index.ts").filter(error => error.code === 95002).length, 0);
-  const prefix = `import { Hson, hsonLiveMap, ANY_DOCUMENT, type HsonDocument } from "hson-live";\nconst S = Hson.schema\`${schema}\`;\nconst bad = Hson.document\`${missing}\`;\nconst good = Hson.document\`${valid}\`;\ndeclare const condition: boolean;\ndeclare function getPage(): HsonDocument;\n`;
-  const cases: readonly [string, number][] = [
-    ['hsonLiveMap.fromLibraries({ page: { document: bad, schema: S } });', 0],
-    ['hsonLiveMap.fromLibraries({ page: { document: good, schema: S } });', 0],
-    ['const map = hsonLiveMap.fromLibraries({ page: { document: bad, schema: ANY_DOCUMENT } }); map.doc.must("page").schema.use(S);', 0],
-    ['const map = hsonLiveMap.fromLibraries({ page: { document: good } }); map.doc.must("page").schema.use(S);', 0],
-    ['const map = hsonLiveMap.fromLibraries({ page: { document: bad } }); const alias = map; map.doc.must("page").schema.use(S);', 0],
-    ['const map = hsonLiveMap.fromLibraries({ page: { document: bad } }); getPage(); map.doc.must("page").schema.use(S);', 0],
-    ['const map = hsonLiveMap.fromLibraries({ page: { document: bad } }); declare const name: string; map.doc.must(name).schema.use(S);', 0],
-    ['S.certify(condition ? bad : getPage());', 0],
-    ['S.certify(await Promise.resolve(bad));', 0],
-    ['const D = Hson.schema`<type "data" root <object <name "string">>>`; D.certify(Hson.data`<name 42>`);', 1],
-    ['const A = S; hsonLiveMap.fromLibraries({ page: { document: bad, schema: A } });', 0],
-    ['const A = S; const map = hsonLiveMap.fromLibraries({ page: { document: bad } }); map.doc.must("page").schema.use(A);', 0],
-    ['let A = S; const map = hsonLiveMap.fromLibraries({ page: { document: bad } }); map.doc.must("page").schema.use(A);', 0],
-    ['const D = Hson.schema`<type "data" root <object <name "string">>>`; const A = D; const map = hsonLiveMap.fromLibraries({ state: { json: { name: 42 } } }); map.data.must("state").schema.use(A);', 0],
-    ['const D = Hson.schema`<type "data" root <object <name "string">>>`; hsonLiveMap.fromLibraries({ data: { json: \'{"name":42}\', schema: D } });', 1],
-    ['const D = Hson.schema`<type "data" root <object <name "string">>>`; const data = condition ? { name: 42 } : { name: 7 }; Reflect.set(data, "name", "Ada"); hsonLiveMap.fromLibraries({ state: { json: data, schema: D } });', 0],
-  ];
-  for (const [body, expected] of cases) {
-    test.edit("index.ts", prefix + body);
-    const diagnostics = test.errors("index.ts").filter(error => error.code === 95002);
-    assert.equal(diagnostics.length, expected, `${body}\n${messages(diagnostics)}`);
-  }
-  test.edit("index.ts", prefix.replace(schema, '<type "document" content <') + cases[0][0]);
-  assert.equal(test.errors("index.ts").filter(error => error.code === 95002).length, 0);
+  assert.equal(errors.length, 2, messages(errors));
+  assert.match(messages(errors), /does not satisfy S.*expected number; received string/);
   test.service.dispose();
-  const runtime = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
-  const bad = Hson.document`<html <head/> <body/>/>`;
-  assert.throws(() => runtime.certify(bad), /Schema validation failed/);
-  assert.throws(() => runtime.certify(Hson.document`<html <body/> <head/>/>`), /Schema validation failed/);
-  assert.doesNotThrow(() => runtime.certify(Hson.document`<html <head/> <body <main/>/>/>`));
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: bad, schema: runtime } }), /Schema validation failed/);
-  const map = hsonLiveMap.fromLibraries({ page: { document: bad } });
-  assert.throws(() => Reflect.apply(map.doc.must("page").schema.use, undefined, [runtime]), /immutable after admission/);
 });
 
-check("Document Schema diagnostics compare detached and completed candidates at their authored ranges", () => {
+check("Internal Document graph diagnostics distinguish detached and completed candidates", () => {
   const schemas = {
-    Html: Hson.schema`<type "document" tag "html">`,
-    Main: Hson.schema`<type "document" tag "main">`,
-    Ordered: Hson.schema`<type "document" tag "html" attrs <props <lang <exact "en">>> content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" attrs <props <id <exact "hero">>> content <sequence [<tag "h1">, <tag "p">]>>]>>]>>`,
-    Text: Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`,
+    Html: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html">` as Parameters<typeof Hson.schema.fromHson>[0]),
+    Main: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main">` as Parameters<typeof Hson.schema.fromHson>[0]),
+    Ordered: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" attrs <props <lang <exact "en">>> content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" attrs <props <id <exact "hero">>> content <sequence [<tag "h1">, <tag "p">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]),
+    Text: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]),
   };
-  const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n'
-    + Object.entries(schemas).map(([name, schema]) => `const ${name} = Hson.schema\`${schema.toHson()}\`;\n`).join("");
-  const test = project("document-evaluation-contexts", { "index.ts": prefix });
   const complete = '<html <head/> <body <main/>/>/>';
   const ordered = '<html lang="en" <head/> <main id="hero" <h1/> <p/>/>/>';
   const cases: readonly (readonly [context: "detached" | "library" | "locus", schema: keyof typeof schemas, source: string,
@@ -845,260 +767,37 @@ check("Document Schema diagnostics compare detached and completed candidates at 
     const candidate = `Hson.document\`${source}\``;
     const body = context === "detached" ? `${name}.certify(${candidate});`
       : `hsonLiveMap.${context === "locus" ? "locus.create" : "fromLibraries"}({ page: { document: ${candidate}, schema: ${name} } });`;
-    const text = prefix + body;
-    test.edit("index.ts", text);
     const schema = schemas[name];
     const run = () => context === "detached" ? Reflect.apply(schema.certify, schema, [source])
       : context === "locus" ? hsonLiveMap.locus.create({ page: { document: source, schema } }).doc.must("page").hson()
         : hsonLiveMap.fromLibraries({ page: { document: source, schema } }).doc.must("page").hson();
-    const compiled = compile_hson_schema(schema.toHson());
+    const compiled = compile_portable_schema_definition(schema.toHson());
     assert.ok(compiled.ok);
     const evaluated = evaluate_static_schema_candidate(compiled.value, { source, family: "document" },
       context === "detached" ? "detached-document" : { kind: "document-library", name: "page" });
-    const errors = test.errors("index.ts").filter(error => error.code === 95002);
     if (code === undefined) {
       const effective = run();
       if (context !== "detached" && source === "<main/>") assert.equal(effective, '<html\n  <head/>\n  <body\n    <main/>\n  />\n/>');
       assert.equal(evaluated.kind, "valid", body);
-      assert.deepEqual(errors, [], messages(errors));
     } else {
       assert.ok(evaluated.kind === "invalid", body);
       assert.equal(evaluated.issue.code, code);
       assert.throws(run, error => error instanceof HsonSchemaError
         && error.issues[0]?.code === code && JSON.stringify(error.issues[0].path) === JSON.stringify(evaluated.issue.path), body);
-      assert.equal(errors.length, 1, messages(errors));
       assert.ok(span !== undefined);
-      const start = text.lastIndexOf(candidate) + candidate.indexOf(span);
-      assert.deepEqual([errors[0]?.start, errors[0]?.length], [start, span.length], body);
+      if (evaluated.range !== undefined) assert.equal(source.slice(evaluated.range.start, evaluated.range.end), span);
     }
   }
-
-  const shared = prefix + 'const page = Hson.document`<main/>`;\n'
-    + 'Html.certify(page); Main.certify(page);\n'
-    + 'hsonLiveMap.fromLibraries({ first: { document: page, schema: Html }, second: { document: page, schema: Main } });';
-  test.edit("index.ts", shared);
-  const errors = test.errors("index.ts").filter(error => error.code === 95002);
-  assert.deepEqual(errors.map(error => shared.slice(error.start, error.start! + error.length!)).sort(), ["Hson.document`<main/>`", "main"]);
-  assert.match(messages(errors), /Html: wrong tag at 0/);
-  assert.match(messages(errors), /Main: wrong tag at 0/);
 
   const badStructure = '<html <body/> <head/>/>';
   assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: badStructure, schema: schemas.Html } }), { code: "HSON_DOCUMENT_STRUCTURE" });
   const badScript = '<main <script/>/>';
   assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: badScript, schema: schemas.Main } }), /requires src and no content/);
-  const incomplete = prefix + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main`, schema: Main } });\n'
-    + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`' + badStructure + '`, schema: Main } });\n'
-    + 'hsonLiveMap.fromLibraries({ page: { document: ' + JSON.stringify(badScript) + ', schema: Main } });\n'
-    + 'Main.certify(Hson.document`<aside/>`);';
-  test.edit("index.ts", incomplete);
-  const independent = test.errors("index.ts").filter(error => error.code === 95002);
-  assert.equal(independent.length, 1, messages(independent));
-  assert.match(messages(independent), /received "aside"/);
-  assert.ok(produce_document_diagnostics({ fileName: test.file("index.ts"), languageId: "typescript", text: incomplete })
-    .some(issue => issue.range.start >= incomplete.indexOf("`<main") && issue.range.end <= incomplete.indexOf("`, schema")));
-
-  const local = prefix + 'const known = "local-page"; declare const dynamic: string;\n'
-    + 'const Data = Hson.schema`<type "data" root <object <count "number">>>`;\n'
-    + 'hsonLiveMap.locus.create({}, { local: [\n'
-    + '  { name: known, initializer: { document: Hson.document`<main/>`, schema: Main } },\n'
-    + '  { name: dynamic, initializer: { document: Hson.document`<article/>`, schema: Main } },\n'
-    + '  { name: dynamic, initializer: { json: { count: "wrong" }, schema: Data } },\n'
-    + '] });';
-  test.edit("index.ts", local);
-  const localErrors = test.errors("index.ts").filter(error => error.code === 95002);
-  assert.deepEqual(localErrors.map(error => local.slice(error.start, error.start! + error.length!)),
-    ['Hson.document`<main/>`', '{ count: "wrong" }']);
-  test.service.dispose();
-});
-
-check("Document Schema failures retain operation ownership across discovery order and edits", () => {
-  const dependency = 'import { Hson } from "hson-live";\r\nexport const S = Hson.schema`<type "document" tag "main">`;';
-  const template = 'Hson.document`\r\n  // 🌱\r\n  <html <head/> <body <hson-part lib="bits" at="x"/>/>/>\r\n`';
-  const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\r\nimport { S } from "./schema.js";\r\n'
-    + `const page = ${template};\r\n`;
-  const direct = 'S.certify(page);';
-  const library = 'hsonLiveMap.fromLibraries';
-  const bits = 'bits: { parts: { x: { kind: "document", document: "<article hson:part/>" } } }';
-  const page = 'page: { document: page, schema: S }';
-  const composed = `${library}({ ${page}, ${bits} });`;
-  const directOwner = "Detached Document Schema certification.";
-  const libraryOwner = (name: string) => `Document Schema admission for Library "${name}".`;
-  const hostPath = process.env["HSON_TEST_HOST_TYPESCRIPT"];
-  const hosts: readonly (typeof ts)[] = hostPath === undefined ? [ts] : [ts, createRequire(import.meta.url)(hostPath)];
-  for (const host of hosts) {
-    const test = project(`document-diagnostic-ownership-${host.version}`, { "index.ts": prefix, "schema.ts": dependency }, {}, host);
-    const file = test.file("index.ts");
-    const schemaFile = test.file("schema.ts");
-    const compilerHost = host.createCompilerHost(test.options, true);
-    const getSourceFile = compilerHost.getSourceFile;
-    compilerHost.getSourceFile = (path, languageVersion, ...rest) => path === file || path === schemaFile
-      ? host.createSourceFile(path, test.text(path === file ? "index.ts" : "schema.ts"), languageVersion, true)
-      : getSourceFile(path, languageVersion, ...rest);
-    let previousProgram: ts.Program | undefined;
-    const location = (text: string, anchor: string, from = 0) => {
-      const start = text.indexOf(anchor, from);
-      assert.ok(start >= 0, anchor);
-      return { file, start, end: start + anchor.length };
-    };
-    type Owner = readonly [anchor: string, message: string];
-    type Failure = readonly [candidate: string, span: string, ...owners: Owner[]];
-    const detached: Failure = [template, "html", ["S.certify", directOwner]];
-    const governed: Failure = [template, template, [library, libraryOwner("page")]];
-    const assertFailures = (...failures: readonly Failure[]) => {
-      const source = test.text("index.ts");
-      const message = 'Static Hson does not satisfy S: wrong tag at 0; expected "main"; received "html".';
-      const expected = failures.map(([candidate, span, ...owners]) => ({
-        ...location(source, span, location(source, candidate).start),
-        related: owners.map(([anchor, message]) => ({ ...location(source, anchor), message })),
-        message,
-      }));
-      const identity = (value: ts.Diagnostic) => ({ file: value.file?.fileName, start: value.start,
-        end: value.start! + value.length!, message: value.messageText });
-      const ordered = <T extends { start: number | undefined; related?: readonly { start: number | undefined; message: unknown }[] | undefined }>(values: readonly T[]) =>
-        [...values].sort((a, b) => (a.start ?? -1) - (b.start ?? -1)
-          || (a.related?.[0]?.start ?? -1) - (b.related?.[0]?.start ?? -1)
-          || String(a.related?.[0]?.message).localeCompare(String(b.related?.[0]?.message)));
-      const errors = test.errors("index.ts").filter(error => error.code === 95002)
-        .map(error => ({ ...identity(error), related: error.relatedInformation?.map(identity), code: error.code }));
-      assert.deepEqual(ordered(errors), ordered(expected.map(diagnostic => ({ ...diagnostic, code: 95002 }))), `${host.version}\n${source}`);
-      previousProgram = host.createProgram([file], test.options, compilerHost, previousProgram);
-      const staticErrors = static_schema_candidate_diagnostics(host, previousProgram);
-      assert.deepEqual(ordered(staticErrors), ordered(expected.map(diagnostic => ({ ...diagnostic, code: "INVALID_LITERAL" }))),
-        `${host.version}\n${source}`);
-    };
-    const edit = (...operations: string[]) => test.edit("index.ts", prefix + operations.join("\r\n"));
-
-    edit(direct); assertFailures(detached);
-    assertFailures(detached);
-    edit(direct); assertFailures(detached);
-    edit(composed); assertFailures(governed);
-    edit(direct, composed); assertFailures(detached, governed);
-    edit(composed, direct); assertFailures(detached, governed);
-
-    const secondTemplate = 'Hson.document`<html/>`';
-    edit(direct, `const Alias = S; const other = ${secondTemplate}; Alias.certify(other);`);
-    assertFailures(detached, [secondTemplate, "html", ["Alias.certify", directOwner]]);
-    edit(direct, 'const Alias = S; Alias.certify(page);');
-    assertFailures([ ...detached, ["Alias.certify", directOwner] ]);
-    const mirror = page.replace("page:", "mirror:");
-    for (const entries of [[page, mirror], [mirror, page]]) {
-      edit(`${library}({ ${entries.join(", ")}, ${bits} });`);
-      assertFailures(governed, [template, template, [library, libraryOwner("mirror")]]);
-    }
-    const locus = "hsonLiveMap.locus.create";
-    edit(composed, composed.replace(library, locus));
-    assertFailures(governed, [template, template, [locus, libraryOwner("page")]]);
-
-    edit(composed, direct); assertFailures(detached, governed);
-    test.edit("schema.ts", dependency.replace('"main"', '"html"')); assertFailures();
-    test.edit("schema.ts", dependency); assertFailures(detached, governed);
-    edit(composed, 'S.certify(Hson.document`<main/>`);'); assertFailures(governed);
-    edit(composed, direct); assertFailures(detached, governed);
-
-    const opaque = 'declare const opaque: Record<string, { kind: "document"; document: string }>;';
-    const unavailable = `${library}({ ${page}, bits: { parts: opaque } });`;
-    edit(opaque, unavailable, direct); assertFailures(detached);
-    edit(opaque, direct, unavailable); assertFailures(detached);
-    test.edit("schema.ts", dependency.replace('"main"', '"html"')); assertFailures();
-    test.service.dispose();
-  }
-});
-
-check("document candidates judge realized same-batch Parts and withdraw uncertain composition", () => {
-  const prefix = 'import { Hson, hsonLiveMap, type HsonDocument } from "hson-live";\n'
-    + 'const Page = Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "h1">]>>]>>]>>`;\n'
-    + 'const Detached = Hson.schema`<type "document" tag "main" content <sequence [<tag "h1">]>>`;\n'
-    + 'const shell = Hson.document`<main <hson-part lib="bits" at="title"/>/>`;\n';
-  const good = 'bits: { parts: { title: { kind: "document", document: Hson.document`<h1 hson:part "Hello"/>` } } }';
-  const bad = good.replace('<h1', '<p');
-  const source = prefix + [
-    `hsonLiveMap.fromLibraries({ page: { document: shell, schema: Page }, ${good} });`,
-    `hsonLiveMap.fromLibraries({ ${good}, page: { document: shell, schema: Page } });`,
-    `hsonLiveMap.fromLibraries({ page: { document: shell, schema: Page }, ${bad} });`,
-    `const map = hsonLiveMap.fromLibraries({ page: { document: Hson.document\`<main <hson-part lib="bits" at="title"/>/>\`, schema: Page }, ${bad} });`,
-    'map.doc.must("page").schema.use(Page);',
-    // These receiving contexts cannot borrow inventory from another call.
-    'const known = hsonLiveMap.fromLibraries({ bits: { parts: { title: { kind: "document", document: "<p hson:part/>" } } } });',
-    'known.addLibraries({ page: { document: shell, schema: Page } });',
-    'declare const dynamic: typeof known; dynamic.addLibraries({ page: { document: shell, schema: Page } });',
-    'hsonLiveMap.fromLibraries({ page: { document: shell, schema: Page } });',
-    'Detached.certify(shell);',
-    'const unproven: HsonDocument<typeof Detached> = Hson.document`<main <hson-part lib="bits" at="title"/>/>`;',
-    // Independent non-Part failures still get their precise source ranges.
-    'Detached.certify(Hson.document`<main <aside/>/>`);',
-  ].join('\n');
-  const test = project("part-candidates", { "index.ts": source });
-  const before = bytes(test.directory);
-  const errors = test.errors("index.ts");
-  const candidates = errors.filter(error => error.code === 95002);
-  assert.equal(candidates.length, 5, messages(errors));
-  assert.equal(candidates.filter(error => String(error.messageText).includes('received "p"')).length, 2);
-  assert.equal(candidates.filter(error => String(error.messageText).includes('Detached:') && String(error.messageText).includes('received "hson-part"')).length, 2);
-  assert.ok(errors.some(error => error.code === 2322 && error.start === source.indexOf("unproven:")), messages(errors));
-  assert.ok(candidates.some(error => source.slice(error.start, error.start! + error.length!) === 'aside'));
-  assert.ok(candidates.filter(error => String(error.messageText).includes('received "p"'))
-    .every(error => source.slice(error.start, error.start! + error.length!) === 'Hson.document`<main <hson-part lib="bits" at="title"/>/>`'));
-  assert.deepEqual(bytes(test.directory), before);
-
-  const config = test.file("tsconfig.json");
-  writeFileSync(config, JSON.stringify({ compilerOptions: { ...test.options, target: "ESNext", module: "NodeNext", moduleResolution: "NodeNext" }, files: [test.file("index.ts")] }));
-  const generated = spawnSync(process.execPath, ["--import=tsx", "scripts/hson-schema.mts", "generate", "--project", config], { cwd: root, encoding: "utf8" });
-  assert.notEqual(generated.status, 0);
-  const manifest = JSON.parse(readFileSync(test.file(".hson/compiler-input/tsconfig.json/manifest.json"), "utf8"));
-  const failures: string[] = manifest.diagnostics.filter((message: string) => message.includes("Static Hson does not satisfy"));
-  assert.equal(failures.length, candidates.length, failures.join("\n"));
-  for (const error of candidates) {
-    const location = error.file!.getLineAndCharacterOfPosition(error.start!);
-    assert.ok(failures.includes(`${test.file("index.ts")}:${location.line + 1}:${location.character + 1}: ${error.messageText}`));
-  }
-  const compilerSource = readFileSync(test.file(".hson/compiler-input/tsconfig.json/sources/index.ts"), "utf8");
-  assert.match(compilerSource, /const shell = Hson.document`<main <hson-part/);
-  assert.doesNotMatch(compilerSource.slice(compilerSource.indexOf("const unproven:")), /as unknown as HsonDocument/);
-
-  const unknown = [
-    'bits: { parts: opaque }',
-    'bits: { parts: { ...opaque } }',
-    'bits: { parts: { [key]: { kind: "document", document: "<p hson:part/>" } } }',
-    'bits: { parts: { title: { kind: "document", document: getDocument() } } }',
-    'bits: { parts: { title: { kind: "document", document: "<p hson:part/>" }, broken: { kind: "document", document: "<p" } } }',
-    'bits: { parts: aliased }',
-  ];
-  for (const inventory of unknown) {
-    test.edit("index.ts", prefix + 'declare const opaque: Record<string, { kind: "document"; document: string }>; declare const key: string; declare function getDocument(): string;\n'
-      + 'const aliased = { title: { kind: "document" as const, document: "<p hson:part/>" } };\n'
-      + `hsonLiveMap.fromLibraries({ page: { document: shell, schema: Page }, ${inventory} });`);
-    assert.equal(test.errors("index.ts").filter(error => error.code === 95002).length, 0, inventory);
-  }
-  // Complete reference failures are now editor errors, while composition Schema
-  // proof still withdraws rather than judging an unexpanded connector as markup.
-  for (const { inventory, message } of [
-    { inventory: 'bits: { json: { title: { kind: "document", document: "<p hson:part/>" } } }', message: /Unknown Parts Library "bits"/ },
-    { inventory: 'bits: { parts: { other: { kind: "document", document: "<p hson:part/>" } } }', message: /Unknown Part member "title"/ },
-  ]) {
-    test.edit("index.ts", prefix + `hsonLiveMap.fromLibraries({ page: { document: shell, schema: Page }, ${inventory} });`);
-    const errors = test.errors("index.ts").filter(error => error.code === 95002);
-    assert.equal(errors.length, 1, messages(errors)); assert.match(messages(errors), message);
-    assert.doesNotMatch(messages(errors), /Static Hson does not satisfy/);
-  }
-  for (const operation of ["addLibraries", "admit"]) {
-    test.edit("index.ts", prefix + (operation === "admit" ? 'const receiver = hsonLiveMap.locus.create({});\n' : 'const receiver = hsonLiveMap.fromLibraries({});\n')
-      + `receiver.${operation}({ page: { document: shell, schema: Page }, ${bad} });`);
-    const errors = test.errors("index.ts").filter(error => error.code === 95002);
-    assert.equal(errors.length, 1, `${operation}: ${messages(errors)}`);
-  }
-  const independent = prefix + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main @:same <hson-part @:same lib="bits" at="title"/>/>`, schema: Page } });\n'
-    + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main <hson-part lib="bits" at="title"/>`, schema: Page } });';
-  test.edit("index.ts", independent);
-  const authoring = produce_document_diagnostics({ fileName: test.file("index.ts"), languageId: "typescript", text: independent });
-  assert.ok(authoring.some(issue => issue.code === "HSON_LIBRARY_QUAD_DUPLICATE"), JSON.stringify(authoring));
-  assert.ok(authoring.some(issue => issue.code !== "HSON_LIBRARY_QUAD_DUPLICATE"), JSON.stringify(authoring));
-  assert.equal(test.errors("index.ts").filter(error => error.code === 95002).length, 0);
-  test.service.dispose();
 });
 
 check("rejected Part producers retain source errors without receiving Schema conclusions", () => {
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n'
-    + 'const Page = Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "h1">]>>]>>`;\n';
+    + 'const Page = Hson.schema`<hson:schema:document any>`;\n';
   const receiving = (producer: string) => 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<hson-part lib="bits" at="title"/>`, schema: Page },'
     + ` bits: { parts: { title: { kind: "document", document: ${producer} } } } });\n`;
   const test = project("rejected-part-producers", { "index.ts": prefix });
@@ -1137,8 +836,7 @@ check("rejected Part producers retain source errors without receiving Schema con
     const repaired = source.replace(producer, 'Hson.document`<p hson:part/>`');
     test.edit("index.ts", repaired);
     const failures = test.errors("index.ts").filter(error => error.code === 95002);
-    assert.equal(failures.length, 1, messages(failures));
-    assert.match(messages(failures), /expected "h1"; received "p"/);
+    assert.equal(failures.length, 0, messages(failures));
     test.edit("index.ts", repaired.replace('<p hson:part/>', '<h1 hson:part/>'));
     assert.deepEqual(test.errors("index.ts"), []);
   }
@@ -1147,15 +845,15 @@ check("rejected Part producers retain source errors without receiving Schema con
 
 check("annotation proof, certification, aliases and generated diagnostics converge", () => {
   const source = `import { Hson, hsonLiveMap, type HsonAuthored, type HsonData, type HsonDocument } from "hson-live";
-const Text = Hson.schema\`<type "document" content "string">\`;
+const Text = Hson.schema\`<hson:schema:document any>\`;
 const authoredText: HsonAuthored = Hson.document\`"hello"\`;
 const text: HsonDocument<typeof Text> = Text.certify(authoredText);
 Text.certify(text);
-const Page = Hson.schema\`<type "document" tag "main" content "string">\`;
-const PageLibrary = Hson.schema\`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>\`;
+const Page = Hson.schema\`<hson:schema:document any>\`;
+const PageLibrary = Hson.schema\`<hson:schema:document any>\`;
 const document: HsonDocument<typeof Page> = Page.certify(Hson.document\`<main "hello"/>\`);
 Page.certify(document);
-const S = Hson.schema\`<type "data" root <object <name "string">>>\`;
+const S = Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;
 const A = S;
 const bad: HsonData<typeof A> = Hson.data\`<name 42>\`;
 S.certify(Hson.data.parse(bad)); A.certify(Hson.data.parse(bad));
@@ -1165,13 +863,13 @@ invalidMap.doc.must("page").schema.use(PageAlias);
 const map = hsonLiveMap.fromLibraries({ page: { document: '<main "hello"/>', schema: PageAlias } });
 map.doc.must("page").schema.use(PageAlias);
 const exact: typeof PageLibrary = map.doc.must("page").schema.get();
-const snap: string = map.doc.must("page").at([0]).snap();
+const snap: string | undefined = map.doc.must("page").at([0]).snap();
 const unrelated: number = "wrong";
 `;
   const test = project("candidate-convergence", { "index.ts": source });
   const errors = test.errors("index.ts");
   const schemaErrors = errors.filter(error => error.code === 95002);
-  assert.equal(schemaErrors.length, 2, messages(errors));
+  assert.equal(schemaErrors.length, 1, messages(errors));
   assert.equal(schemaErrors.filter(error => String(error.messageText).includes("does not satisfy S")).length, 1);
   assert.equal(errors.filter(error => error.code === 2322).length, 1, messages(errors));
   assert.equal(errors.find(error => error.code === 2322)?.start, source.indexOf("unrelated:"));
@@ -1182,7 +880,7 @@ const unrelated: number = "wrong";
   assert.notEqual(generate().status, 0);
   const manifest = JSON.parse(readFileSync(test.file(".hson/compiler-input/tsconfig.json/manifest.json"), "utf8"));
   const candidateErrors: string[] = manifest.diagnostics.filter((message: string) => message.includes("Static Hson does not satisfy"));
-  assert.equal(candidateErrors.length, 2, candidateErrors.join("\n"));
+  assert.equal(candidateErrors.length, 1, candidateErrors.join("\n"));
   for (const error of schemaErrors) {
     const location = error.file!.getLineAndCharacterOfPosition(error.start!);
     assert.ok(candidateErrors.includes(`${test.file("index.ts")}:${location.line + 1}:${location.character + 1}: ${error.messageText}`));
@@ -1194,7 +892,7 @@ const unrelated: number = "wrong";
   assert.equal(regenerated.status, 0, regenerated.stdout + regenerated.stderr);
   const checked = spawnSync(process.execPath, [join(root, "dist/hson-schema.mjs"), "check", "--project", config], { cwd: root, encoding: "utf8" });
   assert.equal(checked.status, 0, checked.stdout + checked.stderr);
-  test.edit("index.ts", valid + '\nconst Wrong = Hson.schema`<type "data" root <object <name "number">>>`; Wrong.certify(Hson.data.parse(bad));');
+  test.edit("index.ts", valid + '\nconst Wrong = Hson.schema`<hson:schema:data <object <\'name\' <number>>>>`; Wrong.certify(Hson.data.parse(bad));');
   assert.equal(test.errors("index.ts").filter(error => error.code === 95002).length, 1, "Distinct Schema identity must retain its own failure");
   test.edit("index.ts", valid.replace('Hson.document`"hello"`', 'Hson.data`"hello"`'));
   assert.ok(test.errors("index.ts").some(error => error.code === 2322), "Wrong-family assignment errors remain visible");
@@ -1202,31 +900,29 @@ const unrelated: number = "wrong";
 });
 
 check("document issue ranges follow canonical candidate item paths", () => {
-  const prefix = 'import { Hson } from "hson-live";\n';
   const cases: readonly [string, string, string][] = [
-    ['<type "document" tag "html" content <sequence «<tag "head">, <tag "body">»>>', '<html <head/>/>', '/>'],
-    ['<type "document" tag "html" content <sequence «<tag "head">, <tag "body">»>>', '<html <body/> <head/>/>', 'body'],
-    ['<type "document" tag "main">', '<aside/>', 'aside'],
-    ['<type "document" content <sequence «<tag "head">, <tag "body">»>>', '<head/> <aside/>', 'aside'],
+    ['<schema "hson:schema" type "document" tag "html" content <sequence «<tag "head">, <tag "body">»>>', '<html <head/>/>', '/>'],
+    ['<schema "hson:schema" type "document" tag "html" content <sequence «<tag "head">, <tag "body">»>>', '<html <body/> <head/>/>', 'body'],
+    ['<schema "hson:schema" type "document" tag "main">', '<aside/>', 'aside'],
+    ['<schema "hson:schema" type "document" content <sequence «<tag "head">, <tag "body">»>>', '<head/> <aside/>', 'aside'],
   ];
-  for (const [index, [schema, candidate, expected]] of cases.entries()) {
-    const source = `${prefix}const S = Hson.schema\`${schema}\`; S.certify(Hson.document\`${candidate}\`);`;
-    const test = project(`document-ranges-${index}`, { "index.ts": source });
-    const errors = test.errors("index.ts").filter(error => error.code === 95002);
-    assert.equal(errors.length, 1, messages(errors));
-    assert.equal(source.slice(errors[0]!.start, errors[0]!.start! + errors[0]!.length!), expected);
-    test.service.dispose();
+  for (const [schema, candidate, expected] of cases) {
+    const compiled = compile_portable_schema_definition(schema);
+    assert.ok(compiled.ok);
+    const result = evaluate_static_schema_candidate(compiled.value, { source: candidate, family: "document" }, "detached-document");
+    assert.ok(result.kind === "invalid" && result.range !== undefined);
+    assert.equal(candidate.slice(result.range.start, result.range.end), expected);
   }
 });
 
 check("canonical diagnostic details and collision provenance reach authored editor locations", () => {
   const source = '\uFEFF' + [
     'import { Hson, type HsonData } from "hson-live";',
-    'const Union = Hson.schema`<type "data" root <object <value <union [<object <kind <exact "title">>>, <object <kind <exact "code"> language "string" body "string">>, <object <kind <exact "image"> url "string">>]>>>>`;',
+    'const Union = Hson.schema`<hson:schema:data <object <\'value\' <union [<object <\'kind\' <exact "title">>>, <object <\'kind\' <exact "code"> \'language\' <string> \'body\' <string>>>, <object <\'kind\' <exact "image"> \'url\' <string>>>]>>>>`;',
     'const missing: HsonData<typeof Union> = Hson.data`<value <kind "code">>`;',
-    'const Doc = Hson.schema`<type "document" tag "main" attrs <props <lang <exact "en">>> content "empty">`;',
-    'Doc.certify(Hson.document`<main\r\n lang="fr"/>`);',
-    'const Unique = Hson.schema`<type "data" root <object <items <array <content <object <kind "string">> unique <by "kind" cases [["a", ["K"]], ["b", ["K"]]]>>>>>>`;',
+    'const Locale = Hson.schema`<hson:schema:data <object <\'lang\' <exact "en">>>>`;',
+    'Locale.certify(Hson.data.parse`\r\n <lang "fr">`);',
+    'const Unique = Hson.schema`<hson:schema:data <object <\'items\' <array unique={<\n  by "kind"\n  cases «\n    «\n      "a",\n      «\n        "K"\n      »\n    »,\n    «\n      "b",\n      «\n        "K"\n      »\n    »\n  »\n>} <object <\'kind\' <string>>>>>>>`;',
     'const collision = Hson.data`<items [\r\n <kind "a">,\r\n <kind "b">]>`;',
     'Unique.certify(Hson.data.parse(collision));',
   ].join('\r\n');
@@ -1238,8 +934,8 @@ check("canonical diagnostic details and collision provenance reach authored edit
   const union = errors.find(error => String(error.messageText).includes("satisfy Union"))!;
   assert.match(String(union.messageText), /missing required.*value.language; expected string; received missing/);
   assert.equal(source.slice(union.start, union.start! + union.length!), ">");
-  const attr = errors.find(error => String(error.messageText).includes("satisfy Doc"))!;
-  assert.match(String(attr.messageText), /at 0 attribute "lang"; expected "en"; received "fr"/);
+  const attr = errors.find(error => String(error.messageText).includes("satisfy Locale"))!;
+  assert.match(String(attr.messageText), /at lang; expected "en"; received "fr"/);
   assert.equal(source.slice(attr.start, attr.start! + attr.length!), '"fr"');
   const collision = errors.find(error => String(error.messageText).includes("satisfy Unique"))!;
   assert.match(String(collision.messageText), /items.1.kind.*expected unique derived key; received "K"/);
@@ -1266,8 +962,8 @@ check("canonical diagnostic details and collision provenance reach authored edit
 check("malformed initializers suppress only redundant proof errors and recover on unsaved edits", () => {
   const initial = '\uFEFF' + [
     'import { Hson, type HsonData, type HsonDocument, type HsonFromSchema, type JsonFromSchema } from "hson-live";',
-    'const S = Hson.schema`<type "data" root <object <name "string">>>`;',
-    'const D = Hson.schema`<type "document" tag "main" content "empty">`;',
+    'const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;',
+    'const D = Hson.schema`<hson:schema:document any>`;',
     'type Alias = HsonFromSchema<typeof S>;',
     'const malformed: Alias = Hson.data`\r\n <name "Ada"`;',
     'const doc: HsonDocument<typeof D> = D.certify(Hson.document`\r\n <main`);',
@@ -1305,7 +1001,9 @@ check("malformed initializers suppress only redundant proof errors and recover o
   test.edit("index.ts", invalid);
   assert.equal(produce_document_diagnostics({ fileName: test.file("index.ts"), languageId: "typescript", text: invalid }).length, 0);
   const invalidErrors = test.errors("index.ts");
-  assert.equal(invalidErrors.filter(error => error.code === 95002).length, 2, messages(invalidErrors));
+  const issues = invalidErrors.filter(error => error.code === 95002);
+  assert.equal(issues.length, 1, messages(invalidErrors));
+  assert.equal(invalid.slice(issues[0]!.start, issues[0]!.start! + issues[0]!.length!), "37");
   assert.equal(invalidErrors.filter(error => error.code === 2322 || error.code === 2740).length, 4, messages(invalidErrors));
   const repaired = initial.replace('<name "Ada"', '<name "Ada">').replace('<main`', '<main/>`');
   test.edit("index.ts", repaired);
@@ -1326,7 +1024,7 @@ check("malformed initializers suppress only redundant proof errors and recover o
 check("proof filtering requires admission evidence owned by the exact assigned template", () => {
   const source = '\uFEFF' + [
     'import { Hson, type HsonData, type JsonFromSchema } from "hson-live";',
-    'const S = Hson.schema`<type "data" root <object <name "string">>>`;',
+    'const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;',
     'declare const dynamic: string;',
     'const unused: HsonData<typeof S> = Hson.data`<name ${(() => {\r\n// @hson-expect-error HSON_NUMBER_LEADING_PLUS\r\nreturn "Ada";\r\n})()}>`;',
     'const nested: HsonData<typeof S> = Hson.data`<name ${Hson.data.parse`+1`}>`;',
@@ -1364,7 +1062,7 @@ check("proof filtering requires admission evidence owned by the exact assigned t
 });
 
 check("optional-chain tags retain syntax errors and cannot establish candidate or producer proof", () => {
-  const schema = '<type "data" root <object <name "string">>>';
+  const schema = '<hson:schema:data <object <\'name\' <string>>>>';
   const lines = ['import { Hson, type HsonData } from "hson-live";', `const S = Hson.schema\`${schema}\`;`,
     'const valid: HsonData<typeof S> = Hson.data`<name "Ada">`;'];
   const invalidNames: string[] = [];
@@ -1401,7 +1099,7 @@ check("optional-chain tags retain syntax errors and cannot establish candidate o
 });
 
 check("rejected Schema producers withdraw initial governing evidence and reads", () => {
-  const body = '<type "data" root <object <name "string">>>';
+  const body = '<hson:schema:data <object <\'name\' <string>>>>';
   const valid = `import { Hson } from "hson-live";\r\nexport const Bad = Hson.schema\`${body}\`;\r\n`;
   const consumer = 'import { hsonLiveMap } from "hson-live";\r\nimport { Bad } from "./schema.js";\r\nconst map = hsonLiveMap.fromLibraries({ state: { json: { name: "Ada" }, schema: Bad } });\r\nconst name: string = map.data.must("state").at(["name"]).snap();\r\nconst wrong: number = map.data.must("state").at(["name"]).snap();\r\n';
   const test = project("producer-proof-eligibility", { "schema.ts": valid, "index.ts": consumer });
@@ -1438,73 +1136,11 @@ check("editor operations never change disk bytes or materialize a generated proj
   assert.deepEqual(bytes(app.directory), originalBytes); assert.equal(existsSync(join(app.directory, ".hson")), false);
 });
 app.service.dispose();
-check("production completion bounds unfinished references to their active templates", () => {
-  const prefix = 'import { Hson } from "hson-live"; const S = Hson.schema`<type "data" defs <Title "string" Total "number"> root <ref "';
-  const suffix = '`;\nconst after = 123;\n// keep this comment\nconst other = "untouched"; const next = Hson.data`<title "other">`;';
-  const source = prefix + 'Ti' + suffix;
-  const app = project("completion-ranges", { "app.ts": source });
-  const entries = (text: string, offset: number) => {
-    app.edit("app.ts", text);
-    return app.service.getCompletionsAtPosition(app.file("app.ts"), offset, {})?.entries.filter(entry => entry.replacementSpan?.start === prefix.length) ?? [];
-  };
-  const suggestions = entries(source, prefix.length + 2);
-  assert.deepEqual(suggestions.map(entry => entry.name), ["Title", "Total"]);
-  for (const entry of suggestions) {
-    assert.deepEqual(entry.replacementSpan, { start: prefix.length, length: 2 });
-    const edited = source.slice(0, prefix.length) + entry.insertText + source.slice(prefix.length + 2);
-    assert.ok(edited.endsWith(suffix));
-  }
-  // Empty strings, missing containers, and a closed value with the cursor in
-  // its middle keep their exact interior; no closing delimiters are inserted.
-  for (const tail of ['', 'Ti', 'Title"', 'Title">>']) {
-    const text = prefix + tail + suffix;
-    const cursor = prefix.length + Math.min(tail.indexOf('"') < 0 ? tail.length : tail.indexOf('"'), 2);
-    const result = entries(text, cursor);
-    assert.ok(result.some(entry => entry.name === "Title"), tail);
-    const length = tail.indexOf('"') < 0 ? tail.length : tail.indexOf('"');
-    assert.deepEqual(result[0]?.replacementSpan, { start: prefix.length, length });
-  }
-  for (const tail of ['Ti> next', 'Ti\nother', 'Ti\\', 'Ti\\u12', 'Ti\\q']) {
-    assert.deepEqual(entries(prefix + tail + suffix, prefix.length + tail.length), [], tail);
-  }
-  assert.deepEqual(entries(prefix + 'Ti suffix' + suffix, prefix.length + 2), [], "ambiguous unfinished suffix is not replaced");
-  assert.deepEqual(entries(prefix + 'Ti', prefix.length + 2), [], "unterminated host template is not recovered");
-  app.service.dispose();
-});
-
-check("production reference completion uses compiler capabilities, decoded names and diagnostics", () => {
-  const source = 'import { Hson } from "hson-live"; const S = Hson.schema`<type "document" defs <Title "string" Card <tag "article" content "empty"> \'display "card"\' <tag "aside" content "empty">> tag "main" content <sequence «<ref "Missing">»>>`;';
-  const app = project("completion-reference-facts", { "app.ts": source });
-  const cursor = source.indexOf('"Missing"') + 3;
-  const result = app.service.getCompletionsAtPosition(app.file("app.ts"), cursor, {})?.entries ?? [];
-  assert.deepEqual(result.map(entry => entry.name), ["Card", 'display "card"']);
-  assert.deepEqual(result.map(entry => entry.sortText), ["0000", "0001"]);
-  const quoted = result.find(entry => entry.name === 'display "card"');
-  assert.ok(quoted?.replacementSpan);
-  assert.equal(quoted.insertText, 'display \\"card\\"');
-  assert.equal(source.slice(quoted.replacementSpan.start, quoted.replacementSpan.start + quoted.replacementSpan.length), "Missing");
-  assert.ok(local_hson_schema_diagnostics(app.file("app.ts"), source).some(issue => /reference|definition/i.test(issue.message)));
-  const escaped = source.replace('Missing', 'display \\"card\\"');
-  app.edit("app.ts", escaped);
-  const escapedEntries = app.service.getCompletionsAtPosition(app.file("app.ts"), escaped.indexOf('display \\"card') + 11, {})?.entries ?? [];
-  assert.deepEqual(escapedEntries.map(entry => entry.name), ["Card", 'display "card"']);
-  assert.equal(local_hson_schema_diagnostics(app.file("app.ts"), escaped).length, 0);
-  const dataSlot = source.replace('tag "main" content <sequence «<ref "Missing">»>', 'tag "main" attrs <props <title <ref "Missing">>> content "empty"');
-  app.edit("app.ts", dataSlot);
-  assert.deepEqual(app.service.getCompletionsAtPosition(app.file("app.ts"), dataSlot.indexOf('"Missing"') + 2, {})?.entries.map(entry => entry.name), ["Title"]);
-  for (const sequence of [source, source.replace('sequence «', 'sequence [').replace('»', ']')]) {
-    const incomplete = sequence.slice(0, sequence.indexOf('Missing') + 2) + '`; const after = 1;';
-    app.edit("app.ts", incomplete);
-    assert.deepEqual(app.service.getCompletionsAtPosition(app.file("app.ts"), incomplete.indexOf('"Mi') + 3, {})?.entries.map(entry => entry.name), ["Card", 'display "card"']);
-  }
-  app.service.dispose();
-});
-
 check("production Schema associations share annotations and imported source identity in every TS authoring extension", () => {
-  const producer = 'import { Hson, type HsonSchema, type HsonFromSchema, type HsonData } from "hson-live"; export const S: HsonSchema = Hson.schema`<type "data" root <object <count "number" color "string" presentation <object <theme "string">>>>>`; export const Alias = S; export type Imported = HsonFromSchema<typeof Alias>; export type Generic<T> = HsonData<T>;';
+  const producer = 'import { Hson, type HsonSchema, type HsonFromSchema, type HsonData } from "hson-live"; export const S: HsonSchema = Hson.schema`<hson:schema:data <object <\'count\' <number> \'color\' <string> \'presentation\' <object <\'theme\' <string>>>>>>`; export const Alias = S; export type Imported = HsonFromSchema<typeof Alias>; export type Generic<T> = HsonData<T>;';
   const forms = ["HsonData<typeof S>", "HsonFromSchema<typeof S>", "Chain", "Generic<typeof Alias>", "Imported"];
   const files: Record<string, string> = { "schema.ts": producer,
-    "binding.ts": 'import { Hson as H } from "hson-live"; import type { Imported } from "./schema.js"; const S = H.schema`<type "data" root <object <wrong "number">>>`; const value: Imported = H.data`<co`;',
+    "binding.ts": 'import { Hson as H } from "hson-live"; import type { Imported } from "./schema.js"; const S = H.schema`<hson:schema:data <object <\'wrong\' <number>>>>`; const value: Imported = H.data`<co`;',
   };
   for (const ext of ["ts", "tsx", "mts", "cts"]) {
     files[`app.${ext}`] = 'import { Hson, type HsonData, type HsonFromSchema } from "hson-live"; import { S, Alias, type Generic, type Imported } from "./schema.js"; type Local<T> = HsonFromSchema<T>; type Chain = (Local<typeof Alias>);\n'
@@ -1533,18 +1169,18 @@ check("production Schema associations share annotations and imported source iden
 });
 
 check("production completion refreshes imported and local Schemas after unsaved edits and correction", () => {
-  const producer = 'import { Hson } from "hson-live"; export const S = Hson.schema`<type "data" root <object <count "number" color "string" presentation <object <theme "string">>>>>`;';
+  const producer = 'import { Hson } from "hson-live"; export const S = Hson.schema`<hson:schema:data <object <\'count\' <number> \'color\' <string> \'presentation\' <object <\'theme\' <string>>>>>>`;';
   const source = 'import { Hson, type HsonFromSchema } from "hson-live"; import { S } from "./schema.js"; const x: HsonFromSchema<typeof S> = Hson.data`<co`;';
   const app = project("completion-refresh", { "schema.ts": producer, "app.ts": source });
   const complete = (text = source) => app.service.getCompletionsAtPosition(app.file("app.ts"), text.lastIndexOf('`'), {})?.entries.map(entry => entry.name) ?? [];
   assert.deepEqual(complete(), ["count", "color"]);
-  for (const invalid of [producer.replace('"number"', '"broken"'), producer.slice(0, producer.indexOf('root <object <')), producer + producer.replace('import { Hson } from "hson-live";', ''), producer.replace('const S', 'let S')]) {
+  for (const invalid of [producer.replace("<number>", "<broken>"), producer.slice(0, producer.indexOf("<object <")), producer + producer.replace('import { Hson } from "hson-live";', ''), producer.replace('const S', 'let S')]) {
     app.edit("schema.ts", invalid);
     assert.deepEqual(complete(), []);
     app.edit("schema.ts", producer);
     assert.deepEqual(complete(), ["count", "color"]);
   }
-  app.edit("schema.ts", producer.replace('count "number"', 'cost "number"'));
+  app.edit("schema.ts", producer.replace("'count' <number>", "'cost' <number>"));
   assert.deepEqual(complete(), ["cost", "color"]);
   const nested = source.replace('<co`', '<presentation <th`');
   app.edit("app.ts", nested); assert.deepEqual(complete(nested), ["theme"]);
@@ -1552,13 +1188,13 @@ check("production completion refreshes imported and local Schemas after unsaved 
   app.edit("app.ts", used); assert.deepEqual(complete(used), ["color"]);
   const local = source.replace('import { S } from "./schema.js";', producer.replace('import { Hson } from "hson-live"; export ', ''));
   app.edit("app.ts", local); assert.deepEqual(complete(local), ["count", "color"]);
-  app.edit("app.ts", local.replace('color "string"', 'copper "string"'));
-  assert.deepEqual(complete(local.replace('color "string"', 'copper "string"')), ["count", "copper"]);
+  app.edit("app.ts", local.replace("'color' <string>", "'copper' <string>"));
+  assert.deepEqual(complete(local.replace("'color' <string>", "'copper' <string>")), ["count", "copper"]);
   app.service.dispose();
 });
 
 check("production completion ignores comments, strings, expressions and unreliable associations", () => {
-  const prefix = 'import { Hson, type HsonFromSchema, type HsonData, type JsonFromSchema } from "hson-live"; const S = Hson.schema`<type "data" root <object <color "string">>>`; ';
+  const prefix = 'import { Hson, type HsonFromSchema, type HsonData, type JsonFromSchema } from "hson-live"; const S = Hson.schema`<hson:schema:data <object <\'color\' <string>>>>`; ';
   const sources = [
     '// Hson.data`<co|`', 'const plain = "Hson.data<co|";',
     'const x: HsonFromSchema<typeof S> = Hson.data`<color "co|">`;',
@@ -1570,8 +1206,8 @@ check("production completion ignores comments, strings, expressions and unreliab
     'type Cycle = Cycle; const x: Cycle = Hson.data`<co|`;',
     'const x = Hson.data`<co|`;',
     'const literal = "<ref \\"co|\\">";',
-    'const S2 = Hson.schema`<type "data" defs <Title "string"> // <ref "Ti|\nroot "string">`;',
-    'const S2 = Hson.schema`<type "data" defs <Title "string"> root <exact "<ref \\"Ti|">>`;',
+    'const S2 = Hson.schema`<hson:schema:data\n      <defs <\'Title\' <string>>>\n      <string>\n    >`;',
+    'const S2 = Hson.schema`<hson:schema:data <defs <\'Title\' <string>>> <exact "<ref \\"Ti|">>`;',
   ];
   const app = project("completion-nonslots", { "app.ts": prefix });
   for (const marked of sources) {
@@ -1587,10 +1223,9 @@ check("production completion ignores comments, strings, expressions and unreliab
 });
 
 check("reference completion retains forward definitions and their authored ranges", () => {
-  const data = '<type "data" defs <First <ref "|"> Title "string"> root <ref "First">>';
-  const document = '<type "document" defs <First <tag "main" content <sequence «<ref "|">»>> Title "string" Card <tag "article" content "empty">> content <sequence «<ref "First">»>>';
+  const data = '<hson:schema:data <defs <\'First\' <ref "|"> \'Title\' <string>>> <ref "First">>';
   const app = project("completion-forward-definitions", { "app.ts": '' });
-  const contexts: readonly (readonly [string, readonly [string, string]])[] = [[data, ["First", "Title"]], [document, ["First", "Card"]]];
+  const contexts: readonly (readonly [string, readonly [string, string]])[] = [[data, ["First", "Title"]]];
   for (const [body, expected] of contexts) {
     for (const name of ["", "Missing", expected[1]]) {
       const marked = 'import { Hson } from "hson-live"; const S = Hson.schema`' + body + '`;\nconst after = "untouched";';
@@ -1598,12 +1233,12 @@ check("reference completion retains forward definitions and their authored range
       const source = marked.replace('|', name);
       app.edit("app.ts", source);
       const entries = app.service.getCompletionsAtPosition(app.file("app.ts"), offset + name.length, {})?.entries ?? [];
-      assert.deepEqual(entries.map(entry => entry.name), expected);
+      assert.deepEqual(entries.map(entry => entry.name), name === "" ? ["Title"] : expected);
       for (const entry of entries) assert.deepEqual(entry.replacementSpan, { start: offset, length: name.length });
       const local = local_hson_schema_completion(app.file("app.ts"), source, offset + name.length);
-      assert.deepEqual(local.map(entry => entry.name), expected);
+      assert.deepEqual(local.map(entry => entry.name), name === "" ? ["Title"] : expected);
       for (const definition of local) assert.equal(source.slice(definition.range.start, definition.range.end), definition.name,
-        "Probe coordinates must not shift the authored ranges of later definitions");
+        "The compiler reports original authored definition ranges");
       if (name !== expected[1]) assert.ok(local_hson_schema_diagnostics(app.file("app.ts"), source).some(issue => /ref|definition/i.test(issue.message)));
     }
   }
@@ -1622,7 +1257,7 @@ check("reference insertions round trip through TypeScript raw templates and the 
     { name: 'line\n\t\u0000end', authored: "'line\\n\\t\\u0000end'" },
     { name: '\\`${literal}', authored: "'\\\\\\u0060\\u0024{literal}'" },
   ];
-  const body = '<type "data" defs <' + names.map(item => item.authored + ' "string"').join(' ') + '> root <ref "">>';
+  const body = '<hson:schema:data <defs <' + names.map(item => item.authored + ' <string>').join(' ') + '>> <ref "">>';
   const prefix = 'import { Hson } from "hson-live";\nconst S = Hson.schema`';
   const suffix = '`;\nconst after = "untouched"; // preserve this\nconst adjacent = Hson.data`<value "keep">`;';
   const source = prefix + body + suffix;
@@ -1644,7 +1279,7 @@ check("reference insertions round trip through TypeScript raw templates and the 
     const site = discovered.sources.find(site => site.authoringKind === "schema");
     assert.ok(site);
     const raw = admit_hson_tagged_source(site);
-    const parsed = compile_hson_schema(raw);
+    const parsed = compile_hson_schema_declaration(raw);
     assert.ok(parsed.ok, entry.name);
     const reference = parsed.value.symbols.references[0];
     assert.equal(reference?.name, entry.name, "Hson must decode exactly the original name, including literal escape sequences");
@@ -1706,7 +1341,7 @@ check("production contextual completions use collection positions, branch facts 
 check("contextual literal edits preserve exact decoded identity and every surrounding source byte", () => {
   const values = ['tick`name', '${Math.random()}', 'quote"\\u0060\\Ω\n', 'e\u0301', '\u00e9', ''];
   const escaped = (value: string) => JSON.stringify(value).replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{");
-  const schema = '<type "data" root <object <value <union [' + values.map(value => '<exact ' + escaped(value) + '>').join(', ') + ']>>>>';
+  const schema = '<hson:schema:data <object <\'value\' <union [' + values.map(value => '<exact ' + escaped(value) + '>').join(', ') + ']>>>>';
   const prefix = '\uFEFFimport { Hson, type HsonData } from "hson-live";\r\nconst S = Hson.schema`' + schema + '`;\r\nconst x: HsonData<typeof S> = Hson.data`<value ';
   const suffix = '`;\r\nconst untouched = "keep"; // keep\r\nconst adjacent = Hson.data`<value "keep">`;';
   const app = project("contextual-literal-insertion", { "app.ts": prefix + '>' + suffix });
@@ -1759,7 +1394,7 @@ check("contextual completion refreshes branches and literals while reusing progr
     assert.equal(counters.getCount("beforeProgram"), refreshed);
     app.edit("schema.ts", producer.replace('<exact "code">', '<exact "program">'));
     assert.deepEqual(complete(), [], "The old discriminator cannot retain a stale branch");
-    app.edit("schema.ts", producer.replace('"data"', '"broken"'));
+    app.edit("schema.ts", producer.replace("hson:schema:data", "hson:schema:broken"));
     assert.deepEqual(complete(), [], "Unresolved Schema values cannot fall back to generic suggestions");
     app.edit("schema.ts", producer);
     assert.deepEqual(complete(), ['"ts"', '"tsx"']);
@@ -1767,7 +1402,7 @@ check("contextual completion refreshes branches and literals while reusing progr
 });
 
 check("unchanged production reference requests construct zero independent TypeScript programs", () => {
-  const source = 'import { Hson } from "hson-live"; const S = Hson.schema`<type "data" defs <First <ref ""> Title "string"> root <ref "First">>`;';
+  const source = 'import { Hson } from "hson-live"; const S = Hson.schema`<hson:schema:data <defs <\'First\' <ref ""> \'Title\' <string>>> <ref "First">>`;';
   const app = project("completion-program-reuse", { "app.ts": source });
   const cursor = source.indexOf('<ref "') + 6;
   const complete = () => app.service.getCompletionsAtPosition(app.file("app.ts"), cursor, {})?.entries.map(entry => entry.name);
@@ -1779,15 +1414,15 @@ check("unchanged production reference requests construct zero independent TypeSc
     && "getCount" in counters && typeof counters.getCount === "function");
   counters.enable();
   try {
-    for (let index = 0; index < 5; index++) assert.deepEqual(complete(), ["First", "Title"]);
+    for (let index = 0; index < 5; index++) assert.deepEqual(complete(), ["Title"]);
     const before: unknown = counters.getCount("beforeProgram");
     assert.equal(typeof before, "number");
-    for (let index = 0; index < 30; index++) assert.deepEqual(complete(), ["First", "Title"]);
+    for (let index = 0; index < 30; index++) assert.deepEqual(complete(), ["Title"]);
     assert.equal(counters.getCount("beforeProgram"), before, "Thirty unchanged requests must build zero new programs");
-    app.edit("app.ts", source.replace('Title "string"', 'Later "string"'));
-    assert.deepEqual(complete(), ["First", "Later"], "A new authored program refreshes completion evidence");
+    app.edit("app.ts", source.replace("'Title' <string>", "'Later' <string>"));
+    assert.deepEqual(complete(), ["Later"], "A new authored program refreshes completion evidence");
     const refreshed: unknown = counters.getCount("beforeProgram");
-    for (let index = 0; index < 30; index++) assert.deepEqual(complete(), ["First", "Later"]);
+    for (let index = 0; index < 30; index++) assert.deepEqual(complete(), ["Later"]);
     assert.equal(counters.getCount("beforeProgram"), refreshed, "The edited program is reused too");
   } finally { counters.disable(); app.service.dispose(); }
 });

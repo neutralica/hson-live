@@ -53,11 +53,9 @@ Schemas are authored directly in canonical Hson:
 import { Hson, type HsonData, type SchemaType } from "hson-live/hson";
 
 export const UserSchema = Hson.schema`
-  <type "data" content <
-    user <content <
-      age "number"
-    >>
-  >>
+  <hson:schema:data <object <
+    'user' <object <'age' <number int min="0">>>
+  >>>
 `;
 ```
 
@@ -82,7 +80,7 @@ Available editor commands include:
 - **Hson: Stop Schema Watch**
 - **Hson: Check Schemas**
 
-Direct `Hson.data` and `Hson.document` assignments to `HsonData<typeof Schema>` or `HsonDocument<typeof Schema>` gain proof after Schema-aware validation. Dynamic values can be certified with `schema.certify(...)`, while named LiveMap state can be governed through `map.lib("name").schema.use(...)`.
+Direct `Hson.data` assignments can receive proof through compiler validation. Declare a permissive Document Schema with `<hson:schema:document any>` and use `schema.certify(...)` to qualify authored Document or dynamic input. Assign a Schema to a named Library in `hsonLiveMap.fromLibraries(...)` to govern its contents.
 
 Direct certification and construction attachments also report definite static Schema mismatches in Problems and at authored candidate ranges. Complete literal Hson, immutable string aliases, and bounded alternatives are supported; all alternatives must fail before a diagnostic is issued. Data attachments support literal JSON material and unaliased, single-use literal objects. Post-hoc attachment checks require an immediately preceding direct construction. Calls, awaited values, mutations, escaped objects, and uncertain contents remain runtime-owned. Runtime validation is unchanged.
 

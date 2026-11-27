@@ -5,14 +5,13 @@ import { fileURLToPath } from "node:url";
 import * as ts from "typescript";
 import type { CompiledHsonSchema } from "../src/internal/hson-schema/compiler.ts";
 
-const packagedRuntime = import.meta.url.endsWith(".mjs") && existsSync(new URL("../dist/internal/hson-schema/compiler.js", import.meta.url))
+const packagedRuntime = import.meta.url.endsWith(".mjs") && existsSync(new URL("../dist/internal/hson-schema/authored/compile-source.js", import.meta.url))
   && existsSync(new URL("../dist/internal/hson-schema/generated-evidence.js", import.meta.url))
   && existsSync(new URL("../dist/internal/hson-schema/source-transformation.js", import.meta.url));
 const runtimeBase = packagedRuntime ? "../dist" : "../src";
 const { is_official_hson_package_binding } = await import(`${runtimeBase}/internal/embedded-hson/discover-hson-tagged-templates.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/embedded-hson/discover-hson-tagged-templates.ts");
-const { compile_hson_schema } = await import(`${runtimeBase}/internal/hson-schema/compiler.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/hson-schema/compiler.ts");
 const { discover_hson_schema_declarations } = await import(`${runtimeBase}/internal/hson-schema/schema-discovery.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/hson-schema/schema-discovery.ts");
-const { admit_hson_tagged_template } = await import(`${runtimeBase}/internal/embedded-hson/hson-tagged-source-admission.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/embedded-hson/hson-tagged-source-admission.ts");
+const { admit_hson_tagged_template, hson_tagged_literal, hson_tagged_source } = await import(`${runtimeBase}/internal/embedded-hson/hson-tagged-source-admission.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/embedded-hson/hson-tagged-source-admission.ts");
 const { static_schema_candidate_diagnostics } = await import(`${runtimeBase}/internal/hson-schema/candidate-diagnostics.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/hson-schema/candidate-diagnostics.ts");
 const { evaluate_static_schema_candidate } = await import(`${runtimeBase}/internal/hson-schema/candidate-evaluation.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/hson-schema/candidate-evaluation.ts");
 const { resolve_immutable_schema } = await import(`${runtimeBase}/internal/hson-schema/schema-identity.${packagedRuntime ? "js" : "ts"}`) as typeof import("../src/internal/hson-schema/schema-identity.ts");
@@ -123,11 +122,19 @@ function discover_schemas(program: ts.Program, checker: ts.TypeChecker, diagnost
         continue;
       }
       const source = discovered.source;
-      const compiled = compile_hson_schema(source);
+      const compiled = discovered.compilation;
+      if (compiled === undefined) continue;
       if (!compiled.ok) {
-        const message = `${sourceFile.fileName}: ${name}: ${compiled.issues.map((issue) => issue.message).join(" ")}`;
-        if (diagnostics === undefined) throw new Error(message);
-        diagnostics.push({ message }); continue;
+        const taggedSource = hson_tagged_source(ts, tagged, "schema");
+        if (taggedSource === undefined || "substitutionRanges" in taggedSource) continue;
+        const { boundaries } = hson_tagged_literal(taggedSource);
+        const issues = compiled.issues.map(issue => {
+          const start = boundaries[issue.range?.start ?? 0] ?? taggedSource.bodyRange.start;
+          const anchor = issue.range?.accuracy === "exact" ? "" : " (anchor)";
+          return { file: sourceFile.fileName, start, message: `${name} [${issue.sourceCode ?? issue.code}]${anchor}: ${issue.message}` };
+        });
+        if (diagnostics === undefined) throw new Error(issues.map(issue => issue.message).join("\n"));
+        diagnostics.push(...issues); continue;
       }
       output.push(Object.freeze({ sourceFile, statement, declaration, tagged, name, source, compiled: compiled.value }));
     }

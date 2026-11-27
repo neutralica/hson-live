@@ -386,7 +386,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
   });
   await check("Schema validates the final transaction while effects retain the complete operation prefix", async () => {
     const map = hsonLiveMap.fromLibraries({ parts: { parts: { plain: { kind: "document", document: '<i hson:part/>' } } },
-      page: { document: '<main <footer/>/>', schema: Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "footer" content "empty">]>>]>>]>>` } });
+      page: { document: '<main <footer/>/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "footer" content "empty">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]) } });
     const a = authority(map), library = a.libraries()[1]!, before = a.scopedDocumentState(library);
     const locus = create({ map, scopedDocuments: true });
     const accepted = await locus.stage(writer => {

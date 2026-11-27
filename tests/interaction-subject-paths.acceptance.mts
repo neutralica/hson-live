@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { assign_hson_node_quid } from "../src/core/hson-node-quid.ts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 // @hson-live-external-test
@@ -18,8 +19,8 @@ import { admit_exact_runtime_livemap_libraries } from "../src/internal/exact-run
 
 install_fake_document();
 
-const ButtonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>`;
-const NestedSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "section" content <repeat <tag "button" content "empty">>>>>]>>]>>`;
+const ButtonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>`);
+const NestedSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "section" content <repeat <tag "button" content "empty">>>>>]>>]>>`);
 const listener = Object.freeze({
   event: "click", target: "element" as const, capture: false, once: false, passive: false,
   missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false, stopImmediatePropagation: false,

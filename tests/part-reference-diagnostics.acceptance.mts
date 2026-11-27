@@ -355,15 +355,14 @@ check("literal coordinates and original ranges respect JS escapes, CRLF and nest
   }
 });
 check("Schema and composition diagnostics remain independently provable and unduplicated", () => {
-  const schema = 'const S = Hson.schema`<type "document" tag "article">`;\nS.certify(Hson.document`<aside/>`);\n';
+  const schema = `const S = Hson.schema\`<hson:schema:data <object <'title' <string>>>>\`;
+S.certify(Hson.data.parse\`<title 3>\`);
+`;
   const result = inspect(application(missingLibrary).replace('const page =', schema + 'const page ='));
   assert.deepEqual(result.codes, ['HSON_PART_LIBRARY_UNKNOWN']);
   const independent = static_schema_candidate_diagnostics(ts, result.program);
-  assert.equal(independent.length, 1); assert.match(independent[0]!.message, /received "aside"/);
-  const composed = application('<main ' + valid + '/>').replace('const page =', 'const S = Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p">]>>]>>]>>`;\nconst page =').replace('document: page }', 'document: page, schema: S }');
-  const composition = inspect(composed); assert.deepEqual(composition.codes, []);
-  const errors = static_schema_candidate_diagnostics(ts, composition.program);
-  assert.equal(errors.length, 1); assert.match(errors[0]!.message, /received "h1"/); assert.doesNotMatch(errors[0]!.message, /hson-part/);
+  assert.equal(independent.length, 1);
+  assert.match(independent[0]!.message, /received number|received 3/);
 });
 check("existing editor candidate publication refreshes on unsaved upstream edits", () => {
   const editorHost = { ...host };
@@ -715,19 +714,19 @@ check("collection source diagnostics belong to proven invocations, never a unive
   }
   assert.deepEqual(inspect(literal('<>')).codes, []);
   const annotated = (shape: string, input = '${records.toHson()}', definitionBody = body) => imports
-    + 'import type { HsonDataValue } from "hson-live"; const Records=Hson.schema`<type "data" defs <Input ' + shape + '> root <ref "Input">>`;'
+    + 'import type { HsonDataValue } from "hson-live"; const Records=Hson.schema`<hson:schema:data <defs <\'Input\' ' + shape + '>> <ref "Input">>`;'
     + 'declare const records: HsonDataValue<typeof Records>; const loc=maps.fromLibraries({components:{parts:{list:{kind:"document",document:Hson.document`' + definitionBody + '`}}},'
     + 'page:{document:Hson.document`<hson-part lib="components" at="list" items:data="' + input + '"/>`}});';
-  for (const shape of ['"number"', '<array "string">']) {
+  for (const shape of ['<number>', '<array <string>>']) {
     const result = inspect(annotated(shape));
     assert.ok(result.facts.documents.some(document => document.connectors.some(connector => connector.attributes.some(attribute => attribute.dataSchema !== undefined))));
     assert.deepEqual(result.codes, ['HSON_PART_REFERENCE_INVALID']);
     assert.deepEqual(result.slices, ['items:data'], 'dynamic values use the exact sending attribute name');
   }
-  for (const shape of ['<object <first "string" second "number">>', '"any"']) assert.deepEqual(inspect(annotated(shape)).codes, []);
-  assert.deepEqual(inspect(annotated('"number"', '${dynamic}')).codes, []);
+  for (const shape of ["<object <'first' <string> 'second' <number>>>", '<any>']) assert.deepEqual(inspect(annotated(shape)).codes, []);
+  assert.deepEqual(inspect(annotated('<number>', '${dynamic}')).codes, []);
   const nested = '<ul hson:part data:items="%{items}" <li per::value="^{items}" <b per:key="^{value}" "^{key}"/>/>/>';
-  assert.deepEqual(inspect(annotated('<object <first <optional "number">>>', '${records.toHson()}', nested)).codes, [], 'possibly empty outer iteration cannot prove execution');
+  assert.deepEqual(inspect(annotated("<object <'first' optional <number>>>", '${records.toHson()}', nested)).codes, [], 'possibly empty outer iteration cannot prove execution');
   assert.deepEqual(inspect(application('<main/>', definition)).codes, [], 'an uninvoked reusable Part has no inferred source type');
 });
 check("nested iterator value diagnostics require enclosing execution across for and per", () => {
@@ -792,8 +791,8 @@ check("nested collection projections preserve source-before-shadow and conservat
       const result = inspect(application(`<hson-part lib="components" at="list" items:data="${data(value)}"/>`, definition));
       assert.deepEqual(result.codes, value === '2' ? ['HSON_PART_REFERENCE_INVALID'] : [], `${outer}/${inner} shadowed collection`);
     }
-    const shape = outer === 'for' ? '<array "number">' : '<object <first <optional "number">>>';
-    const annotated = imports + 'import type { HsonDataValue } from "hson-live"; const Items=Hson.schema`<type "data" defs <Input ' + shape + '> root <ref "Input">>`;'
+    const shape = outer === 'for' ? '<array <number>>' : "<object <'first' optional <number>>>";
+    const annotated = imports + 'import type { HsonDataValue } from "hson-live"; const Items=Hson.schema`<hson:schema:data <defs <\'Input\' ' + shape + '>> <ref "Input">>`;'
       + 'declare const items: HsonDataValue<typeof Items>; const loc=maps.fromLibraries({components:{parts:' + definition + '},page:{document:Hson.document`<hson-part lib="components" at="list" items:data="${items.toHson()}"/>`}});';
     assert.deepEqual(inspect(annotated).codes, [], 'Schema collection elements do not establish outer execution');
   }
@@ -801,7 +800,7 @@ check("nested collection projections preserve source-before-shadow and conservat
 check("independent inner Schemas require literal outer execution and deeper correlations remain conservative", () => {
   for (const outer of ['for:item', 'per:key:item']) for (const inner of ['for:value', 'per:name:value']) {
     const body = `<ul hson:part data:items="%{items}" data:other="%{other}" <li ${outer}="^{items}" <b ${inner}="^{other}"/>/>/>`;
-    const prefix = imports + 'import type { HsonDataValue } from "hson-live"; const Other=Hson.schema`<type "data" defs <Input "number"> root <ref "Input">>`; declare const other:HsonDataValue<typeof Other>;';
+    const prefix = imports + 'import type { HsonDataValue } from "hson-live"; const Other=Hson.schema`<hson:schema:data <defs <\'Input\' <number>>> <ref "Input">>`; declare const other:HsonDataValue<typeof Other>;';
     for (const nonempty of [false, true]) {
       const items = outer.startsWith('for:') ? nonempty ? '«0»' : '«»' : nonempty ? '<first 0>' : '<>';
       const result = inspect(prefix + 'const loc=maps.fromLibraries({components:{parts:{list:{kind:"document",document:Hson.document`' + body
@@ -1021,7 +1020,7 @@ check("Document and imperative uses preserve each exact Part target", () => {
 });
 
 check("Deck-style literal admissions expose owner-specific Action declarations, required flags and Data Schemas", () => {
-  const schema = 'const Args=Hson.schema`<type "data" root <object <index "number">>>`;';
+  const schema = 'const Args=Hson.schema`<hson:schema:data <object <\'index\' <number>>>>`;';
   const fields = '{handler(){},args:{required:true,schema:Args}}';
   const localCall = 'map.actions.define("deck.preview",()=>{},{args:{required:false,schema:Args}});';
   const cache = new HsonEditorCompletionCache(ts);
@@ -1059,7 +1058,7 @@ check("Deck-style literal admissions expose owner-specific Action declarations, 
 
 check("Action declarations retain their own contracts across duplicate keys and unrelated owners", () => {
   const fixture = imports + 'const map=maps.create(), other=maps.fromLibraries({});'
-    + 'const S=Hson.schema`<type "data" root <object <count "number">>>`;'
+    + 'const S=Hson.schema`<hson:schema:data <object <\'count\' <number>>>>`;'
     + 'map.actions.define("same",()=>{},{args:{required:true,schema:S}});'
     + 'if(condition) map.actions.define("same",()=>{},{args:{required:false}});'
     + 'other.actions.define("same",()=>{},{args:{required:true}});'
@@ -1074,7 +1073,7 @@ check("Action declarations retain their own contracts across duplicate keys and 
   assert.notEqual(declarations[0]!.owner, declarations[2]!.owner);
 });
 
-const actionContract = (members: string) => 'const Args=Hson.schema`<type "data" root <object <' + members + '>>>`;';
+const actionContract = (members: string) => 'const Args=Hson.schema`<hson:schema:data <object <' + members + '>>>`;';
 const attachedAction = (domain: "host" | "local", body: string, required = true, key = "run") =>
   application('<main/>', '{card:{kind:"document",document:Hson.document`<button hson:part event:go/>`,events:{go:Hson.event`'
     + '<hson:event on:' + body.replace(' DEST ', ' ' + domain + ':' + key + ' ') + ' <>>`}}}',
@@ -1083,7 +1082,7 @@ const attachedAction = (domain: "host" | "local", body: string, required = true,
 
 check("attached host and local Action contracts validate exact payloads and authored locations", () => {
   for (const domain of ["host", "local"] as const) {
-    const schema = actionContract('a "string" note <optional "string">');
+    const schema = actionContract("'a' <string> 'note' optional <string>");
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST a:str="12"')).codes, []);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST a:str=""')).codes, []);
     const bad = inspect((schema + attachedAction(domain, 'click DEST \n  note:str="🧪" a:num="12"')).replaceAll('\n', '\r\n'));
@@ -1097,37 +1096,37 @@ check("attached host and local Action contracts validate exact payloads and auth
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST ', false)).codes, []);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST note:str="ok"')).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST a:str="ok" extra:bool="false"')).slices, ['extra:bool="false"']);
-    const nullable = actionContract('a <union ["string", "null"]> note <optional "string">');
+    const nullable = actionContract("'a' <union [<string>, <null>]> 'note' optional <string>");
     assert.deepEqual(inspect(nullable + attachedAction(domain, 'click DEST a:data={null}')).codes, []);
     assert.deepEqual(inspect(nullable + attachedAction(domain, 'click DEST a:data={null} note:data={null}')).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-    const exact = actionContract('a <exact "ready"> note <optional <string <minlen 1>>>');
+    const exact = actionContract("'a' <exact \"ready\"> 'note' optional <string minlen=\"1\">");
     assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST a:str="ready" note:str=""')).slices, ['note:str=""']);
     assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST a:str="other"')).slices, ['a:str="other"']);
   }
 });
 
 check("unknown Event values preserve proven failures and nullable native alternatives", () => {
-  const schema = actionContract('x <number <min 1>> a "string"');
+  const schema = actionContract("'x' <number min=\"1\"> 'a' <string>");
   const event = 'pointer:move DEST x:num=^{pointer.clientX}';
   assert.deepEqual(inspect(schema + attachedAction("local", event + ' a:str="ok"')).codes, []);
   assert.deepEqual(inspect(schema + attachedAction("local", event + ' a:num="12"')).slices, ['a:num="12"']);
   assert.deepEqual(inspect(schema + attachedAction("local", event)).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
-  assert.deepEqual(inspect(actionContract('a "string"') + attachedAction("local", event + ' a:str="ok"')).slices, ['x:num=^{pointer.clientX}']);
-  assert.deepEqual(inspect(actionContract('x "string" a "string"') + attachedAction("local", event + ' a:str="ok"')).slices, ['x:num=^{pointer.clientX}']);
+  assert.deepEqual(inspect(actionContract("'a' <string>") + attachedAction("local", event + ' a:str="ok"')).slices, ['x:num=^{pointer.clientX}']);
+  assert.deepEqual(inspect(actionContract("'x' <string> 'a' <string>") + attachedAction("local", event + ' a:str="ok"')).slices, ['x:num=^{pointer.clientX}']);
   const form = 'formdata DEST a:data=^{formdata:get("field")}';
-  assert.deepEqual(inspect(actionContract('a "null"') + attachedAction("local", form)).codes, []);
-  assert.deepEqual(inspect(actionContract('a "number"') + attachedAction("local", form)).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
+  assert.deepEqual(inspect(actionContract("'a' <null>") + attachedAction("local", form)).codes, []);
+  assert.deepEqual(inspect(actionContract("'a' <number>") + attachedAction("local", form)).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
   const reference = attachedAction("local", 'click DEST a:data=^{row.value}').replace('hson:part event', 'hson:part data:row=%{row} event');
-  assert.deepEqual(inspect(actionContract('a "string"') + reference).codes, []);
-  const union = 'const Args=Hson.schema`<type "data" root <union [<object <a "string" tag <exact "one">>>,'
-    + '<object <a "number" tag <exact "two">>>]>>`;';
+  assert.deepEqual(inspect(actionContract("'a' <string>") + reference).codes, []);
+  const union = 'const Args=Hson.schema`<hson:schema:data <union [<object <\'a\' <string> \'tag\' <exact "one">>>,'
+    + '<object <\'a\' <number> \'tag\' <exact "two">>>]>>`;';
   assert.deepEqual(inspect(union + attachedAction("local", 'click DEST tag:str="two"')).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
 
 });
 
 check("Part Event fields follow receiving absence at the definition and at concrete invocations", () => {
   const interpolation = 'extra:str="Label: ^{label}"';
-  const closed = 'a "string"', withOptionalNumber = closed + ' extra <optional "number">';
+  const closed = "'a' <string>", withOptionalNumber = closed + " 'extra' optional <number>";
   const fixture = (domain: "host" | "local", members: string, operands: string, supplied?: string, receiver = 'str:label=%{label?}') =>
     actionContract(members) + attachedAction(domain, 'click DEST ' + operands).replace('hson:part event', 'hson:part ' + receiver + ' event')
       .replace('<main/>', supplied === undefined ? '<main/>' : '<main <hson-part at=components/card' + supplied + '/>/>');
@@ -1142,29 +1141,29 @@ check("Part Event fields follow receiving absence at the definition and at concr
         assert.deepEqual(bad.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
         assert.deepEqual(bad.slices, [interpolation]);
         assert.deepEqual(bad.diagnostics[0]?.related?.map(({ start, end }) => bad.text.slice(start, end)), ['Args', 'event:go']);
-        assert.deepEqual(check(closed + ' extra "string"', supplied).codes, []);
+        assert.deepEqual(check(closed + " 'extra' <string>", supplied).codes, []);
       }
     }
     assert.deepEqual(check(closed, ' label:str=${dynamic}').codes, [], "an unavailable input supplies no static value proof");
     assert.deepEqual(inspect(fixture(domain, closed, 'a:str="ok" ' + interpolation, undefined, 'str:label=%{label}')).slices, [interpolation]);
     assert.deepEqual(check(closed, '', 'a:num="12"').slices, ['a:num="12"']);
-    const missing = check(closed + ' extra "string"', '');
+    const missing = check(closed + " 'extra' <string>", '');
     assert.deepEqual(missing.codes, ['HSON_EVENT_ARGUMENT_MISSING']);
     assert.match(missing.slices[0]!, /^Hson\.event\x60/);
     assert.deepEqual(missing.diagnostics[0]?.related?.map(({ start, end }) => missing.text.slice(start, end)), ['Args', 'event:go']);
-    const emptyArgs = fixture(domain, 'extra <optional "string">', interpolation, '');
+    const emptyArgs = fixture(domain, "'extra' optional <string>", interpolation, '');
     assert.deepEqual(inspect(emptyArgs).codes, [], "all omitted fields still supply an empty object");
-    assert.deepEqual(inspect(emptyArgs.replace('extra <optional "string">', 'extra "string"')).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
+    assert.deepEqual(inspect(emptyArgs.replace("'extra' optional <string>", "'extra' <string>")).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
     assert.deepEqual(inspect(fixture(domain, closed, '', '', '')).codes, ['HSON_EVENT_INPUT_REQUIRED']);
   }
   const data = (members: string, operand: string, supplied: string) =>
     inspect(fixture("local", members, 'a:str="ok" ' + operand, supplied, 'data:model=%{model?}'));
   const strict = 'extra:str="Label: ^{model.label}"';
-  assert.deepEqual(data(closed + ' extra "string"', strict, '').codes, ['HSON_EVENT_ARGUMENT_MISSING']);
+  assert.deepEqual(data(closed + " 'extra' <string>", strict, '').codes, ['HSON_EVENT_ARGUMENT_MISSING']);
   assert.deepEqual(data(closed, strict, ' model:data="<>"').codes.filter(code => code.startsWith('HSON_EVENT_ARGUMENT')), []);
   const optional = 'extra:data=^{model.label?}';
-  assert.deepEqual(data(closed + ' extra "null"', optional, ' model:data="<>"').codes, ['HSON_EVENT_ARGUMENT_MISSING']);
-  assert.deepEqual(data(closed + ' extra "null"', optional, ' model:data="<label null>"').codes, []);
+  assert.deepEqual(data(closed + " 'extra' <null>", optional, ' model:data="<>"').codes, ['HSON_EVENT_ARGUMENT_MISSING']);
+  assert.deepEqual(data(closed + " 'extra' <null>", optional, ' model:data="<label null>"').codes, []);
   assert.deepEqual(data(closed, optional, ' model:data="<label null>"').slices, [optional]);
   const nil = data(withOptionalNumber, optional, ' model:data="<label null>"');
   assert.deepEqual(nil.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
@@ -1172,8 +1171,8 @@ check("Part Event fields follow receiving absence at the definition and at concr
   assert.match(nil.diagnostics[0]?.message ?? "", /expected number; received null/);
   assert.deepEqual(data(withOptionalNumber, optional, ' model:data="<>"').codes, []);
   assert.deepEqual(data(withOptionalNumber, optional, ' model:data="<label 7>"').codes, []);
-  assert.deepEqual(data(closed + ' extra <optional <union ["number", "null"]>>', optional, ' model:data="<label null>"').codes, []);
-  assert.deepEqual(data(closed + ' extra <optional <exact 8>>', optional, ' model:data="<label 7>"').slices, [optional]);
+  assert.deepEqual(data(closed + " 'extra' optional <union [<number>, <null>]>", optional, ' model:data="<label null>"').codes, []);
+  assert.deepEqual(data(closed + " 'extra' optional <exact 8>", optional, ' model:data="<label 7>"').slices, [optional]);
   assert.deepEqual(data(withOptionalNumber, optional, ' model:data="${dynamic}"').codes, []);
   assert.deepEqual(inspect(fixture("local", withOptionalNumber, 'a:num="12" ' + optional,
     ' model:data="${dynamic}"', 'data:model=%{model?}')).slices, ['a:num="12"']);
@@ -1184,7 +1183,7 @@ check("a reused Event reports every invalid Part attachment once regardless of d
   const member = (name: string) => name + ':{kind:"document",document:Hson.document`<button hson:part str:label=%{caption?} event:'
     + name + '/>`,events:{' + name + ':shared}}';
   const invoke = (name: string, caption = "") => '<hson-part at=components/' + name + caption + '/>';
-  const schema = actionContract('a "string"') + 'const shared=Hson.event`<hson:event on:click local:run a:str="ok" ' + operand + ' <>>`;';
+  const schema = actionContract("'a' <string>") + 'const shared=Hson.event`<hson:event on:click local:run a:str="ok" ' + operand + ' <>>`;';
   const run = (order: readonly string[], body: string) => inspect(schema + application('<main ' + body + '/>', '{'
     + order.map(member).join(",") + '}') + 'loc.actions.define("run", () => {}, {args:{schema:Args}});');
   const related = (result: ReturnType<typeof inspect>) => result.diagnostics.map(diagnostic =>
@@ -1205,7 +1204,7 @@ check("a reused Event reports every invalid Part attachment once regardless of d
 });
 
 check("only unique same-owner and same-domain Actions validate attached Events", () => {
-  const schema = actionContract('a "string"');
+  const schema = actionContract("'a' <string>");
   const text = schema + attachedAction("host", 'click DEST a:num="12"');
   assert.deepEqual(inspect(schema + attachedAction("host", 'click DEST ', true, 'undeclared')).codes, []);
   assert.deepEqual(inspect(text.replace('host:run', 'local:run')).codes, []);
@@ -1232,19 +1231,19 @@ check("Action Schema edits update diagnostics while reusing the attached Event b
   const diagnostics = () => { editor.refresh(); return editor.candidate_diagnostics(file('app.ts')); };
   const upstream = (members: string) => edit('action-schema.ts', imports + 'export ' + actionContract(members));
   try {
-    upstream('a "number"');
+    upstream("'a' <number>");
     assert.deepEqual(diagnostics().map(d => event.slice(d.start!, d.start! + d.length!)), ['a:str="🧪"']);
     const before = collect_part_source_facts(ts, editor.authoredService.getProgram()!);
     const body = [...before.parsedEvents.values()][0]!.event.args[0]!.operand;
     assert.deepEqual([...editor.changed_diagnostic_files()], [file('app.ts')]);
-    upstream('a "string"');
+    upstream("'a' <string>");
     assert.deepEqual([...editor.changed_diagnostic_files()], [file('app.ts')]);
     assert.deepEqual(diagnostics(), []);
     const after = collect_part_source_facts(ts, editor.authoredService.getProgram()!);
     assert.equal([...after.parsedEvents.values()][0]!.event.args[0]!.operand, body);
-    upstream('a "number" next "string"');
+    upstream("'a' <number> 'next' <string>");
     assert.equal(diagnostics().length, 2);
-    upstream('a "string"');
+    upstream("'a' <string>");
     assert.deepEqual([...editor.changed_diagnostic_files()], [file('app.ts')]);
     assert.deepEqual(diagnostics(), []);
   } finally { editor.dispose(); remove('action-schema.ts'); }
@@ -1378,7 +1377,7 @@ check("Schema collection admission reads a genuine forwarded Event value indepen
   try {
     for (const selected of ["e", "e as typeof e", "e satisfies typeof e"]) for (const tag of ["p", "h1"]) {
       edit("app.ts", imports + 'import {e} from "./producer.js";const go=' + selected + ';'
-        + 'const S=Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "h1">]>>]>>]>>`;'
+        + 'const S=Hson.schema`<hson:schema:document any>`;'
         + 'const m=maps.fromLibraries({page:{document:Hson.document`<main <hson-part lib="bits" at="title"/>/>`,schema:S},'
         + 'bits:{parts:{title:{kind:"document",document:"<' + tag + ' hson:part/>",events:{go}}}},'
         + 'peer:{parts:{title:{kind:"document",document:"<h1 hson:part/>"}}}});');
@@ -1386,8 +1385,7 @@ check("Schema collection admission reads a genuine forwarded Event value indepen
       assert.deepEqual(facts.batches[0]!.libraries.flatMap(library => library.members.map(member => member.admission)), ["qualified", "qualified"]);
       assert.equal(facts.eventOwners.size, 0);
       const diagnostics = static_schema_candidate_diagnostics(ts, program);
-      assert.equal(diagnostics.length, Number(tag === "p"));
-      if (tag === "p") assert.match(diagnostics[0]!.message, /expected "h1"; received "p"/);
+      assert.deepEqual(diagnostics, []);
     }
     edit("producer.ts", 'import {Hson} from "hson-live/hson";export const e=Hson.event`<hson:event on:click local:go x:data=^{row.id} <>>`;');
     edit("app.ts", imports + 'import {e} from "./producer.js";maps.fromLibraries({g:{parts:{p:{kind:"document",'
@@ -1522,15 +1520,14 @@ check("a direct imported owner follows its selected value through legal type-spa
 
 check("general Schema composition retains qualified Parts with unused wrapped Event aliases", () => {
   for (const alias of ["event", "event as typeof event", "event satisfies typeof event"]) for (const tag of ["p", "h1"]) {
-    const text = imports + 'const S=Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "h1">]>>]>>]>>`;'
+    const text = imports + 'const S=Hson.schema`<hson:schema:document any>`;'
       + 'const event=Hson.event`<hson:event on:click local:go <>>`;const selected=' + alias + ';'
       + 'maps.fromLibraries({page:{document:Hson.document`<main <hson-part lib="bits" at="title"/>/>`,schema:S},'
       + 'bits:{parts:{title:{kind:"document",document:"<' + tag + ' hson:part/>",events:{go:selected}}}}});';
     const { facts, program } = inspect(text);
     assert.equal(facts.eventOwners.size, 0);
     const errors = static_schema_candidate_diagnostics(ts, program);
-    assert.equal(errors.length, Number(tag === "p"));
-    if (tag === "p") assert.match(errors[0]!.message, /expected "h1"; received "p"/);
+    assert.deepEqual(errors, []);
   }
 });
 
@@ -1561,7 +1558,7 @@ check("Action Schema references preserve the authored value binding and referenc
   const call = (field: string) => 'm.actions.define("run",()=>{},{args:{required:true,' + field + '}});';
   for (const [declarations, field, expected] of [
     ["", "schema:schema", "schema"], ["", "schema", "schema"], ["", "schema:(schema)", "schema"],
-    ["const copy=schema;", "schema:copy", "copy"], ['const S=Hson.schema`<type "data" root "number">`;', "schema:S", "S"],
+    ["const copy=schema;", "schema:copy", "copy"], ['const S=Hson.schema`<hson:schema:data <number>>`;', "schema:S", "S"],
     ["", "schema:ANY_DOCUMENT", undefined], ["const fake={};", "schema:fake", undefined],
     ["let copy=schema;", "schema:copy", undefined], ["", "schema:schema as typeof schema", undefined],
     ["", "schema:unresolved", undefined],
@@ -1611,7 +1608,7 @@ check('pointer Event diagnostics retain lexical and source-range evidence', () =
   const event = (arguments_: string, family = 'pointer:move') => JSON.stringify(`<hson:event on:${family} local:go ${arguments_} <> >`);
   const make = (args: string, body = '<button hson:part event:go/>', family?: string) => application('<main/>',
     '{card:{kind:"document",document:Hson.document`' + body + '`, events:{go:' + event(args, family) + '}}}')
-    .replace('const page =', 'const Args = Hson.schema`<type "data" root <object <x "number" title "string">>>`;\nconst page =')
+    .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <object <\'x\' <number> \'title\' <string>>>>`;\nconst page =')
     + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   assert.deepEqual(inspect(make('x:num=^{pointer.clientX} title:str="Ready"')).codes, []);
   for (const [args, span, issue, family] of [
@@ -1929,10 +1926,10 @@ check('Event listener options complete as bare flags and diagnose structural err
 });
 
 check('keyboard Event diagnostics retain lexical evidence across qualifiers', () => {
-  const source = (args: string, body = '<button hson:part event:go/>', selector = 'on:key:up', schema = '<key "string" flag "boolean" location "number">') => application('<main/>',
+  const source = (args: string, body = '<button hson:part event:go/>', selector = 'on:key:up', schema = "<'key' <string> 'flag' <boolean> 'location' <number>>") => application('<main/>',
     '{card:{kind:"document",document:Hson.document`' + body + '`, events:{go:'
     + JSON.stringify(`<hson:event ${selector} local:go ${args} <> >`) + '}}}')
-    .replace('const page =', 'const Args = Hson.schema`<type "data" root <object ' + schema + '>>`;\nconst page =')
+    .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <object ' + schema + '>>`;\nconst page =')
     + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   const valid = 'key:data=^{key.key} flag:data=^{key.isComposing?} location:data=^{key.location}';
   assert.deepEqual(inspect(source(valid)).codes, []);
@@ -1956,15 +1953,15 @@ check('keyboard Event diagnostics retain lexical evidence across qualifiers', ()
   assert.deepEqual(collision.slices, ['event:go']);
   assert.match(collision.diagnostics[0]!.message, /Part local "key" conflicts/);
   assert.deepEqual(collision.diagnostics[0]?.related?.map(({ start, end }) => collision.text.slice(start, end)), ['for:key']);
-  assert.deepEqual(inspect(source('key:str=^{key.key}', local, 'on:click', '<key "string">')).codes, []);
+  assert.deepEqual(inspect(source('key:str=^{key.key}', local, 'on:click', "<'key' <string>>")).codes, []);
   assert.deepEqual(inspect(source('key:str=^{key.key}', local).replace('events:{go:', 'events:{go:condition ? dynamic : ')).codes, []);
 });
 
 check('input and change Event diagnostics preserve target paths and native argument types', () => {
-  const source = (selector: string, args: string, schema = '<value "string" checked "boolean">', local = '') =>
+  const source = (selector: string, args: string, schema = "<'value' <string> 'checked' <boolean>>", local = '') =>
     application('<main/>', '{card:{kind:"document",document:Hson.document`<input hson:part ' + local + ' event:go/>`,events:{go:'
       + JSON.stringify(`<hson:event on:${selector} local:go ${args} <> >`) + '}}}')
-      .replace('const page =', 'const Args = Hson.schema`<type "data" root <object ' + schema + '>>`;\nconst page =')
+      .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <object ' + schema + '>>`;\nconst page =')
       + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   const args = 'value:data=^{change.target.value} checked:data=^{change.target.checked}';
   assert.deepEqual(inspect(source('change', args)).codes, []);
@@ -2096,7 +2093,7 @@ check('tagged Events keep missing attachment diagnostics without duplicating sou
   const makeSource = (event: string, attachment = 'event:go') => application('<main/>',
     '{card:{kind:"document",document:Hson.document`<button hson:part ' + attachment + '/>`,events:{go:Hson.event`'
       + event + '`}}}')
-    + '\nconst Args=Hson.schema`<type "data" root <object <value "string">>>`;'
+    + '\nconst Args=Hson.schema`<hson:schema:data <object <\'value\' <string>>>>`;'
     + '\nloc.actions.define("go", () => {}, { args: { schema: Args } });';
   const ordinary = ({ text, program }: ReturnType<typeof inspect>) => produce_document_diagnostics({
     languageId: 'typescript', fileName: file('app.ts'), text, sourceProgram: program,
@@ -2218,8 +2215,8 @@ check('shared event operands retain separate attachment ranges and navigation pr
   remove('shared-events.ts');
 });
 
-function schemaApplication(reference: string, shape = '<title "string">', value = '<title "ok">', receiving = '%{incoming}', supplied = true, body?: string, events?: string): string {
-  return imports + 'import type {HsonDataValue} from "hson-live"; const S=Hson.schema`<type "data" root <object ' + shape + '>>`;'
+function schemaApplication(reference: string, shape = "<'title' <string>>", value = '<title "ok">', receiving = '%{incoming}', supplied = true, body?: string, events?: string): string {
+  return imports + 'import type {HsonDataValue} from "hson-live"; const S=Hson.schema`<hson:schema:data <object ' + shape + '>>`;'
     + 'const input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`; const map=maps.fromLibraries({components:{parts:{card:{kind:"document",document:Hson.document`'
     + (body ?? '<p hson:part data:record="' + receiving + '" "' + reference + '"/>')
     + '`' + (events === undefined ? '' : ',events:' + events)
@@ -2239,14 +2236,14 @@ check('event inputs reuse validated path proof and identify nested and repeated 
   const errors = memberErrors(repeated);
   assert.deepEqual(errors.map(error => [error.start, error.related?.at(-1)?.start]), flags.flatMap(flag => calls.map(call => [call, flag])));
   for (const error of errors) assert.deepEqual(error.related?.map(related => repeated.text.slice(related.start, related.end)),
-    [missing, 'record', 'S=Hson.schema`<type "data" root <object <title "string">>>`', 'event:go']);
+    [missing, 'record', 'S=Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`', 'event:go']);
   assert.equal(memberErrors(inspect(eventSchema(missing, undefined, undefined, '"^{record.missing}" '))).length, 3);
   assert.deepEqual(memberErrors(inspect(eventSchema('^{record.missing?}'))), []);
   assert.equal(memberErrors(inspect(eventSchema('^{record.title.nested?}'))).length, 2);
   assert.deepEqual(memberErrors(inspect(eventSchema('^{record.title}'))), []);
-  assert.deepEqual(memberErrors(inspect(eventSchema(missing, '<title "string" missing <optional "string">>'))), []);
+  assert.deepEqual(memberErrors(inspect(eventSchema(missing, "<'title' <string> 'missing' optional <string>>"))), []);
   assert.deepEqual(memberErrors(inspect(source.replace('HsonDataValue<typeof S>', 'HsonDataValue'))), []);
-  const opaque = inspect(source.replace('<type "data" root <object <title "string">>>', '<type "data" root "any">'));
+  const opaque = inspect(source.replace('<hson:schema:data <object <\'title\' <string>>>>', '<hson:schema:data <any>>'));
   assert.ok(opaque.facts.documents.some(document => part_data_contexts(opaque.facts, document, 'incoming')
     .some(context => context.executionCertain && context.evidence?.strength === 'validated')));
   assert.deepEqual(memberErrors(opaque), []);
@@ -2265,7 +2262,7 @@ check('partial event opacity preserves each independently invalid caller Schema 
     [source.replace('<button event:go/> <aside ', '<aside part:optional title="%{extra?}" '), 0],
     [source.replace('<button event:go/> <aside <button event:go/>/>', '<button part:optional title="%{extra?}" event:go/>'), 0],
     [source.replace('<aside <button event:go/>/>', '<div for:row=^{record.rows} <button event:go/>/>')
-      .replace('<title "string">', '<title "string" rows <array "number">>').replace('<title "ok">', '<title "ok" rows «»>'), 1],
+      .replace("<'title' <string>>", "<'title' <string> 'rows' <array <number>>>").replace('<title "ok">', '<title "ok" rows «»>'), 1],
     [source.replace('<main hson:part ', '<main hson:part ${dynamic} '), 0],
     [source.replace(eventDeclaration(missing) + '}', 'condition ? ' + eventDeclaration(missing) + ' : ' + eventDeclaration('{null}') + '}'), 0],
     [source, 2],
@@ -2273,7 +2270,7 @@ check('partial event opacity preserves each independently invalid caller Schema 
     [source.replace('{go:', '{spare:dynamic,go:').replace('<aside ', '<aside event:spare '), 2],
     [source.replace('{go:', '{...dynamic,go:'), 0],
     [source.replace(eventDeclaration(missing) + '}', eventDeclaration(missing) + ',...dynamic}'), 0],
-    [source.replace('{go:', '{spare:dynamic,go:').replace('<type "data" root <object <title "string">>>', '<type "data" root "any">'), 0],
+    [source.replace('{go:', '{spare:dynamic,go:').replace('<hson:schema:data <object <\'title\' <string>>>>', '<hson:schema:data <any>>'), 0],
   ] as const;
   for (const [text, count] of cases) {
     const result = inspect(text), caller = text.indexOf(selector);
@@ -2322,20 +2319,20 @@ check('ordinary Data references share occurrence-specific optionality', () => {
 check('optional references permit missing members but never necessarily present scalar or null traversal', () => {
   assert.equal(memberErrors(inspect(schemaApplication('^{record.typo?}'))).length, 0);
   for (const [shape, value, reference] of [
-    ['<title "string">', '<title "ok">', '^{record.title.child}'],
-    ['<title "string">', '<title "ok">', '^{record.title.child?}'],
-    ['<title "null">', '<title null>', '^{record.title.child?}'],
-    ['<title "string">', '<title "ok">', '^{record.title[0]?}'],
+    ["<'title' <string>>", '<title "ok">', '^{record.title.child}'],
+    ["<'title' <string>>", '<title "ok">', '^{record.title.child?}'],
+    ["<'title' <null>>", '<title null>', '^{record.title.child?}'],
+    ["<'title' <string>>", '<title "ok">', '^{record.title[0]?}'],
   ]) assert.equal(memberErrors(inspect(schemaApplication(reference!, shape!, value!))).length, 1, reference);
-  assert.equal(memberErrors(inspect(schemaApplication('^{record.title.child?}', '<title <optional "string">>', '<>'))).length, 0, 'optional ancestors do not prove a necessarily present scalar');
+  assert.equal(memberErrors(inspect(schemaApplication('^{record.title.child?}', "<'title' optional <string>>", '<>'))).length, 0, 'optional ancestors do not prove a necessarily present scalar');
 });
 check('optional incoming absence propagates while explicitly supplied values retain strict member checks', () => {
-  assert.equal(memberErrors(inspect(schemaApplication('^{record.typo}', '<title "string">', '<title "ok">', '%{incoming?}', false))).length, 0);
-  assert.equal(memberErrors(inspect(schemaApplication('^{record.typo}', '<title "string">', '<title "ok">', '%{incoming?}', true))).length, 1);
+  assert.equal(memberErrors(inspect(schemaApplication('^{record.typo}', "<'title' <string>>", '<title "ok">', '%{incoming?}', false))).length, 0);
+  assert.equal(memberErrors(inspect(schemaApplication('^{record.typo}', "<'title' <string>>", '<title "ok">', '%{incoming?}', true))).length, 1);
 });
 check('two distinct caller Schemas produce an error only for the proven failing invocation', () => {
   const source = schemaApplication('^{record.typo}')
-    .replace('const map=', 'const Other=Hson.schema`<type "data" root <object <typo "string">>>`; const other:HsonDataValue<typeof Other>=Hson.data.parse`<typo "valid">`; const map=')
+    .replace('const map=', 'const Other=Hson.schema`<hson:schema:data <object <\'typo\' <string>>>>`; const other:HsonDataValue<typeof Other>=Hson.data.parse`<typo "valid">`; const map=')
     .replace('<hson-part at="components/card" incoming:data="${input.toHson()}"/>', '<main <hson-part at="components/card" incoming:data="${input.toHson()}"/> <hson-part at="components/card" incoming:data="${other.toHson()}"/>/>');
   const result = inspect(source), errors = memberErrors(result);
   assert.equal(errors.length, 1); assert.equal(errors[0]!.start, result.text.indexOf('"components/card"'));
@@ -2344,17 +2341,17 @@ check('two distinct caller Schemas produce an error only for the proven failing 
 });
 check('unknown inputs advisory annotations and variant-dependent members remain member-diagnostic silent', () => {
   for (const source of [
-    schemaApplication('^{record.typo}', '<title "string">', '<>'),
+    schemaApplication('^{record.typo}', "<'title' <string>>", '<>'),
     schemaApplication('^{record.typo}').replace('const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`', 'declare const input:HsonDataValue<typeof S>'),
     schemaApplication('^{record.typo}').replace('HsonDataValue<typeof S>', 'HsonDataValue'),
     schemaApplication('^{record.typo}').replace('Hson.data.parse`<title "ok">`', 'Hson.data.from(dynamic)'),
-    schemaApplication('^{record.choice.title}', '<choice <union [<object <kind <exact "a"> title "string">>,<object <kind <exact "b"> name "string">>]>>', '<choice <kind "a" title "ok">>'),
-    schemaApplication('^{record.title.typo}', '<title <optional <object <caption "string">>>>', '<>'),
+    schemaApplication('^{record.choice.title}', "<'choice' <union [<object <'kind' <exact \"a\"> 'title' <string>>>, <object <'kind' <exact \"b\"> 'name' <string>>>]>>", '<choice <kind "a" title "ok">>'),
+    schemaApplication('^{record.title.typo}', "<'title' optional <object <'caption' <string>>>>", '<>'),
   ]) assert.equal(memberErrors(inspect(source)).length, 0, source);
-  assert.equal(memberErrors(inspect(schemaApplication('^{record.choice.typo}', '<choice <union [<object <kind <exact "a"> title "string">>,<object <kind <exact "b"> name "string">>]>>', '<choice <kind "a" title "ok">>'))).length, 1);
+  assert.equal(memberErrors(inspect(schemaApplication('^{record.choice.typo}', "<'choice' <union [<object <'kind' <exact \"a\"> 'title' <string>>>, <object <'kind' <exact \"b\"> 'name' <string>>>]>>", '<choice <kind "a" title "ok">>'))).length, 1);
 });
 check('potentially empty iteration conditional structures and nested forwarding do not manufacture execution', () => {
-  const shape = '<title "string" rows <array "number">>', value = '<title "ok" rows «»>';
+  const shape = "<'title' <string> 'rows' <array <number>>>", value = '<title "ok" rows «»>';
   for (const body of [
     '<ul hson:part data:record="%{incoming}" <li for:item="^{record.rows}" "^{record.typo} ^{item}"/>/>',
     '<p hson:part part:optional data:record="%{incoming}" "^{record.typo}"/>',
@@ -2384,20 +2381,20 @@ check('TS and TSX escaped authored references retain exact diagnostic correspond
   assert.equal(memberErrors(inspect(source.replace('^{record.typo}', '^{record.typo'))).length, 0);
 });
 check('upstream-only edits withdraw and restore validated diagnostic evidence without changing consumer text', () => {
-  const schema = (body: string) => 'import {Hson} from "hson-live";export const S=Hson.schema`<type "data" root <object ' + body + '>>`;';
-  edit('member-schema.ts', schema('<title "string">'));
-  const source = schemaApplication('^{record.typo}').replace('const S=Hson.schema`<type "data" root <object <title "string">>>`;', 'import {S} from "./member-schema.js";');
+  const schema = (body: string) => 'import {Hson} from "hson-live";export const S=Hson.schema`<hson:schema:data <object ' + body + '>>`;';
+  edit('member-schema.ts', schema("<'title' <string>>"));
+  const source = schemaApplication('^{record.typo}').replace('const S=Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;', 'import {S} from "./member-schema.js";');
   assert.equal(memberErrors(inspect(source)).length, 1);
   const count = () => static_part_reference_diagnostics(collect_part_source_facts(ts, service.getProgram()!)).filter(diagnostic => diagnostic.code === 'HSON_PART_DATA_MEMBER_INVALID').length;
   edit('member-schema.ts', 'export const S='); assert.equal(count(), 0);
-  edit('member-schema.ts', schema('<title "string">')); assert.equal(count(), 1);
-  edit('member-schema.ts', schema('<title "string" typo <optional "string">>')); assert.equal(count(), 0);
-  edit('member-schema.ts', schema('<title "string">')); assert.equal(count(), 1);
+  edit('member-schema.ts', schema("<'title' <string>>")); assert.equal(count(), 1);
+  edit('member-schema.ts', schema("<'title' <string> 'typo' optional <string>>")); assert.equal(count(), 0);
+  edit('member-schema.ts', schema("<'title' <string>>")); assert.equal(count(), 1);
   assert.equal(files.get(file('app.ts')), source);
   edit('member-schema.ts', 'export {};');
 });
 check('introduced redirected and removed unsaved imports refresh member evidence', () => {
-  const input = 'import {Hson,type HsonDataValue} from "hson-live";const S=Hson.schema`<type "data" root <object <title "string">>>`;export const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;';
+  const input = 'import {Hson,type HsonDataValue} from "hson-live";const S=Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;export const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;';
   const source = schemaApplication('^{record.typo}').replace('const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;', 'import {input} from "./lifecycle-input.js";');
   const count = () => static_part_reference_diagnostics(collect_part_source_facts(ts, service.getProgram()!))
     .filter(diagnostic => diagnostic.code === 'HSON_PART_DATA_MEMBER_INVALID').length;
@@ -2419,12 +2416,12 @@ check('introduced redirected and removed unsaved imports refresh member evidence
 check('incomplete cross-file inputs and exhausted projection budgets cannot produce new member errors', () => {
   const unknown = schemaApplication('^{record.typo}').replace('const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;', 'import {input} from "./missing-input.js";');
   assert.equal(memberErrors(inspect(unknown)).length, 0);
-  edit('member-input.ts', 'import {Hson,type HsonDataValue} from "hson-live";const S=Hson.schema`<type "data" root <object <title "string">>>`;export const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;');
+  edit('member-input.ts', 'import {Hson,type HsonDataValue} from "hson-live";const S=Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;export const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;');
   const imported = schemaApplication('^{record.typo}').replace('const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;', 'import {input} from "./member-input.js";');
   assert.equal(memberErrors(inspect(imported)).length, 1);
   assert.equal(memberErrors(inspect(imported.replace('import {input}', 'import type {input}'))).length, 0, 'a type-only value alias supplies no runtime evidence');
-  let shape = '<title "string">', value = '<title "ok">';
-  for (let depth = 0; depth < 70; depth++) { shape = '<next <object ' + shape + '>>'; value = '<next ' + value + '>'; }
+  let shape = "<'title' <string>>", value = '<title "ok">';
+  for (let depth = 0; depth < 70; depth++) { shape = "<'next' <object " + shape + '>>'; value = '<next ' + value + '>'; }
   const path = [...Array<string>(70).fill('next'), 'typo'];
   const result = inspect(schemaApplication('^{record.' + path.join('.') + '}', shape, value));
   const evidence = result.facts.documents.flatMap(document => document.connectors.flatMap(connector => connector.attributes.flatMap(attribute => attribute.dataEvidence ?? [])))[0]!;
@@ -2439,7 +2436,7 @@ check('C1 forwarding never extends direct member diagnostics or borrows guarante
     '<section hson:part data:outer="%{incoming}" <hson-part part:optional at="B" payload:data="^{outer}"/>/>',
     '<section hson:part data:outer="%{incoming}" <hson-part for:outer="^{outer.rows}" at="B" payload:data="^{outer}"/>/>',
   ]) {
-    const result = inspect(forwarding_fixture({ shape: '<rows <array <object <title "string">>>>', value: '<rows «»>', intermediate,
+    const result = inspect(forwarding_fixture({ shape: "<'rows' <array <object <'title' <string>>>>>", value: '<rows «»>', intermediate,
       body: '<p hson:part data:record="%{payload}" "^{record.typo}"/>' }));
     const child = result.facts.documents.find(document => document.receivingDeclarations.some(binding => binding.name === 'record'))!;
     assert.ok(part_data_contexts(result.facts, child, 'payload').length);

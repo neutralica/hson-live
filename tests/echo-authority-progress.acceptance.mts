@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { echo_map_internal } from "../src/internal/governor-maps.js";
@@ -60,8 +61,8 @@ async function bounded<T>(promise: Promise<T>, milliseconds: number, message: ()
   } finally { clearTimeout(timer); }
 }
 
-const DataSchema: HsonSchema = Hson.schema`<type "data" root <object <value "number">>>`;
-const PageSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const PageSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`);
 
 function make_map() {
   return hsonLiveMap.fromLibraries({

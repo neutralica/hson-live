@@ -51,7 +51,7 @@ export async function topology_contract_fixture() {
   // scoped evidence; the public definition grammar intentionally has no such API.
   const owner = {}; a.claimManagement(owner);
   try {
-    const p = a.prepareAddLibrariesManaged(owner, [{ name: "empty", family: "document", hsonSchema: Hson.schema`<type "document">`,
+    const p = a.prepareAddLibrariesManaged(owner, [{ name: "empty", family: "document", hsonSchema: Hson.schema`<hson:schema:document any>`,
       root: hsonTransform.fromHson('<html <head/> <body <main/>/>/>').toNode(), scopes: { document: [], occurrences: [], subjects: [] },
       css: decode_portable_document_stylesheet(opaque_document_stylesheet('')) }]);
     assert.ok(p.transition.commit.hosted);
@@ -108,7 +108,7 @@ export async function topology_repair_cases(check: (name: string, run: () => Pro
           : { earlier: { json: 1 }, page };
         try {
           if (surface === "core-batch") {
-            const definitions = new Proxy([{ name: "earlier", family: "data" as const, root: hsonTransform.fromJson(1).toNode(), hsonSchema: Hson.schema`<type "data" root "any">` }],
+            const definitions = new Proxy([{ name: "earlier", family: "data" as const, root: hsonTransform.fromJson(1).toNode(), hsonSchema: Hson.schema`<hson:schema:data <any>>` }],
               { get(target, key, receiver) { if (key === "length") revoke(); return Reflect.get(target, key, receiver); } });
             assert.throws(() => a.prepareAddLibrariesManaged(owner, definitions), /management|authority|changed/i);
           } else {

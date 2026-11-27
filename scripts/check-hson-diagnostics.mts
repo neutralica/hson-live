@@ -2,7 +2,6 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { is_supported_document, produce_document_diagnostics } from "../editors/vscode-hson/src/document-diagnostics.js";
-import { local_hson_schema_diagnostics } from "../editors/vscode-hson/src/hson-schema-local.js";
 import { produce_project_diagnostics } from "../editors/vscode-hson/src/schema-editor-view.js";
 import { is_workspace_typescript_source, visit_configured_typescript_projects } from "../editors/vscode-hson/src/typescript-project-discovery.js";
 
@@ -21,9 +20,8 @@ const configurations = [
   "tests/fixtures/hson-schema-mvp/tsconfig.json",
   "tests/fixtures/hson-schema-document/tsconfig.json",
   "tests/fixtures/hson-schema-compiler-project/tsconfig.json",
-  "experiments/schema2/tsconfig.json",
 ];
-const sourceDirectories = ["src", "tests", "editors/vscode-hson/src", "editors/vscode-hson/tests", "experiments/schema2"];
+const sourceDirectories = ["src", "tests", "editors/vscode-hson/src", "editors/vscode-hson/tests"];
 const ignoredDirectories = ["node_modules", "dist", "out", ".hson", ".test-dist", "tmp", "historical", "runtime-probes", "_refactor"]
   .map(directory => `**/${directory}/**`);
 
@@ -151,7 +149,6 @@ export function checkHsonDiagnostics(root: string, projectPaths = configurations
       for (const diagnostic of produce_document_diagnostics(input)) {
         report(file, { ...diagnostic.range, code: diagnostic.code, message: diagnostic.message });
       }
-      for (const diagnostic of local_hson_schema_diagnostics(fileName, text, program)) report(file, diagnostic);
       sources.set(fileName, file);
       analyzed.add(paths(fileName));
     }

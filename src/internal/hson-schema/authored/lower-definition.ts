@@ -1,17 +1,17 @@
-import { HSON_MAX_NESTING } from "../../src/core/constants.js";
-import { serialize_canonical_hson_data } from "../../src/core/hson-data-canonical-codec.js";
-import { is_valid_hson_data_name } from "../../src/core/hson-name.js";
+import { HSON_MAX_NESTING } from "../../../core/constants.js";
+import { assert_canonical_hson_data_value } from "../../../core/projected-value-graph.js";
+import { is_valid_hson_data_name } from "../../../core/hson-name.js";
 import {
   is_ordered_projected_object, ordered_projected_array, ordered_projected_object,
   type OrderedProjectedObject, type OrderedProjectedValue,
-} from "../../src/core/ordered-projected-value.js";
+} from "../../../core/ordered-projected-value.js";
 import { is_schema_occurrence, type SchemaHeader, type SchemaOccurrence, type SchemaOrigin } from "./structure.js";
 
 type Path = readonly (string | number)[];
 type Entry = readonly [string, OrderedProjectedValue];
 
 export class SchemaLoweringError extends Error {
-  constructor(readonly origin: SchemaOrigin, message: string) {
+  constructor(readonly origin: SchemaOrigin, message: string, readonly accuracy: "exact" | "anchor" = "exact") {
     super(message);
     this.name = "SchemaLoweringError";
   }
@@ -33,20 +33,24 @@ function no_body(owner: SchemaOccurrence): void {
 
 function nested_expression(owner: SchemaOccurrence): SchemaOccurrence {
   const body = owner.body;
-  if (body?.kind !== "operation") fail(body ?? owner, `${owner.name} requires a nested Schema operation.`);
+  if (body?.kind !== "operation") {
+    throw new SchemaLoweringError(body ?? owner, `${owner.name} requires a nested Schema operation.`,
+      body === undefined ? "anchor" : "exact");
+  }
   return body;
 }
 
-// Header spelling selects the 1.0 field and the conversion of its decoded operand.
+// Header spelling selects the normalized field and the conversion of its decoded operand.
 // Range consistency, integer bounds, union disjointness and reference resolution belong to the compiler.
 const lengths = ["len", "minlen", "maxlen"];
 const numeric = ["min", "max", "over", "under"];
-const allowedHeaders = {
+export const schema_constraint_names = {
   number: ["int", ...numeric],
   string: [...lengths, "prefix", "suffix", "contains", "alphabet"],
   array: [...lengths, "unique"],
   tuple: lengths,
 };
+export const schema_expression_names = ["any", "null", "boolean", "number", "string", "exact", "ref", "object", "array", "tuple", "union"] as const;
 
 function header_value(header: SchemaHeader): OrderedProjectedValue {
   const { name, operand } = header;
@@ -70,23 +74,14 @@ function header_value(header: SchemaHeader): OrderedProjectedValue {
 
 export type LoweredDefinition = Readonly<{
   orderedDefinition: OrderedProjectedObject;
-  schema1Source: string;
   /** Nearest structural owner of a compiler path, including paths inside a braced operand. */
   originAt(path: Path): SchemaOrigin;
+  exactOriginAt(path: Path): SchemaOrigin | undefined;
   /** Named member or wildcard owning this generated field, before optional or value lowering. */
   declarationAt(path: Path): SchemaOccurrence | undefined;
 }>;
 
-/**
- * Translate one completed, producer-owned declaration into Schema 1.0 Data. A SchemaLoweringError
- * identifies the offending input occurrence. On success, pass schema1Source to
- * compile_hson_schema for definition validation. Use originAt(issue.path) to anchor
- * its diagnostics. Compiler ranges refer to the generated Schema 1.0 text.
- * The private source entry also projects range-only issues using generated HSON provenance.
- *
- * Run the structural proof with:
- *   node --import=tsx --test experiments/schema2/lower-definition.test.mts
- */
+/** Lower a completed occurrence tree to the semantic compiler's ordered definition. */
 export function lower_schema_definition(root: SchemaOccurrence): LoweredDefinition {
   if (!is_schema_occurrence(root)) throw new TypeError("Expected an owned Schema occurrence at the root.");
   const origins = new Map<string, SchemaOrigin>();
@@ -97,18 +92,18 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
   }
 
   function originAt(path: Path): SchemaOrigin {
-    for (let length = path.length; length > 0; length--) {
+    for (let length = path.length; length >= 0; length--) {
       const origin = origins.get(JSON.stringify(path.slice(0, length)));
       if (origin) return origin;
     }
     return root;
   }
 
-  function refinements(owner: SchemaOccurrence, domain: keyof typeof allowedHeaders, path: Path): Entry[] {
+  function refinements(owner: SchemaOccurrence, domain: keyof typeof schema_constraint_names, path: Path): Entry[] {
     const entries: Entry[] = [];
     const seen = new Set<string>();
     for (const header of owner.headers) {
-      if (!allowedHeaders[domain].includes(header.name)) fail(header, `Unsupported ${domain} header ${header.name}.`);
+      if (!schema_constraint_names[domain].includes(header.name)) fail(header, `Unsupported ${domain} header ${header.name}.`);
       if (seen.has(header.name)) fail(header, `Duplicate ${domain} header ${header.name}.`);
       seen.add(header.name);
       locate([...path, header.name], header);
@@ -126,7 +121,10 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
       locate(path, owner);
       return [[context, ordered_projected_object([])]];
     }
-    if (body?.kind !== "members") fail(body ?? owner, `${context} requires an ordered member map.`);
+    if (body?.kind !== "members") {
+      throw new SchemaLoweringError(body ?? owner, `${context} requires an ordered member map.`,
+        body === undefined ? "anchor" : "exact");
+    }
     locate(path, body);
     const entries: Entry[] = [];
     const seen = new Set<string>();
@@ -173,7 +171,7 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
     return fields;
   }
 
-  // Unmodified primitives are the only expressions emitted as Schema 1.0 strings.
+  // Unmodified primitives use the normalized atom spelling.
   function primitiveShorthand(owner: SchemaOccurrence): boolean {
     return !owner.headers.length && ["any", "null", "boolean", "number", "string"].includes(owner.name);
   }
@@ -192,13 +190,17 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
         return fail(owner.headers[0], `${name} does not take a ${owner.headers[0].name} header.`);
       case "number": case "string": {
         no_body(owner);
+        locate(operandPath, owner);
         const rules = refinements(owner, name, operandPath);
         return ordered_projected_object([[name, ordered_projected_object(rules)]]);
       }
       case "exact": case "ref": {
         no_headers(owner);
         const body = owner.body;
-        if (body?.kind !== "value") fail(body ?? owner, `${name} requires an explicit literal operand.`);
+        if (body?.kind !== "value") {
+          throw new SchemaLoweringError(body ?? owner, `${name} requires an explicit literal operand.`,
+            body === undefined ? "anchor" : "exact");
+        }
         locate(operandPath, body);
         return ordered_projected_object([[name, body.value]]);
       }
@@ -207,13 +209,17 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
       case "array": case "tuple": case "union": {
         if (name === "union") no_headers(owner);
         const rules = name === "union" ? [] : refinements(owner, name, operandPath);
+        if (rules.length) locate(operandPath, owner);
         const contentPath = rules.length ? [...operandPath, "content"] : operandPath;
         let content: OrderedProjectedValue;
         if (name === "array") {
           content = expression(nested_expression(owner), contentPath);
         } else {
           const body = owner.body;
-          if (body?.kind !== "group") fail(body ?? owner, `${name} requires an ordered group of expressions.`);
+          if (body?.kind !== "group") {
+            throw new SchemaLoweringError(body ?? owner, `${name} requires an ordered group of expressions.`,
+              body === undefined ? "anchor" : "exact");
+          }
           locate(contentPath, body);
           content = ordered_projected_array(body.items.map((item, i) => expression(item, [...contentPath, i])));
         }
@@ -252,16 +258,13 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
     rootClause(body);
   }
   if (entries.at(-1)?.[0] !== "root") {
-    locate(["root"], root);
     entries.push(["root", "any"]);
   }
   const orderedDefinition = ordered_projected_object(entries);
-  let schema1Source: string;
   try {
-    schema1Source = serialize_canonical_hson_data(orderedDefinition);
+    assert_canonical_hson_data_value(orderedDefinition);
   } catch (error) {
-    // A bounded literal can fit by itself and overflow inside the generated
-    // definition. Only inspect the rejected tree, leaving admission to the codec.
+    // A bounded literal can fit by itself and overflow inside the lowered definition.
     function overflowingOrigin(node: OrderedProjectedValue, path: Path): SchemaOrigin | undefined {
       if (path.length >= HSON_MAX_NESTING) return originAt(path);
       if (node === null || typeof node !== "object") return undefined;
@@ -271,8 +274,12 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
         if (found) return found;
       }
     }
-    fail(overflowingOrigin(orderedDefinition, []) ?? root,
-      `Cannot emit the lowered Data definition. ${error instanceof Error ? error.message : String(error)}`);
+    throw new SchemaLoweringError(overflowingOrigin(orderedDefinition, []) ?? root,
+      `Cannot emit the lowered Data definition. ${error instanceof Error ? error.message : String(error)}`, "anchor");
   }
-  return { orderedDefinition, schema1Source, originAt, declarationAt: path => declarations.get(JSON.stringify(path)) };
+  return Object.freeze({
+    orderedDefinition, originAt,
+    exactOriginAt: (path: Path) => origins.get(JSON.stringify(path)),
+    declarationAt: (path: Path) => declarations.get(JSON.stringify(path)),
+  });
 }

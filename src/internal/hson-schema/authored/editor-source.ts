@@ -1,0 +1,57 @@
+import { DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION, recognize_hson_declaration } from "../../hson-declarative.js";
+import type { HsonSourceRange } from "../../hson-source-provenance/hson-source-provenance.js";
+import { schema_constraint_names, schema_expression_names } from "./lower-definition.js";
+import { read_schema_source, SchemaSourceError, type SchemaAuthoringRole } from "./source-reader.js";
+
+const heads = [DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION];
+type SchemaSpan = HsonSourceRange & Readonly<{ role: SchemaAuthoringRole }>;
+type Completion = Readonly<{ range: HsonSourceRange } & ({ kind: "syntax"; names: readonly string[] } | { kind: "reference" })>;
+
+/** Observe the same reader used for admission without repairing or replacing authored source. */
+export function observe_hson_schema_source(source: string, cursor?: number): Readonly<{
+  spans: readonly SchemaSpan[];
+  completion?: Completion;
+}> {
+  const spans: SchemaSpan[] = [];
+  if (source.length > 128_000) return { spans };
+  let completion: Completion | undefined;
+  function offer(range: HsonSourceRange, names?: readonly string[]): void {
+    if (cursor === undefined || cursor < range.start || cursor > range.end) return;
+    if (names === undefined) { completion = { kind: "reference", range }; return; }
+    const prefix = source.slice(range.start, cursor);
+    const matches = names.filter(name => name.startsWith(prefix));
+    if (matches.length > 0) completion = { kind: "syntax", range, names: matches };
+  }
+
+  const head = recognize_hson_declaration(source);
+  if (head.openingOffset === undefined && head.kind === "ordinary" && head.position.index === source.length) {
+    offer({ start: source.length, end: source.length }, heads.map(name => "<" + name));
+  } else if (head.nameRange !== undefined && head.name !== undefined
+    && source.slice(head.nameRange.start, head.nameRange.end) === head.name
+    && heads.some(name => name.startsWith(head.name!))) {
+    spans.push({ role: "head", ...head.nameRange });
+    offer(head.nameRange, heads);
+    if (head.kind === "recognized") {
+      const mode = head.domain === DATA_SCHEMA_DECLARATION ? "data" : "document";
+      try {
+        read_schema_source(source, mode, {
+          span(role, range) { if (role !== "head") spans.push({ role, ...range }); },
+          complete(site, range, owner, used = []) {
+            if (mode === "document" && (site !== "header" || owner !== "document")) return;
+            if (site === "reference") { offer(range); return; }
+            if (site === "operation") {
+              offer(range, owner === "data" ? ["defs", ...schema_expression_names] : schema_expression_names);
+              return;
+            }
+            const names = owner === "number" || owner === "string" || owner === "array" || owner === "tuple"
+              ? schema_constraint_names[owner] : owner === "member" ? ["optional"] : owner === "document" ? ["any"] : [];
+            offer(range, names.filter(name => !used.includes(name)));
+          },
+        });
+      } catch (error) {
+        if (!(error instanceof SchemaSourceError)) throw error;
+      }
+    }
+  }
+  return { spans, completion };
+}

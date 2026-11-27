@@ -54,6 +54,13 @@ function discover(
   return discover_hson_tagged_templates(fileName, hostText);
 }
 
+const unfinishedSchema = 'import { Hson as author } from "hson-live";\nconst S = author.schema`<hson:schema:data <str';
+const editableSchema = discover(unfinishedSchema);
+assert.deepEqual(editableSchema.sources, []);
+assert.equal(editableSchema.incompleteSchemas.length, 1);
+assert.equal(unfinishedSchema.slice(editableSchema.incompleteSchemas[0]!.bodyRange.start), "<hson:schema:data <str");
+assert.deepEqual(discover(unfinishedSchema.replace('"hson-live"', '"other"')).incompleteSchemas, []);
+
 function bodySlices(result: HsonTaggedTemplateDiscoveryResult): readonly string[] {
   return result.sources.map(read_embedded_hson_body);
 }
@@ -68,9 +75,9 @@ check("official root and hson entrypoints are recognized in source order", () =>
 });
 
 check("all four semantic member tags share official binding discovery", () => {
-  const hostText = 'import { Hson as source } from "hson-live"; source.canonical`a`; source.data`1`; source.document`<main/>`; source.schema`<type "data" root "number">`;';
+  const hostText = 'import { Hson as source } from "hson-live"; source.canonical`a`; source.data`1`; source.document`<main/>`; source.schema`<hson:schema:data <number>>`;';
   const found = discover(hostText);
-  assert.deepEqual(bodySlices(found), ["a", "1", "<main/>", '<type "data" root "number">']);
+  assert.deepEqual(bodySlices(found), ["a", "1", "<main/>", '<hson:schema:data <number>>']);
   assert.deepEqual(found.sources.map(source => source.authoringKind), ["canonical", "data", "document", "schema"]);
 });
 
@@ -110,7 +117,7 @@ check("unrelated and relative imports never establish official provenance", () =
     'import { Hson as internal } from "../src/hson.js";',
     "wrong`a`; internal`b`;",
   ].join("\n");
-  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [] });
+  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [] });
 });
 
 check("namespace, default, type-only, re-export, CommonJS, alias, and wrapper forms are excluded", () => {
@@ -124,7 +131,7 @@ check("namespace, default, type-only, re-export, CommonJS, alias, and wrapper fo
     "const wrapper = (value: unknown) => value;",
     "api`a`; namespace.Hson.canonical`b`; typed`c`; required.Hson.canonical`d`; assigned`e`; wrapper`f`;",
   ].join("\n");
-  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [] });
+  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [] });
 });
 
 check("facade, element, parenthesized, non-null, optional, and generic tag forms are excluded", () => {
@@ -137,7 +144,7 @@ check("facade, element, parenthesized, non-null, optional, and generic tag forms
     "Hson?.`optional`;",
     "Hson<string>`generic`;",
   ].join("\n");
-  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [] });
+  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [] });
 });
 
 check("empty, one-line, multiline, indented, escaped, and terminal templates preserve exact bodies", () => {
@@ -163,8 +170,8 @@ check("TSX with adjacent JSX is supported while non-TS extensions fail closed", 
     "const view = <main>{Hson.canonical`inside`}</main>;",
   ].join("\n");
   assert.deepEqual(bodySlices(discover(hostText, "/workspace/view.tsx")), ["inside"]);
-  assert.deepEqual(discover(hostText, "/workspace/view.js"), { sources: [], interpolated: [], incompleteEvents: [] });
-  assert.deepEqual(discover(hostText, "/workspace/view.mts"), { sources: [], interpolated: [], incompleteEvents: [] });
+  assert.deepEqual(discover(hostText, "/workspace/view.js"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [] });
+  assert.deepEqual(discover(hostText, "/workspace/view.mts"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [] });
 });
 
 check("compiler-host filename identity supports editor-shaped TS and TSX paths", () => {
@@ -230,8 +237,8 @@ check("an unrelated recoverable parser error does not suppress a valid later tem
 check("parser damage overlapping imports or tagged templates is omitted", () => {
   const damagedImport = 'import { Hson as } from "hson-live";\nHson.canonical`x`;';
   const damagedTemplate = 'import { Hson } from "hson-live";\nHson.canonical`unterminated';
-  assert.deepEqual(discover(damagedImport), { sources: [], interpolated: [], incompleteEvents: [] });
-  assert.deepEqual(discover(damagedTemplate), { sources: [], interpolated: [], incompleteEvents: [] });
+  assert.deepEqual(discover(damagedImport), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [] });
+  assert.deepEqual(discover(damagedTemplate), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [] });
 });
 
 check("substituted discoveries remain segregated from authoritative Hson parsing", () => {

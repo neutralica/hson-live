@@ -63,16 +63,21 @@ async function runSchemaConsumer(workspace: string): Promise<void> {
         const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, document.positionAt(ref + 6));
         assert.ok((hover?.length ?? 0) > 0, `${relativeFile} generated generic declaration was not discovered for hover`);
       }
-      const typeMember = document.getText().indexOf('type "data"');
-      assert.ok(typeMember >= 0);
-      const invalidate = new vscode.WorkspaceEdit();
-      invalidate.replace(document.uri, new vscode.Range(document.positionAt(typeMember), document.positionAt(typeMember + 4)), "thing");
-      assert.equal(await vscode.workspace.applyEdit(invalidate), true);
-      await waitFor(() => vscode.languages.getDiagnostics(document.uri).some(diagnostic => diagnostic.source === "Hson Schema" && diagnostic.code === "INVALID_ROOT"), `${relativeFile} generated generic declaration was not discovered for local diagnostics`);
-      const restore = new vscode.WorkspaceEdit();
-      restore.replace(document.uri, new vscode.Range(document.positionAt(typeMember), document.positionAt(typeMember + 5)), "type");
-      assert.equal(await vscode.workspace.applyEdit(restore), true);
-      await waitFor(() => !vscode.languages.getDiagnostics(document.uri).some(diagnostic => diagnostic.source === "Hson Schema" && diagnostic.code === "INVALID_ROOT"), `${relativeFile} local diagnostic did not clear after correction`);
+      const head = "hson:schema:data";
+      const invalidHead = "hson:schema:invalid";
+      const start = document.getText().indexOf(head);
+      assert.ok(start >= 0);
+      const editHead = async (from: string, to: string) => {
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(document.uri, new vscode.Range(document.positionAt(start), document.positionAt(start + from.length)), to);
+        assert.equal(await vscode.workspace.applyEdit(edit), true);
+      };
+      const issues = () => vscode.languages.getDiagnostics(document.uri)
+        .some(diagnostic => diagnostic.source === "Hson Schema" && diagnostic.code === "HSON_DECLARATIVE_DOMAIN_UNSUPPORTED");
+      await editHead(head, invalidHead);
+      await waitFor(issues, relativeFile + " compiler diagnostic");
+      await editHead(invalidHead, head);
+      await waitFor(() => !issues(), relativeFile + " diagnostic cleared");
       assert.equal(await document.save(), true);
     }
     const sourceDocument = await vscode.workspace.openTextDocument(source);
@@ -576,7 +581,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
   await write("package.json", '{"type":"module"}');
   await write("tsconfig.json", '{"compilerOptions":{"target":"ES2022","module":"NodeNext","strict":true,"types":[]},"include":["*.ts"]}');
   const schema = (type: string, after = "") =>
-    'import { Hson } from "hson-live"; export const Args = Hson.schema`<type "data" root <object <a "' + type + '" note "string"' + after + '>>>`;';
+    'import { Hson } from "hson-live"; export const Args = Hson.schema`<hson:schema:data <object <\'a\' <' + type + '> \'note\' <string>' + after + '>>>`;';
   await write("args.ts", schema("string"));
   const schemaEditor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri("args.ts")));
   const edit = async (editor: vscode.TextEditor, text: string) => {
@@ -611,7 +616,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     await edit(await schemaTab(), schema("number"));
     await waitFor(() => issues().length === 0, domain + " stale number mismatch after Schema edit");
     assert.equal(document.version, version);
-    await edit(await schemaTab(), schema("number", ' next "number"'));
+    await edit(await schemaTab(), schema("number", " 'next' <number>"));
     await waitFor(() => issues().some(issue => issue.message.includes('requires argument "next"')), domain + " missing field after Schema edit");
     await edit(await schemaTab(), schema("string"));
     await edit(await schemaTab(), schema("number"));
@@ -630,13 +635,13 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     await waitFor(() => issues().some(issue => issue.message.includes("unknown key at extra")), domain + " present extra field in a closed Schema");
     assert.deepEqual(issues().map(issue => document.getText(issue.range)), [extra]);
     const suppliedVersion = document.version;
-    await edit(await schemaTab(), schema("string", ' extra <optional "number">'));
+    await edit(await schemaTab(), schema("string", " 'extra' optional <number>"));
     await waitFor(() => issues().some(issue => issue.message.includes("supplies a value of type string")), domain + " present extra field with wrong type");
     assert.equal(document.version, suppliedVersion);
     await edit(await eventTab(), attachment(domain, fields, "run", ""));
     await waitFor(() => issues().length === 0, domain + " omitted optional input must withdraw the field error");
     const omittedVersion = document.version;
-    await edit(await schemaTab(), schema("string", ' extra "string"'));
+    await edit(await schemaTab(), schema("string", " 'extra' <string>"));
     await waitFor(() => issues().some(issue => issue.message.includes('requires argument "extra"')), domain + " proven omitted field now required");
     assert.equal(document.version, omittedVersion);
     await edit(await schemaTab(), schema("string"));
@@ -647,10 +652,11 @@ async function runEventActionContracts(workspace: string): Promise<void> {
   const member = (name: string, receiver: string) => name + ':{kind:"document",document:Hson.document`<button hson:part '
     + receiver + ' event:' + name + '/>`,events:{' + name + ':shared}}';
   const invoke = (name: string, input = "") => '<hson-part at=cards/' + name + input + '/>';
+  const probe = 'probe:str="checked"';
   const reused = (shape: string, operand: string, parts: readonly string[], calls: string) => [
     'import { Hson, hsonLiveMap } from "hson-live"; declare const unknownValue: string;',
-    'const Args = Hson.schema`<type "data" root <object <a "string" probe "boolean"' + shape + '>>>`;',
-    'const shared = Hson.event`<hson:event on:click local:save a:str="ok" ' + operand + ' <>>`;',
+    'const Args = Hson.schema`<hson:schema:data <object <\'a\' <string> \'probe\' <boolean>' + shape + '>>>`;',
+    'const shared = Hson.event`<hson:event on:click local:save a:str="ok" ' + probe + ' ' + operand + ' <>>`;',
     'const owner = hsonLiveMap.fromLibraries({cards:{parts:{' + parts.join(",") + '}},page:{document:Hson.document`<main ' + calls + '/>`}});',
     'owner.actions.define("save", () => {}, {args:{required:true,schema:Args}});',
   ].join("\n");
@@ -659,8 +665,10 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     const document = await vscode.workspace.openTextDocument(uri(name + ".ts"));
     await vscode.window.showTextDocument(document);
     const issues = () => vscode.languages.getDiagnostics(document.uri).filter(issue => issue.source === "hson-schema");
-    await waitFor(() => issues().some(issue => issue.message.includes('requires argument "probe"')), name + " Action was checked");
-    const invalid = issues().filter(issue => issue.message.includes("do not match its Schema"));
+    const isProbe = (issue: vscode.Diagnostic) => document.getText(issue.range) === probe
+      && issue.message.includes("type mismatch at probe");
+    await waitFor(() => issues().some(isProbe), name + " Action was checked");
+    const invalid = issues().filter(issue => !isProbe(issue) && issue.message.includes("do not match its Schema"));
     assert.deepEqual(invalid.map(issue => document.getText(issue.range)), attachments.map(() => operand), name);
     assert.deepEqual(invalid.map(issue => issue.relatedInformation?.map(info => document.getText(info.location.range)).at(-1)).sort(), attachments, name);
     for (const issue of invalid) {
@@ -681,7 +689,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
 
   const path = "extra:data=^{model.label?}";
   const model = [member("data", 'data:model=%{record?}')];
-  const number = ' extra <optional "number">', nullable = ' extra <optional <union ["number", "null"]>>';
+  const number = " 'extra' optional <number>", nullable = " 'extra' optional <union [<number>, <null>]>";
   for (const [name, shape, value, expected] of [
     ["null-for-number", number, '<label null>', ["event:data"]],
     ["absent-member", number, '<>', []], ["valid-number", number, '<label 7>', []],
@@ -1194,13 +1202,11 @@ async function runConfiguredSchemaProject(workspace: string): Promise<void> {
   await vscode.workspace.fs.createDirectory(root);
   await write("tsconfig.json", JSON.stringify({ compilerOptions: { module: "NodeNext", target: "ES2022", types: [], strict: true } }));
   await write("package.json", '{"type":"module"}');
-  const part = (tag: string) => 'export const title="<' + tag + ' hson:part/>";';
-  await write("part.ts", part("p"));
-  // Library Documents are realized under html/head/body before Schema validation.
-  const source = 'import {Hson,hsonLiveMap} from "hson-live";import {title} from "./part.js";\n'
-    + 'const S=Hson.schema`<type "document" tag "html" content <sequence [<tag "head">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "h1">]>>]>>]>>`;\n'
-    + 'hsonLiveMap.fromLibraries({page:{document:Hson.document`<main <hson-part lib="bits" at="title"/>/>`,schema:S},'
-    + 'bits:{parts:{title:{kind:"document",document:title}}}});\nexport function sum(){ return 11 + 22; }';
+  const dependency = (type: string) => 'import { Hson } from "hson-live";'
+    + "export const S = Hson.schema`<hson:schema:data <object <'count' <" + type + ">>>>`;";
+  await write("part.ts", dependency("number"));
+  const source = 'import {hsonLiveMap} from "hson-live";import {S} from "./part.js";\n'
+    + 'hsonLiveMap.fromLibraries({state:{json:{count:"value"},schema:S}});\nexport function sum(){ return 11 + 22; }';
   await write("app.ts", source);
   const document = await vscode.workspace.openTextDocument(uri("app.ts"));
   await vscode.window.showTextDocument(document, { preview: false });
@@ -1209,12 +1215,18 @@ async function runConfiguredSchemaProject(workspace: string): Promise<void> {
     "vscode.executeCodeActionProvider", document.uri, selection, vscode.CodeActionKind.Refactor.value);
   assert.ok(actions?.some(action => /extract/i.test(action.title)), "TypeScript offers a native extract refactor in the second project");
   const mismatch = () => vscode.languages.getDiagnostics(document.uri).some(issue => issue.source === "hson-schema"
-    && issue.message.includes('expected "h1"; received "p"'));
+    && issue.message.includes("expected number; received string"));
   await waitFor(mismatch, "Second configured project publishes its Schema mismatch");
   const version = document.version;
-  await write("part.ts", part("h1"));
+  const upstream = await vscode.workspace.openTextDocument(uri("part.ts"));
+  const editDependency = async (type: string) => {
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(upstream.uri, new vscode.Range(upstream.positionAt(0), upstream.positionAt(upstream.getText().length)), dependency(type));
+    assert.equal(await vscode.workspace.applyEdit(edit), true);
+  };
+  await editDependency("string");
   await waitFor(() => !mismatch(), "Dependency-only repair clears the second project's mismatch");
-  await write("part.ts", part("p"));
+  await editDependency("number");
   await waitFor(mismatch, "Dependency-only replacement restores the second project's mismatch");
   assert.equal(document.version, version);
   console.log("ok - a second configured project preserves native refactors and dependency-only Schema diagnostics");
@@ -1791,6 +1803,66 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
   ], { insertSpaces: false, tabSize: 4 });
 }
 
+async function runSchemaMvp(workspace: string, extensionPath: string): Promise<void> {
+  const write = (file: vscode.Uri, content: string) => vscode.workspace.fs.writeFile(file, Buffer.from(content));
+  const uri = vscode.Uri.file(join(workspace, "schema-mvp.ts"));
+  const source = [
+    'import { Hson, type JsonFromSchema } from "hson-live";',
+    'export const State = Hson.schema`<hson:schema:data',
+    "  <defs <'Count' <number int min=\"0\">>>",
+    "  <object <'label' optional <exact \"ready\"> any <ref \"Count\">>>",
+    '>`;',
+    'export const Page = Hson.schema`<hson:schema:document any>`;',
+    'declare const state: JsonFromSchema<typeof State>;',
+    'const label: "ready" | undefined = state.label;',
+  ].join("\n");
+  await write(uri, source);
+  const document = await vscode.workspace.openTextDocument(uri);
+  const editor = await vscode.window.showTextDocument(document);
+  const roles = [
+    ["hson:schema:data", "hsonDeclaration"], ["object", "hsonType"], ["'label'", "hsonProperty"],
+    ["optional", "hsonFlag"], ["'Count'", "hsonPartLibrary"], ['"Count"', "hsonReference"],
+    ["min", "hsonPartSystemAttribute"], ["ready", "hsonString"],
+  ] as const;
+  const theme = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(
+    join(extensionPath, "themes", "hson-house-dark-color-theme.json")))).toString()).semanticTokenColors;
+  const tokens = roles.map(([spelling, role]) => {
+    const position = document.positionAt(source.indexOf(spelling, source.indexOf("<hson:schema:data")));
+    const hex = String(theme[role]);
+    return { lineText: document.lineAt(position.line).text, character: position.character, length: spelling.length,
+      expected: `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(", ")})` };
+  });
+  const response = vscode.Uri.file(join(workspace, "binding-color-response.json"));
+  await write(vscode.Uri.file(join(workspace, "binding-color-request.json")), JSON.stringify({ id: "schema-mvp", pairs: [], tokens }));
+  let colors: { id: string; colors: string[]; error?: string } | undefined;
+  await waitFor(async () => {
+    try { colors = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(response)).toString()); return colors?.id === "schema-mvp"; }
+    catch { return false; }
+  }, "Missing rendered Schema color report");
+  assert.equal(colors?.error, undefined);
+  assert.equal(new Set(colors?.colors).size, roles.length);
+  assert.deepEqual((await localSchemaCompletions(document, source.indexOf('"Count"') + 2)).map(item => item.label), ["Count"]);
+
+  const start = source.indexOf('min="0"');
+  const range = new vscode.Range(document.positionAt(start), document.positionAt(start + 'min="0"'.length));
+  await editor.edit(edit => edit.replace(range, 'min="oops"'));
+  const issues = () => vscode.languages.getDiagnostics(uri).filter(issue => issue.source === "Hson Schema");
+  await waitFor(() => issues().length === 1, "Missing Schema compiler diagnostic");
+  assert.equal(document.getText(issues()[0]?.range), 'min="oops"');
+  const invalid = issues()[0]!.range;
+  await editor.edit(edit => edit.replace(invalid, 'min="0"'));
+  await waitFor(() => issues().length === 0, "Schema compiler diagnostic did not clear");
+  const marker = source.indexOf(" any>", source.indexOf("hson:schema:document"));
+  const markerRange = new vscode.Range(document.positionAt(marker), document.positionAt(marker + " any".length));
+  await editor.edit(edit => edit.delete(markerRange));
+  await waitFor(() => issues().some(issue => issue.message.endsWith("(source anchor)")), "Missing Schema source anchor");
+  const anchor = issues().find(issue => issue.message.endsWith("(source anchor)"))!;
+  assert.equal(document.getText(anchor.range), "<hson:schema:document>");
+  await editor.edit(edit => edit.insert(document.positionAt(marker), " any"));
+  await waitFor(() => issues().length === 0, "Schema source anchor did not clear");
+  console.log("ok - rendered Schema roles, definition completion, exact and anchored compiler errors, and unsaved correction");
+}
+
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension("terminal-gothic.hson-language");
   assert.ok(extension, "Hson extension was not discovered by the extension host");
@@ -1799,6 +1871,7 @@ export async function run(): Promise<void> {
   const workspace = process.env.HSON_TEST_WORKSPACE;
 
   assert.ok(workspace);
+  if (process.env.HSON_SCHEMA_MVP_TEST_ONLY === "1") { await runSchemaMvp(workspace, extension.extensionPath); return; }
   if (process.env.HSON_EDITING_TEST_ONLY === "1") { await runStructuralKeyboard(workspace); return; }
   if (process.env.HSON_EVENT_TEST_ONLY === "1") {
     await runEventAuthoring(workspace, extension.extensionPath, true);

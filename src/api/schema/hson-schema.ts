@@ -1,24 +1,25 @@
-import { admit_canonical_hson_data_value } from "../data/hson-data-hson.js";
 import type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonSchemaData, HsonSchemaMode } from "../transform/transform.types.js";
-import { HsonDataValue, admit_data_input, hson_data_text_from_value, type HsonDataInputCheck } from "../data/hson-data.js";
+import { HsonDataValue, admit_data_input, type HsonDataInputCheck } from "../data/hson-data.js";
 import { qualify_hson_document_source } from "../document/hson-document.js";
 import { serialize_hson_owned_document_content } from "../transform/serializers/serialize-hson.js";
-import { compile_hson_schema, type CompiledHsonSchema } from "../../internal/hson-schema/compiler.js";
+import type { CompiledHsonSchema, HsonSchemaCompilation } from "../../internal/hson-schema/compiler.js";
+import { compile_hson_schema_declaration } from "../../internal/hson-schema/authored/compile-source.js";
+import { compile_portable_schema_definition, encode_schema_definition } from "../../internal/hson-schema/portable-definition.js";
 import { validate_hson_schema_graph, validate_hson_schema_data } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { hson_data_value } from "../data/hson-data.js";
 import { schema_definition_identity } from "../../internal/hson-schema/definition-identity.js";
 import type { HsonNode } from "../../core/types.js";
 import type { DataValueInput, DataValueRead } from "../../core/data-value.types.js";
 
-type Compiled = Extract<ReturnType<typeof compile_hson_schema>, { ok: true }>["value"];
 type Certified<TSchema extends HsonSchema, TCandidate> = TSchema extends HsonSchema<unknown, "data">
   ? HsonDataValue<Extract<TSchema, HsonSchema<unknown, "data">>>
   : TSchema extends HsonSchema<unknown, "document">
     ? HsonDocument<Extract<TSchema, HsonSchema<unknown, "document">>>
     : TCandidate extends string ? HsonDataValue | HsonDocument : HsonDataValue;
 
-const schema_state = new WeakMap<object, Readonly<{ source: HsonSchemaData; digest: string; compiled: Compiled }>>();
+const schema_state = new WeakMap<object, Readonly<{ source: HsonSchemaData; digest: string; compiled: CompiledHsonSchema }>>();
 const authority = Object.freeze({});
+let issue_schema: (compilation: HsonSchemaCompilation) => HsonSchema;
 declare const HSON_SCHEMA_EVIDENCE: unique symbol;
 
 /** Immutable active handle for one valid portable Hson Schema definition. */
@@ -30,19 +31,23 @@ export class HsonSchema<
 > {
   declare readonly [HSON_SCHEMA_EVIDENCE]: Readonly<{ value: TValue; mode: TMode; identity: TIdentity; proposal: TProposal }>;
 
-  private constructor(source: HsonSchemaData, compiled: Compiled, key: object) {
+  private constructor(source: HsonSchemaData, compiled: CompiledHsonSchema, key: object) {
     if (key !== authority) throw new TypeError("Hson Schema construction requires validated Schema data.");
     schema_state.set(this, Object.freeze({ source, compiled, digest: schema_definition_identity(compiled).digest }));
     Object.freeze(this);
   }
 
+  static {
+    issue_schema = (compilation) => {
+      if (!compilation.ok) throw new TypeError(`Invalid Hson Schema: ${compilation.issues.map(issue => issue.message).join(" ")}`);
+      const compiled = compilation.value;
+      return new HsonSchema(encode_schema_definition(compiled.orderedDefinition), compiled, authority);
+    };
+  }
+
   /** @internal Defensively admit a portable Schema definition. */
   static fromHson(source: string): HsonSchema {
-    if (typeof source !== "string") throw new TypeError("Hson Schema source must be a string.");
-    const canonical = hson_data_text_from_value(admit_canonical_hson_data_value(source)) as HsonSchemaData;
-    const compiled = compile_hson_schema(canonical);
-    if (!compiled.ok) throw new TypeError(`Invalid Hson Schema: ${compiled.issues.map(issue => issue.message).join(" ")}`);
-    return new HsonSchema(canonical, compiled.value, authority);
+    return issue_schema(compile_portable_schema_definition(source));
   }
 
   toHson(): HsonSchemaData {
@@ -69,14 +74,20 @@ export class HsonSchema<
   }
 }
 
+/** @internal Admit the raw source of a Schema declaration. */
+export function admit_authored_hson_schema(source: string): HsonSchema {
+  return issue_schema(compile_hson_schema_declaration(source));
+}
+
 /** The ordinary broad Schema for every valid Hson data value. */
 export const ANY_DATA: HsonSchema<DataValueRead, "data", unknown, DataValueInput> =
-  HsonSchema.fromHson('<type "data" root "any">') as HsonSchema<DataValueRead, "data", unknown, DataValueInput>;
+  admit_authored_hson_schema("<hson:schema:data>") as HsonSchema<DataValueRead, "data", unknown, DataValueInput>;
 
 /** The ordinary broad Schema for every valid Hson document. */
-export const ANY_DOCUMENT: HsonSchema<HsonNode, "document"> = HsonSchema.fromHson('<type "document">') as HsonSchema<HsonNode, "document">;
+export const ANY_DOCUMENT: HsonSchema<HsonNode, "document"> =
+  admit_authored_hson_schema("<hson:schema:document any>") as HsonSchema<HsonNode, "document">;
 
-function schema_state_of(schema: HsonSchema): Readonly<{ source: HsonSchemaData; digest: string; compiled: Compiled }> {
+function schema_state_of(schema: HsonSchema): Readonly<{ source: HsonSchemaData; digest: string; compiled: CompiledHsonSchema }> {
   const state = schema_state.get(schema);
   if (state === undefined) throw new TypeError("Expected a genuine HsonSchema object.");
   return state;

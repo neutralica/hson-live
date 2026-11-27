@@ -119,7 +119,7 @@ check("raw-QUID requests reject without building an overlay", () => {
 });
 
 check("portable registry restore clears source and prior lookup identity", () => {
-  const Schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+  const Schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const source = hsonLiveMap.fromLibraries({ page: { document: '<main title="new"/>', schema: Schema } });
   const target = hsonLiveMap.fromLibraries({ page: { document: '<main/>', schema: Schema } });
   target.restore(source.capture());
@@ -128,7 +128,7 @@ check("portable registry restore clears source and prior lookup identity", () =>
 });
 
 check("a stale detached old node cannot influence new overlay resolution", () => {
-  const Schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`;
+  const Schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const target = hsonLiveMap.fromLibraries({ page: { document: '<main/>', schema: Schema } });
   const stale = target.doc.must("page").root();
   const source = hsonLiveMap.fromLibraries({ page: { document: '<main title="next"/>', schema: Schema } });

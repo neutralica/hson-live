@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import type { HsonDataValue } from "../src/index.js";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { CssRuntimeManager } from "../src/api/livetree/managers/css-manager.ts";
@@ -124,7 +125,7 @@ for (const addressedRoot of [false, true]) {
   } finally { set_document_adoption_fault_hook_for_tests(undefined); transport.dispose(); detach(); locus.dispose(); }
 }
 
-const ButtonSchema: HsonSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "empty">]>>]>>`;
+const ButtonSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "empty">]>>]>>`);
 
 // Isolate repeated owner-proven recovery and transaction failure from transport.
 for (const scenario of ["none", "native", "incompatible", "late-events", "fixed-events"] as const) {
@@ -396,7 +397,7 @@ for (const invalid of ["old", "new", "library", "replay"] as const) {
     root.dispatchEvent(new Event("click")); assert.equal(calls, 1);
   } finally { owner.releaseManagement(manager); grafted.dispose(); locus.dispose(); }
 }
-const StateSchema: HsonSchema = Hson.schema`<type "data" root <object <count "number">>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
 
 function socketPair(observeSend?: (raw: string) => void): Readonly<{
   client: LocusWebSocketLike;
@@ -456,7 +457,7 @@ function socketPair(observeSend?: (raw: string) => void): Readonly<{
     id: key, subject, kind: "locus", key, listener: descriptor.listener, ...(key === "null" ? { payload: { selection: null } } : {}),
   });
   let handled: HsonDataValue | undefined;
-  const optionalInput = Hson.schema`<type "data" root <object <selection "null">>>`;
+  const optionalInput = Hson.schema`<hson:schema:data <object <'selection' <null>>>>`;
   const inputs = new Map<string, HsonDataValue | undefined>();
   const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(authority, [...test_application_catalog(authority),
       { name: "ui", ownership: "local", initializer: { json: { value: 0 } } }]), defaultProjection: { libraries: ["page", "ui"], systemFeatures: ["interactions"] }, authorizeProjection: () => ({ libraries: ["page", "ui"], systemFeatures: ["interactions"] }),

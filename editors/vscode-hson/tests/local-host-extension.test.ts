@@ -25,7 +25,7 @@ async function main(): Promise<void> {
   const document = { uri: uri(join(root, "src/app.ts")) } as vscode.TextDocument;
   const app = join(root, "dist/app.mjs");
   const valid = 'export const application = { name: "recovery", requests: [], dispose() {} };';
-  const invalid = 'import { Hson } from "hson-live"; const S = Hson.schema`<type "document" tag "html" content <sequence «<tag "head">, <tag "body">»>>`; S.certify(Hson.document`<html <body/>/>`);';
+  const invalid = 'import { Hson } from "hson-live"; const S = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence «<tag "head">, <tag "body">»>>`); S.certify(Hson.document`<html <body/>/>`);';
   writeFileSync(app, valid);
   const states: LocalHostState[] = [], notifications: string[] = [], information: string[] = [], warnings: string[] = [], output: string[] = [];
   const contexts = new Map<string, unknown>();

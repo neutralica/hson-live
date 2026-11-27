@@ -69,10 +69,10 @@ export function generate_schema_compiler_project(
     .filter(found => found.eligible).map(found => [found.declaration, found]));
   const producers = schemas.map(schema => {
     const found = eligible.get(schema.declaration);
-    if (found === undefined || found.source === undefined || found.sourceFile !== schema.sourceFile
+    if (found?.compilation?.ok !== true || found.source === undefined || found.sourceFile !== schema.sourceFile
       || found.name !== schema.name || found.source !== schema.source) throw new Error(`Schema producer ${schema.name} is not eligible for generated proof.`);
     if (!/\.(?:ts|tsx|mts|cts)$/.test(found.sourceFile.fileName)) throw new Error(`Hson compiler projects require TypeScript Schema producers: ${found.sourceFile.fileName}`);
-    return { sourceFile: found.sourceFile, declaration: found.declaration, name: found.name, source: found.source };
+    return { sourceFile: found.sourceFile, declaration: found.declaration, name: found.name, source: found.source, compiled: found.compilation.value };
   });
   const planned = new Map<string, Buffer>();
   const collisionKeys = new Map<string, string>();
@@ -97,7 +97,7 @@ export function generate_schema_compiler_project(
     const schemaRecords: SourceRecord["schemas"][number][] = [];
     for (const schema of declarations) {
       const evidencePath = compiler_project_evidence_path(source, schema.name);
-      const evidence = generate_hson_schema_evidence(schema.name, schema.source, `${source}#${schema.name}`);
+      const evidence = generate_hson_schema_evidence(schema.name, schema.source, `${source}#${schema.name}`, schema.compiled);
       add(evidencePath, evidence.declaration);
       add(evidencePath.replace(/\.[cm]?ts$/, ".json"), evidence.metadata);
       const runtimePath = evidencePath.replace(/\.mts$/, ".mjs").replace(/\.cts$/, ".cjs").replace(/\.ts$/, ".js");

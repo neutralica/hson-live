@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bind_locus_http, decode_ssr_bootstrap, encode_ssr_bootstrap, hsonLiveMap } from "../../src/index.js";
-import { HsonSchema, hson_schema_digest, compiled_hson_schema_of } from "../../src/api/schema/hson-schema.js";
-import { HsonSchemaError } from "../../src/api/livemap/livemap.error.js";
-import { MemoryCheckpointAdapter } from "../../tests/helpers/memory-checkpoint-adapter.mjs";
-import { compile_schema_source } from "./compile-source.js";
+import { Hson, bind_locus_http, decode_ssr_bootstrap, encode_ssr_bootstrap, hsonLiveMap } from "../../../src/index.js";
+import { hson_schema_digest, compiled_hson_schema_of } from "../../../src/api/schema/hson-schema.js";
+import { HsonSchemaError } from "../../../src/api/livemap/livemap.error.js";
+import { MemoryCheckpointAdapter } from "../../helpers/memory-checkpoint-adapter.mjs";
 
 test("governed writes, SSR continuation, Echo reconciliation and durable recovery use the authored wildcard", async () => {
-  const result = compile_schema_source("<data <object <any <number> 'id' <string>>>>");
-  assert.ok(result.ok);
-  const schema = HsonSchema.fromHson(result.schema1Source);
+  const schema = Hson.schema`<hson:schema:data <object <any <number> 'id' <string>>>>`;
   const digest = "095d5e58ed3ed2cb083fe8a57decbb92485a25fe3f0e6d1f3071bb92bb559821";
   const inputs = { state: { json: { id: "a", x: 2 }, schema, access: "shared" },
     page: { document: '<main "Ready"/>', access: "shared" } } as const;
@@ -60,7 +57,7 @@ test("governed writes, SSR continuation, Echo reconciliation and durable recover
         assert.equal(replica.snap(["x"]), 3);
         const restored = replica.schema.get();
         assert.equal(hson_schema_digest(restored), digest);
-        assert.deepEqual(compiled_hson_schema_of(restored).graph, result.compiled.graph);
+        assert.deepEqual(compiled_hson_schema_of(restored).graph, compiled_hson_schema_of(schema).graph);
       } finally { echo.dispose(); }
     } finally { binder.dispose(); }
     await hsonLiveMap.locus.checkpoint(locus);

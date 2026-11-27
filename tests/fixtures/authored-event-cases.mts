@@ -14,7 +14,7 @@ import { read_transform_error_details } from "../../src/core/errors.ts";
 import { deferred, MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
 import { durable_aggregate_commit, write_semantic_checkpoint, type LocusHostedAggregatePersistedCommit } from "../../src/api/locus/locus.aggregate.persistence.ts";
 import { encode_checkpoint_chunks } from "../../src/api/locus/locus.checkpoint-chunks.ts";
-import { hson_schema_digest } from "../../src/api/schema/hson-schema.ts";
+import { hson_schema_digest, HsonSchema as SchemaHandle } from "../../src/api/schema/hson-schema.ts";
 import { interaction_schema_internal } from "../../src/api/interactions/interactions.projection.ts";
 import { interaction_descriptors_from_root } from "../../src/internal/interaction-partitions.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
@@ -1429,7 +1429,7 @@ async function durable_cases() {
   assert.equal(before?.commits.length, 2);
   const loads = persistence.loads;
   const writes = [persistence.checkpointCalls.length, persistence.appendCalls.length];
-  const schemaConflict = { ...subset, page: { ...page, schema: Hson.schema`<type "document" tag "html">` } };
+  const schemaConflict = { ...subset, page: { ...page, schema: SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html">`) } };
   await assert.rejects(hsonLiveMap.locus.resume(schemaConflict, activeConfig), /conflicts with durable topology/);
   await assert.rejects(hsonLiveMap.locus.resume({ ...subset, parts: { parts: { plain: { ...plain, document: "<p hson:part/>" } } } },
     activeConfig), /Immutable Part.*durable resume/);

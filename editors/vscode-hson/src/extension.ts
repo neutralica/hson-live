@@ -1,7 +1,7 @@
 import * as messages from "./diagnostic-messages.js";
 import * as vscode from "vscode";
 import { spawn, type ChildProcess } from "node:child_process";
-import { local_hson_schema_declarations, local_hson_schema_diagnostics } from "./hson-schema-local.js";
+import { local_hson_schema_declarations } from "./hson-schema-local.js";
 import {
   local_hson_schema_symbols,
   rename_hson_schema_definition,
@@ -388,20 +388,6 @@ export function activate(context: vscode.ExtensionContext): void {
   const collection = vscode.languages.createDiagnosticCollection("hson");
   const diagnosticsOutput = vscode.window.createOutputChannel("Hson Diagnostics");
   context.subscriptions.push(collection, diagnosticsOutput);
-
-  const localSchemaCollection = vscode.languages.createDiagnosticCollection("hson-schema-authoring");
-  const publishLocalSchema = (document: vscode.TextDocument): void => {
-    if (document.languageId !== "typescript" && document.languageId !== "typescriptreact") return;
-    localSchemaCollection.set(document.uri, local_hson_schema_diagnostics(document.fileName, document.getText()).map(spec => {
-      const diagnostic = new vscode.Diagnostic(new vscode.Range(document.positionAt(spec.start), document.positionAt(spec.end)), spec.message, vscode.DiagnosticSeverity.Error);
-      diagnostic.source = "Hson Schema"; diagnostic.code = spec.code; return diagnostic;
-    }));
-  };
-  for (const document of vscode.workspace.textDocuments) publishLocalSchema(document);
-  context.subscriptions.push(localSchemaCollection,
-    vscode.workspace.onDidOpenTextDocument(document => publishLocalSchema(document)),
-    vscode.workspace.onDidChangeTextDocument(event => publishLocalSchema(event.document)),
-    vscode.workspace.onDidCloseTextDocument(document => localSchemaCollection.delete(document.uri)));
 
   // Secure local defs/ref tooling deliberately shares the pure compiler with
   // authoring diagnostics. It never asks the trusted runtime to load a project.

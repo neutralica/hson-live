@@ -5,6 +5,7 @@ import { qualify_authored_document_source } from "../../api/document/hson-author
 import { AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
 import { parse_authored_event } from "../authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "../hson-declarative.js";
+import { compile_hson_schema_declaration } from "../hson-schema/authored/compile-source.js";
 import { interpolation_site } from "../trusted-schema-diagnostics/interpolation-source.js";
 import { source_point_range_at, type HostSourceRange } from "./embedded-hson-source.js";
 import { create_hson_source_program, read_template_substitution_ranges, type HsonAuthoringKind, type HsonTaggedTemplateSource, type InterpolatedEmbeddedHsonTemplate } from "./discover-hson-tagged-templates.js";
@@ -78,11 +79,26 @@ export function parse_hson_event_tagged_source(source: HsonTaggedTemplateSource,
   }, AUTHORED_EVENT_TAG);
 }
 
+/** Compile a complete host literal, retaining the raw-to-host range mapping. */
+export function compile_hson_schema_tagged_source(source: HsonTaggedTemplateSource,
+  literal = hson_tagged_literal(source), escapeRanges = hson_tagged_escape_ranges(source),
+) {
+  const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined,
+    [tagged_template_strings(literal.raw, escapeRanges.length !== 0), []]);
+  return { literal, compilation: compile_hson_schema_declaration(template.source) };
+}
+
 /** Match runtime tag admission; document and Event authoring confer no canonical brand. */
 export function admit_hson_tagged_source(source: HsonTaggedTemplateSource): string {
-  const { raw } = hson_tagged_literal(source);
+  const literal = hson_tagged_literal(source);
+  const { raw } = literal;
   if (source.authoringKind === "event") {
     parse_hson_event_tagged_source(source, raw);
+    return raw;
+  }
+  if (source.authoringKind === "schema") {
+    const { compilation } = compile_hson_schema_tagged_source(source, literal);
+    if (!compilation.ok) throw new TypeError(compilation.issues.map(issue => issue.message).join(" "));
     return raw;
   }
   const strings = tagged_template_strings(raw, hson_tagged_escape_ranges(source).length !== 0);
@@ -91,7 +107,7 @@ export function admit_hson_tagged_source(source: HsonTaggedTemplateSource): stri
     qualify_authored_document_source(template.source, new Map());
   } else {
     const canonical = Reflect.apply(admit_hson, undefined, [strings]);
-    if (source.authoringKind === "data" || source.authoringKind === "schema") admit_canonical_hson_data_value(canonical);
+    if (source.authoringKind === "data") admit_canonical_hson_data_value(canonical);
   }
   return raw;
 }

@@ -32,7 +32,8 @@ import { annotated_data_schema_provenance, resolve_hson_schema_annotation } from
 import { evaluate_static_schema_candidate } from "./candidate-evaluation.js";
 import { immutable_source_declaration } from "./schema-identity.js";
 import type { DiscoveredHsonSchemaDeclaration } from "./schema-discovery.js";
-import { compile_hson_schema, type CompiledHsonSchema } from "./compiler.js";
+import { compile_hson_schema_declaration } from "./authored/compile-source.js";
+import type { CompiledHsonSchema } from "./compiler.js";
 import { static_event_parser } from "./static-event-parser.js";
 import { OBJECT_VALUE, type SchemaDataPath } from "./data-projection.js";
 import { project_part_bindings, parse_part_binding_source, type PartBindingSources } from "../editor-introspection/part-bindings.js";
@@ -358,7 +359,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     if (provenance === undefined) return undefined;
     const { source } = provenance;
     if (!schemas.has(source)) {
-      const compiled = compile_hson_schema(source);
+      const compiled = compile_hson_schema_declaration(source);
       schemas.set(source, compiled.ok ? compiled.value : undefined);
     }
     const schema = schemas.get(source);
@@ -441,7 +442,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   const actionSchema = (input: ts.Expression): CompiledHsonSchema | undefined => {
     const compile = (source: string) => {
       if (!schemas.has(source)) {
-        const compiled = compile_hson_schema(source);
+        const compiled = compile_hson_schema_declaration(source);
         schemas.set(source, compiled.ok ? compiled.value : undefined);
       }
       return schemas.get(source);

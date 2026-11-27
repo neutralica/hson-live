@@ -1,3 +1,4 @@
+import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { require_livemap_library_internal } from "../src/api/livemap/livemap.libraries.js";
 import assert from "node:assert/strict";
 import { corrupt_tagged_payload } from "./helpers/tagged-codec-fixture.mts";
@@ -39,8 +40,8 @@ const expectCode = (value: string, code: SsrBootstrapCodecError["code"]): void =
     && cause.phase === "decode" && cause.code === code);
 };
 
-const DataSchema = Hson.schema`<type "data" root <object <value "number">>>`;
-const PageSchema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`;
+const DataSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const PageSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`);
 const map = hsonLiveMap.fromLibraries({
   state: { json: { value: -0 }, schema: DataSchema },
   page: { document: `<main "ready"/>`, schema: PageSchema },
@@ -64,6 +65,10 @@ const equivalentSource = { ...bootstrap,
 assert.deepEqual(install_libraries_snapshot(equivalentSource).map.capture(), bootstrap);
 assert.equal(encode_ssr_bootstrap(equivalentSource), encoded);
 assert.deepEqual(decode_ssr_bootstrap(encode_ssr_bootstrap(equivalentSource)), decoded);
+assert.throws(() => encode_ssr_bootstrap({ ...bootstrap,
+  libraries: bootstrap.libraries.map(entry => entry.name === "state"
+    ? { ...entry, schema: '<hson:schema:data <object <\'value\' <number>>>>' as typeof entry.schema } : entry) }),
+  { code: "SSR_BOOTSTRAP_INPUT_INVALID" });
 assert.throws(() => encode_ssr_bootstrap({ ...equivalentSource,
   libraries: equivalentSource.libraries.map(entry => ({ ...entry, schemaDigest: "0".repeat(64) })) }),
   (cause) => cause instanceof SsrBootstrapCodecError && cause.code === "SSR_BOOTSTRAP_INPUT_INVALID");

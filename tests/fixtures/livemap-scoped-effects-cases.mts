@@ -248,7 +248,7 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
   });
   check("schema validates the completed batch before issuance, allowing transient intermediate graphs", () => {
     const f = sender('<main/>'), first = replace([0, 0, 1, 0], 0, "plain");
-    const schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main">]>>]>>`;
+    const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>', schema } });
     const a = authority(map), owner = a.libraries()[0]!;
     const before = a.prepareScopedDocumentRestoration(owner, f.a.captureScopedDocument(f.before));

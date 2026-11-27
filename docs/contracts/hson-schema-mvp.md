@@ -1,16 +1,16 @@
 # Hson Schema authoring and proof
 
-A Schema is authored as Hson data and compiled into a frozen, nominal runtime object:
+The public Hson Schema tag compiles a Schema 2.0 declaration into a frozen, nominal runtime object.
 
 ```ts
 import { Hson, type HsonFromSchema, type JsonFromSchema } from "hson-live";
 
 export const UserSchema = Hson.schema`
-  <type "data" root <object <
-    name "string"
-    nickname <optional "string">
-    score "number"
-  >>>
+  <hson:schema:data <object <
+      'name' <string>
+      'nickname' optional <string>
+      'score' <number>
+    >>>
 `;
 
 export type UserHson = HsonFromSchema<typeof UserSchema>;
@@ -29,7 +29,7 @@ LiveMap write proposals retain the declared types of required and optional named
 For example, a data Schema can use this representation pair:
 
 ```ts
-const DeckSchema = Hson.schema`<type "data" root <object <title "string">>>`;
+const DeckSchema = Hson.schema`<hson:schema:data <object <'title' <string>>>>`;
 type DeckHson = HsonFromSchema<typeof DeckSchema>;
 type DeckJson = JsonFromSchema<typeof DeckSchema>;
 const deck: DeckHson = Hson.data`<title "Introduction">`;
@@ -47,17 +47,29 @@ const reconstructed = Hson.schema.fromHson(portableDefinition);
 
 `certify` validates the candidate in the Schema's data mode and returns an authenticated Schema-specific `HsonDataValue`; ordinary string candidates are literal Data and source requires `Hson.data.fromSource()`. Document certification returns canonical Document text. `fromHson` validates the portable Schema definition again; reconstructed object identity need not equal the original. LiveMap admission uses `hsonLiveMap.fromLibraries({ state: { data, schema: UserSchema } })` and validates future mutations against that Schema.
 
-A Data Schema contains `type "data"`, optional `defs <…>`, and a required `root` expression, in that order. Use `root "any"` for unrestricted Data and `root <object <…>>` for an exact object with an ordered member map. An empty map is `root <object <>>`. Definitions using the former Data `content` or `expression` envelope fields fail admission.
+The Data tag body starts with the literal head \`hson:schema:data\`. An optional \`<defs <…>>\` comes before the root expression. A missing root or \`<any>\` accepts any Data value. \`<object <>>\` describes an empty closed object. See the [Schema 2.0 authoring grammar](hson-schema-authoring.md) for members, wildcards, and refinements.
 
 An authored `union` takes an ordered array of at least two branches. Every pair must be distinguishable. For closed objects, a shared required member with different direct exact-string values establishes distinction, including when the branches are local refs:
 
 ```hson
-<type "data" defs <
-  Paragraph <object <kind <exact "paragraph"> text "string">>
-  Heading <object <kind <exact "heading"> text "string">>
-  Code <object <kind <exact "code"> source "string">>
-  Block <union [<ref "Paragraph">, <ref "Heading">, <ref "Code">]>
-> root <object <block <ref "Block">>>>
+<hson:schema:data
+  <defs <
+    'Paragraph' <object <
+      'kind' <exact "paragraph">
+      'text' <string>
+    >>
+    'Heading' <object <
+      'kind' <exact "heading">
+      'text' <string>
+    >>
+    'Code' <object <
+      'kind' <exact "code">
+      'source' <string>
+    >>
+    'Block' <union [<ref "Paragraph">, <ref "Heading">, <ref "Code">]>
+  >>
+  <object <'block' <ref "Block">>>
+>
 ```
 
 Generated data projections are structural and readonly as API discipline, without runtime freezing or certification. Ordinary objects, reconstruction, collection transforms, and arithmetic may inhabit those projections when structurally valid. Schema handles and Schema-bound Hson retain certification identity; runtime admission validates refinements and whole-value invariants before publishing state. Static authored Hson tags with substitutions do not receive Schema-specific certification.

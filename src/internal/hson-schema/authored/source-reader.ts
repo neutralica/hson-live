@@ -1,19 +1,21 @@
-import { hson_lexical_cursor } from "../../src/api/transform/parsers/tokenize-hson.js";
-import { HSON_MAX_NESTING } from "../../src/core/constants.js";
-import { read_transform_error_details } from "../../src/core/errors.js";
-import { parse_canonical_hson_data } from "../../src/core/hson-data-canonical-codec.js";
-import { is_hson_bare_name_char, is_hson_bare_name_start } from "../../src/core/hson-name.js";
-import { host_source_position_at, source_point_range_at } from "../../src/internal/embedded-hson/embedded-hson-source.js";
-import type { HsonSourceRange } from "../../src/internal/hson-source-provenance/hson-source-provenance.js";
+import { hson_lexical_cursor } from "../../../api/transform/parsers/tokenize-hson.js";
+import { HSON_MAX_NESTING } from "../../../core/constants.js";
+import { read_transform_error_details } from "../../../core/errors.js";
+import { canonical_hson_data_from_node, parse_canonical_hson_data, parse_canonical_hson_data_source } from "../../../core/hson-data-canonical-codec.js";
+import { is_hson_bare_name_char, is_hson_bare_name_start } from "../../../core/hson-name.js";
+import { host_source_position_at, source_point_range_at } from "../../embedded-hson/embedded-hson-source.js";
+import { HsonSourceProvenanceBuilder, type HsonSourceRange } from "../../hson-source-provenance/hson-source-provenance.js";
+import { detach_hson_root_value } from "../../../api/transform/utils/node-utils/detach-hson-root-value.js";
+import { schema_data_definition_source, type HsonSchemaDefinitionSource } from "../definition-source.js";
 import {
   application_name, expression_group, header, member_map, operation, value,
-  type SchemaBody, type SchemaHeader, type SchemaOccurrence, type SchemaOrigin,
+  type DataOperand, type SchemaBody, type SchemaHeader, type SchemaOccurrence, type SchemaOrigin,
 } from "./structure.js";
 
 export class SchemaSourceError extends Error {
   constructor(
     source: string, readonly range: HsonSourceRange, readonly code: string, message: string,
-    readonly origin?: SchemaOrigin, cause?: unknown,
+    readonly origin?: SchemaOrigin, cause?: unknown, readonly accuracy: "exact" | "anchor" = "exact",
   ) {
     const at = host_source_position_at(source, range.start)!;
     super(`${at.line}:${at.column} ${message}`, { cause });
@@ -24,30 +26,44 @@ export class SchemaSourceError extends Error {
 export type ReadSchemaSource = Readonly<{
   root: SchemaOccurrence;
   rangeOf(origin: SchemaOrigin): HsonSourceRange | undefined;
-  nameRangeOf(occurrence: SchemaOccurrence): HsonSourceRange | undefined;
+  nameRangeOf(occurrence: SchemaOccurrence | SchemaHeader): HsonSourceRange | undefined;
+  operandRangeOf(header: SchemaHeader): HsonSourceRange | undefined;
+  dataSourceOf(operand: DataOperand): HsonSchemaDefinitionSource | undefined;
 }>;
 
-/** Read one governed declaration, attaching authored ranges to its owned occurrences. */
-export function read_schema_source(source: string): ReadSchemaSource {
+export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "reference" | "modifier" | "constraint" | "operand";
+export type SchemaSourceObserver = Readonly<{
+  span(role: SchemaAuthoringRole, range: HsonSourceRange): void;
+  complete?(site: "operation" | "header" | "reference", range: HsonSourceRange, owner?: string, used?: readonly string[]): void;
+}>;
+
+/** Read one occurrence tree. Production supplies the root operation selected by Declarative. */
+export function read_schema_source(source: string, rootOperation?: "data" | "document", observe?: SchemaSourceObserver): ReadSchemaSource {
   if (typeof source !== "string") throw new TypeError("Expected authored Schema source text.");
   const cursor = hson_lexical_cursor(source);
   const ranges = new WeakMap<SchemaOrigin, HsonSourceRange>();
-  const names = new WeakMap<SchemaOccurrence, HsonSourceRange>();
+  const names = new WeakMap<SchemaOccurrence | SchemaHeader, HsonSourceRange>();
+  const operands = new WeakMap<SchemaHeader, HsonSourceRange>();
+  const dataSources = new WeakMap<DataOperand, HsonSchemaDefinitionSource>();
 
   function located<T extends SchemaOrigin>(record: T, start: number, end = cursor.offset()): T {
     ranges.set(record, Object.freeze({ start, end }));
     return record;
   }
 
-  function invalid(message: string, at = cursor.offset()): never {
-    throw new SchemaSourceError(source, source_point_range_at(source, at)!, "SCHEMA_SOURCE_SYNTAX", message);
+  function invalid(message: string, at = cursor.offset(), accuracy: "exact" | "anchor" = "exact"): never {
+    throw new SchemaSourceError(source, source_point_range_at(source, at)!, "SCHEMA_SOURCE_SYNTAX", message, undefined, undefined, accuracy);
   }
 
   function dataValue() {
     const start = cursor.offset();
     const text = cursor.dataSource();
     try {
-      return located(value(parse_canonical_hson_data(text)), start);
+      const builder = new HsonSourceProvenanceBuilder();
+      const root = detach_hson_root_value(parse_canonical_hson_data_source(text, builder));
+      const operand = located(value(canonical_hson_data_from_node(root)), start);
+      dataSources.set(operand, schema_data_definition_source(root, builder.finalize(root, text.length)));
+      return operand;
     } catch (cause) {
       const details = read_transform_error_details(cause);
       if (details?.source) {
@@ -69,6 +85,7 @@ export function read_schema_source(source: string): ReadSchemaSource {
     const start = cursor.offset();
     cursor.bareName();
     const headEnd = cursor.offset();
+    observe?.span("modifier", { start, end: headEnd });
     const { headers, body, end } = contents("any", depth, "wildcard");
     const clause = located(operation("any", body, headers), start, end);
     names.set(clause, Object.freeze({ start, end: headEnd }));
@@ -93,8 +110,14 @@ export function read_schema_source(source: string): ReadSchemaSource {
     cursor.skipTrivia();
     const entries: SchemaOccurrence[] = [];
     while (cursor.peek() !== ">") {
-      if (!cursor.peek()) invalid("Missing > for open object.", start);
-      if (object && wildcardAhead()) {
+      if (!cursor.peek()) invalid("Missing > for open object.", start, "anchor");
+      if (wildcardAhead()) {
+        if (!object) {
+          const start = cursor.offset();
+          cursor.bareName();
+          throw new SchemaSourceError(source, { start, end: cursor.offset() }, "SCHEMA_SOURCE_SYNTAX",
+            "A wildcard is only legal among object members.");
+        }
         entries.push(wildcard(depth + 1));
         continue;
       }
@@ -102,6 +125,7 @@ export function read_schema_source(source: string): ReadSchemaSource {
       const memberStart = cursor.offset();
       const name = cursor.quotedName();
       const headEnd = cursor.offset();
+      observe?.span(object ? "member" : "definition", { start: memberStart, end: headEnd });
       const { headers, body, end } = contents(name, depth + 1, object ? "member" : "definition");
       const entry = located(application_name(name, body, headers), memberStart, end);
       names.set(entry, Object.freeze({ start: memberStart, end: headEnd }));
@@ -114,7 +138,7 @@ export function read_schema_source(source: string): ReadSchemaSource {
 
   function rootClauses(depth: number): SchemaBody {
     const start = cursor.offset();
-    const first = declaration(depth);
+    const first = declaration(depth, undefined, true);
     cursor.skipTrivia();
     if (cursor.peek() !== "<") return first;
     const clauses = [first];
@@ -140,7 +164,13 @@ export function read_schema_source(source: string): ReadSchemaSource {
     if (ch === "<" && role !== "exact" && role !== "ref" && !cursor.emptyObjectAhead()) {
       return declaration(depth);
     }
-    return dataValue();
+    const operand = dataValue();
+    if (role === "ref" && ch === '"' && typeof operand.value === "string") {
+      const end = cursor.offset();
+      observe?.span("reference", { start, end });
+      observe?.complete?.("reference", { start: start + 1, end: end - 1 });
+    }
+    return operand;
   }
 
   // bodyDepth counts authored containers. The unwrapped name itself adds no level.
@@ -149,6 +179,10 @@ export function read_schema_source(source: string): ReadSchemaSource {
     const headers: SchemaHeader[] = [];
     let body: SchemaBody | undefined;
     let separated = cursor.skipTrivia();
+    const hintHeader = (start: number, end: number) => {
+      const owner = role === "operation" ? name : role === "member" ? "member" : undefined;
+      if (owner !== undefined) observe?.complete?.("header", { start, end }, owner, headers.map(item => item.name));
+    };
     while (cursor.peek() && cursor.peek() !== ">" && !(role !== "operation" && cursor.peek() === "'")) {
       if ((role === "member" || role === "wildcard") && wildcardAhead()) break;
       if (role === "wildcard" && cursor.peek() === "=") invalid("An object wildcard accepts a nested Schema expression after any.");
@@ -173,56 +207,78 @@ export function read_schema_source(source: string): ReadSchemaSource {
         break;
       }
       separated = cursor.skipTrivia();
+      const highlight = role === "member" || name === "document" ? "modifier" : "constraint";
+      hintHeader(itemStart, wordEnd);
+      observe?.span(highlight, { start: itemStart, end: wordEnd });
       if (cursor.peek() !== "=") {
-        headers.push(located(header(word), itemStart, wordEnd));
+        const flag = located(header(word), itemStart, wordEnd);
+        names.set(flag, Object.freeze({ start: itemStart, end: wordEnd }));
+        headers.push(flag);
         continue;
       }
       cursor.consume("=");
       cursor.skipTrivia();
       let operand: SchemaHeader["operand"];
+      let operandRange: HsonSourceRange;
       if (cursor.peek() === '"') {
+        const start = cursor.offset();
         operand = cursor.headerText(word);
+        operandRange = Object.freeze({ start, end: cursor.offset() });
+        observe?.span("operand", operandRange);
       } else if (cursor.peek() === "{") {
         cursor.consume("{");
         cursor.skipTrivia();
         operand = dataValue();
+        operandRange = ranges.get(operand)!;
         cursor.skipTrivia();
         if (cursor.peek() !== "}") invalid("Expected } after one HSON Data operand.");
         cursor.consume("}");
       } else {
         invalid("Expected a double-quoted header value or {HSON Data}.");
       }
-      headers.push(located(header(word, operand), itemStart));
+      const record = located(header(word, operand), itemStart);
+      names.set(record, Object.freeze({ start: itemStart, end: wordEnd }));
+      operands.set(record, operandRange);
+      headers.push(record);
       separated = cursor.skipTrivia();
     }
+    if (body === undefined && separated) hintHeader(cursor.offset(), cursor.offset());
     const last = body ?? headers.at(-1);
     return { headers, body, end: last ? ranges.get(last)!.end : headEnd };
   }
 
-  function declaration(depth: number): SchemaOccurrence {
+  function declaration(depth: number, rootName?: "data" | "document", allowDefs = false): SchemaOccurrence {
     const start = cursor.offset();
     if (depth >= HSON_MAX_NESTING) invalid("Schema declaration exceeds the HSON nesting limit.");
     if (cursor.peek() !== "<") invalid("Expected a Schema operation beginning with <.");
     cursor.consume("<");
     cursor.skipTrivia();
-    const name = cursor.bareName();
+    const headStart = cursor.offset();
+    if (depth > 0) observe?.complete?.("operation", { start: headStart, end: headStart }, allowDefs ? "data" : undefined);
+    const spelling = cursor.bareName();
     const headEnd = cursor.offset();
+    const name = rootName ?? spelling;
+    observe?.span(depth === 0 ? "head" : "operation", { start: headStart, end: headEnd });
+    if (depth > 0) observe?.complete?.("operation", { start: headStart, end: headEnd }, allowDefs ? "data" : undefined);
     const { headers, body } = contents(name, depth + 1, "operation");
     cursor.skipTrivia();
-    if (!cursor.peek()) invalid(`Missing > for ${JSON.stringify(name)}.`, start);
+    if (!cursor.peek()) invalid(`Missing > for ${JSON.stringify(name)}.`, start, "anchor");
     if (cursor.peek() !== ">") invalid(`Expected > after the body of ${JSON.stringify(name)}.`);
     cursor.consume(">");
     const record = located(operation(name, body, headers), start);
-    names.set(record, Object.freeze({ start: headEnd - name.length, end: headEnd }));
+    names.set(record, Object.freeze({ start: headStart, end: headEnd }));
     return record;
   }
 
   try {
     cursor.skipTrivia();
-    const root = declaration(0);
+    const root = declaration(0, rootOperation);
     cursor.skipTrivia();
     if (cursor.peek()) invalid("Trailing source after the Schema declaration.");
-    return { root, rangeOf: origin => ranges.get(origin), nameRangeOf: occurrence => names.get(occurrence) };
+    return {
+      root, rangeOf: origin => ranges.get(origin), nameRangeOf: occurrence => names.get(occurrence),
+      operandRangeOf: header => operands.get(header), dataSourceOf: operand => dataSources.get(operand),
+    };
   } catch (cause) {
     const details = read_transform_error_details(cause);
     if (!details || !(cause instanceof Error)) throw cause;

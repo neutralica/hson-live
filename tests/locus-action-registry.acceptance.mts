@@ -37,7 +37,7 @@ function actionError(result: LocusClientActionResult, code: string) {
   return result.error;
 }
 
-const countSchema = Hson.schema`<type "data" root <object <value "number">>>`;
+const countSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
 const definitions = {
   state: { json: { value: 0 }, schema: countSchema },
   page: { document: "<main <button/>/>", access: "shared" },
@@ -122,7 +122,7 @@ await check("input contracts distinguish omission, null, and Schema mismatch", a
 });
 
 await check("Schema admission preserves the exact input and result carrier", async () => {
-  const schema = Hson.schema`<type "data" root <object <'10' "number" '2' "number">>>`;
+  const schema = Hson.schema`<hson:schema:data <object <'10' <number> '2' <number>>>>`;
   const locus = hsonLiveMap.locus.create({});
   const exact = Hson.data.fromSource('{"10":-0,"2":2}');
   const materialize = HsonDataValue.prototype.materialize;
@@ -147,7 +147,7 @@ await check("initial and additive definitions share membership and captured cont
   const handler = (_context: unknown, input: HsonDataValue | undefined) => input;
   const initial = { handler, args: { schema: countSchema } };
   const locus = hsonLiveMap.locus.create({}, { actions: { initial } });
-  const documentSchema = Hson.schema`<type "document" tag "main" content "empty">`;
+  const documentSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
   try {
     const before = locus.cut();
     const options = { args: { schema: countSchema } };
@@ -239,7 +239,7 @@ await check("invalid durable definitions reject before adapter load or checkpoin
   const persistence = new class extends MemoryCheckpointAdapter {
     async load(id: string) { loads++; return super.load(id); }
   }();
-  const document = Hson.schema`<type "document" tag "main" content "empty">`;
+  const document = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
   await assert.rejects(hsonLiveMap.locus.resume(definitions, {
     logicalMapId: "registry-invalid", persistence,
     actions: { valid: () => 1, invalid: { handler: () => 2, args: { schema: document } } },
@@ -271,7 +271,7 @@ await check("direct admission keeps the original name and input when payload ref
       validatedCalls++;
       return args;
     }, { args: { schema: countSchema, required: true } });
-    locus.actions.define("other", () => { otherCalls++; }, { args: { schema: Hson.schema`<type "data" root <object <value "string">>>` } });
+    locus.actions.define("other", () => { otherCalls++; }, { args: { schema: Hson.schema`<hson:schema:data <object <'value' <string>>>>` } });
     const result = await locus.dispatchAction(message);
     assert.equal(message.name, "other");
     assert.ok(result.type === "ack" && result.id === "original-id");

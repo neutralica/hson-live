@@ -187,7 +187,7 @@ async function serverProbe(forwarder?: "before" | "after") {
     console.log('ok - real tsserver plugin returns one content-bound token/legend snapshot with native classes, methods, modifiers and interpolation');
     const project = join(directory, "events"), eventFile = join(project, "app.ts");
     // The Schema overlay shifts this import in the real service program.
-    const source = 'export const Label = Hson.schema`<type "data" root "string">`;\n'
+    const source = 'export const Label = Hson.schema`<hson:schema:data <string>>`;\n'
       + 'import { Hson, hsonLiveMap as maps } from "hson-live";\n'
       + 'const keep: number = "bad";\n'
       + 'maps.fromLibraries({bits:{parts:{card:{kind:"document",document:Hson.document`<button hson:part event:go/>`,'

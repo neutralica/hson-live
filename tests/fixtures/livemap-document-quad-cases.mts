@@ -236,7 +236,7 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
     assert.equal(Hson.document`<button @:confirm "Confirm"/>`, source);
     assert.throws(() => ANY_DOCUMENT.certify(Hson.document`<button @:confirm "Confirm"/>`));
     assert.throws(() => Hson.canonical`${Hson.document`<button @:confirm/>`}`);
-    const schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "string">]>>]>>`;
+    const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const governed = hsonLiveMap.fromLibraries({ page: { document: Hson.document`<button @:confirm "Confirm"/>`, schema } });
     assert.ok(governed.doc.must("page").q("confirm"));
     assert.ok(lookup(doc(hsonLiveMap.fromLibraries({ page: { document: source } })), "confirm"));
@@ -255,7 +255,7 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
   check("invalid admission publishes no map or bindings and never changes another owner", () => {
     const existing = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
     const before = existing.capture();
-    const schema = Hson.schema`<type "document" tag "aside" content "empty">`;
+    const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "aside" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
     for (const inputs of [
       { good: { document: '<button @:good/>' }, bad: { document: '<a @:same/> <b @:same/>' } },
       { good: { document: '<button @:good/>' }, bad: { document: '<main @:bad/>', schema } },
@@ -327,7 +327,7 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
     assert.equal(resolve_document_quad(page.root(), blank, oldBindings, undefined, initial.quid), undefined);
   });
   check("failed graph mutations preserve every binding and the issued ledger", () => {
-    const schema = Hson.schema`<type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>`;
+    const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "button" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const map = authored({ page: { document: '<main @:page <button @:confirm/>/>', schema } }), page = doc(map);
     const before = subject(page, "confirm");
     unchanged(map, () => page.document.content.replace(target(0,0,1,0,0, 0), 0, { $_tag: "aside", $_content: [] }), /schema/i);

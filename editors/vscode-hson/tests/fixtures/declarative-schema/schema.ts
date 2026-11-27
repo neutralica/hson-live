@@ -1,3 +1,3 @@
 import { Hson } from "hson-live";
 
-export const UserSchema = Hson.schema`<type "data" defs <Age "number" User <object <age <ref "Age">>>> root <object <user <ref "User">>>>`;
+export const UserSchema = Hson.schema`<hson:schema:data <defs <'Age' <number> 'User' <object <'age' <ref "Age">>>>> <object <'user' <ref "User">>>>`;

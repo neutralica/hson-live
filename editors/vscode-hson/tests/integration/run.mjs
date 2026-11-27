@@ -24,8 +24,9 @@ const editingOnly = process.env.HSON_EDITING_TEST_ONLY === "1";
 const typingOnly = process.env.HSON_TYPING_TEST_ONLY === "1";
 const partOnly = process.env.HSON_PART_COMPLETION_TEST_ONLY === "1";
 const localHostOnly = process.env.HSON_LOCAL_HOST_TEST_ONLY === "1";
-const full = !eventOnly && !editingOnly && !typingOnly && !partOnly;
-const driverPort = eventOnly || editingOnly || full && !localHostOnly ? await binding_color_port() : undefined;
+const schemaOnly = process.env.HSON_SCHEMA_MVP_TEST_ONLY === "1";
+const full = !schemaOnly && !eventOnly && !editingOnly && !typingOnly && !partOnly;
+const driverPort = schemaOnly || eventOnly || editingOnly || full && !localHostOnly ? await binding_color_port() : undefined;
 const sdk = process.env.HSON_EVENT_TYPESCRIPT_SDK;
 const expectedSdk = process.env.HSON_EVENT_EXPECT_TYPESCRIPT;
 const sdkSettings = sdk ? { "typescript.tsdk": sdk, "js/ts.tsdk.path": sdk } : {};
@@ -47,7 +48,7 @@ await mkdir(join(userDataDir, "User"), { recursive: true });
 await writeFile(join(userDataDir, "User", "settings.json"), JSON.stringify({ "chat.disableAIFeatures": true,
   ...sdkSettings,
   ...logSettings,
-  ...(eventOnly ? { "workbench.startupEditor": "none", "workbench.colorTheme": "Hson House Dark", "editor.semanticHighlighting.enabled": true, "editor.minimap.enabled": false,
+  ...(schemaOnly || eventOnly ? { "workbench.startupEditor": "none", "workbench.colorTheme": "Hson House Dark", "editor.semanticHighlighting.enabled": true, "editor.minimap.enabled": false,
     "editor.wordWrap": "off", "editor.fontSize": 13, "editor.snippetSuggestions": "bottom" } : {}),
   ...(editingOnly ? { "workbench.startupEditor": "none", "editor.quickSuggestions": false,
     "editor.suggestOnTriggerCharacters": false, "editor.detectIndentation": false, "editor.trimAutoWhitespace": false,
@@ -95,7 +96,7 @@ await writeFile(join(workspaceDir, "static-project", "unopened-invalid.ts"), 'im
 await writeFile(join(workspaceDir, "unopened-invalid.hson"), "+1\n");
 await writeFile(join(workspaceDir, "pragma-invalid.hson"), "// @hson-diagnostics-ignore-file\n+1\n");
 await writeFile(join(workspaceDir, "static-syntax.ts"), 'import { hsonTransform } from "hson-live/transform";\nhsonTransform.fromHson("\\x2b1").toNode();\n');
-await writeFile(join(workspaceDir, "schema-symbols.ts"), 'import { Hson } from "hson-live";\nexport const SymbolSchema = Hson.schema`<type "data" defs <Age <number <int true min 0>> User <object <age <ref "Age">>>> root <ref "User">>`;\nconst ordinary = "Age";\n');
+await writeFile(join(workspaceDir, "schema-symbols.ts"), 'import { Hson } from "hson-live";\nexport const SymbolSchema = Hson.schema`<hson:schema:data <defs <\'Age\' <number int min="0"> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>`;\nconst ordinary = "Age";\n');
 await writeFile(join(workspaceDir, "schema-symbols.SymbolSchema.hson-schema.generated.ts"), "export {};\n");
 await writeFile(join(workspaceDir, "schema-symbols.SymbolSchema.hson-schema.generated.json"), "{}\n");
 // Keep opened fixtures inside the isolated workspace: parent projects in the
@@ -127,7 +128,7 @@ await writeFile(join(declarativeWorkspace, "tsconfig.json"), JSON.stringify({
   },
   include: ["./*.ts"],
 }));
-const eventColors = eventOnly && driverPort !== undefined ? monitor_binding_colors(workspaceDir, driverPort) : undefined;
+const eventColors = (schemaOnly || eventOnly) && driverPort !== undefined ? monitor_binding_colors(workspaceDir, driverPort) : undefined;
 const editorUi = driverPort === undefined ? undefined : monitor_appearance_ui(workspaceDir, driverPort);
 try {
   await runTests({
@@ -144,13 +145,13 @@ try {
       `--user-data-dir=${userDataDir}`,
       `--extensions-dir=${extensionsDir}`,
     ],
-    extensionTestsEnv: { HSON_EDITING_TEST_ONLY: editingOnly ? "1" : "0", HSON_TEST_WORKSPACE: workspaceDir, HSON_EVENT_TEST_ONLY: eventOnly ? "1" : "0", HSON_TEST_NODE_EXECUTABLE: process.execPath, HSON_LOCAL_HOST_TEST_ONLY: process.env.HSON_LOCAL_HOST_TEST_ONLY ?? "0", HSON_TYPING_TEST_ONLY: process.env.HSON_TYPING_TEST_ONLY ?? "0", HSON_PART_COMPLETION_TEST_ONLY: process.env.HSON_PART_COMPLETION_TEST_ONLY ?? "0" },
+    extensionTestsEnv: { HSON_SCHEMA_MVP_TEST_ONLY: schemaOnly ? "1" : "0", HSON_EDITING_TEST_ONLY: editingOnly ? "1" : "0", HSON_TEST_WORKSPACE: workspaceDir, HSON_EVENT_TEST_ONLY: eventOnly ? "1" : "0", HSON_TEST_NODE_EXECUTABLE: process.execPath, HSON_LOCAL_HOST_TEST_ONLY: process.env.HSON_LOCAL_HOST_TEST_ONLY ?? "0", HSON_TYPING_TEST_ONLY: process.env.HSON_TYPING_TEST_ONLY ?? "0", HSON_PART_COMPLETION_TEST_ONLY: process.env.HSON_PART_COMPLETION_TEST_ONLY ?? "0" },
   }).catch(async error => {
     if (checkSdk) await reportSdk(userDataDir, false);
     throw error;
   });
   if (checkSdk) await reportSdk(userDataDir, true);
-  if (eventOnly) console.log(await readFile(join(workspaceDir, "binding-color-report.json"), "utf8"));
+  if (schemaOnly || eventOnly) console.log(await readFile(join(workspaceDir, "binding-color-report.json"), "utf8"));
   if (full) {
     const lifecycleAfterDeactivation = (await readFile(localHostLifecycle, "utf8")).trim().split("\n").filter(Boolean);
     if (lifecycleAfterDeactivation.at(-2) !== "start" || lifecycleAfterDeactivation.at(-1) !== "stop") {
