@@ -242,20 +242,20 @@ const editorRoute = "Module-level VS Code launch selects the built extensionTest
 const workerSources = [["tests/helpers/repository-typescript-worker.mts","fef383acc2f4b8a5cd123a79e62782d3b68f407f8a76589777aec6155878795d"],["tests/helpers/repository-typescript-worker-register.mjs","840268da795e23debeed315c1120364efeab15922d7862713cde38cb2ca0c82b"]];
 const editorSources = [["editors/vscode-hson/scripts/build-tests.mjs","19f54d27280827f58ddafd6c70d276d54e9af54aa6fdb309f61746ee37f3fd27"]];
 const appearanceLauncher = ["editors/vscode-hson/tests/integration/run-appearance.mjs", "8d9b41fb67dfbd4b33968b9e0a19fb53e7419dc78de34e69804246f1b51f9882"];
-const appearanceDriver = ["editors/vscode-hson/tests/integration/appearance-driver.mjs", "3936354b20fb2199f9d4aaa262fc985d82f0f18ea91c93597745444749b51d34"];
+const appearanceDriver = ["editors/vscode-hson/tests/integration/appearance-driver.mjs", "830e6b3b1e4a498e8e53afb5c788ecc06ffb7919b6ea5ceb54cfff20bf90e222"];
 const appearanceTransitions = "editors/vscode-hson/tests/appearance-transitions.test.ts";
 
 export const declaredExecution = Object.freeze({
   [appearanceLauncher[0]]: { sha256: appearanceLauncher[1], route: "Two awaited isolated VS Code launches execute the build-tests appearance.ts bundle. Default uses extensionTestsPath; --scratchpads selects the startup driver, passes real workspace Memento, awaits run() across native restarts and requires both result files to report success. The second process reuses the temporary profile without hot-exit backups.",
     targets: [["editors/vscode-hson/tests/integration/appearance.ts","editor-runner"]], sources: [...editorSources, ["editors/vscode-hson/tests/integration/binding-colors.mjs","0636907a888add172a41d4f5b06ea0fedb3827fcc2c8a007f08f58729157a59d"], appearanceDriver] },
   "editors/vscode-hson/tests/integration/appearance.ts": {
-    sha256: "c065a6b437c914d62cbbea00743aab062548f8fcb0c42268006aab9243fecf73",
+    sha256: "9ba70acd20996f43542aed77b64f78e42988c53be4a79df8888f5ed49429d8fd",
     route: "The initial default VS Code launch awaits checkAppearanceTransitions. Scratchpad and reload phases return through their own branches before that call.",
     targets: [[appearanceTransitions, "suite-call"]], sources: [appearanceLauncher, ...editorSources],
     withLaunch: [appearanceLauncher[0], ""],
   },
   "editors/vscode-hson/tests/appearance.test.ts": {
-    sha256: "f48062b0611fd1500c575b5a57617e810dc1bdb949d13e108004355036bc09f9",
+    sha256: "afe77a7eb009580f5aa9888747b4790177a4191a4b3f89a8d50fd2acbddd7f2c",
     route: "The Node appearance bundle installs a vscode module stub, then imports and awaits checkAppearanceTransitions before restoring the module loader.",
     targets: [[appearanceTransitions, "dynamic-import"]], sources: [...editorSources],
     providedRequirement: "vscode",

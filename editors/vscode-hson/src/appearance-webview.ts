@@ -20,7 +20,8 @@ export function appearanceHtml(): string {
   const nonce = randomUUID();
   const roles = Object.entries(roleCatalog).map(([id, role]) => ({
     id, label: role.label, shortLabel: shortLabels[id], group: id.split('.')[0], example: role.examples[0],
-    fallbackLabel: role.fallback ? roleCatalog[role.fallback]?.label : undefined,
+    schema: role.binding.schemaRole !== undefined || role.binding.declaration === 'schema',
+    fallback: role.fallback,
   }));
   const data = JSON.stringify(roles).replaceAll('<', '\\u003c');
   return `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -67,7 +68,7 @@ button[aria-pressed=true]{color:var(--vscode-list-activeSelectionForeground);bac
 #save{border-radius:3px 0 0 3px;padding:0 7px}
 #save-options>summary{border-radius:0 3px 3px 0;border-left:1px solid var(--vscode-button-separator,var(--line));padding:0 5px}
 .preview-line{margin-top:5px;justify-content:space-between}
-.preview-line .cluster{gap:4px}
+.preview-line .cluster{gap:4px;flex-wrap:wrap}
 #example-choice,#open-scratchpad{font-size:11px;padding:2px 4px}#open-scratchpad{border-color:var(--line)}
 .menu{position:relative;flex:none}
 summary{list-style:none}
@@ -81,7 +82,6 @@ summary::-webkit-details-marker{display:none}
 .popover button:hover,.popover button:focus-visible{color:var(--vscode-menu-selectionForeground);background:var(--vscode-menu-selectionBackground)}
 .popover hr{width:100%;margin:3px 0;border:none;border-top:1px solid var(--line)}
 .save-options-content{gap:4px;padding:8px}
-#examples .popover{left:0;right:auto}
 .toolbar{padding:5px 8px;gap:6px}
 #filter{flex:1 1 84px;width:0;font-size:11px}
 #context-note{flex-basis:100%;margin:0;color:var(--muted);font-size:11px}
@@ -93,6 +93,7 @@ summary::-webkit-details-marker{display:none}
 .role-label{min-width:0;width:100%;height:23px;padding:1px 2px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .role-row.selected .role-label{text-decoration:underline;text-decoration-color:var(--vscode-focusBorder);text-underline-offset:3px}
 .role-row.changed .role-label::before{content:'• '}
+.schema-shared{color:var(--muted);font-size:10px;margin-left:4px}
 .role-row .hex{font:11px var(--vscode-editor-font-family,monospace);width:calc(9ch + 8px);height:22px;padding:1px 3px}
 .inherit-check{display:flex;align-items:center;gap:3px;font-size:11px;cursor:pointer}
 .inherit-check input{flex:none;width:13px;height:13px;margin:0;accent-color:var(--vscode-focusBorder)}
@@ -154,34 +155,33 @@ dialog::backdrop{background:#0008}
   </div>
  </div>
  <div class="line preview-line"><div class="cluster"><span class="caption">Preview</span><div class="segment" role="group" aria-label="Scratchpad preview"><button id="draft" aria-pressed="true" title="Preview working colors">Working</button><button id="saved" aria-pressed="false" title="Preview the last saved colors. Color controls edit Working.">Last saved</button></div></div>
-  <div class="cluster"><details class="menu examples" id="examples"><summary class="caret" id="example-choice" aria-label="Choose scratchpad example">Document</summary><div class="popover">
-   <button id="Document" aria-pressed="true">Document</button><button id="Data" aria-pressed="false">Data</button><button id="Interpolation" aria-pressed="false" title="Embedded Hson with native TypeScript">TS + Hson</button><hr><button id="restore-example">Restore Example</button>
-  </div></details><button id="open-scratchpad">Open Scratchpad</button></div>
+  <div class="cluster"><select id="example-choice" aria-label="Scratchpad mode"><option value="Data">Data</option><option value="Document">Document</option><option value="Interpolation">Declarative</option></select><button id="open-scratchpad">Open Scratchpad</button><button id="restore-example">Restore Example</button></div>
  </div>
 </header>
 <p id="error" role="alert"></p><button id="discard-input" hidden>Discard pending input</button><button id="retry-scratchpads" hidden>Retry Scratchpad Save</button>
 <div class="toolbar"><div class="segment" role="group" aria-label="Color editing context"><button id="context-hson" aria-pressed="true" title="Edit the shared palette">Hson</button><button id="context-document" aria-pressed="false" title="Edit only Document / Part overrides">Document</button><button id="context-data" aria-pressed="false" title="Edit only Data / Declarative overrides">Data</button></div>
  <input id="filter" type="search" placeholder="Find a color…" aria-label="Find a syntax color or group"><p id="context-note" hidden></p>
 </div>
-<div id="catalog" class="catalog" aria-label="Syntax colors"><p id="empty" hidden>No matching colors.</p></div>
+<div class="toolbar"><div class="segment" role="group" aria-label="Color groups"><button id="tab-syntax" aria-pressed="true">Syntax</button><button id="tab-declarative" aria-pressed="false">Declarative</button></div></div>
+<div id="catalog" class="catalog" aria-label="Appearance colors"><p id="empty" hidden>No matching colors.</p></div>
 <details id="assignments" class="setup"><summary id="assignments-toggle">Palette Assignments</summary>
  <p class="hint">Save applies these palettes to source files. VS Code theme uses the editor’s syntax colors.</p>
  <div class="assignment"><label for="all">All Hson</label><select id="all"></select><label for="document">Document / Part</label><select id="document"></select><label for="data">Data / Declarative</label><select id="data"></select></div>
  <p class="hint" id="scope-note"></p><div class="actions"><button id="apply">Apply to Hson</button><button id="global-overrides">Edit All Hson overrides</button></div>
 </details>
-<footer><span id="count"></span><span id="previewMode"></span><button id="advanced" aria-controls="inspector" aria-expanded="false">Advanced…</button></footer>
+<footer><span id="count"></span><span id="previewMode"></span></footer>
 </main>
 <dialog id="revert-dialog" aria-labelledby="revert-question"><p id="revert-question">Discard all unsaved appearance changes?</p><div class="actions"><button id="cancel-revert" autofocus>Cancel</button><button id="confirm-revert">Revert All</button></div></dialog>
 <dialog id="palette-dialog" aria-labelledby="palette-question"><p id="palette-question"></p><div class="actions"><button id="cancel-palette" autofocus>Cancel</button><button id="confirm-palette"></button></div></dialog>
 <div id="inspector" class="inspector" hidden>
- <header><strong id="inspector-title"></strong><button id="close-advanced" aria-label="Close advanced properties">×</button></header><code id="example"></code>
+ <header><strong id="inspector-title"></strong></header><code id="example"></code>
  <div id="properties"></div>
  <details><summary>Source / resolution</summary><p id="effective" class="hint"></p><p id="resolution" class="hint"></p><div id="property-sources"></div><p id="native-decoration-note" class="hint" hidden>VS Code applies underline and strikethrough together. An authored line can replace a theme line.</p></details>
 </div>
 <script nonce="${nonce}">
 const vscode=acquireVsCodeApi(), roles=${data}, properties=${JSON.stringify(styleProperties)};
 const el=id=>document.getElementById(id), send=(type,value,extra={})=>vscode.postMessage({type,value,...extra});
-let state, expanded, selected, groupSequence=0, inputSequence=0;
+let state, expanded, selected, tab='syntax', groupSequence=0, inputSequence=0;
 const editGroups=new Map();
 function fieldScope(role=state.role){return {role,target:state.target,mode:state.mode};}
 function gestureFor(input,role,property){
@@ -220,13 +220,13 @@ function sendInheritance(input,value,role,extra={}){
  send('inherit',value,{...fieldScope(role),...extra,inputSequence:sequence});
 }
 function trackEdit(input,role,property='foreground'){
- input.addEventListener('focus',()=>{if(state)gestureFor(input,role,property);});
+ input.addEventListener('focus',()=>{if(state)gestureFor(input,typeof role==='function'?role():role,property);});
  input.addEventListener('blur',event=>{
   // A native color dialog can blur the webview without ending the gesture.
   if(input.type!=='color'||event.relatedTarget||(document.hasFocus()&&document.activeElement!==input))endEdit(input);
  });
  if(input.type==='color'){
-  const activate=()=>{endEdit(input);if(state)gestureFor(input,role,property);};
+  const activate=()=>{endEdit(input);if(state)gestureFor(input,typeof role==='function'?role():role,property);};
   input.addEventListener('pointerdown',activate);
   input.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')activate();if(event.key==='Escape')endEdit(input);});
   // Some native pickers emit change for each selection. Focus transfer, Escape,
@@ -250,7 +250,7 @@ function paintField(input,accepted,role,property,replace=false){
 
 function options(id,items,value){const node=el(id),signature=JSON.stringify(items);if(node.dataset.options!==signature){node.replaceChildren(...items.map(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;return option;}));node.dataset.options=signature;}node.value=value??'';}
 function choose(id){
- el('assignments').open=false;expanded=undefined;
+ el('assignments').open=false;expanded=expanded===id?undefined:id;
  send('role',id);
  if(state)paint({...state,role:id});
 }
@@ -260,13 +260,18 @@ function shortName(role){
  const short=label.toLowerCase().startsWith(role.group+' ')?label.slice(role.group.length+1):label;
  return short[0].toUpperCase()+short.slice(1);
 }
+const labels=new Map();
+for(const role of roles){const name=shortName(role);labels.set(name,(labels.get(name)??0)+1);}
+for(const role of roles)role.displayLabel=shortName(role)+(labels.get(shortName(role))>1?' ('+(role.group==='element'?'Tag':role.group[0].toUpperCase()+role.group.slice(1))+')':'');
+const schemaGroup=document.createElement('section');schemaGroup.dataset.group='schema';const schemaHeading=document.createElement('h2');schemaHeading.className='group-heading';schemaHeading.textContent='Schema';schemaGroup.append(schemaHeading);
 for(const role of roles){
  let group=groups.get(role.group);
  if(!group){group=document.createElement('section');group.dataset.group=role.group;const heading=document.createElement('h2');heading.className='group-heading';heading.textContent=role.group==='element'?'Tag':role.group;group.append(heading);el('catalog').append(group);groups.set(role.group,group);}
  const holder=document.createElement('div'),row=document.createElement('div');row.className='role-row';row.dataset.role=role.id;
  const swatch=document.createElement('label');swatch.className='swatch native';const picker=document.createElement('input');picker.type='color';picker.id='picker-'+role.id;picker.setAttribute('aria-label','Choose '+role.label+' foreground');swatch.append(picker);
  const button=document.createElement('button');button.className='role-label';button.id='role-'+role.id;
- button.textContent=shortName(role);button.setAttribute('aria-label',role.label);button.title=role.label;button.addEventListener('click',()=>choose(role.id));
+ button.textContent=role.displayLabel;button.setAttribute('aria-label',role.displayLabel);button.setAttribute('aria-controls','inspector');button.setAttribute('aria-expanded','false');button.title=role.label+(role.schema&&role.group!=='schema'?' · Shared with Schema':'');button.addEventListener('click',()=>choose(role.id));
+ if(role.schema&&role.group!=='schema'){const badge=document.createElement('span');badge.className='schema-shared';badge.textContent='· Schema';button.append(badge);}
  const input=document.createElement('input');input.type='text';input.className='hex';input.setAttribute('aria-label',role.label+' authored foreground');input.spellcheck=false;input.id='hex-'+role.id;
  const reset=document.createElement('button');reset.className='reset';reset.textContent='↶';reset.title='Reset '+role.label+' color and source to last saved';reset.setAttribute('aria-label',reset.title);reset.id='reset-'+role.id;
  trackEdit(input,role.id);trackEdit(picker,role.id);
@@ -276,7 +281,7 @@ for(const role of roles){
  const inheritLabel=document.createElement('label');inheritLabel.className='inherit-check';
  const inherit=document.createElement('input');inherit.type='checkbox';inherit.id='inherit-'+role.id;inherit.setAttribute('aria-label','Inherit '+role.label+' color');inheritLabel.append(inherit,'Inherit');
  const from=document.createElement('select');from.className='from';from.id='from-'+role.id;from.setAttribute('aria-label',role.label+' inheritance source');
- const sources=[['','Default'],['native','VS Code theme'],...roles.filter(r=>r.id!==role.id).map(r=>[r.id,r.label])];
+ const sources=[['','Default'],['native','VS Code theme'],...roles.filter(r=>r.id!==role.id).sort((a,b)=>a.displayLabel.localeCompare(b.displayLabel)).map(r=>[r.id,r.displayLabel])];
  for(const [value,label] of sources){const option=document.createElement('option');option.value=value;option.textContent=label;from.append(option);}
  inherit.addEventListener('input',()=>{
   if(inherit.checked)sendInheritance(inherit,from.value,role.id);
@@ -294,43 +299,33 @@ for(const property of properties.filter(p=>p!=='foreground')){
  const input=document.createElement(['bold','italic','underline','strikethrough'].includes(property)?'select':'input');input.id=property;
  if(input.tagName==='SELECT'){for(const [value,text]of [['','Inherit'],['true','On'],['false','Off'],['native','VS Code theme']]){const o=document.createElement('option');o.value=value;o.textContent=text;input.append(o);}}
  else{input.type='text';input.placeholder=property==='intensity'?'0–1 / native':'bold italic… / native';input.title=property==='intensity'?'RGB blend against the palette background, not opacity':'bold, italic, underline, strikethrough, or native';}
- const reset=document.createElement('button');reset.id='reset-'+property;reset.className='reset';reset.textContent='↶';reset.title='Reset '+property+' to last saved';reset.setAttribute('aria-label',reset.title);reset.addEventListener('click',()=>send('reset',undefined,{...fieldScope(),property}));
+ const reset=document.createElement('button');reset.id='reset-'+property;reset.className='reset';reset.textContent='↶';reset.title='Reset '+property+' to last saved';reset.setAttribute('aria-label',reset.title);reset.addEventListener('click',()=>send('reset',undefined,{...fieldScope(expanded),property}));
  const info=document.createElement('small');info.id='source-'+property;info.className='source';line.append(label,input,reset);box.append(line);el('properties').append(box);el('property-sources').append(info);
- if(input.type==='text')trackEdit(input,undefined,property);
- input.addEventListener('input',()=>{let value=input.value;if(value==='')value=null;else if(property==='intensity'&&value.trim()&&Number.isFinite(Number(value)))value=Number(value);else if(input.tagName==='SELECT'&&value!=='native')value=value==='true';sendField(input,value,property);});
+ if(input.type==='text')trackEdit(input,()=>expanded,property);
+ input.addEventListener('input',()=>{let value=input.value;if(value==='')value=null;else if(property==='intensity'&&value.trim()&&Number.isFinite(Number(value)))value=Number(value);else if(input.tagName==='SELECT'&&value!=='native')value=value==='true';sendField(input,value,property,expanded);});
 }
-function visibleInspectorRole(){
- return roles.find(role=>role.id===state?.role&&!rows.get(role.id).holder.hidden)
-     ??roles.find(role=>!rows.get(role.id).holder.hidden);
+function setTab(next){
+ tab=next;
+ for(const role of roles){const group=tab==='declarative'&&role.schema&&role.group!=='part'?schemaGroup:groups.get(role.group);group.append(rows.get(role.id).holder);}
+ if(tab==='declarative')el('catalog').prepend(schemaGroup);else schemaGroup.remove();
+ for(const name of ['syntax','declarative'])el('tab-'+name).setAttribute('aria-pressed',String(tab===name));
+ filter();el('catalog').scrollTop=0;
 }
+for(const name of ['syntax','declarative'])el('tab-'+name).addEventListener('click',()=>setTab(name));
 function filter(){
- let count=0;
+ let count=0,total=0;
  const query=el('filter').value.trim().toLowerCase();
  for(const role of roles){
-  const {holder}=rows.get(role.id);
-  const terms=[role.label,shortName(role),role.id,groups.get(role.group).firstChild.textContent].join(' ').toLowerCase();
-  holder.hidden=!terms.includes(query)&&!state?.rejectedInputs.some(input=>input.role===role.id);
-  if(!holder.hidden)count++;
+  const {holder}=rows.get(role.id), inTab=tab==='syntax'?!['part','event','schema'].includes(role.group):role.schema||['part','event','schema'].includes(role.group);
+  const terms=[role.label,role.displayLabel,role.id,role.schema?'Schema':'',groups.get(role.group).firstChild.textContent].join(' ').toLowerCase();
+  holder.hidden=!inTab||(!terms.includes(query)&&!state?.rejectedInputs.some(input=>input.role===role.id));
+  if(inTab)total++;if(!holder.hidden)count++;
  }
- for(const group of groups.values())group.hidden=![...group.children].some(child=>child!==group.firstChild&&!child.hidden);
- el('empty').hidden=count!==0;el('count').textContent=count===roles.length?count+' colors':count+' / '+roles.length+' colors';
+ for(const group of [...groups.values(),schemaGroup])group.hidden=![...group.children].some(child=>child!==group.firstChild&&!child.hidden);
+ el('empty').hidden=count!==0;el('count').textContent=count===total?count+' colors':count+' / '+total+' colors';
  if(expanded&&rows.get(expanded).holder.hidden){expanded=undefined;el('inspector').hidden=true;}
- const role=visibleInspectorRole(),advanced=el('advanced');
- advanced.disabled=!role;advanced.title=role?'Advanced properties for '+role.label:'Advanced properties';
- advanced.setAttribute('aria-label',advanced.title);advanced.setAttribute('aria-expanded',String(!!expanded));
+ for(const role of roles){const row=rows.get(role.id);row.button.setAttribute('aria-expanded',String(expanded===role.id));row.row.classList.toggle('selected',expanded===role.id);}
 }
-function toggleAdvanced(){
- if(expanded){
-  expanded=undefined;paint(state);el('advanced').focus();return;
- }
- const role=visibleInspectorRole();
- if(!role||!state)return;
- if(role.id!==state.role)choose(role.id);
- expanded=role.id;paint(state);
- el('inspector').scrollIntoView({block:'nearest'});el('close-advanced').focus({preventScroll:true});
-}
-el('advanced').addEventListener('click',toggleAdvanced);
-el('close-advanced').addEventListener('click',toggleAdvanced);
 el('filter').addEventListener('input',()=>{filter();el('catalog').scrollTop=0;});
 for(const id of ['target','destination'])el(id).addEventListener('input',()=>send(id,el(id).value));
 for(const family of ['all','data','document'])el(family).addEventListener('input',()=>send('assign',el(family).value,{family}));
@@ -342,7 +337,7 @@ el('global-overrides').addEventListener('click',()=>{el('assignments').open=fals
 el('confirm-revert').addEventListener('click',()=>send('confirm-revert',true));el('cancel-revert').addEventListener('click',()=>send('confirm-revert',false));el('revert-dialog').addEventListener('cancel',event=>{event.preventDefault();send('confirm-revert',false);});
 el('save').addEventListener('click',()=>{if(!el('save').disabled)send('save');});
 for(const id of ['retry-scratchpads','move-scratchpads','revert','export','undo','redo','apply','discard-input','open-scratchpad','restore-example'])el(id).addEventListener('click',()=>send(id));
-for(const id of ['Document','Data','Interpolation'])el(id).addEventListener('click',()=>send('example',id));
+el('example-choice').addEventListener('input',()=>send('example',el('example-choice').value));
 for(const id of ['new','duplicate','rename'])el(id).addEventListener('click',()=>send('prompt-name',id));
 
 let paletteAction;
@@ -379,8 +374,6 @@ function paint(s){
  if(modeChanged&&!contextChanged&&!rejected&&editGroups.size>0)return;
  const replace=contextChanged||modeChanged;
  for(const [input,sequence] of awaitingInput)if(sequence<=s.inputSequence)awaitingInput.delete(input);
- s={...s,...s.rows[s.role]};if(selected&&selected!==s.role)expanded=undefined;
- if(rejected&&rejected.property!=='foreground'&&rejected.role===s.role)expanded=s.role;
  if(contextChanged){endOtherEdits();awaitingInput.clear();}
  if(replace&&editGroups.has(active)&&!awaitingInput.has(active))active.blur();
  state=s;const paletteMap=new Map(s.builtins.map(p=>[p.id,p.name]));for(const p of s.draft.palettes)paletteMap.set(p.id,p.name);
@@ -419,13 +412,12 @@ function paint(s){
   const row=rows.get(role.id),value=s.rows[role.id],authored=value.authored.foreground,effective=value.resolved.style.foreground,source=value.resolved.sources.foreground;
   const native=value.nativeOwned||!effective;
   row.row.classList.toggle('changed',value.changed);
-  row.row.classList.toggle('selected',role.id===s.role);row.button.setAttribute('aria-pressed',String(role.id===s.role));
   row.input.disabled=row.picker.disabled=false;
   const rejectedSource=rejectedFor(role.id,'foreground','inherit');
   row.inherit.checked=!!rejectedSource||authored===undefined||authored==='native';row.from.disabled=!row.inherit.checked;
   row.from.value=rejectedSource?.text??(authored==='native'?'native':value.inherits);row.from.dataset.acceptedSource=value.inherits;
   if(rejectedSource)row.from.setAttribute('aria-invalid','true');else row.from.removeAttribute('aria-invalid');
-  const fallbackLabel=!row.inherit.checked?'From…':!isPalette?'Base':(role.fallbackLabel??'Default');
+  const fallbackLabel=!row.inherit.checked?'From…':!isPalette?'Base':(roles.find(r=>r.id===role.fallback)?.displayLabel??'Default');
   if(row.from.options[0].textContent!==fallbackLabel)row.from.options[0].textContent=fallbackLabel;
   row.from.title=rejectedSource?.error??('Inherit from '+row.from.selectedOptions[0]?.textContent+' · '+source);
   const unresolved=paintField(row.input,authored,role.id,'foreground',replace);
@@ -437,20 +429,19 @@ function paint(s){
   if(pickerColor)row.picker.value=pickerColor.length<=5?'#'+[...pickerColor.slice(1,4)].map(c=>c+c).join(''):pickerColor.slice(0,7);
  }
  const inspector=el('inspector');inspector.hidden=!expanded;
- if(expanded){const role=roles.find(r=>r.id===s.role),example=role.example;el('inspector-title').textContent=role.label;if(inspector.parentElement!==rows.get(s.role).holder)rows.get(s.role).holder.append(inspector);
+ if(expanded){const role=roles.find(r=>r.id===expanded),example=role.example, detail=s.rows[expanded];el('inspector-title').textContent=role.label;if(inspector.parentElement!==rows.get(expanded).holder)rows.get(expanded).holder.append(inspector);
   el('example').replaceChildren();if(example){let at=-1;for(let i=0;i<(example.occurrence??1);i++)at=example.code.indexOf(example.highlight,at+1);const mark=document.createElement('mark');mark.textContent=example.highlight;el('example').append(example.code.slice(0,at),mark,example.code.slice(at+example.highlight.length));}
 
-  const style=s.resolved.style, flags=style.fontStyle?.split(/\\s+/);
+  const style=detail.resolved.style, flags=style.fontStyle?.split(/\\s+/);
   const authoredLine=flag=>typeof style[flag]==='boolean'||(style[flag]!=='native'&&flags!==undefined);
   el('native-decoration-note').hidden=authoredLine('underline')===authoredLine('strikethrough');
-  el('effective').textContent=s.nativeOwned?'Native bracket coloring owns this range.':s.resolved.style.foreground?'Effective '+s.resolved.style.foreground+' · '+s.resolved.sources.foreground:'Native-managed · RGB unavailable';
-  el('resolution').textContent='Authored '+(s.authored.foreground??'inherit')+' → '+s.resolved.sources.foreground+'. Reset restores the last saved property. Native explicitly delegates to VS Code.';
-  for(const property of properties.filter(p=>p!=='foreground')){const node=el(property);node.disabled=false;const unresolved=paintField(node,s.authored[property],s.role,property,replace);el('reset-'+property).disabled=s.authored[property]===s.saved[property]&&!unresolved;el('source-'+property).textContent=property+' · '+(s.resolved.style[property]??'VS Code theme')+' · '+s.resolved.sources[property]+(property==='intensity'?' · RGB base '+s.resolved.background:'');}
+  el('effective').textContent=detail.nativeOwned?'Native bracket coloring owns this range.':detail.resolved.style.foreground?'Effective '+detail.resolved.style.foreground+' · '+detail.resolved.sources.foreground:'Native-managed · RGB unavailable';
+  el('resolution').textContent='Authored '+(detail.authored.foreground??'inherit')+' → '+detail.resolved.sources.foreground+'. Reset restores the last saved property. Native explicitly delegates to VS Code.';
+  for(const property of properties.filter(p=>p!=='foreground')){const node=el(property);node.disabled=false;const unresolved=paintField(node,detail.authored[property],expanded,property,replace);el('reset-'+property).disabled=detail.authored[property]===detail.saved[property]&&!unresolved;el('source-'+property).textContent=property+' · '+(detail.resolved.style[property]??'VS Code theme')+' · '+detail.resolved.sources[property]+(property==='intensity'?' · RGB base '+detail.resolved.background:'');}
  }
  el('move-scratchpads').disabled=!isPalette;el('rename').disabled=!isPalette;el('delete').disabled=!isPalette||s.builtins.some(p=>p.id===id);el('restore').hidden=!isPalette||!s.builtins.some(p=>p.id===id);el('duplicate').disabled=el('export').disabled=!s.target.startsWith('palette:');
- for(const example of ['Document','Data','Interpolation']){el(example).setAttribute('aria-pressed',String(s.activeExample===example));el(example).disabled=s.switchingExample;}
- const exampleName=el(s.activeExample).textContent;
- el('example-choice').textContent=exampleName;el('example-choice').setAttribute('aria-label','Scratchpad example: '+exampleName);
+ el('example-choice').value=s.activeExample;el('example-choice').disabled=s.switchingExample;
+ const exampleName=el('example-choice').selectedOptions[0].textContent;
  el('open-scratchpad').disabled=el('restore-example').disabled=s.switchingExample;
  el('open-scratchpad').title='Open '+exampleName+' · '+(isPalette?(names[id]??id):familyNames[family]+' overrides')+' · '+s.mode;
  el('previewMode').textContent=s.mode!==s.previewMode?s.previewMode+' editor background':'';

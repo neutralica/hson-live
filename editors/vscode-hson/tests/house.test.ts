@@ -25,7 +25,7 @@ async function run() {
       const pieces = tokens.filter(token => token.range.start >= start && token.range.end <= start + name!.length);
       let offset = start;
       const expected = name!.split(/(:)/).map((value, index) => {
-        const result = { range: { start: offset, end: offset + value.length }, type: value === ':' ? 'hsonColon' : type,
+        const result = { range: { start: offset, end: offset + value.length }, type: value === ':' ? name === 'hson:part' ? 'hsonPartDeclarationColon' : 'hsonColon' : type,
           modifiers: value === ':' ? [] : [index === 0 ? 'hsonQualifier' : 'hsonLocalName'] };
         offset += value.length; return result;
       });
@@ -177,7 +177,7 @@ async function run() {
       ['for:', 'hsonIteration'], ['per:', 'hsonIteration'], ['title=', 'hsonProperty']] as const) {
       const start = text.indexOf(needle);
       assert.equal(at(start)?.type, type);
-      assert.equal(at(start + needle.length - 1)?.type, needle.endsWith(':') ? 'hsonColon' : 'hsonOperator');
+      assert.equal(at(start + needle.length - 1)?.type, needle === 'hson:' ? 'hsonPartDeclarationColon' : needle.endsWith(':') ? 'hsonColon' : 'hsonOperator');
     }
     const ordinary = text.indexOf('data:data'), connector = text.lastIndexOf('data:data');
     assert.equal(at(ordinary)?.type, 'hsonReceiving');

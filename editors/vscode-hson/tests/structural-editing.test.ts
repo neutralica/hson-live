@@ -6,6 +6,7 @@ import { tokenize_authored_document_library } from "../../../src/api/transform/p
 import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
 import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad.js";
 import { hsonLiveMap } from "../../../src/api/livemap/livemap.public.js";
+import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import { formatting_target_is_current } from "../src/formatting-target.js";
 import {
   StructuralDocumentEvidenceCache,
@@ -477,6 +478,69 @@ check("all four semantic member tags share structural regions and formatting", (
   const stillFormatted = format(contextInvalid);
   assert.ok(stillFormatted.includes('Hson.data`<main <p "x"/>/>`'));
   assert.ok(stillFormatted.includes('Hson.document`<foo 1>`'));
+});
+check("Schema formatting preserves its compiled definition and structural literals", () => {
+  const body = [
+    '<hson:schema:data',
+    '<defs <',
+    "'Label' <string>",
+    '>>',
+    '<object <',
+    "'profile' <object <",
+    "'name' <ref \"Label\">",
+    "'tags' optional <array <string>>",
+    "'choice' <union [",
+    '<exact "[literal]">, // [comment]',
+    '<number>',
+    ']>',
+    '>>',
+    '>>',
+    '>',
+  ].join('\n');
+  const before = compile_hson_schema_declaration(body);
+  assert.ok(before.ok, JSON.stringify(before));
+  const input = authored('\n' + body + '\n', 'schema') + '\nconst outside = [1, 2];';
+  const expectedBody = [
+    '<hson:schema:data',
+    '  <defs <',
+    "      'Label' <string>",
+    '    >>',
+    '  <object <',
+    "      'profile' <object <",
+    "          'name' <ref \"Label\">",
+    "          'tags' optional <array <string>>",
+    "          'choice' <union «",
+    '              <exact "[literal]">, // [comment]',
+    '              <number>',
+    '            »>',
+    '        >>',
+    '    >>',
+    '>',
+  ].join('\n');
+  const output = format(input);
+  assert.equal(output, authored('\n' + expectedBody + '\n', 'schema') + '\nconst outside = [1, 2];');
+  const after = compile_hson_schema_declaration(expectedBody);
+  assert.ok(before.ok && after.ok);
+  assert.deepEqual(after.value.orderedDefinition, before.value.orderedDefinition);
+  assert.equal(format(output), output);
+  for (const [source, expected] of [
+    ['<hson:schema:data <tuple [<string>, <number>]>>', '<hson:schema:data <tuple «<string>, <number>»>>'],
+  ]) {
+    const original = compile_hson_schema_declaration(source), converted = compile_hson_schema_declaration(expected);
+    assert.ok(original.ok && converted.ok);
+    assert.deepEqual(converted.value.orderedDefinition, original.value.orderedDefinition);
+    assert.equal(format(authored(source, 'schema')), authored(expected, 'schema'));
+  }
+  const open = input.indexOf('[\n');
+  assert.equal(applyEdits(input, structural_formatting_edits('/workspace/source.ts', 'typescript', input,
+    { insertSpaces: true, tabSize: 2 }, { start: open, end: open + 1 })), input);
+  assert.equal(format(authored('\n<hson:schema:data <union [<number>,\n', 'schema')), authored('\n<hson:schema:data <union [<number>,\n', 'schema'));
+  const marked = authored('<hson:schema:data <union |>>', 'schema');
+  assert.equal(arrayPair(marked), true);
+  const offset = marked.indexOf('|');
+  const unmarked = marked.replace('|', '');
+  assert.deepEqual(structural_newline_plan('/workspace/source.ts', 'typescript', unmarked, offset, { insertSpaces: true, tabSize: 2 }, '\n'),
+    { beforeCursor: '\n    ', afterCursor: '\n  ' });
 });
 check("Event templates stay outside canonical formatting and canonical typing helpers", () => {
   const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");

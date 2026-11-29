@@ -35,7 +35,6 @@ assert.deepEqual(manifest.activationEvents, [
   "onLanguage:typescriptreact",
   "onLanguage:javascript",
   "onLanguage:javascriptreact",
-  "onLanguage:hson",
   "onLanguage:markdown",
 ]);
 assert.deepEqual(manifest.contributes.languages[0].extensions, [".hson"]);

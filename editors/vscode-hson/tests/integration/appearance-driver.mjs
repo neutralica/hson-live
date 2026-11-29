@@ -187,8 +187,7 @@ export function monitor_appearance_ui(workspace, port) {
       }else if(request.action==='confirm-revert'){if(!document.getElementById('revert-dialog').open)throw new Error('Confirmation not open');document.getElementById(request.cancel?'cancel-revert':'confirm-revert').click();
       }else if(request.action==='confirm-palette'){const dialog=document.getElementById('palette-dialog');if(!dialog.open)throw new Error('Palette confirmation not open');document.getElementById(request.cancel?'cancel-palette':'confirm-palette').click();
       }else if(request.action==='select-role'){
-        const node=document.getElementById('role-'+request.role);reveal(node);if(node.getAttribute('aria-pressed')!=='true')node.click();
-        const advanced=document.getElementById('advanced');if(request.advanced&&advanced.getAttribute('aria-expanded')!=='true')advanced.click();
+        const node=document.getElementById('role-'+request.role);if(!node.getClientRects().length)document.getElementById(request.role.startsWith('part.')||request.role.startsWith('event.')||request.role.startsWith('schema.')?'tab-declarative':'tab-syntax').click();reveal(node);if(node.getAttribute('aria-expanded')==='true'&&document.getElementById('foreground')?.closest('.role-row')?.dataset.role!==request.role)node.click();if(node.getAttribute('aria-expanded')!=='true')node.click();
       }else if(request.action==='details'){document.getElementById(request.control).open=request.open;
       }else if(request.action==='catalog-top'){document.getElementById('catalog').scrollTop=0;
       }else if(request.action==='metrics'){
@@ -207,7 +206,8 @@ export function monitor_appearance_ui(workspace, port) {
           firstRowTop:rows[0].getBoundingClientRect().top,headerBottom:document.querySelector('header').getBoundingClientRect().bottom,
           properties:[...document.querySelectorAll('#properties input,#properties select')].map(node=>node.id),
           groups:[...document.querySelectorAll('[data-group]')].map(node=>node.dataset.group),
-          editorExample:[...document.querySelectorAll('.examples button')].find(node=>node.getAttribute('aria-pressed')==='true')?.id,
+          editorExample:document.getElementById('example-choice').value,
+          exampleOptions:[...document.getElementById('example-choice').options].map(option=>option.textContent),
           saveDisabled:document.getElementById('save').disabled,inputInvalid:document.getElementById('foreground').getAttribute('aria-invalid'),
           editingMode:['dark','light'].find(mode=>document.getElementById(mode).getAttribute('aria-pressed')==='true'),
           previewMode:document.getElementById('previewMode').textContent,
@@ -221,7 +221,10 @@ export function monitor_appearance_ui(workspace, port) {
           contextNote:document.getElementById('context-note').textContent,
           paletteMenuOpen:document.getElementById('management').open,saveOptionsOpen:document.getElementById('save-options').open,
           swatches:Object.fromEntries(rows.map(row=>{const swatch=row.querySelector('.swatch');return [row.dataset.role,{color:getComputedStyle(swatch).backgroundColor,hex:swatch.style.getPropertyValue('--swatch'),picker:row.querySelector('input[type=color]').value,inherit:row.querySelector('input[type=checkbox]').checked,source:row.querySelector('.from').value,acceptedSource:row.querySelector('.from').dataset.acceptedSource,sourceInvalid:row.querySelector('.from').getAttribute('aria-invalid'),disabled:row.querySelector('.from').disabled}];})),
-          groupLabels:[...document.querySelectorAll('.group-heading')].map(node=>node.textContent),
+          groupLabels:[...document.querySelectorAll('.group-heading')].filter(node=>node.parentElement.getBoundingClientRect().height).map(node=>node.textContent),
+          expandedRole:document.getElementById('inspector').parentElement?.querySelector('.role-row')?.dataset.role,
+          options:[...(document.getElementById('from-comment.line')?.options??[])].map(option=>({value:option.value,label:option.textContent})),
+          rowLabels:Object.fromEntries(rows.map(row=>[row.dataset.role,row.querySelector('.role-label').firstChild.textContent])),
           expanded:document.getElementById('inspector').hidden===false};
       }else if (request.action === "input") {
         const input = document.getElementById(request.control);

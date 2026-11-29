@@ -11,6 +11,7 @@ import { tokenize_hson, tokenize_authored_document_library, hson_grammar_checkpo
 import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad.js";
 import type { Tokens } from "../../../src/api/transform/token.types.js";
 import { discover_hson_tagged_templates, type HsonAuthoringKind } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
+import { compile_hson_schema_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 import type { StandaloneAuthoringMode } from './authoring-mode.js';
 
@@ -863,6 +864,52 @@ function eventIndentationEdits(
   return edits;
 }
 
+/** Schema uses its production compiler to guard edits to its distinct grammar. */
+function schemaFormattingEdits(text: string, region: StructuralRegion, fileName: string, requested?: StructuralRange): StructuralEdit[] {
+  if (region.protectedRanges.length !== 0) return [];
+  const meaning = (body: string): string | undefined => {
+    try {
+      const hostText = "`" + body + "`";
+      const source = { fileName, hostText, authoringKind: "schema" as const, tagRange: { start: 0, end: 0 },
+        templateRange: { start: 0, end: hostText.length }, bodyRange: { start: 1, end: hostText.length - 1 } };
+      const result = compile_hson_schema_tagged_source(source).compilation;
+      return result.ok ? JSON.stringify(result.value.orderedDefinition) : undefined;
+    } catch { return undefined; }
+  };
+  const body = text.slice(region.bodyRange.start, region.bodyRange.end);
+  const before = meaning(body);
+  if (before === undefined) return [];
+  const { frames, protectedRanges } = editingLayout(text, region);
+  const edits: StructuralEdit[] = [];
+  for (const frame of frames) {
+    if (frame.opener !== "[" || frame.closer !== "]" || frame.end === undefined) continue;
+    if (requested && (frame.start < requested.start || frame.end >= requested.end)) continue;
+    edits.push({ start: frame.start, end: frame.start + 1, text: "«" },
+      { start: frame.end, end: frame.end + 1, text: "»" });
+  }
+  for (let start = lineStart(text, region.bodyRange.start); start < region.bodyRange.end;) {
+    const newline = text.indexOf("\n", start);
+    const end = newline === -1 ? region.bodyRange.end : Math.min(newline, region.bodyRange.end);
+    const content = start + (/^[ \t]*/.exec(text.slice(start, end))?.[0].length ?? 0);
+    if (start >= region.bodyRange.start && content < end && text[content] !== "\r"
+      && !text.startsWith("//", content)
+      && !protectedRanges.some(span => span.start < content && span.end > start)
+      && (!requested || start >= requested.start && content < requested.end)) {
+      const depth = frames.filter(frame => frame.start < content && (frame.end === undefined || frame.end > content)).length;
+      const indentation = region.baseIndentation + STRUCTURAL_INDENTATION.repeat(depth);
+      if (text.slice(start, content) !== indentation) edits.push({ start, end: content, text: indentation });
+    }
+    if (newline === -1 || newline >= region.bodyRange.end) break;
+    start = newline + 1;
+  }
+  let candidate = body;
+  for (const edit of [...edits].sort((a, b) => b.start - a.start || b.end - a.end)) {
+    const start = edit.start - region.bodyRange.start, end = edit.end - region.bodyRange.start;
+    candidate = candidate.slice(0, start) + edit.text + candidate.slice(end);
+  }
+  return meaning(candidate) === before ? edits : [];
+}
+
 export function structural_formatting_edits(
   fileName: string,
   languageId: StructuralLanguage,
@@ -883,6 +930,10 @@ export function structural_formatting_edits(
     if (eventSubstitutions.some(hole => region.bodyRange.start > hole.start && region.bodyRange.start < hole.end)) continue;
     if (region.event) {
       edits.push(...eventIndentationEdits(text, region, options, requestedRange));
+      continue;
+    }
+    if (region.authoringKind === "schema") {
+      edits.push(...schemaFormattingEdits(text, region, fileName, requestedRange));
       continue;
     }
     const body = maskProtectedSource(text, region);

@@ -32,7 +32,6 @@
     "onLanguage:typescriptreact",
     "onLanguage:javascript",
     "onLanguage:javascriptreact",
-    "onLanguage:hson",
     "onLanguage:markdown"
   ],
   "scripts": {
@@ -732,6 +731,22 @@
         "description": "Hson quote"
       },
       {
+        "id": "hsonPartDeclarationColon",
+        "description": "Part declaration colon"
+      },
+      {
+        "id": "hsonSchemaDeclaration",
+        "description": "Schema declaration"
+      },
+      {
+        "id": "hsonSchemaDeclarationColon",
+        "description": "Schema declaration colon"
+      },
+      {
+        "id": "hsonEventDeclarationColon",
+        "description": "Event declaration colon"
+      },
+      {
         "id": "hsonEventHead",
         "description": "Event declaration head"
       },
@@ -1012,6 +1027,18 @@
             "punctuation.definition.string.begin.hson",
             "punctuation.definition.string.end.hson",
             "string.quoted.double.hson"
+          ],
+          "hsonPartDeclarationColon": [
+            "punctuation.separator.attribute.hson"
+          ],
+          "hsonSchemaDeclaration": [
+            "keyword.declaration.part.hson"
+          ],
+          "hsonSchemaDeclarationColon": [
+            "keyword.declaration.part.hson"
+          ],
+          "hsonEventDeclarationColon": [
+            "keyword.declaration.part.hson"
           ],
           "hsonEventHead": [
             "keyword.declaration.part.hson"
@@ -1447,6 +1474,18 @@
             "punctuation.definition.string.end.hson",
             "string.quoted.double.hson"
           ],
+          "hsonPartDeclarationColon": [
+            "punctuation.separator.attribute.hson"
+          ],
+          "hsonSchemaDeclaration": [
+            "keyword.declaration.part.hson"
+          ],
+          "hsonSchemaDeclarationColon": [
+            "keyword.declaration.part.hson"
+          ],
+          "hsonEventDeclarationColon": [
+            "keyword.declaration.part.hson"
+          ],
           "hsonEventHead": [
             "keyword.declaration.part.hson"
           ],
@@ -1880,6 +1919,18 @@
             "punctuation.definition.string.begin.hson",
             "punctuation.definition.string.end.hson",
             "string.quoted.double.hson"
+          ],
+          "hsonPartDeclarationColon": [
+            "punctuation.separator.attribute.hson"
+          ],
+          "hsonSchemaDeclaration": [
+            "keyword.declaration.part.hson"
+          ],
+          "hsonSchemaDeclarationColon": [
+            "keyword.declaration.part.hson"
+          ],
+          "hsonEventDeclarationColon": [
+            "keyword.declaration.part.hson"
           ],
           "hsonEventHead": [
             "keyword.declaration.part.hson"

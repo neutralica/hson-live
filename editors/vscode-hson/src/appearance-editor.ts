@@ -283,7 +283,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       const palettes = new Map([...builtinPalettes, ...this.saved.palettes].map(palette => [palette.id, palette]));
       const candidates = [...palettes.values()].filter(palette => 'palette:'+palette.id !== target);
       const choice = await vscode.window.showQuickPick(candidates.map(palette => ({label:palette.name,description:palette.id,id:palette.id})),
-        {placeHolder:'Move ALL retained scratchpads: Document, Data and TS, both Dark and Light. Choose a saved palette.'});
+        {placeHolder:'Move ALL retained scratchpads: Document, Data and Declarative, both Dark and Light. Choose a saved palette.'});
       if (choice) {
         if (!paletteById(configured(this.configuration()), choice.id) || !paletteById(this.draft, choice.id)) throw new Error('Destination palette is no longer available');
         await this.scratchpads.reassign(target,'palette:'+choice.id);
@@ -520,8 +520,6 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     await panel.webview.postMessage({type:'state',draft:this.draft,comparison:this.comparison,dirty:JSON.stringify(this.saved)!==JSON.stringify(this.draft),
       sharedTarget:this.editTarget.startsWith('palette:') ? this.editTarget : this.validTarget(this.lastSharedTarget) ? this.lastSharedTarget : 'palette:house',
       appearanceError:this.error,retainedTargets:this.scratchpads.targets(),scratchpadError:this.scratchpads.error,rows,confirmingRevert:!!this.revertConfirmation,builtins:builtinPalettes.map(p=>({id:p.id,name:p.name})),canUndo:!!this.undoStack.length,canRedo:!!this.redoStack.length,inputRevision:this.inputRevision,inputSequence:this.inputSequence,rejectedInputs:this.rejectedInputs,saving:!!this.saving,switchingExample:this.switchingExample,configurationInvalid:!!this.configurationError,conflict:this.conflict,assignmentsChanged:JSON.stringify(this.saved.assignments)!==JSON.stringify(this.draft.assignments),activeExample:this.activeExample,role:this.role,mode:this.mode,previewMode:currentMode(),target:this.editTarget,destination:this.destination,
-      nativeOwned:rows[this.role]?.nativeOwned,
-      authored:roles?.[this.role]?.[this.mode]??{},inherits:roles?.[this.role]?.inherits??'',resolved:resolveStyle(effective,family,this.role,this.mode),
       error:[...new Set([this.configurationError, this.scratchpadActionError, this.scratchpads.error, ...this.missingPalettes().map(target => `Settings no longer contain retained palette ${target.slice(8)} (${this.scratchpads.references(target).join(', ')}). Its source remains available: select the retained palette to open or Move Scratchpads.`), ...this.rejectedInputs.map(input => input.error), this.error, this.conflict?'Configuration changed elsewhere; Revert before saving.':''].filter(Boolean))].join('\n')});
   }
   dispose():void{this.disposed=true;this.panel?.dispose();this.renderer.dispose();for(const sub of this.subscriptions)sub.dispose();}

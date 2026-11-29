@@ -1820,7 +1820,7 @@ async function runSchemaMvp(workspace: string, extensionPath: string): Promise<v
   const document = await vscode.workspace.openTextDocument(uri);
   const editor = await vscode.window.showTextDocument(document);
   const roles = [
-    ["hson:schema:data", "hsonDeclaration"], ["object", "hsonType"], ["'label'", "hsonProperty"],
+    ["hson", "hsonSchemaDeclaration"], ["object", "hsonType"], ["'label'", "hsonProperty"],
     ["optional", "hsonFlag"], ["'Count'", "hsonPartLibrary"], ['"Count"', "hsonReference"],
     ["min", "hsonPartSystemAttribute"], ["ready", "hsonString"],
   ] as const;
@@ -1863,6 +1863,49 @@ async function runSchemaMvp(workspace: string, extensionPath: string): Promise<v
   console.log("ok - rendered Schema roles, definition completion, exact and anchored compiler errors, and unsaved correction");
 }
 
+async function runSchemaSave(workspace: string): Promise<void> {
+  const uri = vscode.Uri.file(join(workspace, "hson-schema-save.ts"));
+  await vscode.workspace.fs.writeFile(uri, Buffer.from("// Schema save fixture\n"));
+  const saveTypeScript = await vscode.workspace.openTextDocument(uri);
+  const editor = await vscode.window.showTextDocument(saveTypeScript);
+  editor.options = { ...editor.options, insertSpaces: true, tabSize: 2 };
+  const replaceDocument = async (document: vscode.TextDocument, text: string): Promise<void> => {
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text);
+    assert.equal(await vscode.workspace.applyEdit(edit), true);
+  };
+  try {
+    const schemaInput = [
+      'import { Hson } from "hson-live";',
+      'const ordinary = [1, 2];',
+      'const schema = Hson.schema`',
+      '<hson:schema:data',
+      '<object <',
+      "'value' optional <union [",
+      '<exact "[text]">,',
+      '<number>',
+      ']>',
+      '>>',
+      '>',
+      '`;',
+      '',
+    ].join('\n');
+    const schemaExpected = schemaInput.replace(
+      '\n<object <\n\'value\' optional <union [\n<exact "[text]">,\n<number>\n]>\n>>',
+      '\n  <object <\n      \'value\' optional <union «\n          <exact "[text]">,\n          <number>\n        »>\n    >>',
+    );
+    await replaceDocument(saveTypeScript, schemaInput);
+    assert.equal(await saveTypeScript.save(), true);
+    assert.equal(saveTypeScript.getText(), schemaExpected, "manual save formats Schema and preserves host and string brackets");
+    await replaceDocument(saveTypeScript, schemaExpected + ' ');
+    assert.equal(await saveTypeScript.save(), true);
+    assert.equal(saveTypeScript.getText(), schemaExpected + ' ', "repeated manual save keeps Schema formatting stable");
+    console.log("ok - real VS Code manual save formats Schema");
+  } finally {
+    await vscode.workspace.fs.delete(uri).then(undefined, () => undefined);
+  }
+}
+
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension("terminal-gothic.hson-language");
   assert.ok(extension, "Hson extension was not discovered by the extension host");
@@ -1872,7 +1915,7 @@ export async function run(): Promise<void> {
 
   assert.ok(workspace);
   if (process.env.HSON_SCHEMA_MVP_TEST_ONLY === "1") { await runSchemaMvp(workspace, extension.extensionPath); return; }
-  if (process.env.HSON_EDITING_TEST_ONLY === "1") { await runStructuralKeyboard(workspace); return; }
+  if (process.env.HSON_EDITING_TEST_ONLY === "1") { await runSchemaSave(workspace); await runStructuralKeyboard(workspace); return; }
   if (process.env.HSON_EVENT_TEST_ONLY === "1") {
     await runEventAuthoring(workspace, extension.extensionPath, true);
     await runEventActionContracts(workspace);
@@ -2107,6 +2150,8 @@ const loc = hsonLiveMap.locus.create({
     await replaceDocument(saveTypeScript, typeScriptInput);
     assert.equal(await saveTypeScript.save(), true);
     assert.equal(saveTypeScript.getText(), onceFormatted, "save formatting remains idempotent");
+
+    await runSchemaSave(workspace);
 
     const markdownInput = "Prose  stays\n```hson\n <main\n<section\n/>\n />\n```\n```hson\n <\na <\nb      <c   1>>\nd 2\n>\n```\n```json\n  untouched\n```\n```Hson\n <also-untouched/>\n```\n";
     const markdownExpected = markdownInput

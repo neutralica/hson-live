@@ -22,13 +22,14 @@ async function hsonErrors(document:vscode.TextDocument) {
   return vscode.languages.getDiagnostics(document.uri).filter(diagnostic=>diagnostic.source==='Hson');
 }
 export async function checkScratchpads(workspace:string, storage?: vscode.Memento):Promise<void> {
-  const click=async(control:string)=>{await ui(workspace,{action:'key-activate',control});if(control==='delete')await ui(workspace,{action:'confirm-palette'});await pause();};
+  const click=async(control:string)=>{await ui(workspace,['Document','Data','Interpolation'].includes(control)
+    ? {action:'input',control:'example-choice',value:control} : {action:'key-activate',control});if(control==='delete')await ui(workspace,{action:'confirm-palette'});await pause();};
   const input=async(control:string,value:string)=>{if(control==='target')await selectTarget(workspace,value);else await ui(workspace,{action:'input',control,value});await pause();};
   const hex=async(role:string,value:string)=>{await ui(workspace,{action:'select-role',role});await pause();await ui(workspace,{action:'type-field',control:'foreground',value});await pause();};
   const color=(document:vscode.TextDocument,needle:string,expected:string,label=needle)=>rendered(workspace,document,label,[{needle,expected:rgb(expected)}]);
   const open=async(example:string,mode:string,target='palette:house',label='House')=>{
     await input('target',target);await click(mode);await click(example);await click('open-scratchpad');
-    return until(()=>vscode.window.visibleTextEditors.find(editor=>editor.document.fileName.includes(`${example==='Interpolation'?'TS + Hson':'Hson '+example} ${mode==='dark'?'Dark':'Light'} - ${label}`)),'open '+example+' '+mode);
+    return until(()=>vscode.window.visibleTextEditors.find(editor=>editor.document.fileName.includes(`${example==='Interpolation'?'Hson Declarative':'Hson '+example} ${mode==='dark'?'Dark':'Light'} - ${label}`)),'open '+example+' '+mode);
   };
   const closePanel=async()=>{
     const tab=vscode.window.tabGroups.all.flatMap(group=>group.tabs).find(tab=>tab.label==='Hson Appearance');
@@ -128,12 +129,51 @@ export async function checkScratchpads(workspace:string, storage?: vscode.Mement
   assert.ok(edits?.length,'Document scratchpad uses authored formatter');
   const edit=new vscode.WorkspaceEdit();edit.set(dark.document.uri,edits);assert.ok(await vscode.workspace.applyEdit(edit));
   assert.deepEqual(parse_authored_document_library(dark.document.getText()),parse_authored_document_library(darkSource));
+  const declarative=await open('Interpolation','dark');
+  const example=declarative.document.getText();
+  assert.ok(example.includes('Hson.schema`') && example.includes('Hson.event`') && example.includes('${hostValue.toUpperCase()}'));
+  const beforeSelection=vscode.workspace.textDocuments.map(document=>document.uri.toString());
+  await click('Data');assert.deepEqual(vscode.workspace.textDocuments.map(document=>document.uri.toString()),beforeSelection,'selecting a mode does not open a buffer');
+  await click('Interpolation');await closePanel();await vscode.commands.executeCommand('hson.openAppearance');
+  const modeState=await ui<{editorExample:string;exampleOptions:string[]}>(workspace,{action:'metrics'});
+  assert.equal(modeState.editorExample,'Interpolation','mode remains selected in the Appearance session');
+  assert.deepEqual(modeState.exampleOptions,['Data','Document','Declarative']);
+  const authored=example+'// authored Declarative content\n';await replace(declarative,authored);
+  await click('restore-example');await until(()=>declarative.document.getText()===example?true:undefined,'restore Declarative example');
+  await vscode.window.showTextDocument(declarative.document,vscode.ViewColumn.Two);await vscode.commands.executeCommand('undo');
+  await until(()=>declarative.document.getText()===authored?true:undefined,'native undo restores Declarative edits');
+  await replace(declarative,example);
+  const diagnostics=()=>vscode.languages.getDiagnostics(declarative.document.uri).filter(d=>d.source==='Hson'||d.source==='Hson Schema');
+  await new Promise(resolve=>setTimeout(resolve,500));assert.deepEqual(diagnostics(),[],'shipped Declarative examples are valid');
+  const reveal=(needle:string)=>{const start=declarative.document.getText().indexOf(needle);assert.ok(start>=0);declarative.revealRange(new vscode.Range(declarative.document.positionAt(start),declarative.document.positionAt(start+needle.length)));};
+  const declarations = example.replace('const document = Hson.document`', 'const document = Hson.document`<button hson:part/>\n')
+    + 'const docSchema = Hson.schema`<hson:schema:document any>`;\n';
+  await replace(declarative,declarations);
+  for (const [role, value] of [['schema.declaration','#e05a48'],['schema.declarationColon','#dfad32'],['event.head','#45c879'],
+    ['event.declarationColon','#ca68df'],['part.declaration','#4f9ddf'],['part.declarationColon','#e789b0']]) await hex(role!,value!);
+  await input('intensity','1');
+  for (const [head, markerColor, colonColor] of [['hson:schema:data','#e05a48','#dfad32'],['hson:schema:document','#e05a48','#dfad32'],
+    ['hson:event','#45c879','#ca68df'],['hson:part','#4f9ddf','#e789b0']]) {
+    reveal(head!);
+    const samples = [...head!].map((character, offset) => ({needle:head!,offset,length:1,expected:rgb(character === ':' ? colonColor! : markerColor!)}));
+    await rendered(workspace,declarative.document,head!+' declaration colors',samples);
+  }
+  await ui(workspace,{action:'screenshot',name:'declaration-colors'});
+  await replace(declarative,example);
+  await hex('element.name','#3876a5');reveal('object');await color(declarative.document,'object','#3876a5','Schema type uses selected palette');
+  await hex('event.action','#b54869');reveal('local:save');await color(declarative.document,'save','#b54869','Event action uses selected palette');
+  await replace(declarative,example.replace('hson:schema:data','hson:schema:invalid'));
+  await until(()=>diagnostics().some(d=>d.code==='HSON_DECLARATIVE_DOMAIN_UNSUPPORTED')?true:undefined,'Schema diagnostic');
+  await replace(declarative,example.replace('pointer.clientX','pointer.clientXx'));
+  await until(()=>diagnostics().some(d=>d.code==='HSON_EVENT_REFERENCE_INVALID')?true:undefined,'Event diagnostic');
+  await replace(declarative,example);await until(()=>diagnostics().length===0?true:undefined,'Declarative diagnostics clear');
+  await click('undo');await click('undo');
   const records=[];
   for(const mode of ['dark','light']) for(const example of ['Document','Data','Interpolation']) {
     const editor=await open(example,mode);
     if(example==='Data')await replace(editor,mode==='light'?'':`// Retained ${mode} Data\n<catalog <title "${mode} data" count 42>>\n`);
     if(example==='Data'&&mode==='dark')assert.ok(await editor.edit(edit=>edit.setEndOfLine(vscode.EndOfLine.CRLF)));
-    if(example==='Interpolation')await replace(editor,'import { Hson } from "hson-live/hson";\nconst host = "'+mode+' TS retained";\nconst doc = Hson.document`<article @:title "'+mode+' embedded"/>`;\nconst data = Hson.data`<catalog <title "data" count 42>>`;\n');
+    if(example==='Interpolation')await replace(editor,mode==='light'?'':'import { Hson } from "hson-live/hson";\nconst host = "'+mode+' TS retained";\nconst doc = Hson.document`<article @:title "'+mode+' embedded"/>`;\nconst data = Hson.data`<catalog <title "data" count 42>>`;\n');
     if(editor.document.getText())assert.deepEqual(await hsonErrors(editor.document),[]);
     records.push({example,mode,uri:editor.document.uri.toString(),text:editor.document.getText()});
   }

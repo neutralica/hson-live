@@ -10,10 +10,10 @@ import textmate from "vscode-textmate";
 import oniguruma from "vscode-oniguruma";
 import { appearanceSource, houseTheme, blend, generateThemes, validateGrammarScopes, brandingRuntime } from "../scripts/generate-themes.mjs";
 import { resolveCatalog as resolveAppearanceCatalog, validateExamples as validateCatalogExamples, exampleRange, catalogEntries } from "../scripts/appearance-catalog.mjs";
-const { authored_event_completion_checkpoint, HSON_APPEARANCE: appearance, hsonTokenDefinitions: definitions, hsonTokenScopes: scopes,
+const { authored_event_completion_checkpoint, observe_hson_schema_source, HSON_APPEARANCE: appearance, hsonTokenDefinitions: definitions, hsonTokenScopes: scopes,
   hsonTokenModifierDefinitions: modifiers, hsonGrammarScopes: grammarScopes, tokenAppearancePaths, segmentBindings, syntaxBindings, syntaxExamplePath, generalRules } = await appearanceSource();
 const resolveCatalog = catalog => resolveAppearanceCatalog(catalog, syntaxBindings, generalRules);
-const validateExamples = (catalog, bindings, examplePath) => validateCatalogExamples(catalog, bindings, examplePath, generalRules, source => authored_event_completion_checkpoint(source)?.spans ?? []);
+const validateExamples = (catalog, bindings, examplePath) => validateCatalogExamples(catalog, bindings, examplePath, generalRules, source => authored_event_completion_checkpoint(source)?.spans ?? [], source => observe_hson_schema_source(source).spans);
 await generateThemes({ check: true });
 const resolved = resolveCatalog(appearance);
 const syntax = appearance.syntax.hson;

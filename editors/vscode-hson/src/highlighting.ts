@@ -62,7 +62,10 @@ export function hson_literal_highlights(grammar: IGrammar, text: string, refineC
     for (const token of tokens.tokens) {
       const type = tokenType(token.scopes);
       const start = offset + token.startIndex, end = offset + Math.min(token.endIndex, line.length);
-      if (type && start < end) result.push({ range: { start, end }, type, scopes: token.scopes, modifiers: hsonModifiersForScopes(token.scopes) });
+      if (type && start < end) {
+        const partColon = token.scopes.includes("keyword.declaration.part.hson") && line.slice(token.startIndex, token.endIndex) === ":";
+        result.push({ range: { start, end }, type: partColon ? "hsonPartDeclarationColon" : type, scopes: token.scopes, modifiers: partColon ? [] : hsonModifiersForScopes(token.scopes) });
+      }
     }
     stack = tokens.ruleStack;
     offset += width;
@@ -87,12 +90,28 @@ export function embedded_binding_highlights(grammar: IGrammar, snapshot: Binding
   return tokens;
 }
 
+function declarationPieces(body: string, boundaries: readonly number[], start: number, end: number, type: HsonTokenType, colonType: HsonTokenType): HsonHighlight[] {
+  const pieces: HsonHighlight[] = [];
+  let cursor = start;
+  for (let i = start; i <= end; i++) {
+    if (i !== end && body[i] !== ":") continue;
+    if (cursor < i && boundaries[cursor] !== undefined && boundaries[i] !== undefined)
+      pieces.push({ range: { start: boundaries[cursor]!, end: boundaries[i]! }, type, scopes: [], modifiers: [] });
+    if (i < end && boundaries[i] !== undefined && boundaries[i + 1] !== undefined)
+      pieces.push({ range: { start: boundaries[i]!, end: boundaries[i + 1]! }, type: colonType, scopes: [], modifiers: [] });
+    cursor = i + 1;
+  }
+  return pieces;
+}
+
 function event_highlights(grammar: IGrammar, body: string, prefixLength: number): readonly HsonHighlight[] {
   const prefix = raw_hson_template_literal(body, { start: 0, end: prefixLength });
   const overlay: HsonHighlight[] = (authored_event_completion_checkpoint(prefix.raw)?.spans ?? []).flatMap(({ role, start, end }) => {
     const type = event_token_type(role);
+    if (type === undefined) return [];
+    if (role === "head") return declarationPieces(prefix.raw, prefix.boundaries, start, end, type, "hsonEventDeclarationColon");
     const a = prefix.boundaries[start], b = prefix.boundaries[end];
-    if (type === undefined || a === undefined || b === undefined) return [];
+    if (a === undefined || b === undefined) return [];
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, scopes: [], modifiers: [] }));
   });
   return overlay_binding_highlights(hson_literal_highlights(grammar, body, false), overlay);
@@ -102,8 +121,10 @@ function schema_highlights(grammar: IGrammar, body: string, prefixLength = body.
   const prefix = raw_hson_template_literal(body, { start: 0, end: prefixLength });
   const overlay: HsonHighlight[] = observe_hson_schema_source(prefix.raw).spans.flatMap(({ role, start, end }) => {
     const token = schema_token_classification(role);
+    if (token === undefined) return [];
+    if (role === "head") return declarationPieces(prefix.raw, prefix.boundaries, start, end, token.type, "hsonSchemaDeclarationColon");
     const a = prefix.boundaries[start], b = prefix.boundaries[end];
-    if (token === undefined || a === undefined || b === undefined) return [];
+    if (a === undefined || b === undefined) return [];
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, ...token, scopes: [] }));
   });
   return overlay_binding_highlights(hson_literal_highlights(grammar, body, false), overlay);

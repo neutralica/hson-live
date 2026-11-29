@@ -27,6 +27,40 @@ async function run() {
     .some(span => bare.slice(span.range.start, span.range.end) === "div"));
   console.log("ok - Event Appearance survives moving the literal and removing the direct import");
 
+  const schemaText = 'import { Hson } from "hson-live"; Hson.schema`<hson:schema:data <exact "schema operand">>`;';
+  const operand = schemaText.indexOf('schema operand');
+  const schemaSpans = appearance.get(grammar, { ...eventDocument, text: schemaText, version: 4 });
+  assert.ok(schemaSpans.some(span => span.role === 'value.string' && span.family === 'data'
+    && span.range.start === operand && span.range.end === operand + 'schema operand'.length));
+  const headerText = 'import { Hson } from "hson-live"; Hson.schema`<hson:schema:data <string prefix="schema operand">>`;';
+  const headerValue = '"schema operand"';
+  const headerStart = headerText.indexOf(headerValue);
+  const operandToken = hson_highlights(grammar, eventDocument.fileName, headerText)
+    .find(token => token.range.start === headerStart && token.range.end === headerStart + headerValue.length);
+  assert.equal(operandToken?.type, 'hsonString');
+  assert.deepEqual(operandToken.modifiers, [], 'semantic highlighting uses the same shared string role');
+  console.log('ok - Schema operand uses the shared value.string control');
+  const declarationText = 'import { Hson } from "hson-live"; Hson.schema`<hson:schema:data <string>>`; Hson.schema`<hson:schema:document any>`; Hson.event`<hson:event on:click local:go <>>`; Hson.document`<button hson:part/>`;';
+  const declarationSpans = appearance.get(grammar, { ...eventDocument, text: declarationText, version: 40 });
+  for (const [head, marker, colon] of [
+    ['hson:schema:data', 'schema.declaration', 'schema.declarationColon'],
+    ['hson:schema:document', 'schema.declaration', 'schema.declarationColon'],
+    ['hson:event', 'event.head', 'event.declarationColon'],
+    ['hson:part', 'part.declaration', 'part.declarationColon'],
+  ] as const) {
+    const start = declarationText.indexOf(head);
+    for (let i = 0; i < head.length; i++) {
+      const role = head[i] === ':' ? colon : marker;
+      assert.ok(declarationSpans.some(span => span.role === role && span.range.start <= start + i && span.range.end > start + i), `${head} ${i} ${role}`);
+    }
+  }
+  const legacy = readAppearance({palettes: [{id:'legacy', name:'Legacy', blendBackground: {dark:'#000000',light:'#ffffff'}, roles: {
+    'part.declaration': {dark:{foreground:'#112233'}}, 'event.head': {dark:{foreground:'#445566'}}, 'punctuation.colon': {dark:{foreground:'#778899'}}
+  }}], assignments:{all:'legacy'}, overrides:{}});
+  for (const [role, color] of [['schema.declaration','#112233'], ['schema.declarationColon','#112233'], ['event.declarationColon','#445566'], ['part.declarationColon','#778899']] as const)
+    assert.equal(resolveStyle(legacy,'all',role,'dark').style.foreground,color,role);
+  console.log('ok - declaration markers and colons classify independently and retain legacy fallbacks');
+
   const preciseText = 'import { Hson } from "hson-live";\r\nconst outside = "native";\r\n'
     + 'const event = Hson.event`<hson:event on:pointer:down local:deck.move x:num=^{pointer.clientX}\r\n'
     + '  note:str="é🧪" nested:data={<enabled true note "first\r\n second">} // comment\r\n <>>`;';
@@ -163,7 +197,7 @@ async function run() {
     const text = 'import { Hson } from "hson-live"; Hson.event`' + body + '`;';
     const spans = appearance.get(grammar, { ...eventDocument, text, version: 5 });
     assert.deepEqual(spans.filter(span => span.role === "event.head").map(span => text.slice(span.range.start, span.range.end)),
-      head === undefined ? [] : [head], body);
+      head === undefined ? [] : head.split(":").filter(Boolean), body);
     if (head === undefined) assert.ok(spans.every(span => !span.role.startsWith("event.")), body);
   }
   console.log("ok - Event Appearance head roles follow shared Declarative recognition");

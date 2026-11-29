@@ -3,7 +3,7 @@
 Hson Language adds Hson authoring, Schema tooling, and local Hson application support to VS Code.
 
 - syntax highlighting, definitions, completion, and contextual diagnostics for `.hson` files and semantic `Hson.canonical`, `Hson.data`, `Hson.document`, and `Hson.schema` tags;
-- context-sensitive angle auto-close, newline indentation, and whitespace-only formatting for recognized Hson templates and Markdown `hson` fences;
+- context-sensitive angle auto-close, newline indentation, and formatting for recognized Hson templates and Markdown `hson` fences, including Schema 2.0 bracket normalization;
 - local `Hson.event` syntax highlighting, diagnostics, completion, and contextual Action argument checks;
 - Schema-aware editing, including semantic references and path-backed completion;
 - generated TypeScript types from Hson Schema declarations;
@@ -16,7 +16,7 @@ Non-Event semantic Hson tags and supported literal `fromHson(...)` inputs use Ty
 
 Inside binding-recognized semantic Hson templates, typing `<` inserts `>` or `/>` only when the Hson parser proves one structural mode. An initially ambiguous template is left unchanged. Enter follows Hson nesting and the editor's tabs/spaces settings. Canonical Markdown fences such as ```` ```hson ```` use the same structural behavior.
 
-Use **Hson: Format Document** to run the normal host formatter and then format recognized Hson regions, or **Hson: Format Selection** for selected regions. Markdown Format Document/Selection also formats canonical `hson` fences directly. Formatting adjusts indentation, normalizes horizontal trivia between Hson tokens, and places the first member of an already-multiline data object below its opening `<`. It preserves token contents and authored blank lines; it does not serialize, reorder, or generally reflow authored Hson.
+Use **Hson: Format Document** to run the normal host formatter and then format recognized Hson regions, or **Hson: Format Selection** for selected regions. Markdown Format Document/Selection also formats canonical `hson` fences directly. Formatting adjusts indentation, normalizes horizontal trivia between Hson tokens, and places the first member of an already-multiline data object below its opening `<`. In Schema 2.0 templates, formatting indents nested declarations and normalizes structural `[ ]` pairs to `« »` when the compiled definition stays the same. It preserves authored blank lines and other token contents, and avoids serialization, reordering, and general reflow.
 
 `fromHson(...)` literals remain highlighting and diagnostic surfaces only. Structural editing and formatting do not activate there.
 

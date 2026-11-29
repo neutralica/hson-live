@@ -33,7 +33,9 @@ async function run(): Promise<void> {
     const body = '<hson:event on:click local:save\r\n note:str="🧪" <> >';
     const expected = [
       [0, 1, "<", "hsonEventStructural"],
-      [1, 11, "hson:event", "hsonEventHead"],
+      [1, 5, "hson", "hsonEventHead"],
+      [5, 6, ":", "hsonEventDeclarationColon"],
+      [6, 11, "event", "hsonEventHead"],
       [12, 14, "on", "hsonEventSelectorDomain"],
       [14, 15, ":", "hsonEventSeparator"],
       [15, 20, "click", "hsonEventSelectorName"],

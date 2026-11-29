@@ -12,6 +12,8 @@ export type AppearanceColors = Record<string,string>;
 export type AppearanceSpan = Readonly<{role: string; family: Family; range: {start:number;end:number}}>;
 export function isAppearanceRole(value: unknown): value is string {return typeof value === 'string' && Object.hasOwn(roleCatalog,value);}
 function roleFor(token: HsonHighlight): string | undefined {
+  if (token.type === 'hsonDeclaration') return 'part.declaration';
+  if (token.type === 'hsonPartDeclarationColon') return 'part.declarationColon';
   if (token.type === 'hsonString' && token.scopes.includes('string.unquoted.attribute-value.hson')) return 'value.attributeString';
   const selector = [token.type,...token.modifiers].join('.');
   return segmentBindings.find(s=>s.selector===selector)?.id ?? syntaxExamplePath(token.scopes) ?? tokenAppearancePaths[token.type];

@@ -249,7 +249,7 @@ async function checkControllerTransitions(): Promise<void> {
 
 async function checkRenderedTransitions(workspace: string): Promise<void> {
   await vscode.commands.executeCommand('hson.openAppearance');
-  const click = async (control: string) => {await ui(workspace, {action:'key-activate', control});};
+  const click = async (control: string) => {await ui(workspace, control === 'Document' ? {action:'input',control:'example-choice',value:control} : {action:'key-activate', control});};
   await click('dark');await click('Document');await click('open-scratchpad');
   for(let i=0;i<100&&!vscode.window.visibleTextEditors.some(editor=>editor.document.isUntitled&&editor.document.getText().includes('Attribute text'));i++)await pause();
   const input = async (control: string, value: string, keepFocus = false) => {await ui(workspace, {action:'input',control,value,keepFocus});};
@@ -344,7 +344,7 @@ async function checkRenderedTransitions(workspace: string): Promise<void> {
   console.log('ok - rendered cycle/hex validation, close/reopen, picker mode ownership, cancellation and keyboard entry');
 }
 
-/** Exercise the saved production decoration owner while only the imported module changes. */
+/** Exercise local Event decorations while only the imported module changes. */
 export async function checkEventAppearance(workspace: string): Promise<void> {
   const project = join(workspace, "event-appearance");
   await mkdir(join(project, "dist"), { recursive: true });
@@ -368,19 +368,18 @@ export async function checkEventAppearance(workspace: string): Promise<void> {
     await vscode.window.showTextDocument(document);
     const version = document.version;
     const adjacent = { needle: "adjacentword", expected: rgb(foreground) };
-    const [native] = await rendered(workspace, document, "Event appearance before proof", [{ needle: "eventword" }, adjacent]);
-    assert.notEqual(native, adjacent.expected);
-    for (const [step, route, expected] of [
-      ["proven", valid, adjacent.expected],
-      ["withdrawn", valid + "\nexport = {};", native],
-      ["restored", valid, adjacent.expected],
+    await rendered(workspace, document, "Event appearance before remap", [{ needle: "eventword", expected: adjacent.expected }, adjacent]);
+    for (const [step, route] of [
+      ["re-exported", valid],
+      ["substituted", valid + "\nexport = {};"],
+      ["restored", valid],
     ] as const) {
       await writeFile(bridge, route);
-      await rendered(workspace, document, "Event appearance " + step, [{ needle: "eventword", expected }, adjacent]);
+      await rendered(workspace, document, "Event appearance " + step, [{ needle: "eventword", expected: adjacent.expected }, adjacent]);
       assert.equal(document.version, version);
     }
   } finally { await settings.update("state", previous, vscode.ConfigurationTarget.Workspace); }
-  console.log("ok - visible Event decorations withdraw and restore on unchanged source");
+  console.log("ok - visible local Event decorations survive dependency changes on unchanged source");
 }
 
 export async function run(scratchpadStorage?: vscode.Memento): Promise<void> {
@@ -504,7 +503,8 @@ async function runEditor(workspace: string, extensionPath: string): Promise<void
     await pause();
   };
   const click=async(control:string)=>{
-    const state=await ui(workspace,{action:'click',control});
+    const state=await ui(workspace,['Document','Data','Interpolation'].includes(control)
+      ? {action:'input',control:'example-choice',value:control} : {action:'click',control});
     if(control==='delete'||control==='restore')await ui(workspace,{action:'confirm-palette'});
     if(control==='revert'&&!state.revertDisabled)await ui(workspace,{action:'confirm-revert'});
     if(['Document','Data','Interpolation'].includes(control)) {
@@ -514,7 +514,7 @@ async function runEditor(workspace: string, extensionPath: string): Promise<void
       const {editingMode:mode}=await ui<{editingMode:string}>(workspace,{action:'metrics'});
       await selectTarget(workspace,'override:all');
       await ui(workspace,{action:'click',control:'open-scratchpad'});
-      for(let i=0;i<100&&!vscode.window.visibleTextEditors.some(editor=>editor.document.fileName.includes(`${control==='Interpolation'?'TS + Hson':'Hson '+control} ${mode==='dark'?'Dark':'Light'} - All Hson overrides`));i++)await pause();
+      for(let i=0;i<100&&!vscode.window.visibleTextEditors.some(editor=>editor.document.fileName.includes(`${control==='Interpolation'?'Hson Declarative':'Hson '+control} ${mode==='dark'?'Dark':'Light'} - All Hson overrides`));i++)await pause();
       await selectTarget(workspace,target);
     }
     await pause();
@@ -555,10 +555,29 @@ async function runEditor(workspace: string, extensionPath: string): Promise<void
   await keyActivate('context-document');
   assert.equal((await inspect()).editTarget,'override:document');assert.equal((await inspect()).values.target,'native');
   await keyActivate('context-hson');assert.equal((await inspect()).editTarget,'palette:house');
-  await input('filter','Tag');await keyActivate('advanced');
-  assert.equal((await metrics()).expanded,true,'Advanced opens a role in the filtered list');
-  await keyActivate('close-advanced');await input('filter','');
-  await click('role-value.attributeString');assert.equal((await metrics()).expanded,false);
+  const catalog = async () => ui<{groupLabels:string[]; expandedRole:string; options:{value:string;label:string}[]; rowLabels:Record<string,string>}>(workspace,{action:'metrics'});
+  assert.ok(!(await catalog()).groupLabels.includes('event'));
+  await click('tab-declarative');
+  assert.deepEqual((await catalog()).groupLabels,['Schema','part','event']);
+  assert.equal((await inspect()).editTarget,'palette:house','tabs do not change palette context');
+  await click('role-element.name');assert.equal((await catalog()).expandedRole,'element.name');
+  await click('role-part.declaration');assert.equal((await catalog()).expandedRole,'part.declaration');
+  await ui(workspace,{action:'screenshot',name:'declarative-inline'});
+  await click('tab-syntax');await click('role-value.attributeString');
+  await input('hex-value.string','#112233');await input('intensity','0.6');
+  assert.equal((await catalog()).expandedRole,'value.attributeString','other rows do not redirect the inspector');
+  assert.equal((await inspect()).values.intensity,'0.6','inspector edits stay bound to the expanded row');
+  await click('reset-intensity');await click('reset-value.string');
+  const labels=await catalog(), roleOptions=labels.options.slice(2);
+  assert.deepEqual(roleOptions.map(option=>option.label),roleOptions.map(option=>option.label).sort((a,b)=>a.localeCompare(b)));
+  assert.equal(new Set(roleOptions.map(option=>option.label)).size,roleOptions.length,'duplicate labels identify their groups');
+  for(const option of roleOptions)assert.equal(option.label,labels.rowLabels[option.value]);
+  assert.deepEqual(labels.options.slice(0,2).map(option=>option.value),['','native']);
+  await click('role-value.attributeString');
+  await input('filter','Tag');await keyActivate('role-element.name');
+  assert.equal((await metrics()).expanded,true,'The row opens its inspector');
+  await keyActivate('role-element.name');assert.equal((await metrics()).expanded,false);await input('filter','');
+  await click('role-value.attributeString');assert.equal((await metrics()).expanded,true);
   assert.match((await metrics()).application,/Not applied/);
   await input('foreground','#4c89ab');
   await click('apply');
@@ -601,6 +620,7 @@ async function runEditor(workspace: string, extensionPath: string): Promise<void
   await ui(workspace,{action:'input',control:'intensity',value:' 1.5 ',keepFocus:true});
   assert.equal((await metrics()).intensityInvalid,'true');
   await reopenAppearance();
+  await input('role','value.attributeString');
   assert.equal((await metrics()).expanded,true);
   assert.equal((await metrics()).intensityInvalid,'true');
   assert.equal((await inspect()).values.intensity,' 1.5 ','reopen preserves the text as entered, including formatting');
@@ -694,7 +714,7 @@ async function runEditor(workspace: string, extensionPath: string): Promise<void
   assert.equal(await readFile(join(extensionPath,'palettes/house.json'),'utf8'),shipped,'Save and export never rewrite shipped source');
   await click('Document');scratch=vscode.window.visibleTextEditors.find(e=>e.document===scratch.document)!;await input('role','value.attributeString');
   await click('role-value.attributeString');
-  assert.equal((await metrics()).expanded,false,'selecting a role name leaves the inspector closed');
+  assert.equal((await metrics()).expanded,false,'clicking an expanded role closes its inspector');
   await ui(workspace,{action:'details',control:'management',open:false});await ui(workspace,{action:'catalog-top'});
   await ui(workspace,{action:'screenshot',name:'direct-house-compact'});
   const baseline=await rendered(workspace,scratch.document,'saved House baseline',samples);
@@ -828,8 +848,8 @@ async function runEditor(workspace: string, extensionPath: string): Promise<void
   // Restore the original scratchpad source for the family override.
   await scratch.edit(edit=>edit.replace(new vscode.Range(scratch.document.positionAt(0),scratch.document.positionAt(scratch.document.getText().length)),original));
   await input('target','override:document');await set('part.receivingArgument','#7f9a55');
-  await click('role-part.receivingArgument');await input('filter','Receiving');
-  await ui(workspace,{action:'screenshot',name:'family-override'});await input('filter','');
+  await click('tab-declarative');await click('role-part.receivingArgument');await input('filter','Receiving');
+  await ui(workspace,{action:'screenshot',name:'family-override'});await input('filter','');await click('tab-syntax');
   await input('role','part.receivingArgument');
   await rendered(workspace,scratch.document,'resolved binding declaration and local root share the authored role',[
     {needle:'data:message',offset:5,length:7,expected:rgb('#7f9a55')},{needle:'^{message}',offset:2,length:7,expected:rgb('#7f9a55')}]);

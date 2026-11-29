@@ -8,10 +8,10 @@ import ts from "typescript";
 
 const root = new URL("../", import.meta.url);
 export async function appearanceSource() {
-  const result = await build({ stdin: { contents: 'export * from "./src/appearance.ts"; export * from "./src/appearance-internals.ts"; export * from "./src/appearance-bindings.ts"; export { authored_event_completion_checkpoint } from "../../src/internal/hson-declarative.ts";', resolveDir: fileURLToPath(root), loader: "ts" }, bundle: true, write: false, platform: "node", format: "esm" });
+  const result = await build({ stdin: { contents: 'export * from "./src/appearance.ts"; export * from "./src/appearance-internals.ts"; export * from "./src/appearance-bindings.ts"; export { observe_hson_schema_source } from "../../src/internal/hson-schema/authored/editor-source.ts"; export { authored_event_completion_checkpoint } from "../../src/internal/hson-declarative.ts";', resolveDir: fileURLToPath(root), loader: "ts" }, bundle: true, write: false, platform: "node", format: "esm" });
   return import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`);
 }
-const { syntaxBindings, syntaxExamplePath, segmentBindings, tokenAppearancePaths, generalRules, generalSemanticPaths, uiColorOrder, authored_event_completion_checkpoint } = await appearanceSource();
+const { syntaxBindings, syntaxExamplePath, segmentBindings, tokenAppearancePaths, generalRules, generalSemanticPaths, uiColorOrder, authored_event_completion_checkpoint, observe_hson_schema_source } = await appearanceSource();
 
 export function validateGrammarScopes(definitions, grammar) {
   const emitted = new Set();
@@ -139,7 +139,7 @@ function replaceValue(text, path, value) {
 }
 export async function generateThemes({ check = false } = {}) {
   const { HSON_APPEARANCE: appearance, hsonTokenDefinitions: definitions, hsonTokenScopes: scopes, hsonTokenModifierDefinitions: modifiers } = await appearanceSource();
-  await validateExamples(appearance, syntaxBindings, syntaxExamplePath, generalRules, source => authored_event_completion_checkpoint(source)?.spans ?? []);
+  await validateExamples(appearance, syntaxBindings, syntaxExamplePath, generalRules, source => authored_event_completion_checkpoint(source)?.spans ?? [], source => observe_hson_schema_source(source).spans);
   validateGrammarScopes({ ...definitions, ...modifiers }, JSON.parse(await readFile(new URL("syntaxes/hson.tmLanguage.json", root), "utf8")));
   const contributions = ["dark", "light"].map(mode => ({
     label: `Hson House ${mode === "dark" ? "Dark" : "Light"}`, uiTheme: mode === "dark" ? "vs-dark" : "vs",

@@ -198,7 +198,7 @@ function exampleGrammar() {
     return { registry, grammar: await registry.loadGrammar('source.hson') };
   })();
 }
-export async function validateExamples(catalog, syntaxBindings, syntaxExamplePath, generalRules, eventRoleSpans) {
+export async function validateExamples(catalog, syntaxBindings, syntaxExamplePath, generalRules, eventRoleSpans, schemaRoleSpans) {
   resolveCatalog(catalog, syntaxBindings, generalRules);
   const { grammar } = await exampleGrammar();
   const entries = catalogEntries(catalog);
@@ -210,6 +210,21 @@ export async function validateExamples(catalog, syntaxBindings, syntaxExamplePat
     for (const [index, example] of entry.examples.entries()) {
       const context = `${path}.examples[${index}]`;
       const range = exampleRange(example, context);
+      if (binding.declaration !== undefined) {
+        if (binding.declaration === 'part') {
+          const tokens = grammar.tokenizeLine(example.code, textmate.INITIAL).tokens;
+          if (!tokens.some(token => token.startIndex <= range.start && token.endIndex >= range.end
+            && token.scopes.includes('keyword.declaration.part.hson') && token.scopes.includes('punctuation.separator.attribute.hson')))
+            throw new Error(`${context}: declaration colon is not classified as Part syntax`);
+        } else {
+          const spans = binding.declaration === 'schema' ? schemaRoleSpans(example.code) : eventRoleSpans(example.code);
+          const head = spans.find(span => span.role === 'head' && span.start <= range.start && span.end >= range.end);
+          const colon = binding.selector.endsWith('Colon');
+          if (!head || [...example.code.slice(range.start, range.end)].some(char => (char === ':') !== colon))
+            throw new Error(`${context}: highlight does not classify as ${entry.label}`);
+        }
+        continue;
+      }
       if (binding.eventRole !== undefined) {
         const spans = eventRoleSpans?.(example.code) ?? [];
         const covered = spans.filter(span => span.role === binding.eventRole)

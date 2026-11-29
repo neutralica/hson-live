@@ -47,10 +47,6 @@
       "label": "Attribute qualifier",
       "examples": [
         {
-          "code": "<button hson:part/>",
-          "highlight": "hson"
-        },
-        {
           "code": "<section meta:blocks=^{blocks}/>",
           "highlight": "meta"
         }
@@ -211,7 +207,6 @@
         }
       ],
       "binding": {
-        "schemaRole": "head",
         "scopes": [
           "keyword.declaration.part.hson"
         ],
@@ -220,6 +215,24 @@
       "tokens": [
         "hsonDeclaration"
       ]
+    },
+    "part.declarationColon": {
+      "label": "Part declaration colon",
+      "examples": [
+        {
+          "code": "<section hson:part/>",
+          "highlight": ":"
+        }
+      ],
+      "binding": {
+        "scopes": [],
+        "selector": "hsonPartDeclarationColon",
+        "declaration": "part"
+      },
+      "tokens": [
+        "hsonPartDeclarationColon"
+      ],
+      "fallback": "punctuation.colon"
     },
     "part.directive": {
       "label": "Part directive",
@@ -488,6 +501,7 @@
         }
       ],
       "binding": {
+        "schemaRole": "operand",
         "scopes": [
           "string.quoted.double.hson",
           "string.unquoted.attribute-value.hson"
@@ -900,7 +914,6 @@
         }
       ],
       "binding": {
-        "schemaRole": "operand",
         "context": "meta.attribute.value.hson",
         "scopes": [
           "string.quoted.double.hson",
@@ -929,12 +942,64 @@
       },
       "fallback": "punctuation.quoteOpen"
     },
+    "schema.declaration": {
+      "label": "Schema declaration",
+      "examples": [
+        {
+          "code": "<hson:schema:data <string>>",
+          "highlight": "hson"
+        },
+        {
+          "code": "<hson:schema:document any>",
+          "highlight": "schema"
+        }
+      ],
+      "binding": {
+        "scopes": [],
+        "selector": "hsonSchemaDeclaration",
+        "declaration": "schema",
+        "schemaRole": "head"
+      },
+      "tokens": [
+        "hsonSchemaDeclaration"
+      ],
+      "fallback": "part.declaration"
+    },
+    "schema.declarationColon": {
+      "label": "Schema declaration colon",
+      "examples": [
+        {
+          "code": "<hson:schema:data <string>>",
+          "highlight": ":",
+          "occurrence": 1
+        },
+        {
+          "code": "<hson:schema:data <string>>",
+          "highlight": ":",
+          "occurrence": 2
+        },
+        {
+          "code": "<hson:schema:document any>",
+          "highlight": ":",
+          "occurrence": 2
+        }
+      ],
+      "binding": {
+        "scopes": [],
+        "selector": "hsonSchemaDeclarationColon",
+        "declaration": "schema"
+      },
+      "tokens": [
+        "hsonSchemaDeclarationColon"
+      ],
+      "fallback": "part.declaration"
+    },
     "event.head": {
-      "label": "Event declaration head",
+      "label": "Event declaration",
       "examples": [
         {
           "code": "<hson:event on:pointer:down local:deck.move once x:num=^{pointer.clientX} <>>",
-          "highlight": "hson:event"
+          "highlight": "hson"
         }
       ],
       "binding": {
@@ -946,6 +1011,25 @@
         "hsonEventHead"
       ],
       "fallback": "part.declaration"
+    },
+    "event.declarationColon": {
+      "label": "Event declaration colon",
+      "examples": [
+        {
+          "code": "<hson:event on:click local:go <>>",
+          "highlight": ":",
+          "occurrence": 1
+        }
+      ],
+      "binding": {
+        "scopes": [],
+        "selector": "hsonEventDeclarationColon",
+        "declaration": "event"
+      },
+      "tokens": [
+        "hsonEventDeclarationColon"
+      ],
+      "fallback": "event.head"
     },
     "event.structural": {
       "label": "Event envelope punctuation",
@@ -1817,6 +1901,34 @@
         "string.quoted.double.hson"
       ],
       "fallbackContext": "string.quoted.double.hson"
+    },
+    "hsonPartDeclarationColon": {
+      "description": "Part declaration colon",
+      "scopes": [],
+      "fallbackScopes": [
+        "punctuation.separator.attribute.hson"
+      ]
+    },
+    "hsonSchemaDeclaration": {
+      "description": "Schema declaration",
+      "scopes": [],
+      "fallbackScopes": [
+        "keyword.declaration.part.hson"
+      ]
+    },
+    "hsonSchemaDeclarationColon": {
+      "description": "Schema declaration colon",
+      "scopes": [],
+      "fallbackScopes": [
+        "keyword.declaration.part.hson"
+      ]
+    },
+    "hsonEventDeclarationColon": {
+      "description": "Event declaration colon",
+      "scopes": [],
+      "fallbackScopes": [
+        "keyword.declaration.part.hson"
+      ]
     },
     "hsonEventHead": {
       "description": "Event declaration head",
