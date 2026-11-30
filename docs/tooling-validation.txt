@@ -44,20 +44,63 @@ build even when inventory cannot load. When discovery produces an inventory that
 fails integrity checks, the ledger records the failure and retains its dependency
 information.
 
-Run full certification against a committed revision from the repository root:
+Exact-commit certification
 
-    npm run check:full
+Review the intended changes and create a normal local Git commit. Then, from the
+repository root, run certification for that commit.
 
-This captures the current HEAD commit and tree and uses their files and lockfiles
-in a private checkout. The full sequence, inventory checks, ordinary fail-fast
-behavior, and continue-on-failure behavior for the additional stages are
-preserved. Dependency setup failure blocks certification. The three approved
-build-reuse wrappers retain their source, artifact and compiler-dependency guards.
-Cancellation and incomplete process cleanup stop further launches in either gate.
+    npm run check:certify -- <commit-or-ref>
 
-The commit result applies to the staged gate only. The existing working-directory
-commands npm run check and npm run check:extended retain their original
-selections, including the separate extended environments.
+Use the reviewed full commit SHA when it is available. The command resolves the
+argument once and records the resolved commit and Git tree. The checkout uses
+the entire committed tree, including files omitted by git archive attributes.
+To test the current HEAD, run npm run check:full. Both entry points use the
+same certification path. Choose a commit that includes the exact-commit gate
+and its source typecheck. For a direct launch with a clean Node bootstrap, use
+env -u NODE_OPTIONS -u NODE_PATH node scripts/run-current-acceptance.mjs
+certify <commit-or-ref> as a single command.
+
+Changes in the initiating checkout can continue. Commit edits and deletions
+before certification so Git can supply the exact source. If the intended
+promotion ref moves, certify its new commit. The read-only promotionEligibility
+module function checks the terminal report and resolves the intended target when
+called. A certification result identifies tested Git source. Artifact promotion
+requires its own authorization and tested artifact identity.
+
+The certification path uses a private detached checkout. It ignores inherited
+Git repository, index and ref overrides, developer dependency binaries, Node
+options, npm configuration and HSON target filters. It checks that each
+package has a committed manifest and lockfile and runs npm ci with its absolute
+package prefix. The installs use separate private npm caches and debug log paths
+and an invocation-local home and temporary directory. npm needs access to the
+lockfiles' package sources. Each install is attempted while cancellation, source
+integrity and process cleanup permit it. The gate records failed preparation,
+blocks stages that need it, and continues collecting ready stages, including the
+Node-only emitter regression when root preparation fails. The exact-commit selection also runs the source
+typecheck from the existing commit gate. Ordinary check and extended retain
+their working-directory selections. Sweep retains its diagnostic selection.
+
+Certification on POSIX hosts uses the current Node installation and an npm
+resolved from its bin directory or PATH. It records Git, Node, npm, platform
+and the installed TypeScript, tsx and esbuild versions when present. Chrome and
+IPv4 loopback availability are checked when a selected stage needs them. The
+existing drivers still need to launch the host and receive its actual result.
+Other integration environments remain governed by the existing gate selection
+and drivers. External host, package source and sandbox access can affect a run.
+
+Successful certification requires the entire selected plan and positive
+completion, verified checkout identity and tracked cleanliness, and cleanup.
+The coordinator checks tracked source and the checkout attributes after each
+preparation and gate stage. A change halts later stages. The Hop 1 bridge
+accepts legacy suite terminals from the directly selected Node producers when
+each leg has such a witness. A direct TypeScript compile requires observed
+completion from the installed compiler. A root build requires the existing
+artifact publication and verification checks. Required missing, unfinished,
+skipped, unsupported, interrupted or unknown results prevent certification.
+Opaque tools, native test commands and composite commands without completion
+evidence for all their test and host legs still run and report their command
+outcome. Those results are provisional during migration. Staged checks and
+focused acceptance fixtures are development evidence.
 
 Reports are printed at startup and completion and retained under:
 
@@ -65,7 +108,8 @@ Reports are printed at startup and completion and retained under:
 
 candidate.json records the candidate tree, initial/final HEAD and branch, final
 index tree, outcome, cleanup, and setup/gate report locations. certification.json
-records the fixed commit and tree alongside the outcome and ledger locations.
+records the requested revision, fixed commit and tree, scope, toolchain,
+completion, final verification, cleanup and ledger locations.
 Stage ledgers record status counts, dependency blockers, commands, timings, and
 failure categories where supported by test and process evidence. The case ledger
 identifies started cases left unfinished and planned cases never reached. For
@@ -74,7 +118,8 @@ are captured together without truncation in numbered .log files beside each
 stage ledger. External report artifact paths are relative to that ledger's
 directory. JSON ledgers are replaced atomically after transitions. Reports are
 not pruned automatically; remove old run directories deliberately when no longer
-needed. The private checkout is removed on success, failure and handled signals.
+needed. The private checkout, npm caches and npm debug logs are removed on success,
+failure and handled signals. Stage logs remain with the report.
 
 Process exit status, explicit suite failures and descendant observations are
 recorded separately. A descendant error remains diagnostic evidence when the

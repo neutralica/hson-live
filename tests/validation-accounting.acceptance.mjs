@@ -17,6 +17,11 @@ export const HSON_LIVE_TEST_METADATA = Object.freeze({
 const root = repositoryRoot;
 const inventory = assertInventory(createInventory());
 assert.equal(inventory.commands["test:hson-array-index"].caseReporting, true);
+for (const name of ["test:hson-schema-production", "test:hson-schema-packaged-types"]) {
+  assert.equal(inventory.commands[name].usesNativeTests, true);
+}
+assert.equal(inventory.commands["test:hson-array-index"].usesNativeTests, false);
+assert.equal(inventory.commands["test:livemap-scoped-quad-foundation"].usesNativeTests, false);
 for (const name of ["build", "check:tests", "check:tooling", "hson-schema:check", "test:validation-accounting"]) {
   assert.equal(inventory.commands[name].caseReporting, false, name);
 }
@@ -108,7 +113,7 @@ const config = { ...configuration, ordinary: [], extended: [], maintenance: [], 
   gateCommands: (scripts, mode) => mode === "full" ? Object.keys(scripts).filter(name => name.startsWith("test:")) : [] };
 const pkg = { scripts: { check: "node scripts/run-current-acceptance.mjs check",
   "check:commit": "sh .githooks/pre-commit",
-  "check:full": "node scripts/run-current-acceptance.mjs full", "check:extended": "node scripts/run-current-acceptance.mjs extended",
+  "check:full": "env -u NODE_OPTIONS -u NODE_PATH node scripts/run-current-acceptance.mjs full", "check:certify": "env -u NODE_OPTIONS -u NODE_PATH node scripts/run-current-acceptance.mjs certify", "check:extended": "node scripts/run-current-acceptance.mjs extended",
   "test:html-source-producer": `node --import=tsx ${target}`, "test:entry": "node tests/entry.mts" } };
 put("tests/entry.mts", "");
 function probe(change = () => {}, selected = config) {
@@ -143,6 +148,20 @@ for (const command of [`node --import=tsx ${target}`, `node ${target} --near-lim
   `node tests/entry.mts && node --import=tsx ${target}`, "npm run launch"]) {
   assertInventory(probe(scripts => { scripts["test:html-source-producer"] = command; scripts.launch = `node --import=tsx ${target}`; }));
 }
+put("editors/vscode-hson/scripts/editor-probe.mjs", "");
+put("editors/vscode-hson/package.json", '{"scripts":{"probe":"node scripts/editor-probe.mjs"}}');
+const editorAlias = scripts => {
+  scripts["test:entry"] = "npm run outer";
+  scripts.outer = "npm run inner";
+  scripts.inner = "npm --prefix editors/vscode-hson run probe";
+};
+const editorAliasEdges = ["outer", "inner", "editors/vscode-hson:probe"];
+assert.deepEqual(assertInventory(probe(editorAlias)).commands["test:entry"].nestedCommands, editorAliasEdges);
+rmSync(resolve(fixture, "editors/vscode-hson/package.json"));
+const missingEditor = probe(editorAlias);
+assert.throws(() => assertInventory(missingEditor), /Cannot read the editor package scripts/);
+assert.deepEqual(missingEditor.commands["test:entry"].nestedCommands, editorAliasEdges);
+put("editors/vscode-hson/package.json", '{"scripts":{}}');
 const importTarget = './html-source-producer.acceptance.mts';
 for (const source of [
   `import type * as Unused from "${importTarget}";`,

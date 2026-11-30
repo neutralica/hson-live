@@ -163,6 +163,22 @@ export const rootBuildPrerequisites = Object.freeze({
   "test:hson-schema-cutover": "node --import=tsx tests/hson-schema-cutover.acceptance.mts",
 });
 
+// This exact command uses Node built-ins and committed, dependency-free helpers.
+export const rootIndependentCommands = Object.freeze({
+  "test:test-events": "node tests/test-events.acceptance.mjs",
+});
+
+// These root commands use editor-local packages or type projects.
+export const editorPreparationConsumers = Object.freeze([
+  "check:hson-diagnostics",
+  "check:typescript-observability",
+  "test:typescript-observability",
+  "measure:echo-browser-packaging",
+  "test:hson-authoring-package",
+  "test:hson-partial-quoted-package",
+  "test:production-dependency-boundary",
+]);
+
 // The commit gate must keep these edges even if inventory discovery cannot run.
 // Reusable wrappers above and other discoverable dependencies use the same build stage.
 export const rootBuildConsumers = Object.freeze([
@@ -208,7 +224,8 @@ export function gateCommands(scripts, mode) {
     && !ordinary.includes(name) && !extended.includes(name));
   if (mode === "check") return [...ordinary];
   if (mode === "commit") return [...commit];
-  if (mode === "full") return [...ordinary, "hson-schema:check", "measure:echo-browser-packaging", "vscode:package", ...additional];
+  if (mode === "full") return [ordinary[0], "check:source", ...ordinary.slice(1),
+    "hson-schema:check", "measure:echo-browser-packaging", "vscode:package", ...additional];
   if (mode === "extended") return [...extended];
   throw new Error(`Unknown validation gate: ${mode}`);
 }

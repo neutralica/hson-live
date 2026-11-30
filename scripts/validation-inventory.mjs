@@ -44,10 +44,14 @@ function walk(root, folder) {
 export function createInventory(root = repositoryRoot, config = configuration) {
   const { ordinary, extended, maintenance, gateCommands, existingRepeatedBodies, requiredCapabilities, declaredExecution } = config;
   const read = path => readFileSync(resolve(root, path), "utf8");
-  const packages = { "": JSON.parse(read("package.json")).scripts,
-    [editor]: JSON.parse(read(`${editor}/package.json`)).scripts };
-  const scripts = packages[""];
+  const scripts = JSON.parse(read("package.json")).scripts;
   const errors = [];
+  let editorScripts;
+  try { editorScripts = JSON.parse(read(`${editor}/package.json`)).scripts; }
+  catch (error) { errors.push("Cannot read the editor package scripts: " + error.message); }
+  // Keep the root alias graph available when editor preparation lost its
+  // manifest. Preflight still reports the inventory failure.
+  const packages = { "": scripts, [editor]: editorScripts ?? {} };
   const files = new Map();
   for (const folder of ["tests", "scripts", `${editor}/tests`, `${editor}/scripts`]) {
     for (const path of walk(root, folder)) files.set(path, { path, source: read(path), edges: [], requirements: new Set(["node"]), prerequisites: new Set() });
@@ -70,6 +74,7 @@ export function createInventory(root = repositoryRoot, config = configuration) {
   }
   entries(builder);
   const relationships = [];
+  const nativeTestFiles = new Set();
   const runtimeImport = node => {
     if (ts.isExportDeclaration(node)) return !node.isTypeOnly && (!node.exportClause
       || !ts.isNamedExports(node.exportClause) || node.exportClause.elements.length === 0
@@ -78,6 +83,12 @@ export function createInventory(root = repositoryRoot, config = configuration) {
     return !clause || !clause.isTypeOnly && (clause.name || !clause.namedBindings
       || ts.isNamespaceImport(clause.namedBindings) || clause.namedBindings.elements.length === 0
       || clause.namedBindings.elements.some(item => !item.isTypeOnly));
+  };
+  const mockOnlyImport = node => {
+    if (!ts.isImportDeclaration(node) || node.importClause?.name) return false;
+    const bindings = node.importClause?.namedBindings;
+    return bindings && ts.isNamedImports(bindings) && bindings.elements.length > 0
+      && bindings.elements.every(item => item.isTypeOnly || (item.propertyName ?? item.name).text === "mock");
   };
   for (const file of files.values()) {
     // Build inputs alone never execute. Editor aliases are used only by an
@@ -90,9 +101,10 @@ export function createInventory(root = repositoryRoot, config = configuration) {
       ts.transpileModule(file.source, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext,
         verbatimModuleSyntax: compilerOptions.verbatimModuleSyntax === true } }).outputText,
       ts.ScriptTarget.Latest, true) : ast;
-    const runtimeSpecifiers = new Set(emitted.statements.filter(node =>
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && runtimeImport(node))
-      .map(node => node.moduleSpecifier.text));
+    const runtimeImports = emitted.statements.filter(node =>
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && runtimeImport(node));
+    const runtimeSpecifiers = new Set(runtimeImports.map(node => node.moduleSpecifier.text));
+    if (runtimeImports.some(node => node.moduleSpecifier.text === "node:test" && !mockOnlyImport(node))) nativeTestFiles.add(file.path);
     const targets = value => {
       const candidates = value.startsWith(".") && !value.startsWith(".test-dist/")
         ? [relative(root, resolve(root, dirname(file.path), value))]
@@ -137,6 +149,7 @@ export function createInventory(root = repositoryRoot, config = configuration) {
         relate(node.arguments[0].text, "dynamic-import", false);
         // A possible runtime import still imposes a capability requirement, but
         // cannot certify that another suite's body executes.
+        if (node.arguments[0].text === "node:test") nativeTestFiles.add(file.path);
         capability(node.arguments[0].text);
       }
       if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
@@ -192,7 +205,8 @@ export function createInventory(root = repositoryRoot, config = configuration) {
   const nestedCommands = new Map();
   const publicGates = {
     check: "node scripts/run-current-acceptance.mjs check",
-    "check:full": "node scripts/run-current-acceptance.mjs full",
+    "check:full": "env -u NODE_OPTIONS -u NODE_PATH node scripts/run-current-acceptance.mjs full",
+    "check:certify": "env -u NODE_OPTIONS -u NODE_PATH node scripts/run-current-acceptance.mjs certify",
     "check:extended": "node scripts/run-current-acceptance.mjs extended",
     "check:commit": "sh .githooks/pre-commit",
   };
@@ -240,6 +254,7 @@ export function createInventory(root = repositoryRoot, config = configuration) {
         const nestedId = nestedPrefix ? `${nestedPrefix}:${selectedName}` : selectedName;
         nested.push(nestedId);
         for (const target of command(selectedName, nestedPrefix, [...trail, id])) targets.add(target);
+        nested.push(...(nestedCommands.get(nestedId) ?? []));
         for (const launch of commandLaunches.get(nestedId) ?? []) launches.add(launch);
         for (const project of commandProjects.get(nestedId) ?? []) projects.add(project);
       }
@@ -387,7 +402,8 @@ export function createInventory(root = repositoryRoot, config = configuration) {
     if (name.startsWith("test:") && reach.size === 0) errors.push(`No executable entrypoint resolved for ${name}`);
     commands[registration] = { command: packages[prefix][name], suites: suites.filter(suite => reach.has(suite.entrypoint) || suite.destinations.some(route => projectSet.has(route.project))).map(suite => suite.identity),
       caseReporting: reach.has("tests/test-events.mjs"),
-      nestedCommands: nestedCommands.get(registration) ?? [],
+      usesNativeTests: [...reach].some(path => nativeTestFiles.has(path)),
+      nestedCommands: [...new Set(nestedCommands.get(registration))],
       projects: [...projectSet],
       requirements: Object.keys(requirements),
       prerequisites: [...new Set([...reach].flatMap(path => [...files.get(path).prerequisites]))].sort(),

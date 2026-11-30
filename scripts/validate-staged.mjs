@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -10,40 +10,99 @@ function git(root, args, env = Object.fromEntries(Object.entries(process.env).fi
   return result.stdout.trim();
 }
 
+function resolveCommit(gitFromRoot, revision) {
+  if (typeof revision !== "string" || !revision.length) throw new Error("A commit or ref is required");
+  return gitFromRoot(["rev-parse", "--verify", "--end-of-options", `${revision}^{commit}`]);
+}
+
 function assertTrackedSource(root, head, ...options) {
   git(root, ["diff", ...options, "--exit-code", "--name-only", "--no-ext-diff", "--no-textconv", head, "--"]);
 }
 
-export async function runSnapshot(snapshot, reports, cancelled, mode, { runGate, assertSource } = {}) {
+export async function runSnapshot(snapshot, reports, cancelled, mode, { runGate, assertSource, certification } = {}) {
   // Sweep policy comes from the invoking tooling, so it can diagnose an older
   // commit. Source, inventory, package scripts and installs come from the checkout.
   const sweep = mode === "sweep";
   if (!sweep && cancelled()) return { exitStatus: 1 };
   const tooling = name => sweep ? `./${name}` : pathToFileURL(resolve(snapshot, "scripts", name)).href;
   const sweepChecks = sweep ? { cancelled, assertSource } : {};
-  async function gateStages(gate) {
+  const packageScripts = () => JSON.parse(readFileSync(resolve(snapshot, "package.json"), "utf8")).scripts;
+  async function gateStages(gate, scripts = packageScripts()) {
     const { gateCommands } = await import(pathToFileURL(resolve(snapshot, "scripts/validation-config.mjs")).href);
-    const scripts = JSON.parse(readFileSync(resolve(snapshot, "package.json"), "utf8")).scripts;
     return gateCommands(scripts, gate).map(name => ({ name, command: scripts[name] }));
   }
-  const sweepStages = sweep ? await gateStages("full") : null;
+  const sweepStages = sweep ? (await gateStages("full")).filter(stage => stage.name !== "check:source") : null;
+  let gateNames;
+  let planError;
+  if (certification) {
+    let scripts;
+    try {
+      scripts = packageScripts();
+      if (!scripts || typeof scripts !== "object") throw new Error("Root manifest is missing package scripts");
+    } catch (error) { planError = error; }
+    if (!planError) {
+      gateNames = (await gateStages("full", scripts)).map(stage => stage.name);
+      if (!gateNames.includes("check:source")) throw new Error("The selected commit's full gate does not include check:source");
+    }
+  }
   const { runStages } = await import(tooling("validation-execution.mjs"));
   // Dependency installs are private and fully logged.
   // Never symlink the developer's node_modules or reuse their generated output.
+  const installStages = [
+    { name: "install-root", command: "npm ci --no-audit --no-fund", executable: "npm", args: ["ci", "--no-audit", "--no-fund"] },
+    { name: "install-editor", command: "npm --prefix editors/vscode-hson ci --no-audit --no-fund", executable: "npm", args: ["--prefix", "editors/vscode-hson", "ci", "--no-audit", "--no-fund"] },
+  ];
+  const packages = {};
+  if (certification) {
+    const { installedToolVersions } = await import("./validation-certification.mjs");
+    for (const [index, stage] of installStages.entries()) {
+      const scope = index === 0 ? "root" : "editor";
+      stage.cwd = scope === "root" ? snapshot : resolve(snapshot, "editors/vscode-hson");
+      stage.environment = certification.environment(stage.name);
+      const args = ["ci", "--include=dev", "--include=optional", "--ignore-scripts=false", "--no-audit", "--no-fund"];
+      stage.args = [certification.npmScript, "--prefix", stage.cwd, ...args];
+      stage.executable = process.execPath;
+      stage.command = "npm --prefix " + JSON.stringify(stage.cwd) + " " + args.join(" ");
+
+      // Capture availability before either install can produce untracked files.
+      // The coordinator has already checked that this checkout is initially clean.
+      const missing = ["package.json", "package-lock.json"].filter(name => {
+        const path = resolve(stage.cwd, name);
+        return !existsSync(path) || !lstatSync(path).isFile();
+      });
+      stage.beforeLaunch = () => {
+        if (missing.length) throw new Error("Missing committed " + scope + " preparation files: " + missing.join(", "));
+      };
+      stage.afterSuccess = () => { packages[scope] = installedToolVersions(stage.cwd); };
+    }
+  }
   const setup = await runStages({ root: snapshot, mode: `${mode}-setup`, identity: { snapshot },
     configuration: {}, collectAll: !sweep, captureOutput: true, reportRoot: reports,
-    ...sweepChecks,
-    stages: [
-      { name: "install-root", command: "npm ci --no-audit --no-fund", executable: "npm", args: ["ci", "--no-audit", "--no-fund"] },
-      { name: "install-editor", command: "npm --prefix editors/vscode-hson ci --no-audit --no-fund", executable: "npm", args: ["--prefix", "editors/vscode-hson", "ci", "--no-audit", "--no-fund"] },
-    ] });
+    ...sweepChecks, ...(certification ? { cancelled, assertSource } : {}), stages: installStages });
   if (!sweep && (cancelled() || setup.report.stages.some(row => row.cleanup?.status === "incomplete"))) {
-    return { exitStatus: setup.exitStatus || 1, setupReport: setup.reportPath };
+    return { exitStatus: setup.exitStatus || 1, setupReport: setup.reportPath, gateNames, packages };
   }
   const rootReady = setup.report.stages.find(row => row.name === "install-root").status === "passed";
   const editorReady = setup.report.stages.find(row => row.name === "install-editor").status === "passed";
-  const collectAll = mode === "commit";
+  const collectAll = mode === "commit" || Boolean(certification);
   let gate;
+  if (certification) {
+    try { assertSource(); }
+    catch (error) {
+      return { exitStatus: 1, setupReport: setup.reportPath, gateNames,
+        packages, completion: { status: "incomplete", issues: [{ status: "checkout-integrity", reason: error.message }] } };
+    }
+    if (planError) {
+      return { exitStatus: setup.exitStatus || 1, setupReport: setup.reportPath, packages,
+        completion: { status: "incomplete", issues: [{ status: "missing", reason: "Cannot read the committed gate plan: " + planError.message }] } };
+    }
+    const { certificationCompletion } = await import("./validation-certification.mjs");
+    const { runAcceptance } = await import(tooling("run-current-acceptance.mjs"));
+    gate = await runAcceptance(mode, { collectAll, captureOutput: true, reportRoot: reports, cancelled, assertSource,
+      certification: { ...certification, rootReady, editorReady, packages } });
+    return { exitStatus: setup.exitStatus || gate.exitStatus, setupReport: setup.reportPath, gateReport: gate.reportPath,
+      gateNames, packages, completion: certificationCompletion(setup, gate, gateNames) };
+  }
   if (!cancelled() && rootReady && (editorReady || collectAll) && (!sweep || setup.exitStatus === 0)) {
     // The sweep CLI is still awaiting this run. Use its supplied runner directly.
     const runAcceptance = sweep ? runGate : (await import(tooling("run-current-acceptance.mjs"))).runAcceptance;
@@ -69,8 +128,26 @@ export async function validateStaged({ cwd = process.cwd(), validateSnapshot, ex
   return validateCheckout(cwd, "commit", validateSnapshot, expected);
 }
 
-export async function validateCommitted({ cwd = process.cwd(), validateSnapshot = runSnapshot } = {}) {
-  return validateCheckout(cwd, "full", validateSnapshot);
+export async function validateCommitted({ cwd = process.cwd(), revision = "HEAD", validateSnapshot } = {}) {
+  return validateCheckout(cwd, "full", validateSnapshot ?? runSnapshot, undefined, undefined, revision, Boolean(validateSnapshot));
+}
+
+// An eligibility check is read-only. Resolve the intended target at the point
+// of use, since the ref may have moved after the tested commit was captured.
+export async function promotionEligibility(report, { cwd = process.cwd(), target } = {}) {
+  if (report?.schemaVersion !== 2 || report.scope?.type !== "full" || !report.scope.stages?.length
+    || report.status !== "passed" || report.completion?.status !== "passed"
+    || !report.checkoutVerified || !report.checkoutRemoved || report.exitStatus !== 0) {
+    return { eligible: false, reason: "required-certification-incomplete" };
+  }
+  const { certificationGitEnvironment } = await import("./validation-certification.mjs");
+  const localGit = args => git(cwd, args, certificationGitEnvironment);
+  try {
+    const targetCommit = resolveCommit(localGit, target);
+    if (targetCommit !== report.head) return { eligible: false, reason: "target-moved", targetCommit, testedCommit: report.head };
+    if (localGit(["rev-parse", targetCommit + "^{tree}"]) !== report.committedTree) return { eligible: false, reason: "tree-mismatch", targetCommit };
+    return { eligible: true, targetCommit };
+  } catch (error) { return { eligible: false, reason: "unresolvable-target", error: error.message }; }
 }
 
 export async function validateSweep(runGate, { cwd = process.cwd() } = {}) {
@@ -78,11 +155,16 @@ export async function validateSweep(runGate, { cwd = process.cwd() } = {}) {
   return validateCheckout(cwd, "sweep", runSnapshot, undefined, runGate);
 }
 
-async function validateCheckout(cwd, mode, validateSnapshot, expected, runGate) {
+async function validateCheckout(cwd, mode, validateSnapshot, expected, runGate, revision, focused) {
   const staged = mode === "commit";
   const sweep = mode === "sweep";
   const label = staged ? "Candidate" : sweep ? "DIAGNOSTIC — NOT CERTIFICATION" : "Certification";
-  const originalEnv = { ...process.env };
+  const full = mode === "full";
+  // The hook imports this coordinator from a standalone staged blob. Only the
+  // full entry point uses the adjacent certification module at bootstrap.
+  const exact = full ? await import("./validation-certification.mjs") : null;
+  const originalEnv = full ? exact.certificationGitEnvironment : { ...process.env };
+  const checkoutGit = (root, args) => git(root, args, full ? originalEnv : undefined);
   if (originalEnv.GIT_INDEX_FILE) originalEnv.GIT_INDEX_FILE = resolve(cwd, originalEnv.GIT_INDEX_FILE);
   const root = git(cwd, ["rev-parse", "--show-toplevel"], originalEnv);
   const original = args => git(root, args, originalEnv);
@@ -102,6 +184,12 @@ async function validateCheckout(cwd, mode, validateSnapshot, expected, runGate) 
   };
   const report = { schemaVersion: 1, mode, status: "running", startedAt: new Date().toISOString(), root };
   if (sweep) report.label = label;
+  if (full) {
+    report.schemaVersion = 2;
+    report.requestedRevision = revision;
+    report.scope = { type: focused ? "focused" : "full" };
+    report.completion = { status: "incomplete", issues: [{ status: "missing", reason: "No required completion ledger" }] };
+  }
   const save = () => {
     writeFileSync(reportPath + ".tmp", JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
     renameSync(reportPath + ".tmp", reportPath);
@@ -113,7 +201,7 @@ async function validateCheckout(cwd, mode, validateSnapshot, expected, runGate) 
   try {
     save();
     console.log(`${label} report: ${reportPath}`);
-    report.head = head();
+    report.head = full ? resolveCommit(original, revision) : head();
     let tree;
     if (staged) {
       report.headRef = headRef();
@@ -127,23 +215,44 @@ async function validateCheckout(cwd, mode, validateSnapshot, expected, runGate) 
       console.log(`${sweep ? "Diagnosing" : "Certifying"} commit ${report.head} (tree ${tree})`);
     }
     save();
-    temporary = mkdtempSync(resolve(tmpdir(), "hson-validation-"));
-    const snapshot = resolve(sweep ? realpathSync(temporary) : temporary, "checkout");
+    if (full && process.platform === "win32") throw new Error("Certification requires owned POSIX process-group cleanup");
+    temporary = mkdtempSync(resolve(full ? "/tmp" : tmpdir(), "hson-validation-"));
+    const snapshot = resolve(sweep || full ? realpathSync(temporary) : temporary, "checkout");
+    const certification = full ? exact.certificationTools(root, realpathSync(temporary)) : null;
+    if (full) report.toolchain = { ...certification.toolchain, git: checkoutGit(root, ["--version"]) };
     report.checkout = snapshot; save();
-    git(temporary, ["-c", "init.templateDir=", "clone", "--shared", "--no-checkout", "--quiet", "--", root, snapshot]);
-    git(snapshot, ["update-ref", "--no-deref", "HEAD", report.head]);
-    git(snapshot, ["read-tree", tree]);
-    if (staged) git(snapshot, ["diff", "--cached", "--check", "--no-ext-diff", "--no-textconv", report.head, "--"]);
+    checkoutGit(temporary, ["-c", "init.templateDir=", "clone", "--shared", "--no-checkout", "--quiet", "--", root, snapshot]);
+    checkoutGit(snapshot, ["update-ref", "--no-deref", "HEAD", report.head]);
+    checkoutGit(snapshot, ["read-tree", tree]);
+    if (staged) checkoutGit(snapshot, ["diff", "--cached", "--check", "--no-ext-diff", "--no-textconv", report.head, "--"]);
     // A submodule or authored symlink can make files escape checkout isolation.
     // Fail explicitly rather than silently validate an incomplete/aliased tree.
-    if (/^(?:120000|160000) /m.test(git(snapshot, ["ls-files", "--stage"]))) throw new Error("Validation checkout does not support tracked symlinks or submodules");
+    if (/^(?:120000|160000) /m.test(checkoutGit(snapshot, ["ls-files", "--stage"]))) throw new Error("Validation checkout does not support tracked symlinks or submodules");
     // Validate repository blobs, without smudge filters, EOL/encoding conversion,
     // or ident expansion changing the bytes the tools will execute.
     mkdirSync(resolve(snapshot, ".git/info"), { recursive: true });
-    writeFileSync(resolve(snapshot, ".git/info/attributes"), "* -text -filter -ident -working-tree-encoding\n");
-    git(snapshot, ["checkout-index", "--all", "--force", "--index"]);
-    git(snapshot, ["diff-files", "--quiet"]);
-    if (git(snapshot, ["write-tree"]) !== tree) throw new Error("Validation checkout tree mismatch");
+    const attributesPath = resolve(snapshot, ".git/info/attributes");
+    const attributes = "* -text -filter -ident -working-tree-encoding\n";
+    writeFileSync(attributesPath, attributes);
+    checkoutGit(snapshot, ["checkout-index", "--all", "--force", "--index"]);
+    checkoutGit(snapshot, ["diff-files", "--quiet"]);
+    if (checkoutGit(snapshot, ["write-tree"]) !== tree) throw new Error("Validation checkout tree mismatch");
+    function assertExactSource() {
+      if (!lstatSync(attributesPath, { throwIfNoEntry: false })?.isFile() || readFileSync(attributesPath, "utf8") !== attributes) {
+        throw new Error("Certification checkout attributes changed");
+      }
+      if (checkoutGit(snapshot, ["rev-parse", "HEAD"]) !== report.head
+        || checkoutGit(snapshot, ["rev-parse", "--symbolic-full-name", "HEAD"]) !== "HEAD"
+        || checkoutGit(snapshot, ["write-tree"]) !== tree) throw new Error("Certification checkout revision changed");
+      const files = checkoutGit(snapshot, ["ls-files", "-v", "-z"]).split("\0").filter(Boolean);
+      if (files.some(file => !file.startsWith("H "))) throw new Error("Certification checkout index hides tracked files");
+      checkoutGit(snapshot, ["-c", "core.fsmonitor=false", "-c", "core.ignoreStat=false", "-c", "core.fileMode=true",
+        "diff", "--exit-code", "--name-only", "--no-ext-diff", "--no-textconv", report.head, "--"]);
+    }
+    if (full) {
+      assertExactSource();
+      if (checkoutGit(snapshot, ["ls-files", "--others", "-z"])) throw new Error("Certification checkout is not initially clean");
+    }
     if (cancellation) throw new Error(`Interrupted: ${cancellation}`);
     // The hook loads the staged coordinator as a single blob. From this point
     // the commit gate and its setup code load from the complete checkout.
@@ -153,15 +262,17 @@ async function validateCheckout(cwd, mode, validateSnapshot, expected, runGate) 
       if (git(snapshot, ["rev-parse", "HEAD"]) !== report.head) throw new Error("Private checkout revision changed");
       assertTrackedSource(snapshot, report.head);
       assertTrackedSource(snapshot, report.head, "--cached");
-    } }) : await run(...args);
+    } }) : await run(...args, full ? { certification, assertSource: assertExactSource } : undefined);
     report.exitStatus = Number.isInteger(result.exitStatus) && result.exitStatus >= 0 ? result.exitStatus : 1;
     report.setupReport = result.setupReport;
     report.gateReport = result.gateReport ?? result.reportPath;
-    if (mode === "full" && report.exitStatus === 0) {
-      assertTrackedSource(snapshot, report.head);
-      if (git(snapshot, ["rev-parse", "HEAD"]) !== report.head || git(snapshot, ["write-tree"]) !== tree) {
-        throw new Error("Certification checkout revision changed during validation");
-      }
+    if (full) {
+      report.scope.stages = result.gateNames;
+      report.toolchain.packages = result.packages;
+      if (result.completion) report.completion = result.completion;
+      assertExactSource();
+      report.checkoutVerified = true;
+      if (report.completion.status !== "passed") report.exitStatus ||= 1;
     }
     report.status = report.exitStatus === 0 ? "passed" : "failed";
   } catch (error) {

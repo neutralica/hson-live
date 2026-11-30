@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { validateCommitted, validateStaged } from "../../scripts/validate-staged.mjs";
+import { promotionEligibility, validateCommitted, validateStaged } from "../../scripts/validate-staged.mjs";
 import { runStages, validationEnvironment } from "../../scripts/validation-execution.mjs";
 import { runAcceptance } from "../../scripts/run-current-acceptance.mjs";
-import { ordinary, gateCommands } from "../../scripts/validation-config.mjs";
+import { ordinary, gateCommands, rootIndependentCommands } from "../../scripts/validation-config.mjs";
 
 // Deliberately outside the application inventory: run this orchestration probe
 // directly. Every real child is a short synthetic program in a disposable repo.
@@ -160,6 +160,172 @@ export const assertInventory=inventory=>inventory;`);
   git(root, ["add", "package.json", "scripts", "tests"]);
   git(root, ["commit", "-qm", "diagnostic fixture"]);
   return root;
+}
+
+function certificationFixture({ lostInstall, missingManifest, malformedEditor, setupDrift,
+  witness = "pass", native, sibling, opaqueTool } = {}) {
+  const root = fixture();
+  for (const path of ["scripts", "editors/vscode-hson", "tests"]) mkdirSync(resolve(root, path), { recursive: true });
+  for (const file of ["run-current-acceptance", "validate-staged", "validation-certification",
+    "validation-execution", "validation-observer", "validation-build-publication"]) {
+    copyFileSync(resolve(sourceRoot, "scripts", file + ".mjs"), resolve(root, "scripts", file + ".mjs"));
+  }
+  for (const file of ["test-events.mjs", "test-events.acceptance.mjs", "command-test-case.mjs"]) {
+    copyFileSync(resolve(sourceRoot, "tests", file), resolve(root, "tests", file));
+  }
+  const names = ["check:source", "check:editor-preparation",
+    ...(lostInstall === "editor" || missingManifest === "editor" || malformedEditor ? ["check:editor-transitive"] : []),
+    "test:witness", "test:test-events", ...(native ? ["test:native"] : []),
+    ...(opaqueTool ? ["check:hson-diagnostics"] : []), "check:independent"];
+  const siblingFile = sibling === "browser" ? "scripts/run-browser.mjs" : "tests/sibling.acceptance.mjs";
+  if (sibling) writeFileSync(resolve(root, siblingFile), sibling === "reported" ? [
+    "import {create_test_event_emitter as create} from './test-events.mjs';",
+    "const result = create('sibling', ['completion']);",
+    "result.case_begin('completion', 'Witnessed sibling');",
+    "result.case_end('completion', 'pass'); result.terminal('pass');",
+  ].join("\n") : "process.exit(0);");
+  writeFileSync(resolve(root, "scripts/validation-config.mjs"), [
+    "export const ordinary=" + JSON.stringify(names) + ", rootBuildConsumers=[], rootBuildPrerequisites={};",
+    "export const gateCommands=(_scripts, mode)=>mode==='full'?ordinary:[];",
+    "export const assertInventory=inventory=>inventory;",
+    "export const rootIndependentCommands=" + JSON.stringify(rootIndependentCommands) + ";",
+    "export const editorPreparationConsumers=['check:editor-preparation'];",
+  ].join("\n"));
+  const tools = {
+    "check:source": "scripts/probe-source.mjs",
+    "check:editor-preparation": "editors/vscode-hson/check.mjs",
+    "check:independent": "scripts/probe-independent.mjs",
+  };
+  const commands = {
+    ...Object.fromEntries(Object.entries(tools).map(([name, path]) => [name, { suites: [path], caseReporting: true }])),
+    "check:hson-diagnostics": { suites: [], caseReporting: false },
+    "test:witness": { suites: ["tests/witness.acceptance.mjs", ...(sibling ? [siblingFile] : [])], caseReporting: true },
+    "test:native": { suites: ["tests/native.acceptance.mjs"], usesNativeTests: true, caseReporting: native === "with-legacy" },
+    "check:editor-transitive": { nestedCommands: ["editor:alias", "editors/vscode-hson:check"] },
+  };
+  writeFileSync(resolve(root, "scripts/validation-inventory.mjs"),
+    "export const createInventory=()=>({suites:[], commands:" + JSON.stringify(commands) + "});");
+  const installProbe = [
+    "import assert from 'node:assert/strict';",
+    "import {mkdirSync, writeFileSync} from 'node:fs';",
+    "import {resolve} from 'node:path';",
+    "const {npm_config_cache, npm_config_logs_dir, TMPDIR, HOME} = process.env;",
+    "assert(npm_config_cache.startsWith(resolve(TMPDIR, '..', 'npm') + '/'));",
+    "assert(npm_config_logs_dir.endsWith('/logs'));",
+    "assert.equal(process.env.HSON_SCOUT_SCENARIO, undefined);",
+    "assert.equal(process.env.TSX_TSCONFIG_PATH, undefined);",
+    "assert.equal(process.env.GIT_WORK_TREE, undefined);",
+    "assert.doesNotMatch(process.env.NODE_OPTIONS, /test-name-pattern/);",
+    "writeFileSync('installed.json', JSON.stringify({npm_config_cache,npm_config_logs_dir,TMPDIR,HOME}));",
+    "console.log('locked preparation completed', process.cwd());",
+  ].join("\n");
+  for (const [scope, ps] of Object.entries({
+    root: {
+      "check:certify": "env -u NODE_OPTIONS -u NODE_PATH node scripts/run-current-acceptance.mjs certify",
+      "check:full": "env -u NODE_OPTIONS -u NODE_PATH node scripts/run-current-acceptance.mjs full",
+      ...Object.fromEntries(Object.entries(tools).map(([name, path]) => [name, "node " + path])),
+      "check:editor-transitive": "npm run editor:alias",
+      "editor:alias": "npm --prefix editors/vscode-hson run check",
+      "test:witness": "node tests/witness.acceptance.mjs" + (sibling ? " && node " + siblingFile : ""),
+      ...rootIndependentCommands,
+      "test:native": "node tests/native.acceptance.mjs",
+      ...(witness === "drift" ? { "check:independent": "node scripts/restore-source.mjs" } : {}),
+      "check:hson-diagnostics": "node scripts/check-hson-diagnostics.mjs",
+    },
+    editor: { check: "node check.mjs" },
+  })) {
+    const at = scope === "root" ? root : resolve(root, "editors/vscode-hson");
+    const fixtureTail = [];
+    if (setupDrift) fixtureTail.push(scope === "root"
+      ? "writeFileSync('input', 'changed by root setup');"
+      : "writeFileSync('../../input', 'committed\\n');");
+    if (scope === "editor" && malformedEditor) {
+      fixtureTail.push("mkdirSync('node_modules/esbuild', {recursive:true}); writeFileSync('node_modules/esbuild/package.json', '{broken');");
+      if (malformedEditor === "failed-install") fixtureTail.push("process.exit(7);");
+    }
+    writeFileSync(resolve(at, "install-probe.mjs"), [installProbe, ...fixtureTail].join("\n"));
+    const name = scope + "-fixture", version = "1.0.0";
+    if (scope !== missingManifest) writeFileSync(resolve(at, "package.json"), JSON.stringify({ name, version, type: "module", private: true,
+      scripts: { ...ps, postinstall: "node install-probe.mjs" } }));
+    if (lostInstall !== scope) writeFileSync(resolve(at, "package-lock.json"), JSON.stringify({
+      name, version, lockfileVersion: 3, requires: true, packages: { "": { name, version } },
+    }));
+  }
+  const emitToolResult = (prefix, name) => [
+    "import {create_test_event_emitter as create} from '" + prefix + "tests/test-events.mjs';",
+    "const report = create(" + JSON.stringify(name) + ");",
+    "report.case_begin('completed', 'Checked fixture requirements');",
+    "report.case_end('completed', 'pass'); report.terminal('pass');",
+  ].join("\n");
+  writeFileSync(resolve(root, "scripts/probe-source.mjs"), [
+    "import assert from 'node:assert/strict';",
+    "import {existsSync, readFileSync} from 'node:fs';",
+    "assert.equal(readFileSync('input', 'utf8'), 'committed\\n');",
+    "assert.equal(readFileSync('caller-note', 'utf8'), 'committed note\\n');",
+    "assert.equal(existsSync('developer-output'), false);",
+    "const install = JSON.parse(readFileSync('installed.json'));",
+    "assert(install.npm_config_cache.endsWith('/npm/install-root/cache'));",
+    "assert(install.npm_config_logs_dir.endsWith('/npm/install-root/logs'));",
+    "console.log('committed source witnessed');",
+    emitToolResult("../", "fixture.source"),
+  ].join("\n"));
+  writeFileSync(resolve(root, "editors/vscode-hson/check.mjs"), [
+    "import assert from 'node:assert/strict';",
+    "import {readFileSync} from 'node:fs';",
+    "const install = JSON.parse(readFileSync(new URL('./installed.json', import.meta.url)));",
+    "assert(install.npm_config_cache.endsWith('/npm/install-editor/cache'));",
+    "assert(install.npm_config_logs_dir.endsWith('/npm/install-editor/logs'));",
+    "console.log('editor preparation witnessed');",
+    emitToolResult("../../", "fixture.editor"),
+  ].join("\n"));
+  writeFileSync(resolve(root, "scripts/probe-independent.mjs"), [
+    "import assert from 'node:assert/strict';",
+    "import {readFileSync} from 'node:fs';",
+    "assert.equal(readFileSync('caller-note', 'utf8'), 'committed note\\n');",
+    emitToolResult("../", "fixture.independent"),
+  ].join("\n"));
+  writeFileSync(resolve(root, "scripts/check-hson-diagnostics.mjs"), "process.exit(0);");
+  const terminalStatus = { pass: "pass", drift: "pass", attributes: "pass", skip: "skip", unavailable: "unsupported" }[witness];
+  writeFileSync(resolve(root, "tests/witness.acceptance.mjs"), [
+    "import {create_test_event_emitter as create} from './test-events.mjs';",
+    witness === "missing" ? "process.exit(0);" : "const result = create('committed-acceptance', ['source']); result.case_begin('source', 'Committed source');",
+    terminalStatus ? "result.case_end('source', " + JSON.stringify(terminalStatus) + "); result.terminal(" + JSON.stringify(terminalStatus) + ");" : "",
+    witness === "drift" ? "const {writeFileSync} = await import('node:fs'); writeFileSync('input', 'changed by a test');" : "",
+    witness === "attributes" ? "const {writeFileSync} = await import('node:fs'); executeAttributes();" + [
+      "function executeAttributes(){",
+      "writeFileSync('input', 'committed\\r\\n');",
+      "writeFileSync('.git/info/attributes', 'input text eol=crlf\\n');}",
+    ].join("\n") : "",
+    witness === "wait" ? "console.log('waiting for interruption'); setInterval(()=>{}, 1000);" : "",
+  ].join("\n"));
+  const nativeProgram = "import {test} from 'node:test'; test('native test', () => {});";
+  writeFileSync(resolve(root, "tests/native-child.mjs"), nativeProgram);
+  writeFileSync(resolve(root, "tests/native.acceptance.mjs"), native === "child-tap" ? [
+    "import {test} from 'node:test';",
+    "import {spawnSync} from 'node:child_process';",
+    "void test; spawnSync(process.execPath, ['tests/native-child.mjs'], {stdio:'inherit'}); process.exit(0);",
+  ].join("\n") : [
+    nativeProgram,
+    native === "with-legacy" ? [
+      "import {create_test_event_emitter as create} from './test-events.mjs';",
+      "const result = create('legacy-leg'); result.case_begin('done', 'Completed legacy work');",
+      "result.case_end('done', 'pass'); result.terminal('pass');",
+    ].join("\n") : "",
+    "process.exit(0);",
+  ].join("\n"));
+  writeFileSync(resolve(root, "scripts/restore-source.mjs"),
+    "import {writeFileSync} from 'node:fs'; writeFileSync('input', 'committed\\n');");
+  writeFileSync(resolve(root, "caller-note"), "committed note\n");
+  writeFileSync(resolve(root, ".gitattributes"), "input text eol=crlf export-ignore\n");
+  git(root, ["add", "."]);
+  git(root, ["commit", "-qm", "exact-commit fixture"]);
+  return root;
+}
+
+function certificationReport(root) {
+  const parent = resolve(root, ".git/validation-reports");
+  const [folder] = readdirSync(parent);
+  return ledger(resolve(parent, folder, "certification.json"));
 }
 
 const ledger = path => JSON.parse(readFileSync(path, "utf8"));
@@ -338,11 +504,238 @@ try {
       assert.equal(readFileSync(resolve(snapshot, "input"), "utf8"), "committed\n");
       return { exitStatus: 0 };
     } });
-    assert.equal(result.exitStatus, 0);
+    assert.equal(result.exitStatus, 1);
     assert.equal(result.report.head, commit);
+    assert.equal(result.report.scope.type, "focused");
+    assert.equal(result.report.completion.status, "incomplete");
     assert.equal(result.report.committedTree, git(root, ["rev-parse", "HEAD^{tree}"]));
     assert.equal(git(root, ["show", ":input"]), "staged");
     assert.equal(readFileSync(resolve(root, "input"), "utf8"), "unstaged\n");
+  });
+
+  await check("public exact-commit entry uses two locked installs and records committed bytes after its ref moves", async () => {
+    const root = certificationFixture({ sibling: "reported" }), commit = git(root, ["rev-parse", "HEAD"]);
+    git(root, ["branch", "promotion-candidate", commit]);
+    writeFileSync(resolve(root, "input"), "later revision\n");
+    git(root, ["add", "input"]);
+    git(root, ["commit", "-qm", "later target"]);
+    const later = git(root, ["rev-parse", "HEAD"]);
+    writeFileSync(resolve(root, "caller-note"), "developer's dirty tracked change\n");
+    writeFileSync(resolve(root, "developer-output"), "developer output\n");
+    const wrongGit = fixture();
+    const child = spawn("npm", ["run", "check:certify", "--", "promotion-candidate"], {
+      cwd: root, stdio: ["ignore", "pipe", "pipe"],
+      env: { ...validationEnvironment(), GIT_DIR: resolve(wrongGit, ".git"), GIT_WORK_TREE: wrongGit,
+        GIT_INDEX_FILE: resolve(wrongGit, ".git/index"), NODE_OPTIONS: "--test-name-pattern=excluded",
+        HSON_SCOUT_SCENARIO: "excluded", TSX_TSCONFIG_PATH: resolve(wrongGit, "absent.json"),
+        npm_config_ignore_scripts: "true", npm_config_cache: resolve(wrongGit, "cache"),
+        npm_config_logs_dir: resolve(wrongGit, "logs") },
+    });
+    let output = "";
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", data => { output += data; });
+    const closed = once(child, "close");
+    try {
+      await waitFor(() => output.includes("Certifying commit") || child.exitCode !== null);
+      assert.match(output, new RegExp("Certifying commit " + commit));
+      git(root, ["update-ref", "refs/heads/promotion-candidate", later, commit]);
+      const [status] = await closed;
+      assert.equal(status, 0, output);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+      await closed;
+    }
+    const report = certificationReport(root), setup = ledger(report.setupReport), gate = ledger(report.gateReport);
+    assert.equal(report.requestedRevision, "promotion-candidate");
+    assert.equal(report.head, commit);
+    assert.equal(report.committedTree, git(root, ["rev-parse", commit + "^{tree}"]));
+    assert.equal(report.scope.type, "full");
+    assert.deepEqual(report.scope.stages, gate.stages.slice(1).map(row => row.name));
+    assert.equal(report.toolchain.node, process.version);
+    assert.equal(report.toolchain.platform, process.platform);
+    assert.match(report.toolchain.git, /^git version /);
+    assert.match(report.toolchain.npm, /^\d+\./);
+    assert(report.checkoutVerified && report.checkoutRemoved);
+    assert.equal(existsSync(report.checkout), false);
+    assert.equal(existsSync(resolve(root, "installed.json")), false);
+    assert.equal(existsSync(resolve(root, "editors/vscode-hson/installed.json")), false);
+    assert.equal(readFileSync(resolve(root, "caller-note"), "utf8"), "developer's dirty tracked change\n");
+    assert.deepEqual(setup.stages.slice(1).map(row => row.status), ["passed", "passed"]);
+    for (const row of setup.stages.slice(1)) assert.match(readFileSync(resolve(report.setupReport, "..", row.log), "utf8"), /locked preparation completed/);
+    assert.deepEqual(gate.stages.map(row => row.completion.witness), [
+      "validated-inventory", "suite-terminal", "suite-terminal", "suite-terminal", "suite-terminal", "suite-terminal",
+    ]);
+    const completion = gate.stages.find(row => row.name === "test:witness").caseCompletion;
+    assert.equal(completion.suitesCompleted, 2);
+    assert(completion.suites.every(suite => suite.casesCompleted === 1));
+    assert.equal(report.completion.status, "passed");
+    assert.deepEqual(await promotionEligibility(report, { cwd: root, target: "promotion-candidate" }),
+      { eligible: false, reason: "target-moved", testedCommit: commit, targetCommit: later });
+    assert.deepEqual(await promotionEligibility(report, { cwd: root, target: commit }), { eligible: true, targetCommit: commit });
+  });
+
+  for (const lostInstall of ["root", "editor"]) await check("exact certification collects independent work after " + lostInstall + " preparation fails", async () => {
+    const root = certificationFixture({ lostInstall });
+    const issue = spawnSync(process.execPath, ["scripts/run-current-acceptance.mjs", "full"], {
+      cwd: root, env: validationEnvironment(), encoding: "utf8", timeout: 30_000,
+    });
+    assert.equal(issue.status, 1, issue.stdout + issue.stderr);
+    const report = certificationReport(root), setup = ledger(report.setupReport), gate = ledger(report.gateReport);
+    assert.equal(report.completion.status, "incomplete");
+    assert.deepEqual(setup.stages.slice(1).map(row => row.status), lostInstall === "root" ? ["failed", "passed"] : ["passed", "failed"]);
+    assert(gate.stages.find(row => row.name === "check:editor-preparation").blockedBecause.includes("install-" + lostInstall));
+    if (lostInstall === "editor") {
+      assert.deepEqual(gate.stages.find(row => row.name === "check:editor-transitive").blockedBecause, ["install-editor"]);
+      assert.equal(gate.stages.find(row => row.name === "check:source").status, "passed");
+      assert.equal(gate.stages.find(row => row.name === "check:independent").status, "passed");
+    } else {
+      assert.equal(gate.stages[0].status, "blocked");
+      const builtIn = gate.stages.find(row => row.name === "test:test-events");
+      assert.equal(builtIn.status, "passed");
+      assert.equal(builtIn.completion.witness, "suite-terminal");
+      assert.match(readFileSync(resolve(report.gateReport, "..", builtIn.log), "utf8"), /test event emitter acceptance passed/);
+      assert(gate.stages.slice(1).filter(row => row !== builtIn).every(row => row.status === "blocked"));
+    }
+    assert.equal((await promotionEligibility(report, { cwd: root, target: "HEAD" })).eligible, false);
+  });
+
+  for (const [options, name, state] of [
+    [{ witness: "missing" }, "test:witness", "incomplete"],
+    [{ witness: "unfinished" }, "test:witness", "incomplete"],
+    [{ witness: "skip" }, "test:witness", "skipped"],
+    [{ witness: "unavailable" }, "test:witness", "unavailable"],
+    [{ sibling: "browser" }, "test:witness", "unknown"],
+    [{ sibling: "acceptance" }, "test:witness", "unknown"],
+    [{ native: "child-tap" }, "test:native", "unknown"],
+    [{ native: "early" }, "test:native", "unknown"],
+    [{ native: "with-legacy" }, "test:native", "unknown"],
+    [{ opaqueTool: true }, "check:hson-diagnostics", "unknown"],
+  ]) await check("exact certification rejects " + state + " evidence from " + name + " " + JSON.stringify(options), async () => {
+    const root = certificationFixture(options);
+    const result = await validateCommitted({ cwd: root });
+    assert.equal(result.exitStatus, 1);
+    assert.equal(result.report.status, "failed");
+    const gate = ledger(result.report.gateReport);
+    const row = gate.stages.find(row => row.name === name);
+    assert.equal(row.completion.status, state);
+    if (options.opaqueTool) assert.equal(row.exitStatus, 0);
+    if (options.sibling || options.native === "with-legacy") assert.equal(row.caseCompletion.suitesCompleted, 1);
+    if (options.native === "child-tap") assert.match(readFileSync(resolve(result.report.gateReport, "..", row.log), "utf8"), /# pass 1/);
+    assert.equal(gate.stages.find(row => row.name === "check:independent").status, "passed");
+    assert.equal((await promotionEligibility(result.report, { cwd: root, target: "HEAD" })).eligible, false);
+  });
+
+  for (const [options, expectedSetup] of [
+    [{ missingManifest: "editor" }, /Missing committed editor preparation files: package\.json/],
+    [{ malformedEditor: "failed-install" }, null],
+    [{ malformedEditor: "passed-install" }, /Cannot identify the installed esbuild version/],
+  ]) await check("editor preparation preserves its failure and independent work " + JSON.stringify(options), async () => {
+    const root = certificationFixture(options);
+    const result = await validateCommitted({ cwd: root });
+    const [, rootInstall, editorInstall] = ledger(result.report.setupReport).stages;
+    assert.equal(rootInstall.status, "passed");
+    assert.equal(editorInstall.status, "failed");
+    assert.equal(result.exitStatus, expectedSetup ? 1 : 7);
+    if (expectedSetup) assert.match(editorInstall.error, expectedSetup);
+    else {
+      assert.equal(editorInstall.exitStatus, 7);
+      assert.equal(editorInstall.error, undefined);
+    }
+    if (options.missingManifest) assert.equal(editorInstall.log, undefined);
+    assert.equal(result.report.toolchain.packages.editor, undefined);
+    const gate = ledger(result.report.gateReport);
+    assert.deepEqual(gate.stages.find(row => row.name === "check:editor-transitive").blockedBecause, ["install-editor"]);
+    assert.equal(gate.stages.find(row => row.name === "check:independent").status, "passed");
+  });
+
+  await check("a missing root manifest still allows independent editor preparation", async () => {
+    const result = await validateCommitted({ cwd: certificationFixture({ missingManifest: "root" }) });
+    const [, rootInstall, editorInstall] = ledger(result.report.setupReport).stages;
+    assert.equal(rootInstall.status, "failed");
+    assert.match(rootInstall.error, /Missing committed root preparation files: package\.json/);
+    assert.equal(editorInstall.status, "passed");
+    assert.equal(result.report.gateReport, undefined);
+    assert.equal(result.report.completion.status, "incomplete");
+  });
+
+  for (const witness of ["drift", "attributes"]) await check("exact certification stops further gate work after " + witness, async () => {
+    const root = certificationFixture({ witness });
+    const result = await validateCommitted({ cwd: root });
+    const gate = ledger(result.report.gateReport);
+    assert.equal(gate.stages.find(row => row.name === "test:witness").failureKind, "checkout-integrity");
+    assert.equal(gate.stages.find(row => row.name === "check:independent").skippedBecause, "test:witness");
+    assert.equal(result.report.status, "failed");
+    assert.equal(result.report.checkoutVerified, undefined);
+    assert.equal(existsSync(result.report.checkout), false);
+    assert.equal(readFileSync(resolve(root, "input"), "utf8"), "committed\n");
+    assert.equal((await promotionEligibility(result.report, { cwd: root, target: "HEAD" })).eligible, false);
+    if (witness === "attributes") assert.match(result.report.error, /checkout attributes changed/);
+  });
+
+  await check("exact certification stops after preparation changes tracked source", async () => {
+    const result = await validateCommitted({ cwd: certificationFixture({ setupDrift: true }) });
+    const [, rootInstall, editorInstall] = ledger(result.report.setupReport).stages;
+    assert.equal(rootInstall.failureKind, "checkout-integrity");
+    assert.equal(editorInstall.skippedBecause, "install-root");
+    assert.equal(result.report.gateReport, undefined);
+    assert.equal(result.report.status, "failed");
+  });
+
+  await check("invalid inventory still records scoped host availability before ready work runs", async () => {
+    const root = realpathSync(certificationFixture());
+    const required = "loopback-listener";
+    const builtin = "test:test-events";
+    const result = await runStages({
+      mode: "full", root, configuration: {}, identity: { fixture: true },
+      reportRoot: resolve(root, ".git/reports"), collectAll: true, captureOutput: true,
+      stages: [
+        stage("test:loopback", "throw Error('unavailable host stage launched')"),
+        { name: builtin, command: rootIndependentCommands[builtin], executable: process.execPath, args: ["tests/test-events.acceptance.mjs"] },
+      ],
+      preflight: () => ({ suites: [], commands: {
+        "test:loopback": { requirements: [required] },
+        [builtin]: { suites: ["tests/test-events.acceptance.mjs"], caseReporting: true },
+      } }),
+      checkInventory() { throw Error("Editor manifest missing"); },
+      certification: {
+        rootReady: true, editorReady: false, environment: validationEnvironment,
+        async probeHosts(requirements) {
+          assert.deepEqual([...requirements], [required]);
+          return { [required]: { status: "unavailable", reason: "Fixture denied IPv4 bind" } };
+        },
+      },
+    });
+    const [preflight, host, ready] = result.report.stages;
+    assert.equal(result.exitStatus, 1);
+    assert.match(preflight.error, /Editor manifest missing/);
+    assert.equal(host.status, "unavailable");
+    assert.equal(host.unavailableBecause[required], "Fixture denied IPv4 bind");
+    assert.equal(host.log, undefined);
+    assert.equal(ready.status, "passed", JSON.stringify(ready));
+    assert.equal(ready.completion.witness, "suite-terminal");
+  });
+
+  await check("exact certification interruption leaves no successful certificate or owned checkout", async () => {
+    const root = certificationFixture({ witness: "wait" });
+    const child = spawn(process.execPath, ["scripts/run-current-acceptance.mjs", "certify", "HEAD"], {
+      cwd: root, env: validationEnvironment(), stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", data => { output += data; });
+    const closed = once(child, "close");
+    try {
+      await waitFor(() => output.includes("test:witness") || child.exitCode !== null);
+      assert.equal(child.exitCode, null, output);
+      child.kill("SIGTERM");
+      assert.equal((await closed)[0], 143, output);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+      await closed;
+    }
+    const report = certificationReport(root);
+    assert.equal(report.status, "cancelled");
+    assert.equal(report.completion.status, "incomplete");
+    assert.equal(existsSync(report.checkout), false);
+    assert.equal((await promotionEligibility(report, { cwd: root, target: "HEAD" })).eligible, false);
   });
 
   await check("exact staged snapshot, concurrent edits, private generated output and durable logs", async () => {
