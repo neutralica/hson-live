@@ -10,5 +10,5 @@ async function provision(payload: string | undefined, target: WeakRef<Document>,
 
 if (typeof document !== "undefined" && typeof customElements !== "undefined") {
   void configure_scout_internal("standard", (payload, doc, signal) => provision(payload, new WeakRef(doc), signal))
-    .catch(() => { /* Progressive enhancement: failed ignition leaves captured content usable. */ });
+    .catch(() => { /* Scout reports startup failures and leaves captured content usable. */ });
 }

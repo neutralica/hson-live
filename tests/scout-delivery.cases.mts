@@ -11,6 +11,21 @@ import { decode_ignition, encode_ignition, MAX_IGNITION_BYTES } from '../src/api
 export async function scout_delivery_cases(): Promise<void> {
   const events = create_test_event_emitter("continuation.scout-delivery");
   events.case_begin("delivery-contract", "Capture, privacy, Parts and ignition contract");
+  const ordinary = hsonLiveMap.locus.create({
+    page: { document: '<html <head/> <body <p "Native content"/>/>/>', access: 'shared' },
+  }, { authorizeProjection: () => ({ libraries: ['page'] }) });
+  try {
+    const session = await ordinary.session.create({ libraries: ['page'] });
+    const now = session.now({ html: 'page' });
+    assert.doesNotMatch(now.html, /hson-scout/);
+    const response = deliver_scout(session, now, { endpoint: '/_hson', module: '/scout-auto.js' });
+    const payload = encode_ignition(now, 'page', session.credential!, '/_hson');
+    assert.equal(await response.text(), now.html.slice(0, -7)
+      + `<hson-scout hidden="hidden">${payload}</hson-scout>`
+      + '<script type="module" src="/scout-auto.js" data-hson-scout-loader="1"></script></html>');
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  } finally { ordinary.dispose(); }
   const timers = new Set<() => void>();
   const locus = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <main <p "Original"/>/>/>/>', access: 'shared' },

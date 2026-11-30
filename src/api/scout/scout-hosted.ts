@@ -9,6 +9,8 @@ import type { ScoutProvision } from "./scout.runtime.js";
 /** @internal */
 export { prepare_hosted_document_internal } from "../continuation/continue-hosted-document.js";
 /** @internal */
+export { DocumentContinuationError } from "../continuation/continuation.error.js";
+/** @internal */
 export { ContinuationRootReservedError, continuation_root_is_active } from "../continuation/continuation.common.js";
 
 /** @internal */
@@ -49,7 +51,8 @@ export function provision_automatic_scout(payload: string | undefined, doc: Docu
   view.addEventListener("pageshow", show);
   if (signal.aborted) dispose();
   return {
-    options: { ...state, root: doc.documentElement, transport },
+    // The replica only receives descriptors admitted by the authority's projection.
+    options: { ...state, root: doc.documentElement, transport, interactions: {} },
     handoff() {
       if (terminal) throw new Error("Scout startup was cancelled.");
       const loaders = doc.querySelectorAll(`script[${SCOUT_LOADER_ATTRIBUTE}]`);

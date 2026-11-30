@@ -1335,7 +1335,8 @@ export function create_locus_hosted_aggregate_authority_internal<
         completionRev: locus.rev,
         error: Object.freeze({
           code: "LOCUS_ACTION_FAILED",
-          message: locus_client_error_message(cause, "Hosted aggregate action failed."),
+          message: admitted.redactExecutionFailure ? "Hosted aggregate action failed."
+            : locus_client_error_message(cause, "Hosted aggregate action failed."),
           ...(uncertain === undefined ? {} : { cause: new LocusPersistenceError(uncertain.code, uncertain.message) }),
         }),
       });
@@ -1516,6 +1517,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       return Object.freeze({
         ok: true,
         payload: admittedPayload,
+        ...(origin.kind === "session" ? { redactExecutionFailure: true as const } : {}),
         run: () => locus.executeAction(definition, admittedPayload, origin),
       });
     } catch (cause) {

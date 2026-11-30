@@ -14,6 +14,8 @@ import { deliver_scout } from '../dist/api/ssr/index.js';
 import { locus_map_internal } from '../dist/internal/governor-maps.js';
 import { internal_livemap_aggregate_authority } from '../dist/api/livemap/livemap.internal.js';
 
+import { captured, exerciseScoutHostedActions, privateFailure, scoutActionPage, scoutActionPart } from '../tests/browser/scout-hosted-actions.mjs';
+
 // Exercise the published bytes unchanged. CDP only observes and drives navigation.
 const asset = await readFile(new URL('../dist/scout-auto.js', import.meta.url));
 const runtimeAsset = await readFile(new URL('../dist/scout-hosted.js', import.meta.url));
@@ -22,7 +24,7 @@ const manual = await build({ stdin: { contents: `
 import { continue_hosted_document } from 'hson-live';
 import { create_echo_http_transport } from './dist/api/echo/echo.http.js';
 export async function start(root, gate) {
- const setup = await fetch('/manual-setup').then(r => r.json());
+ const setup = await fetch(location.pathname === '/action-manual' ? '/action-manual-setup' : '/manual-setup').then(r => r.json());
  const transport = create_echo_http_transport({endpoint:location.origin+'/_hson', fetch:async(input,init)=>{ if(gate) await gate; return fetch(input,init); }});
  try { const result = await continue_hosted_document({...setup,root,transport});
  return { mirror:result.mirror, dispose(){try{result.dispose();}finally{try{result.echo.dispose();}finally{transport.dispose();}}} };
@@ -32,9 +34,25 @@ const sessionsByPage = new Map();
 const locus = hsonLiveMap.locus.create({
   page: { document: '<html title="R" <head <base href="/assets/"/> <script src="/canonical.js"/>/> <body <main <p "Useful SSR"/> <i @:message id="message" "Styled subject"/>/>/>/>', access: 'shared' },
   manual: { document: '<html <head/> <body <p "Manual SSR"/>/>/>', access: 'shared' },
+  action: scoutActionPage,
+  actionDenied: scoutActionPage,
   secrets: { json: { secret: 'private-data-sentinel' }, access: 'private' },
-  ui: { parts: { scout: { kind: 'document', document: '<hson-scout hson:part hidden "%{payload}"/>' } }, access: 'private' },
-}, { authorizeProjection: ({requested}) => ({ libraries: requested.libraries.filter(name => name === 'page' || name === 'manual') }), sessions: {graceMs:500} });
+  ui: { parts: { form: scoutActionPart }, access: 'private' },
+}, { authorizeProjection: ({ requested }) => ({
+  libraries: requested.libraries.filter(name => ['page', 'manual', 'action', 'actionDenied'].includes(name)),
+  systemFeatures: requested.libraries.includes('action') ? requested.systemFeatures : [],
+}), authorizeAction: ({ action, payload }) => ['SCOUT_FORM_INPUT', 'SCOUT_NEEDS_ARGS'].includes(action)
+  && payload?.materialize().value !== 'denied', sessions: {graceMs:500} });
+const actionRequests = [], actionExecutions = [], actionResponses = [];
+let dropNextActionResponse = false;
+locus.actions.define('SCOUT_FORM_INPUT', ({ stage }, args) => {
+  const { value, marker } = args.materialize();
+  assert.equal(marker, captured);
+  if (value === 'fail') throw new Error(privateFailure);
+  actionExecutions.push(value);
+  stage.doc.action.at([]).asElement().attrs.set('data-form-value', value);
+});
+locus.actions.define('SCOUT_NEEDS_ARGS', () => assert.fail('Unadmitted handler executed'), { args: { required: true } });
 const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
 const pageIdentity = authority.libraries()[authority.hostedRegistry().libraries.findIndex(entry => entry.name === 'page')];
 const subject = authority.documentQuad(pageIdentity, 'message', undefined);
@@ -46,7 +64,7 @@ for (const name of ['one', 'two', 'blocked', 'nojs', 'invalid', 'mismatch', 'cre
   const session = await locus.session.create({ libraries: ['page'] });
   sessionsByPage.set(name, session);
   const now = session.now({ html: 'page' });
-  let html = await deliver_scout(session, now, locus.parts.ui.scout, { endpoint: '/_hson', module: deployment + '/scout-auto.js' }).text();
+  let html = await deliver_scout(session, now, { endpoint: '/_hson', module: deployment + '/scout-auto.js' }).text();
   if (['credential', 'association', 'destination'].includes(name)) {
     const payload = html.match(/<hson-scout hidden="hidden">([^<]+)/)[1];
     decode_ignition(payload);
@@ -76,6 +94,31 @@ try {
       if (req.url === deployment + '/scout-hosted.js') { runtimeRequests++; await gate; res.writeHead(runtimeFailure ? 503 : 200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }); res.end(runtimeFailure ? '' : runtimeAsset); return; }
       if (req.url === deployment + '/scout-auto.js') { assets++; res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'public, max-age=3600' }); res.end(asset); return; }
       if (req.url.startsWith('/manual.js')) {res.writeHead(200,{'content-type':'text/javascript'});res.end(manual.outputFiles[0].text);return;}
+      if (['/action-authorized', '/action-no-grant', '/action-no-request'].includes(req.url)) {
+        const doc = req.url === '/action-no-grant' ? 'actionDenied' : 'action';
+        const features = req.url === '/action-no-request' ? [] : ['interactions'];
+        const session = await locus.session.create({ libraries: [doc], systemFeatures: features });
+        const now = session.now({ html: doc });
+        const response = deliver_scout(session, now, { endpoint: '/_hson', module: deployment + '/scout-auto.js' });
+        const html = await response.text();
+        const payload = html.match(/<hson-scout hidden="hidden">([^<]+)/)[1];
+        const { now: { libs } } = decode_ignition(payload);
+        assert.deepEqual(libs.systemFeatures, req.url === '/action-authorized' ? ['interactions'] : []);
+        if (req.url === '/action-authorized') assert.ok(libs.system?.interactions, 'Authorized capture contains Event descriptors');
+        else assert.equal(libs.system, null, 'Unadmitted descriptors are absent from the browser ignition');
+        assert.ok(!html.includes(captured));
+        res.writeHead(response.status, Object.fromEntries(response.headers));
+        res.end(html);
+        return;
+      }
+      if (req.url === '/action-manual' || req.url === '/action-manual-setup') {
+        const session = await locus.session.create({ libraries: ['action'], systemFeatures: ['interactions'] });
+        const now = session.now({ html: 'action' });
+        const page = req.url === '/action-manual';
+        res.writeHead(200, { 'content-type': page ? 'text/html' : 'application/json', 'cache-control': 'no-store' });
+        res.end(page ? now.html : JSON.stringify({ now, credential: session.credential, interactions: {} }));
+        return;
+      }
       if (req.url === '/manual-setup' || req.url === '/manual-page') {
         const session=await locus.session.create({libraries:['manual']}); const now=session.now({html:'manual'});
         res.writeHead(200,{'content-type':req.url === '/manual-page'?'text/html':'application/json','cache-control':'no-store'});
@@ -113,11 +156,22 @@ if (!globalThis.scoutLifecycleListeners) {
       if (!req.url.startsWith('/_hson')) { res.writeHead(404); res.end(); return; }
       requests++;
       const chunks = []; for await (const chunk of req) chunks.push(chunk);
+      const request = JSON.parse(Buffer.concat(chunks).toString());
+      if (request.type === 'action') actionRequests.push(request.name);
       const abort = new AbortController(); res.on('close', () => abort.abort());
-      if (req.url === '/_hson/sync' && JSON.parse(Buffer.concat(chunks).toString()).type === 'recover') { recoveryResponses.add(res); res.on('close', () => recoveryResponses.delete(res)); }
+      if (req.url === '/_hson/sync' && request.type === 'recover') { recoveryResponses.add(res); res.on('close', () => recoveryResponses.delete(res)); }
       const response = await binding.handle(new Request(`http://127.0.0.1:${server.address().port}${req.url}`, {
         method: req.method, headers: req.headers, body: Buffer.concat(chunks), signal: abort.signal,
       }), {});
+      if (request.type === 'action') {
+        actionResponses.push(await response.clone().json());
+        if (dropNextActionResponse) {
+          dropNextActionResponse = false;
+          await response.body?.cancel();
+          res.writeHead(503).end();
+          return;
+        }
+      }
       res.writeHead(response.status, Object.fromEntries(response.headers));
       if (response.body) for await (const chunk of response.body) { if (res.destroyed) break; res.write(chunk); }
       res.end();
@@ -135,7 +189,16 @@ if (!globalThis.scoutLifecycleListeners) {
   socket = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
   await new Promise(resolve => socket.once('open', resolve));
   let sequence = 0;
-  socket.on('message', data => { const message = JSON.parse(String(data)); if (message.method === 'Page.backForwardCacheNotUsed') cacheExclusions = message.params.notRestoredExplanations; const task = pending.get(message.id);
+  const diagnostics = [], exceptions = [];
+  socket.on('message', data => {
+    const message = JSON.parse(String(data));
+    if (message.method === 'Page.backForwardCacheNotUsed') cacheExclusions = message.params.notRestoredExplanations;
+    if (message.method === 'Runtime.consoleAPICalled') {
+      const args = message.params.args.map(arg => arg.value);
+      if (typeof args[0] === 'string' && /^\[HSON (?:Scout|hosted Action)\]/.test(args[0])) diagnostics.push(args);
+    }
+    if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails.text);
+    const task = pending.get(message.id);
     if (task) { clearTimeout(task.timeout); pending.delete(message.id); if (message.error) task.reject(Error(message.error.message)); else task.resolve(message.result); } });
   const command = (method, params = {}) => new Promise((resolve, reject) => {
     const id = ++sequence, timeout = setTimeout(() => { pending.delete(id); reject(Error(`Chrome timeout: ${method}`)); }, 10000);
@@ -147,6 +210,7 @@ if (!globalThis.scoutLifecycleListeners) {
   };
   const until = async (expression, name) => { for (let i = 0; i < 150; i++) { if (await evaluate(expression)) return; await delay(50); } throw Error(name); };
   await command('Page.enable');
+  await command('Runtime.enable');
   await command('Network.enable');
   await command('Network.setCacheDisabled', { cacheDisabled: true });
   for (const name of ['empty', 'ineligible']) {
@@ -237,9 +301,9 @@ if (!globalThis.scoutLifecycleListeners) {
   const foreign=createServer((_req,res)=>{foreignExecutions++;res.writeHead(200,{'content-type':'text/javascript','access-control-allow-origin':'*'});res.end('globalThis.foreignModuleRan=true;');});
   await new Promise(resolve=>foreign.listen(0,'127.0.0.1',resolve));
   try {
-    const hostile=hsonLiveMap.locus.create({page:{document:`<html <head <base href="http://127.0.0.1:${foreign.address().port}/"/>/> <body <p "Safe fallback"/>/>/>`,access:'shared'},ui:{parts:{scout:{kind:'document',document:'<hson-scout hson:part hidden "%{payload}"/>'}},access:'private'}},{authorizeProjection:()=>({libraries:['page']})});
+    const hostile=hsonLiveMap.locus.create({page:{document:`<html <head <base href="http://127.0.0.1:${foreign.address().port}/"/>/> <body <p "Safe fallback"/>/>/>`,access:'shared'}},{authorizeProjection:()=>({libraries:['page']})});
     try {const session=await hostile.session.create({libraries:['page']});
-      assert.throws(()=>deliver_scout(session,session.now({html:'page'}),hostile.parts.ui.scout,{endpoint:'/_hson',module:'/scout-auto.js'}),/relative base/);
+      assert.throws(()=>deliver_scout(session,session.now({html:'page'}),{endpoint:'/_hson',module:'/scout-auto.js'}),/relative base/);
       pages.set('/hostile-base','<!doctype html><html><head></head><body><p>Safe fallback</p></body></html>');
       await command('Page.navigate',{url:base+'/hostile-base'});
       await until("location.pathname === '/hostile-base' && document.readyState === 'complete'",'hostile-base fallback');
@@ -269,11 +333,12 @@ if (!globalThis.scoutLifecycleListeners) {
   }
   releaseAsset();
   runtimeFailure = true;
-  const failedBefore = requests;
+  const failedBefore = requests, diagnosticsBefore = diagnostics.length;
   await command('Page.navigate', { url: base + '/runtime-failure' });
   await until("location.pathname === '/runtime-failure' && document.readyState === 'complete' && !!customElements.get('hson-scout')", 'runtime failure');
   await until("scoutLifecycleListeners.size === 0", 'failed import cleanup');
   assert.equal(requests, failedBefore);
+  assert.deepEqual(diagnostics.slice(diagnosticsBefore), [['[HSON Scout] [bootstrap] Could not initialize the Scout bootstrap.']]);
   assert.equal(await evaluate("document.querySelector('p').textContent === 'Useful SSR' && !!document.querySelector('hson-scout')"), true);
   runtimeFailure = false;
   console.log('Scout split: registration before runtime, absent/ineligible no download, cancelled/pagehidden/503 imports preserve SSR and release listeners, nested path with base passed.');
@@ -292,14 +357,21 @@ if (!globalThis.scoutLifecycleListeners) {
   assert.equal(requests, before);
   await command('Emulation.setScriptExecutionDisabled', { value: false });
   for (const name of ['invalid', 'mismatch', 'destination', 'credential', 'association']) {
-    const count = requests;
+    const count = requests, warningCount = diagnostics.length;
     await command('Page.navigate', { url: base + '/' + name });
     await until(`location.pathname === '/${name}' && document.readyState === 'complete'`, name);
     await delay(250);
     if (['invalid', 'mismatch', 'destination'].includes(name)) assert.equal(requests, count, 'Malformed startup must fail before attachment');
     else assert.ok(requests > count, 'Credential/association rejection must reach Locus');
     assert.equal(await evaluate("document.querySelector('p') !== null && document.documentElement.title === 'R'"), true);
+    if (name === 'mismatch') assert.deepEqual(diagnostics.slice(warningCount),
+      [['[HSON Scout] [continuation] Could not adopt or attach the hosted Document.']]);
   }
+  await exerciseScoutHostedActions({
+    locus, base, command, evaluate, until, requests: actionRequests, executions: actionExecutions,
+    responses: actionResponses, diagnostics, dropNextResponse() { dropNextActionResponse = true; },
+  });
+  assert.deepEqual(exceptions, [], 'Hosted failures must not produce unhandled rejections');
   assert.ok(assets >= 1);
   console.log('Scout auto: blocked module, disabled JavaScript, invalid ignition and correspondence failure preserve SSR; no unauthorized attachment.');
 } finally {

@@ -33,4 +33,6 @@ void aggregateHosted.document;
 const response: Response = deliver_scout(session, aggregateHosted,
   librariesAuthority.parts.must("ui").at(["scout"]),
   { endpoint: "/_hson", module: "/assets/scout-auto.js" });
-void response;
+const standardResponse: Response = deliver_scout(session, aggregateHosted,
+  { endpoint: "/_hson", module: "/assets/scout-auto.js" });
+void [response, standardResponse];

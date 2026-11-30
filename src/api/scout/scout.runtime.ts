@@ -18,6 +18,7 @@ type ScoutClaim = {
   pagehide: () => void;
   document: Document | undefined;
   owner: HTMLElement | undefined;
+  failureStage: "bootstrap" | "continuation" | "activation";
   phase: "waiting" | "running" | "starting" | "cancelled";
 };
 
@@ -128,6 +129,13 @@ function succeed(claim: ScoutClaim, continuation: HostedDocumentContinuation): v
 
 function fail(claim: ScoutClaim, cause: unknown, phase: "failed" | "redundant" = "failed"): void {
   if (!settle(claim, phase)) return;
+  if (mode === "standard" && phase === "failed") {
+    const stage = claim.failureStage;
+    const message = stage === "bootstrap" ? "Could not initialize the Scout bootstrap."
+      : stage === "activation" ? "Could not activate the hosted Event bindings."
+      : "Could not adopt or attach the hosted Document.";
+    try { console.warn(`[HSON Scout] [${stage}] ${message}`); } catch { /* Keep startup settlement independent of reporting. */ }
+  }
   const reject = rejectResult;
   resolveResult = undefined;
   rejectResult = undefined;
@@ -176,6 +184,7 @@ async function run(claim: ScoutClaim, configured: Provider): Promise<void> {
     }
     const continuation = await load_scout_hosted_internal();
     if (!current(claim)) return;
+    claim.failureStage = "continuation";
     let prepared: ReturnType<typeof continuation.prepare_hosted_document_internal>;
     try {
       prepared = continuation.prepare_hosted_document_internal(options);
@@ -199,6 +208,7 @@ async function run(claim: ScoutClaim, configured: Provider): Promise<void> {
     }
     release_listeners(claim);
     claim.phase = "starting";
+    claim.failureStage = "bootstrap";
     try {
       scout.remove();
       if (scout.isConnected) throw new Error("Scout could not leave the document before adoption.");
@@ -209,7 +219,14 @@ async function run(claim: ScoutClaim, configured: Provider): Promise<void> {
     claim.owner = undefined;
     try { provision.handoff?.(); } catch (cause) { prepared.dispose(); throw cause; }
     // The controller now owns prepared resources. Scout left before start's first DOM adoption.
-    const result = await prepared.start();
+    claim.failureStage = "continuation";
+    const result = await prepared.start().catch((cause: unknown) => {
+      const primary: unknown = cause instanceof AggregateError ? cause.errors[0] : cause;
+      if (primary instanceof continuation.DocumentContinuationError && primary.phase === "interactions") {
+        claim.failureStage = "activation";
+      }
+      throw cause;
+    });
     provision.accept?.(result);
     accepted = true;
     succeed(claim, result);
@@ -245,7 +262,7 @@ if (typeof HTMLElement !== "undefined" && typeof customElements !== "undefined")
         this.remove();
         return;
       }
-      const claim: ScoutClaim = { document: doc, owner: this, phase: "waiting", abort: new AbortController(),
+      const claim: ScoutClaim = { document: doc, owner: this, phase: "waiting", failureStage: "bootstrap", abort: new AbortController(),
         pagehide: () => cancel(claim) };
       // Native import cannot be aborted; invalidate its claim before it can provision resources.
       doc.defaultView?.addEventListener("pagehide", claim.pagehide, { once: true });

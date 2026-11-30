@@ -1,7 +1,7 @@
 import { prepare_portable_native_handoff } from "./continuation.portable.js";
 import { capture_startup_dom } from "./continuation.startup-dom.js";
 import type { ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
-import type { InteractionActionDispatcher } from "../../types/interaction.types.js";
+import type { InteractionActionDispatcher, InteractionFailure } from "../../types/interaction.types.js";
 import type { HsonNode } from "../../core/types.js";
 import { echo_receiving_document_handoff_internal, prepare_echo_replica_internal } from "../echo/echo.replica-preparation.js";
 import { echo_document_authority_for } from "../echo/echo.document-authority.js";
@@ -248,7 +248,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           // A retained rollback tree does not authorize live interaction work.
           if (reflect!.status !== "active") throw new Error("Document interaction binding is not active.");
           return reflect!.tree;
-        });
+        }, report_hosted_action_failure);
       } catch (cause) {
         throw new DocumentContinuationError("interactions", cause);
       }
@@ -298,5 +298,56 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     releaseRoot();
     if (failures.length) throw new AggregateError([cause, ...failures], "Hosted continuation rollback failed.");
     throw cause;
+  }
+}
+
+function report_hosted_action_failure(failure: InteractionFailure, duringExtraction: boolean): void {
+  // Only identify the authorized Action and fixed failure text. Descriptors and
+  // error objects can contain captured values, transport data and server details.
+  const operation = `[HSON hosted Action] ${JSON.stringify(failure.descriptor.key)}`;
+  if (duringExtraction) {
+    console.warn(`${operation} [extraction] Event arguments could not be read or converted.`);
+    return;
+  }
+  switch (failure.phase) {
+    case "subject-resolution":
+    case "listener-installation":
+      console.warn(`${operation} [activation] The Event listener could not be installed on its subject.`);
+      return;
+    case "browser-capability-resolution":
+    case "locus-capability-resolution":
+      console.warn(`${operation} [resolution] The configured Action is unavailable.`);
+      return;
+    case "browser-invocation":
+      console.warn(`${operation} [execution] The browser Action could not complete.`);
+      return;
+    case "locus-invocation":
+      break;
+  }
+  const { cause } = failure;
+  const code = cause instanceof Error && "code" in cause ? cause.code : undefined;
+  switch (code) {
+    case "LOCUS_UNKNOWN_ACTION":
+    case "LOCUS_ACTION_UNAVAILABLE":
+      console.warn(`${operation} [resolution] The host could not resolve this Action.`);
+      break;
+    case "LOCUS_ACTION_FORBIDDEN":
+    case "LOCUS_ACTION_AUTHORIZATION_FAILED":
+      console.warn(`${operation} [authorization] The host did not authorize this invocation.`);
+      break;
+    case "LOCUS_SCHEMA_INVALID_PAYLOAD":
+    case "LOCUS_ACTION_INVALID":
+      console.warn(`${operation} [admission] The host rejected the Action arguments.`);
+      break;
+    case "LOCUS_ACTION_FAILED":
+      console.warn(`${operation} [execution] The host reported an Action failure.`);
+      break;
+    case "LOCUS_ACTION_OUTCOME_NORMALIZATION_FAILED":
+      console.warn(`${operation} [execution] The host could not report the Action outcome. It may have executed.`);
+      break;
+    default:
+      console.warn(cause instanceof Error && "delivery" in cause && cause.delivery === "not-submitted"
+        ? `${operation} [transport] The Action request could not be submitted.`
+        : `${operation} [transport] The Action outcome is unavailable. It may have executed.`);
   }
 }

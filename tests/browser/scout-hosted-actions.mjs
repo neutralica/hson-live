@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const action = 'SCOUT_FORM_INPUT';
+export const captured = 'scout-private-captured-marker';
+export const privateFailure = 'scout-private-handler-exception';
+
+export const scoutActionPage = {
+  document: '<html <head/> <body <hson-part at="ui/form"/>/>/>',
+  access: 'shared',
+};
+export const scoutActionPart = {
+  kind: 'document',
+  document: `<form hson:part
+    <input id="scout-input" name="query" event:input/>
+    <div id="scout-editable" contenteditable="true" event:input/>
+    <button id="scout-unregistered" type="button" event:unregistered "Unregistered"/>
+    <button id="scout-invalid" type="button" event:invalid "Invalid"/>
+  />`,
+  events: {
+    input: `<hson:event on:input host:${action} value:str=^{input.target.value} marker:str="${captured}" <> >`,
+    unregistered: '<hson:event on:click host:SCOUT_UNREGISTERED <> >',
+    invalid: '<hson:event on:click host:SCOUT_NEEDS_ARGS <> >',
+  },
+};
+
+export async function exerciseScoutHostedActions({
+  locus, base, command, evaluate, until, requests, executions, responses, diagnostics, dropNextResponse,
+}) {
+  diagnostics.length = 0;
+  async function expectDiagnostic(stage, operation) {
+    const before = diagnostics.length;
+    await operation();
+    for (let i = 0; i < 150 && diagnostics.length === before; i++) await delay(50);
+    assert.equal(diagnostics.length, before + 1, `Expected one ${stage} diagnostic`);
+    const entry = diagnostics.at(-1);
+    assert.equal(entry.length, 1);
+    assert.match(entry[0], new RegExp(`\\[${stage}\\]`));
+    assert.ok(!entry[0].includes(captured) && !entry[0].includes(privateFailure) && !entry[0].includes('secret-input'));
+    return entry[0];
+  }
+  async function enter(text) {
+    await evaluate("originalInput.select(); true");
+    await command('Input.insertText', { text });
+  }
+  await command('Page.navigate', { url: base + '/action-manual' });
+  await until("location.pathname === '/action-manual' && !!document.getElementById('scout-input')", 'explicit hosted SSR');
+  await evaluate("import('/manual.js').then(async m => { globalThis.explicit = await m.start(document.documentElement); return true; })");
+  await evaluate("document.getElementById('scout-input').focus(); true");
+  await command('Input.insertText', { text: 'explicit' });
+  await until("document.documentElement.getAttribute('data-form-value') === 'explicit'", 'explicit Action publication');
+  assert.deepEqual(executions.splice(0), ['explicit']);
+  assert.deepEqual(requests.splice(0), [action]);
+  responses.length = 0;
+  await evaluate("explicit.dispose(); true");
+  console.log('Scout Action control: explicitly continued the same authored Event and published the extracted value.');
+  await command('Page.navigate', { url: base + '/action-authorized' });
+  await until("location.pathname === '/action-authorized' && !!document.getElementById('scout-input') && !document.querySelector('hson-scout')", 'authorized Scout adoption');
+  await locus.stage(w => w.doc.action.at([]).asElement().attrs.set('title', 'action-ready'));
+  await until("document.documentElement.title === 'action-ready'", 'authorized Scout continuation');
+  await evaluate(`globalThis.originalInput = document.getElementById('scout-input');
+    originalInput.addEventListener('input', event => { globalThis.trustedInput = event.isTrusted; }, { once: true });
+    originalInput.focus(); true`);
+  await command('Input.insertText', { text: 'sample' });
+  assert.equal(await evaluate('trustedInput'), true);
+  try {
+    await until("document.documentElement.getAttribute('data-form-value') === 'sample'", 'authorized Scout Action publication');
+  } catch (error) {
+    assert.fail(`Native input after confirmed Scout continuation produced ${requests.length} Action request(s) and ${executions.length} handler execution(s). ${error.message}`);
+  }
+  assert.equal(await evaluate("originalInput === document.getElementById('scout-input')"), true);
+  assert.deepEqual(executions, ['sample']);
+  assert.deepEqual(requests, [action]);
+  // Repeated declaration cannot replace an active owner, and one input still dispatches once.
+  assert.equal(await evaluate(`const duplicate = document.createElement('hson-scout');
+    duplicate.hidden = true; document.body.append(duplicate); !duplicate.isConnected`), true);
+  assert.deepEqual(diagnostics, [], 'Explicit and automatic successes are quiet');
+  await expectDiagnostic('authorization', () => enter('denied'));
+  assert.equal(responses[1]?.error?.code, 'LOCUS_ACTION_FORBIDDEN');
+  assert.deepEqual(requests, [action, action]);
+  assert.deepEqual(executions, ['sample']);
+  assert.equal(await evaluate("document.documentElement.getAttribute('data-form-value')"), 'sample');
+  await expectDiagnostic('extraction', async () => {
+    await evaluate("document.getElementById('scout-editable').focus(); true");
+    await command('Input.insertText', { text: 'secret-input' });
+  });
+  assert.deepEqual(requests, [action, action], 'Extraction failure never reaches Locus');
+  await expectDiagnostic('resolution', () => evaluate("document.getElementById('scout-unregistered').click(); true"));
+  assert.equal(responses.at(-1)?.error?.code, 'LOCUS_UNKNOWN_ACTION');
+  await expectDiagnostic('admission', () => evaluate("document.getElementById('scout-invalid').click(); true"));
+  assert.equal(responses.at(-1)?.error?.code, 'LOCUS_SCHEMA_INVALID_PAYLOAD');
+  await expectDiagnostic('execution', () => enter('fail'));
+  assert.equal(responses.at(-1)?.error?.code, 'LOCUS_ACTION_FAILED');
+  assert.equal(responses.at(-1)?.error?.message, 'Hosted aggregate action failed.');
+  assert.equal(await evaluate("document.documentElement.getAttribute('data-form-value')"), 'sample');
+  dropNextResponse();
+  const transport = await expectDiagnostic('transport', () => enter('lost'));
+  assert.match(transport, /may have executed/i);
+  assert.equal(responses.at(-1)?.delivery, 'executed');
+  await until("document.documentElement.getAttribute('data-form-value') === 'lost'", 'lost acknowledgment with published mutation');
+  assert.deepEqual(executions, ['sample', 'lost']);
+
+  const attachmentCount = locus.session.debug().reattachmentCount;
+  await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); true");
+  await locus.stage(w => w.doc.action.at([]).asElement().attrs.set('title', 'action-reconnected'));
+  await evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); true");
+  await until("document.documentElement.title === 'action-reconnected'", 'Action document recovered after suspension');
+  assert.equal(locus.session.debug().reattachmentCount, attachmentCount + 1);
+  const preReconnectRequests = requests.length;
+  const preReconnectWarnings = diagnostics.length;
+  await enter('reconnected');
+  await until("document.documentElement.getAttribute('data-form-value') === 'reconnected'", 'Action publication after reconnect');
+  assert.deepEqual(requests.slice(preReconnectRequests), [action]);
+  assert.deepEqual(executions, ['sample', 'lost', 'reconnected']);
+  assert.equal(diagnostics.length, preReconnectWarnings);
+  assert.equal(await evaluate("originalInput === document.getElementById('scout-input')"), true);
+
+  await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); true");
+  await enter('disposed');
+  await delay(100);
+  assert.equal(await evaluate("originalInput.value"), 'disposed');
+  assert.deepEqual(requests.slice(preReconnectRequests), [action], 'Disposed Scout listeners do not dispatch');
+  assert.equal(diagnostics.length, preReconnectWarnings);
+  const invoked = requests.slice();
+  const warnings = diagnostics.length;
+  for (const [path, doc] of [['/action-no-grant', 'actionDenied'], ['/action-no-request', 'action']]) {
+    await command('Page.navigate', { url: base + path });
+    await until(`location.pathname === '${path}' && !!document.getElementById('scout-input') && !document.querySelector('hson-scout')`,
+      'inert Scout adoption ' + path);
+    await locus.stage(w => w.doc[doc].at([]).asElement().attrs.set('title', doc));
+    await until(`document.documentElement.title === '${doc}'`, 'inert Scout continuation ' + path);
+    await evaluate("document.getElementById('scout-input').focus(); true");
+    await command('Input.insertText', { text: 'inert' });
+    await delay(100);
+    assert.equal(await evaluate("document.getElementById('scout-input').value"), 'inert');
+    assert.deepEqual(requests, invoked);
+    assert.equal(diagnostics.length, warnings, 'Unadmitted descriptors do not produce warnings');
+  }
+
+  const { identifier } = await command('Page.addScriptToEvaluateOnNewDocument', { source: `
+    if (location.pathname === '/action-authorized') {
+      const add = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function(type, listener, options) {
+        if (this.id === 'scout-invalid' && type === 'click') throw new Error('${privateFailure}');
+        return add.call(this, type, listener, options);
+      };
+    }` });
+  await expectDiagnostic('activation', () => command('Page.navigate', { url: base + '/action-authorized' }));
+  await command('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  await evaluate("document.getElementById('scout-invalid').click(); true");
+  assert.deepEqual(requests, invoked);
+  console.log('Scout authored Action: trusted input and publication, denied descriptors, and safe, staged failure diagnostics passed.');
+  console.log('Scout transport: one Action executed and published after its acknowledgment was deliberately lost.');
+}

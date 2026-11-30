@@ -1,4 +1,5 @@
 import { Parser } from "htmlparser2";
+import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusSession, LocusSessionHtmlNow } from "../../types/locus.core.types.js";
 import type { HsonAuthored } from "../transform/transform.types.js";
 import { scout_delivery_session } from "../../internal/scout-delivery-session.js";
@@ -9,13 +10,19 @@ import { expand_document_composition, document_composition_options } from "../li
 import { realize_document } from "../../internal/document-cut.js";
 import { encode_ignition, ignition_path, SCOUT_LOADER_ATTRIBUTE } from "../scout/scout.ignition.js";
 
-/** Deliver one authorized capture with an authored Scout Part and the standard module.
+type ScoutDeliveryPaths = Readonly<{ endpoint: string; module: string }>;
+type ScoutDeliveryPart = Readonly<{ write: (args: Readonly<{ payload: string }>) => HsonAuthored }>;
+
+/** Deliver one authorized capture with the standard Scout bootstrap.
  * The returned HTTP response contains a credential and is private and non-cacheable.
  * Serve scout-auto.js at the supplied module path and its matching scout-hosted.js
  * companion in the same directory. Deploy both files from the same build. */
+export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow, paths: ScoutDeliveryPaths): Response;
+/** Deliver with a custom governed Part that realizes the standard Scout element. */
 export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow,
-  scout: Readonly<{ write: (args: Readonly<{ payload: string }>) => HsonAuthored }>,
-  paths: Readonly<{ endpoint: string; module: string }>): Response {
+  scout: ScoutDeliveryPart, paths: ScoutDeliveryPaths): Response;
+export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow,
+  ...delivery: [paths: ScoutDeliveryPaths] | [scout: ScoutDeliveryPart, paths: ScoutDeliveryPaths]): Response {
   const owner = scout_delivery_session(session, now);
   let claimed = false;
   try {
@@ -32,28 +39,14 @@ export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow,
       }
     } });
     parser.end(now.html);
+    const paths = delivery.length === 1 ? delivery[0] : delivery[1];
     const endpoint = ignition_path(paths.endpoint), module = ignition_path(paths.module);
     const token = session.credential;
     if (token === undefined) throw new Error("Scout delivery requires a retained session credential.");
     const payload = encode_ignition(now, now.document, token, endpoint);
-    const source = write_scout_part_internal(scout, payload);
-    const parsed = parse_authored_document_library(source);
-    if (parsed.declarations.length) throw new Error("Scout delivery does not support authored identity contributions.");
-    const realized = expand_document_composition("scout-delivery", () => ({ root: parsed.root }),
-      document_composition_options(undefined), (collection, member) => {
-        const part = read_livemap_part_internal(owner.map, collection, member);
-        if (part.css !== undefined || part.quads !== undefined) throw new Error("Scout Parts cannot contribute CSS or authored identities.");
-        return part;
-      });
-    if (realized.interactions.length) throw new Error("Scout delivery cannot carry authored interactions.");
-    if (realized.styles.length || realized.quads?.length || realized.scoped.document.length
-      || realized.scoped.occurrences.some(occurrence => occurrence.bindings.length)) {
-      throw new Error("Scout delivery cannot discard CSS or identity contributions.");
-    }
-    const html = realize_document(realized.root);
-    // Exact expected serialization validates the realized declaration and opaque scalar.
-    if (html !== `<hson-scout hidden="">${payload}</hson-scout>`
-      && html !== `<hson-scout hidden="hidden">${payload}</hson-scout>`) throw new Error("Part must realize exactly one hidden Scout carrying its payload.");
+    const html = delivery.length === 1
+      ? `<hson-scout hidden="hidden">${payload}</hson-scout>`
+      : render_custom_scout(delivery[0], payload, owner.map);
     if (!now.html.startsWith("<!doctype html><html") || !now.html.endsWith("</body></html>")
       || now.html.includes(SCOUT_LOADER_ATTRIBUTE) || /<hson-scout[\s>]/i.test(now.html)) {
       throw new Error("Scout delivery requires a complete captured HTML document without delivery infrastructure.");
@@ -66,4 +59,26 @@ export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow,
     try { if (claimed) session.revoke(); } catch { /* Keep the delivery failure primary. */ }
     throw cause;
   }
+}
+
+function render_custom_scout(scout: ScoutDeliveryPart, payload: string, map: LiveMap): string {
+  const source = write_scout_part_internal(scout, payload);
+  const parsed = parse_authored_document_library(source);
+  if (parsed.declarations.length) throw new Error("Scout delivery does not support authored identity contributions.");
+  const realized = expand_document_composition("scout-delivery", () => ({ root: parsed.root }),
+    document_composition_options(undefined), (collection, member) => {
+      const part = read_livemap_part_internal(map, collection, member);
+      if (part.css !== undefined || part.quads !== undefined) throw new Error("Scout Parts cannot contribute CSS or authored identities.");
+      return part;
+    });
+  if (realized.interactions.length) throw new Error("Scout delivery cannot carry authored interactions.");
+  if (realized.styles.length || realized.quads?.length || realized.scoped.document.length
+    || realized.scoped.occurrences.some(occurrence => occurrence.bindings.length)) {
+    throw new Error("Scout delivery cannot discard CSS or identity contributions.");
+  }
+  const html = realize_document(realized.root);
+  // Exact expected serialization validates the realized declaration and opaque scalar.
+  if (html !== `<hson-scout hidden="">${payload}</hson-scout>`
+    && html !== `<hson-scout hidden="hidden">${payload}</hson-scout>`) throw new Error("Part must realize exactly one hidden Scout carrying its payload.");
+  return html;
 }

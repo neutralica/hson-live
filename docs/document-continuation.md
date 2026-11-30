@@ -265,11 +265,10 @@ transport before adopting the existing DOM. The local implementation is
 independently tree-shakeable from hosted authority machinery.
 
 Server-rendered HTML remains useful without JavaScript; continuation adds a live
-runtime only when called. A production helper for safely embedding bootstrap
-state inline is deliberately deferred: applications must use their own
-CSP/XSS-safe channel and must not interpolate untrusted state into script text.
-Server-side composition is provided separately by `hson-live/ssr`; this
-continuation API still performs no rendering or bootstrap capture itself.
+runtime only when called. Explicit continuation requires an application-owned
+bootstrap channel. Use a CSP/XSS-safe channel and keep untrusted state out of
+script text. Standard Scout delivery embeds its own bootstrap through
+`hson-live/ssr`. The continuation API itself performs no rendering or capture.
 
 Runtime-document registration is silent and rollback-capable during exact
 continuation. Runtime managers are notified only after the continuation object
@@ -285,8 +284,14 @@ continuation when the browser imports `hson-live/scout`. Its import registers
 `hson-scout` automatically; a page without the element does not continue
 automatically. Manual `continue_hosted_document` remains available.
 
-Standard automatic delivery uses `deliver_scout(session, now, scoutPart, paths)`
-from `hson-live/ssr` and the side-effect entrypoint `hson-live/scout/auto`.
+Standard automatic delivery uses `deliver_scout(session, now, paths)` from
+`hson-live/ssr` and the side-effect entrypoint `hson-live/scout/auto`.
+The library emits the hidden Scout element and module loader for that delivery.
+Authored Events whose descriptors the session is authorized to receive activate
+automatically. Locus still applies its remote Action authorization and argument
+contract to each invocation. Use `render_document` or the captured HTML alone
+for static delivery. The four-argument overload remains available for an
+advanced caller with a governed Part that realizes the standard Scout element.
 The production writer publishes a matching pair: `dist/scout-auto.js` and
 `dist/scout-hosted.js`. Serve the bootstrap at `paths.module` and the companion
 under the name `scout-hosted.js` in that same directory. Deploy both from the
@@ -304,6 +309,14 @@ paths. Allow both JavaScript requests under the deployment's module/CSP policy;
 serve each as JavaScript. The companion contains ignition decoding, state
 admission, HTTP transport construction, and the existing hosted continuation.
 It reuses the original registries, error constructors, and LiveTree implementation.
+
+Scout reports bootstrap and continuation failures in the browser console.
+Hosted Event diagnostics identify the Action and a failure stage without
+printing the descriptor, argument values or underlying exception. A missing
+transport acknowledgment can leave the outcome unknown. An explicit
+continuation's `interactions.onFailure` callback takes precedence over its
+default Event diagnostics. Remote application Action failures return a fixed
+message, while local Action triggers retain their existing error detail.
 
 A failed runtime download leaves usable SSR content and the hidden declaration
 in place. Removing or moving the claimant, or receiving `pagehide` before

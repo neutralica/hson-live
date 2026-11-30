@@ -62,6 +62,7 @@ type UnresolvedBehavior = Readonly<{
   fingerprint: string;
   node: object | undefined;
 }>;
+type DefaultFailureReporter = (failure: InteractionFailure, duringExtraction: boolean) => void;
 type RuntimeDescriptor = ReturnType<typeof interaction_descriptor>;
 
 type ActivationSnapshot = Readonly<{
@@ -133,12 +134,14 @@ export function activate_interactions(options: InteractionActivationOptions): ()
 
 /** Document lifecycle owns this provider; public activation retains fixed-tree semantics. @internal */
 export function activate_document_interactions_internal(
-  options: InteractionActivationOptions, currentTree: () => LiveTree,
+  options: InteractionActivationOptions, currentTree: () => LiveTree, reportDefault?: DefaultFailureReporter,
 ): () => void {
-  return activate_with_tree_provider(options, currentTree);
+  return activate_with_tree_provider(options, currentTree, reportDefault);
 }
 
-function activate_with_tree_provider(options: InteractionActivationOptions, currentTree?: () => LiveTree): () => void {
+function activate_with_tree_provider(
+  options: InteractionActivationOptions, currentTree?: () => LiveTree, reportDefault?: DefaultFailureReporter,
+): () => void {
   const activation = snapshot_activation(options, currentTree);
   const aggregate = internal_livemap_aggregate_authority(activation.map);
   const system = require_interaction_system_internal(aggregate);
@@ -154,8 +157,13 @@ function activate_with_tree_provider(options: InteractionActivationOptions, curr
   let stopRestore: (() => void) | undefined;
   let stopRealizations: (() => void) | undefined;
 
-  const report = (descriptor: InteractionDescriptor, phase: InteractionFailure["phase"], cause: unknown): void => {
-    try { activation.onFailure?.(Object.freeze({ descriptor, phase, cause })); } catch { /* observer isolation */ }
+  const report = (descriptor: InteractionDescriptor, phase: InteractionFailure["phase"], cause: unknown,
+    duringExtraction = false): void => {
+    try {
+      const failure = Object.freeze({ descriptor, phase, cause });
+      if (activation.onFailure !== undefined) activation.onFailure(failure);
+      else reportDefault?.(failure, duringExtraction);
+    } catch { /* observer isolation */ }
   };
 
   const reconcile = (): void => {
@@ -242,7 +250,7 @@ function activate_with_tree_provider(options: InteractionActivationOptions, curr
 
         for (const descriptor of desired) {
           if (disposed) break;
-          if (records.has(descriptor.id)) continue;
+          if (descriptor.subject.library !== activation.document || records.has(descriptor.id)) continue;
           let subject: NativeListenerSubject | undefined;
           try { subject = resolve_local_subject(activation, descriptor); } catch (cause) {
             report(descriptor, "subject-resolution", cause);
@@ -293,7 +301,7 @@ function activate_with_tree_provider(options: InteractionActivationOptions, curr
               let data;
               try { data = plan === undefined ? captured : extract_event_arguments(plan, event); }
               catch (cause) {
-                report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause);
+                report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause, true);
                 return;
               }
               if (invoke !== undefined) {
@@ -311,7 +319,10 @@ function activate_with_tree_provider(options: InteractionActivationOptions, curr
                 });
               } catch (cause) { report(descriptor, "locus-invocation", cause); }
             };
-            const sub = install_livetree_listener(subject, descriptor.listener, handler, {
+            // Hosted reporting handles this warning without exposing the native tree.
+            const listener = reportDefault !== undefined && descriptor.listener.missingTarget === "warn"
+              ? { ...descriptor.listener, missingTarget: "throw" as const } : descriptor.listener;
+            const sub = install_livetree_listener(subject, listener, handler, {
               owningListeners,
               onNativeOnce: () => { state.consumed = true; },
             });

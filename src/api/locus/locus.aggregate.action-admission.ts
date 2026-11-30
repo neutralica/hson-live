@@ -18,6 +18,7 @@ import { make_locus_action_response } from "./locus.action-response.js";
 export type LocusAggregateAdmittedAction = Readonly<{
   ok: true;
   payload: HsonDataValue | undefined;
+  redactExecutionFailure?: true;
   run: () => Promise<HsonDataValue | undefined>;
 }>;
 
