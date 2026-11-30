@@ -11,8 +11,6 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { repository_typescript_worker } from "./helpers/repository-typescript-worker.mts";
-export const HSON_LIVE_TEST_METADATA = Object.freeze({ id: "locus.scoped-ssr", title: "Public scoped SSR H2",
-  category: "Locus", runtime: "node", tags: Object.freeze(["public-api", "scope", "ssr", "worker", "security", "http", "http2", "recovery"]) });
 await test("Public scoped SSR in Node, Worker, HTTP/2 and recovery process", async () => {
   let count = 0;
   await scoped_ssr_cases(async (name, run) => { await run(); count++; console.log(`ok - ${name}`); });

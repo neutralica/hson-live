@@ -1,6 +1,6 @@
 import { completeEditorTest } from "./completion.js";
 import assert from "node:assert/strict";
-import { checkAppearanceTransitions } from "../appearance-transitions.test.js";
+import { checkAppearanceTransitions } from "../appearance-transitions.cases.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as vscode from "vscode";

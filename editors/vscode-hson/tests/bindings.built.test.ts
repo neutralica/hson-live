@@ -11,8 +11,6 @@ import { canonical, iteratorColumn, ordinarySibling, invalidSibling, malformedQu
   invalidOperandDocument, malformedContentDocument, conflictingPart } from "./fixtures/bindings.js";
 import { analyze_part_definition } from "../../../src/internal/part-definition.js";
 import { parse_part_binding_source } from "../../../src/internal/editor-introspection/part-bindings.js";
-export const HSON_LIVE_TEST_METADATA = Object.freeze({ id: "editor.part-bindings", title: "Shared Part binding intelligence", category: "Tooling", runtime: "node", tags: Object.freeze(["parts", "editor", "navigation", "highlighting", "provenance"]) });
-
 async function run() {
 const cache = new HsonBindingCache();
 let checks = 0;

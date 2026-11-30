@@ -1,210 +1,122 @@
-Commit validation and full certification
+Working-tree validation
 
-From the repository root, run:
+From the repository root, use the installed root and editor dependencies and run:
 
-    npm run check:commit
+    npm run check
 
-The npm command invokes the same bootstrap Git uses for an ordinary commit.
-Stage the intended changes first. Unstaged and untracked development
-can continue during validation. Changing the staged tree, HEAD commit, or HEAD
-branch invalidates the result and requires another run. A standalone successful
-run is diagnostic evidence; it is never a reusable commit authorization.
-
-The developer-controlled hook copies the active index (including Git's temporary
-index for partial commits), computes its tree through that private copy, and
-checks the tree against HEAD for whitespace errors and conflict markers. It
-loads the snapshot coordinator from that tree without consulting the working-tree
-package scripts. The coordinator verifies the captured tree and HEAD still match
-the bootstrap, then runs the staged validator and its dependencies in a private
-checkout of that tree. Validation runs alongside edits in the developer's
-working directory.
-Final verification also uses a fresh private index copy; neither tree calculation
-acquires or updates the developer's index, so concurrent invocations do not
-compete for its lock. The private candidate/final index files remain with reports.
-The checkout shares Git objects for reading, with its own index and refs.
-Checkout attributes disable smudge filters, EOL/encoding conversion and ident
-expansion so tools read the exact staged blobs, including export-ignore files.
-Tracked symlinks and submodules are rejected before executing candidate stages.
-Repositories without an initial HEAD commit and conflicted indexes are rejected.
-
-Root and editor npm ci installs are independently attempted inside each checkout;
-node_modules, dist, and .hson are never linked to the developer's copies. npm's
-normal download cache may be shared. Fresh installs can require network access
-and add time. If the root install fails, the gate records inventory as unexecuted
-and blocks its commands. The commit gate can still run root checks after an
-editor-only setup failure, which blocks editor typing and fails the gate.
-
-The commit gate runs the remaining host inventory preflight, the root build,
-source, test, tooling and editor typechecks, and public entrypoint typechecks.
-Its staged-source and staged-dist Node selections discover the regressions for
-Hson document semantics, portable node identity rejection, and built public
-entrypoint imports and shared runtime identity.
-Independent stages continue after validation failures. Preparing Schema fixtures,
-editor typing, public entrypoint typing and built entrypoint runtime checks
-require the root build even when inventory cannot load. Test typing requires
-the prepared fixtures. When discovery produces an inventory that
-fails integrity checks, the ledger records the failure and retains its dependency
-information.
+The routine check runs required source, tool, test, editor and public entrypoint
+projects, HSON and Schema diagnostics, and native regression groups. It builds
+the root and editor once and builds the separate Schema fixtures and root tarball
+once. The routine browser checks exercise document CSS reconciliation and browser
+form state. Scoped SSR runs its Node, Worker and fresh-process paths. The stock
+tsserver check exercises the declared editor plugin and authored project. Ready
+groups continue after independent failures. A working-tree result is development
+evidence for the files and outputs used by that run.
 
 Exact-commit certification
 
-Review the intended changes and create a normal local Git commit. Then, from the
-repository root, run certification for that commit.
+Review the intended changes and make an ordinary local Git commit. From the
+repository root, certify the reviewed commit with:
 
     npm run check:certify -- <commit-or-ref>
 
-Use the reviewed full commit SHA when it is available. The command resolves the
-argument once and records the resolved commit and Git tree. The checkout uses
-the entire committed tree, including files omitted by git archive attributes.
-To test the current HEAD, run npm run check:full. Both entry points use the
-same certification path. Choose a commit that includes the exact-commit gate
-and its source typecheck. For a direct launch with a clean Node bootstrap, use
-env -u NODE_OPTIONS -u NODE_PATH node scripts/run-current-acceptance.mjs
-certify <commit-or-ref> as a single command.
+Use the full commit SHA when it is available. The command resolves its argument
+once and runs the committed validation program in a private detached checkout.
+It records the commit and tree, verifies the tracked source, and checks the
+entire tree including files omitted by archive attributes. An unrelated edit or
+moving ref in the initiating checkout does not change the tested commit.
+The read-only promotionEligibility function in scripts/certify.mjs compares a
+successful full result, its required phase receipts and its tree with the
+current intended target. Use the validation program matching the target commit
+for this check. Artifact promotion requires its own authorization and a match
+to the tested archive digest.
 
-Changes in the initiating checkout can continue. Commit edits and deletions
-before certification so Git can supply the exact source. If the intended
-promotion ref moves, certify its new commit. The read-only promotionEligibility
-module function checks the terminal report and resolves the intended target when
-called. A certification result identifies tested Git source. Artifact promotion
-requires its own authorization and tested artifact identity.
+Certification installs root and editor dependencies once each from their
+lockfiles and gives each build, fixture action and package one output owner.
+Prepared bytes are shared by readers. The tests that write or invalidate
+compiler evidence use private fixture projects. A failed setup or build blocks
+its own consumers. Other ready groups still run. The run selects installed
+Chrome, installed VS Code and an IPv4 loopback probe. The host drivers require
+their actual rendering, transport, editor and delivery results. The browser
+profiles use mock Keychain and disable background and updater activity. VS Code
+profiles use mock Keychain with in-memory secret storage. Workspace trust
+variants still use their respective trusted or Restricted workspaces.
 
-The certification path uses a private detached checkout. It ignores inherited
-Git repository, index and ref overrides, developer dependency binaries, Node
-options, npm configuration and HSON target filters. It checks that each
-package has a committed manifest and lockfile and runs npm ci with its absolute
-package prefix. The installs use separate private npm caches and debug log paths
-and an invocation-local home and temporary directory. npm needs access to the
-lockfiles' package sources. Each install is attempted while cancellation, source
-integrity and process cleanup permit it. The gate records failed preparation,
-blocks stages that need it, and continues collecting ready stages, including the
-dependency-free Node completion and emitter regressions when root preparation fails. The exact-commit selection also runs the source
-typecheck from the existing commit gate. Ordinary check and extended retain
-their working-directory selections. Sweep retains its diagnostic selection.
+The full selection runs the routine groups once and adds native full and packed
+coverage, the SSR near-limit memory test, separate Chrome and HTTP/HTTP2
+delivery, packaging, and editor Node and graphical tests. The graphical routes
+exercise the bundled VS Code TypeScript SDK and locked workspace SDK, trust
+modes, strict native typing, installed VSIX, Appearance, scratchpad restart and
+legibility. The native result reports the exploratory reused-closer lifecycle
+separately from the required new-pair typing, cursor, Backspace and undo/redo
+assertions. The editor benchmark remains an explicit developer command.
 
-Certification on POSIX hosts uses the current Node installation and an npm
-resolved from its bin directory or PATH. It records Git, Node, npm, platform
-and the installed TypeScript, tsx and esbuild versions when present. Chrome and
-IPv4 loopback availability are checked when a selected stage needs them. The
-existing drivers still need to launch the host and receive its actual result.
-Other integration environments remain governed by the existing gate selection
-and drivers. External host, package source and sandbox access can affect a run.
+Reports are kept under:
 
-Successful certification requires the entire selected plan and positive
-completion, verified checkout identity and tracked cleanliness, and cleanup.
-The coordinator checks tracked source and the checkout attributes after each
-preparation and gate stage. A change halts later stages. Node uses isolated test
-files and requires a successful nonempty native summary and an actual named
-leaf from each selected file. The temporary emitter adapter verifies the directly
-selected file owns its terminal and exposes its completed named cases to Node. Its Worker and subprocess
-drivers still check their own replies. The stage coordinator receives the runner's
-terminal summary over its direct IPC channel. A direct TypeScript compile requires observed
-completion from the installed compiler. Build and pack stages require nonempty
-expected outputs in the clean checkout. The stage ledger records archive sizes
-and SHA-256 digests. Required missing, unfinished,
-skipped, unsupported, interrupted or unknown results prevent certification.
-Remaining legacy host and diagnostics commands still use their existing
-completion plumbing and can report provisional outcomes during migration. Staged checks and
-focused acceptance fixtures are development evidence.
+    $(git rev-parse --git-common-dir)/validation-reports/<unique-run>/
 
-Routine Node tests
+certification.json records the fixed source identity, toolchain, host selection,
+phase outcomes, native file completion and output receipts. run.log contains
+the native test names, subprocess output and phase diagnostics. The result
+becomes successful only after required completion, checked source and removal
+of the invocation's checkout. A nonempty native file result must come from the
+selected file and reach the parent runner through its direct IPC channel. The
+remaining legacy tests use a narrow bridge for their own named cases and
+completed terminal. Native skips, incomplete results, unavailable host
+requirements, blocked work, interruption and unresolved process cleanup fail
+certification. Reports from interrupted or abruptly killed jobs can remain
+incomplete.
 
-Use npm run check for the ordinary working-tree selection. To run one discovered
-test file or a focused set directly, use the Node runner from the repository root:
+Each command owns a POSIX process group. A cancellation, timeout, or surviving
+group is terminated and verified before reuse. The checkout, host profiles,
+npm caches and debug logs belong to that invocation. A process that deliberately
+creates its own session lies outside the process group. Preserve the terminal
+report and its log for the reviewed commit and clean up temporary checkout paths
+left by machine failure or SIGKILL before reuse.
+
+Targeted checks and prepared inputs
+
+Ordinary tests use tests/<name>.test.mts or tests/<name>.test.mjs.
+Add a file in the right family and register its actual named assertions with
+node:test. For a focused file or glob, run:
 
     node scripts/run-node-tests.mjs --files 'tests/hson-array-index.test.mts'
     node scripts/run-node-tests.mjs --files 'tests/*equality.full.test.mts'
+    node scripts/run-node-tests.mjs standalone
 
-Ordinary source cases use tests/<name>.test.mts or tests/<name>.test.mjs.
-A family suffix places files with their prerequisites. Use .dist for tests that
-read the root distribution, .packed for tarball consumers and .fixtures for
-prepared Schema fixture consumers. The .staged-source and .staged-dist families
-also run in the staged check. .editor and .editor-dist use editor dependencies.
-The .full, .fixtures-full, .dist-full, .packed-full, .editor-dist-full and
-.dist-slow families run in certification. The standalone family uses Node built-ins without npm
-preparation. Each family appears in the gate plan once.
+The standalone suffix uses Node built-ins without npm dependencies. Use .dist
+for distribution consumers, .packed for tarball consumers, .fixtures for built
+Schema fixtures and .editor-dist for root and editor dependencies. Append -full
+to an output family for certification-only cases. The .full and .dist-slow
+families are also included in certification. Browser, stock tsserver and
+HTTP/HTTP2 host drivers have direct npm test commands. To require strict
+native input in a direct editor run, use:
 
-A normal Node test registers its real named assertions with node:test. File
-discovery does not require an npm alias. Browser, stock tsserver, extended
-network and editor-only commands still use their existing host launchers.
+    HSON_REQUIRE_NATIVE_TYPING=1 npm run test:editor-full
+    HSON_REQUIRE_NATIVE_TYPING=1 npm run test:editor-typing
 
-Build and package preparation
-
-The ordinary and exact-commit gates build the root distribution once and create
-one npm tarball at tmp/validation-artifacts/hson-live.tgz. Packed consumers
-extract that archive into private projects. The editor extension and bundled
-TypeScript plugin have their own build. The full gate packages the prepared
-editor build as a VSIX. Editor test bundles use a distinct build when running
-editor suites that need them. The root distribution build generates Schema
-inputs before compilation, then refreshes generation for the emitted tooling
-fingerprint after the CLI is available.
-
-For targeted runs, prepare the outputs the consumer uses before running it:
+Prepare the outputs a direct check uses:
 
     npm run build
     npm run pack:validation
     npm run build:schema-fixtures
     npm run build:editor
     npm run build:editor-tests
+    npm run vscode:package:built
 
 The root build supplies runtime imports, compiled CLI and public declarations.
-The separate Schema fixture build supplies the generated runtime and declaration
-fixtures needed by the fixture test families, check:tests, check:schema-consumers,
-check:hson-diagnostics and check:typescript-observability. The editor build supplies stock tsserver
-and native VS Code. The editor test build supplies the .test-dist entries for its
-suite commands. To exercise the installed extension, run npm run
-vscode:package:built before npm --prefix editors/vscode-hson run
-test:baseline:installed. The standalone vscode:package and vscode:install still
-prepare the extension from current source. Editor test:integration:consumer
-uses the prepared root tarball and modifies only its private workspace.
+The separate Schema fixture build supplies check:tests, check:schema-consumers,
+check:hson-diagnostics and fixture consumers. Editor test bundles are derived
+from tests/*.test.ts in the editor package. Its .built, .dist and .local-host
+suffixes supply the built editor, root distribution and live local-host groups.
+Integration test bundles retain their own launched entrypoints. The installed
+VSIX tests use the prepared archive. The editor benchmark is available with:
 
-Reports are printed at startup and completion and retained under:
+    npm --prefix editors/vscode-hson run benchmark
 
-    $(git rev-parse --git-common-dir)/validation-reports/<unique-run>/
-
-candidate.json records the candidate tree, initial/final HEAD and branch, final
-index tree, outcome, cleanup, and setup/gate report locations. certification.json
-records the requested revision, fixed commit and tree, scope, toolchain,
-completion, final verification, cleanup and ledger locations.
-Stage ledgers record status counts, dependency blockers, commands, timings, and
-failure categories where supported by test and process evidence. The case ledger
-identifies started cases left unfinished and planned cases never reached. For
-suites without a case plan, the unreached case list is unknown. Stage stdout and stderr
-are captured together without truncation in numbered .log files beside each
-stage ledger. External report artifact paths are relative to that ledger's
-directory. JSON ledgers are replaced atomically after transitions. Reports are
-not pruned automatically; remove old run directories deliberately when no longer
-needed. The private checkout, npm caches and npm debug logs are removed on success,
-failure and handled signals. Stage logs remain with the report.
-
-Process exit status, explicit suite failures and descendant observations are
-recorded separately. A descendant error remains diagnostic evidence when the
-runner cannot establish the cause of the stage failure.
-
-Each stage owns a POSIX process group. Cancellation, timeout, abnormal exit and
-background descendants of a successful stage receive TERM followed by KILL;
-cleanup completes before the next stage starts. Windows only guarantees direct
-child termination. Detached descendants that create their own sessions escape
-this mechanism. This is checkout isolation, not a sandbox for hostile commands.
-SIGKILL, machine failure or an abrupt runtime crash can leave a private checkout
-or a running/pending ledger. The candidate or certification report records the checkout location for
-manual recovery. Reports survive ordinary cleanup, but are not power-loss/fsync
-guarantees. Invocations have independent checkout/report directories and do not
-share validation permissions or a mutable latest-success token.
-
-The final index-tree and HEAD/branch checks occur after checkout cleanup. Git's
-pre-commit interface does not provide an atomic lock spanning that check, hook
-return, and commit finalization. Another process can still change the index or
-HEAD in that final interval (including while the last report is written). Avoid
-concurrent staging/committing while a commit finishes. Eliminating that race
-requires a separately designed commit transaction; this hook does not claim it.
-
-Focused orchestration checks (short synthetic stages and disposable Git repos):
-
-    node tests/tooling/validate-staged.mjs
-    node scripts/run-node-tests.mjs --files tests/validation-accounting.full.test.mjs
-    node scripts/run-node-tests.mjs standalone
-    node scripts/run-current-acceptance.mjs --preflight
+The committed-checkout and native completion controls run in the standalone
+group. They use only a private Git fixture, independent Node subprocesses and
+the actual process and completion policies.
 
 
 Manual authored-Hson review

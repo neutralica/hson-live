@@ -11,7 +11,6 @@ import { discover_hson_tagged_templates } from "../dist/internal/embedded-hson/d
 import { admit_hson_tagged_source } from "../dist/internal/embedded-hson/hson-tagged-source-admission.js";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-export const HSON_LIVE_TEST_METADATA = Object.freeze({ id: "tooling.schema-editor-tsserver", title: "Schema bundled tsserver integration", category: "Tooling", runtime: "node", tags: Object.freeze(["schema", "editor", "typescript", "source-integrity"]) });
 const events = create_test_event_emitter("tooling.schema-editor-tsserver", undefined, import.meta.url);
 let checks = 0;
 async function check(name, body) {

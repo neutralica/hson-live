@@ -101,8 +101,8 @@ and git diff --check pass. Full repository certification is deferred.
 Files changed by this repair (relative to the supplied working tree):
   src/appearance-editor.ts
   src/appearance-webview.ts
-  tests/appearance.test.ts
-  tests/appearance-transitions.test.ts (new)
+  tests/appearance.built.test.ts
+  tests/appearance-transitions.cases.ts (new)
   tests/appearance-transitions.txt (new)
   tests/integration/appearance-driver.mjs
   tests/integration/appearance.ts

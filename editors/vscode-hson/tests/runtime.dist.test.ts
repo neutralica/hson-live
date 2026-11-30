@@ -36,7 +36,7 @@ import {
 import { discover_schema_project, resolve_workspace_hson_schema_tool, schema_tool_arguments, schema_watch_output_state } from "../src/schema-tooling.js";
 import { HsonEditorCompletionCache } from "../src/editor-completion.js";
 import { hson_event_host_fixture } from "../../../tests/fixtures/hson-event-host.mjs";
-import "./diagnostic-expectations.test.js";
+import "./diagnostic-expectations.cases.js";
 
 const check = (name: string, body: () => void): void => { void test(name, body); };
 

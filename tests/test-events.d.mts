@@ -1,4 +1,3 @@
-export const HSON_TEST_EVENT_PREFIX: "<HSON_TEST_EVENT>";
 
 export type HsonTestCaseStatus = "pass" | "fail" | "skip" | "unsupported" | "cancelled" | "error";
 

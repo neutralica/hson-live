@@ -1,19 +1,25 @@
 import { globSync, realpathSync, statSync } from "node:fs";
-import { basename, relative, resolve } from "node:path";
+import { basename, matchesGlob, relative, resolve } from "node:path";
 import { run } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { nativeTestFamilies } from "./validation-config.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const testPattern = "tests/*.test.{mts,mjs}";
 
-export function discoverNodeTests(family, cwd = root) {
-  if (!Object.hasOwn(nativeTestFamilies, "node:" + family)) return [];
-  const qualified = Object.keys(nativeTestFamilies).map(name => name.slice(5)).filter(name => name !== "source");
-  return globSync(testPattern, { cwd }).filter(file => {
-    const stem = basename(file).replace(/\.test\.m[jt]s$/, "");
-    return (qualified.find(name => stem.endsWith("." + name)) ?? "source") === family;
-  }).sort();
+const qualifier = /\.(standalone|fixtures(?:-full)?|editor-dist(?:-full)?|dist(?:-full|-slow)?|packed(?:-full)?|full)\.test\.m[jt]s$/;
+
+export function discoverNodeTests(family, cwd = root, paths = globSync(testPattern, { cwd })) {
+  return paths.filter(file => matchesGlob(file, testPattern)
+    && (qualifier.exec(basename(file))?.[1] ?? "source") === family).sort();
+}
+
+function selectedFiles(patterns) {
+  // Keep an exact missing path and an unmatched required glob visible even if
+  // other arguments find passing tests.
+  return patterns.flatMap(pattern => {
+    const files = globSync(pattern);
+    return files.length ? files : [pattern];
+  });
 }
 
 function eventPath(file) {
@@ -130,13 +136,13 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
       process.chdir(resolve(root, "editors/vscode-hson"));
       files = editorNodeFiles(paths[0]);
     } else {
-      files = option === "--files" ? globSync(paths)
+      files = option === "--files" ? selectedFiles(paths)
         : option === "--host-file" ? [file]
         : discoverNodeTests(option);
     }
     const fullOnly = option === "full" || option.endsWith("-full");
     const result = await runNodeTests(files, { typescript: option === "--host-file" ? format === "typescript" : option !== "standalone" && !editorUnit,
-      argv, timeout: fullOnly ? 180_000 : undefined });
+      argv, timeout: option === "dist-slow" || editorUnit || file?.includes("vscode-hson/") ? 240_000 : fullOnly ? 180_000 : undefined });
     if (process.send) process.send(result);
     process.exitCode = Number(result.status !== "passed");
   }

@@ -8,10 +8,6 @@ import { start_node_application_host } from "../src/api/livehost/node/livehost.n
 import type { LiveHostApplication } from "../src/types/livehost.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-export const HSON_LIVE_TEST_METADATA = Object.freeze({
-  id: "echo.http2", title: "Echo HTTP/2 multiplexed semantic transport", category: "Echo", runtime: "node-real-http2",
-  tags: Object.freeze(["echo", "http2", "locus", "stream", "node-host"]),
-});
 const events = create_test_event_emitter("echo.http2", undefined, import.meta.url);
 events.case_begin("multiplex", "HTTP/2 stream and independent finite request");
 

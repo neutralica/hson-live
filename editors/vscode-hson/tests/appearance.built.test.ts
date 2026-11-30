@@ -278,7 +278,7 @@ async function run() {
   Reflect.set(Module, '_load', function(this: unknown, name: string, ...args: unknown[]) {
     return name === 'vscode' ? api : Reflect.apply(load, this, [name, ...args]);
   });
-  try {await (await import('./appearance-transitions.test.js')).checkAppearanceTransitions();}
+  try {await (await import('./appearance-transitions.cases.js')).checkAppearanceTransitions();}
   finally {Reflect.set(Module, '_load', load);}
   console.log("ok - four contextual appearance roles, native/binding ownership, mapped UTF-16 ranges, source invalidation and unrestricted color values");
 }

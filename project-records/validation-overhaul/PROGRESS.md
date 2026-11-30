@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Hop 3 is complete at checkpoint `3cd69fd37b47820bbfdfe78b984166fc09d95c10`. The unstaged Hop 4 candidate has positive focused evidence for both remaining required routes on the installed Chrome and VS Code. Independent focused review approved the candidate and both remaining required routes. The ordinary local Hop 4 checkpoint records these results. The 74-product-path candidate and empty index were verified.
+Hop 4 is complete at `18166a616689ec10d72a53dc01542eb3844323cc`. This Hop 5 checkpoint records the independently approved Option C implementation and the passed 21-phase working-tree check. Git history gives the exact checkpoint identity.
 
 | Identity | Value |
 | --- | --- |
@@ -21,9 +21,9 @@ Bootstrap completed repository and audit reconciliation, managed worktree creati
 
 ## Current work and next boundary
 
-Hop 4 has focused positive results for its non-graphical, real Chrome and real VS Code requirements. Earlier passes are retained. The final full editor route passed Trusted and Restricted modes with exact Schema definition and reference witnesses and native typing and Enter. The exact Hosted Continuation route passed the complete recovery matrix. The earlier retry exception did not recur in two diagnostic runs and its underlying error is still unknown. The test carries the active mode and error chain on any future retry failure. Retained evidence is under tmp/validation-timing/2026-11-30-hop4-recovery. Find this ordinary Hop 4 checkpoint in Git history. Hop 5 cutover and the single full certification follow this checkpoint.
+The 72-phase Hop 5 certification plan preserves the audited required host, diagnostic and artifact evidence. The cutover and independent focused controls are complete. The original Hosted recovery exception did not recur in the focused Chrome verification and its nested cause remains unknown. The retained test diagnostic will identify the mode and cause on a future retry failure.
 
-One full certification remains authorized for the independently reviewed Hop 5 commit.
+Run the one authorized full certification on the exact reviewed Hop 5 checkpoint. Look for the terminal `certification.json` whose commit and tree match this checkout in the Git common directory under `validation-reports`. Its paired `run.log` contains native results and host evidence. A fully passed receipt with verified tracked source and completed cleanup is the closing result for this Goal. Promotion and integration require separate authorization.
 
 ## Resume after interruption
 
