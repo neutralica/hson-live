@@ -243,7 +243,9 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
     const profile = join(temporary, "profile");
     await writeFile(fixture, `<!doctype html><html><head></head><body><script>${script}</script></body></html>`);
     const chrome = spawnSync(chromeBinary, ["--headless=new", ...chromeIsolationArgs, "--disable-gpu", "--no-first-run",
-      "--no-default-browser-check", "--virtual-time-budget=2000", "--dump-dom",
+      "--no-default-browser-check",
+      // Run native compositor frames independently of the host display refresh.
+      "--disable-frame-rate-limit", "--virtual-time-budget=2000", "--dump-dom",
       `--user-data-dir=${profile}`, pathToFileURL(fixture).href],
     { encoding: "utf8", timeout: 30_000, maxBuffer: 20_000_000 });
     assert.equal(chrome.status, 0, `${chrome.error?.message ?? chrome.signal ?? "Chrome exited"}: ${chrome.stderr.slice(-2_000)}`);

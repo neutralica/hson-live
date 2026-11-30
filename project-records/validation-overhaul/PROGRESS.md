@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Hop 4 is complete at `18166a616689ec10d72a53dc01542eb3844323cc`. This Hop 5 checkpoint records the independently approved Option C implementation and the passed 21-phase working-tree check. Git history gives the exact checkpoint identity.
+Hop 4 is complete at `18166a616689ec10d72a53dc01542eb3844323cc`. Hop 5 is implemented and checkpointed at `0c95fcbe49eecf2782fa827d3534c1f3f2910dcf` on the local project branch after independent approval and all 21 working-tree phases passed. The authorized full certification of that checkpoint failed.
 
 | Identity | Value |
 | --- | --- |
@@ -23,7 +23,9 @@ Bootstrap completed repository and audit reconciliation, managed worktree creati
 
 The 72-phase Hop 5 certification plan preserves the audited required host, diagnostic and artifact evidence. The cutover and independent focused controls are complete. The original Hosted recovery exception did not recur in the focused Chrome verification and its nested cause remains unknown. The retained test diagnostic will identify the mode and cause on a future retry failure.
 
-Run the one authorized full certification on the exact reviewed Hop 5 checkpoint. Look for the terminal `certification.json` whose commit and tree match this checkout in the Git common directory under `validation-reports`. Its paired `run.log` contains native results and host evidence. A fully passed receipt with verified tracked source and completed cleanup is the closing result for this Goal. Promotion and integration require separate authorization.
+The single authorized full certification ran all 72 phases and ended with 69 passed and three failed. Its terminal receipt and paired log are in the Git common directory under `validation-reports/2026-11-30T18-19-05.443Z-Ivt9a3`. Required failures were moderate SSR codec peak RSS at 191.9 MiB versus the 190 MiB ceiling, missing Chrome stylesheet ingress completion, and a VS Code rendered UI probe timeout while reopening scratchpads. Hosted Continuation and the full Trusted and Restricted editor route passed on the exact commit. Final stabilization is recorded in the subsequent local checkpoint. The matched baseline reproduced RSS ceiling breaches and both unchanged memory routes completed. The Chrome stylesheet launcher correction passed focused native verification, including a missing-publication failure control. The unchanged scratchpad restart passed its focused rerun and the prior rendered input timeout remains intermittent. See the final stabilization evidence for limitations and the read-only integration assessment.
+
+The next boundary is owner authorization to prepare a combined candidate from current `main` and this branch. Preserve the Scout repair, verify the affected combined routes, and obtain separate authorization before full certification of a reviewed exact combined commit. Integration into `main`, promotion and pushing remain separate.
 
 ## Resume after interruption
 
