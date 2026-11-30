@@ -39,7 +39,13 @@ export async function checkScratchpads(workspace:string, storage?: vscode.Mement
   const lifecycleFile=join(workspace,'scratchpad-lifecycle.json');
   const stage=await readFile(lifecycleFile,'utf8').catch(()=>undefined);
   const restart=async(next:string,command:string):Promise<never>=>{
-    await writeFile(lifecycleFile,next);await vscode.commands.executeCommand(command);
+    await writeFile(lifecycleFile,next);
+    try {
+      await vscode.commands.executeCommand(command);
+    } catch (error) {
+      // Disposing the outgoing extension host cancels the intentional restart command.
+      if (!(error instanceof Error && error.name === 'Canceled' && error.message === 'Canceled')) throw error;
+    }
     return new Promise<never>(()=>{}); // The restarted driver resumes the next stage.
   };
   assert.ok(storage, 'restart runner must provide real workspace Memento');

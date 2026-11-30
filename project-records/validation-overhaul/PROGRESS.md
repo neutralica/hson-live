@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The local Action certification-resolution checkpoint on `codex/validation-integration` follows combined merge `44404b0cc280e414c03ee6a5c59b488b6d707039`. The merge's first parent is owner `main` at `e84f3d9c55b7ecd7a7befe5157d9ad32477ec02e` and its second parent is approved stabilization `f9f2b2c54571dabd6f28173b28d588e92bf150eb`. Use Git history to identify the resolution checkpoint that contains this record.
+The local scratchpad certification-resolution checkpoint on `codex/validation-integration` follows Action resolution `a3c49f52bb27e456b596904d0cec0b7daf60a32b` and combined merge `44404b0cc280e414c03ee6a5c59b488b6d707039`. The merge's first parent is owner `main` at `e84f3d9c55b7ecd7a7befe5157d9ad32477ec02e` and its second parent is approved stabilization `f9f2b2c54571dabd6f28173b28d588e92bf150eb`. Use Git history to identify the scratchpad checkpoint that contains this record.
 
 Hop 4 completed at `18166a616689ec10d72a53dc01542eb3844323cc`. Hop 5 passed all 21 working-tree phases and was checkpointed at `0c95fcbe49eecf2782fa827d3534c1f3f2910dcf`. The authorized full certification of that checkpoint failed.
 
@@ -33,7 +33,9 @@ The combined candidate passed its independent review and all focused preparation
 
 The authorized combined certification of `44404b0c` ran all 72 phases and failed at 68 passed and four failed. The two Action phases exposed obsolete remote message assertions in three test files. The two strict editor phases lost focus after a macOS idle screen-saver lock. The test-only corrections passed independent review and focused verification. Both strict editor routes passed after physical unlock. The full report and focused receipts are preserved.
 
-The next boundary is separate owner authorization for full certification of the exact resolution checkpoint. Arrange a physical console handoff before the live editor phase and verify the active console remains unlocked. The system sleep assertion did not prevent the idle screen-saver lock. Advancing `main`, promotion, publication and pushing require further authorization.
+The authorized full certification of `a3c49f52` finished with 71 of 72 phases passed. The sole scratchpad failure was reproduced in isolation. An outgoing diagnostic screenshot blocked the serial DevTools probe when the window reloaded. The reviewed test fix handles the verified shutdown cancellation at the intentional restart call. The full Appearance route and both corrected restart runs passed. The failed reports and focused evidence are preserved.
+
+The next boundary is separate owner authorization for full certification of the exact scratchpad resolution checkpoint. Arrange a physical console handoff before the live editor phase and verify the active console remains unlocked. The system sleep assertion did not prevent the idle screen-saver lock. Advancing `main`, promotion, publication and pushing require further authorization.
 
 ## Resume after interruption
 
