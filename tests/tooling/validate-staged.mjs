@@ -8,10 +8,11 @@ import { pathToFileURL } from "node:url";
 import { promotionEligibility, validateCommitted, validateStaged } from "../../scripts/validate-staged.mjs";
 import { runStages, validationEnvironment } from "../../scripts/validation-execution.mjs";
 import { runAcceptance } from "../../scripts/run-current-acceptance.mjs";
-import { ordinary, gateCommands, rootIndependentCommands } from "../../scripts/validation-config.mjs";
+import { acceptanceCommand, ordinary, gateCommands } from "../../scripts/validation-config.mjs";
 
 // Deliberately outside the application inventory: run this orchestration probe
 // directly. Every real child is a short synthetic program in a disposable repo.
+const rootIndependentCommands = { "test:test-events": "node tests/test-events.acceptance.mjs" };
 const sourceRoot = resolve(import.meta.dirname, "../..");
 const temporary = mkdtempSync(resolve(tmpdir(), "hson-hook-checks-"));
 let checks = 0;
@@ -171,7 +172,8 @@ function certificationFixture({ lostInstall, missingManifest, malformedEditor, s
     copyFileSync(resolve(sourceRoot, "scripts", file + ".mjs"), resolve(root, "scripts", file + ".mjs"));
   }
   for (const file of ["test-events.mjs", "test-events.acceptance.mjs", "command-test-case.mjs"]) {
-    copyFileSync(resolve(sourceRoot, "tests", file), resolve(root, "tests", file));
+    const source = file === "test-events.acceptance.mjs" ? "test-events.standalone.test.mjs" : file;
+    copyFileSync(resolve(sourceRoot, "tests", source), resolve(root, "tests", file));
   }
   const names = ["check:source", "check:editor-preparation",
     ...(lostInstall === "editor" || missingManifest === "editor" || malformedEditor ? ["check:editor-transitive"] : []),
@@ -815,9 +817,16 @@ try {
           if (inventoryFails) throw Error("inventory could not load");
           return { errors: [] };
         },
-        execute(_command, [, name]) { calls.push(name); return { status: name === "build" ? 7 : 0 }; },
+        execute(_command, [entry, name]) {
+          if (entry === "scripts/run-node-tests.mjs") {
+            calls.push("node:" + name);
+            return { status: 0, nativeResult: { status: "passed", files: 2, passed: 2 } };
+          }
+          calls.push(name);
+          return { status: name === "build" ? 7 : 0 };
+        },
       });
-      const blocked = ["build:schema-fixtures", "check:tests", "check:editor", "check:entrypoints", "test:public-entrypoint-runtime"];
+      const blocked = ["build:schema-fixtures", "check:tests", "check:editor", "check:entrypoints", "node:staged-dist"];
       assert.notEqual(result.exitStatus, 0);
       assert.equal(result.report.stages[0].status, inventoryFails ? "failed" : "passed");
       assert.equal(result.report.stages[1].status, "failed");
@@ -826,7 +835,7 @@ try {
         assert.deepEqual(row.blockedBecause, [row.name === "check:tests" ? "build:schema-fixtures" : "build"]);
         assert.equal(row.startedAt, undefined);
       }
-      assert.deepEqual(calls, ["build", "check:source", "check:tooling", "test:hson-document", "test:portable-node-ingress"]);
+      assert.deepEqual(calls, ["build", "check:source", "check:tooling", "node:staged-source"]);
     });
 
   for (const change of ["index", "HEAD", "branch"]) await check(`${change} changes reject success for the captured candidate`, async () => {
@@ -982,13 +991,15 @@ process.exitCode=result.exitStatus;`);
       execute: async (executable, args) => { calls.push([executable, args]); return { status: args[1] === "build" ? 0 : 17 }; } });
     const rows = result.report.stages.slice(1);
     assert.deepEqual(rows.map(row => row.name), names);
-    assert.deepEqual(rows.map(row => row.command), names.map(name => scripts[name]));
-    assert.deepEqual(calls, rows.filter(row => row.startedAt).map(({ name }) => ["npm", ["run", name]]));
-    assert.equal(rows[0].status, "failed");
-    assert.match(rows[0].error, /Build did not produce dist\/index\.js/);
+    assert.deepEqual(rows.map(row => row.command), names.map(name => acceptanceCommand(scripts, name)));
+    assert.deepEqual(calls, rows.filter(row => row.startedAt).map(({ name }) => name.startsWith("node:")
+      ? [process.execPath, ["scripts/run-node-tests.mjs", name.slice(5)]] : ["npm", ["run", name]]));
+    const build = rows.find(row => row.name === "build");
+    assert.equal(build.status, "failed");
+    assert.match(build.error, /Build did not produce dist\/index\.js/);
     assert.deepEqual(rows.find(row => row.name === "pack:validation").blockedBecause, ["build"]);
-    assert.deepEqual(rows.find(row => row.name === "test:public-surface").blockedBecause, ["pack:validation"]);
-    assert(calls.some(([, args]) => args[1] === "test:test-events"));
+    assert.deepEqual(rows.find(row => row.name === "node:packed").blockedBecause, ["pack:validation"]);
+    assert(calls.some(([, args]) => args[1] === "standalone"));
   });
   console.log(JSON.stringify({ validationOrchestration: "passed", checks }));
 } finally { rmSync(temporary, { recursive: true, force: true }); }

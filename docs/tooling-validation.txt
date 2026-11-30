@@ -34,10 +34,11 @@ and add time. If the root install fails, the gate records inventory as unexecute
 and blocks its commands. The commit gate can still run root checks after an
 editor-only setup failure, which blocks editor typing and fails the gate.
 
-The commit gate runs inventory and source-pin preflight, the root build, source,
-test, tooling and editor typechecks, and public entrypoint typechecks. Three
-regressions cover Hson document semantics, rejection of portable node identity
-claims, and built public entrypoint imports and shared runtime identity.
+The commit gate runs the remaining host inventory preflight, the root build,
+source, test, tooling and editor typechecks, and public entrypoint typechecks.
+Its staged-source and staged-dist Node selections discover the regressions for
+Hson document semantics, portable node identity rejection, and built public
+entrypoint imports and shared runtime identity.
 Independent stages continue after validation failures. Preparing Schema fixtures,
 editor typing, public entrypoint typing and built entrypoint runtime checks
 require the root build even when inventory cannot load. Test typing requires
@@ -77,7 +78,7 @@ and an invocation-local home and temporary directory. npm needs access to the
 lockfiles' package sources. Each install is attempted while cancellation, source
 integrity and process cleanup permit it. The gate records failed preparation,
 blocks stages that need it, and continues collecting ready stages, including the
-Node-only emitter regression when root preparation fails. The exact-commit selection also runs the source
+dependency-free Node completion and emitter regressions when root preparation fails. The exact-commit selection also runs the source
 typecheck from the existing commit gate. Ordinary check and extended retain
 their working-directory selections. Sweep retains its diagnostic selection.
 
@@ -92,17 +93,40 @@ and drivers. External host, package source and sandbox access can affect a run.
 Successful certification requires the entire selected plan and positive
 completion, verified checkout identity and tracked cleanliness, and cleanup.
 The coordinator checks tracked source and the checkout attributes after each
-preparation and gate stage. A change halts later stages. The migration bridge
-accepts legacy suite terminals from the directly selected Node producers when
-each leg has such a witness. A direct TypeScript compile requires observed
+preparation and gate stage. A change halts later stages. Node uses isolated test
+files and requires a successful nonempty native summary and an actual named
+leaf from each selected file. The temporary emitter adapter verifies the directly
+selected file owns its terminal and exposes its completed named cases to Node. Its Worker and subprocess
+drivers still check their own replies. The stage coordinator receives the runner's
+terminal summary over its direct IPC channel. A direct TypeScript compile requires observed
 completion from the installed compiler. Build and pack stages require nonempty
 expected outputs in the clean checkout. The stage ledger records archive sizes
 and SHA-256 digests. Required missing, unfinished,
 skipped, unsupported, interrupted or unknown results prevent certification.
-Opaque tools, native test commands and composite commands without completion
-evidence for all their test and host legs still run and report their command
-outcome. Those results are provisional during migration. Staged checks and
+Remaining legacy host and diagnostics commands still use their existing
+completion plumbing and can report provisional outcomes during migration. Staged checks and
 focused acceptance fixtures are development evidence.
+
+Routine Node tests
+
+Use npm run check for the ordinary working-tree selection. To run one discovered
+test file or a focused set directly, use the Node runner from the repository root:
+
+    node scripts/run-node-tests.mjs --files 'tests/hson-array-index.test.mts'
+    node scripts/run-node-tests.mjs --files 'tests/*equality.full.test.mts'
+
+Ordinary source cases use tests/<name>.test.mts or tests/<name>.test.mjs.
+A family suffix places files with their prerequisites. Use .dist for tests that
+read the root distribution, .packed for tarball consumers and .fixtures for
+prepared Schema fixture consumers. The .staged-source and .staged-dist families
+also run in the staged check. .editor and .editor-dist use editor dependencies.
+The .full, .fixtures-full, .dist-full, .packed-full, .editor-dist-full and
+.dist-slow families run in certification. The standalone family uses Node built-ins without npm
+preparation. Each family appears in the gate plan once.
+
+A normal Node test registers its real named assertions with node:test. File
+discovery does not require an npm alias. Browser, stock tsserver, extended
+network and editor-only commands still use their existing host launchers.
 
 Build and package preparation
 
@@ -124,8 +148,9 @@ For targeted runs, prepare the outputs the consumer uses before running it:
     npm run build:editor-tests
 
 The root build supplies runtime imports, compiled CLI and public declarations.
-The separate Schema fixture build supplies the declaration fixtures needed by
-check:tests and check:schema-consumers. The editor build supplies stock tsserver
+The separate Schema fixture build supplies the generated runtime and declaration
+fixtures needed by the fixture test families, check:tests, check:schema-consumers,
+check:hson-diagnostics and check:typescript-observability. The editor build supplies stock tsserver
 and native VS Code. The editor test build supplies the .test-dist entries for its
 suite commands. To exercise the installed extension, run npm run
 vscode:package:built before npm --prefix editors/vscode-hson run
@@ -177,5 +202,25 @@ requires a separately designed commit transaction; this hook does not claim it.
 Focused orchestration checks (short synthetic stages and disposable Git repos):
 
     node tests/tooling/validate-staged.mjs
-    node tests/validation-accounting.acceptance.mjs
+    node scripts/run-node-tests.mjs --files tests/validation-accounting.full.test.mjs
+    node scripts/run-node-tests.mjs standalone
     node scripts/run-current-acceptance.mjs --preflight
+
+
+Manual authored-Hson review
+
+The full Node selection checks the generated corpus review against the active
+corpus. The human worksheet and its verdict ledger have separate manual
+verifiers. The checked-in worksheet has changed since the historical SHA-256
+pin. For a historical worksheet audit, populate the following path in a
+disposable checkout with its pinned bytes:
+
+    git show 3b63e69ae06414e14371ea54f30aaf9cd9c86f6c:docs/contracts/authored-hson-review/01-authored-source-verdicts.md
+
+Run validate-authored-source-verdicts.mts from that checkout's root against the
+exported worksheet. The worksheet verifier accepts those exact bytes. The ledger
+verifier and generator require an exact mapping from the reviewed rows and
+amendments to the active corpus. That mapping still needs reconciliation for the
+element fragment and sequence, the runtime-QUID verdict, and the three raw
+quoted-string whitespace cases. The active corpus review can be regenerated
+independently through npm run corpus:review.

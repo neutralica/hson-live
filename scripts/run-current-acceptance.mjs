@@ -6,11 +6,13 @@ import { runStages } from "./validation-execution.mjs";
 import { validateCommitted, validateSweep } from "./validate-staged.mjs";
 
 const repositoryRoot = resolve(import.meta.dirname, "..");
-const commandTimeouts = Object.freeze({ "test:hson-schema-analyzer": 240_000 });
+
 
 export function commandTimeout(mode, index, name, ordinaryCount) {
   const timedGateStage = mode === "extended" || ["full", "sweep"].includes(mode) && index >= ordinaryCount;
-  return timedGateStage ? commandTimeouts[name] ?? 180_000 : 0;
+  if (!timedGateStage) return 0;
+  // The sweep can still compare commits that registered the analyzer directly.
+  return name === "test:hson-schema-analyzer" ? 240_000 : 180_000;
 }
 
 export function acceptanceStages(names, scripts, mode, settings, certification) {
@@ -18,7 +20,14 @@ export function acceptanceStages(names, scripts, mode, settings, certification) 
     artifactDependencies = {}, artifactOutputs = {} } = settings;
   const ordinaryCount = ordinary.length + Number(mode === "full" && names.includes("check:source"));
   return names.map((name, index) => {
-    const command = scripts[name];
+    const command = settings.acceptanceCommand?.(scripts, name) ?? scripts[name];
+    const family = settings.nativeTestFamilies?.[name];
+    if (family) {
+      return { name, command, executable: process.execPath,
+        args: ["scripts/run-node-tests.mjs", name.slice(5)], nativeTests: true,
+        dependsOn: family.dependsOn, timeout: family.timeout,
+        preparation: family.standalone ? [] : family.editor ? ["install-root", "install-editor"] : ["install-root"] };
+    }
     const editorCommand = command?.startsWith("npm --prefix editors/vscode-hson ");
     const editorNeeded = editorCommand || editorPreparationConsumers.includes(name);
     const hasLifecycle = Boolean(scripts["pre" + name] || scripts["post" + name]);
@@ -49,7 +58,8 @@ export async function runAcceptance(mode, options = {}) {
     preflight: certification && !certification.rootReady ? undefined
       : async () => (await import(fromCheckout("validation-inventory.mjs"))).createInventory(), checkInventory: settings.assertInventory,
     ...(certification && !certification.rootReady ? { identity: { ...certification.toolchain, packages: certification.packages } } : {}),
-    configuration: { gates, commands: Object.fromEntries(names.map(name => [name, scripts[name]])) },
+    collectAll: mode === "check",
+    configuration: { gates, commands: Object.fromEntries(stages.map(({ name, command }) => [name, command])) },
     ...options });
 }
 

@@ -11,7 +11,7 @@
     { "path": "tests/entrypoints/browser/tsconfig.json", "role": "primary", "authority": "check:entrypoints" },
     { "path": "tests/fixtures/hson-schema-mvp/tsconfig.json", "role": "primary", "authority": "check:schema-consumers" },
     { "path": "tests/fixtures/hson-schema-document/tsconfig.json", "role": "primary", "authority": "check:schema-consumers" },
-    { "path": "tests/fixtures/hson-schema-compiler-project/tsconfig.json", "role": "primary", "authority": "test:hson-schema-compiler-project" },
+    { "path": "tests/fixtures/hson-schema-compiler-project/tsconfig.json", "role": "primary", "authority": "tests/hson-schema-compiler-project.packed.test.mts" },
     { "path": "editors/vscode-hson/tests/fixtures/declarative-schema/tsconfig.json", "role": "primary", "authority": "npm --prefix editors/vscode-hson run test:integration" },
 
     { "path": "editors/vscode-hson/tsconfig.plugin.json", "role": "subordinate", "authority": "check:editor" },

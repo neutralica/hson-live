@@ -42,7 +42,9 @@ function walk(root, folder) {
 }
 
 export function createInventory(root = repositoryRoot, config = configuration) {
-  const { ordinary, extended, maintenance, gateCommands, existingRepeatedBodies, requiredCapabilities, declaredExecution } = config;
+  const { ordinary, extended, maintenance, gateCommands, existingRepeatedBodies, requiredCapabilities, declaredExecution,
+    nativeTestFamilies } = config;
+  const nativeFamily = name => Object.hasOwn(nativeTestFamilies ?? {}, name);
   const read = path => readFileSync(resolve(root, path), "utf8");
   const scripts = JSON.parse(read("package.json")).scripts;
   const errors = [];
@@ -54,7 +56,11 @@ export function createInventory(root = repositoryRoot, config = configuration) {
   const packages = { "": scripts, [editor]: editorScripts ?? {} };
   const files = new Map();
   for (const folder of ["tests", "scripts", `${editor}/tests`, `${editor}/scripts`]) {
-    for (const path of walk(root, folder)) files.set(path, { path, source: read(path), edges: [], requirements: new Set(["node"]), prerequisites: new Set() });
+    for (const path of walk(root, folder)) {
+      // Native file discovery and actual child results own these stages.
+      if (nativeTestFamilies && (/^tests\/[^/]+\.test\.m[jt]s$/.test(path) || path === "scripts/run-node-tests.mjs")) continue;
+      files.set(path, { path, source: read(path), edges: [], requirements: new Set(["node"]), prerequisites: new Set() });
+    }
   }
   const known = path => files.has(path) ? path
     : files.has(path.replace(/\.js$/, ".ts")) ? path.replace(/\.js$/, ".ts") : undefined;
@@ -307,7 +313,7 @@ export function createInventory(root = repositoryRoot, config = configuration) {
   const gates = Object.fromEntries(["check", "full", "extended", "commit"].map(mode => [mode, gateCommands(scripts, mode)]));
   for (const [gate, names] of Object.entries(gates)) {
     if (new Set(names).size !== names.length) errors.push(`Duplicate command in ${gate}`);
-    for (const name of names) if (!scripts[name]) errors.push(`Unknown ${gate} selection: ${name}`);
+    for (const name of names) if (!scripts[name] && !nativeFamily(name)) errors.push(`Unknown ${gate} selection: ${name}`);
   }
   if (extended.some(name => ordinary.includes(name))) errors.push("Extended selection overlaps ordinary selection");
   for (const [prefix, commands] of Object.entries(packages)) for (const name of Object.keys(commands)) command(name, prefix);
@@ -355,6 +361,10 @@ export function createInventory(root = repositoryRoot, config = configuration) {
       || file.path.startsWith("tests/browser/") && file.path.endsWith(".entry.mjs")
       || /^scripts\/run-/.test(file.path) && file.path !== "scripts/run-current-acceptance.mjs";
     if (!isSuite) continue;
+    // Worker/restart fixtures of migrated tests are accountable to their
+    // calling test, independent of this legacy host catalog.
+    if (nativeTestFamilies && file.path.startsWith("tests/fixtures/")
+      && /[.-](?:worker|restart)\.m[jt]s$/.test(file.path) && !destinations.has(file.path)) continue;
     let metadata = null;
     try { metadata = readMetadata(file.source); } catch (error) { errors.push(`${file.path}: ${error.message}`); }
     if (metadata) {
@@ -380,7 +390,7 @@ export function createInventory(root = repositoryRoot, config = configuration) {
       requirements: [...requirements].sort(), prerequisites: [...prerequisites].sort() });
   }
   const commands = {};
-  const registrations = [...new Set(Object.values(gates).flat())].map(name => [name, ""]);
+  const registrations = [...new Set(Object.values(gates).flat())].filter(name => !nativeFamily(name)).map(name => [name, ""]);
   for (const name of Object.keys(packages[editor])) if (/^(?:test(?::|$)|validate:|benchmark$)/.test(name)) registrations.push([name, editor]);
   for (const [name, prefix] of registrations) {
     const registration = prefix ? `${prefix}:${name}` : name;

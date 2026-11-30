@@ -24,7 +24,7 @@ function derive_terminal_status(statuses) {
 }
 
 /** Creates the child-side event writer for one executable suite. */
-export function create_test_event_emitter(suiteId, plannedCases) {
+export function create_test_event_emitter(suiteId, plannedCases, owner) {
   require_string(suiteId, "suiteId");
   // Reuse the runner's synchronous observation transport, including when a
   // nested process captures stdout or a Worker has a separate output stream.
@@ -33,6 +33,8 @@ export function create_test_event_emitter(suiteId, plannedCases) {
   const observe = (type, fields = {}) => observer?.({ type, id, suiteId, ...fields });
   const plan = plannedCases && new Set(plannedCases);
   if (plan && plan.size !== plannedCases.length) throw new Error("Duplicate planned test case ID.");
+  const completeNative = process[Symbol.for("hson.native-legacy-cases")]?.(owner, suiteId);
+  const nativeCases = new Map();
   observe("suite-start", { plannedCases });
   const seenCaseIds = new Set();
   const activeCaseIds = new Set();
@@ -47,6 +49,7 @@ export function create_test_event_emitter(suiteId, plannedCases) {
     if (plan && !plan.has(caseId)) throw new Error(`Unplanned test case ID: ${caseId}`);
     seenCaseIds.add(caseId);
     activeCaseIds.add(caseId);
+    if (completeNative) nativeCases.set(caseId, { title });
     emit({ t: "case_begin", caseId, title });
     observe("case-start", { caseId });
   }
@@ -56,6 +59,7 @@ export function create_test_event_emitter(suiteId, plannedCases) {
     require_string(kind, "kind");
     require_string(message, "message");
     if (!activeCaseIds.has(caseId)) throw new Error(`Diagnostic has no active case: ${caseId}`);
+    if (completeNative) nativeCases.get(caseId).diagnostic = message;
     emit({ t: "diagnostic", caseId, kind, message });
   }
 
@@ -64,6 +68,7 @@ export function create_test_event_emitter(suiteId, plannedCases) {
     if (!CASE_STATUSES.has(status)) throw new Error(`Invalid test case status: ${status}`);
     if (!activeCaseIds.delete(caseId)) throw new Error(`Test case is not active: ${caseId}`);
     completedStatuses.push(status);
+    if (completeNative) nativeCases.get(caseId).status = status;
     emit({ t: "case_end", caseId, status });
     observe("case-end", { caseId, status });
   }
@@ -78,6 +83,7 @@ export function create_test_event_emitter(suiteId, plannedCases) {
     terminalEmitted = true;
     emit({ t: "terminal", suiteId, status });
     observe("suite-end", { status });
+    completeNative?.(nativeCases.values());
     if (["fail", "error", "cancelled"].includes(status)) process.exitCode = 1;
   }
 

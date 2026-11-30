@@ -1,0 +1,119 @@
+import { globSync, realpathSync } from "node:fs";
+import { basename, relative, resolve } from "node:path";
+import { run } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { nativeTestFamilies } from "./validation-config.mjs";
+
+const root = resolve(import.meta.dirname, "..");
+const testPattern = "tests/*.test.{mts,mjs}";
+
+export function discoverNodeTests(family, cwd = root) {
+  if (!Object.hasOwn(nativeTestFamilies, "node:" + family)) return [];
+  const qualified = Object.keys(nativeTestFamilies).map(name => name.slice(5)).filter(name => name !== "source");
+  return globSync(testPattern, { cwd }).filter(file => {
+    const stem = basename(file).replace(/\.test\.m[jt]s$/, "");
+    return (qualified.find(name => stem.endsWith("." + name)) ?? "source") === family;
+  }).sort();
+}
+
+function eventPath(file) {
+  if (!file) return undefined;
+  // Node may report Darwin's physical path for a file discovered through /var.
+  try { return realpathSync(file); }
+  catch { return resolve(file); }
+}
+
+export async function runNodeTests(paths, { typescript = true, timeout } = {}) {
+  const files = new Set(paths.map(path => realpathSync(path)));
+  const summaries = new Map();
+  if (!files.size) {
+    console.error("Required Node test selection is empty");
+    return { status: "incomplete", files: 0, passed: 0 };
+  }
+  const bridge = new URL("./native-legacy-cases.mjs", import.meta.url);
+  const bridgeFile = realpathSync(fileURLToPath(bridge));
+  const execArgv = [...(typescript ? ["--import=tsx"] : []), "--import=" + bridge];
+  let complete;
+  let activeFile;
+  let leaf;
+  let legacy;
+  let plan;
+  for await (const { type, data } of run({ files: [...files], concurrency: 1, execArgv, timeout })) {
+    if (type === "test:dequeue" && data.nesting === 0 && data.name === data.file && data.line === 1 && data.column === 1) {
+      // With one file process at a time, this is the runner's next file boundary.
+      activeFile = eventPath(data.file);
+      leaf = legacy = false;
+      plan = undefined;
+    }
+    if (type === "test:stdout") process.stdout.write(data.message);
+    if (type === "test:stderr") process.stderr.write(data.message);
+    if (type === "test:plan" && data.file && data.count > 0) plan = data;
+    if (type === "test:fail") {
+      console.error(data.name, data.details?.error ?? "");
+      plan = undefined;
+    }
+    if (type === "test:pass") {
+      const file = eventPath(data.file);
+      const parent = plan && plan.file === data.file && plan.line === data.line && plan.column === data.column
+        && plan.nesting === data.nesting + 1;
+      if (data.details?.type === "test" && file !== bridgeFile && data.name !== data.file && !data.skip && !data.todo) {
+        if (file && file === activeFile && !parent) leaf = true;
+        console.log("  " + data.name);
+      }
+      plan = undefined;
+    }
+    if (type === "test:diagnostic") {
+      if (activeFile && data.message === "hson legacy completion " + activeFile && eventPath(data.file) === bridgeFile) legacy = true;
+      else if (data.level === "warn" || data.file) console.error(data.message);
+    }
+    if (type !== "test:summary") continue;
+    if (data.file) {
+      const file = eventPath(data.file);
+      if (file === activeFile && files.has(file)) {
+        summaries.set(file, summaries.has(file) ? null : { ...data, owned: leaf || legacy });
+      }
+    } else {
+      complete = complete === undefined && data.success;
+    }
+  }
+
+  let passed = 0;
+  const problems = new Set();
+  for (const file of files) {
+    const summary = summaries.get(file);
+    const counts = summary?.counts;
+    const status = !counts || !counts.tests ? "incomplete"
+      : counts.cancelled ? "incomplete"
+      : counts.failed || !summary.success ? "failed"
+      : counts.skipped || counts.todo ? "skipped"
+      : counts.passed && summary.owned ? "passed" : "incomplete";
+    const label = relative(process.cwd(), file);
+    if (status === "passed") {
+      passed++;
+      console.log(`PASS ${label} (${counts.passed} native results)`);
+    } else {
+      problems.add(status);
+      console.error(`${status.toUpperCase()} ${label}`, counts ?? "No native test summary",
+        ...(counts?.passed && status === "incomplete" && !summary.owned ? ["No completed test owned by the selected file"] : []));
+    }
+  }
+  const status = ["failed", "incomplete", "skipped"].find(value => problems.has(value))
+    ?? (complete && summaries.size === files.size ? "passed" : "incomplete");
+  return { status, files: files.size, passed };
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const [option, ...paths] = process.argv.slice(2);
+  if (!option || option.startsWith("--") && option !== "--files" && option !== "--list") {
+    console.error("Usage: run-node-tests.mjs <family> | --files <path or glob>... | --list <family>");
+    process.exitCode = 1;
+  } else if (option === "--list") {
+    for (const file of discoverNodeTests(paths[0])) console.log(file);
+  } else {
+    const files = option === "--files" ? globSync(paths) : discoverNodeTests(option);
+    const fullOnly = option === "full" || option.endsWith("-full");
+    const result = await runNodeTests(files, { typescript: option !== "standalone", timeout: fullOnly ? 180_000 : undefined });
+    if (process.send) process.send(result);
+    process.exitCode = Number(result.status !== "passed");
+  }
+}

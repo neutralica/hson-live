@@ -16627,7 +16627,7 @@ novelty: —
 human-review priority: —
 specialized-test reference:
 [
-  "tests/json-ingress.acceptance.mts#duplicate-property-keys"
+  "tests/json-ingress.full.test.mts#duplicate-property-keys"
 ]
 declared source reuse: —
 tags: json, duplicate, rejection, structured-evidence
@@ -16694,7 +16694,7 @@ novelty: —
 human-review priority: —
 specialized-test reference:
 [
-  "tests/json-ingress.acceptance.mts#duplicate-property-keys"
+  "tests/json-ingress.full.test.mts#duplicate-property-keys"
 ]
 declared source reuse: —
 tags: json, duplicate, rejection, structured-evidence
@@ -16761,7 +16761,7 @@ novelty: —
 human-review priority: —
 specialized-test reference:
 [
-  "tests/json-ingress.acceptance.mts#duplicate-property-keys"
+  "tests/json-ingress.full.test.mts#duplicate-property-keys"
 ]
 declared source reuse: —
 tags: json, duplicate, rejection, structured-evidence
@@ -16828,7 +16828,7 @@ novelty: —
 human-review priority: —
 specialized-test reference:
 [
-  "tests/json-ingress.acceptance.mts#duplicate-property-keys"
+  "tests/json-ingress.full.test.mts#duplicate-property-keys"
 ]
 declared source reuse: —
 tags: json, duplicate, rejection, structured-evidence
@@ -16895,7 +16895,7 @@ novelty: —
 human-review priority: —
 specialized-test reference:
 [
-  "tests/json-ingress.acceptance.mts#duplicate-property-keys"
+  "tests/json-ingress.full.test.mts#duplicate-property-keys"
 ]
 declared source reuse: —
 tags: json, duplicate, rejection, structured-evidence
@@ -16962,7 +16962,7 @@ novelty: —
 human-review priority: —
 specialized-test reference:
 [
-  "tests/json-ingress.acceptance.mts#duplicate-property-keys"
+  "tests/json-ingress.full.test.mts#duplicate-property-keys"
 ]
 declared source reuse: —
 tags: json, duplicate, rejection, structured-evidence
@@ -17029,7 +17029,7 @@ novelty: —
 human-review priority: —
 specialized-test reference:
 [
-  "tests/json-ingress.acceptance.mts#duplicate-property-keys"
+  "tests/json-ingress.full.test.mts#duplicate-property-keys"
 ]
 declared source reuse: —
 tags: json, duplicate, rejection, structured-evidence
@@ -17039,7 +17039,7 @@ rationale: Separated duplicate decoded keys reject before overwrite.
 claim: Exhaustive coordinate mechanics remain specialized ownership.
 classification: specialized-test-cross-reference
 ingress format: reference
-escaped input: "[\"tests/hson-tokenizer.acceptance.mts#structured-identities\"]"
+escaped input: "[\"tests/hson-tokenizer.full.test.mts#structured-identities\"]"
 verbatim input: —
 semantic shape: specialized-suite
 slot: cross-reference
@@ -17050,7 +17050,7 @@ hand-authored expected graph: —
 structured rejection: —
 specialized-test references:
 [
-  "tests/hson-tokenizer.acceptance.mts#structured-identities"
+  "tests/hson-tokenizer.full.test.mts#structured-identities"
 ]
 origin: specialized-fixture-ownership
 provenance: —
@@ -17065,7 +17065,7 @@ rationale: Exhaustive coordinate mechanics remain specialized ownership.
 claim: The 12,000-property late duplicate remains a scale/performance regression.
 classification: specialized-test-cross-reference
 ingress format: reference
-escaped input: "[\"tests/json-ingress.acceptance.mts#late-duplicate-12000\"]"
+escaped input: "[\"tests/json-ingress.full.test.mts#late-duplicate-12000\"]"
 verbatim input: —
 semantic shape: specialized-suite
 slot: cross-reference
@@ -17076,7 +17076,7 @@ hand-authored expected graph: —
 structured rejection: —
 specialized-test references:
 [
-  "tests/json-ingress.acceptance.mts#late-duplicate-12000"
+  "tests/json-ingress.full.test.mts#late-duplicate-12000"
 ]
 origin: specialized-fixture-ownership
 provenance: —
@@ -17091,7 +17091,7 @@ rationale: The 12,000-property late duplicate remains a scale/performance regres
 claim: General malformed graph admission remains specialized ownership.
 classification: specialized-test-cross-reference
 ingress format: reference
-escaped input: "[\"tests/hson-root-boundary.acceptance.mts#malformed-graph-admission\",\"tests/hson-structural-mode.acceptance.mts#canonical-invariant-admission\"]"
+escaped input: "[\"tests/hson-root-boundary.full.test.mts#malformed-graph-admission\",\"tests/hson-structural-mode.full.test.mts#canonical-invariant-admission\"]"
 verbatim input: —
 semantic shape: specialized-suite
 slot: cross-reference
@@ -17102,8 +17102,8 @@ hand-authored expected graph: —
 structured rejection: —
 specialized-test references:
 [
-  "tests/hson-root-boundary.acceptance.mts#malformed-graph-admission",
-  "tests/hson-structural-mode.acceptance.mts#canonical-invariant-admission"
+  "tests/hson-root-boundary.full.test.mts#malformed-graph-admission",
+  "tests/hson-structural-mode.full.test.mts#canonical-invariant-admission"
 ]
 origin: specialized-fixture-ownership
 provenance: —
@@ -17118,7 +17118,7 @@ rationale: General malformed graph admission remains specialized ownership.
 claim: Transform-oracle implementation self-tests remain specialized ownership.
 classification: specialized-test-cross-reference
 ingress format: reference
-escaped input: "[\"tests/transform-oracle.acceptance.mts\"]"
+escaped input: "[\"tests/transform-oracle.full.test.mts\"]"
 verbatim input: —
 semantic shape: specialized-suite
 slot: cross-reference
@@ -17129,7 +17129,7 @@ hand-authored expected graph: —
 structured rejection: —
 specialized-test references:
 [
-  "tests/transform-oracle.acceptance.mts"
+  "tests/transform-oracle.full.test.mts"
 ]
 origin: specialized-fixture-ownership
 provenance: —
@@ -17144,7 +17144,7 @@ rationale: Transform-oracle implementation self-tests remain specialized ownersh
 claim: Low-level ordered JSON parser mechanics remain specialized ownership.
 classification: specialized-test-cross-reference
 ingress format: reference
-escaped input: "[\"tests/json-ingress.acceptance.mts#structural-json-order\"]"
+escaped input: "[\"tests/json-ingress.full.test.mts#structural-json-order\"]"
 verbatim input: —
 semantic shape: specialized-suite
 slot: cross-reference
@@ -17155,7 +17155,7 @@ hand-authored expected graph: —
 structured rejection: —
 specialized-test references:
 [
-  "tests/json-ingress.acceptance.mts#structural-json-order"
+  "tests/json-ingress.full.test.mts#structural-json-order"
 ]
 origin: specialized-fixture-ownership
 provenance: —
@@ -17170,7 +17170,7 @@ rationale: Low-level ordered JSON parser mechanics remain specialized ownership.
 claim: QUID ingress and egress mechanics remain specialized ownership.
 classification: specialized-test-cross-reference
 ingress format: reference
-escaped input: "[\"tests/hson-node-quid-ingress.acceptance.mts\",\"tests/hson-node-quid-egress.acceptance.mts\"]"
+escaped input: "[\"tests/hson-node-quid-ingress.full.test.mts\",\"tests/hson-node-quid-egress.full.test.mts\"]"
 verbatim input: —
 semantic shape: specialized-suite
 slot: cross-reference
@@ -17181,8 +17181,8 @@ hand-authored expected graph: —
 structured rejection: —
 specialized-test references:
 [
-  "tests/hson-node-quid-ingress.acceptance.mts",
-  "tests/hson-node-quid-egress.acceptance.mts"
+  "tests/hson-node-quid-ingress.full.test.mts",
+  "tests/hson-node-quid-egress.full.test.mts"
 ]
 origin: specialized-fixture-ownership
 provenance: —
@@ -17197,7 +17197,7 @@ rationale: QUID ingress and egress mechanics remain specialized ownership.
 claim: Worker and browser wiring remain specialized ownership.
 classification: specialized-test-cross-reference
 ingress format: reference
-escaped input: "[\"tests/transform-worker.acceptance.mts\",\"hson-demo2/tests/browser/parse.spec.ts\"]"
+escaped input: "[\"tests/transform-worker.full.test.mts\",\"hson-demo2/tests/browser/parse.spec.ts\"]"
 verbatim input: —
 semantic shape: specialized-suite
 slot: cross-reference
@@ -17208,7 +17208,7 @@ hand-authored expected graph: —
 structured rejection: —
 specialized-test references:
 [
-  "tests/transform-worker.acceptance.mts",
+  "tests/transform-worker.full.test.mts",
   "hson-demo2/tests/browser/parse.spec.ts"
 ]
 origin: specialized-fixture-ownership
@@ -17224,7 +17224,7 @@ rationale: Worker and browser wiring remain specialized ownership.
 claim: Serializer layout and portable QUID omission remain specialized ownership.
 classification: specialized-test-cross-reference
 ingress format: reference
-escaped input: "[\"tests/hson-serializer.acceptance.mts#option-matrix\"]"
+escaped input: "[\"tests/hson-serializer.full.test.mts#option-matrix\"]"
 verbatim input: —
 semantic shape: specialized-suite
 slot: cross-reference
@@ -17235,7 +17235,7 @@ hand-authored expected graph: —
 structured rejection: —
 specialized-test references:
 [
-  "tests/hson-serializer.acceptance.mts#option-matrix"
+  "tests/hson-serializer.full.test.mts#option-matrix"
 ]
 origin: specialized-fixture-ownership
 provenance: —
@@ -17250,7 +17250,7 @@ rationale: Serializer layout and portable QUID omission remain specialized owner
 claim: Tokenizer token-array shape remains specialized ownership.
 classification: specialized-test-cross-reference
 ingress format: reference
-escaped input: "[\"tests/hson-tokenizer.acceptance.mts#token-summary\"]"
+escaped input: "[\"tests/hson-tokenizer.full.test.mts#token-summary\"]"
 verbatim input: —
 semantic shape: specialized-suite
 slot: cross-reference
@@ -17261,7 +17261,7 @@ hand-authored expected graph: —
 structured rejection: —
 specialized-test references:
 [
-  "tests/hson-tokenizer.acceptance.mts#token-summary"
+  "tests/hson-tokenizer.full.test.mts#token-summary"
 ]
 origin: specialized-fixture-ownership
 provenance: —

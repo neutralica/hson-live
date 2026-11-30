@@ -28,8 +28,8 @@ export async function runSnapshot(snapshot, reports, cancelled, mode, { runGate,
   const sweepChecks = sweep ? { cancelled, assertSource } : {};
   const packageScripts = () => JSON.parse(readFileSync(resolve(snapshot, "package.json"), "utf8")).scripts;
   async function gateStages(gate, scripts = packageScripts()) {
-    const { gateCommands } = await import(pathToFileURL(resolve(snapshot, "scripts/validation-config.mjs")).href);
-    return gateCommands(scripts, gate).map(name => ({ name, command: scripts[name] }));
+    const { gateCommands, acceptanceCommand } = await import(pathToFileURL(resolve(snapshot, "scripts/validation-config.mjs")).href);
+    return gateCommands(scripts, gate).map(name => ({ name, command: acceptanceCommand?.(scripts, name) ?? scripts[name] }));
   }
   const sweepStages = sweep ? (await gateStages("full")).filter(stage => stage.name !== "check:source") : null;
   let gateNames;

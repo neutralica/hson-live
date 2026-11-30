@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The approved Hop 1 checkpoint was `107496e51ce06f61784805fb50b57dcc06aa6ef0`. Independent review accepted Hop 2 after one dependency repair cycle. Focused verification passed. The commit containing this record is the Hop 2 development checkpoint when its normal staged hook and final Git verification pass.
+Hop 3 is independently approved after two bounded repair cycles. The normal checkpoint workflow verifies its staged inputs and checks the reviewed tree before committing. The ordinary local commit containing this progress update is the Hop 3 checkpoint when its staged hook passes. Its parent is the verified Hop 2 checkpoint `a0d79ad9c2c176f4ae1f7a3a06af677305b34194`.
 
 | Identity | Value |
 | --- | --- |
@@ -21,9 +21,9 @@ Bootstrap completed repository and audit reconciliation, managed worktree creati
 
 ## Current work and next boundary
 
-Hop 2 separated root and editor producers from their consumers, replaced root build-reuse machinery, and isolated mutable fixtures. Focused external npm, native VS Code, installed VSIX, stock tsserver, compiler fixture and artifact checks passed. The failed-build controls showed the correct dependent and independent paths, including extended validation.
+Before assigning Hop 4, verify the actual Hop 3 checkpoint, ordinary hook report, clean branch and owner state, then reread the project records. Hop 4 owns real integration environments and diagnostic completeness. Resolve the Event diagnostic expectation discrepancy reproduced at exact Hop 2. The active corpus comparison passes. The separate historical manual ledger retains its pre-existing mapping discrepancy and human-authored inputs.
 
-After the ordinary local checkpoint passes, verify its tree against the matching staged-hook report. Reread these records and current Git state before assigning Hop 3. Hop 3 adopts native discovery and positive completion while preserving the behavioral corpus and execution contexts. One full certification remains authorized for the independently reviewed Hop 5 commit.
+One full certification remains authorized for the independently reviewed Hop 5 commit.
 
 ## Resume after interruption
 

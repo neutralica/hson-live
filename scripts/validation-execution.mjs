@@ -73,6 +73,21 @@ function preparedArtifacts(root, paths) {
   });
 }
 
+function nativeCompletion({ nativeResult, status, signal, error }) {
+  if (signal || error) return { status: "incomplete", reason: error?.message ?? "Node family terminated by " + signal };
+  const { status: outcome, files, passed } = nativeResult ?? {};
+  if (!Number.isSafeInteger(files) || !Number.isSafeInteger(passed) || passed < 0 || files < passed) {
+    return { status: "incomplete", reason: "Node family did not report its completion" };
+  }
+  if (outcome === "passed" && status === 0 && files > 0 && files === passed) {
+    return { status: "passed", witness: "node-test-summary", files };
+  }
+  if (["failed", "incomplete", "skipped"].includes(outcome)) {
+    return { status: outcome, reason: "Required Node files did not all complete successfully", files, passed };
+  }
+  return { status: "incomplete", reason: "Node family result contradicts its execution", files, passed };
+}
+
 // Process-level wall durations only. No per-test or CPU-time claims are made.
 // Output can be inherited or captured in full; exit semantics stay with the caller.
 export async function runStages({ root, mode, stages, preflight, checkInventory, preflightSkippedBecause = "Not applicable to setup", configuration, certification,
@@ -279,8 +294,11 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
       // A private POSIX group also contains npm's shell and its children. Never
       // enumerate or signal unrelated processes, or the runner's own group.
       const grouped = process.platform !== "win32";
-      const { timeout, ...spawnOptions } = options;
+      const { timeout, nativeTests, ...spawnOptions } = options;
       const child = spawn(executable, args, { ...spawnOptions, detached: grouped });
+      let nativeResult;
+      let resultCount = 0;
+      if (nativeTests) child.on("message", message => { nativeResult = message; resultCount++; });
       let error;
       let deadline;
       let escalation;
@@ -344,6 +362,7 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
         }
         active = null;
         resolveResult({ status, signal: childSignal, error, processId: child.pid,
+          ...(resultCount === 1 ? { nativeResult } : {}),
           ...(stopping ? { cleanup: { scope: grouped ? "owned-process-group" : "direct-child",
             status: cleanupError ? "incomplete" : grouped ? "complete" : "descendants-unverified",
             ...(cleanupError ? { error: cleanupError.message } : {}) } } : {}) });
@@ -360,7 +379,7 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
       if (result.processId !== undefined) row.processId = result.processId;
       if (result.error) row.error = result.error.message;
       if (result.cleanup) row.cleanup = result.cleanup;
-      const completed = !certification || row.completion?.status === "passed";
+      const completed = !(certification || row.completion) || row.completion?.status === "passed";
       row.status = cancellation ? "cancelled" : completed && result.status === 0 && !result.signal && !result.error && result.cleanup?.status !== "incomplete"
         && !(diagnostic && (result.cleanup || report.observationIncomplete))
         && !["failed", "incomplete"].includes(row.caseCompletion?.status) ? "passed" : "failed";
@@ -461,14 +480,22 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
           }
           const environment = stage.environment ?? (certification ? certification.environment("gate") : validationEnvironment());
           const cwd = stage.cwd ?? root;
+          const streams = log === undefined ? ["inherit", "inherit", "inherit"] : ["ignore", log, log];
+          const env = { ...environment, PWD: cwd, INIT_CWD: cwd };
+          if (!stage.nativeTests) Object.assign(env, {
+            HSON_VALIDATION_EVENTS: eventFile, HSON_VALIDATION_ROOT: root, HSON_VALIDATION_STAGE: stage.name,
+            NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --import=${observe}`.trim(),
+          });
           result = await (execute ?? launch)(executable, args, {
-            cwd, stdio: log === undefined ? "inherit" : ["ignore", log, log], ...(stage.timeout ? { timeout: stage.timeout } : {}),
-            env: { ...environment, PWD: cwd, INIT_CWD: cwd,
-              HSON_VALIDATION_EVENTS: eventFile, HSON_VALIDATION_ROOT: root, HSON_VALIDATION_STAGE: stage.name,
-              NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --import=${observe}`.trim() },
+            cwd, stdio: stage.nativeTests ? [...streams, "ipc"] : streams,
+            env, nativeTests: stage.nativeTests, ...(stage.timeout ? { timeout: stage.timeout } : {}),
           });
         } finally { if (log !== undefined) closeSync(log); }
         collectEvents();
+        if (stage.nativeTests) {
+          row.completion = nativeCompletion(result);
+          return result;
+        }
         row.caseCompletion = caseCompletionFor(stage.name, result.processId);
         if (result.status === 0 && !result.signal && !result.error && !cancellation) {
           stage.afterSuccess?.();
