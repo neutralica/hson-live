@@ -50,7 +50,7 @@ const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) 
 function cliFixture({ brokenRootInstall = false, brokenEditorInstall = false } = {}) {
   const root = fixture();
   mkdirSync(resolve(root, "scripts"));
-  for (const file of ["validate-staged.mjs", "validation-execution.mjs", "validation-observer.mjs", "validation-build-publication.mjs"]) {
+  for (const file of ["validate-staged.mjs", "validation-execution.mjs", "validation-observer.mjs"]) {
     copyFileSync(resolve(sourceRoot, "scripts", file), resolve(root, "scripts", file));
   }
   for (const prefix of ["", "editors/vscode-hson/"]) {
@@ -63,7 +63,7 @@ function cliFixture({ brokenRootInstall = false, brokenEditorInstall = false } =
       name: pkg.name, version: pkg.version, lockfileVersion: 3, requires: true, packages: { "": { name: pkg.name, version: pkg.version } },
     }));
   }
-  writeFileSync(resolve(root, "scripts/validation-config.mjs"), "export const gateCommands=()=>['first','last'];export const rootBuildPrerequisites={};");
+  writeFileSync(resolve(root, "scripts/validation-config.mjs"), "export const gateCommands=()=>['first','last'];");
   writeFileSync(resolve(root, "scripts/run-current-acceptance.mjs"), `import {runStages} from './validation-execution.mjs';
 export function runAcceptance(mode,options){return runStages({root:new URL('../',import.meta.url).pathname,mode,
 identity:{fixture:true},configuration:{},preflight(){},stages:[{name:'first'},{name:'last'}],...options});}`);
@@ -73,7 +73,7 @@ identity:{fixture:true},configuration:{},preflight(){},stages:[{name:'first'},{n
     pkg.scripts["check:editor"] = "node -e \"throw Error('blocked editor stage executed')\"";
     writeFileSync(pkgPath, JSON.stringify(pkg));
     writeFileSync(resolve(root, "scripts/validation-config.mjs"),
-      "export const gateCommands=()=>['first','check:editor','last'];export const rootBuildPrerequisites={};");
+      "export const gateCommands=()=>['first','check:editor','last'];");
     writeFileSync(resolve(root, "scripts/run-current-acceptance.mjs"), `import {runStages} from './validation-execution.mjs';
 export function runAcceptance(mode,options){return runStages({root:new URL('../',import.meta.url).pathname,mode,
 identity:{fixture:true},configuration:{},preflight(){},
@@ -149,7 +149,7 @@ checks.terminal('fail');` : `console.log("passed ${test}");`,
   }
   writeFileSync(resolve(root, "package.json"), JSON.stringify(pkg));
   writeFileSync(resolve(root, "scripts/validation-config.mjs"), `
-export const ordinary=${JSON.stringify(names)}, rootBuildConsumers=[], rootBuildPrerequisites={};
+export const ordinary=${JSON.stringify(names)}, rootBuildConsumers=[];
 export const gateCommands=(_scripts, gate)=>gate==='full'?ordinary:[];
 export const assertInventory=inventory=>inventory;`);
   const commands = Object.fromEntries(names.slice(1).map(name => [name, {
@@ -167,7 +167,7 @@ function certificationFixture({ lostInstall, missingManifest, malformedEditor, s
   const root = fixture();
   for (const path of ["scripts", "editors/vscode-hson", "tests"]) mkdirSync(resolve(root, path), { recursive: true });
   for (const file of ["run-current-acceptance", "validate-staged", "validation-certification",
-    "validation-execution", "validation-observer", "validation-build-publication"]) {
+    "validation-execution", "validation-observer"]) {
     copyFileSync(resolve(sourceRoot, "scripts", file + ".mjs"), resolve(root, "scripts", file + ".mjs"));
   }
   for (const file of ["test-events.mjs", "test-events.acceptance.mjs", "command-test-case.mjs"]) {
@@ -185,7 +185,7 @@ function certificationFixture({ lostInstall, missingManifest, malformedEditor, s
     "result.case_end('completion', 'pass'); result.terminal('pass');",
   ].join("\n") : "process.exit(0);");
   writeFileSync(resolve(root, "scripts/validation-config.mjs"), [
-    "export const ordinary=" + JSON.stringify(names) + ", rootBuildConsumers=[], rootBuildPrerequisites={};",
+    "export const ordinary=" + JSON.stringify(names) + ", rootBuildConsumers=[];",
     "export const gateCommands=(_scripts, mode)=>mode==='full'?ordinary:[];",
     "export const assertInventory=inventory=>inventory;",
     "export const rootIndependentCommands=" + JSON.stringify(rootIndependentCommands) + ";",
@@ -817,16 +817,16 @@ try {
         },
         execute(_command, [, name]) { calls.push(name); return { status: name === "build" ? 7 : 0 }; },
       });
-      const blocked = ["check:tests", "check:entrypoints", "test:public-entrypoint-runtime"];
+      const blocked = ["build:schema-fixtures", "check:tests", "check:editor", "check:entrypoints", "test:public-entrypoint-runtime"];
       assert.notEqual(result.exitStatus, 0);
       assert.equal(result.report.stages[0].status, inventoryFails ? "failed" : "passed");
       assert.equal(result.report.stages[1].status, "failed");
       assert.deepEqual(result.report.stages.filter(row => row.status === "blocked").map(row => row.name), blocked);
       for (const row of result.report.stages.filter(row => blocked.includes(row.name))) {
-        assert.deepEqual(row.blockedBecause, ["build"]);
+        assert.deepEqual(row.blockedBecause, [row.name === "check:tests" ? "build:schema-fixtures" : "build"]);
         assert.equal(row.startedAt, undefined);
       }
-      assert.deepEqual(calls, ["build", "check:source", "check:tooling", "check:editor", "test:hson-document", "test:portable-node-ingress"]);
+      assert.deepEqual(calls, ["build", "check:source", "check:tooling", "test:hson-document", "test:portable-node-ingress"]);
     });
 
   for (const change of ["index", "HEAD", "branch"]) await check(`${change} changes reject success for the captured candidate`, async () => {
@@ -969,19 +969,26 @@ process.exitCode=result.exitStatus;`);
     }
   });
 
-  await check("required gate stages, original commands and ordinary ordering are preserved", async () => {
-    const scripts = JSON.parse(readFileSync(resolve(sourceRoot, "package.json"), "utf8")).scripts;
+  await check("required gate stages preserve package commands and require their prepared outputs", async () => {
+    const root = fixture();
+    const manifest = readFileSync(resolve(sourceRoot, "package.json"), "utf8");
+    writeFileSync(resolve(root, "package.json"), manifest);
+    const { scripts } = JSON.parse(manifest);
     const names = gateCommands(scripts, "check");
     assert.deepEqual(names, [...ordinary]);
     const calls = [];
-    const result = await runAcceptance("check", { collectAll: true, reportRoot: resolve(temporary, "inventory"),
-      identity: { fixture: true }, rootBuildPrerequisites: {}, preflight: () => ({ errors: [] }),
+    const result = await runAcceptance("check", { root, collectAll: true, reportRoot: resolve(temporary, "inventory"),
+      identity: { fixture: true }, preflight: () => ({ errors: [] }),
       execute: async (executable, args) => { calls.push([executable, args]); return { status: args[1] === "build" ? 0 : 17 }; } });
-    assert.deepEqual(result.report.stages.slice(1).map(row => row.name), names);
-    assert.deepEqual(result.report.stages.slice(1).map(row => row.command), names.map(name => scripts[name]));
-    assert.deepEqual(calls, names.map(name => ["npm", ["run", name]]));
-    assert.equal(result.report.stages[1].status, "passed");
-    assert(result.report.stages.slice(2).every(row => row.status === "failed"));
+    const rows = result.report.stages.slice(1);
+    assert.deepEqual(rows.map(row => row.name), names);
+    assert.deepEqual(rows.map(row => row.command), names.map(name => scripts[name]));
+    assert.deepEqual(calls, rows.filter(row => row.startedAt).map(({ name }) => ["npm", ["run", name]]));
+    assert.equal(rows[0].status, "failed");
+    assert.match(rows[0].error, /Build did not produce dist\/index\.js/);
+    assert.deepEqual(rows.find(row => row.name === "pack:validation").blockedBecause, ["build"]);
+    assert.deepEqual(rows.find(row => row.name === "test:public-surface").blockedBecause, ["pack:validation"]);
+    assert(calls.some(([, args]) => args[1] === "test:test-events"));
   });
   console.log(JSON.stringify({ validationOrchestration: "passed", checks }));
 } finally { rmSync(temporary, { recursive: true, force: true }); }

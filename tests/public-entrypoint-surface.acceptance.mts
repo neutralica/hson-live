@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import ts from "typescript";
+import { linkPackedDependencies, unpackHson } from "./packed-hson.mjs";
 import { create_test_event_emitter } from "./test-events.mjs";
 
 export const HSON_LIVE_TEST_METADATA = Object.freeze({
@@ -382,39 +383,21 @@ await check("retired entrypoints fail package resolution", () => {
 });
 
 await check("packed consumer resolves only curated package entrypoints", () => {
-  const temporaryParent = resolve(repositoryRoot, "tmp");
-  mkdirSync(temporaryParent, { recursive: true });
-  const consumerRoot = mkdtempSync(join(temporaryParent, "public-entrypoint-consumer-"));
+  const consumerRoot = mkdtempSync(join(tmpdir(), "public-entrypoint-consumer-"));
   try {
-    const packed = spawnSync("npm", [
-      "pack",
-      "--json",
-      "--pack-destination",
-      consumerRoot,
-      "--cache",
-      join(consumerRoot, "npm-cache"),
-    ], {
-      cwd: repositoryRoot,
-      encoding: "utf8",
-    });
-    assert.equal(packed.status, 0, packed.stderr);
-    const packedReport = JSON.parse(packed.stdout) as ReadonlyArray<{ filename?: unknown }>;
-    const archiveName = packedReport[0]?.filename;
-    assert.equal(typeof archiveName, "string", "npm pack did not report an artifact filename");
-
-    const packageRoot = join(consumerRoot, "node_modules", "hson-live");
-    mkdirSync(packageRoot, { recursive: true });
-    const extracted = spawnSync("tar", ["-xzf", join(consumerRoot, archiveName as string), "--strip-components=1", "-C", packageRoot], {
-      cwd: consumerRoot,
-      encoding: "utf8",
-    });
-    assert.equal(extracted.status, 0, extracted.stderr);
+    const packageRoot = unpackHson(consumerRoot);
+    linkPackedDependencies(repositoryRoot, packageRoot);
     assert.ok(readFileSync(join(packageRoot, "dist/scout-auto.js"), "utf8") === readFileSync(resolve(repositoryRoot, "dist/scout-auto.js"), "utf8"), "Packed Scout asset differs from published output");
     writeFileSync(join(consumerRoot, "package.json"), JSON.stringify({ private: true, type: "module" }));
 
     const accepted = spawnSync(process.execPath, ["--input-type=module", "--eval", `
       const entrypoints = ${JSON.stringify(PACKAGE_EXPORTS.map((entrypoint) => entrypoint === "." ? "hson-live" : `hson-live/${entrypoint.slice(2)}`))};
-      await Promise.all(entrypoints.map((entrypoint) => import(entrypoint)));
+      for (const entrypoint of entrypoints) {
+        if (!import.meta.resolve(entrypoint).startsWith(new URL("./node_modules/hson-live/", import.meta.url).href)) {
+          throw new Error("package resolved outside the consumer: " + entrypoint);
+        }
+        await import(entrypoint);
+      }
     `], { cwd: consumerRoot, encoding: "utf8" });
     assert.equal(accepted.status, 0, accepted.stderr);
 

@@ -58,11 +58,10 @@ async function runSchemaConsumer(workspace: string): Promise<void> {
       const document = await vscode.workspace.openTextDocument(vscode.Uri.file(join(workspace, relativeFile)));
       assert.match(document.getText(), /Hson.schema/, `${relativeFile} remains authored Schema source`);
       const ref = document.getText().indexOf('<ref "');
-      if (ref >= 0) {
-        assert.ok((await localSchemaCompletions(document, ref + 6)).length > 0, `${relativeFile} generated generic declaration was not discovered for completion`);
-        const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, document.positionAt(ref + 6));
-        assert.ok((hover?.length ?? 0) > 0, `${relativeFile} generated generic declaration was not discovered for hover`);
-      }
+      assert.ok(ref >= 0, `${relativeFile} must exercise reference completion and hover`);
+      assert.ok((await localSchemaCompletions(document, ref + 6)).length > 0, `${relativeFile} generated generic declaration was not discovered for completion`);
+      const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, document.positionAt(ref + 6));
+      assert.ok((hover?.length ?? 0) > 0, `${relativeFile} generated generic declaration was not discovered for hover`);
       const head = "hson:schema:data";
       const invalidHead = "hson:schema:invalid";
       const start = document.getText().indexOf(head);
@@ -109,7 +108,7 @@ async function runSchemaConsumer(workspace: string): Promise<void> {
     await vscode.commands.executeCommand("hson.startSchemaWatch", source);
     await new Promise(resolve => setTimeout(resolve, 1_000));
     leaveWatchForDisposal = true;
-    process.stdout.write("ok - real hson-demo2 extension Generate/Watch/error/recovery/Stop/Check/disposal lifecycle and watch-independent diagnostics\n");
+    process.stdout.write("ok - real packed consumer extension Generate/Watch/error/recovery/Stop/Check/disposal lifecycle and watch-independent diagnostics\n");
   } finally {
     if (!leaveWatchForDisposal) await vscode.commands.executeCommand("hson.stopSchemaWatch", source).then(undefined, () => undefined);
     await write(source, originalSource);

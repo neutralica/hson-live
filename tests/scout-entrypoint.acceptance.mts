@@ -1,3 +1,4 @@
+import { packedHsonFiles, unpackHson } from "./packed-hson.mjs";
 import { scout_delivery_cases } from "./scout-delivery.cases.mts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -328,26 +329,19 @@ assert.equal(included.filter(path => path.endsWith("/livetree/livetree.js")).len
 assert.equal(included.some(path => /api\/livehost\/|locus\.(session|registry|aggregate\.authority)\.js|node_modules\/ws\//.test(path)), false);
 const packageDirectory = mkdtempSync(resolve(tmpdir(), "hson-scout-package-"));
 try {
-  const packed = spawnSync("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", packageDirectory], {
-    cwd: repositoryRoot, encoding: "utf8",
-    env: { ...process.env, npm_config_cache: resolve(packageDirectory, "cache") },
-  });
-  assert.equal(packed.status, 0, packed.stderr);
-  const inventory: { filename: string; files: { path: string }[] }[] = JSON.parse(packed.stdout);
+  const files = packedHsonFiles();
   const deliveryFiles = ["dist/scout-auto.js", "dist/scout-hosted.js"];
   for (const path of [...deliveryFiles, "scripts/scout-browser-build.mjs"]) {
-    assert.ok(inventory[0].files.some(file => file.path === path), `Package omitted ${path}`);
+    assert.ok(files.includes(path), `Package omitted ${path}`);
   }
-  const extracted = spawnSync("tar", ["-xzf", resolve(packageDirectory, inventory[0].filename), "-C", packageDirectory], { encoding: "utf8" });
-  assert.equal(extracted.status, 0, extracted.stderr);
-  const packageRoot = resolve(packageDirectory, "package");
+  const packageRoot = unpackHson(packageDirectory, "package");
   // Copy installed dependencies so the writer cannot resolve through the checkout.
   cpSync(resolve(repositoryRoot, "node_modules"), resolve(packageRoot, "node_modules"), { recursive: true, dereference: true });
   const expected = deliveryFiles.map(path => readFileSync(resolve(packageRoot, path)));
   for (const path of deliveryFiles) rmSync(resolve(packageRoot, path));
   const rebuilt = spawnSync(process.execPath, ["scripts/build-hson-schema-cli.mjs"], { cwd: packageRoot, encoding: "utf8" });
   assert.equal(rebuilt.status, 0, rebuilt.stderr || rebuilt.stdout);
-  deliveryFiles.forEach((path, index) => assert.deepEqual(readFileSync(resolve(packageRoot, path)), expected[index], `Rebuilt ${path} differs`));
+  deliveryFiles.forEach((path, index) => assert.ok(readFileSync(resolve(packageRoot, path)).equals(expected[index]), `Rebuilt ${path} differs`));
 } finally {
   rmSync(packageDirectory, { recursive: true, force: true });
 }

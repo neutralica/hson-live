@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The owner activated the Hop 1 Goal on 29 November 2026. Independent review accepted the candidate after two repair cycles. Final focused verification passed. The commit containing this record is the Hop 1 development checkpoint. Verify its ordinary staged-hook evidence by matching its Git tree to the candidate report, then stop at this boundary.
+The approved Hop 1 checkpoint was `107496e51ce06f61784805fb50b57dcc06aa6ef0`. Independent review accepted Hop 2 after one dependency repair cycle. Focused verification passed. The commit containing this record is the Hop 2 development checkpoint when its normal staged hook and final Git verification pass.
 
 | Identity | Value |
 | --- | --- |
@@ -19,11 +19,11 @@ The project worktree is attached to the pinned desktop chat. That chat still rep
 
 Bootstrap completed repository and audit reconciliation, managed worktree creation and attachment, branch verification, local role setup, a sequential read-only delegation experiment and permission probes. Bootstrap left the product tree at the starting commit. The earlier base `210fff1b` was used only for the first two read-only probes, before the owner's new commit was available.
 
-## Stopping point
+## Current work and next boundary
 
-The workflow resolves one commit, checks it out in an owned workspace, prepares root and editor independently, and refuses success when required work lacks positive completion. The actual compiler and existing build publication have attributable witnesses. Native and opaque routes remain provisional until they gain equivalent witnesses. The exact-commit entry point is `npm run check:certify -- <commit-or-ref>`. The pilot used focused evidence and the ordinary staged hook. Run any later hop, full certification, promotion or integration only after separate owner authorization.
+Hop 2 separated root and editor producers from their consumers, replaced root build-reuse machinery, and isolated mutable fixtures. Focused external npm, native VS Code, installed VSIX, stock tsserver, compiler fixture and artifact checks passed. The failed-build controls showed the correct dependent and independent paths, including extended validation.
 
-If interrupted before the ordinary commit completes, check the actual staged tree and any running hook before repeating any operation. If the checkpoint already exists, verify it with `git log -1 --format=%H -- project-records/validation-overhaul/PROGRESS.md` and read the matched hook result under the Git common directory's `validation-reports`. Review the terminal Goal state before reopening the assignment.
+After the ordinary local checkpoint passes, verify its tree against the matching staged-hook report. Reread these records and current Git state before assigning Hop 3. Hop 3 adopts native discovery and positive completion while preserving the behavioral corpus and execution contexts. One full certification remains authorized for the independently reviewed Hop 5 commit.
 
 ## Resume after interruption
 

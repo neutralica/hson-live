@@ -1,6 +1,8 @@
+import { linkPackedDependencies, unpackHson } from "./packed-hson.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { create_test_event_emitter } from "./test-events.mjs";
 
@@ -13,17 +15,11 @@ export const HSON_LIVE_TEST_METADATA = Object.freeze({
 });
 const events = create_test_event_emitter(HSON_LIVE_TEST_METADATA.id);
 const root = resolve(import.meta.dirname, "..");
-mkdirSync(join(root, "tmp"), { recursive: true });
-const temporary = mkdtempSync(join(root, "tmp/schema-public-declarations-"));
+const temporary = mkdtempSync(join(tmpdir(), "schema-public-declarations-"));
 process.once("exit", () => rmSync(temporary, { recursive: true, force: true }));
-const installed = join(temporary, "node_modules/hson-live");
-mkdirSync(installed, { recursive: true });
-const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--json", "--cache", join(temporary, "npm-cache"),
-  "--pack-destination", temporary], { cwd: root, encoding: "utf8", shell: process.platform === "win32" });
-assert.equal(packed.status, 0, packed.stderr + (packed.error?.message ?? ""));
-const [{ filename }] = JSON.parse(packed.stdout);
-const unpacked = spawnSync("tar", ["-xzf", join(temporary, filename), "-C", installed, "--strip-components", "1"], { encoding: "utf8" });
-assert.equal(unpacked.status, 0, unpacked.stderr + (unpacked.error?.message ?? ""));
+const installed = unpackHson(temporary);
+linkPackedDependencies(root, installed);
+symlinkSync(join(root, "node_modules/typescript"), join(temporary, "node_modules/typescript"), "junction");
 const producer = join(temporary, "producer");
 const consumer = join(temporary, "consumer");
 const options = {

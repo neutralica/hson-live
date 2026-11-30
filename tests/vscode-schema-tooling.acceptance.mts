@@ -1,6 +1,8 @@
+import { linkPackedDependencies, unpackHson } from "./packed-hson.mjs";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import { discover_schema_project, resolve_workspace_hson_schema_tool, schema_watch_output_state } from "../editors/vscode-hson/src/schema-tooling.ts";
@@ -14,25 +16,11 @@ check("extension interprets current invalid/repaired JSON watch revisions", () =
   assert.equal(schema_watch_output_state('{"hsonSchema":"watch","state":"discarded"}'), undefined);
 });
 
-const root = resolve(".");
-mkdirSync(join(root, "tmp"), { recursive: true });
-const packed = mkdtempSync(join(root, "tmp", "hson-schema-vsix-pack-"));
-const packedResult = spawnSync("npm", ["pack", "--json", "--pack-destination", packed, "--cache", join(packed, "npm-cache")], { cwd: root, encoding: "utf8" });
-assert.equal(packedResult.status, 0, packedResult.stderr);
-const archiveName: unknown = JSON.parse(packedResult.stdout)[0]?.filename;
-if (typeof archiveName !== "string") throw new Error("npm pack did not report its artifact filename.");
-const project = mkdtempSync(join(root, "tmp", "hson-schema-vscode-consumer-"));
-mkdirSync(join(project, "node_modules"), { recursive: true });
-const unpacked = spawnSync("tar", ["-xzf", join(packed, archiveName), "-C", join(project, "node_modules")], { encoding: "utf8" });
-assert.equal(unpacked.status, 0, unpacked.stderr);
-const renamed = spawnSync("mv", [join(project, "node_modules", "package"), join(project, "node_modules", "hson-live")], { encoding: "utf8" });
-assert.equal(renamed.status, 0, renamed.stderr);
-symlinkSync(resolve("node_modules/typescript"), join(project, "node_modules", "typescript"), "dir");
-for (const dependency of ["dompurify", "htmlparser2", "ws", "@types/dompurify", "@types/ws"]) {
-  const target = resolve("node_modules", dependency), link = join(project, "node_modules", dependency);
-  mkdirSync(resolve(link, ".."), { recursive: true });
-  symlinkSync(target, link, "dir");
-}
+const project = mkdtempSync(join(tmpdir(), "hson-schema-vscode-consumer-"));
+process.once("exit", () => rmSync(project, { recursive: true, force: true }));
+const installed = unpackHson(project);
+linkPackedDependencies(resolve("."), installed);
+symlinkSync(resolve("node_modules/typescript"), join(project, "node_modules", "typescript"), "junction");
 const source = join(project, "schema.ts");
 const candidate = join(project, "candidate.ts");
 const config = join(project, "tsconfig.json");
@@ -105,4 +93,3 @@ watcher.kill("SIGTERM");
 assert.equal(await stopped, 0, watchOutput);
 check("packed consumer watch reports project/current/error/recovery, reconciles changes, and stops cleanly", () => assert.equal(run("check").status, 0));
 rmSync(project, { recursive: true, force: true });
-rmSync(packed, { recursive: true, force: true });

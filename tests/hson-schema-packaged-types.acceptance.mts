@@ -1,3 +1,4 @@
+import { unpackHson } from "./packed-hson.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,15 +15,8 @@ const installed = join(temporary, "node_modules/hson-live");
 cpSync(join(root, "node_modules"), join(temporary, "node_modules"), {
   recursive: true, dereference: true, filter: path => !basename(path).startsWith(".") && path !== join(root, "node_modules/node_modules"),
 });
-mkdirSync(installed, { recursive: true });
-// Exercise the published file list and entrypoints from a fresh build.
-const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", temporary, "--cache", join(temporary, "npm-cache")], {
-  cwd: root, encoding: "utf8", shell: process.platform === "win32",
-});
-assert.equal(packed.status, 0, [packed.stdout, packed.stderr, packed.error?.message].join("\n"));
-const [{ filename }] = JSON.parse(packed.stdout);
-const unpacked = spawnSync("tar", ["-xzf", join(temporary, filename), "-C", installed, "--strip-components", "1"], { encoding: "utf8" });
-assert.equal(unpacked.status, 0, [unpacked.stdout, unpacked.stderr, unpacked.error?.message].join("\n"));
+// Exercise the published file list and entrypoints from the prepared archive.
+unpackHson(temporary);
 writeFileSync(join(temporary, "package.json"), '{"type":"module"}\n');
 
 const compilerOptions = {

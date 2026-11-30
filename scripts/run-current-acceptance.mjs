@@ -13,39 +13,43 @@ export function commandTimeout(mode, index, name, ordinaryCount) {
   return timedGateStage ? commandTimeouts[name] ?? 180_000 : 0;
 }
 
-export async function runAcceptance(mode, options = {}) {
-  const root = options.root ?? repositoryRoot;
-  const fromCheckout = name => pathToFileURL(resolve(root, "scripts", name)).href;
-  const { assertInventory, ordinary, gateCommands, rootBuildConsumers, rootBuildPrerequisites,
-    editorPreparationConsumers = [], rootIndependentCommands = {} } =
-    mode === "sweep" ? await import(fromCheckout("validation-config.mjs")) : config;
-  const scripts = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).scripts;
-  const gates = Object.fromEntries(["check", "full", "extended", "commit"].map(gate => [gate, gateCommands(scripts, gate)]));
-  // The invoking sweep policy keeps the comparison selection on older commits,
-  // whose configuration only has a "full" gate.
-  const names = mode === "sweep" ? gates.full.filter(name => name !== "check:source") : gates[mode];
-  const certification = options.certification;
+export function acceptanceStages(names, scripts, mode, settings, certification) {
+  const { ordinary, rootBuildConsumers = [], editorPreparationConsumers = [], rootIndependentCommands = {},
+    artifactDependencies = {}, artifactOutputs = {} } = settings;
   const ordinaryCount = ordinary.length + Number(mode === "full" && names.includes("check:source"));
-  const stages = names.map((name, index) => {
+  return names.map((name, index) => {
     const command = scripts[name];
     const editorCommand = command?.startsWith("npm --prefix editors/vscode-hson ");
     const editorNeeded = editorCommand || editorPreparationConsumers.includes(name);
     const hasLifecycle = Boolean(scripts["pre" + name] || scripts["post" + name]);
     const rootIndependent = !hasLifecycle && command && Object.hasOwn(rootIndependentCommands, name) && rootIndependentCommands[name] === command;
-    const rootBuildNeeded = rootBuildConsumers.includes(name) || certification && ["check:editor", "vscode:package"].includes(name);
-    return { name, command, dependsOn: rootBuildNeeded ? ["build"] : [],
+    const dependsOn = [...(artifactDependencies[name] ?? [])];
+    if (rootBuildConsumers.includes(name)) dependsOn.unshift("build");
+    return { name, command, dependsOn, artifacts: artifactOutputs[name],
       ...(certification && !rootIndependent ? { preparation: editorNeeded ? ["install-root", "install-editor"] : ["install-root"] } : {}),
       ...(certification && rootIndependent ? { fallbackRegistration: { suites: [command.split(" ")[1]], caseReporting: true } } : {}),
       ...(certification && hasLifecycle ? { hasLifecycle } : {}),
       continueOnFailure: mode === "extended" || mode === "full" && index >= ordinaryCount,
       timeout: commandTimeout(mode, index, name, ordinaryCount) };
   });
+}
+
+export async function runAcceptance(mode, options = {}) {
+  const root = options.root ?? repositoryRoot;
+  const fromCheckout = name => pathToFileURL(resolve(root, "scripts", name)).href;
+  const settings = mode === "sweep" ? await import(fromCheckout("validation-config.mjs")) : config;
+  const scripts = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).scripts;
+  const gates = Object.fromEntries(["check", "full", "extended", "commit"].map(gate => [gate, settings.gateCommands(scripts, gate)]));
+  // The invoking sweep policy keeps the comparison selection on older commits,
+  // whose configuration only has a "full" gate.
+  const names = mode === "sweep" ? gates.full.filter(name => name !== "check:source") : gates[mode];
+  const certification = options.certification;
+  const stages = acceptanceStages(names, scripts, mode, settings, certification);
   return runStages({ root, mode, stages,
     preflight: certification && !certification.rootReady ? undefined
-      : async () => (await import(fromCheckout("validation-inventory.mjs"))).createInventory(), checkInventory: assertInventory,
+      : async () => (await import(fromCheckout("validation-inventory.mjs"))).createInventory(), checkInventory: settings.assertInventory,
     ...(certification && !certification.rootReady ? { identity: { ...certification.toolchain, packages: certification.packages } } : {}),
-    rootBuildPrerequisites,
-    configuration: { gates, rootBuildConsumers, rootBuildPrerequisites, commands: Object.fromEntries(names.map(name => [name, scripts[name]])) },
+    configuration: { gates, commands: Object.fromEntries(names.map(name => [name, scripts[name]])) },
     ...options });
 }
 

@@ -40,8 +40,8 @@ assert(inventory.commands["test:livetree-form-properties"].requirements.includes
 assert(inventory.commands["editors/vscode-hson:test:integration"].requirements.includes("vscode"));
 const legibilityCommand = "editors/vscode-hson:test:legibility:integration";
 const legibilityEntry = "editors/vscode-hson/tests/integration/legibility.ts";
-assert.deepEqual(inventory.commands[legibilityCommand].requirements, ["node", "subprocess", "typescript-tooling", "vscode"]);
-assert(inventory.commands[legibilityCommand].requirementEvidence["typescript-tooling"]
+assert.deepEqual(inventory.commands[legibilityCommand].requirements, ["node", "subprocess", "vscode"]);
+assert(inventory.commands["build:editor"].requirementEvidence["typescript-tooling"]
   .includes("editors/vscode-hson/scripts/generate-themes.mjs"));
 assert(inventory.commands[legibilityCommand].requirementEvidence.vscode.includes(legibilityEntry));
 const legibilityEdge = inventory.relationships.find(edge => edge.from === "editors/vscode-hson/tests/integration/run-legibility.mjs"

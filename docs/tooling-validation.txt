@@ -38,9 +38,10 @@ The commit gate runs inventory and source-pin preflight, the root build, source,
 test, tooling and editor typechecks, and public entrypoint typechecks. Three
 regressions cover Hson document semantics, rejection of portable node identity
 claims, and built public entrypoint imports and shared runtime identity.
-Independent stages continue after validation failures. Test typing, public
-entrypoint typing and built entrypoint runtime checks require a successful root
-build even when inventory cannot load. When discovery produces an inventory that
+Independent stages continue after validation failures. Preparing Schema fixtures,
+editor typing, public entrypoint typing and built entrypoint runtime checks
+require the root build even when inventory cannot load. Test typing requires
+the prepared fixtures. When discovery produces an inventory that
 fails integrity checks, the ledger records the failure and retains its dependency
 information.
 
@@ -91,16 +92,46 @@ and drivers. External host, package source and sandbox access can affect a run.
 Successful certification requires the entire selected plan and positive
 completion, verified checkout identity and tracked cleanliness, and cleanup.
 The coordinator checks tracked source and the checkout attributes after each
-preparation and gate stage. A change halts later stages. The Hop 1 bridge
+preparation and gate stage. A change halts later stages. The migration bridge
 accepts legacy suite terminals from the directly selected Node producers when
 each leg has such a witness. A direct TypeScript compile requires observed
-completion from the installed compiler. A root build requires the existing
-artifact publication and verification checks. Required missing, unfinished,
+completion from the installed compiler. Build and pack stages require nonempty
+expected outputs in the clean checkout. The stage ledger records archive sizes
+and SHA-256 digests. Required missing, unfinished,
 skipped, unsupported, interrupted or unknown results prevent certification.
 Opaque tools, native test commands and composite commands without completion
 evidence for all their test and host legs still run and report their command
 outcome. Those results are provisional during migration. Staged checks and
 focused acceptance fixtures are development evidence.
+
+Build and package preparation
+
+The ordinary and exact-commit gates build the root distribution once and create
+one npm tarball at tmp/validation-artifacts/hson-live.tgz. Packed consumers
+extract that archive into private projects. The editor extension and bundled
+TypeScript plugin have their own build. The full gate packages the prepared
+editor build as a VSIX. Editor test bundles use a distinct build when running
+editor suites that need them. The root distribution build generates Schema
+inputs before compilation, then refreshes generation for the emitted tooling
+fingerprint after the CLI is available.
+
+For targeted runs, prepare the outputs the consumer uses before running it:
+
+    npm run build
+    npm run pack:validation
+    npm run build:schema-fixtures
+    npm run build:editor
+    npm run build:editor-tests
+
+The root build supplies runtime imports, compiled CLI and public declarations.
+The separate Schema fixture build supplies the declaration fixtures needed by
+check:tests and check:schema-consumers. The editor build supplies stock tsserver
+and native VS Code. The editor test build supplies the .test-dist entries for its
+suite commands. To exercise the installed extension, run npm run
+vscode:package:built before npm --prefix editors/vscode-hson run
+test:baseline:installed. The standalone vscode:package and vscode:install still
+prepare the extension from current source. Editor test:integration:consumer
+uses the prepared root tarball and modifies only its private workspace.
 
 Reports are printed at startup and completion and retained under:
 
@@ -147,5 +178,4 @@ Focused orchestration checks (short synthetic stages and disposable Git repos):
 
     node tests/tooling/validate-staged.mjs
     node tests/validation-accounting.acceptance.mjs
-    node tests/validation-root-build-reuse.acceptance.mjs
     node scripts/run-current-acceptance.mjs --preflight

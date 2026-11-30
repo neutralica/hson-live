@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,18 +6,43 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { runTests } from "@vscode/test-electron";
+import { linkPackedDependencies, unpackHson } from "../../../../tests/packed-hson.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const testRoot = await mkdtemp(join(tmpdir(), "hson-vscode-consumer-"));
 const userDataDir = join(testRoot, "user");
 const extensionsDir = join(testRoot, "extensions");
-const workspace = resolve(here, "../../../../../hson-demo2");
+const workspace = join(testRoot, "workspace");
+const repository = resolve(here, "../../../..");
 const exec = promisify(execFile);
-// Keep the startup Chat editor from receiving native typing commands.
-await mkdir(join(userDataDir, "User"), { recursive: true });
-await writeFile(join(userDataDir, "User", "settings.json"), JSON.stringify({ "chat.disableAIFeatures": true }));
-await mkdir(extensionsDir);
 try {
+  // Keep the startup Chat editor from receiving native typing commands.
+  await mkdir(join(userDataDir, "User"), { recursive: true });
+  await writeFile(join(userDataDir, "User", "settings.json"), JSON.stringify({ "chat.disableAIFeatures": true }));
+  await mkdir(extensionsDir);
+  await mkdir(workspace);
+  const installed = unpackHson(workspace);
+  linkPackedDependencies(repository, installed);
+  await symlink(join(repository, "node_modules/typescript"), join(workspace, "node_modules/typescript"), "junction");
+  await writeFile(join(workspace, "package.json"), '{"type":"module"}');
+  await writeFile(join(workspace, "tsconfig.json"), JSON.stringify({
+    compilerOptions: {
+      strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
+      target: "ESNext", module: "NodeNext", types: [],
+    },
+    include: ["src/**/*.ts"],
+  }));
+  for (const [file, name, schema] of [
+    ["state/shell.schema.ts", "DEMO_LIVEMAP_SCHEMA", `<defs <'Kind' <exact "color-sudoku">>> <ref "Kind">`],
+    ["demos/cellsheet/cellsheet.state.ts", "CELL_SCHEMA", `<defs <'Cell' <object <'row' <number> 'column' <number>>>>> <array <ref "Cell">>`],
+    ["demos/oklch/oklch.state.ts", "COLOR_SCHEMA", `<defs <'Channel' <number>>> <object <'lightness' <ref "Channel">>>`],
+    ["demos/towl/towl.schema.ts", "TOWL_SCHEMA", `<defs <'State' <union [<exact "edit">, <exact "read">]>>> <ref "State">`],
+  ]) {
+    const source = join(workspace, "src/app", file);
+    await mkdir(dirname(source), { recursive: true });
+    await writeFile(source, 'import { Hson } from "hson-live";\nexport const ' + name
+      + ' = Hson.schema`<hson:schema:data ' + schema + '>`;\n');
+  }
   await runTests({
     extensionDevelopmentPath: resolve(here, "../.."),
     extensionTestsPath: resolve(here, "../../.test-dist/integration.cjs"),

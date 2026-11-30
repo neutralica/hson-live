@@ -314,6 +314,18 @@ async function sourceMapsFromVsix(vsixPath) {
 
 export async function packageCurrentSource(options) {
   const extensionRoot = resolve(options.extensionRoot);
+  const runner = options.runProcess ?? runProcess;
+  if (options.runCheck) await options.runCheck();
+  else await requireSuccessful("extension check failure", "npm", ["run", "check:source"], { cwd: extensionRoot, capture: false, runProcess: runner });
+
+  if (options.runBuild) await options.runBuild();
+  else await requireSuccessful("extension build failure", "npm", ["run", "build"], { cwd: extensionRoot, capture: false, runProcess: runner });
+
+  return packageBuiltExtension(options);
+}
+
+export async function packageBuiltExtension(options) {
+  const extensionRoot = resolve(options.extensionRoot);
   const repositoryRoot = resolve(options.repositoryRoot ?? join(extensionRoot, "../.."));
   const canonicalVsix = join(extensionRoot, CANONICAL_VSIX_NAME);
   const canonicalAuthority = join(extensionRoot, AUTHORITY_NAME);
@@ -323,12 +335,6 @@ export async function packageCurrentSource(options) {
   const runner = options.runProcess ?? runProcess;
 
   try {
-    if (options.runCheck) await options.runCheck();
-    else await requireSuccessful("extension check failure", "npm", ["run", "check:source"], { cwd: extensionRoot, capture: false, runProcess: runner });
-
-    if (options.runBuild) await options.runBuild();
-    else await requireSuccessful("extension build failure", "npm", ["run", "build"], { cwd: extensionRoot, capture: false, runProcess: runner });
-
     if (options.runWorktreeValidation) await options.runWorktreeValidation();
     else await requireSuccessful("artifact validation failure", "npm", ["run", "validate:artifact"], { cwd: extensionRoot, capture: false, runProcess: runner });
 

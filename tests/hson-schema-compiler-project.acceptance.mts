@@ -1,3 +1,4 @@
+import { packedHsonFiles } from "./packed-hson.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -99,9 +100,7 @@ type Manifest = Readonly<{
 const manifest = (): Manifest => JSON.parse(readFileSync(join(output, "manifest.json"), "utf8"));
 
 check("package includes the source and build inputs needed for derived tooling identity", () => {
-  const result = spawnSync("npm", ["pack", "--dry-run", "--ignore-scripts", "--json", "--cache", join(temporary, "npm-cache")], { cwd: root, encoding: "utf8", timeout: 60_000 });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  const files = new Set(JSON.parse(result.stdout)[0].files.map((file: { path: string }) => file.path));
+  const files = new Set(packedHsonFiles());
   for (const file of ["scripts/hson-schema.mts", "scripts/build-hson-schema-cli.mjs", "tsconfig.json", "src/internal/hson-schema/tooling-fingerprint.ts", "dist/internal/hson-schema/tooling-fingerprint.js"]) assert.ok(files.has(file), file);
 });
 

@@ -2,6 +2,7 @@
 export const commit = Object.freeze([
   "build",
   "check:source",
+  "build:schema-fixtures",
   "check:tests",
   "check:tooling",
   "check:editor",
@@ -14,6 +15,8 @@ export const commit = Object.freeze([
 // Preserve the accepted ordinary sequence; tooling regressions follow its stages.
 export const ordinary = Object.freeze([
   "build",
+  "pack:validation",
+  "build:schema-fixtures",
   "check:tests",
   "check:tooling",
   "check:editor",
@@ -66,6 +69,7 @@ export const ordinary = Object.freeze([
   "test:typescript-observability",
   "test:schema-editor-proof",
   "test:schema-editor-view",
+  "build:editor",
   "test:schema-editor-tsserver",
   "test:hson-definition-identity",
   "test:schema-hson-public",
@@ -150,18 +154,8 @@ export const ordinary = Object.freeze([
   "test:hosted-document-continuation",
   "test:hosted-document-css-phase-c",
   "test:suite-metadata-static",
-  "test:test-events",
-  "test:validation-root-build-reuse"
+  "test:test-events"
 ]);
-
-// Only these wrappers' root-build prerequisites may be reused. Their original
-// package commands remain authoritative for standalone execution and inventory.
-export const rootBuildPrerequisites = Object.freeze({
-  "test:hson-schema-packaged-types": "node --import=tsx tests/hson-schema-packaged-types.acceptance.mts",
-  "test:hson-schema-compiler-project": "node --import=tsx tests/hson-schema-compiler-project.acceptance.mts",
-  "test:hson-schema-compiler-watch": "node --import=tsx tests/hson-schema-compiler-watch.acceptance.mts",
-  "test:hson-schema-cutover": "node --import=tsx tests/hson-schema-cutover.acceptance.mts",
-});
 
 // This exact command uses Node built-ins and committed, dependency-free helpers.
 export const rootIndependentCommands = Object.freeze({
@@ -179,15 +173,61 @@ export const editorPreparationConsumers = Object.freeze([
   "test:production-dependency-boundary",
 ]);
 
-// The commit gate must keep these edges even if inventory discovery cannot run.
-// Reusable wrappers above and other discoverable dependencies use the same build stage.
+// These commands read the root distribution even without inventory.
 export const rootBuildConsumers = Object.freeze([
-  "check:tests",
+  "pack:validation",
+  "build:schema-fixtures",
+  "check:editor",
   "check:entrypoints",
   "check:hson-diagnostics",
+  "check:typescript-observability",
+  "hson-schema:check",
+  "measure:echo-browser-packaging",
+  "test:hson-authoring-package",
+  "test:hson-partial-quoted-package",
   "test:hson-diagnostics",
+  "test:hson-schema-analyzer",
+  "test:hson-schema-compiler-watch",
+  "test:hson-schema-consumer",
+  "test:hson-schema-cutover",
+  "test:hson-schema-document-consumer",
+  "test:livehost-node-hosting",
+  "test:livehost-node-http2",
+  "test:production-dependency-boundary",
   "test:public-entrypoint-runtime",
+  "test:schema-editor-tsserver",
+  "test:scout-browser",
+  "test:canonical-interactions-browser",
+  "test:browser-realization-parser-closure",
+  "test:document-ssr-browser",
+  "test:echo-http-browser",
 ]);
+
+export const artifactDependencies = Object.freeze({
+  "check:tests": ["build:schema-fixtures"],
+  "check:schema-consumers": ["build:schema-fixtures"],
+  "check:vscode-schema-tooling": ["pack:validation"],
+  "test:hson-schema-compiler-project": ["pack:validation"],
+  "test:hson-schema-packaged-types": ["pack:validation"],
+  "test:hson-schema-public-declarations": ["pack:validation"],
+  "test:public-surface": ["pack:validation"],
+  "test:scout-entrypoint": ["pack:validation"],
+  "test:schema-editor-tsserver": ["build:editor"],
+  "vscode:package:built": ["build:editor"],
+});
+
+export const artifactOutputs = Object.freeze({
+  build: ["dist/index.js", "dist/index.d.ts", "dist/hson-schema.mjs",
+    ".hson/compiler-input/tsconfig.json/manifest.json"],
+  "pack:validation": ["tmp/validation-artifacts/hson-live.tgz"],
+  "build:schema-fixtures": ["tests/fixtures/hson-schema-mvp/out/producer.d.ts",
+    "tests/fixtures/hson-schema-document/out/producer.d.ts"],
+  "build:editor": ["editors/vscode-hson/dist/extension.js", "editors/vscode-hson/dist/local-host-runner.cjs",
+    "editors/vscode-hson/node_modules/hson-schema-typescript-plugin/dist/index.cjs"],
+  "build:editor-tests": ["editors/vscode-hson/.test-dist/baseline-integration.cjs",
+    "editors/vscode-hson/.test-dist/integration.cjs"],
+  "vscode:package:built": ["editors/vscode-hson/hson-language.vsix"],
+});
 
 export function assertInventory(inventory) {
   if (inventory.errors.length) throw new Error(`Validation inventory preflight failed:\n${inventory.errors.map(error => `- ${error}`).join("\n")}`);
@@ -225,8 +265,8 @@ export function gateCommands(scripts, mode) {
   if (mode === "check") return [...ordinary];
   if (mode === "commit") return [...commit];
   if (mode === "full") return [ordinary[0], "check:source", ...ordinary.slice(1),
-    "hson-schema:check", "measure:echo-browser-packaging", "vscode:package", ...additional];
-  if (mode === "extended") return [...extended];
+    "hson-schema:check", "measure:echo-browser-packaging", "vscode:package:built", ...additional];
+  if (mode === "extended") return ["build", ...extended];
   throw new Error(`Unknown validation gate: ${mode}`);
 }
 
@@ -295,7 +335,7 @@ export const declaredExecution = Object.freeze({
     targets: [["tests/fixtures/hosted-css-authority-repairs.worker.mts", "worker-launch"]], sources: [...workerSources] },
   "editors/vscode-hson/tests/integration/run-baseline.mjs": { sha256: "acaeb7f3ebd1eb5a7f4cc94791e6ec8862d2fae45eef016b7f91e8d08305b6e5", route: "Both awaited VS Code profiles launch the build-tests baseline.ts bundle through the default extensionTestsPath. The development run loads the compiled extension in isolated profiles. The installed variant first installs the VSIX and uses a separate development driver. Explicit test-path overrides select an alternate run.",
     targets: [["editors/vscode-hson/tests/integration/baseline.ts","editor-runner"]], sources: [...editorSources] },
-  "editors/vscode-hson/tests/integration/run-consumer.mjs": { sha256: "3eada0ee871639be6f3d35b624a627eccac8426ec7a5f0dbceca584ccd70c403", route: editorRoute,
+  "editors/vscode-hson/tests/integration/run-consumer.mjs": { sha256: "6d248e56b4eace111382a8a4211c0c2a96693760f9d2039d6c59570e54c36a84", route: editorRoute,
     targets: [["editors/vscode-hson/tests/integration/suite.ts","editor-runner"]], sources: [...editorSources] },
   "editors/vscode-hson/tests/integration/run-house.mjs": { sha256: "a1b9b66af2894ff2c48c442a0d9256c99a87f8c44902bdb743d81c8ed083eda2", route: editorRoute,
     targets: [["editors/vscode-hson/tests/integration/house.ts","editor-runner"]], sources: [...editorSources] },

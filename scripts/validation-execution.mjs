@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, resolve, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { assertRootBuildPublication } from "./validation-build-publication.mjs";
 
 const hash = input => createHash("sha256").update(input).digest("hex");
 const fileIdentity = stat => [stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeNs, stat.ctimeNs].join(":");
@@ -64,40 +63,26 @@ export function sourceIdentity(root, env = validationEnvironment(), npmVersion) 
     npm: npmVersion ?? spawnSync("npm", ["--version"], { cwd: root, encoding: "utf8", env }).stdout?.trim() };
 }
 
-// Capture both complete output trees, including file membership and replacement
-// metadata. Equal bytes rewritten by another writer are still a conflict. This
-// digest is an invocation-local guard, never a saved success/reuse permission.
-function rootBuildArtifacts(root) {
-  for (const path of ["dist/index.js", "dist/index.d.ts", "dist/hson-schema.mjs",
-    ".hson/compiler-input/tsconfig.json/tsconfig.json", ".hson/compiler-input/tsconfig.json/manifest.json"]) {
-    if (!existsSync(resolve(root, path))) throw new Error(`Missing root build prerequisite artifact: ${path}`);
-  }
-  const digest = createHash("sha256");
-  function visit(path) {
+function preparedArtifacts(root, paths) {
+  return paths.map(path => {
     const file = resolve(root, path);
-    const before = lstatSync(file, { bigint: true });
-    if (before.isSymbolicLink() || !before.isDirectory() && !before.isFile()) throw new Error(`Unsafe root build artifact: ${path}`);
-    if (path.endsWith("/.publishing.json")) throw new Error("Root build publication is incomplete");
-    digest.update(path + "\0" + fileIdentity(before) + "\0");
-    if (before.isDirectory()) for (const name of readdirSync(file).sort()) visit(`${path}/${name}`);
-    else digest.update(readFileSync(file));
-    if (fileIdentity(before) !== fileIdentity(lstatSync(file, { bigint: true }))) throw new Error(`Root build artifact changed during capture: ${path}`);
-  }
-  visit("dist"); visit(".hson/compiler-input/tsconfig.json");
-  return digest.digest("hex");
+    if (!existsSync(file)) throw new Error("Build did not produce " + path);
+    const stat = lstatSync(file);
+    if (!stat.isFile() || !stat.size) throw new Error("Invalid prepared artifact " + path);
+    return { path, bytes: stat.size, ...(/\.(?:tgz|vsix)$/.test(path) ? { sha256: hash(readFileSync(file)) } : {}) };
+  });
 }
 
 // Process-level wall durations only. No per-test or CPU-time claims are made.
 // Output can be inherited or captured in full; exit semantics stay with the caller.
 export async function runStages({ root, mode, stages, preflight, checkInventory, preflightSkippedBecause = "Not applicable to setup", configuration, certification,
-  identify = () => sourceIdentity(root, certification?.environment("gate"), certification?.toolchain.npm), identity = identify(), execute,
-  rootBuildPrerequisites = {}, collectAll = false, reportRoot, captureOutput = false, blockedStages = {}, cancelled = () => null, assertSource }) {
+  identity = sourceIdentity(root, certification?.environment("gate"), certification?.toolchain.npm), execute,
+  collectAll = false, reportRoot, captureOutput = false, blockedStages = {}, cancelled = () => null, assertSource }) {
   const diagnostic = mode === "sweep" || mode === "sweep-setup";
   const parent = reportRoot ?? resolve(root, "tmp/validation-timing");
   mkdirSync(parent, { recursive: true });
   const folder = mkdtempSync(resolve(parent, `${new Date().toISOString().replaceAll(":", "-")}-${process.pid}-`));
   const eventFile = resolve(folder, "events.jsonl");
-  const publicationFile = resolve(folder, "root-build-publication.jsonl");
   writeFileSync(eventFile, "");
   const reportPath = resolve(folder, "report.json");
   const report = { schemaVersion: 1, mode, clock: "wall (monotonic durations; UTC timestamps)", identity,
@@ -106,7 +91,7 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
     nestedObservation: "Node preload observes child_process calls and Node process lifetimes. Non-Node descendants and explicitly replaced environments may be unobservable; missing end events remain incomplete.",
     cancellationPolicy: process.platform === "win32" ? "Terminate and reap the direct child; descendant cleanup is incomplete on Windows."
       : "Each stage owns a new process group. On cancellation, timeout, abnormal exit or surviving descendants send SIGTERM, then SIGKILL after 1000 ms, only to that group; reap the direct child.",
-    rootBuildInvocations: 0, rootBuildReuses: 0 };
+    rootBuildInvocations: 0 };
   if (diagnostic) report.label = "DIAGNOSTIC — NOT CERTIFICATION";
   const save = () => {
     writeFileSync(reportPath + ".tmp", JSON.stringify(report, null, 2) + "\n");
@@ -192,7 +177,7 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
       }
       // A terminal attests to its selected Node producer. A composite npm
       // command only qualifies when every leg has its own attributable witness.
-      const commands = (row.executedCommand ?? row.command).split(/\s+&&\s+/);
+      const commands = row.command.split(/\s+&&\s+/);
       const entrypoints = commands.map(command => {
         const direct = /^node (?:--import=tsx )?([./\w-]+\.(?:mts|mjs|cjs|ts))(?: [./\w=:-]+)*$/.exec(command);
         return direct && "<repo>/" + relative(root, resolve(root, direct[1])).split(sep).join("/");
@@ -207,7 +192,7 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
       }
       return { status: "unknown", reason: "A suite terminal does not establish all command legs completed" };
     }
-    if (row.rootBuildPublication) return { status: "passed", witness: "root-build-publication" };
+    if (row.artifacts?.length) return { status: "passed", witness: "prepared-artifacts" };
     if (stage.hasLifecycle || !/^tsc -p [./\w-]+\.json(?: --noEmit)?$/.test(row.command)) {
       return { status: "unknown", reason: "Required command has no supported producer completion witness" };
     }
@@ -277,23 +262,7 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
     if (suites.some(suite => suite.pid === test.pid && suite.status === "fail"
       && suite.failedCases.some(testCase => testCase.status === "fail"))) return "assertion";
   }
-  let rootBuild = null;
-  const reuseEnabled = stages.some(stage => Object.hasOwn(rootBuildPrerequisites, stage.name));
-  const identityHash = value => {
-    const { recordedAt, ...current } = value;
-    return hash(JSON.stringify(current));
-  };
-  const inputIdentity = () => identityHash(identify());
-  function assertRootBuild() {
-    if (!rootBuild) throw new Error("Missing successful root build prerequisite in this validation invocation");
-    if (inputIdentity() !== rootBuild.inputs) throw new Error("Root build prerequisite is stale: source, configuration or tooling changed");
-    if (rootBuildArtifacts(root) !== rootBuild.artifacts) throw new Error("Root build prerequisite artifacts changed: conflicting writer");
-    // The existing verifier also replays compiler dependency reads, failed
-    // lookups and glob membership, including inputs ignored by Git.
-    rootBuild.verify(resolve(root, "tsconfig.json"));
-  }
   const observe = pathToFileURL(resolve(import.meta.dirname, "validation-observer.mjs")).href;
-  const observePublication = pathToFileURL(resolve(import.meta.dirname, "validation-build-publication.mjs")).href;
   let cancellation = cancelled();
   let active = null;
   const handlers = new Map();
@@ -447,8 +416,8 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
         preparations.push("install-editor");
       }
       const dependencies = [...(stage.dependsOn ?? [])];
-      if (collectAll && stage.name !== "build" && (Object.hasOwn(rootBuildPrerequisites, stage.name)
-        || inventory?.commands?.[stage.name]?.prerequisites?.includes("root build output"))) dependencies.push("build");
+      if (collectAll && stage.name !== "build" && stages.some(stage => stage.name === "build")
+        && registration?.prerequisites?.includes("root build output")) dependencies.push("build");
       row.dependsOn = [...new Set(dependencies)];
       const blocked = row.dependsOn.filter(name => report.stages.find(prior => prior.name === name)?.status !== "passed");
       if (certification) {
@@ -479,26 +448,8 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
           try { before = checkoutIdentity(root); }
           catch (error) { integrityError = error.message; }
         }
-        let executable = stage.executable ?? (certification ? process.execPath : "npm");
-        let args = stage.args ?? [...(certification ? [certification.npmScript] : []), "run", stage.name];
-        const body = Object.hasOwn(rootBuildPrerequisites, stage.name) ? rootBuildPrerequisites[stage.name] : undefined;
-        const building = reuseEnabled && stage.name === "build";
-        let inputs;
-        if (building) {
-          rootBuild = null;
-          if (stage.executable || stage.args) throw new Error("Root build prerequisite requires the registered npm build");
-          inputs = inputIdentity();
-          if (inputs !== identityHash(identity)) throw new Error("Root build prerequisite inputs changed since validation started");
-          writeFileSync(publicationFile, "");
-        }
-        if (body) {
-          if (stage.command !== `npm run build && ${body}` || stage.executable || stage.args
-            || !/^node --import=tsx tests\/[\w-]+\.acceptance\.mts$/.test(body)) throw new Error(`Root build prerequisite wrapper changed: ${stage.name}`);
-          assertRootBuild();
-          executable = process.execPath; args = body.split(" ").slice(1);
-          row.executedCommand = body;
-          row.rootBuildPrerequisite = { stage: "build", inputsSha256: rootBuild.inputs, artifactsSha256: rootBuild.artifacts };
-        }
+        const executable = stage.executable ?? (certification ? process.execPath : "npm");
+        const args = stage.args ?? [...(certification ? [certification.npmScript] : []), "run", stage.name];
         stage.beforeLaunch?.();
         let log;
         let result;
@@ -514,27 +465,14 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
             cwd, stdio: log === undefined ? "inherit" : ["ignore", log, log], ...(stage.timeout ? { timeout: stage.timeout } : {}),
             env: { ...environment, PWD: cwd, INIT_CWD: cwd,
               HSON_VALIDATION_EVENTS: eventFile, HSON_VALIDATION_ROOT: root, HSON_VALIDATION_STAGE: stage.name,
-              HSON_VALIDATION_BUILD_PUBLICATION: building ? publicationFile : "",
-              NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --import=${observe}${building ? ` --import=${observePublication}` : ""}`.trim() },
+              NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --import=${observe}`.trim() },
           });
         } finally { if (log !== undefined) closeSync(log); }
         collectEvents();
         row.caseCompletion = caseCompletionFor(stage.name, result.processId);
         if (result.status === 0 && !result.signal && !result.error && !cancellation) {
           stage.afterSuccess?.();
-          if (building) {
-            const artifacts = rootBuildArtifacts(root);
-            // Independent producer evidence must agree with disk before this
-            // snapshot can authorize reuse. assertRootBuild below then fences
-            // changes between the snapshot, evidence check and admission.
-            assertRootBuildPublication(root, publicationFile);
-            if (inputIdentity() !== inputs) throw new Error("Root build prerequisite inputs changed during build");
-            const { verify_schema_compiler_project: verify } = await import(pathToFileURL(resolve(root, "dist/internal/hson-schema/compiler-project-watch.js")).href);
-            rootBuild = { inputs, artifacts, verify };
-            assertRootBuild();
-            if (certification) row.rootBuildPublication = { artifactsSha256: artifacts };
-          }
-          if (body) { assertRootBuild(); report.rootBuildReuses++; }
+          if (stage.artifacts) row.artifacts = preparedArtifacts(root, stage.artifacts);
           if (certification) row.completion = requiredCompletion(row, registration, result, stage);
         }
         return result;
@@ -551,7 +489,6 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
             row.diagnosticContinuation = "verified-assertion";
           } catch (error) { row.diagnosticStopReason = error.message; }
         }
-        if ((!collectAll || stage.name === "build") && !row.diagnosticContinuation) rootBuild = null;
         exitStatus = row.exitStatus || 1;
         if (diagnostic && !row.diagnosticContinuation) {
           row.diagnosticStopReason ??= row.error ?? row.cleanup?.error ?? (row.cleanup ? "Process cleanup was required"
