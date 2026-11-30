@@ -32,7 +32,8 @@ This document explains the model and its boundaries. The complete callable surfa
 
 A `LiveTree` is a handle to one node in a host graph, not a second tree model. Its `node` getter returns a fresh detached, deeply frozen `ReadonlyHsonNode` observation, while `quid` provides the node's stable live identity. Child handles share the same host-root context.
 
-The mutable authoring node shape is:
+Hson's parsers and construction APIs produce the following mutable node shape.
+Author content through those APIs and use LiveTree methods for edits.
 
 ```ts
 type HsonNode = {
@@ -49,7 +50,7 @@ Three ownership boundaries are distinct: caller-owned raw input is privately
 admitted at construction; the LiveTree-owned graph remains mutable through its
 methods and managers; public `node` and `hostRootNode()` observations own their
 storage independently. `ReadonlyHsonNode` is exported from the package root,
-`/hson`, and `/livetree`; the mutable `HsonNode` authoring type remains available.
+`/hson`, and `/livetree`. The mutable `HsonNode` type remains available for graph transfer and inspection.
 
 Every observation read makes a new exact copy. Earlier observations retain their
 earlier values after mutation; even consecutive reads do not share containers.

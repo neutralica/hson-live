@@ -31,6 +31,11 @@ wire output. The inventory contains no callback-driven fixture logic.
 graphs and outputs are constructed explicitly; neither the parser nor the
 serializer under test generates them.
 
+The hand-authored graph in a source case is an independent expected result.
+Use the authored source and the actual Transform terminals to establish what
+Hson produces. A raw-graph rejection case establishes an admission boundary.
+Neither fixture role makes internal node literals an application authoring API.
+
 ## Coverage boundaries
 
 The candidate covers the full finite quoted-string and single-quoted-name escape

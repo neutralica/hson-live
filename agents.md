@@ -34,6 +34,13 @@ If `README.md` already has working-tree changes, treat them as user-owned and do
 - Process-restart persistence must not preserve generated QUID values, identity epochs, or issued ledgers.
 - Ordinary portable Transform serialization omits generated QUIDs. Every public portable admission surface, including Hson, JSON, Binary, HTML, and node/graph constructors, rejects generated QUID claims before establishing a new runtime context. A `toNode()` result may contain local identity for inspection but is not a portable identity source. Same-runtime exact identity capture is a separate internal runtime facility.
 
+### Canonical nodes and structural JSON
+
+- Use Hson's Transform or construction APIs to obtain canonical nodes. Keep `fromNode()` exact. Do not add accommodations for arbitrary hand-authored graphs.
+- For a claim about serializer output, start with supported source, run Transform and inspect the emitted value in context. A hand-built expected graph can specify an independent test oracle, and a malformed input can test rejection. Neither establishes what a producer emits.
+- Distinguish ordinary JSON data, structural JSON interchange and graph storage. The `_hson_` structural names and `$_` operator namespace have defined roles. Qualify metadata by registered key, value and placement before treating any field as meaningful.
+- Preserve primitive equivalence across HTML and JSON. Lower a complete primitive carrier according to its source contract. Retain the relationship under a named element or object member. Evaluate acceptance of prohibited fields separately from that canonicalization. See the [JSON representation](docs/hson-json.md) and [canonical node contract](docs/contracts/hson-node-representation.md).
+
 ## 3. Build and distribution
 
 - Ensure compiled outputs match source semantics.

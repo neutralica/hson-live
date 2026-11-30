@@ -180,7 +180,7 @@ Use `hson-live/number` when dependency weight matters. That entrypoint reaches o
 
 ## HsonNodes - the Intermediate Model
 
-All supported sources parse to `HsonNode`, Hson's graph type.
+Hson's parsers and construction APIs produce `HsonNode`, the internal graph type. Author application content through those APIs. The shape below describes their storage. Use `fromNode()` when an existing graph qualifies as an exact portable complete value.
 
 ```ts
 type HsonNode = {
@@ -245,9 +245,10 @@ Parses JSON data into Hson nodes.
 
 - Reads top-level JavaScript strings as serialized JSON source. Other inputs go through native JSON value admission.
 - Source-owned ROOT contains a complete value: explicit scalar `_hson_root` payloads use STR/VAL directly, and complete singleton `_hson_elem` text scaffolds lower to STR. Named element text constructs its nested ELEM relationship directly; empty and adjacent text in larger ordered content remains distinct.
+- `fromTrustedHtml("<p>x</p>").toJson().value()` returns `{"_hson_elem":[{"p":{"_hson_elem":["x"]}}]}`. Bare HTML text `x` and the JSON string `"x"` both serialize to JSON `"x"`. The element-content envelope has no application siblings or metadata. Transform currently accepts some prohibited siblings on this envelope. [Structural JSON examples and field placement](../hson-json.md#html-structure-represented-in-json)
 - Does not sanitize.
 - Detaches caller-owned records and arrays before normalization. Parsing never   mutates the supplied value or retains mutable aliases into canonical graph   state.
-- Optional metadata records on an explicit `_hson_root` may be omitted when empty. Populated metadata and malformed metadata are subject to their own qualification rules; explicit ROOT metadata is not categorically rejected. An empty runtime `_hson_root` remains a separate runtime-carrier exception outside direct Hson-text serialization.
+- An explicit `_hson_root` source can supply an empty `$_meta` record, which lowers to absence. Populated or malformed ROOT metadata rejects. An empty runtime `_hson_root` remains a separate runtime-carrier exception outside direct Hson-text serialization.
 - JSON string ingress preserves textual property sequence, including   integer-index property names, before constructing canonical `_hson_obj`   content.
 - JSON string ingress rejects duplicate decoded property names with   `HSON_JSON_DUPLICATE_PROPERTY` before an earlier declaration can be   overwritten. Primary and first-declaration source evidence remain   structured.
 - Already-parsed JavaScript objects admit the enumeration order the supplied   runtime value exposes. They cannot recover textual order or overwritten   duplicate declarations discarded before this API received the value.
@@ -383,9 +384,9 @@ Selects JSON output.
 - `serialize()` returns JSON text preserving canonical graph member order and signed zero
 - `value()` returns an in-memory `JsonValue` directly
 
-The raw in-memory HsonNode type uses reserved `$_` keys for structure and may
-include runtime metadata. `toJson()` is the portable JSON output; `toNode()`
-returns the graph itself.
+Use `toJson()` for conventional JSON data or structural JSON interchange.
+`toNode()` returns a detached copy of the graph with reserved `$_` storage
+fields and, where applicable, source-owned ROOT or runtime metadata.
 
 ### `.toHson()`
 

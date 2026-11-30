@@ -2,9 +2,9 @@
 
 # Hson Spec[2]
 ## JSON Representation in Hson
-Updated: 2026-10-08
+Updated: 2026-11-23
 
-This section describes how JSON values map to `HsonNode` and back. JSON input accepts either a JSON string or an already parsed `JsonValue`.
+Transform reads JSON text with `fromJson` and native JSON values with `fromJsonValue`. The former also accepts native non-string values. Both accept conventional JSON data with admissible member names and the structural interchange forms described below. A record containing `_hson_elem` in a recognized carrier position describes ordered element content. A record with `$_tag` and `$_content` describes internal node storage and belongs to the separate exact graph contract. Obtain canonical nodes through Hson's transformation and construction APIs. [Canonical node representation](contracts/hson-node-representation.md)
 
 Parsed values are detached recursively before normalization. JSON ingestion does not mutate caller-owned records or arrays and the resulting canonical graph does not retain mutable aliases into the supplied value.
 
@@ -12,16 +12,16 @@ Parsed values are detached recursively before normalization. JSON ingestion does
 
 ## Source ROOT and complete values
 
-Every parsed JSON value is placed under source-owned `_hson_root`, whose one child is a complete value:
+Each admitted JSON source has a source-owned `_hson_root` with one complete value. For conventional JSON data the child is determined by its type.
 
-- objects use `_hson_obj`;
-- arrays use `_hson_arr`;
-- strings use `_hson_str` directly, including the empty string; and
+- objects use `_hson_obj`
+- arrays use `_hson_arr`
+- strings use `_hson_str` directly, including the empty string
 - finite numbers, booleans and null use `_hson_val` directly.
 
 The explicit source form `{"_hson_root":"x"}` therefore constructs `ROOT[STR("x")]`, and `{"_hson_root":1}` constructs `ROOT[VAL(1)]`. Scalars have no element carrier or remembered source-format identity. Authored JSON numeric `-0` and supplied negative-zero values retain their sign.
 
-JSON property names become ordinary `$_tag` values. The `_hson_` prefix is reserved for structural keys and is rejected in ordinary user JSON, apart from the parser's explicit structural `_hson_elem` interchange form.
+Ordinary JSON property names become property tags. Both the `_hson_` structural prefix and the `$_` operator prefix are reserved in data member names. Structural JSON gives specific meanings and positions to `_hson_root`, `_hson_elem` and named-element sidecars such as `$_attrs`. Other leading underscores are ordinary under these rules.
 
 The explicit `_hson_root` interchange form may omit `$_meta` or supply a neutral empty optional record as a compatibility candidate. Admission canonicalizes the empty record to absence; populated or malformed root metadata is invalid and rejects rather than being ignored. The empty `_hson_root` runtime carrier is a separate exception and remains outside direct Hson-text serialization.
 
@@ -35,7 +35,7 @@ the complete child, while `toNode()` retains its source ROOT.
 
 ## Objects
 
-Each JSON object maps to `_hson_obj`. Each property becomes one child node, and ordinary child tags must be unique.
+Each conventional data object maps to `_hson_obj`. Each property becomes one child node, and ordinary child tags must be unique.
 
 For a scalar property, the actual graph retains an object cluster layer below the property node:
 
@@ -104,11 +104,22 @@ The VSN distinction prevents numbers, booleans, and null from being silently con
 
 JSON output can carry element-mode graphs using a literal `_hson_elem` member whose value is an ordered array. This scaffolding preserves duplicate element tags, text/element interleaving, and attributes—properties that an ordinary JSON object cannot model directly.
 
-At the complete source boundary, `{"_hson_elem":["x"]}` lowers to `ROOT[STR("x")]`; `[""]` likewise retains `STR("")`. This interpretation applies only to complete source content, including an explicit ROOT payload. It does not collapse a nested element relationship.
+These examples show actual `.toJson().serialize()` output with whitespace removed. The corresponding `.value()` returns the same JSON values.
+
+| Transform source | JSON output |
+|---|---|
+| `fromTrustedHtml("x")` or `fromJsonValue("x")` | `"x"` |
+| `fromTrustedHtml("<p>x</p>")` | `{"_hson_elem":[{"p":{"_hson_elem":["x"]}}]}` |
+| `fromJsonValue({p:"x"})` | `{"p":"x"}` |
+| `fromJsonValue(["x"])` | `["x"]` |
+
+Transform emits the singleton scaffold as the content of `p`. When that scaffold is supplied as a **complete** JSON source (including an explicit ROOT payload), `{"_hson_elem":["x"]}` lowers to `ROOT[STR("x")]` and emits `"x"`. The same rule gives `ROOT[STR("")]` for `{"_hson_elem":[""]}`. A bare `[""]` is a one-item data array. Bare HTML text and a JSON string denote the same complete string. Typed JSON primitives retain their types through Hson's structural HTML carriers.
 
 For example, `{"_hson_elem":[{"p":"x"}]}` constructs `ROOT[ELEM[p[ELEM[STR("x")]]]]` directly. A payload of `{"_hson_elem":["x"]}` inside `p` constructs the same single relationship. Empty named elements retain `p[]`, whether their source payload is `""` or the established `{"_hson_elem":[]}` empty-element projection. A complete empty ELEM source rejects. Typed values and object/array data payloads cannot serve as element content.
 
-Larger ordered content retains every empty and adjacent STR node in order. These source conventions do not make raw complete `ELEM[STR]` or caller-owned ROOT valid generic `fromNode()` inputs. Existing JSON attribute, metadata and style conversion remains separate from this relationship construction; broader JSON transport closure is not implied.
+Larger ordered content retains every empty and adjacent STR node in order. Direct graph admission rejects a raw complete `ELEM[STR]` or a caller-supplied ROOT.
+
+The element-content envelope has one member, `_hson_elem`. An ordinary sibling has no data-member role there. Attributes belong on the named element record, as in `{"p":{"_hson_elem":["x"]},"$_attrs":{"title":"ok"}}` inside the content list. Metadata has a closed registry. ELEM allows no metadata, and `note` is unregistered. Current Transform JSON admission accepts some malformed envelopes, including `{"_hson_elem":["x"],"ordinary":1,"$_meta":{"note":"ignored"}}`. This is an admission defect. The complete string projection and the nested relationship follow the same canonical rules as in the valid examples above. [Metadata placement](contracts/hson-node-representation.md)
 
 Conversely, converting JSON structure to HTML can emit literal VSN scaffolding needed to preserve JSON objects, arrays, and typed values. Cross-format output is therefore structurally faithful, but it is not promised to look like idiomatic hand-authored data in the other format.
 
@@ -116,7 +127,7 @@ Conversely, converting JSON structure to HTML can emit literal VSN scaffolding n
 
 ## Round-trip contract
 
-For valid JSON input, JSON -> node -> JSON preserves:
+For admitted conventional JSON data, JSON -> node -> JSON preserves:
 
 - object/array/scalar structure;
 - property names;

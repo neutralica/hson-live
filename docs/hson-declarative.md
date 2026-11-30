@@ -1,0 +1,497 @@
+# HsonDeclarative
+## Language Model and Design Reference
+
+**Reference date:** 17 November 2026 **Scope:** Shared authoring conventions established through Parts and Events, with implications for Queries, Expressions, and Schema.
+
+## 1. Purpose and status
+
+HsonDeclarative is the shared HSON authoring vocabulary for describing governed relationships: receiving values, introducing names, resolving references, passing typed arguments, and connecting declarations to the subsystem that interprets them.
+
+Parts and Events are its implemented precedents. Parts use these conventions to construct Documents. Events use them to connect occurrences to registered Actions. Queries, Expressions, and a possible alternate Schema authoring syntax are future consumers of the same conventions, not additional implementations already supplied by this document.
+
+This reference distinguishes three statuses. **Implemented** describes capabilities confirmed by the implementation and commit reports in this conversation. **Design direction** describes agreed goals that are not yet a complete implemented contract. **Open** identifies choices that remain unsettled. The reference consolidates the supplied reports and earlier Parts/Event handoffs; it is not a new repository audit or a complete parser specification.
+
+In particular, receiving bindings in Parts are implemented. General-purpose local declarations within Events, reusable binding semantics across all HsonDeclarative consumers, and reassignment are not established implementations. Examples using those future capabilities are explicitly labeled.
+
+The name HsonDeclarative identifies this shared language model. It does not, by itself, establish an exported TypeScript type, a new canonical primitive, or one universal execution engine.
+
+## 2. Relationship to HSON Data and Documents
+
+Three concepts must remain distinct.
+
+| Concept | Role |
+|---|---|
+| HSON Data | Admitted values in the established Data domain: supported primitives, ordered objects, and arrays. |
+| HSON Document | Document structure with element and content semantics. |
+| HsonDeclarative | Authored descriptions containing governed qualifiers, references, bindings, and operations that a consumer interprets or lowers. |
+
+A declaration can contain attributes or metadata that ordinary JSON-compatible Data does not express directly. This does not enlarge the canonical Data domain to include executable functions, browser Events, DOM nodes, Files, or other native objects. This source-versus-value distinction was explicit in the earlier language handoff. Pasted text(5)
+
+An Event declaration is not a DOM element merely because it uses angle-delimited, attribute-like syntax. Conversely, a Part’s Document template remains Document authoring even though its parameters, bindings, and composition directives use the shared declarative vocabulary. Sharing syntax does not merge Data and Document semantics.
+
+The distinction between authored source and accepted representation is central. A consumer can interpret a declaration and produce a Document, a canonical interaction Descriptor, or another validated representation. The source syntax and resulting representation need not be identical or retain every authoring construct.
+
+HsonDeclarative does not promise that every source declaration can round-trip unchanged through JSON or HTML. It also does not discard HSON’s structural rules. Inline Data, references, ordinary attributes, and document content remain distinct syntactic contexts.
+
+The design objective is to connect existing HSON and platform capabilities without reproducing them as competing systems. A shared syntax is justified where meanings align; it does not require Parts, Events, Queries, and Schema to use the same evaluator or lifecycle.
+
+## 3. Shared directional syntax
+
+The central convention distinguishes receiving or introducing a local name from supplying a named value to another construct.
+
+| Form | Meaning | Current boundary |
+|---|---|---|
+| `type:local=operand` | Introduce a typed local binding. | Implemented in Parts for supported receiving declarations; broader local initialization is proposed. |
+| `name:type=operand` | Supply an outgoing named argument. | Implemented in Part invocations and Events, with consumer-specific qualifier sets. |
+| `%{incoming}` | Refer to an incoming parameter. | Requires an established incoming-argument environment. |
+| `^{local}` | Resolve a name in the applicable lexical environment. | Parts, Part-scoped Events, and supported native Event environments. |
+| `^{local.member}` | Follow a supported path from a resolved binding. | Data traversal or an explicitly supported native path. |
+| `{<step 1>}` | Embed structured HSON as an operand. | Supported inline Data positions; not an expression block. |
+| `"Label: ^{local}"` | Interpolate a supported value into text. | Supported composition-time string contexts, not arbitrary native Event interpolation. |
+| `^{formdata:get("email")}` | Describe an approved operation on an established native source. | Implemented bounded FormData operations. |
+
+The direction is significant. In `str:heading=%{title}`, `heading` is a local name and `title` is the incoming parameter. In `heading:str=...`, `heading` names the argument being supplied to a receiver.
+
+These are not general JavaScript assignments. The governing construct determines which declaration forms are valid, what environment they affect, and when their operands are evaluated. The receiving/passing distinction and retention of the caret lookup syntax were central decisions in the Parts-to-Events convergence. Pasted text(5)
+
+### 3.1 Contextual interpretation
+
+A colon does not universally mean a type annotation. For example, `on:key:down`, `host:SAVE`, `event:choose`, and `str:heading` have different roles under their respective grammars.
+
+Recognized declaration contexts must determine interpretation. Ordinary namespaced attributes must not become receiving declarations merely because they contain a colon. Likewise, `event:num` is an Event attachment named `num`, not a reversed numeric binding.
+
+Shared conventions therefore require shared recognition rules, not a blanket split-at-colon transformation.
+
+## 4. Placeholders, lookups, embedding, and quoting
+
+### 4.1 Incoming placeholders
+
+`%{name}` identifies an incoming argument supplied by the caller. It does not itself establish a local alias or provide general traversal into structured input.
+
+A structured input is received and named before its members are accessed:
+
+```hson
+data:slide=%{incomingSlide}
+```
+
+Subsequent references use the local binding:
+
+```hson
+^{slide.title}
+```
+
+`%{slide.title}` is not the corresponding incoming-member syntax. The distinction is between selecting a parameter and traversing an admitted local value. Pasted text(4)
+
+### 4.2 Lexical lookups
+
+`^{...}` consistently marks a lookup. It is retained even when a complete reference appears without surrounding quotes. Bare identifier values do not become a second spelling for local references.
+
+The environment may contain a Part receiving binding, an iterator alias, or an Event-family source. A lookup does not create that environment. For example, `^{currentSlide}` requires an existing local named `currentSlide`; its presence in an Event string alone does not provide one.
+
+Data lookups support the established member and collection-path grammar. Native lookups use a closed set of approved paths. Neither grants arbitrary JavaScript object traversal.
+
+### 4.3 Whole values and text interpolation
+
+A whole reference can preserve the value’s admitted type:
+
+```hson
+slide:data=^{currentSlide}
+```
+
+A mixed string deliberately produces text:
+
+```hson
+title:str="Slide: ^{currentSlide.title}"
+```
+
+These are different operations. Text interpolation is not evidence that a typed whole-value argument should silently stringify an object, parse a number, or substitute a default.
+
+The bare whole-reference form is the primary authoring idiom. Existing quoted whole-reference forms remain accepted where the consumer supports them. Ordinary literal attribute values require quotes; partial interpolation is quoted. Governed selector exceptions, such as bare `at=components/card` on an actual Part invocation, do not relax unrelated attributes.
+
+Native Event references and native operations currently require whole operands. Their inclusion inside a longer quoted string is not implied by the composition-time interpolation facility.
+
+### 4.4 Structured embedding
+
+An Event can supply an inline Data value:
+
+```hson
+settings:data={<step 1 speed 5>}
+```
+
+The outer braces delimit embedded source; the angle-delimited content supplies the HSON Data. Bare braces do not introduce computation, a JavaScript object expression, or implicit local lookup.
+
+A complete `%{...}` or `^{...}` reference does not need an additional pair of embedding braces.
+
+### 4.5 JavaScript source is a separate layer
+
+JavaScript `${...}` interpolation and HSON `%{...}` or `^{...}` references are distinct. A plain JavaScript template literal performs its substitutions before HSON receives the resulting string. HSON locals do not become JavaScript variables.
+
+Where a HSON tagged-template API preserves substitution provenance, its parser must retain those source boundaries. Substituted text must not accidentally create a new HSON reference by joining fragments of a delimiter or name. This is an admission and source-integrity requirement, not an additional authoring syntax.
+
+## 5. Types, exact values, and receiving contracts
+
+HsonDeclarative qualifiers express value categories and transport intent. They are not a copy of TypeScript’s type system, and they do not replace HSON Schema.
+
+| Qualifier | Meaning | Confirmed use |
+|---|---|---|
+| `str` | String-valued argument or binding. | Parts and Events. |
+| `num` | Finite numeric value, preserving signed zero. | Parts and Events. |
+| `bool` | Boolean value. | Event arguments. |
+| `arr` | Array whose contents satisfy ordinary HSON Data admission. | Event arguments. |
+| `data` | Any admissible HSON Data value at that position. | Parts and Events. |
+| `doc` | Document content rather than ordinary Data. | Parts; not an Event Action argument qualifier. |
+| `obj` | Proposed explicit object category. | Not established as implemented. |
+
+The shared naming convention does not prove that every qualifier is accepted by every consumer. In particular, this conversation established Event `bool` and `arr` support; it did not establish their availability as Part receiving declarations. The retained unqualified scalar Part surface is also separate from the newer typed conventions.
+
+`arr` establishes an outer category, not an element Schema. It does not imply homogeneous elements, a particular length, or a tuple contract. Those constraints belong to an applicable Schema.
+
+### 5.1 No implicit coercion
+
+Whole-value references preserve their types. A numeric-looking string does not become a number merely because its destination says `num`.
+
+Typed Part numeric literals have an explicit authored parsing rule: quoted finite JSON-number syntax is accepted, including forms such as `"1.25e2"`. Referenced or programmatically supplied numeric values must already satisfy the numeric contract. That literal rule is not permission for arbitrary string-to-number conversion elsewhere.
+
+Explicit text interpolation has its own text-producing semantics. It must remain distinguishable from typed value forwarding.
+
+### 5.2 Native absence results
+
+FormData introduced an intentional, operation-specific rule:
+
+```hson
+email:str=^{formdata:get("email")}
+```
+
+When the native operation returns `null` because the entry is absent, Event extraction succeeds and preserves that null. The `str` annotation describes the intended non-null value category. It does not override the native operation’s documented absence result.
+
+This does not make every `str` declaration nullable. Ordinary captured string arguments retain their established checks. The operation’s result contract supplies the additional information.
+
+The receiving Action Schema remains independent. A Schema requiring a non-null string may reject the captured null at Action admission. There is no conversion to `undefined`, an omitted field, an empty string, or the string `"null"`.
+
+### 5.3 Missing, null, and empty values
+
+| Situation | Meaning |
+|---|---|
+| Event declares no arguments | Handler receives absent arguments, represented as `undefined`. |
+| Event declares arguments, all omitted through supported optional references | Handler receives a present empty argument object. |
+| A field contains `null` | Present Data with a null value. |
+| A field contains `""`, `false`, or an empty array | Present values, not absence. |
+| An operation selects an unsupported File | Extraction failure, not omission or null. |
+
+Optional Part references include `%{name?}` and supported local paths such as `^{record.member?}`. Optionality does not make malformed traversal valid or erase a present invalid value. An optional receiving declaration can also establish absence behavior for references to that incoming parameter; use-site spelling is not the only source of optionality information.
+
+`part:optional` is a separate, valueless structural Part flag governing conditional inclusion. It is not synonymous with nullable Data or a general optional-chaining operator.
+
+Native null results also differ from traversal through a null receiver. A null `submitter` does not supply a `name` property. Current native-path traversal remains strict in that case; preserving the result of `FormData.get` does not silently introduce null propagation or change the meaning of the optional-reference marker.
+
+## 6. Parts as the established binding model
+
+Parts introduced the receiving/passing conventions now shared with Events.
+
+A caller supplies named arguments:
+
+```hson
+<hson-part
+  at=components/card
+  title:str="Overview"
+  count:num="3"
+  record:data=^{cardData}
+/>
+```
+
+This invocation assumes an enclosing scope already supplies `cardData`.
+
+The receiving Part declares local bindings on its definition root:
+
+```hson
+<section hson:part
+  str:heading=%{title}
+  num:total=%{count}
+  data:record=%{record}
+
+  <h2 "^{heading}"/>
+  <p "Count: ^{total}"/>
+  <p "^{record.summary}"/>
+/>
+```
+
+The external parameter `title` becomes the local `heading`. The other names happen to match, but that is not required. The `hson:part` flag identifies the governed Part definition and is authoring metadata rather than an attribute to publish into the realized Document.
+
+A Part can also use incoming placeholders directly where its receiving contract permits them. A typed receiving declaration adds a local name and an explicit value category. Programmatic `.write(...)` uses the Part receiving interface to produce invocation source; it is not an alternative lexical scope or permission to interpolate arbitrary JavaScript objects as HSON.
+
+### 6.1 Structured content
+
+`data` and `doc` remain distinct. Data supports member traversal and typed forwarding. Document bindings supply structural content; they are not automatically converted into Data or interpolated as generic strings.
+
+The established structural insertion form, for a suitable Document local, is:
+
+```hson
+<hson-part ^{body}/>
+```
+
+The incoming binding would use the corresponding `doc:body=%{...}` receiving declaration. Exact accepted Document forms remain subject to the Part receiving contract.
+
+### 6.2 Iteration and scope
+
+Parts also establish locals through their governed iteration syntax. `for:` supplies array-item and optional index bindings; `per:` supplies object-key and value bindings. Those names are scoped to the repeated structure. Array indexes are numeric; object keys are strings.
+
+This is an existing precedent for contextual binding creation, not a general loop statement available in Events. Queries may reuse the lexical principles without copying Part expansion semantics.
+
+### 6.3 Composition is not automatic live derivation
+
+Part arguments and lookups are resolved for a composition occurrence. Accepted output is a Document, not a perpetually executing copy of the source template.
+
+Passing Data into a Part does not automatically establish a maintained dependency on that Data. A future Query or View mechanism must make such relationships explicit rather than retroactively changing ordinary Part references into live subscriptions.
+
+## 7. Events as occurrence-driven declarations
+
+An Event declaration names an occurrence, an execution destination, arguments, and any supported native listener controls:
+
+```hson
+<hson:event
+  on:change
+  host:profile.update
+  name:str=^{change.target.name}
+  value:str=^{change.target.value}
+  <>
+>
+```
+
+`name` and `value` become fields of one ordered Action argument object. They are not local bindings and not returned values. The enclosing `<>` is a required, currently empty outcome position; it is not the argument object or the Action result.
+
+Exactly one `local:` or `host:` destination selects a registered executable Action. The declaration does not contain its implementation, import path, or authorization policy. No separate declarative Action language is required.
+
+### 7.1 Definition and attachment
+
+A Part’s `events` collection stores named Event source strings. An element’s `event:name` attaches the corresponding definition. The Event is analyzed in that attachment’s Part scope, including receiving bindings and iterator locals, even though its source string is stored separately.
+
+Each realized attachment produces its own interaction. Reusing a definition does not imply one shared listener.
+
+An individual Document Library can instead declare Events directly:
+
+```ts
+page: {
+  document: "<main/>",
+  events: {
+    edits: `
+      <hson:event on:change local:HANDLE_EDIT
+        name:str=^{change.target.name}
+        value:str=^{change.target.value}
+        <>
+      >
+    `,
+  },
+}
+```
+
+Each such entry is directly Document-owned; it does not require an element attachment and does not acquire the lexical scope of nested Parts. Direct writable `.listen.event(source)` authoring similarly has no implicit Part environment.
+
+Standalone LiveTree installation uses the same Event language with its supported local execution route. It creates a managed native subscription rather than canonical LiveMap state.
+
+### 7.2 Native environments
+
+The `on:` selector establishes the matching native family root:
+
+| Selector family | Lookup examples |
+|---|---|
+| `on:pointer:down/move/up/cancel` | `^{pointer.clientX}`, `^{pointer.pointerId}` |
+| `on:key:down/up` | `^{key.key}`, `^{key.code}` |
+| `on:input` | `^{input.target.value}` |
+| `on:change` | `^{change.target.checked}` |
+| `on:submit` | `^{submit.target.id}`, supported submitter paths |
+| `on:formdata` | `^{formdata.target.id}`, approved FormData operations |
+
+The selector family and lookup root match. Existing `on:click` does not automatically introduce an unrelated native root.
+
+These roots are contextually established, not globally reserved names. Within the matching Event attachment, a conflicting visible Part local or iterator alias rejects rather than silently shadowing the native source. Outside that family, the same spelling can remain an ordinary local name. Incoming placeholders remain a distinct namespace of references.
+
+### 7.3 Ownership is not event origin
+
+The canonical subject is explicit and required. It identifies either an element within a Document Library or the Document Library itself. It is not inferred from the browser Event’s target.
+
+The native target identifies the occurrence’s browser-visible origin. It may be a descendant, a different control observed by delegation, or an element exposed after native retargeting.
+
+Listener placement is separate. An element-owned Event normally installs on its element; `document` or `window` changes installation while retaining the element owner. A Document Library-owned Event normally installs on its realized native Document. The two placement flags are mutually exclusive.
+
+HSON does not introduce authored `currentTarget` or `self` lookup conventions. Local Action contexts retain the original native Event and the applicable HSON subject. Document-owned local invocations identify their Library subject explicitly; direct Action triggers do not manufacture an Event subject.
+
+### 7.4 Native controls and lifetime
+
+Implemented bare flags are `once`, `capture`, `passive`, `preventDefault`, `stopProp`, `stopImmediateProp`, `document`, and `window`. They configure existing native behavior rather than HSON-specific event redistribution.
+
+Native controls run at their established synchronous dispatch point. Hosted completion does not reverse cancellation. A native `once` registration is consumed by delivery, not successful Action settlement. Reversible detach is not terminal destruction, and listener disposal does not retract an already-running Action.
+
+Structurally ambiguous placement rejects. Valid but ineffective native combinations, such as passive cancellation, are not prohibited by an additional design-policy validator. Optional warnings require appropriate user control; they are not a second admission rule.
+
+## 8. Bounded operations without a general expression language
+
+Forms introduced a closed operation syntax inside native references:
+
+```hson
+<hson:event
+  on:formdata
+  host:SAVE_PROFILE
+  email:str=^{formdata:get("email")}
+  interests:arr=^{formdata:getAll("interest")}
+  agreed:bool=^{formdata:has("agree")}
+  <>
+>
+```
+
+Dots navigate supported relationships. A colon introduces an approved operation. Parentheses contain its declared inputs.
+
+For these operations, the `formdata` source remains the Event context. HSON follows its native `formData` relationship internally and invokes the corresponding native method. Omitting `.formData` from the authored operation is an explicit connector, not a heuristic search or a change to the root’s identity.
+
+Only `get`, `getAll`, and `has`, each with one quoted literal string argument, are established here. General calls, arbitrary receivers, chaining, dynamic arguments such as nested `^{...}`, arithmetic, and user-defined executable expressions are not implied.
+
+`get` selects the first value or native null; `getAll` selects an ordered array; `has` produces a Boolean. Only selected admissible results become HSON Data. Unselected File entries do not prevent reading unrelated text. Selected Files remain unsupported rather than being silently discarded or converted to filenames.
+
+These reads use the existing browser-supplied FormData. They do not construct another instance or trigger another formdata occurrence. Implicit `submit.formData`, automatic `formdata.data` snapshots, and declarative constructor syntax were not implemented.
+
+A local Action can use its original native Event to mutate FormData through ordinary JavaScript. Those mutations follow browser execution semantics. Hosted Actions receive captured Data and cannot participate retroactively in synchronous browser mutation. HSON does not wait for an Action Promise before allowing native processing to continue.
+
+The boundary is functional: an Event may describe an admitted read operation needed to construct arguments, but it is not a general computation environment. HsonExp remains a separate proposed facility.
+
+## 9. Evaluation phases and lowered representations
+
+A reference’s spelling does not determine its evaluation time by itself. Its bound source and consuming construct do.
+
+| Source or construct | Evaluation point | Result |
+|---|---|---|
+| Part incoming/local reference | Composition of a particular occurrence. | Bound value or realized Document content. |
+| Part-derived value in an attached Event | Composition of that attachment. | Captured argument value. |
+| Native Event path or operation | Delivery of the native occurrence. | Captured admissible value. |
+| Registered Action | After argument construction and required admission. | Application behavior and permitted result. |
+| Future Query binding | To be defined by Query evaluation/item scope. | Derived value within that scope. |
+
+Canonical Event Descriptors retain an argument plan where values cannot yet be resolved. The plan records ordered captures, omissions, deferred native paths, or admitted operation descriptions. It contains portable intent, not a native Event, DOM handle, FormData object, or executable closure.
+
+At dispatch, HSON evaluates the plan in argument order and constructs exact ordered HSON Data before invoking the destination. A Part capture remains that capture; it is not reread as a live query on every occurrence. Native values are captured for that invocation; later changes do not rewrite the captured arguments. Hosted retries reuse the captured request rather than sampling the browser again.
+
+Canonical state must admit, serialize, project, and restore the same meaning. Native installation is a separate runtime step. Standalone LiveTree may install a declaration without canonical persistence, but should retain the same applicable argument semantics.
+
+This separation is the general model available to future consumers: authored source is interpreted into an appropriate validated representation, and runtime work occurs at explicitly defined phases. It does not require every consumer to use Event Descriptors.
+
+## 10. Action contracts and authority
+
+Actions are registered JavaScript implementations, not authored HSON functions. The established registries are `tree.actions`, `map.actions`, and `locus.actions`.
+
+Registered handlers receive `(context, args)`. The current argument interface uses an exact `HsonDataValue | undefined` carrier; conceptual examples of named fields must not be mistaken for a guarantee that the handler receives a freely destructurable JavaScript object.
+
+Present registered Action arguments use an object carrier containing the named fields. The registry’s `args` contract can impose requiredness and a Schema. Returned Data has its own established domain; the object-only argument rule does not restrict every result to an object.
+
+Event extraction, Data admission, Action Schema validation, and authorization remain distinct responsibilities. A source qualifier supplies information; it does not authorize an operation or eliminate receiving validation. Client-provided browser values remain subject to Locus’s established admission and authorization rules.
+
+An execution context can provide native capabilities locally or governed reads and staged writes under Locus. These are not interchangeable with arbitrary references captured from application scope. Sharing declarative argument conventions does not collapse transaction, durability, or browser-lifetime boundaries.
+
+The earlier special single-input Event model is superseded. `input:data=...` now names an ordinary argument called `input`; it is not a privileged whole-payload channel. The former handler-facing third message parameter is not part of the current two-parameter contract.
+
+## 11. General local bindings: the next shared language feature
+
+**Status: design direction; not implemented generally in Events by the reported milestones.**
+
+Parts demonstrate typed receiving bindings. The proposed next step is to let a declarative consumer introduce a local from another supported operand and reuse it without sending it immediately.
+
+Illustrative future Event syntax:
+
+```hson
+<hson:event
+  on:submit
+  local:HANDLE_SUBMIT
+
+  str:id=^{submit.target.id}
+  formId:str=^{id}
+  elementId:str="^{id}-button"
+  <>
+>
+```
+
+Here `str:id` would introduce the local, while `formId:str` and `elementId:str` would supply outgoing fields. This example also requires Event-time local reuse and string interpolation beyond the current whole-native-operand restriction. It is not a valid-current-syntax claim.
+
+The immediate goal is binding and reuse, not mutable reassignment. An evaluated binding could give several consumers the same captured value rather than repeatedly consulting a mutable native source.
+
+Immutable bindings, ordered introduction, and evaluation once per binding instance have been proposed as the starting model. They are not yet a complete adopted scope specification. Forward references, shadowing, duplicate declarations, evaluation of unused bindings, and nested scopes still need explicit decisions.
+
+The lifetime must belong to the consumer: an Event occurrence, a Part composition, a Query evaluation, or a Query item scope. A common declaration spelling must not imply a global mutable environment.
+
+Actual reassignment is separate. It would require rules for updates, observation, order, and dependency maintenance. Local naming alone should not introduce those semantics.
+
+Additional outgoing sigils, generalized `obj` typing, dynamic native-operation parameters, and broad nullable traversal remain open extensions rather than prerequisites for a useful local-binding model.
+
+## 12. Implications for Queries
+
+**Status: design direction.**
+
+Queries should describe Data selection and derivation, and potentially relationships that maintain derived values. They should reuse the established parameter, binding, lookup, and argument-direction conventions where those meanings apply. This shared vocabulary was part of the earlier Event-to-Query handoff, while execution responsibilities remained distinct. Pasted text(5)
+
+The current direction is a determinate downward pipeline: a parent operation supplies output to a nested child, continuing through selection, filtering, mapping, and projection or construction. Those operator names describe the proposed roles; they are not a finalized grammar.
+
+A filter may discard nonmatching inputs. This does not require general `if`/`else` branching or effectful Action execution inside a Query. Query evaluation should remain distinct from application behavior and mutation authority.
+
+Authored Query source would be consumed to establish a validated plan or binding structure. A maintained Query need not keep reparsing or executing its source string. Immutable compiled plans may be reusable; the installed relationship and its lifecycle are separate from the source.
+
+Integration with existing LiveMap `.feed` is a first-class design goal. Query maintenance should use the established Data-delivery mechanisms where their contracts fit, rather than create a parallel subscription system. `.link` and bidirectional write-through behavior remain deferred. Receiving an authorized projection or feed does not confer authority to modify its origin.
+
+Local bindings are the immediate shared-language requirement. Queries need to distinguish values scoped to one evaluation from values scoped to an individual item or nested stage. They should reuse `%{...}` for inputs and `^{...}` for established locals without inheriting Event-family roots or browser timing.
+
+Data-to-Data derivation should also be designed alongside its eventual relationship to living Documents or Views. The shared syntax must not predetermine whether a future Document consumer installs a maintained relationship or performs one-time Part composition.
+
+## 13. Implications for HsonExp
+
+**Status: proposed separate capability.**
+
+HsonExp would provide explicit value computation: arithmetic, comparisons, and other approved deterministic operations. It is distinct from naming a value, traversing its supported structure, or wiring an Event to an Action.
+
+Events and Queries may eventually consume Expression results. That does not require either construct to absorb the Expression language or acquire general JavaScript execution.
+
+The colon-and-parentheses operation form provides a possible visual precedent, not a commitment that every receiver accepts arbitrary calls. FormData operations are currently a finite browser capability; their existence does not establish an Expression evaluator.
+
+Expression design still needs its own operand, result, null, error, determinism, and type rules. A pure Expression should not gain mutation authority, perform hidden acquisition, or require a canonical commit after every intermediate calculation. Publishing an accepted result remains a responsibility of the surrounding system.
+
+The intended relationship is compositional: local bindings name values; Expressions compute values; Queries organize derivation; Events construct invocations; Actions perform permitted application behavior.
+
+## 14. Implications for Schema authoring
+
+**Status: possible adaptation, not implemented by the Event milestones.**
+
+Existing HSON Schema is already expressed through its established Data-oriented representation and validator. HsonDeclarative could supply a more concise authored form using qualifiers, attributes, and structured declarations, then lower it to that representation.
+
+The proposed benefit is authoring convenience, not a second validation language with competing authority. Equivalent concise and canonical forms should reach the same existing Schema admission and evaluation machinery.
+
+Schema-specific meaning must remain explicit. Requiredness, optionality, nullability, array-versus-tuple constraints, exact values, and object membership are validation concepts. They should not be inferred solely from the visual resemblance of a Schema declaration to a Part receiver or Event argument.
+
+A future Schema authoring form may use shared binding or reference infrastructure where justified. It does not thereby acquire runtime browser lookups, Action destinations, or Event-time evaluation.
+
+The broader source category and its public type name remain separable questions. HsonDeclarative names the shared authoring model; it need not be the name of every enriched Data carrier used to implement it.
+
+## 15. Tooling and extension requirements
+
+The editor is a consumer of the same language contracts, not a separate interpretation of them. Parsing, source ranges, known bindings, qualifier evidence, supported native operations, and receiving contracts should remain aligned with runtime admission.
+
+Static analysis must distinguish proof from uncertainty. An array-valued source can potentially satisfy a tuple Schema; the editor cannot reject it merely because the Schema’s internal kind is `tuple`. Conversely, a known literal or a proven omission can establish an actual mismatch. Runtime admission still validates the value that is supplied.
+
+Future consumers should preserve this division. Shared syntax should lead to reusable recognition and evidence machinery, while consumer-specific scope, timing, authority, and errors remain explicit. A common implementation is useful where contracts genuinely match, not merely where functions look similar.
+
+An extension is incomplete until its authored meaning survives its relevant admission, lowering, execution, and persistence paths. This does not mean every declaration must be persisted. It means a persisted plan must not change meaning on restoration, and a runtime-only capability must not masquerade as portable Data.
+
+## 16. Current boundaries and open decisions
+
+| Area | Current position |
+|---|---|
+| Directional bindings and arguments | Established through Parts and reused by Events. |
+| `%{...}` and `^{...}` | Shared reference conventions with context-specific environments. |
+| General Event-local declarations | Proposed; not yet a general implemented capability. |
+| Mutable reassignment | Open, separate from binding and reuse. |
+| Qualifier parity | Shared vocabulary, but consumer-specific support remains explicit. |
+| Native operation syntax | Implemented for the bounded FormData readers with literal arguments. |
+| Dynamic operation inputs and general chaining | Not implemented. |
+| Null-safe native traversal | Not established by the native-null result rule. |
+| `self` or authored `currentTarget` | Not introduced. |
+| Event outcomes | Empty outcome position implemented; nonempty behavior remains future work. |
+| Query syntax and maintained Views | Design direction; no finalized grammar in this reference. |
+| HsonExp | Separate future computation facility. |
+| Concise declarative Schema syntax | Proposed lowering to existing Schema representation. |
+| Native File references and uploads | Deferred; canonical Data remains unchanged. |
+| New outgoing sigils | Explored, not adopted; `name:type=value` remains current. |
+
+HsonDeclarative’s current common structure is therefore a directional vocabulary for values and governed relationships, rather than a universal programming language. Its implemented Parts and Events establish reusable conventions for inputs, locals, typed outputs, explicit native operations, and lowering. Future consumers can adopt those conventions while retaining their own purpose, evaluation phase, and authority.

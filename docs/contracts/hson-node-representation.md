@@ -11,6 +11,8 @@ not define the exact raw node admission contract.
 
 ## Construction and mutation rules
 
+Canonical graphs ordinarily originate in Hson's Transform and construction machinery. Use those APIs for application authoring. The storage shapes in this contract describe the results and the checks on exact graph transfer. Hand-authored expected graphs and deliberately malformed candidates have separate roles as test oracles and rejection fixtures.
+
 - `CREATE_NODE()` omits an optional container when it is absent or has no own
   enumerable entries. Populated input containers retain their existing shallow
   ownership behavior.
@@ -225,9 +227,10 @@ introduced. Proxy reflection failures are structured errors; reflection is not
 an atomic view of a hostile target.
 
 All generic sources own stable private snapshots. Every `toNode()` returns an
-independent exact mutable copy. Source-specific parser ROOT/branch shapes remain
-distinct from portable direct admission pending Pass 2. Binary ingress and
-egress use the portable complete-value domain; richer runtime codecs retain
+independent exact mutable copy. JSON and HTML sources retain their parser-owned
+ROOT for inspection. Their complete scalar carriers lower to STR or VAL as
+prescribed by each source format. Named relationships retain their carriers.
+Binary ingress and egress use the portable complete-value domain. Richer runtime codecs retain
 their explicit authority boundaries. Shared `assert_invariants`, normalizers
 and runtime cloning contracts are unchanged by this private admission seam.
 
@@ -266,6 +269,10 @@ Neither creates a graph node or metadata, participates in equality, survives
 serialization, or changes this registry.
 
 ### Pass 1 deferred failure ledger
+
+This ledger records the open work at Pass 1. Subsequent JSON source admission
+settled singleton ELEM text at the complete boundary and under named elements.
+The [current Transform contract](../transform/api-transform.md) specifies both cases.
 
 Exact storage admission and one semantic snapshot are established independently
 of complete format closure. Known failures must not be described as round-trip
@@ -360,7 +367,7 @@ materialize containers on the owner, issue QUIDs, or run public raw admission.
 They preserve present empty optional containers or noncanonical relationships
 left by earlier runtime mutations; observation does not repair the graph.
 Runtime scalar styles, form-value arrays and own-present typed style
-`unit: undefined` are included in the observation type. The mutable `HsonNode`
-authoring type and its admission requirements remain separate. Authorized
+`unit: undefined` are included in the observation type. Mutable `HsonNode`
+snapshots have their own exact admission requirements. Authorized
 internal code uses registered subjects and the stored historic-root context;
 it never uses public observations as identity-bearing or writable graph storage.

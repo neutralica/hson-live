@@ -406,61 +406,155 @@ October 2026 · Integrated baseline `8e0101fe`
 - Increased the temporary Echo initial-endpoint gzip ceiling to 90,000 bytes while retaining size measurements and dependency checks.
 - Recorded the separate outstanding authoring-bundle size limitation.
 
----
 
-# In progress — Scoped QUAD navigation (Q1)
+## Canonical Integrity and Replay
 
-The following work is implemented but, at the latest checkpoint, remains uncommitted and under independent review.
+- Strengthened replay validation, operation provenance, and rejection atomicity. Enforced immutable governing Library Schema bindings across admission, snapshots, and restoration.
 
-### Nested navigation
-- Added `.q(name)` to LiveMap Document QUAD handles, enabling chained selections such as `page.q("nav")?.q("buttonOne")`.
-- Added occurrence-relative lookup through nested named Part instances.
-- Preserved distinct namespaces for repeated Part occurrences using identical local QUAD names.
-- Maintained uniqueness of authored QUAD names within each Library Document or Part definition.
-- Distinguished Part bindings, which enter a child occurrence namespace, from ordinary element bindings, which do not.
+## Scoped QUAD Navigation
 
-### Unnamed occurrences
-- Added transparent lookup through unnamed Part occurrences.
-- Preserved direct local-binding precedence.
-- Stopped transparent traversal at named occurrence boundaries.
-- Returned `undefined` for ambiguous matches rather than selecting an arbitrary occurrence.
+- Added recursive, occurrence-aware QUAD navigation through chained `.q()` selectors, supporting traversal into nested and composed Parts.
+- Added contextual `.at()` resolution for selecting nodes relative to an established scope.
+- Added ambiguity detection and deterministic resolution rules for selections involving repeated Part occurrences.
+- Established independent scoped-handle identities and lifetimes, preserving selection context across nested traversal and structural changes.
+- Extended scoped QUAD navigation across Locus and Echo, preserving authority boundaries, occurrence identity, and selection continuity through hosted composition and reconciliation.
 
-### Selection lifetime
-- Added occurrence-aware lifetime checks to nested selections.
-- Preserved handles across supported moves.
-- Invalidated selections when their binding or occurrence retires.
-- Prevented recreated names, equal-content replacements, or surviving root QUIDs from reviving retired handles.
-- Made independently acquired child selections independent of parent-handle disposal.
-- Preserved relative `.at()` coordinates and their existing disposal behavior.
+## LiveMap Performance
 
-### API containment
-- Updated public LiveMap selection types for nested `.q()` navigation.
-- Prevented premature exposure of unwrapped nested navigation through Echo client-local facades.
-- Preserved existing Locus/Echo permission boundaries pending Q2.
+- Eliminated redundant Data validation and unnecessary graph/overlay preparation in selected LiveMap operations, reducing one measured validation path from 2,145 visits to 65.
 
----
+## HSON Authoring and Library Ingress
 
-# Planned next work
+- Restored `Hson.data` tagged-template source authoring and added `Hson.data.parse` for producing authenticated HSON Data values. Established explicit `json:` and `hson:` Library ingress, distinguishing native semantic Data from authored HSON source.
 
-## Q2 — Hosted scoped QUAD navigation
+## Locus Action and Interaction Correctness
 
-Extend nested navigation and lifetime behavior through Locus, Echo, hosted continuation, and browser adoption. Preserve authenticated occurrence identity across reconciliation, replay, recovery, movement, retirement, and reconnection.
+- Hardened Locus action lookup with prototype-safe registry membership and reserved built-in action-name checks. Corrected staged interaction processing to preserve operation order across Document edits and Descriptor changes.
+- Corrected action-result validation so invalid handler return values reject before durable commitment, preserving the distinction between action failure and post-commit delivery uncertainty.
 
-## Post-Q2 simplification
+## Declarative HSON Events
 
-- Consolidate redundant `opIndex` and `operationIndex` public diagnostic naming.
-- Simplify overly elaborate error-attribution machinery.
-- Consolidate repetitive tests without reducing correctness coverage.
-- Remove demonstrated redundant graph validation and obsolete helpers.
-- Revisit public action-payload typing consistency.
-- Reconcile generated distribution and remaining packaging debt.
+- Added adjacent `events` collections to governed Part definitions, allowing reusable interaction declarations through the reserved `<hson:event>` authoring syntax.
+- Added `event:name` Document attachments, with support for `on:click`, `once`, `stopProp`, and browser-local or Locus-directed behavior references.
+- Added typed `input:data` resolution from inline HSON Data and Part lexical bindings, preserving exact Data values and occurrence-specific arguments.
+- Integrated authored events with canonical interaction Descriptors. Each realized attachment receives independent identity, with atomic admission, subject-path maintenance, movement, replacement, and retirement.
+- Preserved executable attachment intent through controlled authored-source transformations while preventing ordinary valued attributes or mutable graph copies from acquiring that intent.
 
-## Longer-term directions
+## Part Analysis and Editor Diagnostics
 
-- HSON Queries and maintained derived Data.
-- Reactive Data-to-Document composition through Parts.
-- Living Document dependencies and explicit snapshot-versus-live arguments.
-- Progressive enhancement and native no-JavaScript behavior.
-- Further hosted application/server development.
-- Richer editor, Schema, debugging, and semantic-validation tooling.
-- Canonical verification and potential cryptographic integrity features.
+- Extended Part requiredness, reference validation, lexical resolution, and editor navigation to account for authored-event inputs.
+- Improved analysis of opaque declarations, conditional alternatives, repeated occurrences, and Schema-validated Data paths. Scoped execution certainty to each reference's optional ancestry rather than unrelated optional structures elsewhere in the Part.
+
+## Dynamic Library and Interaction Admission
+
+- Extended `map.addLibraries` and `locus.admit` to admit new Libraries and their generated interaction Descriptors atomically, including Parts introduced within the same batch.
+- Made canonical interaction storage unconditional for standalone LiveMaps and Locus-backed LiveMaps, removing content-dependent provisioning and first-interaction restrictions.
+- Preserved exact Descriptor identities, payloads, ordering, and final subject paths across dynamic admission, replay, and restoration.
+
+## Durable Recovery and Echo
+
+- Strengthened prospective interaction-root validation, durable registry integrity, checkpoint admission, covered-tail validation, and recovery of independently admitted Library topology.
+- Corrected recovery ownership and publication ordering so restored Documents and Descriptors become visible together under established Locus authority.
+- Hardened observer error isolation and post-restoration mutation protection.
+- Extended Echo interaction projection and reconciliation to respect feature grants and Document authorization while preserving client-local Descriptors through grant, revocation, and regrant.
+
+## Validation and Developer Tooling
+
+- Replaced the long-running routine pre-commit gate with `check:commit`, validating staged source, builds, TypeScript contracts, inventory integrity, and selected regressions in an isolated checkout.
+- Added `check:sweep` for non-certifying diagnostic execution across the full test inventory, collecting independent assertion failures where continuation is safe.
+- Improved validation reporting, dependency isolation, process accounting, and source-integrity checks.
+- Updated snapshot, SSR, stylesheet, Document continuation, Echo, and Worker acceptance fixtures to reflect unconditional canonical interaction storage.
+
+
+# Interaction System
+
+## Canonical interaction infrastructure
+
+- Established canonical interaction Descriptors in LiveMap, representing listener configuration, subject ownership, Action destinations, and argument data as structured graph state.
+- Integrated interactions with Locus authority, Echo transport, and LiveMap persistence, including admission, projection, replacement, removal, snapshots, and recovery.
+- Established explicit interaction subjects and path-continuity rules. Canonical interaction intent persists independently of browser realization, while native registrations follow their runtime ownership and lifecycle.
+
+## Typed Part arguments and references
+
+- Extended Part authoring with explicit `str` and `num` arguments alongside structured Data and Document arguments.
+- Established directional conventions for outgoing arguments (`name:type=value`) and typed receiving bindings (`type:local=%{incoming}`).
+- Expanded composition-time reference resolution, optional arguments, local lookups, and interpolation, with corresponding diagnostics and validation.
+
+## Registered Actions API
+
+- Standardized registered Actions across LiveTree, LiveMap, and Locus through `.actions.define()` and `.actions.trigger()`.
+- Established two-argument Action handlers receiving execution context and structured HSON Data arguments. Integrated argument contracts, requiredness, and Schema validation.
+- Defined browser-local and Locus-governed execution contexts, preserving their different capabilities and authority boundaries.
+- Connected Actions to canonical interaction dispatch, including event-time argument capture, local execution, hosted Echo delivery, authorization, and Locus-managed mutation and durability.
+- Consolidated shared Action validation and invocation facilities while retaining the distinct execution requirements of each subsystem.
+
+The registered Action API remains under development, with its core registration and execution contracts established.
+
+## HsonDeclarative Events language
+
+- Introduced **`<hson:event>` declarations** as a declarative authoring interface for connecting native browser occurrences to registered Actions.
+- Added governed Part-level `events` collections and element-level `event:name` attachments. Composition resolves declarations into canonical interaction Descriptors associated with the receiving element.
+- Established Event declarations containing an `on:` selector, `local:` or `host:` Action destination, named typed arguments, listener options, and a reserved outcome object.
+- Added outgoing arguments using `name:type=value`, supporting literals, structured Data, composition-time references, and deferred native Event lookups.
+- Introduced portable Event argument plans, preserving unresolved native lookups in canonical state until the corresponding occurrence is delivered.
+- Separated composition-time capture from event-time extraction. Arguments are evaluated in declaration order and admitted as HSON Data before Action execution or hosted transport.
+- Added standalone authored Event installation through LiveTree and canonical Event authoring through LiveMap, alongside Part-managed declarations.
+- Extended lexical validation, source diagnostics, editor completion, and canonical persistence for the new language.
+
+The Event language provides declarative wiring and value extraction without introducing general expressions, conditional execution, or arbitrary computation. Nonempty outcome behaviors remain reserved for future implementation.
+
+## Native pointer and keyboard Events
+
+- Added authored click, pointer down/move/up/cancel, and keyboard down/up selectors.
+- Exposed native pointer coordinates, movement, buttons, identifiers, and modifier keys, alongside keyboard key/code, repetition, and composition properties.
+- Added typed event-time extraction through contextual references such as `^{pointer.clientX}` and `^{key.key}`, using native platform accessors and validated argument plans.
+
+## Listener configuration and lifecycle
+
+- Added declarative `once`, `capture`, `passive`, `preventDefault`, `stopProp`, and `stopImmediateProp` flags.
+- Added Document and Window listener placement while preserving the originating HSON subject as the lifecycle owner.
+- Extended listener reconciliation, cleanup, consumed-`once` handling, and activation continuity across realization changes.
+- Strengthened cleanup and recovery behavior for failed native registration, reentrant disposal, and continuation root replacement.
+
+## Document Library Events and listener parity
+
+- Made individual HSON Document Libraries first-class canonical interaction subjects, independently of element-path subjects.
+- Added direct Document-level `events` declarations, creating canonical interactions without requiring element attachments.
+- Added Library-level `.listen` interfaces for native callbacks and authored Events, eliminating the need to select an incidental root element.
+- Expanded LiveMap's native listener vocabulary toward LiveTree parity, including general Event registration, custom events, typed convenience methods, and listener configuration.
+- Preserved distinct subscription, canonical Descriptor, and governed Locus acceptance semantics. Document-owned interactions remain independent of ordinary root-element replacement.
+
+## Native input and change Events
+
+- Added authored `on:input` and `on:change` selectors.
+- Exposed native `Event.target` properties through explicit paths, including `tagName`, `id`, `name`, `type`, `value`, and `checked`.
+- Supported text inputs, checkboxes, radios, textareas, and selects while preserving native values, browser retargeting, and cross-realm behavior.
+- Enabled Document-level delegated Events to capture originating control information without changing the canonical HSON subject.
+
+## Listener implementation consolidation
+
+- Unified the native listener convenience-method catalogue across LiveTree, selection listeners, and LiveMap Document listeners.
+- Preserved each adapter's registration and ownership semantics while eliminating duplicated method-to-event mappings.
+- Simplified canonical Descriptor preparation and fingerprint generation, reducing repeated conversion of already-admitted interaction data.
+- Removed the obsolete type-only `attachConvenience` export.
+
+## Native form submission and FormData
+
+- Added authored `on:submit` and `on:formdata` selectors, preserving native validation, propagation, cancellation, and event timing.
+- Introduced bounded declarative FormData operations: `formdata:get("name")`, `formdata:getAll("name")`, and `formdata:has("name")`.
+- Implemented selective extraction directly from the browser-supplied FormData object, without additional construction or automatic full-collection serialization.
+- Added explicit `bool` and `arr` Event argument types alongside `str`, `num`, and `data`.
+- Preserved native null results, including missing `get()` values under `str`, separately from empty strings, false, empty arrays, and omitted arguments.
+- Added explicit rejection of selected File values unsupported by HSON Data, while allowing extraction of unrelated fields.
+- Preserved synchronous mutation of native FormData through local Actions. Hosted Actions receive captured, admitted Data without browser objects.
+
+## Tooling, tests, and documentation
+
+- Expanded editor diagnostics and completions for Event declarations, typed arguments, native references, FormData operations, and Action Schema compatibility.
+- Added browser, Node, Worker, Locus, Echo, and recovery coverage for interaction ownership, native event semantics, argument capture, lifecycle management, and hosted execution.
+- Strengthened validation of canonical interaction state, retained history, and atomic commit boundaries.
+- Updated interaction, LiveTree, and Document Library documentation.
+- Adjusted the authoring-package bundle-size regression budget to accommodate the expanded functionality.
+- Completed full repository certification and local commits for the implemented milestones.
+
+Separate completed work from work in progress

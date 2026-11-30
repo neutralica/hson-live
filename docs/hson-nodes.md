@@ -2,7 +2,7 @@
 
 # Hson Spec[1]
 ## Nodes, Structure, and Invariants
-Updated: 2026-07-31
+Updated: 2026-11-23
 
 External Hson transformations lower into one ordered tree representation,
 `HsonNode`; direct generic `fromNode()` admission accepts exactly or rejects.
@@ -10,6 +10,8 @@ The graph preserves the semantic structure needed to project JSON,
 HTML, and Hson, but it is not a byte-for-byte record of source spelling.
 External parsers lower source-specific surface forms; exact node admission
 preserves member/content order and does not coerce attribute values.
+
+Obtain nodes by parsing authored Hson, HTML or JSON, or by using Hson's construction APIs. The diagrams and TypeScript type describe how to inspect the resulting graph. Use structural JSON from `toJson()` for element interchange. It has a different vocabulary from a graph snapshot with `$_tag` and `$_content`. [JSON representation](hson-json.md)
 
 ---
 
@@ -124,6 +126,8 @@ These are the only nodes allowed to contain raw primitive payloads:
 
 Neither may carry attributes. The distinction preserves JSON primitive types
 when values cross an untyped text/markup representation.
+
+At the complete-value boundary, bare HTML text and its JSON string use the same STR. Structural HTML for a typed JSON primitive lowers to its VAL. Complete source carriers such as JSON singleton ELEM text or HTML OBJ scalar content supply context during parsing. Once that context has been consumed, the primitive is the complete value. A named element's text still has its ELEM relationship, and a scalar object member still has its OBJ relationship. Direct generic graph admission requires that distinction to be present already.
 
 ---
 
