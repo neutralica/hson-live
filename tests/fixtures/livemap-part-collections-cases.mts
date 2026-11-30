@@ -686,9 +686,14 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       assert.equal(JSON.stringify(session.now()).includes('secret-only'), false);
       const before = map.capture(), appended = adapter.appendCalls.length;
       const rejected = await echo.action("invalid");
-      assert.ok(rejected.type === "error");
-      assert.equal(rejected.error.code, "LOCUS_ACTION_FAILED");
-      assert.match(rejected.error.message, /Immutable Part \["collection","二"\] rejects replace/);
+      assert.ok(rejected.type === "error" && !rejected.ok);
+      assert.deepEqual(rejected.error, { code: "LOCUS_ACTION_FAILED", message: "Hosted aggregate action failed." });
+      assert.equal(rejected.delivery, "executed");
+      assert.deepEqual(map.capture(), before); assert.equal(adapter.appendCalls.length, appended);
+      const localInvalid = await locus.dispatchAction({ type: "action", id: "local-invalid", name: "invalid" });
+      assert.ok(localInvalid.type === "error" && !localInvalid.ok);
+      assert.equal(localInvalid.error.code, "LOCUS_ACTION_FAILED");
+      assert.match(localInvalid.error.message, /Immutable Part \["collection","二"\] rejects replace/);
       assert.deepEqual(map.capture(), before); assert.equal(adapter.appendCalls.length, appended);
       const accepted = await echo.action("valid"); assert.equal(accepted.type, "ack");
       assert.equal(adapter.appendCalls.length, appended + 1);

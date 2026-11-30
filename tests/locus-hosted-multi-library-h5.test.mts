@@ -238,9 +238,16 @@ draft.doc.must("page").graph(insert_item()); })();
   assert.throws(() => clientMap.data.must("state").at(["count"]).set(9), /library mutation authority/i);
   assert.equal("subscribe" in client, false);
   assert.equal("unsubscribe" in client, false);
+  const beforeInvalid = [serverMap.capture(), clientMap.capture()];
   const invalid = await client.action("invalid");
-  assert.equal(invalid.type, "error");
-  if (invalid.type === "error") assert.match(invalid.error.message, /schema/i);
+  assert.ok(invalid.type === "error" && !invalid.ok);
+  assert.deepEqual(invalid.error, { code: "LOCUS_ACTION_FAILED", message: "Hosted aggregate action failed." });
+  assert.deepEqual([serverMap.capture(), clientMap.capture()], beforeInvalid);
+  const localInvalid = await locus.dispatchAction({ type: "action", id: "local-invalid", name: "invalid" });
+  assert.ok(localInvalid.type === "error" && !localInvalid.ok);
+  assert.equal(localInvalid.error.code, "LOCUS_ACTION_FAILED");
+  assert.match(localInvalid.error.message, /schema/i);
+  assert.deepEqual([serverMap.capture(), clientMap.capture()], beforeInvalid);
   const wrongLibrary = await client.action("document.content.remove", {
       library: "state",
       target: { kind: "path", path: [0, 0, 1, 0, 0] },

@@ -89,7 +89,7 @@ function invalid_values(): unknown[] {
 function action_result_echo(locus: object) {
   type Receive = (raw: string) => void;
   const toClient = new Set<Receive>(), toServer = new Set<Receive>();
-  const received: { type: string; requestId?: string }[] = [];
+  const received: { type: string; requestId?: string; error?: unknown; outcome?: { error?: unknown } }[] = [];
   const socket = (incoming: Set<Receive>, outgoing: Set<Receive>, record?: Receive): LocusWebSocketLike => ({
     send(raw) { record?.(raw); for (const listener of [...outgoing]) listener(raw); },
     close() {},
@@ -167,8 +167,12 @@ async function action_result_admission_cases(check: Check): Promise<void> {
           assert.equal(authorized, beforeAuthorized + (remote === undefined ? 0 : 1));
           if ("error" in test) {
             assert.ok(result.type === "error" && !result.ok);
-            assert.equal(result.error.code, "LOCUS_ACTION_FAILED");
-            assert.match(result.error.message, test.error);
+            if (remote === undefined) {
+              assert.equal(result.error.code, "LOCUS_ACTION_FAILED");
+              assert.match(result.error.message, test.error);
+            } else {
+              assert.deepEqual(result.error, { code: "LOCUS_ACTION_FAILED", message: "Hosted aggregate action failed." });
+            }
             assert.equal(locus.rev, expectedRev, "a rejected action advanced the authority revision");
             assert.equal(Object.hasOwn(result, "result"), false);
             if (remote !== undefined && pending !== undefined) {
@@ -185,8 +189,10 @@ async function action_result_admission_cases(check: Check): Promise<void> {
               assert.equal(retry.completionRev, expectedRev);
               assert.deepEqual(retry.error, result.error);
               assert.equal(calls, beforeCalls + 1);
-              assert.deepEqual(remote.received.filter(frame => frame.requestId === request.requestId).map(frame => frame.type),
-                ["error", "action-status", "error"]);
+              const frames = remote.received.filter(frame => frame.requestId === request.requestId);
+              assert.deepEqual(frames.map(frame => frame.type), ["error", "action-status", "error"]);
+              assert.deepEqual(frames.map(frame => frame.type === "action-status" ? frame.outcome?.error : frame.error),
+                [result.error, result.error, result.error]);
             }
           } else {
             assert.ok(result.type === "ack" && result.ok);
