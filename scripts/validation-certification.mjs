@@ -33,7 +33,10 @@ export function certificationTools(root, temporary) {
   const npmScript = realpathSync(npm);
   const home = resolve(temporary, "home");
   const temp = resolve(temporary, "tmp");
-  for (const path of [home, temp]) mkdirSync(path, { recursive: true, mode: 0o700 });
+  // The full checkout owner selects a short /tmp parent on macOS so the
+  // nested editor profiles stay within the native Unix socket path limit.
+  const editorProfiles = resolve(temporary, "vscode");
+  for (const path of [home, temp, editorProfiles]) mkdirSync(path, { recursive: true, mode: 0o700 });
   const base = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
     /^(?:LANG|LC_\w+|TZ|https?_proxy|all_proxy|no_proxy|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(name)));
   Object.assign(base, { PATH: [...new Set(paths)].join(delimiter), HOME: home, TMPDIR: temp,
@@ -58,6 +61,19 @@ export function certificationTools(root, temporary) {
         "/Applications/Chromium.app/Contents/MacOS/Chromium", "google-chrome", "chromium", "chromium-browser"], paths);
       hosts.chrome = executable ? { status: "available", executable } : { status: "unavailable", reason: "Chrome/Chromium executable not found" };
       if (executable) base.HSON_CHROME_BIN = executable;
+    }
+    if (required.has("vscode")) {
+      const executable = findExecutable(["/Applications/Visual Studio Code.app/Contents/MacOS/Code",
+        "/usr/share/code/code", "/opt/visual-studio-code/code"], paths);
+      const sdk = executable && (process.platform === "darwin"
+        ? resolve(dirname(executable), "../Resources/app/extensions/node_modules/typescript/lib")
+        : resolve(dirname(executable), "resources/app/extensions/node_modules/typescript/lib"));
+      hosts.vscode = executable ? { status: "available", executable, sdk }
+        : { status: "unavailable", reason: "Installed VS Code executable not found" };
+      if (executable) {
+        base.HSON_VSCODE_EXECUTABLE = executable;
+        base.HSON_VSCODE_TEST_ROOT = editorProfiles;
+      }
     }
     if (required.has("loopback-listener")) {
       hosts["loopback-listener"] = await new Promise(done => {

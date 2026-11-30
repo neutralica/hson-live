@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import Module from "node:module";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -582,4 +583,4 @@ appendFileSync("builds.txt", "finish " + revision + "\\n");`);
   }
 }
 
-void main().catch(error => { console.error(error); process.exitCode = 1; });
+void test("Local host extension adapter with real runners", main);

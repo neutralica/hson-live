@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { HsonBindingCache, binding_definition_at, binding_highlights, overlay_binding_highlights } from "../src/binding-intelligence.js";
@@ -419,4 +420,4 @@ check('active themes receive standard categories without a House palette overrid
 console.log(`# ${checks} binding intelligence checks passed`);
 
 }
-void run().catch(error => { console.error(error); process.exitCode = 1; });
+void test("Part binding intelligence", run);

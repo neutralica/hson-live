@@ -1,3 +1,4 @@
+import { completeEditorTest } from "./completion.js";
 import assert from "node:assert/strict";
 import { readFile, writeFile, access } from "node:fs/promises";
 import { join } from "node:path";
@@ -126,7 +127,7 @@ async function verify_part_appearance(workspace: string, extensionPath: string) 
   console.log('ok - rendered Part system/Library/member/separator colors in Hson, Markdown, TS and TSX; House, external theme and explicit semantic/TextMate overrides');
 }
 
-export async function run(): Promise<void> {
+async function runAssertions(): Promise<void> {
   const workspace = process.env.HSON_HOUSE_WORKSPACE;
   assert.ok(workspace);
   const extension = vscode.extensions.getExtension('terminal-gothic.hson-language');
@@ -337,4 +338,9 @@ export async function run(): Promise<void> {
   for (let attempt = 0; attempt < 50 && vscode.window.activeColorTheme.kind !== vscode.ColorThemeKind.HighContrast; attempt++) await pause();
   assert.equal(vscode.window.activeColorTheme.kind, vscode.ColorThemeKind.HighContrast);
   console.log('ok - non-House and high-contrast selection, semantic override and disabled highlighting retained');
+}
+
+export async function run(): Promise<void> {
+  await runAssertions();
+  await completeEditorTest("house");
 }

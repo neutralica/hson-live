@@ -12,7 +12,7 @@ export const HSON_LIVE_TEST_METADATA = Object.freeze({
   id: "echo.http2", title: "Echo HTTP/2 multiplexed semantic transport", category: "Echo", runtime: "node-real-http2",
   tags: Object.freeze(["echo", "http2", "locus", "stream", "node-host"]),
 });
-const events = create_test_event_emitter("echo.http2");
+const events = create_test_event_emitter("echo.http2", undefined, import.meta.url);
 events.case_begin("multiplex", "HTTP/2 stream and independent finite request");
 
 const cert = await readFile(new URL("./fixtures/livehost-tls/cert.pem", import.meta.url));

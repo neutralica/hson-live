@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import { roleCatalog } from "../src/appearance-model.js";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -276,4 +277,4 @@ async function run() {
   console.log('ok - receiving, sending, iteration and reference catalog examples satisfy existing Part contracts');
   console.log('ok - House exact TS/TSX sigil, colon, role, quote and standalone scope/range parity');
 }
-run().catch(error => { console.error(error); process.exitCode = 1; });
+void test("House themes and scopes", run);

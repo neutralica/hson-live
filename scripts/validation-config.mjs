@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 // Native stages share a file convention and only declare preparation inputs here.
 export const nativeTestFamilies = Object.freeze({
   "node:standalone": { standalone: true },
@@ -105,10 +107,9 @@ export const artifactOutputs = Object.freeze({
   "pack:validation": ["tmp/validation-artifacts/hson-live.tgz"],
   "build:schema-fixtures": ["tests/fixtures/hson-schema-mvp/out/producer.d.ts",
     "tests/fixtures/hson-schema-document/out/producer.d.ts"],
-  "build:editor": ["editors/vscode-hson/dist/extension.js", "editors/vscode-hson/dist/local-host-runner.cjs",
+  "build:editor": ["editors/vscode-hson/dist/extension.js", "editors/vscode-hson/dist/onig.wasm",
+    "editors/vscode-hson/dist/local-host-runner.cjs",
     "editors/vscode-hson/node_modules/hson-schema-typescript-plugin/dist/index.cjs"],
-  "build:editor-tests": ["editors/vscode-hson/.test-dist/baseline-integration.cjs",
-    "editors/vscode-hson/.test-dist/integration.cjs"],
   "vscode:package:built": ["editors/vscode-hson/hson-language.vsix"],
 });
 
@@ -148,7 +149,7 @@ export function gateCommands(scripts, mode) {
   if (mode === "check") return [...ordinary];
   if (mode === "commit") return [...commit];
   if (mode === "full") return ["check:source", ...ordinary,
-    "hson-schema:check", "measure:echo-browser-packaging", "vscode:package:built",
+    "hson-schema:check", "measure:echo-browser-packaging", "build:editor-tests", "vscode:package:built", ...extended,
     "node:full", "node:fixtures-full", "node:dist-full", "node:dist-slow", "node:packed-full", "node:editor-dist-full", ...additional];
   if (mode === "extended") return ["build", ...extended];
   throw new Error(`Unknown validation gate: ${mode}`);
@@ -175,63 +176,121 @@ const workerRoute = "Module-level test body launches the target through reposito
 const browserRoute = "Module-level setup bundles/serves the target, launches Chrome, navigates to the test page and awaits browser results.";
 const editorRoute = "Module-level VS Code launch selects the built extensionTestsPath and awaits completion; build-tests maps it to the declared source.";
 const workerSources = [["tests/helpers/repository-typescript-worker.mts","fef383acc2f4b8a5cd123a79e62782d3b68f407f8a76589777aec6155878795d"],["tests/helpers/repository-typescript-worker-register.mjs","840268da795e23debeed315c1120364efeab15922d7862713cde38cb2ca0c82b"]];
-const editorSources = [["editors/vscode-hson/scripts/build-tests.mjs","19f54d27280827f58ddafd6c70d276d54e9af54aa6fdb309f61746ee37f3fd27"]];
-const appearanceLauncher = ["editors/vscode-hson/tests/integration/run-appearance.mjs", "8d9b41fb67dfbd4b33968b9e0a19fb53e7419dc78de34e69804246f1b51f9882"];
+const hostIsolation = ["scripts/validation-host-flags.mjs", "51375b7fdc8367920329c219d812c884c1993de8cf140e215214c60aa87a0657"];
+const editorSources = [["editors/vscode-hson/scripts/build-tests.mjs","6718a6a550f3cd8f44dc5ef5449e0586a249bfed50769a57df82ab124b74189a"]];
+const appearanceLauncher = ["editors/vscode-hson/tests/integration/run-appearance.mjs", "d49f6b74164201965c612225938ef92df136e351a9e19a6ac4e0280cda7fc293"];
 const appearanceDriver = ["editors/vscode-hson/tests/integration/appearance-driver.mjs", "830e6b3b1e4a498e8e53afb5c788ecc06ffb7919b6ea5ceb54cfff20bf90e222"];
 const appearanceTransitions = "editors/vscode-hson/tests/appearance-transitions.test.ts";
 
 export const declaredExecution = Object.freeze({
   [appearanceLauncher[0]]: { sha256: appearanceLauncher[1], route: "Two awaited isolated VS Code launches execute the build-tests appearance.ts bundle. Default uses extensionTestsPath; --scratchpads selects the startup driver, passes real workspace Memento, awaits run() across native restarts and requires both result files to report success. The second process reuses the temporary profile without hot-exit backups.",
-    targets: [["editors/vscode-hson/tests/integration/appearance.ts","editor-runner"]], sources: [...editorSources, ["editors/vscode-hson/tests/integration/binding-colors.mjs","0636907a888add172a41d4f5b06ea0fedb3827fcc2c8a007f08f58729157a59d"], appearanceDriver] },
+    targets: [["editors/vscode-hson/tests/integration/appearance.ts","editor-runner"]], sources: [hostIsolation, ...editorSources, ["editors/vscode-hson/tests/integration/binding-colors.mjs","0636907a888add172a41d4f5b06ea0fedb3827fcc2c8a007f08f58729157a59d"], appearanceDriver] },
   "editors/vscode-hson/tests/integration/appearance.ts": {
-    sha256: "9ba70acd20996f43542aed77b64f78e42988c53be4a79df8888f5ed49429d8fd",
+    sha256: "f52f256695402a41e185d0755471589bb17ed9cd7543c69900c56598aae78d0a",
     route: "The initial default VS Code launch awaits checkAppearanceTransitions. Scratchpad and reload phases return through their own branches before that call.",
     targets: [[appearanceTransitions, "suite-call"]], sources: [appearanceLauncher, ...editorSources],
     withLaunch: [appearanceLauncher[0], ""],
   },
   "editors/vscode-hson/tests/appearance.test.ts": {
-    sha256: "afe77a7eb009580f5aa9888747b4790177a4191a4b3f89a8d50fd2acbddd7f2c",
+    sha256: "b5ad5d52c3f2457336763ee3f62bb7c771aeef7cc9eb725f828aa1993eec86b4",
     route: "The Node appearance bundle installs a vscode module stub, then imports and awaits checkAppearanceTransitions before restoring the module loader.",
     targets: [[appearanceTransitions, "dynamic-import"]], sources: [...editorSources],
     providedRequirement: "vscode",
   },
-  "scripts/run-document-css-reconciliation-browser.mjs": { sha256: "d2f13b8403334bd2af3f8ee86f741992a2305221c6090258a95410be48eef3d0", route: browserRoute,
-    targets: [["tests/fixtures/css-selector-browser-cases.mts", "browser-runner"], ["tests/fixtures/universal-css-map-browser-cases.mts", "browser-runner"], ["tests/fixtures/document-css-reconciliation-browser-cases.mts", "browser-runner"]], sources: [] },
-  "editors/vscode-hson/tests/integration/run-baseline.mjs": { sha256: "acaeb7f3ebd1eb5a7f4cc94791e6ec8862d2fae45eef016b7f91e8d08305b6e5", route: "Both awaited VS Code profiles launch the build-tests baseline.ts bundle through the default extensionTestsPath. The development run loads the compiled extension in isolated profiles. The installed variant first installs the VSIX and uses a separate development driver. Explicit test-path overrides select an alternate run.",
-    targets: [["editors/vscode-hson/tests/integration/baseline.ts","editor-runner"]], sources: [...editorSources] },
-  "editors/vscode-hson/tests/integration/run-consumer.mjs": { sha256: "6d248e56b4eace111382a8a4211c0c2a96693760f9d2039d6c59570e54c36a84", route: editorRoute,
-    targets: [["editors/vscode-hson/tests/integration/suite.ts","editor-runner"]], sources: [...editorSources] },
-  "editors/vscode-hson/tests/integration/run-house.mjs": { sha256: "a1b9b66af2894ff2c48c442a0d9256c99a87f8c44902bdb743d81c8ed083eda2", route: editorRoute,
-    targets: [["editors/vscode-hson/tests/integration/house.ts","editor-runner"]], sources: [...editorSources] },
-  "editors/vscode-hson/tests/integration/run-legibility.mjs": { sha256: "8b1e8b8492d0c996e932e31955ec7afd3606b4c186c69bb486607a0318b8c568", route: editorRoute,
-    targets: [["editors/vscode-hson/tests/integration/legibility.ts","editor-runner"]], sources: [...editorSources] },
-  "editors/vscode-hson/tests/integration/run.mjs": { sha256: "7085a765dc25837cbb3f9f99d3fc3ed14f65d88283ae4c71df5eb953f73b07c6",
+  "scripts/run-document-css-reconciliation-browser.mjs": { sha256: "03f3fbed66e4cde3c5dd94e5dd809af4a1dddffb3552ccb5792d057c2705c990", route: browserRoute,
+    targets: [["tests/fixtures/css-selector-browser-cases.mts", "browser-runner"], ["tests/fixtures/universal-css-map-browser-cases.mts", "browser-runner"], ["tests/fixtures/document-css-reconciliation-browser-cases.mts", "browser-runner"]], sources: [hostIsolation] },
+  "editors/vscode-hson/tests/integration/run-baseline.mjs": { sha256: "48d7b9c5fa22903ae354240780db3a6123b937dd883acab46ad83788ffe97479", route: "Both awaited VS Code profiles launch the build-tests baseline.ts bundle through the default extensionTestsPath. The development run loads the compiled extension in isolated profiles. The installed variant first installs the VSIX and uses a separate development driver. Explicit test-path overrides select an alternate run.",
+    targets: [["editors/vscode-hson/tests/integration/baseline.ts","editor-runner"]], sources: [hostIsolation, ...editorSources] },
+  "editors/vscode-hson/tests/integration/run-consumer.mjs": { sha256: "1725e53e74f72192a1c6999de63621103a9ae7501330b226649fa110542b19d8", route: editorRoute,
+    targets: [["editors/vscode-hson/tests/integration/suite.ts","editor-runner"]], sources: [hostIsolation, ...editorSources] },
+  "editors/vscode-hson/tests/integration/run-house.mjs": { sha256: "4b9524e59aed6d2a2eb73bd09f5224c045faa061789b2b62b62aa7825bcc5711", route: editorRoute,
+    targets: [["editors/vscode-hson/tests/integration/house.ts","editor-runner"]], sources: [hostIsolation, ...editorSources] },
+  "editors/vscode-hson/tests/integration/run-legibility.mjs": { sha256: "038ed7e82fd23e1fb246451f77449870a4fefe098992167aafd1d6021982fe09", route: editorRoute,
+    targets: [["editors/vscode-hson/tests/integration/legibility.ts","editor-runner"]], sources: [hostIsolation, ...editorSources] },
+  "editors/vscode-hson/tests/integration/run.mjs": { sha256: "35465b2cbefaedf2756765879ea4f441fcb3a5f0ef49a3c17c812d3b0502104e",
     route: "The launcher awaits the built suite.ts bundle in an isolated VS Code profile. The broad, Event and structural keyboard runs await the editor driver, and assert the logged SDK when specified. The broad run also awaits the restricted-mode control.",
-    targets: [["editors/vscode-hson/tests/integration/suite.ts","editor-runner"]], sources: [...editorSources, ["editors/vscode-hson/tests/integration/binding-colors.mjs","0636907a888add172a41d4f5b06ea0fedb3827fcc2c8a007f08f58729157a59d"], appearanceDriver] },
-  "scripts/run-browser-realization-parser-closure.mjs": { sha256: "12ffbeca67bde08203a878a926165099761c75b48a139e2d50b2a4b674e3c041", route: browserRoute,
-    targets: [["tests/browser/browser-realization-parser-closure.acceptance.html","browser-runner"],["tests/browser/browser-realization-parser-closure.entry.mjs","browser-runner"]], sources: [["tests/browser/browser-realization-parser-closure.acceptance.html","7b132a9dcba2ad80e3e5daad48a44b01d20afcc1e9f456df1bf2cc19c8a56472"]] },
-  "scripts/run-canonical-interactions-browser.mjs": { sha256: "5e79806992c0480d14807f76b068f398e859f79854322d0d0950269f84acc12a", route: browserRoute,
-    targets: [["tests/browser/canonical-interactions.acceptance.html","browser-runner"],["tests/browser/canonical-interactions.entry.mjs","browser-runner"]], sources: [["tests/browser/canonical-interactions.acceptance.html","03a819cc9ff000027d6f8b2824a0a0c252922de1a2f888fffceb3d69636ddab9"],["tests/browser/canonical-interactions.entry.mjs","94a151b1426e9678ecbf248dbbf3ac5c74e5b8265b44685b73fc13c21f05812a"]] },
-  "scripts/run-document-ssr-browser.mjs": { sha256: "93a7e5c991b8f5117acc908f4944753b48c3d1c37524e5819287809d8bea6fc2", route: browserRoute,
-    targets: [["tests/browser/document-ssr.acceptance.html","browser-runner"],["tests/browser/document-ssr.entry.mjs","browser-runner"]], sources: [["tests/browser/document-ssr.acceptance.html","82c39d0c4a820c694ee84e01408e416c81ef68a2e3fc790f8b8d7ec51d23544c"]] },
-  "scripts/run-document-ssr-subjects-browser.mjs": { sha256: "bda8a15d914571ce865eb407ece2dd09e60242e946390f761c3fbddbbd90ae50", route: browserRoute,
-    targets: [["tests/browser/document-portable-graft.entry.mjs","browser-runner"]], sources: [] },
-  "scripts/run-echo-http-browser.mjs": { sha256: "74da74b167b674f0243a06bdac0f659530e8f2102fa3a33cd02c8afde2e41934", route: browserRoute,
-    targets: [["tests/browser/echo-http.entry.mjs","browser-runner"],["tests/browser/echo-http.acceptance.html","browser-runner"]], sources: [["tests/browser/echo-http.acceptance.html","647c2b7c6493723fb4ff1586efd0b6dee96cf7f5a291607f5e8c656672ef78e3"]] },
-  "scripts/run-echo-receiving-handoff-browser.mjs": { sha256: "ea91c190b9f2cd68b60943ad0a1cee967cf69e1d41d34e67c92b7a2bceb16a5b", route: browserRoute,
-    targets: [["tests/browser/echo-receiving-handoff.entry.mjs","browser-runner"]], sources: [] },
-  "scripts/run-hosted-continuation-browser.mjs": { sha256: "5593f0fdfb8c020f94c9c6fa3f838e7730534732aa02de6310c370313e6adb6e", route: browserRoute,
-    targets: [["tests/browser/hosted-continuation.entry.mjs","browser-runner"]], sources: [] },
-  "scripts/run-inline-style-browser.mjs": { sha256: "3a728cf57397d1ed8d58f9e82ab2f2fee55e5f1a8c982f37a4a7b4bfbd153473", route: "Top-level HTML module extraction and bundle; HTTP /probe.js; Chrome Page.navigate and awaited browser results.",
-    targets: [["tests/browser/inline-style.acceptance.html","browser-runner"]], sources: [["tests/browser/inline-style.acceptance.html","747c994a3f7bd2e1839c638ab08a762f2be327bcc193b8514f80332c9e0011f5"]] },
-  "scripts/run-livetree-form-properties-browser.mjs": { sha256: "e047509bdaaaf94923979dd95f28d2a66ce5acc1f38bc98a59f3bba359cd0229", route: browserRoute,
-    targets: [["tests/browser/livetree-form-properties.acceptance.html","browser-runner"],["tests/browser/livetree-form-properties.entry.mjs","browser-runner"]], sources: [["tests/browser/livetree-form-properties.acceptance.html","feca672cfdef89765a66a7fb4f8c1230478c31cde998c1fd3ee30a69a2af2b24"]] },
-  "scripts/run-scout-browser.mjs": { sha256: "a75d50b840489dce4cf3e665a1a78e43b661ed5f10ae3f1205ae67963bda3362", route: "Top-level try bundles advanced entries and awaits browser results; then awaits the automatic browser runner, which serves the published bootstrap and relative runtime companion unchanged.",
-    targets: [["tests/browser/scout.entry.mjs","browser-runner"],["tests/browser/scout-registration.entry.mjs","browser-runner"],["scripts/run-scout-auto-browser.mjs","dynamic-import"]], sources: [["scripts/run-scout-auto-browser.mjs", "8199ae9f9d9723f1d0238a081d1819a0c2ea8077079d3673b28f05363d89554f"]] },
-  "scripts/run-transform-trust-ingress-browser.mjs": { sha256: "ceeaa787d47b88365d667ce9dada7bc3c9e2014dcf3fd05e547e1dab35525a9d", route: browserRoute,
-    targets: [["tests/browser/transform-trust-ingress.acceptance.html","browser-runner"],["tests/browser/transform-trust-ingress.entry.mjs","browser-runner"]], sources: [["tests/browser/transform-trust-ingress.acceptance.html","eb5f5a8760064631b529575ced6a377007bf985796c648d9accb2a25c88f6763"]] },
+    targets: [["editors/vscode-hson/tests/integration/suite.ts","editor-runner"]], sources: [hostIsolation, ...editorSources, ["editors/vscode-hson/tests/integration/binding-colors.mjs","0636907a888add172a41d4f5b06ea0fedb3827fcc2c8a007f08f58729157a59d"], appearanceDriver] },
+  "scripts/run-browser-realization-parser-closure.mjs": { sha256: "16ef4874e1ff4136d14fc15327cfe9d3d2ca1499bd59c6a0bc3743026528df8a", route: browserRoute,
+    targets: [["tests/browser/browser-realization-parser-closure.acceptance.html","browser-runner"],["tests/browser/browser-realization-parser-closure.entry.mjs","browser-runner"]], sources: [hostIsolation, ["tests/browser/browser-realization-parser-closure.acceptance.html","7b132a9dcba2ad80e3e5daad48a44b01d20afcc1e9f456df1bf2cc19c8a56472"]] },
+  "scripts/run-canonical-interactions-browser.mjs": { sha256: "d20abcf63b3a86a1daae91756c51ea16c3468278ac69422a90a8c8653d767c70", route: browserRoute,
+    targets: [["tests/browser/canonical-interactions.acceptance.html","browser-runner"],["tests/browser/canonical-interactions.entry.mjs","browser-runner"]], sources: [hostIsolation, ["tests/browser/canonical-interactions.acceptance.html","03a819cc9ff000027d6f8b2824a0a0c252922de1a2f888fffceb3d69636ddab9"],["tests/browser/canonical-interactions.entry.mjs","94a151b1426e9678ecbf248dbbf3ac5c74e5b8265b44685b73fc13c21f05812a"]] },
+  "scripts/run-document-ssr-browser.mjs": { sha256: "ce159a589b1357dfbe77974159e89b8eb7f83345c81f2e73c05be71f790ddcfc", route: browserRoute,
+    targets: [["tests/browser/document-ssr.acceptance.html","browser-runner"],["tests/browser/document-ssr.entry.mjs","browser-runner"]], sources: [hostIsolation, ["tests/browser/document-ssr.acceptance.html","82c39d0c4a820c694ee84e01408e416c81ef68a2e3fc790f8b8d7ec51d23544c"]] },
+  "scripts/run-document-ssr-subjects-browser.mjs": { sha256: "0fd3daf19d963d14a527989a9d26377c72cdbe3f77a7871bdf73fc0c36afd876", route: browserRoute,
+    targets: [["tests/browser/document-portable-graft.entry.mjs","browser-runner"]], sources: [hostIsolation] },
+  "scripts/run-echo-http-browser.mjs": { sha256: "f215f765b4d55818cd81c5132acf9f0d0c01cadd92b6d873a526fa3e6d2d4f5a", route: browserRoute,
+    targets: [["tests/browser/echo-http.entry.mjs","browser-runner"],["tests/browser/echo-http.acceptance.html","browser-runner"]], sources: [hostIsolation, ["tests/browser/echo-http.acceptance.html","647c2b7c6493723fb4ff1586efd0b6dee96cf7f5a291607f5e8c656672ef78e3"]] },
+  "scripts/run-echo-receiving-handoff-browser.mjs": { sha256: "a155b3dd3417c4bfb7f30a5082639d2c80eec448a817022da2273b47118490e8", route: browserRoute,
+    targets: [["tests/browser/echo-receiving-handoff.entry.mjs","browser-runner"]], sources: [hostIsolation] },
+  "scripts/run-hosted-continuation-browser.mjs": { sha256: "fec4f1cbf46e12a8c8c72030406ee1aff2f4729f7e2ac90f8258898a47443606", route: browserRoute,
+    targets: [["tests/browser/hosted-continuation.entry.mjs","browser-runner"]], sources: [hostIsolation] },
+  "scripts/run-inline-style-browser.mjs": { sha256: "1efe63f34ea13813781f55738ae7abde4f13d0508d243042d41c0b82e62b28ba", route: "Top-level HTML module extraction and bundle; HTTP /probe.js; Chrome Page.navigate and awaited browser results.",
+    targets: [["tests/browser/inline-style.acceptance.html","browser-runner"]], sources: [hostIsolation, ["tests/browser/inline-style.acceptance.html","747c994a3f7bd2e1839c638ab08a762f2be327bcc193b8514f80332c9e0011f5"]] },
+  "scripts/run-livetree-form-properties-browser.mjs": { sha256: "96a55e027f4dee005d9670ffd188b37ff40442fed91491d73ebcb8e84e12b966", route: browserRoute,
+    targets: [["tests/browser/livetree-form-properties.acceptance.html","browser-runner"],["tests/browser/livetree-form-properties.entry.mjs","browser-runner"]], sources: [hostIsolation, ["tests/browser/livetree-form-properties.acceptance.html","feca672cfdef89765a66a7fb4f8c1230478c31cde998c1fd3ee30a69a2af2b24"]] },
+  "scripts/run-scout-browser.mjs": { sha256: "2a212abbd062bbd47ca2079b3ca40be3caee4a1b1db83eb86b1fcb4b4ac33c8f", route: "Top-level try bundles advanced entries and awaits browser results; then awaits the automatic browser runner, which serves the published bootstrap and relative runtime companion unchanged.",
+    targets: [["tests/browser/scout.entry.mjs","browser-runner"],["tests/browser/scout-registration.entry.mjs","browser-runner"],["scripts/run-scout-auto-browser.mjs","dynamic-import"]], sources: [hostIsolation, ["scripts/run-scout-auto-browser.mjs", "74c1d560e5c48ed318484c8516cd9ea8d6bed4384d466935f0c008fd4dcd8e7d"]] },
+  "scripts/run-transform-trust-ingress-browser.mjs": { sha256: "4a0cd61410977f355a262770965f3316b98480ea24b9a751933cee00fa944206", route: browserRoute,
+    targets: [["tests/browser/transform-trust-ingress.acceptance.html","browser-runner"],["tests/browser/transform-trust-ingress.entry.mjs","browser-runner"]], sources: [hostIsolation, ["tests/browser/transform-trust-ingress.acceptance.html","eb5f5a8760064631b529575ced6a377007bf985796c648d9accb2a25c88f6763"]] },
   "tests/fixtures/schema-2.0/object-wildcards.mts": { sha256: "96c1b52d3fa9a891287d3dd4afcd4e3cfbb0852802b68ee51b8664b4457d8565", route: "The imported node:test suite registers an awaited Worker transport check, launches the real reconstruction target and awaits its results.",
     targets: [["tests/fixtures/schema-2.0/object-transport.worker.mts","worker-launch"]], sources: [...workerSources] },
-  "tests/locus-scoped-ssr.acceptance.mts": { sha256: "95fabba6d03870a02c35eff8e2f5c3cd369b612a28e6610a5b02bfac7d13b6ee", route: "Module-level test body launches the target through repository_typescript_worker (directly or in an awaited Promise executor) and awaits its result. Module-level Node restart uses the target as its entry argument and checks exit/output.",
+  "tests/locus-scoped-ssr.acceptance.mts": { sha256: "1feca5c6203b643bf5c831979379dc5d332423b089826b93d6ca4f5b5f3fc488", route: "Module-level test body launches the target through repository_typescript_worker (directly or in an awaited Promise executor) and awaits its result. Module-level Node restart uses the target as its entry argument and checks exit/output.",
     targets: [["tests/fixtures/locus-scoped-ssr.worker.mts","worker-launch"],["tests/fixtures/locus-scoped-ssr.restart.mts","subprocess-launch"]], sources: [...workerSources] },
 });
+
+export function projectTest(name, command) {
+  if (!["check:source", "check:tests", "check:tooling", "check:entrypoints",
+    "check:editor", "check:schema-consumers", "hson-schema:check"].includes(name)) return;
+  const editor = name === "check:editor";
+  const schema = name === "check:schema-consumers" || name === "hson-schema:check";
+  const editorRoot = "editors/vscode-hson";
+  const selected = editor
+    ? JSON.parse(readFileSync(new URL("../" + editorRoot + "/package.json", import.meta.url), "utf8")).scripts["check:source"]
+    : command;
+  const pattern = schema
+    ? /^node --import=tsx scripts\/hson-schema\.mts check --project ([./\w-]+\.json)$/
+    : /^tsc -p ([./\w-]+\.json)(?: --noEmit)?$/;
+  const projects = selected.split(/\s+&&\s+/).map(leg => {
+    const match = pattern.exec(leg);
+    if (!match) throw new Error("Unrecognized configured project command: " + leg);
+    return editor ? editorRoot + "/" + match[1] : match[1];
+  });
+  return { file: "scripts/check-validation-projects.mjs", argv: [editor ? "editor-typescript" : schema ? "schema" : "typescript", ...projects],
+    editorInstall: editor, requirements: [] };
+}
+
+// The existing package commands own the host drivers. Legacy aliases continue
+// to work while the precise host modes are also selectable in the full plan.
+export function hostTest(name, command) {
+  if (name === "build:editor-tests") {
+    return { editorInstall: true, file: "editors/vscode-hson/scripts/build-tests.mjs", argv: [], requirements: [] };
+  }
+  const group = /^node scripts\/run-node-tests\.mjs --editor (standalone|source|built|dist|local-host)$/.exec(command)?.[1];
+  if (group) {
+    const dependsOn = group === "standalone" ? [] : ["build:editor-tests"];
+    if (group === "built" || group === "local-host") dependsOn.push("build:editor");
+    if (group === "dist" || group === "local-host") dependsOn.push("build");
+    return { editor: true, argv: ["--editor", group], dependsOn, requirements: group === "local-host" ? ["loopback-listener"] : [] };
+  }
+  const editor = name.startsWith("test:editor-");
+  const browser = name.endsWith("-browser") || name === "test:browser-realization-parser-closure";
+  const network = !browser && (extended.includes(name) || name === "test:locus-scoped-ssr");
+  if (!editor && !browser && !network && !["check:hson-diagnostics", "check:typescript-observability", "test:schema-editor-tsserver", "measure:echo-browser-packaging"].includes(name)) return;
+  const invocation = /^node (--import=tsx )?([./\w-]+\.m?[jt]s)((?: [./\w=:-]+)*)$/.exec(command);
+  if (!invocation) throw new Error("Unsupported host test command for " + name);
+  const file = invocation[2];
+  const argv = invocation[3].trim().split(" ").filter(Boolean);
+  const requirements = browser ? ["chrome"] : editor ? ["vscode"] : [];
+  const editorNetwork = editor && /\/run(?:-appearance|-house)?\.mjs$/.test(file) && argv[0] !== "parts";
+  if (browser || network || editorNetwork) requirements.push("loopback-listener");
+  const dependsOn = [];
+  let requireNativeTyping = false;
+  if (editor) {
+    const integration = file.endsWith("/run.mjs");
+    dependsOn.push("build:editor-tests", argv.includes("--installed") ? "vscode:package:built" : "build:editor");
+    if (integration) dependsOn.push("build");
+    if (file.endsWith("/run-consumer.mjs")) dependsOn.push("pack:validation");
+    requireNativeTyping = integration && ["full", "typing"].includes(argv[0]);
+  }
+  return { editor, file, argv, typescript: Boolean(invocation[1]), requirements, dependsOn, requireNativeTyping };
+}

@@ -1,3 +1,4 @@
+import { editorNodeFiles } from "../editors/vscode-hson/scripts/build-tests.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
@@ -68,12 +69,14 @@ export function createInventory(root = repositoryRoot, config = configuration) {
   const compilerOptions = ts.readConfigFile(resolve(root, "tsconfig.json"), ts.sys.readFile).config?.compilerOptions ?? {};
   const builder = ts.createSourceFile("build-tests.mjs", read(`${editor}/scripts/build-tests.mjs`), ts.ScriptTarget.Latest, true);
   function entries(node) {
-    if (ts.isPropertyAssignment(node) && node.name.getText(builder) === "entryPoints" && ts.isObjectLiteralExpression(node.initializer)) {
+    if ((ts.isPropertyAssignment(node) || ts.isVariableDeclaration(node)) && node.name.getText(builder) === "entryPoints"
+      && node.initializer && ts.isObjectLiteralExpression(node.initializer)) {
       for (const property of node.initializer.properties) {
-        if (ts.isPropertyAssignment(property) && ts.isStringLiteral(property.initializer)) {
-          const key = property.name.getText(builder).replaceAll('"', "");
-          generated.set(`${editor}/.test-dist/${key}.cjs`, `${editor}/${property.initializer.text}`);
-        }
+        if (!ts.isPropertyAssignment(property)) continue;
+        const value = ts.isArrayLiteralExpression(property.initializer) ? property.initializer.elements[0] : property.initializer;
+        if (!value || !ts.isStringLiteral(value)) continue;
+        const key = property.name.getText(builder).replaceAll('"', "");
+        generated.set(`${editor}/.test-dist/${key}.cjs`, `${editor}/${value.text}`);
       }
     }
     ts.forEachChild(node, entries);
@@ -266,6 +269,15 @@ export function createInventory(root = repositoryRoot, config = configuration) {
       }
       if (part.node) {
         const path = relative(root, resolve(root, prefix, part.node[1]));
+        const editorGroup = path === "scripts/run-node-tests.mjs" && /^ --editor ([\w-]+)$/.exec(part.node[2])?.[1];
+        if (editorGroup) {
+          for (const file of editorNodeFiles(editorGroup)) {
+            const input = `${editor}/${file}`;
+            const target = generated.get(input) ?? known(input);
+            if (target) targets.add(target);
+          }
+          continue;
+        }
         const target = generated.get(path) ?? known(path);
         if (target) {
           targets.add(target);
@@ -432,6 +444,9 @@ export function createInventory(root = repositoryRoot, config = configuration) {
     duplicates[gate] = [...owners].filter(([, names]) => names.length > 1).map(([suite, commands]) => ({ suite, commands }));
   }
   for (const repetitions of Object.values(duplicates)) for (const { suite, commands: names } of repetitions) {
+    // The legacy catalog records shared source paths. Native editor stages
+    // prove the distinct Node, built, installed and profile-mode executions.
+    if (names.every(name => config.hostTest?.(name, scripts[name])?.editor)) continue;
     const allowed = Object.entries(existingRepeatedBodies).filter(([ancestor]) => closure([ancestor]).has(suite)).flatMap(([, names]) => names);
     if (names.some(name => !allowed.includes(name))) errors.push(`Unintended duplicate aggregate body: ${suite} via ${names.join(", ")}`);
   }

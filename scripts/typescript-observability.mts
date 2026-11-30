@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -584,7 +586,7 @@ if (invokedPath === resolve(fileURLToPath(import.meta.url))) {
       process.exitCode = 1;
     }
   } else {
-    try {
+    await test("Configured TypeScript project ownership and stock tsserver parity", () => {
       const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
       const audit = run_observability_check(repositoryRoot);
       const counts = {
@@ -597,15 +599,8 @@ if (invokedPath === resolve(fileURLToPath(import.meta.url))) {
         inferredNegative: audit.editor.classifiedProjects.negative.inferred,
         inferredArtifact: audit.editor.classifiedProjects.artifact.inferred,
       };
-      if (audit.errors.length > 0) {
-        console.error(audit.errors.join("\n"));
-        process.exitCode = 1;
-      } else {
-        console.log(JSON.stringify({ typescriptObservability: "ok", counts }));
-      }
-    } catch (error) {
-      console.error(error instanceof Error ? error.message : "TypeScript observability failed.");
-      process.exitCode = 1;
-    }
+      assert.equal(audit.errors.length, 0, audit.errors.join("\n"));
+      console.log(JSON.stringify({ typescriptObservability: "ok", counts }));
+    });
   }
 }

@@ -14,7 +14,7 @@ export const HSON_LIVE_TEST_METADATA = Object.freeze({
   runtime: "node-real-http2", tags: Object.freeze(["transport", "http2", "websocket", "node-host", "externally-discoverable"]),
 });
 
-const testEvents = create_test_event_emitter("livehost.node-http2");
+const testEvents = create_test_event_emitter("livehost.node-http2", undefined, import.meta.url);
 let checks = 0;
 let sequence = Promise.resolve();
 

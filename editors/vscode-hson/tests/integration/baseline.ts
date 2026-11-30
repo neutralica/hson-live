@@ -1,3 +1,4 @@
+import { completeEditorTest } from "./completion.js";
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,7 +8,7 @@ import { HSON_BRANDING } from "../../src/appearance-branding.generated.js";
 
 async function pause(): Promise<void> { await new Promise(resolve => setTimeout(resolve, 100)); }
 
-export async function run(): Promise<void> {
+async function runAssertions(): Promise<void> {
   const workspace = process.env.HSON_BASELINE_WORKSPACE!;
   const probe = process.env.HSON_BASELINE_PROBE === "1";
   const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(join(workspace, "baseline.ts")));
@@ -317,4 +318,9 @@ export async function run(): Promise<void> {
   console.log("# Hson baseline " + JSON.stringify({ version: extension.packageJSON.version, extensionPath: extension.extensionPath,
     active: extension.isActive, trusted: vscode.workspace.isTrusted, grammarHighlighted, semanticHighlighted,
     invalidCount, correctedCount, republishedCount, providerExecuted: false }));
+}
+
+export async function run(): Promise<void> {
+  await runAssertions();
+  await completeEditorTest("baseline");
 }

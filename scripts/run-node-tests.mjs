@@ -1,4 +1,4 @@
-import { globSync, realpathSync } from "node:fs";
+import { globSync, realpathSync, statSync } from "node:fs";
 import { basename, relative, resolve } from "node:path";
 import { run } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -23,12 +23,24 @@ function eventPath(file) {
   catch { return resolve(file); }
 }
 
-export async function runNodeTests(paths, { typescript = true, timeout } = {}) {
-  const files = new Set(paths.map(path => realpathSync(path)));
+export async function runNodeTests(paths, { typescript = true, timeout, argv } = {}) {
+  const files = new Set();
+  const missing = new Set();
+  for (const path of paths) {
+    const file = resolve(path);
+    try {
+      if (statSync(file).isFile()) files.add(realpathSync(file));
+      else missing.add(file);
+    } catch (error) {
+      if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error;
+      missing.add(file);
+    }
+  }
+  for (const file of missing) console.error("INCOMPLETE " + relative(process.cwd(), file) + " (missing required test file)");
   const summaries = new Map();
   if (!files.size) {
-    console.error("Required Node test selection is empty");
-    return { status: "incomplete", files: 0, passed: 0 };
+    if (!missing.size) console.error("Required Node test selection is empty");
+    return { status: "incomplete", files: missing.size, passed: 0 };
   }
   const bridge = new URL("./native-legacy-cases.mjs", import.meta.url);
   const bridgeFile = realpathSync(fileURLToPath(bridge));
@@ -38,7 +50,7 @@ export async function runNodeTests(paths, { typescript = true, timeout } = {}) {
   let leaf;
   let legacy;
   let plan;
-  for await (const { type, data } of run({ files: [...files], concurrency: 1, execArgv, timeout })) {
+  for await (const { type, data } of run({ files: [...files], concurrency: 1, execArgv, timeout, argv })) {
     if (type === "test:dequeue" && data.nesting === 0 && data.name === data.file && data.line === 1 && data.column === 1) {
       // With one file process at a time, this is the runner's next file boundary.
       activeFile = eventPath(data.file);
@@ -78,7 +90,7 @@ export async function runNodeTests(paths, { typescript = true, timeout } = {}) {
   }
 
   let passed = 0;
-  const problems = new Set();
+  const problems = new Set(missing.size ? ["incomplete"] : []);
   for (const file of files) {
     const summary = summaries.get(file);
     const counts = summary?.counts;
@@ -99,20 +111,32 @@ export async function runNodeTests(paths, { typescript = true, timeout } = {}) {
   }
   const status = ["failed", "incomplete", "skipped"].find(value => problems.has(value))
     ?? (complete && summaries.size === files.size ? "passed" : "incomplete");
-  return { status, files: files.size, passed };
+  return { status, files: files.size + missing.size, passed };
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const [option, ...paths] = process.argv.slice(2);
-  if (!option || option.startsWith("--") && option !== "--files" && option !== "--list") {
+  if (!option || option.startsWith("--") && option !== "--files" && option !== "--list" && option !== "--host-file" && option !== "--editor") {
     console.error("Usage: run-node-tests.mjs <family> | --files <path or glob>... | --list <family>");
     process.exitCode = 1;
   } else if (option === "--list") {
     for (const file of discoverNodeTests(paths[0])) console.log(file);
   } else {
-    const files = option === "--files" ? globSync(paths) : discoverNodeTests(option);
+    const [format, file, ...argv] = option === "--host-file" ? paths : [];
+    const editorUnit = option === "--editor";
+    let files;
+    if (editorUnit) {
+      const { editorNodeFiles } = await import("../editors/vscode-hson/scripts/build-tests.mjs");
+      process.chdir(resolve(root, "editors/vscode-hson"));
+      files = editorNodeFiles(paths[0]);
+    } else {
+      files = option === "--files" ? globSync(paths)
+        : option === "--host-file" ? [file]
+        : discoverNodeTests(option);
+    }
     const fullOnly = option === "full" || option.endsWith("-full");
-    const result = await runNodeTests(files, { typescript: option !== "standalone", timeout: fullOnly ? 180_000 : undefined });
+    const result = await runNodeTests(files, { typescript: option === "--host-file" ? format === "typescript" : option !== "standalone" && !editorUnit,
+      argv, timeout: fullOnly ? 180_000 : undefined });
     if (process.send) process.send(result);
     process.exitCode = Number(result.status !== "passed");
   }

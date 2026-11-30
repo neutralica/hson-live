@@ -12,7 +12,7 @@ export const HSON_LIVE_TEST_METADATA = Object.freeze({
   id: "echo.http-completion", title: "HTTP document completion through stream loss", category: "Echo",
   runtime: "node-real-http1", tags: Object.freeze(["echo", "http", "document", "completion", "recovery"]),
 });
-const events = create_test_event_emitter("echo.http-completion");
+const events = create_test_event_emitter("echo.http-completion", undefined, import.meta.url);
 events.case_begin("completion", "Admitted document completion waits across lost HTTP stream");
 
 const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);

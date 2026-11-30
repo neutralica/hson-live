@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import ts from "typescript";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
@@ -37,12 +38,7 @@ import { HsonEditorCompletionCache } from "../src/editor-completion.js";
 import { hson_event_host_fixture } from "../../../tests/fixtures/hson-event-host.mjs";
 import "./diagnostic-expectations.test.js";
 
-let checks = 0;
-function check(name: string, body: () => void): void {
-  body();
-  checks += 1;
-  process.stdout.write(`ok ${checks} - ${name}\n`);
-}
+const check = (name: string, body: () => void): void => { void test(name, body); };
 
 check("Schema tooling resolves only an installed workspace hson-live executable", () => {
   const workspace = mkdtempSync(join(tmpdir(), "hson-vscode-tooling-"));
@@ -1745,5 +1741,3 @@ check("standalone Document admission is explicit, with authored QUAD diagnostics
     assert.equal(produce_document_diagnostics({...input,text:'<main @000000001/>',authoringMode})[0]?.code,'PORTABLE_RUNTIME_QUID_FORBIDDEN');
   }
 });
-
-process.stdout.write(`ok - ${checks} focused runtime and lifecycle checks passed\n`);

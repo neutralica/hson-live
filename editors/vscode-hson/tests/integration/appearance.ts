@@ -1,3 +1,4 @@
+import { completeEditorTest } from "./completion.js";
 import assert from "node:assert/strict";
 import { checkAppearanceTransitions } from "../appearance-transitions.test.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -382,7 +383,7 @@ export async function checkEventAppearance(workspace: string): Promise<void> {
   console.log("ok - visible local Event decorations survive dependency changes on unchanged source");
 }
 
-export async function run(scratchpadStorage?: vscode.Memento): Promise<void> {
+async function runAssertions(scratchpadStorage?: vscode.Memento): Promise<void> {
   const workspace = process.env.HSON_APPEARANCE_WORKSPACE!;
   const extension = vscode.extensions.getExtension("terminal-gothic.hson-language")!;
   await extension.activate();
@@ -970,4 +971,9 @@ async function runEditor(workspace: string, extensionPath: string): Promise<void
   assert.equal(vscode.workspace.getConfiguration('workbench').get('colorTheme'),'Default Dark Modern');
   const report={vscodeVersion:vscode.version,layout,compact,narrow,narrowLayout,wide,scratchDiagnostics,largeFile,multiControlRenderMs,singleColorRenderMs,tests:['28 deterministic editing-state transitions','cycle and hex validation with explicit discard and close/reopen','native picker trusted keyboard input across a theme change','direct editable House and immutable shipped baseline','House save, export, restore and restart','picker and hex synchronization','inheritance source and blended color preservation','grouped typing and picker history, keyboard Undo','Reset, Undo and confirmed Revert All','Save concurrency and rejected-input blocking','rendered native controls','palette CRUD and stable rename','User/Workspace persistence','four independent syntax roles','A/B text selection undo scroll','source invalidation','identical background colors','Data/Document same document','override reset and Native','shared saved production renderer','export JSON','disposal/reopen','light/dark','native host/brackets/branding','rendered RGB intensity and font styles']};
   await writeFile(join(workspace,'appearance-report.json'),JSON.stringify(report,null,2));console.log('ok - appearance editor '+JSON.stringify(report));
+}
+
+export async function run(scratchpadStorage?: vscode.Memento): Promise<void> {
+  await runAssertions(scratchpadStorage);
+  await completeEditorTest(process.env.HSON_SCRATCHPAD_TESTS === '1' ? 'scratchpads' : 'appearance');
 }

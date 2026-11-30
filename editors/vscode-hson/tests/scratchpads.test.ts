@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from 'node:assert/strict';
 import Module from 'node:module';
 import type { AppearanceScratchpads as Pads } from '../src/scratchpads.js';
@@ -224,4 +225,4 @@ async function run() {
   assert.ok(errors.length, 'failures are reported visibly');
   console.log(`ok - ${checks} deterministic scratchpad durability and palette ownership checks passed`);
 }
-void run().catch(error => { console.error(error); process.exitCode = 1; });
+void test("Scratchpad persistence and palette ownership", run);

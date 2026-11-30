@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import { Hson } from "../../../src/hson-authoring.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -281,7 +282,8 @@ async function run() {
   finally {Reflect.set(Module, '_load', load);}
   console.log("ok - four contextual appearance roles, native/binding ownership, mapped UTF-16 ranges, source invalidation and unrestricted color values");
 }
-void run();
+void test("Appearance state and transitions", run);
+
 
 function testModel(): void {
   const state=initialAppearance(); assert.deepEqual(resolveStyle(state,'all','value.string','dark').style,{});

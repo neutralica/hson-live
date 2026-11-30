@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -462,4 +463,4 @@ await check("local-app Quick Pick actions route through the existing command IDs
 process.stdout.write(`ok - ${checks} local-host protocol, configuration, lifecycle, crash, multi-project, and trust checks passed\n`);
 }
 
-void main().catch(error => { console.error(error); process.exitCode = 1; });
+void test("Local host configuration and lifecycle", main);

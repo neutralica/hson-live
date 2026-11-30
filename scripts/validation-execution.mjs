@@ -409,10 +409,6 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
         writeFileSync(inventoryPath, contents);
         report.inventory = { path: relative(reportRoot ? folder : root, inventoryPath), sha256: hash(contents) };
       }
-      if (certification && inventory) {
-        const requirements = new Set(stages.flatMap(stage => inventory.commands?.[stage.name]?.requirements ?? []));
-        report.hosts = await certification.probeHosts(requirements);
-      }
       checkInventory?.(inventory);
       if (certification && !inventory) throw new Error("Required inventory produced no result");
       if (certification) report.stages[0].completion = { status: "passed", witness: "validated-inventory" };
@@ -421,6 +417,10 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
       if (diagnostic || !collectAll || report.stages[0].failureKind === "checkout-integrity") stoppedBy = "inventory-preflight";
       exitStatus = 1;
       console.error(report.stages[0].error ?? report.stages[0].diagnosticStopReason);
+    }
+    if (certification) {
+      const requirements = new Set(stages.flatMap(stage => stage.requirements ?? registrationFor(stage.name)?.requirements ?? []));
+      report.hosts = await certification.probeHosts(requirements);
     }
     for (const [index, stage] of stages.entries()) {
       const row = report.stages[index + 1];
@@ -435,7 +435,7 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
         preparations.push("install-editor");
       }
       const dependencies = [...(stage.dependsOn ?? [])];
-      if (collectAll && stage.name !== "build" && stages.some(stage => stage.name === "build")
+      if (collectAll && !stage.nativeTests && stage.name !== "build" && stages.some(stage => stage.name === "build")
         && registration?.prerequisites?.includes("root build output")) dependencies.push("build");
       row.dependsOn = [...new Set(dependencies)];
       const blocked = row.dependsOn.filter(name => report.stages.find(prior => prior.name === name)?.status !== "passed");
@@ -449,7 +449,7 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
         row.blockedBecause = Object.hasOwn(blockedStages, stage.name) ? blockedStages[stage.name] : blocked;
         exitStatus ||= 1; save(); continue;
       }
-      const unavailable = registration?.requirements?.filter(name => report.hosts?.[name]?.status === "unavailable");
+      const unavailable = (stage.requirements ?? registration?.requirements)?.filter(name => report.hosts?.[name]?.status === "unavailable");
       if (unavailable?.length) {
         row.status = "unavailable";
         row.unavailableBecause = Object.fromEntries(unavailable.map(name => [name, report.hosts[name].reason]));
@@ -481,7 +481,7 @@ export async function runStages({ root, mode, stages, preflight, checkInventory,
           const environment = stage.environment ?? (certification ? certification.environment("gate") : validationEnvironment());
           const cwd = stage.cwd ?? root;
           const streams = log === undefined ? ["inherit", "inherit", "inherit"] : ["ignore", log, log];
-          const env = { ...environment, PWD: cwd, INIT_CWD: cwd };
+          const env = { ...environment, ...stage.hostEnvironment, PWD: cwd, INIT_CWD: cwd };
           if (!stage.nativeTests) Object.assign(env, {
             HSON_VALIDATION_EVENTS: eventFile, HSON_VALIDATION_ROOT: root, HSON_VALIDATION_STAGE: stage.name,
             NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --import=${observe}`.trim(),

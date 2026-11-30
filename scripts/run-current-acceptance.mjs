@@ -28,6 +28,21 @@ export function acceptanceStages(names, scripts, mode, settings, certification) 
         dependsOn: family.dependsOn, timeout: family.timeout,
         preparation: family.standalone ? [] : family.editor ? ["install-root", "install-editor"] : ["install-root"] };
     }
+    const host = ["sweep", "commit"].includes(mode) ? undefined
+      : settings.hostTest?.(name, command) ?? settings.projectTest?.(name, command);
+    if (host) {
+      const dependsOn = [...(artifactDependencies[name] ?? []), ...(host.dependsOn ?? [])];
+      if (rootBuildConsumers.includes(name)) dependsOn.unshift("build");
+      const preparation = host.editor && !host.file ? ["install-editor"]
+        : host.editor || host.editorInstall || editorPreparationConsumers.includes(name) || name === "test:schema-editor-tsserver"
+          ? ["install-root", "install-editor"] : ["install-root"];
+      const args = host.file
+        ? ["--host-file", host.typescript ? "typescript" : "javascript", host.file, ...host.argv] : host.argv;
+      return { name, command, executable: process.execPath, nativeTests: true, args: ["scripts/run-node-tests.mjs", ...args],
+        dependsOn, preparation, requirements: host.requirements,
+        hostEnvironment: host.requireNativeTyping ? { HSON_REQUIRE_NATIVE_TYPING: "1" } : undefined,
+        continueOnFailure: true, timeout: host.editor ? 240_000 : 180_000 };
+    }
     const editorCommand = command?.startsWith("npm --prefix editors/vscode-hson ");
     const editorNeeded = editorCommand || editorPreparationConsumers.includes(name);
     const hasLifecycle = Boolean(scripts["pre" + name] || scripts["post" + name]);

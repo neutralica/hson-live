@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { load_hson_grammar } from "../src/highlighting.js";
@@ -28,7 +29,12 @@ async function run(): Promise<void> {
   });
   check("defs, union, ref, and array schema delimiters share the same stack", () => {
     const text = prefix + 'const schema=Hson.schema`<hson:schema:data <defs <\'Text\' <string> \'Block\' <union [<ref "Text">, <array <ref "Text">>]>>> <ref "Block">>`;';
-    assert.deepEqual(shape(text).map(token => token[1]), [1, 2, 3, 4, 5, 5, 5, 6, 6, 5, 4, 3, 2, 2, 2, 1]);
+    assert.deepEqual(shape(text).map(([symbol, depth]) => [symbol, depth]), [
+      ["<", 1], ["<", 2], ["<", 3], ["<", 4], [">", 4], // root, defs, definition container, string
+      ["<", 4], ["[", 5], ["<", 6], [">", 6],         // union, its list and first ref
+      ["<", 6], ["<", 7], [">", 7], [">", 6], ["]", 5], [">", 4], // array containing a ref
+      [">", 3], [">", 2], ["<", 2], [">", 2], [">", 1], // outer ref and root close
+    ]);
     assert.ok(depths(text).every(token => !token.unexpected));
   });
   check("strings, escapes, comments, and quoted names never contribute depth", () => {
@@ -132,4 +138,4 @@ async function run(): Promise<void> {
     assert.ok(created.every(decoration => decoration.disposed));
   });
 }
-void run().catch(error => { console.error(error); process.exitCode = 1; });
+void test("Delimiter depth decorations", run);

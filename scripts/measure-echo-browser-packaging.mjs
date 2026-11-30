@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
@@ -80,7 +81,7 @@ async function measure(name, source) {
   const initial = staticClosure(outputs, entry);
   const deferred = new Set(Object.keys(outputs).filter((path) => !initial.has(path)));
   const aggregateRoot = Object.entries(outputs).find(([, output]) => output.entryPoint?.endsWith("/echo.registry.js"))?.[0];
-  if (aggregateRoot === undefined) {
+  if (aggregateRoot === undefined || !deferred.has(aggregateRoot)) {
     throw new Error("Deferred registry replica chunk was not emitted.");
   }
   return Object.freeze({
@@ -90,30 +91,32 @@ async function measure(name, source) {
   });
 }
 
-const endpoint = await measure("endpoint-only-public", `
+await test("Echo browser bundles keep the registry replica deferred", async () => {
+  const endpoint = await measure("endpoint-only-public", `
   import { hsonLiveMap } from "hson-live/livemap";
   ${transportSource}
   globalThis.__echo_measure__ = hsonLiveMap.echo.create({ transport });
 `);
-const replica = await measure("replica-bearing-public", `
+  const replica = await measure("replica-bearing-public", `
   import { hsonLiveMap } from "hson-live/livemap";
   ${transportSource}
   const now = globalThis.__supplied_session_now__;
   globalThis.__echo_measure__ = hsonLiveMap.echo.create({ transport, now, credential: "measure-credential" });
 `);
 
-console.log(JSON.stringify({
-  methodology: Object.freeze({
-    platform: "browser",
-    format: "esm",
-    target: "es2022",
-    minified: true,
-    treeShaking: true,
-    gzipLevel: 9,
-    brotliQuality: 11,
-  }),
-  endpointOnlyInitial: endpoint.initial,
-  endpointDeferredReplicaTotal: endpoint.deferredTotal,
-  replicaBearingPreRecoveryInitial: replica.initial,
-  aggregateDeferred: replica.aggregateDeferred,
-}, null, 2));
+  console.log(JSON.stringify({
+    methodology: Object.freeze({
+      platform: "browser",
+      format: "esm",
+      target: "es2022",
+      minified: true,
+      treeShaking: true,
+      gzipLevel: 9,
+      brotliQuality: 11,
+    }),
+    endpointOnlyInitial: endpoint.initial,
+    endpointDeferredReplicaTotal: endpoint.deferredTotal,
+    replicaBearingPreRecoveryInitial: replica.initial,
+    aggregateDeferred: replica.aggregateDeferred,
+  }, null, 2));
+});

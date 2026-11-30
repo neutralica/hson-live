@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -5,11 +6,7 @@ import { resolve } from "node:path";
 import { HSON_TOOLTIP_COMMANDS, hson_quick_pick_actions, hson_status_presentation, hson_status_tooltip } from "../src/hson-status.js";
 import type { LocalAppAction } from "../src/local-host-presentation.js";
 
-let checks = 0;
-function check(name: string, body: () => void): void {
-  body();
-  process.stdout.write(`ok ${++checks} - ${name}\n`);
-}
+const check = (name: string, body: () => void): void => { void test(name, body); };
 
 check("the four normal status combinations keep Schema then LiveHost in fixed slots", () => {
   assert.equal(hson_status_presentation("stopped", "stopped").text, "Hson ◇ ◇");
@@ -158,5 +155,3 @@ check("manifest exposes both format commands in the palette and editor context w
     assert.match(selection.when, /editorHasSelection/);
   }
 });
-
-process.stdout.write(`ok - ${checks} focused Hson status and command-surface checks passed\n`);

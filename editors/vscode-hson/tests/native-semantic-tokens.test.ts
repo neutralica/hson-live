@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -303,4 +304,4 @@ async function serverProbe(forwarder?: "before" | "after") {
   }
 }
 
-run().catch(error => { console.error(error); process.exitCode = 1; });
+void test("Native semantic tokens and stock tsserver", run);

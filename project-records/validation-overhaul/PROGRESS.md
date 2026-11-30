@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Hop 3 is independently approved after two bounded repair cycles. The normal checkpoint workflow verifies its staged inputs and checks the reviewed tree before committing. The ordinary local commit containing this progress update is the Hop 3 checkpoint when its staged hook passes. Its parent is the verified Hop 2 checkpoint `a0d79ad9c2c176f4ae1f7a3a06af677305b34194`.
+Hop 3 is complete at checkpoint `3cd69fd37b47820bbfdfe78b984166fc09d95c10`. The unstaged Hop 4 candidate has positive focused evidence for both remaining required routes on the installed Chrome and VS Code. Independent focused review approved the candidate and both remaining required routes. The ordinary local Hop 4 checkpoint records these results. The 74-product-path candidate and empty index were verified.
 
 | Identity | Value |
 | --- | --- |
@@ -21,7 +21,7 @@ Bootstrap completed repository and audit reconciliation, managed worktree creati
 
 ## Current work and next boundary
 
-Before assigning Hop 4, verify the actual Hop 3 checkpoint, ordinary hook report, clean branch and owner state, then reread the project records. Hop 4 owns real integration environments and diagnostic completeness. Resolve the Event diagnostic expectation discrepancy reproduced at exact Hop 2. The active corpus comparison passes. The separate historical manual ledger retains its pre-existing mapping discrepancy and human-authored inputs.
+Hop 4 has focused positive results for its non-graphical, real Chrome and real VS Code requirements. Earlier passes are retained. The final full editor route passed Trusted and Restricted modes with exact Schema definition and reference witnesses and native typing and Enter. The exact Hosted Continuation route passed the complete recovery matrix. The earlier retry exception did not recur in two diagnostic runs and its underlying error is still unknown. The test carries the active mode and error chain on any future retry failure. Retained evidence is under tmp/validation-timing/2026-11-30-hop4-recovery. Find this ordinary Hop 4 checkpoint in Git history. Hop 5 cutover and the single full certification follow this checkpoint.
 
 One full certification remains authorized for the independently reviewed Hop 5 commit.
 

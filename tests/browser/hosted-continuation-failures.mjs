@@ -190,7 +190,16 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
       assert(elements.every((el, i) => css(el) === styles[i]), `${mode}: original computed styles restored`);
       target.dispatchEvent(new Event('click')); assert(clicks === 1, `${mode}: original listener survives`);
       inject = false; undo(); set_document_adoption_fault_hook_for_tests(undefined); set_hosted_startup_fault_hook_for_tests(undefined);
-      const retry = await continue_hosted_document(options);
+      let retry;
+      try {
+        retry = await continue_hosted_document(options);
+      } catch (cause) {
+        const nested = errors(cause).map(error => ({
+          name: error?.name, message: error?.message ?? String(error), code: error?.code, phase: error?.phase,
+          nonErrorCause: error?.cause === undefined || error.cause instanceof Error ? undefined : String(error.cause),
+        }));
+        throw Error(`${mode}: legitimate retry failed: ${JSON.stringify(nested)}`, { cause });
+      }
       assert(retry.tree.dom.el() === root && retry.mirror.status === 'active', `${mode}: legitimate retry adopts original root`);
       retry.dispose(); retry.echo.dispose();
       assert(attachments === 0 && subscriptions === 0, `${mode}: retry disposed cleanly`);

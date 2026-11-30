@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -362,4 +363,4 @@ process.on("message", message => { if (message === "trigger-failure") throw new 
 }
 }
 
-void main().catch(error => { console.error(error); process.exitCode = 1; });
+void test("Isolated local host process", main);

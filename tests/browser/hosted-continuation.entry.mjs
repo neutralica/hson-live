@@ -81,6 +81,7 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
     let rejectNext, rejection;
     const armReject = duplicate => {
       rejection = new Promise((resolve, reject) => { rejectNext = { duplicate, resolve, reject }; });
+      return rejectNext.duplicate;
     };
     const transport = { operations: { submit: (...args) => http.operations.submit(...args) }, synchronization: { open(request, observer, options) {
       const downstream = observer;
@@ -157,7 +158,8 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
   return { receivers: receivers.length, elements: receivers[0].nodes.length, identities: ids[0].length };
 };
 globalThis.hostedContinuationDispose = () => {
-  for (const r of receivers.splice(0)) {
+  const disposed = receivers.splice(0);
+  for (const r of disposed) {
     const selected = r.scoped ? r.quads.right : r.right;
     r.c.dispose();
     r.c.echo.dispose();
@@ -165,6 +167,7 @@ globalThis.hostedContinuationDispose = () => {
     assert(rejected, 'Echo owner disposal separately fences dependent selections'); selected.dispose(); selected.dispose();
     r.transport.dispose(); r.host.remove();
   }
+  return disposed.length;
 };
 globalThis.hostedCssMap = async (writable = true) => {
   const receiver = receivers[0], tree = receiver.c.tree;
@@ -232,6 +235,7 @@ globalThis.hostedRevision = async rev => {
     };
     stop = c.echo.commits.observe(() => queueMicrotask(check)); check();
   })));
+  return receivers.map(({ c }) => c.echo.sync.appliedRev);
 };
 globalThis.hostedCheckLive = phase => {
   for (const r of receivers) {
@@ -299,13 +303,22 @@ globalThis.hostedReduced = () => {
   assert(!r.right.active, 'Projection loss retires authored handles');
   assert(r.doc.querySelectorAll('[data-hson-managed-document-css]').length === 0, 'Projection loss removes owned CSS');
   assert(receivers[1].c.mirror.status === 'active', 'Other authorized receiver unaffected');
+  return [r.c.mirror.status, receivers[1].c.mirror.status];
 };
-globalThis.hostedRefresh = async () => { for (const r of receivers) { r.pause(); r.resume(); await r.c.echo.session.reattach(); } };
+globalThis.hostedRefresh = async () => {
+  const statuses = [];
+  for (const r of receivers) {
+    r.pause(); r.resume(); await r.c.echo.session.reattach();
+    statuses.push(r.c.echo.session.status);
+  }
+  return statuses;
+};
 
-globalThis.hostedPause = () => { for (const r of receivers) {
+globalThis.hostedPause = () => receivers.map(r => {
   r.reconnectQuad = r.scoped ? r.c.map.q('right').q('child').q('label') : r.c.map.q('b');
   r.pause(); assert(r.reconnectQuad.active, 'Disconnect preserves selection lifetime independently of readiness');
-} };
+  return r.reconnectQuad.active;
+});
 globalThis.hostedResume = async rev => {
   receivers[0].reconcile();
   for (const r of receivers) { r.resume(); await r.c.echo.session.reattach();
@@ -322,6 +335,7 @@ globalThis.hostedResume = async rev => {
     const fresh = receivers[0].c.map.q('right').q('child').q('label'); readOnlyQuad(fresh);
     assert(fresh.active && !receivers[0].quads.right.active, 'Reconstruction establishes fresh recursive selection lifetime');
   }
+  return receivers.map(({ c }) => [c.echo.sync.strategy, c.echo.sync.appliedRev]);
 };
 
 globalThis.hostedTopologies = async ({ variants, endpoint }) => {
@@ -393,7 +407,8 @@ globalThis.hostedRevoked = async () => {
   preserved(before, r.root); preserved(unrelated, receivers[0].root);
   button.dispatchEvent(new Event('click')); assert(clicks === 1, 'Surviving authored listener remains attached after revocation disposal');
   button.removeEventListener('click', listener);
+  return { clicks, carriers: r.doc.querySelectorAll(managedSelector).length };
 };
 
-globalThis.hostedArmRejection = () => receivers.forEach((r,i) => r.armReject(i === 0));
-globalThis.hostedRejected = async () => { await Promise.all(receivers.map(r => r.rejected())); };
+globalThis.hostedArmRejection = () => receivers.map((r, index) => r.armReject(index === 0));
+globalThis.hostedRejected = async () => (await Promise.all(receivers.map(r => r.rejected()))).length;

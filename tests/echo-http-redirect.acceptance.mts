@@ -8,7 +8,7 @@ export const HSON_LIVE_TEST_METADATA = Object.freeze({
   id: "echo.http-redirect", title: "HTTP Echo rejects credential and capability redirects",
   category: "Echo", runtime: "node-real-http1", tags: Object.freeze(["echo", "http", "security", "redirect"]),
 });
-const events = create_test_event_emitter("echo.http-redirect");
+const events = create_test_event_emitter("echo.http-redirect", undefined, import.meta.url);
 events.case_begin("redirects", "307 and 308 never forward sensitive HTTP Echo requests");
 
 let redirectedRequests = 0;

@@ -5,9 +5,10 @@ import { definition, assert_cut } from "./locus-scoped-ssr-cases.mts";
 const [file, revision] = process.argv.slice(2);
 assert.ok(file && revision);
 const locus = await hsonLiveMap.locus.resume({ ...definition[0] }, { ...definition[1], logicalMapId: "h2-restart", persistence: new FileCheckpointAdapter(file) });
+const restoredRevision = locus.rev;
 try {
   const session = await locus.session.create({ libraries: ["page", "flat", "later", "bare"] });
-  assert.equal(locus.rev, Number(revision));
+  assert.equal(restoredRevision, Number(revision));
   const page = session.now({ html: "page" }); assert_cut(JSON.parse(JSON.stringify(page)), 3);
   assert.match(page.html, /title="tail"/); assert.match(page.html, /color:purple/);
   assert_cut(JSON.parse(JSON.stringify(session.now({ html: "later" }))), 5);
@@ -21,5 +22,5 @@ try {
   label.at([]).dispose(); assert.equal(label.active, false);
   await locus.stage(w => { w.doc.must("page").at([]).asElement().attrs.set("title", "restart"); });
   assert.match(session.now({ html: "page" }).html, /title="restart"/);
-  console.log("h2-restart-ok");
 } finally { locus.dispose(); }
+await new Promise<void>((resolve, reject) => process.send?.({ revision: restoredRevision, runtime: "fresh-process" }, error => error ? reject(error) : resolve()) ?? resolve());
