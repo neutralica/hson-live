@@ -26,15 +26,7 @@ import {
 import WebSocket from "ws";
 import { request_diagnostics_acceptance } from "./fixtures/livehost-request-diagnostics-cases.mts";
 
-export const HSON_LIVE_TEST_METADATA = Object.freeze({
-  id: "livehost.node-hosting",
-  title: "LiveHost Node hosting",
-  category: "LiveHost",
-  runtime: "node-real-websocket",
-  tags: Object.freeze(["transport", "websocket", "node-host", "externally-discoverable"]),
-});
-
-const testEvents = create_test_event_emitter("livehost.node-hosting");
+const testEvents = create_test_event_emitter("livehost.node-hosting", undefined, import.meta.url);
 let checks = 0;
 let sequence = Promise.resolve();
 

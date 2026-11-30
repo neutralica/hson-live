@@ -1,3 +1,4 @@
+import { completeEditorTest } from "./completion.js";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import ts from "typescript";
@@ -58,11 +59,10 @@ async function runSchemaConsumer(workspace: string): Promise<void> {
       const document = await vscode.workspace.openTextDocument(vscode.Uri.file(join(workspace, relativeFile)));
       assert.match(document.getText(), /Hson.schema/, `${relativeFile} remains authored Schema source`);
       const ref = document.getText().indexOf('<ref "');
-      if (ref >= 0) {
-        assert.ok((await localSchemaCompletions(document, ref + 6)).length > 0, `${relativeFile} generated generic declaration was not discovered for completion`);
-        const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, document.positionAt(ref + 6));
-        assert.ok((hover?.length ?? 0) > 0, `${relativeFile} generated generic declaration was not discovered for hover`);
-      }
+      assert.ok(ref >= 0, `${relativeFile} must exercise reference completion and hover`);
+      assert.ok((await localSchemaCompletions(document, ref + 6)).length > 0, `${relativeFile} generated generic declaration was not discovered for completion`);
+      const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, document.positionAt(ref + 6));
+      assert.ok((hover?.length ?? 0) > 0, `${relativeFile} generated generic declaration was not discovered for hover`);
       const head = "hson:schema:data";
       const invalidHead = "hson:schema:invalid";
       const start = document.getText().indexOf(head);
@@ -109,7 +109,7 @@ async function runSchemaConsumer(workspace: string): Promise<void> {
     await vscode.commands.executeCommand("hson.startSchemaWatch", source);
     await new Promise(resolve => setTimeout(resolve, 1_000));
     leaveWatchForDisposal = true;
-    process.stdout.write("ok - real hson-demo2 extension Generate/Watch/error/recovery/Stop/Check/disposal lifecycle and watch-independent diagnostics\n");
+    process.stdout.write("ok - real packed consumer extension Generate/Watch/error/recovery/Stop/Check/disposal lifecycle and watch-independent diagnostics\n");
   } finally {
     if (!leaveWatchForDisposal) await vscode.commands.executeCommand("hson.stopSchemaWatch", source).then(undefined, () => undefined);
     await write(source, originalSource);
@@ -379,6 +379,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     }
   }
   await setup('const probe = "|";');
+  if (process.env.HSON_REQUIRE_NATIVE_TYPING === '1') await ui(workspace, { action: 'focus-editor' });
   await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
   const probe = document.getText();
   await vscode.commands.executeCommand('default:type', { text: 'z' });
@@ -404,6 +405,10 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     reusedCloserLifecycle: 'UNVERIFIED', authoredCloserConflict, windowFocused: vscode.window.state.focused,
     newPairAcceptance: vscode.window.state.focused && nativeTyping && nativeDelete && nativeUndoRedo ? 'passed' : 'UNVERIFIED',
     graphicalAcceptance: authoredCloserConflict ? 'human-decision-required' : 'UNVERIFIED' }) + '\n');
+  if (process.env.HSON_REQUIRE_NATIVE_TYPING === '1') {
+    assert.ok(vscode.window.state.focused && nativeTyping && nativeDelete && nativeUndoRedo,
+      'Native new-pair typing, Backspace and undo/redo require a focused graphical editor');
+  }
   await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
   await vscode.workspace.fs.delete(uri);
 }
@@ -1906,7 +1911,7 @@ async function runSchemaSave(workspace: string): Promise<void> {
   }
 }
 
-export async function run(): Promise<void> {
+async function runAssertions(): Promise<void> {
   const extension = vscode.extensions.getExtension("terminal-gothic.hson-language");
   assert.ok(extension, "Hson extension was not discovered by the extension host");
   await extension.activate();
@@ -2192,7 +2197,7 @@ const loc = hsonLiveMap.locus.create({
     structuralEditor.options.tabSize = 2;
     structuralEditor.options.indentSize = 2;
     await vscode.commands.executeCommand("typescript.restartTsServer");
-    const replaceMarked = async (marked: string): Promise<Readonly<{ clean: string; offset: number; indentation: string }>> => {
+    const replaceMarked = async (marked: string): Promise<Readonly<{ clean: string; offset: number }>> => {
       const offset = marked.indexOf("|");
       assert.ok(offset >= 0, `missing cursor marker: ${marked}`);
       const clean = marked.slice(0, offset) + marked.slice(offset + 1);
@@ -2200,16 +2205,22 @@ const loc = hsonLiveMap.locus.create({
       edit.replace(structural.uri, new vscode.Range(structural.positionAt(0), structural.positionAt(structural.getText().length)), clean);
       assert.equal(await vscode.workspace.applyEdit(edit), true);
       structuralEditor.selection = new vscode.Selection(structural.positionAt(offset), structural.positionAt(offset));
-      const currentLineStart = clean.lastIndexOf("\n", Math.max(0, offset - 1)) + 1;
-      const currentLineEnd = clean.indexOf("\n", offset);
-      const line = clean.slice(currentLineStart, currentLineEnd === -1 ? clean.length : currentLineEnd);
-      return { clean, offset, indentation: /^[ \t]*/.exec(line)?.[0] ?? "" };
+      return { clean, offset };
     };
     const ordinaryEnter = async (label: string, marked: string): Promise<void> => {
+      const snapshot = () => ({
+        text: structural.getText(),
+        anchor: structural.offsetAt(structuralEditor.selection.anchor),
+        active: structural.offsetAt(structuralEditor.selection.active),
+      });
       const before = await replaceMarked(marked);
+      await vscode.commands.executeCommand("default:type", { text: "\n" });
+      const expected = snapshot();
+      assert.equal(expected.text[before.offset], "\n", `${label}: native Enter inserted a newline`);
+      assert.ok(expected.active > before.offset && expected.anchor === expected.active, `${label}: native Enter advanced the collapsed cursor`);
+      await replaceMarked(marked);
       await vscode.commands.executeCommand("hson.insertLineBreak");
-      const expected = before.clean.slice(0, before.offset) + "\n" + before.indentation + before.clean.slice(before.offset);
-      assert.equal(structural.getText(), expected, `${label} retained ordinary Enter editing`);
+      assert.deepEqual(snapshot(), expected, `${label} retained ordinary Enter editing`);
     };
     const typeOffset = structural.getText().indexOf("/>", structural.getText().indexOf("<section"));
     structuralEditor.selection = new vscode.Selection(structural.positionAt(typeOffset), structural.positionAt(typeOffset));
@@ -2383,44 +2394,76 @@ const loc = hsonLiveMap.locus.create({
   assert.equal((await diagnosticsFor(reopenedPragma.uri, 0)).length, 0, "closing and reopening does not resurrect diagnostics");
   process.stdout.write("ok - real VS Code diagnostic-ignore-file: unopened, open, edited, closed, and reopened lifecycle\n");
 
+  async function checkSchemaAgeNavigation(document: vscode.TextDocument): Promise<{ definition: number; reference: number }> {
+    const text = document.getText();
+    const definitionAnchor = "'Age' <number";
+    const referenceAnchor = '<ref "Age">';
+    const definitionStart = text.indexOf(definitionAnchor);
+    const referenceStart = text.indexOf(referenceAnchor);
+    assert.ok(definitionStart >= 0 && definitionStart === text.lastIndexOf(definitionAnchor), "Unique quoted Age definition");
+    assert.ok(referenceStart >= 0 && referenceStart === text.lastIndexOf(referenceAnchor), "Unique quoted Age reference");
+    const definition = definitionStart + 1;
+    const reference = referenceStart + '<ref "'.length;
+    const definitionRange = new vscode.Range(document.positionAt(definition), document.positionAt(definition + "Age".length));
+    const referenceRange = new vscode.Range(document.positionAt(reference), document.positionAt(reference + "Age".length));
+    const uri = document.uri.toString();
+    const referenceCursor = document.positionAt(reference + 1);
+    assert.deepEqual((await localSchemaCompletions(document, reference + 1)).map(item => item.label), ["Age", "User"]);
+    const definitions = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeDefinitionProvider', document.uri, referenceCursor);
+    assert.equal(definitions?.[0]?.uri.toString(), uri);
+    assert.ok(definitions?.[0]?.range.isEqual(definitionRange), "Definition points to the Age name inside its quotes");
+    const templateAnchor = "Hson.schema`";
+    const tagStart = text.indexOf(templateAnchor);
+    const templateStart = tagStart + templateAnchor.length;
+    const templateEnd = text.indexOf("`", templateStart);
+    assert.ok(tagStart >= 0 && templateStart <= definition && reference + "Age".length <= templateEnd,
+      "Definition and reference are within the authored Schema template");
+    const templateRange = new vscode.Range(document.positionAt(templateStart), document.positionAt(templateEnd));
+    const references = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeReferenceProvider', document.uri, definitionRange.start);
+    // TypeScript can independently report the complete tagged-template body.
+    const isTemplateReference = (location: vscode.Location) => location.uri.toString() === uri && location.range.isEqual(templateRange);
+    assert.ok((references?.filter(isTemplateReference).length ?? 0) <= 1, "At most one TypeScript template reference");
+    const uses = references?.filter(location => !isTemplateReference(location)
+      && (location.uri.toString() !== uri || !location.range.isEqual(definitionRange)));
+    assert.equal(uses?.length, 1, "Exactly one Schema use of Age");
+    assert.equal(uses?.[0]?.uri.toString(), uri);
+    assert.ok(uses?.[0]?.range.isEqual(referenceRange), "Reference points to the Age name inside the authored ref");
+    return { definition, reference };
+  }
+
   const symbolDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(join(workspace, "schema-symbols.ts")));
   await vscode.window.showTextDocument(symbolDocument);
-  const ageDefinition = symbolDocument.getText().indexOf('Age <number');
-  const ageReference = symbolDocument.getText().indexOf('"Age"') + 2;
-  assert.deepEqual((await localSchemaCompletions(symbolDocument, ageReference)).map(item => item.label), ["Age", "User"]);
-  const definitions = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeDefinitionProvider', symbolDocument.uri, symbolDocument.positionAt(ageReference));
-  assert.equal(symbolDocument.getText(definitions?.[0]?.range), "Age");
-  const references = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeReferenceProvider', symbolDocument.uri, symbolDocument.positionAt(ageDefinition));
-  assert.equal(references?.filter(location => symbolDocument.getText(location.range) === '"Age"').length, 1);
-  const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', symbolDocument.uri, symbolDocument.positionAt(ageReference));
+  const age = await checkSchemaAgeNavigation(symbolDocument);
+  const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', symbolDocument.uri, symbolDocument.positionAt(age.reference + 1));
   const hoverContent = hover?.[0]?.contents[0];
   assert.ok(hoverContent instanceof vscode.MarkdownString);
   assert.match(hoverContent.value, /Age/);
-  const rename = await vscode.commands.executeCommand<vscode.WorkspaceEdit>('vscode.executeDocumentRenameProvider', symbolDocument.uri, symbolDocument.positionAt(ageDefinition), "Years");
+  const rename = await vscode.commands.executeCommand<vscode.WorkspaceEdit>('vscode.executeDocumentRenameProvider', symbolDocument.uri, symbolDocument.positionAt(age.definition), "Years");
   assert.ok(rename);
   assert.equal(await vscode.workspace.applyEdit(rename), true);
-  assert.match(symbolDocument.getText(), /Years <number/);
+  assert.match(symbolDocument.getText(), /'Years' <number/);
   assert.match(symbolDocument.getText(), /<ref "Years">/);
   assert.match(symbolDocument.getText(), /const ordinary = "Age"/);
   const generated = vscode.Uri.file(join(workspace, "schema-symbols.SymbolSchema.hson-schema.generated.ts"));
   assert.equal(Buffer.from(await vscode.workspace.fs.readFile(generated)).toString(), "export {};\n");
-  process.stdout.write("ok - real VS Code Schema defs/ref: completion, definition, references, rename, hover, and generated source remains untouched\n");
+  process.stdout.write("ok - real VS Code Schema defs/ref: completion, exact definition and reference ranges, quoted rename, hover, and generated source remains untouched\n");
 
   const generatedSchemaDocument = await vscode.workspace.openTextDocument(vscode.Uri.file(join(workspace, "declarative-schema", "schema.ts")));
   await vscode.window.showTextDocument(generatedSchemaDocument);
   assert.match(generatedSchemaDocument.getText(), /UserSchema = Hson\.schema`/);
-  const generatedAgeDefinition = generatedSchemaDocument.getText().indexOf('Age "number"');
-  const generatedAgeReference = generatedSchemaDocument.getText().indexOf('ref "Age"') + 5;
-  assert.deepEqual((await localSchemaCompletions(generatedSchemaDocument, generatedAgeReference)).map(item => item.label), ["Age", "User"]);
-  const generatedDefinitions = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeDefinitionProvider', generatedSchemaDocument.uri, generatedSchemaDocument.positionAt(generatedAgeReference));
-  assert.equal(generatedSchemaDocument.getText(generatedDefinitions?.[0]?.range), "Age");
-  const generatedReferences = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeReferenceProvider', generatedSchemaDocument.uri, generatedSchemaDocument.positionAt(generatedAgeDefinition));
-  assert.equal(generatedReferences?.filter(location => generatedSchemaDocument.getText(location.range) === '"Age"').length, 1);
-  const generatedHover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', generatedSchemaDocument.uri, generatedSchemaDocument.positionAt(generatedAgeReference));
+  const generatedAge = await checkSchemaAgeNavigation(generatedSchemaDocument);
+  const generatedHover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', generatedSchemaDocument.uri, generatedSchemaDocument.positionAt(generatedAge.reference + 1));
   assert.ok((generatedHover?.length ?? 0) > 0);
-  const generatedRename = await vscode.commands.executeCommand<vscode.WorkspaceEdit>('vscode.executeDocumentRenameProvider', generatedSchemaDocument.uri, generatedSchemaDocument.positionAt(generatedAgeDefinition), "Years");
+  const generatedRename = await vscode.commands.executeCommand<vscode.WorkspaceEdit>('vscode.executeDocumentRenameProvider', generatedSchemaDocument.uri, generatedSchemaDocument.positionAt(generatedAge.definition), "Years");
   assert.ok(generatedRename);
-  process.stdout.write("ok - real VS Code authored HsonSchema remains discoverable for completion, definition, references, rename, and hover without reload\n");
+  assert.equal(generatedRename.entries().length, 1, "Rename only edits the authored Schema document");
+  assert.deepEqual(generatedRename.get(generatedSchemaDocument.uri).map(edit => [
+    generatedSchemaDocument.offsetAt(edit.range.start), generatedSchemaDocument.offsetAt(edit.range.end), edit.newText,
+  ]), [
+    [generatedAge.definition, generatedAge.definition + "Age".length, "Years"],
+    [generatedAge.reference, generatedAge.reference + "Age".length, "Years"],
+  ]);
+  process.stdout.write("ok - real VS Code authored HsonSchema remains discoverable for completion, exact definition and reference ranges, quoted rename, and hover without reload\n");
 
   const fixturePath = join(workspace, "diagnostics-alias.ts");
   const alias = await vscode.workspace.openTextDocument(vscode.Uri.file(fixturePath));
@@ -2482,4 +2525,20 @@ const loc = hsonLiveMap.locus.create({
   await waitFor(async () => (await lifecycle()).at(-1) === "start", "local host did not start for extension deactivation coverage");
   process.stdout.write("ok - real VS Code local host left running for extension deactivation cleanup\n");
 
+}
+
+function suiteMode(): string {
+  if (process.env.HSON_SCHEMA_MVP_TEST_ONLY === "1") return "schema";
+  if (process.env.HSON_EDITING_TEST_ONLY === "1") return "editing";
+  if (process.env.HSON_EVENT_TEST_ONLY === "1") return "event";
+  if (process.env.HSON_PART_COMPLETION_TEST_ONLY === "1") return "parts";
+  if (process.env.HSON_TYPING_TEST_ONLY === "1") return "typing";
+  if (process.env.HSON_SCHEMA_CONSUMER_TEST === "1") return "consumer";
+  if (process.env.HSON_LOCAL_HOST_TEST_ONLY === "1") return "local-host";
+  return "full";
+}
+
+export async function run(): Promise<void> {
+  await runAssertions();
+  await completeEditorTest(suiteMode());
 }

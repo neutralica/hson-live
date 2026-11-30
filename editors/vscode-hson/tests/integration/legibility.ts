@@ -1,8 +1,9 @@
+import { completeEditorTest } from "./completion.js";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-export async function run(): Promise<void> {
+async function runAssertions(): Promise<void> {
   const workspace = process.env.HSON_LEGIBILITY_WORKSPACE;
   assert.ok(workspace);
   const extension = vscode.extensions.getExtension('terminal-gothic.hson-language');
@@ -173,4 +174,9 @@ export async function run(): Promise<void> {
   assert.equal(vscode.window.activeColorTheme.kind, vscode.ColorThemeKind.HighContrast);
   assert.equal(colored.getText(), before, 'theme/settings presentation does not edit source');
   console.log('ok - isolated VS Code legibility: TS/TSX save, document/selection, Enter, host tabs, literals, Markdown, overridable defaults, and high-contrast/settings events');
+}
+
+export async function run(): Promise<void> {
+  await runAssertions();
+  await completeEditorTest("legibility");
 }

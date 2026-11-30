@@ -67,7 +67,7 @@ function duplicateCase(
     taxonomy: { shape: "json-object", slot: "property-key", defect: id },
     tags: ["json", "duplicate", "rejection", "structured-evidence"], origin: "structural-json-duplicate-contract",
     rationale: claim, disposition: "reject", transportIngress: source, expectedRejection,
-    specializedTestIds: ["tests/json-ingress.acceptance.mts#duplicate-property-keys"],
+    specializedTestIds: ["tests/json-ingress.full.test.mts#duplicate-property-keys"],
   };
 }
 

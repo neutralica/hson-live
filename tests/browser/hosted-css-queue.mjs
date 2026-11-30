@@ -22,15 +22,18 @@ export async function hostedCssQueueRevocation({ session, endpoint, url }) {
       preparations++; handle.sel('.revoked-browser').setMany({ color: 'red', _hover: { color: 'blue' } });
     })));
     c.dispose();
-    const native = root.outerHTML, revision = c.map.rev, snapshot = c.map.css.snapshot();
+    const native = root.outerHTML, browserRevisionBefore = c.map.rev, snapshot = c.map.css.snapshot();
     const authority = internal_livemap_aggregate_authority(echo_map_internal(c.echo)), ledger = authority.identityEpoch().issued();
-    assert((await writes).every(result => result.status === 'rejected'), 'Every revoked queued browser write rejects');
+    const settled = await writes;
+    const rejected = settled.filter(result => result.status === 'rejected').length;
+    assert(rejected === settled.length, 'Every revoked queued browser write rejects');
     assert(preparations === 0 && dispatches === 0, 'Revocation fences preparation and Echo dispatch');
-    let rejected = false; try { await retained.setMany({ color: 'purple' }); } catch { rejected = true; }
-    assert(rejected && dispatches === 0, 'Retained browser handle cannot resume authoring');
-    assert(c.map.rev === revision && c.map.css.snapshot() === snapshot, 'Revoked work publishes no CSS or revision');
+    let retainedRejected = false; try { await retained.setMany({ color: 'purple' }); } catch { retainedRejected = true; }
+    assert(retainedRejected && dispatches === 0, 'Retained browser handle cannot resume authoring');
+    const browserRevisionAfter = c.map.rev;
+    assert(browserRevisionAfter === browserRevisionBefore && c.map.css.snapshot() === snapshot, 'Revoked work publishes no CSS or revision');
     assert(authority.identityEpoch().issued() === ledger, 'Revoked work installs no identity issuance');
     assert(root.outerHTML === native, 'Revoked work leaves native realization unchanged after disposal');
-    return { rejected: 4, preparations, dispatches, revision };
+    return { rejected, preparations, dispatches, browserRevisionBefore, browserRevisionAfter };
   } finally { c?.dispose(); c?.echo.dispose(); transport.dispose(); frame.remove(); }
 }

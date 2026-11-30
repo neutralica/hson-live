@@ -15,29 +15,10 @@
   },
   "include": [
     "src/**/*.ts",
-    "tests/appearance.test.ts",
-    "tests/scratchpads.test.ts",
-    "tests/integration/appearance.ts",
-    "tests/runtime.test.ts",
-    "tests/house.test.ts",
-    "tests/bindings.test.ts",
+    "tests/*.test.ts",
+    "tests/integration/*.ts",
     "tests/fixtures/diagnostics-schema-proof.ts",
-    "tests/native-semantic-tokens.test.ts",
-    "tests/workspace-diagnostics.test.ts",
-    "tests/settings.test.ts",
-    "tests/status-ui.test.ts",
-    "tests/structural-editing.test.ts",
-    "tests/delimiter-depth.test.ts",
-    "tests/local-host.test.ts",
-    "tests/local-host-process.test.ts",
-    "tests/local-host-extension.test.ts",
-    "tests/development-actions.test.ts",
-    "tests/benchmark.ts",
-    "tests/integration/suite.ts",
-    "tests/integration/house.ts",
-    "tests/integration/baseline.ts",
-    "tests/integration/legibility.ts",
-    "tests/baseline.test.ts"
+    "tests/benchmark.ts"
   ],
   "exclude": ["src/tsserver-plugin/**/*"]
 }

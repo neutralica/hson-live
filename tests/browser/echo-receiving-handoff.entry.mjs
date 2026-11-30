@@ -104,6 +104,6 @@ globalThis.receivingHandoffPreflight = async ({ sessions, endpoint }) => {
     await Promise.resolve();
     assert(mutations === 0 && observer.takeRecords().length === 0, 'No DOM writes during preflight');
     assert(!nodes.some(e => e.hasAttribute('hson:quid')), 'No receiving authority installed in DOM');
-    return { echoes: receivers.length, subjects: receivers[0].length, preflights: 4, disconnections, reconnections, mutations, retained: nodes.length };
+    return { path: location.pathname, echoes: receivers.length, subjects: receivers[0].length, preflights: 4, disconnections, reconnections, mutations, retained: nodes.length };
   } finally { observer.disconnect(); target.removeEventListener('click', click); }
 };

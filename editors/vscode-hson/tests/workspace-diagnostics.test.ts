@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -623,4 +624,4 @@ async function main(): Promise<void> {
   process.stdout.write(`ok - ${checks} workspace diagnostics checks passed\n`);
 }
 
-void main().catch(error => { console.error(error); process.exitCode = 1; });
+void test("Workspace diagnostics", main);

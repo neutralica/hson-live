@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build_then_restart, run_and_open, run_development_services } from "../src/development-actions.js";
 
@@ -41,4 +42,4 @@ async function main(): Promise<void> {
   process.stdout.write("ok - Run All composes services and Run & Open waits for readiness\n");
 }
 
-void main().catch(error => { console.error(error); process.exitCode = 1; });
+void test("Run All and Run & Open orchestration", main);

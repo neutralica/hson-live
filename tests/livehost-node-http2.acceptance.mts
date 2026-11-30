@@ -9,12 +9,7 @@ import type { LiveHostApplication } from "hson-live/livehost";
 import { start_node_application_host, create_node_exact_origin_policy, type NodeRequestContext, type NodeApplicationSecurity, type NodePolicyResult } from "hson-live/livehost/node";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-export const HSON_LIVE_TEST_METADATA = Object.freeze({
-  id: "livehost.node-http2", title: "LiveHost secure HTTP/2", category: "LiveHost",
-  runtime: "node-real-http2", tags: Object.freeze(["transport", "http2", "websocket", "node-host", "externally-discoverable"]),
-});
-
-const testEvents = create_test_event_emitter("livehost.node-http2");
+const testEvents = create_test_event_emitter("livehost.node-http2", undefined, import.meta.url);
 let checks = 0;
 let sequence = Promise.resolve();
 

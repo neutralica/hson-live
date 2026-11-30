@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import { legacy_flat_styled_map } from "../tests/fixtures/livemap-styled-composition-cases.mts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -9,16 +10,18 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { hsonLiveMap } from "../src/api/livemap/index.ts";
 import { hsonLiveTree } from "../src/api/livetree/index.ts";
+import { chromeIsolationArgs } from "./validation-host-flags.mjs";
 
-const candidates = [process.env.HSON_CHROME_BIN,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/Applications/Chromium.app/Contents/MacOS/Chromium", "google-chrome", "chromium"]
-  .filter((candidate) => candidate !== undefined);
-const chromeBinary = candidates.find((candidate) => (!candidate.includes("/") || existsSync(candidate))
-  && spawnSync(candidate, ["--version"], { encoding: "utf8" }).status === 0);
-if (chromeBinary === undefined) throw new Error("Stylesheet ingress browser check requires Chrome or Chromium.");
+await test("Native Chrome stylesheet ingress and computed style", async () => {
+  const candidates = [process.env.HSON_CHROME_BIN,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium", "google-chrome", "chromium"]
+    .filter((candidate) => candidate !== undefined);
+  const chromeBinary = candidates.find((candidate) => (!candidate.includes("/") || existsSync(candidate))
+    && spawnSync(candidate, ["--version"], { encoding: "utf8" }).status === 0);
+  if (chromeBinary === undefined) throw new Error("Stylesheet ingress browser check requires Chrome or Chromium.");
 
-const source = `
+  const source = `
   .same { color: red; }
   .same { color: blue; }
   .cascade { margin-left: 5px; margin: 0; content: var(--message); }
@@ -27,28 +30,28 @@ const source = `
   .card { content: "a;b}"; width: calc(100% - var(--gap, 2px)); color: red !important; }
   @keyframes fade { from { padding-left: 5px; padding: 0; opacity: 0; } to { opacity: 1; } }
 `;
-const documentSource = "<html <head/> <body/>/>";
-const nodeMap = hsonLiveMap.fromLibraries({ page: { document: documentSource } });
-nodeMap.doc.must("page").css.stylesheet(source);
-const nodeTree = hsonLiveTree.fromNode({ $_tag: "main", $_content: [] }, { isolated: true });
-nodeTree.css.global.stylesheet(source);
-const expected = {
-  record: nodeMap.capture().libraries[0].css,
-  mapCss: nodeMap.doc.must("page").css.snapshot(),
-  treeCss: nodeTree.css.snapshot(),
-};
-assert.equal(expected.mapCss, expected.treeCss);
-assert.equal(expected.mapCss, source);
-assert.match(expected.mapCss, /content: var\(--message\);/);
-assert.match(expected.mapCss, /padding-left: 5px;\s+padding: 0;/);
-nodeTree.remove();
+  const documentSource = "<html <head/> <body/>/>";
+  const nodeMap = hsonLiveMap.fromLibraries({ page: { document: documentSource } });
+  nodeMap.doc.must("page").css.stylesheet(source);
+  const nodeTree = hsonLiveTree.fromNode({ $_tag: "main", $_content: [] }, { isolated: true });
+  nodeTree.css.global.stylesheet(source);
+  const expected = {
+    record: nodeMap.capture().libraries[0].css,
+    mapCss: nodeMap.doc.must("page").css.snapshot(),
+    treeCss: nodeTree.css.snapshot(),
+  };
+  assert.equal(expected.mapCss, expected.treeCss);
+  assert.equal(expected.mapCss, source);
+  assert.match(expected.mapCss, /content: var\(--message\);/);
+  assert.match(expected.mapCss, /padding-left: 5px;\s+padding: 0;/);
+  nodeTree.remove();
 
-const mixedSource=legacy_flat_styled_map({parts:{parts:{x:{kind:'document',document:'<section hson:part <button class="target"/>/>',
-    stylesheet:'.target { border-left: 9px solid red; } /* unclosed',css:{'& button':{color:'green'}}}}},
-    page:{document:'<html <head/> <body <hson-part @:one lib="parts" at="x"/> <hson-part @:two lib="parts" at="x"/> <button class="target" id="outside"/>/>/>',stylesheet:'.target { color:red; }'}});
-const mixedCut=mixedSource.cut({html:'page',documents:['page'],data:[]});
+  const mixedSource=legacy_flat_styled_map({parts:{parts:{x:{kind:'document',document:'<section hson:part <button class="target"/>/>',
+      stylesheet:'.target { border-left: 9px solid red; } /* unclosed',css:{'& button':{color:'green'}}}}},
+      page:{document:'<html <head/> <body <hson-part @:one lib="parts" at="x"/> <hson-part @:two lib="parts" at="x"/> <button class="target" id="outside"/>/>/>',stylesheet:'.target { color:red; }'}});
+  const mixedCut=mixedSource.cut({html:'page',documents:['page'],data:[]});
 
-const entry = `
+  const entry = `
   import { hsonLiveMap } from "./src/api/livemap/index.ts";
   import { hsonLiveTree } from "./src/api/livetree/index.ts";
   import { restore_portable_document_receiver_internal } from "./src/api/livemap/livemap.libraries.ts";
@@ -229,42 +232,45 @@ const entry = `
   });
   })().catch(error => document.body.dataset.error=encodeURIComponent(String(error.stack ?? error)+" CAUSE: "+String(error.cause?.stack ?? error.cause)+" INNER: "+String(error.cause?.cause?.stack ?? error.cause?.cause)));
 `;
-const snapshot = process.argv.find(arg => arg.startsWith("--source-snapshot="))?.slice("--source-snapshot=".length);
-const plugins = snapshot ? [{name:"original-source", setup(b) { b.onLoad({filter:/\/src\/.*\.ts$/}, async ({path}) => ({contents:await readFile(join(snapshot,relative(resolve("."),path)),"utf8"),loader:"ts"})); }}] : [];
-const bundle = await build({ plugins, stdin: { contents: entry, loader: "ts", resolveDir: resolve(".") },
-  bundle: true, platform: "browser", format: "iife", target: "es2022", write: false });
-const script = new TextDecoder().decode(bundle.outputFiles[0].contents).replace(/<\/script/gi, "<\\/script");
-const temporary = await mkdtemp(join(tmpdir(), "hson-stylesheet-browser-"));
-try {
-  const fixture = join(temporary, "fixture.html");
-  const profile = join(temporary, "profile");
-  await writeFile(fixture, `<!doctype html><html><head></head><body><script>${script}</script></body></html>`);
-  const chrome = spawnSync(chromeBinary, ["--headless=new", "--disable-gpu", "--no-first-run",
-    "--no-default-browser-check", "--virtual-time-budget=2000", "--dump-dom",
-    `--user-data-dir=${profile}`, pathToFileURL(fixture).href],
-  { encoding: "utf8", timeout: 30_000, maxBuffer: 20_000_000 });
-  assert.equal(chrome.status, 0, `${chrome.error?.message ?? chrome.signal ?? "Chrome exited"}: ${chrome.stderr.slice(-2_000)}`);
-  const match = /data-result="([^"]+)"/.exec(chrome.stdout);
-  const error = /data-error="([^"]+)"/.exec(chrome.stdout);
-  assert.ok(match, error ? decodeURIComponent(error[1]) : `Browser entry did not publish its result: ${chrome.stderr.slice(-2_000)}`);
-  const actual = JSON.parse(decodeURIComponent(match[1]));
-  console.log(JSON.stringify({ managedStylesheetSemantics: actual.semantics }));
-  for (const oracle of actual.semantics) {
-    assert.equal(oracle.original, oracle.expected, oracle.name + " independent native source");
-    assert.equal(oracle.reconstructed, oracle.original, oracle.name + " document reconstruction");
-    assert.equal(oracle.runtimeValue, oracle.original, oracle.name + " runtime reconstruction");
+  const snapshot = process.argv.find(arg => arg.startsWith("--source-snapshot="))?.slice("--source-snapshot=".length);
+  const plugins = snapshot ? [{name:"original-source", setup(b) { b.onLoad({filter:/\/src\/.*\.ts$/}, async ({path}) => ({contents:await readFile(join(snapshot,relative(resolve("."),path)),"utf8"),loader:"ts"})); }}] : [];
+  const bundle = await build({ plugins, stdin: { contents: entry, loader: "ts", resolveDir: resolve(".") },
+    bundle: true, platform: "browser", format: "iife", target: "es2022", write: false });
+  const script = new TextDecoder().decode(bundle.outputFiles[0].contents).replace(/<\/script/gi, "<\\/script");
+  const temporary = await mkdtemp(join(tmpdir(), "hson-stylesheet-browser-"));
+  try {
+    const fixture = join(temporary, "fixture.html");
+    const profile = join(temporary, "profile");
+    await writeFile(fixture, `<!doctype html><html><head></head><body><script>${script}</script></body></html>`);
+    const chrome = spawnSync(chromeBinary, ["--headless=new", ...chromeIsolationArgs, "--disable-gpu", "--no-first-run",
+      "--no-default-browser-check",
+      // Run native compositor frames independently of the host display refresh.
+      "--disable-frame-rate-limit", "--virtual-time-budget=2000", "--dump-dom",
+      `--user-data-dir=${profile}`, pathToFileURL(fixture).href],
+    { encoding: "utf8", timeout: 30_000, maxBuffer: 20_000_000 });
+    assert.equal(chrome.status, 0, `${chrome.error?.message ?? chrome.signal ?? "Chrome exited"}: ${chrome.stderr.slice(-2_000)}`);
+    const match = /data-result="([^"]+)"/.exec(chrome.stdout);
+    const error = /data-error="([^"]+)"/.exec(chrome.stdout);
+    assert.ok(match, error ? decodeURIComponent(error[1]) : `Browser entry did not publish its result: ${chrome.stderr.slice(-2_000)}`);
+    const actual = JSON.parse(decodeURIComponent(match[1]));
+    console.log(JSON.stringify({ managedStylesheetSemantics: actual.semantics }));
+    for (const oracle of actual.semantics) {
+      assert.equal(oracle.original, oracle.expected, oracle.name + " independent native source");
+      assert.equal(oracle.reconstructed, oracle.original, oracle.name + " document reconstruction");
+      assert.equal(oracle.runtimeValue, oracle.original, oracle.name + " runtime reconstruction");
+    }
+    for (const check of actual.operations) assert.deepEqual(check.actual, check.expected, check.name);
+    console.log(JSON.stringify({managedOperations:actual.operations}));
+    assert.ok(actual.continuation.every(check => check.pass), JSON.stringify(actual.continuation));
+    assert.ok(actual.selectorChecks.every(check => check.pass), JSON.stringify(actual.selectorChecks));
+    console.log(JSON.stringify({selectorComposition:actual.selectorChecks}));
+    console.log(JSON.stringify({managedContinuation:actual.continuation}));
+    assert.deepEqual(actual.record, expected.record);
+    assert.equal(actual.mapCss, expected.mapCss);
+    assert.equal(actual.treeCss, expected.treeCss);
+    assert.equal(actual.managedStyle, expected.treeCss);
+    console.log("Native browser stylesheet parser, LiveMap/LiveTree parity, and style synchronization passed.");
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
   }
-  for (const check of actual.operations) assert.deepEqual(check.actual, check.expected, check.name);
-  console.log(JSON.stringify({managedOperations:actual.operations}));
-  assert.ok(actual.continuation.every(check => check.pass), JSON.stringify(actual.continuation));
-  assert.ok(actual.selectorChecks.every(check => check.pass), JSON.stringify(actual.selectorChecks));
-  console.log(JSON.stringify({selectorComposition:actual.selectorChecks}));
-  console.log(JSON.stringify({managedContinuation:actual.continuation}));
-  assert.deepEqual(actual.record, expected.record);
-  assert.equal(actual.mapCss, expected.mapCss);
-  assert.equal(actual.treeCss, expected.treeCss);
-  assert.equal(actual.managedStyle, expected.treeCss);
-  console.log("Native browser stylesheet parser, LiveMap/LiveTree parity, and style synchronization passed.");
-} finally {
-  await rm(temporary, { recursive: true, force: true });
-}
+});

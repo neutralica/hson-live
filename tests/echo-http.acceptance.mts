@@ -6,11 +6,7 @@ import { start_node_application_host } from "../src/api/livehost/node/livehost.n
 import type { LiveHostApplication } from "../src/types/livehost.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-export const HSON_LIVE_TEST_METADATA = Object.freeze({
-  id: "echo.http", title: "Echo HTTP semantic transport", category: "Echo", runtime: "node-real-http1",
-  tags: Object.freeze(["echo", "http", "locus", "session", "stream"]),
-});
-const events = create_test_event_emitter("echo.http");
+const events = create_test_event_emitter("echo.http", undefined, import.meta.url);
 events.case_begin("http1", "HTTP/1 finite operations and continuing synchronization");
 
 const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });

@@ -46,14 +46,14 @@ function reference(id: string, claim: string, referencedCaseIds: readonly string
 }
 
 export const specializedReferenceCases: readonly SpecializedReferenceCase[] = [
-  reference("tokenizer-token-arrays", "Tokenizer token-array shape remains specialized ownership.", ["tests/hson-tokenizer.acceptance.mts#token-summary"], ["tokenizer"]),
-  reference("coordinate-mechanics", "Exhaustive coordinate mechanics remain specialized ownership.", ["tests/hson-tokenizer.acceptance.mts#structured-identities"], ["diagnostics"]),
-  reference("malformed-graph-admission", "General malformed graph admission remains specialized ownership.", ["tests/hson-root-boundary.acceptance.mts#malformed-graph-admission", "tests/hson-structural-mode.acceptance.mts#canonical-invariant-admission"], ["graph-ingress", "invariants"]),
-  reference("serializer-options", "Serializer layout and portable QUID omission remain specialized ownership.", ["tests/hson-serializer.acceptance.mts#option-matrix"], ["serializer"]),
-  reference("quid-mechanics", "QUID ingress and egress mechanics remain specialized ownership.", ["tests/hson-node-quid-ingress.acceptance.mts", "tests/hson-node-quid-egress.acceptance.mts"], ["quid"]),
-  reference("runtime-wiring", "Worker and browser wiring remain specialized ownership.", ["tests/transform-worker.acceptance.mts", "hson-demo2/tests/browser/parse.spec.ts"], ["worker", "browser"]),
-  reference("oracle-self-tests", "Transform-oracle implementation self-tests remain specialized ownership.", ["tests/transform-oracle.acceptance.mts"], ["oracle", "diagnostics"]),
-  reference("ordered-json-parser", "Low-level ordered JSON parser mechanics remain specialized ownership.", ["tests/json-ingress.acceptance.mts#structural-json-order"], ["json"]),
-  reference("late-duplicate-performance", "The 12,000-property late duplicate remains a scale/performance regression.", ["tests/json-ingress.acceptance.mts#late-duplicate-12000"], ["json", "performance"]),
+  reference("tokenizer-token-arrays", "Tokenizer token-array shape remains specialized ownership.", ["tests/hson-tokenizer.full.test.mts#token-summary"], ["tokenizer"]),
+  reference("coordinate-mechanics", "Exhaustive coordinate mechanics remain specialized ownership.", ["tests/hson-tokenizer.full.test.mts#structured-identities"], ["diagnostics"]),
+  reference("malformed-graph-admission", "General malformed graph admission remains specialized ownership.", ["tests/hson-root-boundary.full.test.mts#malformed-graph-admission", "tests/hson-structural-mode.full.test.mts#canonical-invariant-admission"], ["graph-ingress", "invariants"]),
+  reference("serializer-options", "Serializer layout and portable QUID omission remain specialized ownership.", ["tests/hson-serializer.full.test.mts#option-matrix"], ["serializer"]),
+  reference("quid-mechanics", "QUID ingress and egress mechanics remain specialized ownership.", ["tests/hson-node-quid-ingress.full.test.mts", "tests/hson-node-quid-egress.full.test.mts"], ["quid"]),
+  reference("runtime-wiring", "Worker and browser wiring remain specialized ownership.", ["tests/transform-worker.full.test.mts", "hson-demo2/tests/browser/parse.spec.ts"], ["worker", "browser"]),
+  reference("oracle-self-tests", "Transform-oracle implementation self-tests remain specialized ownership.", ["tests/transform-oracle.full.test.mts"], ["oracle", "diagnostics"]),
+  reference("ordered-json-parser", "Low-level ordered JSON parser mechanics remain specialized ownership.", ["tests/json-ingress.full.test.mts#structural-json-order"], ["json"]),
+  reference("late-duplicate-performance", "The 12,000-property late duplicate remains a scale/performance regression.", ["tests/json-ingress.full.test.mts#late-duplicate-12000"], ["json", "performance"]),
   reference("wikipedia-legacy-closure", "The Wikipedia real-world closure remains in its legacy HTML suite and is not an authored-Hson semantic case.", ["transform/legacy/html::html__largeFormat.html_wikipedia"], ["legacy-html", "performance", "wikipedia"]),
 ] as const;

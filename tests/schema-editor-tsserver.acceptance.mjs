@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -10,8 +11,7 @@ import { discover_hson_tagged_templates } from "../dist/internal/embedded-hson/d
 import { admit_hson_tagged_source } from "../dist/internal/embedded-hson/hson-tagged-source-admission.js";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-export const HSON_LIVE_TEST_METADATA = Object.freeze({ id: "tooling.schema-editor-tsserver", title: "Schema bundled tsserver integration", category: "Tooling", runtime: "node", tags: Object.freeze(["schema", "editor", "typescript", "source-integrity"]) });
-const events = create_test_event_emitter("tooling.schema-editor-tsserver");
+const events = create_test_event_emitter("tooling.schema-editor-tsserver", undefined, import.meta.url);
 let checks = 0;
 async function check(name, body) {
   events.case_begin(name, name);
@@ -60,6 +60,9 @@ const partProducer = 'import { Hson } from "hson-live";\nexport const parts = { 
 writeFileSync(file("parts.ts"), partProducer);
 const originals = new Map(readdirSync(directory).map(name => [name, readFileSync(file(name))]));
 const child = spawn(process.execPath, [serverPath, "--globalPlugins", plugin, "--pluginProbeLocations", extension, "--disableAutomaticTypingAcquisition", "--logVerbosity", "verbose", "--logFile", file("server.log")], { stdio: ["pipe", "pipe", "pipe"] });
+const stopped = once(child, "close");
+// A request timeout reports missing replies. The listener also handles a launch failure while no request is pending.
+void stopped.catch(() => {});
 let sequence = 0, buffered = Buffer.alloc(0), stderr = "";
 const pending = new Map();
 child.stderr.on("data", data => { stderr += data; });
@@ -119,6 +122,9 @@ try {
   await check("contributed plugin activates in stock tsserver and supplies precise cross-module types", async () => {
     await request("open", { file: file("consumer.ts") }); await request("open", { file: file("schema.ts") });
     assert.match(readFileSync(file("server.log"), "utf8"), /Plugin validation succeeded/);
+    const project = await request("projectInfo", { file: file("consumer.ts"), needFileNameList: true });
+    assert.equal(project.configFileName, file("tsconfig.json"));
+    assert.ok(project.fileNames.includes(file("schema.ts")));
     const errors = await diagnostics("consumer.ts"); assertConsumerDiagnostics(errors);
     assert.deepEqual(errors[0].start, location(consumer, consumer.indexOf("wrong:")));
     assert.equal(errors[0].code, 2322); assert.match(errors[0].text, /string.*number/);
@@ -927,8 +933,9 @@ const loc = hsonLiveMap.locus.create({
     assert.equal(existsSync(file(".hson")), false);
     assert.deepEqual(readdirSync(directory).sort(), [...originals.keys(), "server.log"].sort());
   });
-  events.terminal("pass"); console.log(JSON.stringify({ schemaEditorTsserver: "passed", checks, typescript: hostTypeScript.version }));
 } finally {
-  const stopped = new Promise(resolveStop => child.once("exit", resolveStop)); child.kill(); await stopped;
-  rmSync(directory, { recursive: true, force: true });
+  if (child.exitCode === null && child.signalCode === null) child.kill();
+  try { await stopped; } finally { rmSync(directory, { recursive: true, force: true }); }
 }
+events.terminal("pass");
+console.log(JSON.stringify({ schemaEditorTsserver: "passed", checks, typescript: hostTypeScript.version }));

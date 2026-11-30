@@ -1,4 +1,3 @@
-export const HSON_TEST_EVENT_PREFIX: "<HSON_TEST_EVENT>";
 
 export type HsonTestCaseStatus = "pass" | "fail" | "skip" | "unsupported" | "cancelled" | "error";
 
@@ -9,4 +8,4 @@ export type HsonTestEventEmitter = Readonly<{
   terminal(status: HsonTestCaseStatus): void;
 }>;
 
-export function create_test_event_emitter(suiteId: string): HsonTestEventEmitter;
+export function create_test_event_emitter(suiteId: string, plannedCases?: readonly string[], owner?: string): HsonTestEventEmitter;

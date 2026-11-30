@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -29,13 +31,13 @@ type Issue = Readonly<{ start: number; end: number; code?: string; message: stri
 type Fixture = Readonly<{ path: string; code: string; line: string }>;
 const fixtureDirectory = "editors/vscode-hson/tests/fixtures/";
 const publicEntrypoints = "tests/entrypoints/public/public-entrypoints.ts";
-// The publication smoke fixtures must still publish their original diagnostics.
-// The public type fixtures also exercise these two specific Hson errors.
+// Publication controls deliberately leave their diagnostics visible. Inline
+// diagnostic expectations, including the public Event case, are already
+// validated by produce_document_diagnostics.
 const negativeFixtures: readonly Fixture[] = [
   { path: fixtureDirectory + "diagnostics-alias.ts", code: "HSON_NUMBER_LEADING_PLUS", line: "const page = markup.canonical`+1`;" },
   { path: fixtureDirectory + "diagnostics-smoke.ts", code: "HSON_CONTAINER_UNTERMINATED", line: "<<<<<<<<<<<<<<<<<<" },
   { path: fixtureDirectory + "injection.ts", code: "invalid-json-escape", line: 'const escaped = Hson.canonical`<message "host \\` tick"/>`;' },
-  { path: publicEntrypoints, code: "HSON_TAGGED_TEMPLATE_REQUIRED", line: 'Hson.event`<hson:event on:click local:${"RUN"} <> >`;' },
   { path: fixtureDirectory + "diagnostics-schema-proof.ts", code: "HSON_SCHEMA_PROOF_UNRESOLVED",
     line: 'const unproved: HsonDocument<typeof Page> = Hson.document`<main "Ready"/>`;' },
   { path: fixtureDirectory + "declarative-schema/candidate.ts", code: "TYPE_MISMATCH",
@@ -189,11 +191,9 @@ export function checkHsonDiagnostics(root: string, projectPaths = configurations
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const result = checkHsonDiagnostics(resolve(import.meta.dirname, ".."));
-  if (result.failures.length > 0) {
-    for (const line of result.failures) console.error(line);
-    process.exitCode = 1;
-  } else {
-    console.log(`Hson diagnostics passed for ${result.sources} source files in scope, ${result.projects} TypeScript projects, and ${result.fixtures} intentional diagnostic controls.`);
-  }
+  await test("Hson and Hson Schema diagnostics in configured projects", () => {
+    const result = checkHsonDiagnostics(resolve(import.meta.dirname, ".."));
+    assert.equal(result.failures.length, 0, result.failures.join("\n"));
+    console.log(`Hson diagnostics passed for ${result.sources} source files in scope, ${result.projects} TypeScript projects, and ${result.fixtures} published diagnostic controls.`);
+  });
 }

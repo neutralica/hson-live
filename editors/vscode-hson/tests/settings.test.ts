@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import { hsonGrammarScopes, hsonNativeBrackets } from "../src/appearance-internals.js";
 import { HSON_BRANDING } from "../src/appearance-branding.generated.js";
 import assert from "node:assert/strict";
@@ -19,11 +20,7 @@ const groups: readonly { title: string; properties: Record<string, {
   pattern?: string; scope?: string; markdownDescription?: string;
 }> }[] = manifest.contributes.configuration;
 const properties = Object.assign({}, ...groups.map(group => group.properties));
-let checks = 0;
-function check(name: string, body: () => void): void {
-  body();
-  process.stdout.write(`ok ${++checks} - ${name}\n`);
-}
+const check = (name: string, body: () => void): void => { void test(name, body); };
 
 const appearanceGroup = groups.find(group => group.title === "Hson › Appearance");
 const localHostGroup = groups.find(group => group.title === "Hson › Local App");
@@ -166,5 +163,3 @@ check("the compact command set complements settings and status", () => assert.de
     "hson.runAll", "hson.stopAll", "hson.startLocalHost", "hson.runAndOpenLocalApp", "hson.stopLocalHost", "hson.restartLocalHost", "hson.openLocalApp", "hson.copyLocalAppUrl", "hson.showLocalHostOutput",
   ],
 ));
-
-process.stdout.write(`ok - ${checks} focused settings and consent checks passed\n`);

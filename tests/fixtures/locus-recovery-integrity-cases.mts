@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { isMainThread } from "node:worker_threads";
 import { Hson, hsonLiveMap, type LiveMap } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { registry_from_entries } from "../../src/api/livemap/livemap.hosted.ts";
@@ -241,75 +244,21 @@ export async function locus_recovery_integrity_cases(run: RunCase) {
     await assert.rejects(hsonLiveMap.locus.resume(startup, config), invalid);
   });
 
-  for (const mode of ["working reporter", "throwing reporter getter", "throwing reporter function"] as const) {
+  for (const mode of recoveryReporterModes) {
     await run(`restore observers retain durable ownership with a ${mode}`, async () => {
-      const { config, locus, snapshot, supplied } = await recovered_fixture("observer-recovery");
-      locus.dispose();
-      const map = supplied(), authority = internal_livemap_aggregate_authority(map);
-      const observerFailure = new Error("restore observer");
-      const reporterFailure = new Error(mode);
-      const reports: unknown[] = [], asynchronous: unknown[] = [];
-      const observations: unknown[] = [], attempts: unknown[] = [], commits: number[] = [];
-      const observe = (phase: string) => {
-        const captured = authority.captureSemanticCheckpoint();
-        observations.push([phase, map.rev, captured.libraries.find(entry => entry.name === "page")?.root, captured.libraries.at(-1)!.root]);
-        try { map.data.state.at(["count"]).set(99); }
-        catch (cause) { attempts.push(cause); }
-      };
-      const stops = [
-        authority.observeAuthorityPosition(() => observe("installed"), "installed"),
-        authority.observeRestore(() => { throw observerFailure; }),
-        authority.observeRestore(() => observe("restore")),
-        authority.observeAuthorityPosition(() => observe("published")),
-      ];
-      const stopCommit = authority.observe(commit => { commits.push(commit.rev); });
-      const priorReporter = Object.getOwnPropertyDescriptor(globalThis, "reportError");
-      const reporter: PropertyDescriptor = mode === "throwing reporter getter"
-        ? { get() { throw reporterFailure; } }
-        : { value(this: unknown, error: unknown) {
-          reports.push([this === globalThis, error]);
-          if (mode === "throwing reporter function") throw reporterFailure;
-        } };
-      const captureUncaught = (error: unknown) => { asynchronous.push(error); };
-      Object.defineProperty(globalThis, "reportError", { configurable: true, ...reporter });
-      process.on("uncaughtException", captureUncaught);
-      const resumed = await resume_registry_locus({
-        ...config, map, libraries,
-        actions: { advance({ stage }) { stage.data.state.at(["count"]).set(1); } },
-      }).finally(() => {
-        for (const stop of stops) stop();
-        process.off("uncaughtException", captureUncaught);
-        if (priorReporter === undefined) Reflect.deleteProperty(globalThis, "reportError");
-        else Object.defineProperty(globalThis, "reportError", priorReporter);
-      });
-      try {
-        assert.equal(resumed.rev, 1);
-        const page = snapshot.libraries.find(entry => entry.name === "page")!.root;
-        assert.deepEqual(observations, ["installed", "restore", "published"].map(phase => [phase, 1, page, snapshot.libraries.at(-1)!.root]));
-        assert.equal(attempts.length, 3);
-        const managed = { code: "LIVEMAP_MANAGED_MUTATION_REJECTED" };
-        for (const attempt of attempts) assert.throws(() => { throw attempt; }, managed);
-        assert.throws(() => map.data.state.at(["count"]).set(99), managed);
-        assert.deepEqual(commits, []);
-        assert.equal(config.persistence.appendCalls.length, 1);
-        assert.deepEqual(asynchronous, mode === "working reporter" ? [] : [reporterFailure]);
-        if (mode === "throwing reporter getter") assert.deepEqual(reports, []);
-        else {
-          assert.equal(reports.length, 1);
-          const report = reports[0];
-          assert.ok(Array.isArray(report) && report[0] === true && report[1] instanceof Error);
-          assert.match(report[1].message, /restore observer failed after state acceptance/);
-          assert.equal(report[1].cause, observerFailure);
-        }
-        const result = await resumed.dispatchAction({ type: "action", id: "advance", name: "advance" });
-        assert.equal(result.ok, true);
-        assert.equal(result.completionRev, 2);
-        assert.equal(config.persistence.appendCalls.length, 2);
-        const durableHead = config.persistence.state(config.logicalMapId)!.commits.at(-1)!.commit;
-        assert.deepEqual([durableHead.prevRev, durableHead.rev, durableHead.registryDigest], [1, 2, authority.hostedPosition().registryDigest]);
-        assert.equal(resumed.rev, 2);
-        assert.deepEqual(commits, [2]);
-      } finally { stopCommit(); resumed.dispose(); }
+      if (mode === "working reporter" || !isMainThread || process.env.NODE_TEST_CONTEXT !== "child-v8") {
+        await verify_recovery_reporter(mode);
+        return;
+      }
+      // These witnesses deliberately raise and capture a real uncaught exception.
+      // Keep Node's test harness outside the process that observes it.
+      const env = { ...process.env };
+      delete env.NODE_TEST_CONTEXT;
+      const entrypoint = fileURLToPath(new URL("./locus-recovery-reporter.mts", import.meta.url));
+      const child = spawnSync(process.execPath, ["--import=tsx", entrypoint, mode], { env, encoding: "utf8" });
+      assert.ifError(child.error);
+      assert.equal(child.status, 0, child.stderr);
+      assert.equal(child.stdout.trim(), mode, "Recovery reporter process did not complete the selected witness");
     });
   }
 
@@ -350,4 +299,77 @@ export async function locus_recovery_integrity_cases(run: RunCase) {
     map.data.state.at(["count"]).set(3);
     assert.equal(map.rev, 1);
   });
+}
+
+
+export const recoveryReporterModes = ["working reporter", "throwing reporter getter", "throwing reporter function"] as const;
+
+export async function verify_recovery_reporter(mode: (typeof recoveryReporterModes)[number]): Promise<void> {
+  const { config, locus, snapshot, supplied } = await recovered_fixture("observer-recovery");
+  locus.dispose();
+  const map = supplied(), authority = internal_livemap_aggregate_authority(map);
+  const observerFailure = new Error("restore observer");
+  const reporterFailure = new Error(mode);
+  const reports: unknown[] = [], asynchronous: unknown[] = [];
+  const observations: unknown[] = [], attempts: unknown[] = [], commits: number[] = [];
+  const observe = (phase: string) => {
+    const captured = authority.captureSemanticCheckpoint();
+    observations.push([phase, map.rev, captured.libraries.find(entry => entry.name === "page")?.root, captured.libraries.at(-1)!.root]);
+    try { map.data.state.at(["count"]).set(99); }
+    catch (cause) { attempts.push(cause); }
+  };
+  const stops = [
+    authority.observeAuthorityPosition(() => observe("installed"), "installed"),
+    authority.observeRestore(() => { throw observerFailure; }),
+    authority.observeRestore(() => observe("restore")),
+    authority.observeAuthorityPosition(() => observe("published")),
+  ];
+  const stopCommit = authority.observe(commit => { commits.push(commit.rev); });
+  const priorReporter = Object.getOwnPropertyDescriptor(globalThis, "reportError");
+  const reporter: PropertyDescriptor = mode === "throwing reporter getter"
+    ? { get() { throw reporterFailure; } }
+    : { value(this: unknown, error: unknown) {
+      reports.push([this === globalThis, error]);
+      if (mode === "throwing reporter function") throw reporterFailure;
+    } };
+  const captureUncaught = (error: unknown) => { asynchronous.push(error); };
+  Object.defineProperty(globalThis, "reportError", { configurable: true, ...reporter });
+  process.on("uncaughtException", captureUncaught);
+  const resumed = await resume_registry_locus({
+    ...config, map, libraries,
+    actions: { advance({ stage }) { stage.data.state.at(["count"]).set(1); } },
+  }).finally(() => {
+    for (const stop of stops) stop();
+    process.off("uncaughtException", captureUncaught);
+    if (priorReporter === undefined) Reflect.deleteProperty(globalThis, "reportError");
+    else Object.defineProperty(globalThis, "reportError", priorReporter);
+  });
+  try {
+    assert.equal(resumed.rev, 1);
+    const page = snapshot.libraries.find(entry => entry.name === "page")!.root;
+    assert.deepEqual(observations, ["installed", "restore", "published"].map(phase => [phase, 1, page, snapshot.libraries.at(-1)!.root]));
+    assert.equal(attempts.length, 3);
+    const managed = { code: "LIVEMAP_MANAGED_MUTATION_REJECTED" };
+    for (const attempt of attempts) assert.throws(() => { throw attempt; }, managed);
+    assert.throws(() => map.data.state.at(["count"]).set(99), managed);
+    assert.deepEqual(commits, []);
+    assert.equal(config.persistence.appendCalls.length, 1);
+    assert.deepEqual(asynchronous, mode === "working reporter" ? [] : [reporterFailure]);
+    if (mode === "throwing reporter getter") assert.deepEqual(reports, []);
+    else {
+      assert.equal(reports.length, 1);
+      const report = reports[0];
+      assert.ok(Array.isArray(report) && report[0] === true && report[1] instanceof Error);
+      assert.match(report[1].message, /restore observer failed after state acceptance/);
+      assert.equal(report[1].cause, observerFailure);
+    }
+    const result = await resumed.dispatchAction({ type: "action", id: "advance", name: "advance" });
+    assert.equal(result.ok, true);
+    assert.equal(result.completionRev, 2);
+    assert.equal(config.persistence.appendCalls.length, 2);
+    const durableHead = config.persistence.state(config.logicalMapId)!.commits.at(-1)!.commit;
+    assert.deepEqual([durableHead.prevRev, durableHead.rev, durableHead.registryDigest], [1, 2, authority.hostedPosition().registryDigest]);
+    assert.equal(resumed.rev, 2);
+    assert.deepEqual(commits, [2]);
+  } finally { stopCommit(); resumed.dispose(); }
 }

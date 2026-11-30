@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
 import { hson_event_host_fixture } from "../../../tests/fixtures/hson-event-host.mjs";
@@ -23,11 +24,7 @@ import {
   structural_typing_snippet,
 } from "../src/structural-editing.js";
 
-let checks = 0;
-const check = (name: string, run: () => void): void => {
-  run();
-  console.log(`ok ${++checks} - ${name}`);
-};
+const check = (name: string, body: () => void): void => { void test(name, body); };
 const prefix = 'import { Hson } from "hson-live/hson";\nconst value = Hson.canonical`';
 const template = (body: string): string => prefix + body + "`;";
 const closer = (markedBody: string): ">" | "/>" | undefined => {

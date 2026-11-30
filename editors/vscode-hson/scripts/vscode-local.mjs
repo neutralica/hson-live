@@ -9,6 +9,7 @@ import {
   discoverVsCodeCli,
   inspectStatus,
   installCurrentSource,
+  packageBuiltExtension,
   packageCurrentSource,
 } from "./vscode-local-lib.mjs";
 
@@ -45,8 +46,9 @@ function printStatus(result) {
 }
 
 async function main(command) {
-  if (command === "package") {
-    const result = await packageCurrentSource({ extensionRoot, repositoryRoot });
+  if (command === "package" || command === "package-built") {
+    const packageExtension = command === "package" ? packageCurrentSource : packageBuiltExtension;
+    const result = await packageExtension({ extensionRoot, repositoryRoot });
     process.stdout.write([
       "Hson VS Code extension packaged",
       "",
@@ -83,7 +85,7 @@ async function main(command) {
     ].join("\n"));
     return;
   }
-  throw new Error("usage: vscode-local.mjs package|install|status");
+  throw new Error("usage: vscode-local.mjs package|package-built|install|status");
 }
 
 main(process.argv[2]).catch(error => {
