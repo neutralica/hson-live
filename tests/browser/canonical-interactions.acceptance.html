@@ -1153,6 +1153,8 @@
         const original = requests[0];
         check(calls.length === 1 && calls[0].equals(expected(first)) && original?.payload.equals(calls[0]),
           `Locus did not receive exact browser Data: ${calls.map(value => value.toHson())}`);
+        check(authorizations.length === 2 && authorizations.every(([name, payload]) => name === "move" && payload.equals(calls[0])),
+          "Admission and execution entry did not authorize the same first Action arguments.");
         check(typeof wire[0]?.payloadData === "string" && Hson.data.fromSource(wire[0].payloadData).equals(expected(first)) && !("payload" in wire[0]),
           `HTTP transport changed the captured payload: ${JSON.stringify(wire[0])}`);
         const state = locus.data.must("state");
@@ -1161,17 +1163,22 @@
         fire(second);
         await until(() => calls.length === 2 && continued.echo.sync.appliedRev === locus.rev, `Second ${family} invocation did not reach Locus.`);
         check(calls[1].equals(expected(second)) && original.requestId !== requests[1].requestId, "Second dispatch reused the first invocation.");
+        check(authorizations.length === 4 && authorizations.slice(2).every(([, payload]) => payload.equals(calls[1])),
+          "Admission and execution entry did not authorize the same second Action arguments.");
         const retried = await continued.echo.retryAction({ requestId: original.requestId, name: original.name, payload: original.payload });
         check(retried.ok && retried.delivery === "cached" && retried.requestId === original.requestId
           && requests[2].attemptId !== original.attemptId && retried.attemptId === requests[2].attemptId
-          && wire[2].payloadData === wire[0].payloadData && calls.length === 2 && locus.rev === revision + 2,
+          && wire[2].payloadData === wire[0].payloadData && authorizations.length === 5
+          && authorizations[4][1].equals(calls[0]) && calls.length === 2 && locus.rev === revision + 2,
           "Echo retry did not retain the captured request, exact Data and attempt correlation.");
         fire(0);
         await until(() => failures.length === 2, `Receiving Action Schema did not reject the ${family} value.`);
-        check(authorizations.length === 3 && failures[1].cause.code === "LOCUS_SCHEMA_INVALID_PAYLOAD", "Invalid Data reached authorization or the Action.");
+        check(authorizations.length === 5 && calls.length === 2 && failures[1].cause.code === "LOCUS_SCHEMA_INVALID_PAYLOAD",
+          "Invalid Data reached authorization or the Action.");
         fire(8);
         await until(() => failures.length === 3, `Action authorization did not reject the ${family} value.`);
-        check(failures[2].cause.code === "LOCUS_ACTION_FORBIDDEN", `The ${family} listener bypassed Action authorization.`);
+        check(authorizations.length === 6 && calls.length === 2 && failures[2].cause.code === "LOCUS_ACTION_FORBIDDEN",
+          `The ${family} listener bypassed Action authorization.`);
         fire(99);
         await until(() => failures.length === 4, "Invalid staged write did not fail the Action.");
         check(calls.length === 3 && locus.rev === revision + 2 && locus.data.must("state").snap().x === second,
