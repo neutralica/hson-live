@@ -5,26 +5,36 @@ Echo's operation and synchronization architecture is described in
 peer hosted adapters.
 
 Echo is semantic hosted-client participation in one Locus authority domain.
-There is one public `Echo` type family with two compositions:
+The public `Echo` type family has two compositions. For finite browser clients,
+import the named `echo` binding from `hson-live/livemap` to keep the initial
+bundle smaller.
+
+```ts
+import { echo } from "hson-live/livemap";
+
+const endpointTransport = echo.transport.websocket({ url: "wss://example.test/echo" });
+const endpoint = echo.create({ transport: endpointTransport });
+
+const httpTransport = echo.transport.http({ endpoint: "/_hson" });
+const httpEndpoint = echo.create({ transport: httpTransport });
+```
+
+With endpoint options, `echo.create` constructs an endpoint-only Echo. It exposes
+`clientId`, `session`, `connect`, `disconnect`, `dispose`, `action`, `retryAction`,
+and `actionStatus`.
+It does not construct or expose a LiveMap and has no synchronization state.
+The composed bindings `hsonLiveMap.echo` and `hson.liveMap.echo` expose the same
+constructors.
 
 ```ts
 import { hsonLiveMap } from "hson-live/livemap";
 
-const endpointTransport = hsonLiveMap.echo.transport.websocket({ url: "wss://example.test/echo" });
-const endpoint = hsonLiveMap.echo.create({ transport: endpointTransport });
 const replicaTransport = hsonLiveMap.echo.transport.websocket({ url: "wss://example.test/echo" });
 const replica = await hsonLiveMap.echo.create({ now: sessionNow, credential, transport: replicaTransport });
-
-const httpTransport = hsonLiveMap.echo.transport.http({ endpoint: "/_hson" });
-const httpEndpoint = hsonLiveMap.echo.create({ transport: httpTransport });
 ```
 
-`hsonLiveMap.echo.create` and `hson.liveMap.echo.create` construct an endpoint-only Echo when given endpoint options. It exposes `clientId`, `session`,
-`connect`, `disconnect`, `dispose`, `action`, `retryAction`, and `actionStatus`.
-It does not construct or expose a LiveMap and has no synchronization state.
-
-The same `create` functions accept retained-session `now` state, its separate credential,
-and a transport. It admits the shared authority state and authorized local
+For a replica, `create` accepts retained-session `now` state, its separate
+credential, and a transport. It admits the shared authority state and authorized local
 initializers, constructs one composed client map, reattaches the session, and
 completes `current`, `replay`, or `reconcile` synchronization before resolving.
 The returned Echo exposes the endpoint capabilities plus `rev`, family selectors `data`, `doc`, and `parts`,
