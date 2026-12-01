@@ -1,6 +1,6 @@
 type Kind = "str" | "num";
-type WriteCase = Readonly<{ name: string; source: string; kind?: Kind; completeCollection: boolean; attachedEvent: boolean }>;
-type Options = Readonly<{ prefix?: string; after?: string; alias?: true; libraries?: string; completeCollection?: boolean; attachedEvent?: boolean }>;
+type WriteCase = Readonly<{ name: string; source: string; kind?: Kind; completeCollection: boolean; attachedEvent: boolean; memberQualified: boolean }>;
+type Options = Readonly<{ prefix?: string; after?: string; alias?: true; libraries?: string; completeCollection?: boolean; attachedEvent?: boolean; memberQualified?: boolean }>;
 
 const documentRecord = (kind: Kind, marker = "", metadata = "") =>
   `{kind:"document",document:'<p hson:part ${kind}:label=%{needed}${marker} "^{label}"/>'${metadata}}`;
@@ -12,10 +12,10 @@ const writes = '\nmap.parts.g.p.write({other:0, needed:81});\nmap.parts.g.p.writ
   + '\nmap.parts.g.p.write({other:0});\nmap.parts.g.p.write({ });\n';
 
 function sample(name: string, members: string, kind?: Kind, options: Options = {}): WriteCase {
-  const { prefix = "", after = "", alias = false, libraries = '{g:{parts:{' + members + '}}}', completeCollection = false, attachedEvent = false } = options;
+  const { prefix = "", after = "", alias = false, libraries = '{g:{parts:{' + members + '}}}', completeCollection = false, attachedEvent = false, memberQualified = true } = options;
   const source = declarations + prefix + (alias ? 'const table=' + libraries + ' as const;\n' : '')
     + 'const map=maps.fromLibraries(' + (alias ? 'table' : libraries) + ');' + after + writes;
-  return { name, source, completeCollection, attachedEvent, ...(kind === undefined ? {} : { kind }) };
+  return { name, source, completeCollection, attachedEvent, memberQualified, ...(kind === undefined ? {} : { kind }) };
 }
 
 export const part_write_target_cases: readonly WriteCase[] = [
@@ -87,8 +87,8 @@ export const part_write_target_cases: readonly WriteCase[] = [
     { prefix: 'const B={g:{parts:{p:' + str + '}}}; B.g.parts.p.document="<i hson:part/>";', libraries: 'B' }),
   sample("invalid-style-leaf-alias", 'p:' + documentRecord("str", "", ',css:{color:leaf}'), undefined, { prefix: 'const leaf=false;' }),
   sample("unavailable-style-leaf", 'p:' + documentRecord("str", "", ',css:{color:opaque}')),
-  sample("valid-style-leaf-alias", 'p:' + documentRecord("str", "", ',css:style'), "str", { prefix: 'const color="blue"; const style={color};' }),
-  sample("explicit-css-deletion", 'p:' + documentRecord("str", "", ',css:{color:undefined}'), "str"),
+  sample("valid-style-leaf-alias", 'p:' + documentRecord("str", "", ',css:style'), "str", { prefix: 'const color="blue"; const style={color};', completeCollection: true, memberQualified: false }),
+  sample("explicit-css-deletion", 'p:' + documentRecord("str", "", ',css:{color:undefined}'), "str", { completeCollection: true, memberQualified: false }),
   sample("collection-custom-prototype", '__proto__:{x:1},p:' + str),
   sample("aliased-library-inherited-schema", "", undefined,
     { prefix: 'const L={__proto__:{schema:null},parts:{p:' + str + '}};', libraries: '{g:L}' }),

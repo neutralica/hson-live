@@ -422,14 +422,15 @@ export function static_source_candidates(typescript: typeof ts, checker: ts.Type
     const source = hson_tagged_source(typescript, node, "event");
     return source === undefined || "substitutionRanges" in source ? undefined : source;
   };
-  const partStyleLiteral = (input: ts.Expression, work: PartOwnershipWork, depth = 0, styleDepth = 0): Literal => {
+  const partStyleLiteral = (input: ts.Expression, work: PartOwnershipWork, depth = 0, styleDepth = 0,
+    authored?: (node: ts.Expression, depth: number) => string | undefined): Literal => {
     if (styleDepth > 64) return { known: false };
     const possible = alternatives(input, "part-record", { reachableOnly: true, work, depth, recordContents: "expression" });
     const only = possible.complete && !possible.conditional && possible.nodes.length === 1 ? possible.nodes[0] : undefined;
     if (only === undefined) return { known: false };
     if (is_source_undefined(typescript, checker, only)) return { known: true, value: undefined };
-    return json_literal(only, typescript, eligibility(work), undefined,
-      (node, childDepth) => partStyleLiteral(node, work, childDepth, styleDepth + 1), work, possible.depth ?? depth);
+    return json_literal(only, typescript, eligibility(work), authored,
+      (node, childDepth) => partStyleLiteral(node, work, childDepth, styleDepth + 1, authored), work, possible.depth ?? depth);
   };
   const ownFields = (node: ts.ObjectLiteralExpression, work: PartOwnershipWork, depth: number) =>
     library_source_fields(node, typescript, relative => work.charge(1, depth + relative));
@@ -453,8 +454,10 @@ export function static_source_candidates(typescript: typeof ts, checker: ts.Type
     libraryFields, libraryInventory,
     projectablePrototype: (node: ts.ObjectLiteralExpression, work?: PartOwnershipWork, depth = 0) =>
       projectable_prototype(node, typescript, eligibility(work), work, depth),
-    jsonLiteral: (node: ts.Expression, authored?: (node: ts.Expression, depth: number) => string | undefined, work?: PartOwnershipWork, depth = 0) =>
-      json_literal(node, typescript, eligibility(work), authored, undefined, work, depth) };
+    jsonLiteral: (node: ts.Expression, authored?: (node: ts.Expression, depth: number) => string | undefined, work?: PartOwnershipWork, depth = 0, partCollection = false) =>
+      json_literal(node, typescript, eligibility(work), authored, undefined, work, depth,
+        partCollection && work !== undefined ? (level, key, input, next) => level === 1 && key === "css"
+          ? partStyleLiteral(input, work, next, 0, authored) : undefined : undefined) };
 }
 
 type Literal = Readonly<{ known: true; value: unknown }> | Readonly<{ known: false }>;
@@ -474,9 +477,12 @@ function projectable_prototype(node: ts.ObjectLiteralExpression, typescript: typ
 /** JSON syntax only: no property reads, spreads, functions or application execution. */
 function json_literal(node: ts.Expression, typescript: typeof ts, eligible: (node: ts.Node) => boolean,
   authored?: (node: ts.Expression, depth: number) => string | undefined,
-  child?: (node: ts.Expression, depth: number) => Literal, work?: PartOwnershipWork, depth = 0): Literal {
+  child?: (node: ts.Expression, depth: number) => Literal, work?: PartOwnershipWork, depth = 0,
+  property?: (level: number, key: string, input: ts.Expression, depth: number) => Literal | undefined,
+  level = 0): Literal {
   if (work?.charge(1, depth) === false || !eligible(node)) return { known: false };
-  const readChild = child ?? ((entry, next) => json_literal(entry, typescript, eligible, authored, undefined, work, next));
+  const readChild = (entry: ts.Expression, next: number, childLevel: number): Literal => child
+    ? child(entry, next) : json_literal(entry, typescript, eligible, authored, undefined, work, next, property, childLevel);
   if (authored !== undefined && (typescript.isTaggedTemplateExpression(node) || typescript.isIdentifier(node))) {
     const source = authored(node, depth);
     return source === undefined ? { known: false } : { known: true, value: source };
@@ -491,7 +497,7 @@ function json_literal(node: ts.Expression, typescript: typeof ts, eligible: (nod
   if (typescript.isArrayLiteralExpression(node)) {
     const value = [];
     for (const element of node.elements) {
-      const entry = readChild(element, depth + 1);
+      const entry = readChild(element, depth + 1, level + 1);
       if (!entry.known) return { known: false };
       value.push(entry.value);
     }
@@ -503,7 +509,7 @@ function json_literal(node: ts.Expression, typescript: typeof ts, eligible: (nod
     if (fields === undefined) return { known: false };
     const value: Record<string, unknown> = Object.create(null);
     for (const [key, input] of fields) {
-      const entry = readChild(input, depth + 2);
+      const entry = property?.(level, key, input, depth + 2) ?? readChild(input, depth + 2, level + 1);
       if (!entry.known) return { known: false };
       value[key] = entry.value;
     }

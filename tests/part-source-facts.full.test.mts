@@ -268,7 +268,7 @@ const imports = 'import { Hson as Text, hson as kit, hsonLiveMap as maps } from 
 check("write evidence follows the selected Library member and its receiving Document", () => {
   const cases = part_write_target_cases.map((sample, i) => ({ ...sample, file: 'case' + i + '.ts' }));
   const { facts, slice } = evidenceProject("write-targets", Object.fromEntries(cases.map(row => [row.file, row.source])));
-  for (const { name, kind, file, source, completeCollection, attachedEvent } of cases) {
+  for (const { name, kind, file, source, completeCollection, attachedEvent, memberQualified } of cases) {
     const batch = facts.batches.find(batch => batch.location.file.endsWith('/' + file));
     assert.ok(batch?.eligible, name);
     const library = batch.libraries.find(lib => lib.name === 'g');
@@ -276,7 +276,7 @@ check("write evidence follows the selected Library member and its receiving Docu
     assert.equal(library.memberCompleteness, completeCollection ? "complete" : "partial", name);
     const member = library.members.find(item => item.name === 'p');
     assert.ok(member, name);
-    if (completeCollection) assert.equal(member.admission, "qualified", name);
+    if (completeCollection) assert.equal(member.admission, memberQualified ? "qualified" : "unknown", name);
     assert.equal(member.knownWriteTarget, kind !== undefined, name);
     const owners = [...facts.eventOwners.values()].filter(owners => owners.has(batch.call));
     assert.equal(owners.length, Number(attachedEvent), name);

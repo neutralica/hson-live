@@ -243,7 +243,7 @@ function location(node: ts.Node): PartSourceLocation {
 }
 
 /** The same producer admission used by Schema composition candidates. */
-function part_value(typescript: typeof ts, sources: Candidates, input: ts.Expression, work: PartOwnershipWork, depth: number): ReturnType<Candidates["jsonLiteral"]> {
+function part_value(typescript: typeof ts, sources: Candidates, input: ts.Expression, work: PartOwnershipWork, depth: number, partCollection = false): ReturnType<Candidates["jsonLiteral"]> {
   const inspected = sources.inspectExpression(input, work, depth);
   if (!inspected || !sources.eligibility(work)(input)) return { known: false };
   return sources.jsonLiteral(inspected.node, (node, childDepth) => {
@@ -262,7 +262,7 @@ function part_value(typescript: typeof ts, sources: Candidates, input: ts.Expres
     const source = hson_tagged_source(typescript, only.node, "document");
     if (source === undefined || "substitutionRanges" in source) return undefined;
     try { return admit_hson_tagged_source(source); } catch { return undefined; }
-  }, work, inspected.depth);
+  }, work, inspected.depth, partCollection);
 }
 
 /** An independently selected input contract can survive opaque Event metadata.
@@ -291,9 +291,12 @@ function part_write_source(typescript: typeof ts, sources: Candidates, name: str
 
 /** One complete collection validator determines eligibility and the enumerated keys together. */
 function part_collection_evidence(typescript: typeof ts, sources: Candidates, input: ts.Expression, work: PartOwnershipWork, depth: number) {
-  const value = part_value(typescript, sources, input, work, depth);
+  const value = part_value(typescript, sources, input, work, depth, true);
   if (!value.known) return undefined;
-  try { return { value: value.value, members: validate_part_collection(admit_projected_value(value.value), sources.parseEvent.part) }; }
+  try {
+    const normalized = normalize_part_css_authoring(value.value);
+    return { value: normalized, members: validate_part_collection(admit_projected_value(normalized), sources.parseEvent.part) };
+  }
   catch { return undefined; }
 }
 
