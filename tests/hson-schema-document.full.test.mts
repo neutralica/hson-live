@@ -129,7 +129,7 @@ check("repeated generated document content is readonly, nominal, and bounded", (
   const genericTypes = generate_hson_schema_types("GenericRepeatSchema", generic.value.semantic, generic.value.definitions);
   const exactTypes = generate_hson_schema_types("ExactRepeatSchema", exact.value.semantic, exact.value.definitions);
   const largeTypes = generate_hson_schema_types("LargeRepeatSchema", large.value.semantic, large.value.definitions);
-  assert.match(genericTypes.declarations, /ReadonlyArray</);
+  assert.match(genericTypes.declarations, /readonly \[\] \| readonly \[/);
   assert.match(exactTypes.declarations, /readonly \[[^\]]+, [^\]]+\]/);
   assert.match(largeTypes.declarations, /ReadonlyArray</);
   assert.ok(largeTypes.declarations.length < 10_000);

@@ -10,6 +10,7 @@ export type GeneratedHsonSchemaTypes = Readonly<{
 /** Emit bounded declaration-only evidence for one verified human Schema. */
 export function generate_hson_schema_types(name: string, root: HsonSchemaSemanticNode, definitions: readonly HsonSchemaDefinition[] = Object.freeze([])): GeneratedHsonSchemaTypes {
   let proofNodeCount = 0;
+  let usesNonemptyDocumentRepeat = false;
   const proofDeclarations: string[] = [];
   const definitionsByName = new Map(definitions.map((definition) => [definition.name, definition]));
   const reachableDefinitions: HsonSchemaDefinition[] = [];
@@ -136,14 +137,18 @@ export function generate_hson_schema_types(name: string, root: HsonSchemaSemanti
     if (content.kind === "document-broad") return "readonly HsonNode[]";
     if (content.kind === "document-empty") return "readonly []";
     if (content.kind === "document-repeat") {
+      if (content.count === 0) return "readonly []";
       const item = emitDocumentItem(content.item, `${path}RItem`);
+      if (content.count === undefined) usesNonemptyDocumentRepeat = true;
       const repeated = content.count === undefined
-        ? `ReadonlyArray<${item}>`
+        ? `$SchemaNonemptyDocumentRepeat<${item}>`
         : content.count <= EXACT_DOCUMENT_REPEAT_TUPLE_LIMIT
           ? `readonly [${Array.from({ length: content.count }, () => item).join(", ")}]`
           : `ReadonlyArray<${item}> & ${proof(`${path}Count${content.count}`)}`;
-      return `readonly [Readonly<{ readonly $_tag: "_hson_elem"; readonly $_content: ${repeated} & ${proof(`${path}Repeat`)}; }> & ${proof(`${path}Cluster`)}]`;
+      const cluster = `readonly [Readonly<{ readonly $_tag: "_hson_elem"; readonly $_content: ${repeated} & ${proof(`${path}Repeat`)}; }> & ${proof(`${path}Cluster`)}]`;
+      return content.count === undefined ? `readonly [] | ${cluster}` : cluster;
     }
+    if (content.kind === "document-sequence" && content.items.length === 0) return "readonly []";
     const items = content.kind === "document-string-content"
       ? [emitDocumentItem(Object.freeze({ kind: "document-string" }), `${path}S0`)]
       : content.items.map((item, index) => emitDocumentItem(item, `${path}S${index}`));
@@ -227,7 +232,8 @@ export function generate_hson_schema_types(name: string, root: HsonSchemaSemanti
   }
   return Object.freeze({
     proofNodeCount,
-    declarations: [...proofDeclarations, ...definitionDeclarations, ...proposalDeclarations,
+    declarations: [...(usesNonemptyDocumentRepeat ? ["type $SchemaNonemptyDocumentRepeat<T> = readonly [T, ...T[]];"] : []),
+      ...proofDeclarations, ...definitionDeclarations, ...proposalDeclarations,
       "declare const __Identity: unique symbol;",
       `export type Evidence = Readonly<{ value: ${type}; mode: ${JSON.stringify(document ? "document" : "data")}; identity: typeof __Identity; proposal: ${proposal} }>;`,
     ].join("\n"),
