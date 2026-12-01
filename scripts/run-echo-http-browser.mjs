@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { Hson, bind_locus_http } from "../dist/index.js";
+import { Hson, bind_locus_http, hsonLiveHost } from "../dist/index.js";
 import { hsonLiveMap } from "hson-live/livemap";
 import { start_node_application_host } from "../dist/api/livehost/node/index.js";
 import { chromeIsolationArgs } from "./validation-host-flags.mjs";
@@ -44,16 +44,21 @@ await test("Native Chrome HTTP Echo continuation", async () => {
         missingTarget: "throw", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false },
     };
     let handled = false;
-    locus = hsonLiveMap.locus.create({ "page": { document: "<main <button/>/>", schema, access: "shared" } }, { interactions: [interaction], defaultProjection: { libraries: ["page"], systemFeatures: ["interactions"] }, authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }),
-      authorizeAction: ({ action }) => action === "save", actions: { save: () => { handled = true; } } });
+    locus = hsonLiveMap.locus.create({ "page": { document: "<main <button/>/>", schema, access: "shared" } }, {
+      interactions: [interaction], defaultProjection: { libraries: ["page"], systemFeatures: ["interactions"] },
+      authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }),
+    });
     const retained = await locus.session.create({ libraries: ["page"], systemFeatures: ["interactions"] },
       { connection: { principalId: "development-anonymous" } });
     const setup = JSON.stringify({ now: retained.now(), credential: retained.credential });
     const binding = bind_locus_http(locus, { endpoint: "/_hson" });
     let report;
     const reported = new Promise((resolveReport) => { report = resolveReport; });
-    const application = {
+    const application = hsonLiveHost.create({
       name: "echo-http-browser",
+      actions: {
+        save: { target: "locus", authorize: () => true, handler() { handled = true; } },
+      },
       requests: [
         { method: "GET", path: "/", handle: () => new Response(html, { headers: { "content-type": "text/html" } }) },
         { method: "GET", path: "/.echo-http.bundle.js", handle: () => new Response(javascript,
@@ -71,7 +76,8 @@ await test("Native Chrome HTTP Echo continuation", async () => {
           handle: (request, context) => binding.handle(request, { principalId: context.principal.id }) })),
       ],
       dispose() { binding.dispose(); },
-    };
+    });
+    application.bind(locus);
     host = await start_node_application_host({ port: 0, applications: [application] });
     const child = spawn(chrome_executable(), [
       "--headless=new", ...chromeIsolationArgs, "--disable-default-apps",

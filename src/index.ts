@@ -206,9 +206,7 @@ export type {
   LocusSessionNow,
   LocusSessionHtmlNow,
   LocusActionContext,
-  LocusTriggerResult,
-  LocusActionHandler,
-  LocusActions,
+  LocusActionTerminalOutcome,
   LocusLibraryDefinition,
   LocusDefinitions,
   LocusLocalLibraryDefinition,
@@ -221,6 +219,10 @@ export { create_livehost_locus_registry } from "./api/livehost/services/livehost
 export type { LiveHostCreateInput } from "./api/livehost/livehost.facade.js";
 export type {
   LiveHost,
+  LiveHostActionAuthorizationContext,
+  LiveHostActionCatalog,
+  LiveHostActionContext,
+  LiveHostActionDefinition,
   LiveHostRuntime,
   LiveHostApplication,
   LiveHostApplicationContext,

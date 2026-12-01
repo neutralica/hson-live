@@ -1,4 +1,4 @@
-import { Hson, hsonLiveMap, type HsonDataValue, type JsonFromSchema, type LiveTree } from "hson-live";
+import { Hson, hsonLiveMap, type HsonDataValue, type JsonFromSchema, type LiveTree, type LocusActionContext } from "hson-live";
 import type { LiveMapWriteValue } from "hson-live/livemap";
 import { SameShapeOneSchema, SameShapeTwoSchema, TreeSchema, UserSchema } from "./producer.js";
 
@@ -136,19 +136,19 @@ users.data.must("user").at(["flags"]).update(current => current);
 // @ts-expect-error Readonly tuple forwarding must not broaden position types.
 users.data.must("user").at(["pair"]).replace([true, "bad"]);
 
-const locus = hsonLiveMap.locus.create({ "slides": { json: { slides: [] }, schema: DeckSchema, access: "shared" } }, { actions: {
-  read(context) {
-    const snapshot = context.data.must("slides").snap();
-    const root: Assert<Equal<typeof snapshot, Deck>> = true;
-    const selected = context.data.must("slides").at(["slides", 0]).snap();
-    const exact: Assert<Equal<typeof selected, Slide | undefined>> = true;
-    context.data.must("slides").at(["slides"]).watch(value => {
-      const watched: Assert<Equal<typeof value, readonly Slide[]>> = true;
-      void watched;
-    });
-    void [root, exact];
-  },
-} });
+function checkLocusActionReads(context: LocusActionContext<typeof map>) {
+  const snapshot = context.data.must("slides").snap();
+  const root: Assert<Equal<typeof snapshot, Deck>> = true;
+  const selected = context.data.must("slides").at(["slides", 0]).snap();
+  const exact: Assert<Equal<typeof selected, Slide | undefined>> = true;
+  context.data.must("slides").at(["slides"]).watch(value => {
+    const watched: Assert<Equal<typeof value, readonly Slide[]>> = true;
+    void watched;
+  });
+  void [root, exact];
+}
+void checkLocusActionReads;
+const locus = hsonLiveMap.locus.create({ slides: { json: { slides: [] }, schema: DeckSchema, access: "shared" } });
 const locusSlide = locus.data.must("slides").at(["slides", 0]).snap();
 type LocusRead = Assert<Equal<typeof locusSlide, Slide | undefined>>;
 declare const treeView: LiveTree;

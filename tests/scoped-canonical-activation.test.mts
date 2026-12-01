@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { add_interaction, replace_interaction, remove_interaction, activate_interactions, bind_locus_http, continue_hosted_document, hsonLiveMap, hsonMirror,
+import { add_interaction, replace_interaction, remove_interaction, activate_interactions, bind_locus_http, continue_hosted_document, hsonLiveHost, hsonLiveMap, hsonMirror, type LiveHostActionDefinition,
   type InteractionDescriptor, type InteractionFailure } from "../src/index.ts";
 import { echo_map_internal, locus_map_internal } from "../src/internal/governor-maps.ts";
 import { FakeElement, install_fake_document } from "./helpers/fake-document.mts";
@@ -47,9 +47,11 @@ await test("Scoped canonical interactions activate only their selected subjects"
       flat: { access: "shared", document: '<html <head/> <body <button/>/>/>' },
       hidden: { access: "private", document: scopedPage },
       data: { access: "shared", json: { count: 0 } },
-    }, { interactions: descriptors, authorizeProjection: ({ requested }) => requested,
-      authorizeAction: ({ action }) => action === "save",
-      actions: { save: (_context, payload) => { actions.push(payload); } } });
+    }, { interactions: descriptors, authorizeProjection: ({ requested }) => requested });
+    const save: LiveHostActionDefinition = { target: "locus", authorize: () => true,
+      handler(_context, payload) { actions.push(payload); } };
+    const app = hsonLiveHost.create({ name: "scoped-interactions", actions: { save } });
+    app.bind(locus);
     const binding = bind_locus_http(locus, { endpoint: "/scoped-interactions" });
     const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://scoped.test/scoped-interactions",
       fetch: (input, init) => binding.handle(new Request(input, init), {}) });
@@ -141,7 +143,7 @@ await test("Scoped canonical interactions activate only their selected subjects"
         for (const button of buttons) button.dispatchEvent(new Event("click"));
         assert.equal(calls.length, beforeDispose);
       } finally { continuation.dispose(); continuation.echo.dispose(); }
-    } finally { transport.dispose(); binding.dispose(); locus.dispose(); }
+    } finally { transport.dispose(); binding.dispose(); await app.dispose(); locus.dispose(); }
     console.log(`PASS hosted scoped canonical activation: ${selected}`);
   }
 

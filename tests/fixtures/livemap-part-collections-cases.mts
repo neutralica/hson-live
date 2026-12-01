@@ -6,7 +6,7 @@ import { without_structured_clone } from "../helpers/without-structured-clone.mt
 import { admit_locus_local_initializers, install_client_local_initializers_internal } from "../../src/api/locus/locus.local-initializer.ts";
 import { encode_ssr_bootstrap, decode_ssr_bootstrap } from "../../src/api/ssr/ssr-bootstrap.ts";
 import assert from "node:assert/strict";
-import { ANY_DATA, ANY_DOCUMENT, Hson, enable_interactions, hsonLiveMap, type HsonSchema } from "../../src/index.ts";
+import { ANY_DATA, ANY_DOCUMENT, Hson, enable_interactions, hsonLiveHost, hsonLiveMap, type HsonSchema, type LocusActionContext } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { add_livemap_part_collection_internal as collect, read_livemap_part_internal as read,
   compose_livemap_document_internal as compose, make_livemap_from_canonical_libraries_internal,
@@ -672,12 +672,17 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   await check("hosted managed actions Echo acceptance durable replay and restart enforce the same collection contract", async () => {
     const adapter = new MemoryCheckpointAdapter();
     const options = [{ "collection": { parts: parts(), access: "shared" }, "hidden": { parts: { secret: { kind: "document", document: '<secret-only hson:part/>' } }, access: "private" } }, { logicalMapId: "part-collection-durable", persistence: adapter, authorizeProjection: () => ({ libraries: ["collection", "hidden"] }),
-      authorizeAction: ({ action }: { action: string }) => action === "valid" || action === "invalid",
-      actions: {
-        valid(context: import("../../src/types/locus.types.ts").LocusActionContext<ReturnType<typeof fixture>>) { context.stage.parts.must("collection").at([]).object.setKey("durableAdded", {kind:"document",document:'<p hson:part @:label/>'}); },
-        invalid(context: import("../../src/types/locus.types.ts").LocusActionContext<ReturnType<typeof fixture>>) { context.stage.parts.must("collection").at(["二"]).replace({ ...parts()["二"], stylesheet: 42 as never }); },
-      } }] as const;
+    }] as const;
     const locus = await hsonLiveMap.locus.resume(options[0], options[1]), map = locus_map_internal(locus), pair = sockets();
+    const app = hsonLiveHost.create({ name: "part-collection", actions: {
+      valid: { target: "locus", authorize: () => true, handler(context: LocusActionContext) {
+        context.stage.parts.must("collection").at([]).object.setKey("durableAdded", {kind:"document",document:'<p hson:part @:label/>'});
+      } },
+      invalid: { target: "locus", authorize: () => true, handler(context: LocusActionContext) {
+        context.stage.parts.must("collection").at(["二"]).replace({ ...parts()["二"], stylesheet: 42 as never });
+      } },
+    } });
+    app.bind(locus);
     const session = await locus.session.create({ libraries: ["collection", "hidden"] });
     const detach = bind_locus_websocket(locus, pair.server);
     const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
@@ -690,8 +695,8 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       assert.deepEqual(rejected.error, { code: "LOCUS_ACTION_FAILED", message: "Hosted aggregate action failed." });
       assert.equal(rejected.delivery, "executed");
       assert.deepEqual(map.capture(), before); assert.equal(adapter.appendCalls.length, appended);
-      const localInvalid = await locus.dispatchAction({ type: "action", id: "local-invalid", name: "invalid" });
-      assert.ok(localInvalid.type === "error" && !localInvalid.ok);
+      const localInvalid = await app.actions.invokeOn(locus, "invalid");
+      assert.equal(localInvalid.state, "failed");
       assert.equal(localInvalid.error.code, "LOCUS_ACTION_FAILED");
       assert.match(localInvalid.error.message, /Immutable Part \["collection","二"\] rejects replace/);
       assert.deepEqual(map.capture(), before); assert.equal(adapter.appendCalls.length, appended);
@@ -705,11 +710,12 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const durable = await load_persistent_locus_hosted_aggregate_internal(options[1].logicalMapId, { persistence: adapter });
     assert.ok(durable); assert.equal(data(durable!.map).snap(["durableAdded", "document"]), '<p hson:part @:label/>'); durable!.dispose();
     const restarted = await hsonLiveMap.locus.resume(options[0], options[1]);
+    app.bind(restarted);
     try {
       assert.equal(data(locus_map_internal(restarted)).snap(["durableAdded", "document"]), '<p hson:part @:label/>');
       const rev = restarted.rev, appended = adapter.appendCalls.length;
-      const rejected = await restarted.dispatchAction({ type: "action", id: "restart-invalid", name: "invalid" });
-      assert.ok(rejected.type === "error");
+      const rejected = await app.actions.invokeOn(restarted, "invalid");
+      assert.equal(rejected.state, "failed");
       assert.equal(rejected.error.code, "LOCUS_ACTION_FAILED");
       assert.match(rejected.error.message, /Immutable Part \["collection","二"\] rejects replace/);
       assert.equal(restarted.rev, rev); assert.equal(adapter.appendCalls.length, appended);
@@ -718,7 +724,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       assert.equal(manifest.format, "hson-locus-durable-aggregate-checkpoint");
       if (manifest.format !== "hson-locus-durable-aggregate-checkpoint") throw Error("Expected durable manifest");
       assert.equal(manifest.registry.libraries[0]!.validation, validation);
-    } finally { restarted.dispose(); }
+    } finally { await app.dispose(); restarted.dispose(); }
     const reconstructed = await load_persistent_locus_hosted_aggregate_internal(options[1].logicalMapId, { persistence: adapter });
     assert.ok(reconstructed); atomic(reconstructed!.map, () => data(reconstructed!.map).at(["二", "document"]).set('<p'));
     reconstructed!.dispose();

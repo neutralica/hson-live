@@ -1,13 +1,12 @@
-import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
-import { create_locus_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
+import { invoke_fixture_action, create_locus_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
 import { client_projection_map } from "./helpers/client-projection.mts";
-import { test_public_projection, test_application_catalog } from "./helpers/hosted-catalog.mts";
+import { test_public_projection } from "./helpers/hosted-catalog.mts";
 import assert from "node:assert/strict";
-import { Hson, HsonDataValue, hsonLiveMap, type HsonSchema, type LiveMap } from "../src/index.ts";
+import { Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type HsonSchema, type LiveMap } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
@@ -133,7 +132,7 @@ install_fake_document();
 await check("aggregate application handlers receive session origin externally and direct origin for trusted dispatch", async () => {
   const origins: unknown[] = [];
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(make_map()), map: make_map() }),
-    authorizeAction: ({ action }) => action === "probe", actions: {
+    authorizeFixtureAction: ({ action }) => action === "probe", actions: {
       probe(context) { origins.push(context.origin); },
     } });
   const pair = socket_pair();
@@ -148,8 +147,8 @@ await check("aggregate application handlers receive session origin externally an
     epoch: echo.session.epoch,
     resumable: true,
   });
-  const trusted = await locus.dispatchAction({ type: "action", id: "trusted-origin", name: "probe" });
-  assert.equal(trusted.type, "ack");
+  const trusted = await invoke_fixture_action(locus, "probe");
+  assert.equal(trusted.state, "succeeded");
   assert.deepEqual(origins[1], { kind: "direct" });
   echo.dispose();
   locus.dispose();
@@ -201,7 +200,7 @@ await check("independent aggregate endpoints use reload-safe client and request 
 
 await check("aggregate retry request payloads detach nested records and arrays from caller mutation", async () => {
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(make_map()), map: make_map() }),
-    authorizeAction: ({ action }) => action === "stable", actions: {
+    authorizeFixtureAction: ({ action }) => action === "stable", actions: {
       stable: (_context, payload) => payload,
     } });
   const pair = socket_pair();
@@ -250,52 +249,47 @@ await check("aggregate retry request payloads detach nested records and arrays f
   locus.dispose();
 });
 
-await check("named document denial is terminal without mutation and the next queued request proceeds", async () => {
+await check("a read-only Session cannot submit a built-in write while a writable Session can", async () => {
   const authority = make_map();
-  const decisions: unknown[] = [];
-  const locus = create_locus_fixture(authority_definition_from_fixture_options({
-    ...test_public_projection(authority),
-    map: authority,
-    authorizeAction(context: Parameters<import("../src/types/locus.protocol.types.ts").LocusActionAuthorizer>[0]) {
-      decisions.push(context);
-      const payload = context.payload === undefined ? undefined : (context.payload).materialize() as { name?: string };
-      return payload?.name !== "blocked";
-    },
-  }));
-  const pair = socket_pair();
-  bind_locus_websocket(locus, pair.server, { principalId: "principal-a", attachment: { transport: "test" } });
+  const config = test_public_projection(authority);
+  const locus = create_locus_fixture({
+    ...authority_definition_from_fixture_options({ ...config, map: authority }),
+    authorizeProjection: ({ connection }) => ({
+      ...config.authorizeProjection(),
+      writableDocuments: connection?.principalId === "editor" ? ["page"] : [],
+    }),
+  });
+  const viewerPair = socket_pair();
+  bind_locus_websocket(locus, viewerPair.server, { principalId: "viewer" });
+  const viewer = hsonLiveMap.echo.create({ transport: test_echo_transport(viewerPair.client) });
+  const editorPair = socket_pair();
+  bind_locus_websocket(locus, editorPair.server, { principalId: "editor" });
   const echoMap = make_projected_map(locus_map_internal(locus));
-  const echo = create_recovery_test_driver({ transport: test_echo_transport(pair.client), map: echoMap });
-  await activate_echo(echo);
-  const denied = await echo.action("document.attrs.set", {
-    library: "page",
-    target: { kind: "path", path: [0] },
-    name: "blocked",
-    value: "no",
-  });
-  assert.equal(denied.type, "error");
-  if (denied.type === "error") assert.equal(denied.delivery, "rejected");
-  assert.equal(locus.rev, 0);
-  assert.equal(echoMap.rev, 0);
-  assert.equal(locus.doc.must("page").document.attrs.get({ kind: "path", path: [0] }, "blocked"), undefined);
-  const accepted = await echo.action("document.attrs.set", {
-    library: "page",
-    target: { kind: "path", path: [0] },
-    name: "title",
-    value: "accepted",
-  });
-  assert.equal(accepted.type, "ack");
-  assert.equal(locus.rev, 1);
-  assert.equal(echoMap.rev, 1);
-  const projectedPage = echoMap.doc.must("page");
-  if (projectedPage.mode !== "document") throw new Error("Expected projected page document.");
-  assert.equal(projectedPage.document.attrs.get({ kind: "path", path: [0] }, "title"), "accepted");
-  const evidence = decisions[0] as { session: { resumable: boolean }; logicalMapId: string; incarnationId: string; connection: { principalId?: string }; payload: HsonDataValue };
-  assert.equal(evidence.logicalMapId, locus.logicalMapId);
-  assert.equal(evidence.connection.principalId, "principal-a");
-  assert.equal((evidence.payload.materialize() as { library?: string }).library, "page");
-  echo.dispose();
-  locus.dispose();
+  const editor = create_recovery_test_driver({ transport: test_echo_transport(editorPair.client), map: echoMap });
+  const target = { kind: "path" as const, path: [0] };
+  try {
+    viewer.connect();
+    await viewer.session.create();
+    const denied = await viewer.action("document.attrs.set", {
+      library: "page", target, name: "blocked", value: "no",
+    });
+    assert.ok(denied.type === "error" && denied.error.code === "LOCUS_ACTION_FORBIDDEN");
+    assert.equal(denied.delivery, "rejected");
+    assert.equal(locus.rev, 0);
+    assert.equal(locus.doc.must("page").document.attrs.get(target, "blocked"), undefined);
+    await activate_echo(editor);
+    const accepted = await editor.action("document.attrs.set", {
+      library: "page", target, name: "title", value: "accepted",
+    });
+    assert.equal(accepted.type, "ack");
+    assert.equal(locus.rev, 1);
+    assert.equal(echoMap.rev, 1);
+    assert.equal(echoMap.doc.must("page").document.attrs.get(target, "title"), "accepted");
+  } finally {
+    viewer.dispose();
+    editor.dispose();
+    locus.dispose();
+  }
 });
 
 await check("application Data Schema validation precedes authorization and mutation", async () => {
@@ -303,7 +297,7 @@ await check("application Data Schema validation precedes authorization and mutat
   let authorizations = 0;
   const locus = create_locus_fixture({
     ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority,
-      authorizeAction() { authorizations += 1; return true; } }),
+      authorizeFixtureAction() { authorizations += 1; return true; } }),
     actions: {
       validated: {
         args: { schema: StateSchema, required: true },
@@ -325,7 +319,7 @@ await check("application Data Schema validation precedes authorization and mutat
   assert.equal(locus.rev, 0);
   const accepted = await echo.action("validated", { value: 3 });
   assert.equal(accepted.type, "ack");
-  assert.equal(authorizations, 1);
+  assert.equal(authorizations, 2, "authorize at admission and again on execution");
   assert.equal(locus.data.must("state").snap(["value"]), 3);
   echo.dispose();
   locus.dispose();
@@ -335,7 +329,7 @@ await check("resumable session reattachment retains one projected aggregate auth
   const authority = make_map();
   let sessionNumber = 0;
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority, sessionId: () => `aggregate-session-${++sessionNumber}`, sessions: { graceMs: 10_000, credential: () => "aggregate-session-credential-0001" } }),
-    authorizeAction: ({ action }) => action === "state.set", actions: {
+    authorizeFixtureAction: ({ action }) => action === "state.set", actions: {
       "state.set": async (context, payload) => {
         const value = (payload === undefined ? undefined : (payload).materialize()) as { value: number };
         await (() => { const draft = context.stage; draft.data.must("state").at(["value"]).set(value.value); })();
@@ -377,7 +371,7 @@ await check("retry, dedupe conflict, and action status use the hosted request co
   const authority = make_map();
   let executions = 0;
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority, sessions: { graceMs: 10_000, credential: () => "aggregate-dedupe-credential-01" } }),
-    authorizeAction: ({ action }) => action === "state.set", actions: {
+    authorizeFixtureAction: ({ action }) => action === "state.set", actions: {
       "state.set": async (context, payload) => {
         const value = (payload === undefined ? undefined : (payload).materialize()) as { value: number };
         executions += 1;
@@ -423,7 +417,7 @@ await check("aggregate retained action lineage enforces exact principal continui
   const authority = make_map();
   let executions = 0;
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority }),
-    authorizeAction: ({ action }) => action === "owned", actions: {
+    authorizeFixtureAction: ({ action }) => action === "owned", actions: {
       owned() {
         executions += 1;
         return { owner: "alice" };
@@ -475,7 +469,7 @@ await check("built-ins and single- or cross-library application actions share on
   const authority = make_map();
   const order: string[] = [];
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority }),
-    authorizeAction: ({ action }) => ["state.only", "document.attrs.set", "cross.library"].includes(action), actions: {
+    authorizeFixtureAction: ({ action }) => ["state.only", "cross.library"].includes(action), actions: {
       "state.only": async (context) => {
         order.push("state");
         await (() => { const draft = context.stage; draft.data.must("state").at(["value"]).set(1); })();
@@ -515,7 +509,7 @@ await check("replacement during authorization cannot cross aggregate admission",
   const authorizationEntered = deferred();
   const authorizationRelease = deferred();
   let executions = 0;
-  const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(make_map()), map: make_map(), sessions: { graceMs: 10_000, credential: () => "aggregate-auth-fence-credential" } }), authorizeAction: async () => {
+  const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(make_map()), map: make_map(), sessions: { graceMs: 10_000, credential: () => "aggregate-auth-fence-credential" } }), authorizeFixtureAction: async () => {
       authorizationEntered.resolve();
       await authorizationRelease.promise;
       return true;
@@ -558,7 +552,7 @@ await check("replacement after admission retains the outcome but fences late del
   const handlerRelease = deferred();
   const authority = make_map();
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority, sessions: { graceMs: 10_000, credential: () => "aggregate-post-admit-credential" } }),
-    authorizeAction: ({ action }) => action === "held", actions: {
+    authorizeFixtureAction: ({ action }) => action === "held", actions: {
       held: async (context) => {
         handlerEntered.resolve();
         await handlerRelease.promise;
@@ -606,7 +600,7 @@ await check("disconnect after admission cannot evict or cancel aggregate authori
   const handlerRelease = deferred();
   const authority = make_map();
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority, sessions: { graceMs: 10_000, credential: () => "aggregate-disconnect-credential" } }),
-    authorizeAction: ({ action }) => action === "held", actions: {
+    authorizeFixtureAction: ({ action }) => action === "held", actions: {
       held: async (context) => {
         handlerEntered.resolve();
         await handlerRelease.promise;
@@ -649,8 +643,10 @@ await check("disconnect after admission cannot evict or cancel aggregate authori
 await check("action membership rejects inherited and unknown keys before execution or authorization", async () => {
   const authorized: string[] = [];
   let executions = 0;
-  const locus = hsonLiveMap.locus.create({ state: { json: { value: 0 }, schema: StateSchema, access: "shared" } }, {
-    authorizeAction: ({ action }) => { authorized.push(action); return true; },
+  const map = make_map();
+  const locus = create_locus_fixture({
+    ...authority_definition_from_fixture_options({ ...test_public_projection(map), map }),
+    authorizeFixtureAction: ({ action }) => { authorized.push(action); return true; },
     actions: { valid: (context) => {
       executions++;
       context.stage.data.must("state").at(["value"]).set(executions);
@@ -664,86 +660,62 @@ await check("action membership rejects inherited and unknown keys before executi
     await activate_echo(echo);
     const before = JSON.stringify(locus_map_internal(locus).capture());
     for (const name of ["toString", "constructor", "valueOf", "__proto__", "unknown-action"]) {
-      const direct = await locus.dispatchAction({ type: "action", id: `direct-${name}`, name });
+      await assert.rejects(invoke_fixture_action(locus, name), /Unknown Locus Action/, name);
       const external = await echo.action(name);
-      for (const result of [direct, external]) {
-        assert.equal(result.type, "error", name);
-        if (result.type !== "error") throw new Error("Expected unknown action");
-        assert.equal(result.error.code, "LOCUS_UNKNOWN_ACTION", name);
-      }
+      assert.ok(external.type === "error" && external.error.code === "LOCUS_UNKNOWN_ACTION", name);
       assert.equal(JSON.stringify(locus_map_internal(locus).capture()), before);
       assert.equal(executions, 0);
       assert.deepEqual(authorized, []);
     }
-    for (const dispatch of [() => locus.dispatchAction({ type: "action", id: "valid", name: "valid" }), () => echo.action("valid")]) {
-      const result = await dispatch();
-      assert.equal(result.type, "ack");
-      assert.ok(result.type === "ack" && Object.is(result.result?.materialize(), -0));
-    }
+    const direct = await invoke_fixture_action(locus, "valid");
+    assert.ok(direct.state === "succeeded" && Object.is(direct.result?.materialize(), -0));
+    const remote = await echo.action("valid");
+    assert.ok(remote.type === "ack" && Object.is(remote.result?.materialize(), -0));
     assert.equal(executions, 2);
     assert.equal(locus.data.must("state").snap(["value"]), 2);
-    assert.deepEqual(authorized, ["valid"]);
+    assert.deepEqual(authorized, ["valid", "valid"]);
   } finally { echo.dispose(); locus.dispose(); }
 });
 
-await check("own prototype-like and non-built-in document names remain application actions", async () => {
+await check("own prototype-like and non-built-in document names remain Application Actions", async () => {
   for (const name of ["toString", "constructor", "valueOf", "__proto__", "document.custom"]) {
-    const locus = hsonLiveMap.locus.create({ state: { json: { value: 0 }, schema: StateSchema, access: "shared" } }, {
-      actions: { [name]: () => Hson.data.from(name) },
-    });
+    const locus = hsonLiveMap.locus.create({});
+    const app = hsonLiveHost.create({ name: "exact-name", actions: {
+      [name]: { target: "locus", handler: () => Hson.data.from(name) },
+    } });
+    app.bind(locus);
     try {
-      const result = await locus.dispatchAction({ type: "action", id: name, name });
-      assert.equal(result.type, "ack");
-      assert.ok(result.type === "ack" && result.result?.materialize() === name);
-    } finally { locus.dispose(); }
+      const result = await app.actions.invokeOn(locus, name);
+      assert.ok(result.state === "succeeded" && result.result?.materialize() === name);
+    } finally { await app.dispose(); locus.dispose(); }
   }
 });
 
-await check("catalog admission ignores inherited entries and rejects non-executable own handlers", async () => {
+await check("Application catalog admission ignores inherited entries and rejects non-executable own handlers", async () => {
   let inheritedCalls = 0;
-  const actions = { valid: () => undefined };
-  Object.setPrototypeOf(actions, { inherited: () => { inheritedCalls++; } });
-  const definition = { page: { document: "<main/>", access: "shared" as const } };
-  const locus = hsonLiveMap.locus.create(definition, { actions });
+  const actions = { valid: { target: "locus" as const, handler: () => 7 } };
+  Object.setPrototypeOf(actions, { inherited: { target: "locus", handler: () => { inheritedCalls++; } } });
+  const app = hsonLiveHost.create({ name: "catalog", actions });
+  const locus = hsonLiveMap.locus.create({});
+  app.bind(locus);
   try {
-    const result = await locus.dispatchAction({ type: "action", id: "inherited", name: "inherited" });
-    assert.equal(result.type, "error");
+    // @ts-expect-error Exercise runtime lookup for a name missing from the typed catalog.
+    await assert.rejects(app.actions.invokeOn(locus, "inherited"), /Unknown Locus Action/);
     assert.equal(inheritedCalls, 0);
-  } finally { locus.dispose(); }
+    const result = await app.actions.invokeOn(locus, "valid");
+    assert.ok(result.state === "succeeded" && result.result?.materialize() === 7);
+  } finally { await app.dispose(); locus.dispose(); }
   Reflect.set(actions, "invalid", 42);
-  assert.throws(() => hsonLiveMap.locus.create(definition, { actions }), /executable handler/);
+  assert.throws(() => hsonLiveHost.create({ name: "invalid-catalog", actions }), /executable handler/);
 });
 
-await check("raw aggregate rejects invalid startup entries and admits only own executable definitions", async () => {
-  const map = make_map();
-  let executions = 0;
-  const actions = { valid: () => { executions++; return 7; } };
-  const options = { map, libraries: test_application_catalog(map) };
-  const before = map.capture();
-  assert.throws(() => create_locus_hosted_aggregate_authority_internal({ ...options, actions: { ...actions, invalid: 42 as never } }),
-    /executable handler/);
-  assert.deepEqual(map.capture(), before);
-  const server = create_locus_hosted_aggregate_authority_internal({ ...options, actions });
-  try {
-    for (const name of ["toString", "constructor", "valueOf", "missing", "invalid"]) {
-      await assert.rejects(server.dispatch_action(name), /Unknown hosted aggregate Locus action/);
-      const result = await server.dispatch_message({ type: "action", id: name, name });
-      assert.ok(result.type === "error" && result.error.code === "LOCUS_UNKNOWN_ACTION");
-    }
-    assert.equal(executions, 0);
-    assert.deepEqual(map.capture(), before);
-    assert.equal((await server.dispatch_action("valid"))?.scalar(), 7);
-    assert.equal(executions, 1);
-  } finally { server.dispose(); }
-});
-
-await check("actual built-in document action collisions reject registration", () => {
+await check("actual built-in Document action collisions reject Application registration", () => {
   for (const name of ["document.css", "document.attrs.set", "document.attrs.drop", "document.attrs.setMany",
     "document.attrs.dropMany", "document.attrs.clear", "document.attrs.replace", "document.content.replace",
     "document.content.insert", "document.content.remove", "document.content.move"]) {
-    assert.throws(() => hsonLiveMap.locus.create({ page: { document: "<main/>", access: "shared" } }, {
-      actions: { [name]: () => undefined },
-    }), /reserved.*built-in|built-in.*reserved/i, name);
+    assert.throws(() => hsonLiveHost.create({ name: "reserved-name", actions: {
+      [name]: { target: "locus", handler: () => undefined },
+    } }), /reserved/i, name);
   }
 });
 

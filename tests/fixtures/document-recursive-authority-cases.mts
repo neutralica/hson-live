@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { hsonLiveMap, bind_locus_http, hsonTransform } from "../../src/index.ts";
+import { hsonLiveHost, hsonLiveMap, bind_locus_http, hsonTransform, type LocusActionContext } from "../../src/index.ts";
 import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
 import { add_client_local_libraries_internal } from "../../src/api/livemap/livemap.libraries.ts";
@@ -19,7 +19,9 @@ export async function document_recursive_authority_cases() {
   let inspected = false;
   const locus = hsonLiveMap.locus.create({ parts: defs.parts, page: { ...defs.page, access: "shared" } }, {
     authorizeProjection: () => ({ libraries: ["page"] }),
-    actions: { inspect(ctx) {
+  });
+  const application = hsonLiveHost.create({ name: "document-recursive-authority", actions: {
+    inspect: { target: "locus", handler(ctx: LocusActionContext) {
       const page = ctx.doc.must("page");
       const parent = page.q("left")!, relative = parent.at([999]), child = relative.q("buttonOne")!;
       assert.equal(relative.snap(), undefined); denied(parent); denied(child);
@@ -29,7 +31,8 @@ export async function document_recursive_authority_cases() {
       relative.dispose(); assert.equal(parent.active, false); assert.equal(child.active, true);
       child.dispose(); inspected = true;
     } },
-  });
+  } });
+  application.bind(locus);
   const binding = bind_locus_http(locus, { endpoint: "/recursive" });
   const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://quad.test/recursive", fetch: (input, init) => binding.handle(new Request(input, init), {}) });
   try {
@@ -42,7 +45,7 @@ export async function document_recursive_authority_cases() {
     assert.ok(pending instanceof Promise); assert.equal(child.attrs.get("title"), undefined);
     await pending; assert.equal(commits, 1); stop();
     assert.equal(parent.attrs.get("title"), undefined); assert.equal(page.q("right")!.q("buttonOne")!.attrs.get("title"), undefined);
-    assert.equal((await locus.dispatchAction({ type: "action", id: "recursive", name: "inspect" })).type, "ack"); assert.ok(inspected);
+    assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded"); assert.ok(inspected);
     const session = await locus.session.create({ libraries: ["page"] });
     const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport });
     try {
@@ -80,7 +83,7 @@ export async function document_recursive_authority_cases() {
       assert.equal(page.q("inner")!.q("label")!.active, true);
       projectedChild.at([]).dispose(); assert.equal(projectedChild.active, false);
     } finally { echo.dispose(); }
-  } finally { transport.dispose(); binding.dispose(); locus.dispose(); }
+  } finally { transport.dispose(); binding.dispose(); await application.dispose(); locus.dispose(); }
 }
 
 /** Real local selector, actual Echo owner predicate, and detached raw-state evidence. */

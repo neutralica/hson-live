@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Hson, hsonTransform, hsonLiveMap, hsonLiveHost, type LocusWebSocketLike, type HsonSchema } from "hson-live";
+import { Hson, hsonTransform, hsonLiveMap, hsonLiveHost, type LocusActionContext, type LocusWebSocketLike, type HsonSchema } from "hson-live";
 import { bind_locus_websocket } from "hson-live/locus";
 import { test_echo_transport } from "../helpers/public-echo-websocket-transport.mts";
 
@@ -150,22 +150,29 @@ export async function collection_capability_cases() {
   const schema = Hson.schema`<hson:schema:data <object <'values' <array <number>> 'record' <any> 'choice' <any>>>>` as HsonSchema<Values, "data">;
   const state = { values: [3, 1, 2], record: { a: 1, b: 2 }, choice: [1] };
   let actionReads = 0;
-  const locus = hsonLiveMap.locus.create({ "deck": { json: initial, schema: DeckSchema, access: "shared" }, "state": { json: state, schema, access: "shared" }, "page": { document: page, schema: PageSchema, access: "shared" } }, { local: [{ name: "ui", initializer: { json: { values: [1] } } }], authorizeProjection: () => ({ libraries: ["deck", "state", "page", "ui"] }), authorizeAction: () => false, actions: { inspect(context) {
-    const library = context.data.must("state");
-    const location = library.at(["values"]).asArray()!;
-    assert.equal("push" in location.array, false);
-    assert.equal("set" in location, false);
-    assert.deepEqual(location.array.map(value => value), [3, 1, 2]);
-    assert.equal(location.at([0]).asScalar()!.snap(), 3);
-    const document = context.doc.must("page");
-    if (document.mode !== "document") throw Error("Expected document");
-    assert.equal(document.at([1]).at([0]).asElement()!.attrs.get("title"), undefined);
-    assert.equal("set" in document.at([1]).at([0]).asElement()!.attrs, false);
-    actionReads++;
-  } } });
+  const locus = hsonLiveMap.locus.create({ "deck": { json: initial, schema: DeckSchema, access: "shared" }, "state": { json: state, schema, access: "shared" }, "page": { document: page, schema: PageSchema, access: "shared" } }, {
+    local: [{ name: "ui", initializer: { json: { values: [1] } } }],
+    authorizeProjection: () => ({ libraries: ["deck", "state", "page", "ui"] }),
+  });
+  const application = hsonLiveHost.create({ name: "library-collection-capability", actions: {
+    inspect: { target: "locus", handler(context: LocusActionContext) {
+      const library = context.data.must("state");
+      const location = library.at(["values"]).asArray()!;
+      assert.equal("push" in location.array, false);
+      assert.equal("set" in location, false);
+      assert.deepEqual(location.array.map(value => value), [3, 1, 2]);
+      assert.equal(location.at([0]).asScalar()!.snap(), 3);
+      const document = context.doc.must("page");
+      if (document.mode !== "document") throw Error("Expected document");
+      assert.equal(document.at([1]).at([0]).asElement()!.attrs.get("title"), undefined);
+      assert.equal("set" in document.at([1]).at([0]).asElement()!.attrs, false);
+      actionReads++;
+    } },
+  } });
+  application.bind(locus);
   const retained = locus.data.must("state").at(["values"]).array;
   try {
-    assert.equal((await locus.dispatchAction({ type: "action", id: "inspect", name: "inspect" })).type, "ack");
+    assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded");
     assert.equal(actionReads, 1);
     await locus.stage(writer => {
       writer.data.must("deck").at(["slides"]).array.push({ id: "two", column1: [] });
@@ -234,7 +241,7 @@ export async function collection_capability_cases() {
       await new Promise(resolve => setTimeout(resolve, 0));
       assert.throws(() => read.array.length(), /stale|unknown|revoked|retired|library|authority/i);
     } finally { echo.dispose(); detach(); }
-  } finally { locus.dispose(); }
+  } finally { await application.dispose(); locus.dispose(); }
   await assert.rejects(retained.push(1), /disposed|closed|faulted/i);
 }
 

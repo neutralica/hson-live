@@ -14,8 +14,10 @@ export interface DataLocationObservations {
   watch(listener: (value: unknown) => void): () => void;
   at(path: import("../types/livemap.types.js").LivePath): DataLocationObservations;
   present(): DataLocationObservations | undefined;
-  asArray(): (DataLocationObservations & { readonly array: LibraryArrayRead<readonly DataValueRead[]> }) | undefined;
-  asObject(): (DataLocationObservations & { readonly object: LibraryObjectRead<DataObjectRead> }) | undefined;
+  readonly array?: LibraryArrayRead<readonly DataValueRead[]>;
+  readonly object?: LibraryObjectRead<DataObjectRead>;
+  asArray(): DataLocationObservations | undefined;
+  asObject(): DataLocationObservations | undefined;
   asScalar(): DataLocationObservations | undefined;
 }
 

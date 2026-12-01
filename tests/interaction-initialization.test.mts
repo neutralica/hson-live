@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { add_interaction, replace_interaction, remove_interaction, enable_interactions, hsonLiveMap,
-  type InteractionDescriptor, type LiveMapStagedWriter } from "../src/index.ts";
+import { add_interaction, replace_interaction, remove_interaction, enable_interactions, hsonLiveHost, hsonLiveMap,
+  type InteractionDescriptor, type LiveMapStagedWriter, type LocusActionContext } from "../src/index.ts";
 import { internal_livemap_aggregate_authority, register_internal_livemap_aggregate_owner } from "../src/api/livemap/livemap.internal.ts";
 import { locus_map_internal } from "../src/internal/governor-maps.ts";
 
@@ -78,9 +78,11 @@ await test("Universal interaction storage, registry limit and ownership", async 
   register_internal_livemap_aggregate_owner(invalid, { ...invalidOwner, systemState: () => undefined });
   assert.throws(() => create_locus_hosted_aggregate_internal({ map: invalid }), /required canonical interaction binding/);
 
-  const locus = hsonLiveMap.locus.create({ page: { document: "<main/>" } }, {
-    actions: { register(context) { add_interaction(context.stage, descriptor); } },
+  const locus = hsonLiveMap.locus.create({ page: { document: "<main/>" } });
+  const application = hsonLiveHost.create({ name: "interaction-initialization",
+    actions: { register: { target: "locus", handler(context: LocusActionContext) { add_interaction(context.stage, descriptor); } } },
   });
+  application.bind(locus);
   try {
     for (const mutate of mutations) {
       assert.throws(() => Reflect.apply(mutate, undefined, [locus]), /internal aggregate authority is unavailable/);
@@ -88,13 +90,13 @@ await test("Universal interaction storage, registry limit and ownership", async 
     }
     assert.equal(locus.rev, 3);
     assert.throws(() => add_interaction(locus_map_internal(locus), descriptor), /exclusive Locus authority/i);
-    const result = await locus.dispatchAction({ type: "action", id: "register", name: "register" });
-    assert.equal(result.type, "ack");
+    const result = await application.actions.invokeOn(locus, "register");
+    assert.equal(result.state, "succeeded");
     assert.equal(locus.rev, 4);
     await assert.rejects(locus.stage(draft => add_interaction(draft, descriptor)), /already exists/);
     await assert.rejects(locus.stage(draft => replace_interaction(draft, { ...descriptor, subject: { library: "missing", path: [0] } })), /document Library/);
     assert.equal(locus.rev, 4);
-  } finally { locus.dispose(); }
+  } finally { await application.dispose(); locus.dispose(); }
   await assert.rejects(locus.stage(draft => add_interaction(draft, descriptor)), /disposed|closed or faulted/i);
   const seeded = hsonLiveMap.locus.create({ page: { document: "<main/>" } }, { interactions: [descriptor] });
   try {

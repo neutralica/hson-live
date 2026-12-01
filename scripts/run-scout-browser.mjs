@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
 import { locus_map_internal } from "../dist/internal/governor-maps.js";
-import { Hson, bind_locus_http } from "../dist/index.js";
+import { Hson, bind_locus_http, hsonLiveHost } from "../dist/index.js";
 import { hsonLiveMap } from "hson-live/livemap";
 import { bind_node_locus_websocket } from "../dist/api/locus/node/index.js";
 import { start_node_application_host } from "../dist/api/livehost/node/index.js";
@@ -112,8 +112,10 @@ await test("Native Chrome Scout delivery and automatic continuation", async () =
     let httpCalls = 0;
     let setupCalls = 0;
     locus = hsonLiveMap.locus.create({ "page": { document:
-        '<html <head <script src="/bundle.js" defer/>/> <main <button "Save"/>/>/>', access: "shared" } }, { interactions: [interaction], defaultProjection: { libraries: ["page"], systemFeatures: ["interactions"] }, authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }),
-      authorizeAction: ({ action }) => action === "save", actions: { save: () => { handled += 1; } } });
+        '<html <head <script src="/bundle.js" defer/>/> <main <button "Save"/>/>/>', access: "shared" } }, {
+      interactions: [interaction], defaultProjection: { libraries: ["page"], systemFeatures: ["interactions"] },
+      authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }),
+    });
     const map = locus_map_internal(locus);
     socketServer = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     await new Promise((resolveListen, rejectListen) => {
@@ -179,8 +181,11 @@ await test("Native Chrome Scout delivery and automatic continuation", async () =
     };
     const binding = bind_locus_http(locus, { endpoint: "/_hson" });
     const results = new Map();
-    const application = {
+    const application = hsonLiveHost.create({
       name: "scout-browser",
+      actions: {
+        save: { target: "locus", authorize: () => true, handler() { handled += 1; } },
+      },
       requests: [
         { method: "GET", path: "/bundle.js", handle: () => new Response(script, { headers: { "content-type": "text/javascript" } }) },
         { method: "GET", path: "/registration.js", handle: () => new Response(registrationScript, { headers: { "content-type": "text/javascript" } }) },
@@ -207,7 +212,8 @@ await test("Native Chrome Scout delivery and automatic continuation", async () =
           handle: (request, context) => { httpCalls += 1; return binding.handle(request, { principalId: context.principal.id }); } })),
       ],
       dispose() { binding.dispose(); },
-    };
+    });
+    application.bind(locus);
     host = await start_node_application_host({ port: 0, applications: [application] });
     const chrome = chrome_executable();
     const selected = process.env.HSON_SCOUT_SCENARIO === undefined ? scenarios

@@ -47,7 +47,8 @@ const remove = (name: string) => {
 };
 let options: ts.CompilerOptions = { strict: true, allowJs: true, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.NodeNext,
   moduleResolution: ts.ModuleResolutionKind.NodeNext, skipLibCheck: true, noEmit: true, types: [], baseUrl: root,
-  paths: { "hson-live": ["src/index.ts"], "hson-live/hson": ["src/hson-authoring.ts"], "hson-live/livemap": ["src/api/livemap/index.ts"] } };
+  paths: { "hson-live": ["src/index.ts"], "hson-live/hson": ["src/hson-authoring.ts"], "hson-live/livemap": ["src/api/livemap/index.ts"],
+    "hson-live/livehost": ["src/api/livehost/index.ts"] } };
 const host: ts.LanguageServiceHost = {
   getCompilationSettings: () => options, getScriptFileNames: () => [...files.keys()], getProjectVersion: () => String(revision),
   // Fixture buffers change independently; disk dependencies stay unchanged in this suite.
@@ -1021,11 +1022,11 @@ check("Document and imperative uses preserve each exact Part target", () => {
 
 check("Deck-style literal admissions expose owner-specific Action declarations, required flags and Data Schemas", () => {
   const schema = 'const Args=Hson.schema`<hson:schema:data <object <\'index\' <number>>>>`;';
-  const fields = '{handler(){},args:{required:true,schema:Args}}';
+  const fields = '{target:"locus",handler(){},args:{required:true,schema:Args}}';
   const localCall = 'map.actions.define("deck.preview",()=>{},{args:{required:false,schema:Args}});';
   const cache = new HsonEditorCompletionCache(ts);
   for (const [owner, create, admit, domain, name] of [
-    ["loc", 'hson.liveMap.locus.create({},{actions:{"deck.advance":' + fields + '}})', "admit", "host", "deck.advance"],
+    ["loc", 'hson.liveMap.locus.create({})', "admit", "host", "deck.advance"],
     ["map", "maps.create()", "addLibraries", "local", "deck.preview"],
   ] as const) for (const part of [true,false]) {
     const doc = 'const pageTest=Hson.document`<main/>`;';
@@ -1033,7 +1034,8 @@ check("Deck-style literal admissions expose owner-specific Action declarations, 
     const meta = part ? 'bits:{parts:{slide:{kind:"document",document:"<button hson:part event:go/>",events:{go}}}}'
       : 'pageTest:{document:pageTest,events:{go}' + (domain === "host" ? ',access:"shared"' : '') + '}';
     const prefix = imports + schema + doc + event + 'const ' + owner + '=' + create + ';';
-    const define = domain === "local" ? 'if(condition){' + localCall + '}' : 'loc.actions.define("deck.next",()=>{},{args:{required:true,schema:Args}});';
+    const define = domain === "local" ? 'if(condition){' + localCall + '}'
+      : 'const app=hson.liveHost.create({name:"deck",actions:{"deck.advance":' + fields + ',"deck.next":' + fields + '}});app.bind(loc);';
     const other = 'const unrelated=maps.fromLibraries({}); unrelated.actions.define("deck.foreign",()=>{});';
     const app = prefix + (part ? define : '') + 'await ' + owner + '.' + admit + '({' + meta + '});' + (part ? '' : define) + other;
     const result = inspect(app);
@@ -1078,7 +1080,9 @@ const attachedAction = (domain: "host" | "local", body: string, required = true,
   application('<main/>', '{card:{kind:"document",document:Hson.document`<button hson:part event:go/>`,events:{go:Hson.event`'
     + '<hson:event on:' + body.replace(' DEST ', ' ' + domain + ':' + key + ' ') + ' <>>`}}}',
     domain === "host" ? "maps.locus.create" : "maps.fromLibraries")
-  + '\nloc.actions.define("run", () => {}, {args:{required:' + required + ',schema:Args}});';
+  + (domain === "local" ? '\nloc.actions.define("run", () => {}, {args:{required:' + required + ',schema:Args}});'
+    : '\nimport { hsonLiveHost } from "hson-live/livehost";\nconst app = hsonLiveHost.create({name:"app",actions:{'
+      + 'run:{target:"locus",handler(){},args:{required:' + required + ',schema:Args}}}});\napp.bind(loc);');
 
 check("attached host and local Action contracts validate exact payloads and authored locations", () => {
   for (const domain of ["host", "local"] as const) {
@@ -1203,22 +1207,55 @@ check("a reused Event reports every invalid Part attachment once regardless of d
   }
 });
 
-check("only unique same-owner and same-domain Actions validate attached Events", () => {
+check("host Action checking requires a unique static Application binding to the Event owner", () => {
   const schema = actionContract("'a' <string>");
   const text = schema + attachedAction("host", 'click DEST a:num="12"');
+  const empty = 'const other = maps.locus.create({});';
+  const unrelated = 'const unrelated = hsonLiveHost.create({name:"other",actions:{'
+    + 'run:{target:"locus",handler(){},args:{schema:Args}}}});';
+  const bound = 'app.bind(loc);';
+  assert.deepEqual(inspect(text).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
   assert.deepEqual(inspect(schema + attachedAction("host", 'click DEST ', true, 'undeclared')).codes, []);
   assert.deepEqual(inspect(text.replace('host:run', 'local:run')).codes, []);
-  assert.deepEqual(inspect(text.replace('loc.actions', 'maps.locus.create({}).actions')).codes, []);
-  const unrelated = 'const other=maps.locus.create({}); other.actions.define("run",()=>{},{args:{schema:Args}});';
-  assert.deepEqual(inspect(text.replace(/loc\.actions.*/, unrelated)).codes, []);
-  assert.deepEqual(inspect(text + unrelated).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-  assert.deepEqual(inspect(text + 'loc.actions.define("run",()=>{});').codes, []);
+  assert.deepEqual(inspect(text.replace(bound, '')).codes, []);
+  assert.deepEqual(inspect(text.replace(bound, empty + 'app.bind(other);')).codes, []);
+  assert.deepEqual(inspect(text + empty + unrelated + 'unrelated.bind(other);').codes, ['HSON_EVENT_ARGUMENT_INVALID']);
+  assert.deepEqual(inspect(text + empty + 'app.bind(other);').codes, ['HSON_EVENT_ARGUMENT_INVALID']);
+  assert.deepEqual(inspect(text + unrelated + 'unrelated.bind(loc);').codes, []);
+  assert.deepEqual(inspect(text + unrelated + 'if(condition) unrelated.bind(loc);').codes, []);
+  assert.deepEqual(inspect(text.replace(bound, 'if(condition) ' + bound)).codes, []);
+  assert.deepEqual(inspect(text.replace(bound, 'dynamic.bind(loc);')).codes, []);
+  assert.deepEqual(inspect(text.replace('target:"locus"', 'target:"host"')).codes, []);
   assert.deepEqual(inspect(text.replace(' event:go', '')).codes, []);
   assert.deepEqual(inspect(text.replace('schema:Args', 'schema:dynamic')).codes, []);
-  const startup = text.replace('} });\nloc.actions.define("run", () => {}, {args:{required:true,schema:Args}});',
-    '} }, {actions:{run:{handler(){},args:{required:true,schema:Args}}}});');
-  assert.notEqual(startup, text);
-  assert.deepEqual(inspect(startup).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
+  assert.deepEqual(inspect(text.replace('import { hsonLiveHost } from "hson-live/livehost";',
+    'declare const hsonLiveHost: typeof import("hson-live/livehost").hsonLiveHost;')).codes, []);
+});
+
+check("typed named Application Actions retain exact contracts across direct imports", () => {
+  const attached = attachedAction("host", 'click DEST a:num="12"');
+  const text = attached.slice(0, attached.indexOf('const app = '))
+    + 'const app = hsonLiveHost.create({name:"app",actions:{run}});app.bind(loc);';
+  const action = 'const run: LiveHostActionDefinition<typeof Args, "locus", true> = {'
+    + 'target:"locus",handler(){},args:{required:true,schema:Args}};';
+  const typeImport = 'import type { LiveHostActionDefinition } from "hson-live/livehost";';
+  const schema = actionContract("'a' <string>");
+  const local = inspect(typeImport + schema + action + text);
+  assert.deepEqual(local.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
+  assert.deepEqual(local.slices, ['a:num="12"']);
+  assert.deepEqual(inspect(schema + action.replace(/: LiveHostActionDefinition[^=]+/, ' ') + text).codes, []);
+  assert.deepEqual(inspect(typeImport.replace('import type { LiveHostActionDefinition } from "hson-live/livehost";',
+    'type LiveHostActionDefinition<A,B,C> = any;') + schema + action + text).codes, []);
+  edit('action.ts', imports + typeImport + schema + 'export ' + action);
+  try {
+    const imported = inspect('import { run } from "./action.js";' + text);
+    assert.deepEqual(imported.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
+    assert.deepEqual(imported.slices, ['a:num="12"']);
+    const related = imported.diagnostics[0]?.related?.[0];
+    assert.equal(related?.file, file('action.ts'));
+    const source = files.get(file('action.ts'))!;
+    assert.equal(source.slice(related?.start, related?.end), 'Args');
+  } finally { remove('action.ts'); }
 });
 
 check("Action Schema edits update diagnostics while reusing the attached Event body", () => {

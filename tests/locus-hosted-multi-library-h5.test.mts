@@ -3,7 +3,7 @@ import type { DocumentGraphReplaceContentOp } from "../src/api/livemap/livemap.d
 import { retained_subject, retained_historic_root } from "./helpers/retained-livetree-subject.mts";
 import { echo_map_internal } from "../src/internal/governor-maps.js";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
-import { create_locus_fixture, resume_locus_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
+import { invoke_fixture_action, create_locus_fixture, resume_locus_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
@@ -187,7 +187,7 @@ await check("the public Locus and Echo paths bootstrap one typed aggregate mirro
   install_fake_document();
   let serverMap = make_map();
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(serverMap), map: serverMap }),
-    authorizeAction: ({ action }) => ["theme.all", "state.only", "invalid", "document.attrs.set", "document.content.replace"].includes(action),
+    authorizeFixtureAction: ({ action }) => ["theme.all", "state.only", "invalid"].includes(action),
     actions: {
       "theme.all": async (context) => {
         await (() => { const draft = context.stage; draft.data.must("state").at(["theme"]).set("dark");
@@ -196,7 +196,7 @@ draft.doc.must("page").graph(insert_item()); })();
         return Hson.data.from("ok");
       },
       "state.only": async (context) => {
-        assert.equal(typeof context.emitEvent, "function");
+        assert.equal("emitEvent" in context, false);
         assert.equal("map" in context, false);
         const current = context.data.must("state");
         assert.notEqual(current.snap(["count"]), undefined);
@@ -243,8 +243,8 @@ draft.doc.must("page").graph(insert_item()); })();
   assert.ok(invalid.type === "error" && !invalid.ok);
   assert.deepEqual(invalid.error, { code: "LOCUS_ACTION_FAILED", message: "Hosted aggregate action failed." });
   assert.deepEqual([serverMap.capture(), clientMap.capture()], beforeInvalid);
-  const localInvalid = await locus.dispatchAction({ type: "action", id: "local-invalid", name: "invalid" });
-  assert.ok(localInvalid.type === "error" && !localInvalid.ok);
+  const localInvalid = await invoke_fixture_action(locus, "invalid");
+  assert.equal(localInvalid.state, "failed");
   assert.equal(localInvalid.error.code, "LOCUS_ACTION_FAILED");
   assert.match(localInvalid.error.message, /schema/i);
   assert.deepEqual([serverMap.capture(), clientMap.capture()], beforeInvalid);
@@ -334,37 +334,51 @@ draft.doc.must("page").graph(insert_item()); })();
   locus.dispose();
 });
 
-await check("named document Echo authoring honors aggregate authorization and continues after denial", async () => {
+await check("named Document Echo authoring reflects an authorized write after a read-only rejection", async () => {
   install_fake_document();
-  const decisions = [false, true];
   let serverMap = make_map();
-  const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(serverMap), map: serverMap }), authorizeAction: () => decisions.shift() ?? true });
-  serverMap = locus_map_internal(locus);
-  const pair = socket_pair();
-  bind_locus_websocket(locus, pair.server, { principalId: "principal-a" });
-  const clientMap = make_client_map(serverMap);
-  const echo = create_recovery_test_driver({
-    transport: test_echo_transport(pair.client),
-    map: clientMap,
+  const inputs = test_public_projection(serverMap);
+  const locus = create_locus_fixture({
+    ...authority_definition_from_fixture_options({ ...inputs, map: serverMap }),
+    authorizeProjection: ({ connection }) => ({
+      ...inputs.authorizeProjection(),
+      writableDocuments: connection?.principalId === "editor" ? ["page"] : [],
+    }),
   });
+  serverMap = locus_map_internal(locus);
+  const viewerPair = socket_pair();
+  bind_locus_websocket(locus, viewerPair.server, { principalId: "viewer" });
+  const viewer = hsonLiveMap.echo.create({ transport: test_echo_transport(viewerPair.client) });
+  const pair = socket_pair();
+  bind_locus_websocket(locus, pair.server, { principalId: "editor" });
+  const clientMap = make_client_map(serverMap);
+  const echo = create_recovery_test_driver({ transport: test_echo_transport(pair.client), map: clientMap });
+  viewer.connect();
+  await viewer.session.create();
+  const denied = await viewer.action("document.attrs.set", {
+    library: "page", target: { kind: "path", path: [0] }, name: "title", value: "denied",
+  });
+  assert.ok(denied.type === "error" && denied.error.code === "LOCUS_ACTION_FORBIDDEN");
+  assert.equal(serverMap.rev, 0);
   echo.connect();
   await echo.session.create();
   await echo.completeRecovery();
   const reflection = hsonMirror(clientMap.doc.must("page"));
-  const main = reflected_document_element(reflection);
-  const denied = main.async.attrs.set("title", "denied");
-  const accepted = main.async.attrs.set("id", "accepted");
-  await assert.rejects(denied, (error) => Reflect.get(error as object, "code") === "LOCUS_ACTION_FORBIDDEN");
-  await accepted;
-  await wait_for_aggregate_revision(clientMap, 1);
-  assert.equal(serverMap.rev, 1);
-  assert.equal(clientMap.rev, 1);
-  assert.equal(main.attrs.get("title"), undefined);
-  assert.equal(main.attrs.get("id"), "accepted");
-  assert.equal(reflection.status, "active");
-  reflection.dispose();
-  echo.dispose();
-  locus.dispose();
+  try {
+    const main = reflected_document_element(reflection);
+    await main.async.attrs.set("id", "accepted");
+    await wait_for_aggregate_revision(clientMap, 1);
+    assert.equal(serverMap.rev, 1);
+    assert.equal(clientMap.rev, 1);
+    assert.equal(main.attrs.get("title"), undefined);
+    assert.equal(main.attrs.get("id"), "accepted");
+    assert.equal(reflection.status, "active");
+  } finally {
+    reflection.dispose();
+    viewer.dispose();
+    echo.dispose();
+    locus.dispose();
+  }
 });
 
 await check("named Mirror text replacement carries empty portable lineage through Echo and Locus", async () => {
@@ -534,7 +548,7 @@ await check("the public persistence path checkpoints, reloads, recovers, and con
   const persistence = new MemoryPersistence();
   let serverMap = make_map();
   const host = await resume_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(serverMap), map: serverMap, logicalMapId: "h5-persisted-map", persistence }),
-    authorizeAction: ({ action }) => action === "state.page" || action === "page.retire", actions: {
+    authorizeFixtureAction: ({ action }) => action === "state.page" || action === "page.retire", actions: {
       "state.page": async (context) => {
         await (() => { const draft = context.stage; draft.data.must("state").at(["count"]).set(2);
 draft.doc.must("page").graph(insert_item()); })();
@@ -585,7 +599,7 @@ draft.doc.must("page").graph(insert_item()); })();
   let restoredMap = make_map();
   const restartStarted = performance.now();
   const restored = await resume_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(restoredMap), map: restoredMap, logicalMapId: "h5-persisted-map", persistence }),
-    authorizeAction: ({ action }) => action === "state.page", actions: {
+    authorizeFixtureAction: ({ action }) => action === "state.page", actions: {
       "state.page": async (context) => {
         await (() => { const draft = context.stage; draft.data.must("state").at(["count"]).set(3);
 draft.doc.must("page").graph(insert_item()); })();
@@ -677,8 +691,8 @@ await check("public hosted failures reject before acceptance and leave the aggre
       },
     } });
   persistence.failAppends = true;
-  const result = await host.dispatchAction({ type: "action", id: "failed-append", name: "increment" });
-  assert.equal(result.type, "error");
+  const result = await invoke_fixture_action(host, "increment");
+  assert.equal(result.state, "failed");
   assert.equal(map.rev, 0);
   host.dispose();
 });

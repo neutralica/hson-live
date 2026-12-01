@@ -1,5 +1,5 @@
 import { locus_map_internal } from "../src/internal/governor-maps.js";
-import { create_locus_fixture, resume_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
+import { bind_fixture_actions, invoke_fixture_action, create_locus_fixture, resume_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
@@ -64,10 +64,6 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
       libraries: [{ name: "game", ownership: "shared" },
         { name: "private", ownership: "private" }, { name: "page", ownership: "shared" }],
       defaultProjection: { libraries: ["game"] }, authorizeProjection: () => ({ libraries: ["game", "page"] }),
-      authorizeAction: ({ action }) => action === "noop",
-      actions: { noop: async context => {
-        await (() => { const draft = context.stage; data_draft(draft, "game").at(["ready"]).set(true); })();
-      } },
     };
   }
 
@@ -77,6 +73,13 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
     let map = make_map();
     const locus = strategy === "replay" ? create_locus_fixture(authority_definition_from_fixture_options(options(map)))
       : create_registry_locus_internal(options(map), { maxHistoryBytes: 1 }).locus;
+    bind_fixture_actions(locus, {
+      authorizeFixtureAction: ({ action }) => action === "noop",
+      actions: { noop: async ({ stage }) => {
+        await Promise.resolve();
+        data_draft(stage, "game").at(["ready"]).set(true);
+      } },
+    });
     if (strategy === "replay") map = locus_map_internal(locus);
     const pair = socket_pair();
     const endpoint = hsonLiveMap.echo.create({ transport: test_echo_transport(pair.client) });
@@ -221,7 +224,7 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
   // Recovery without session-create establishes a non-resumable projected session.
   {
     const map = make_map();
-    const host = create_locus_hosted_aggregate_authority_internal({ ...options(map), actions: {} });
+    const host = create_locus_hosted_aggregate_authority_internal(options(map));
     const pair = socket_pair();
     const detach = bind_locus_websocket(host, pair.server);
     try {
@@ -349,7 +352,8 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
   }
 
   {
-    const locus = hsonLiveMap.locus.create({ "page": { document: "<main/>", access: "shared" } }, { actions: { tamper: async (ctx) => {
+    const locus = hsonLiveMap.locus.create({ page: { document: "<main/>", access: "shared" } });
+    bind_fixture_actions(locus, { actions: { tamper: async (ctx) => {
         const command: Record<string, unknown> = { domain: "graph", op: "set-attr",
           target: { kind: "path", path: validate_document_path([0]) }, name: "data-action", value: "captured" };
         ctx.stage.doc.must("page").graph(command as never);
@@ -370,8 +374,8 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
       grouped.quid = "012345678";
     });
     assert.equal(locus.doc.must("page").document.attrs.get(target, "title"), "grouped");
-    const action = await locus.dispatchAction({ type: "action", id: "graph-alias", name: "tamper" });
-    assert.equal(action.type, "ack");
+    const action = await invoke_fixture_action(locus, "tamper");
+    assert.equal(action.state, "succeeded");
     assert.equal(locus.doc.must("page").document.attrs.get(target, "data-action"), "captured");
     assert.equal(JSON.stringify(locus.doc.must("page").root()).includes("012345678"), false);
     const rev = locus.rev;
@@ -419,8 +423,8 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
     } });
     map = locus_map_internal(locus);
     try {
-      const outcome = await locus.dispatchAction({ type: "action", id: "after-await", name: "afterAwait" });
-      assert.equal(outcome.type, "ack");
+      const outcome = await invoke_fixture_action(locus, "afterAwait");
+      assert.equal(outcome.state, "succeeded");
       assert.equal(locus.rev, 1);
       assert.equal(map.data.must("game").at(["ready"]).snap(), false);
       assert.equal(map.data.must("private").at(["ready"]).snap(), false);

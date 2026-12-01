@@ -1,0 +1,135 @@
+import { admit_data_input, type HsonDataValue } from "../data/hson-data.js";
+import { is_locus_document_action_name } from "../locus/locus.document-actions.js";
+import { action_args_error, capture_action_args, type ActionArgsInput } from "../../internal/action-args.js";
+import { locus_application_port, type LocusApplicationBinding, type LocusApplicationPort,
+  type PreparedLocusAction } from "../../internal/application-actions.js";
+import type { LiveHost, LiveHostActionCatalog, LiveHostActionContext } from "../../types/livehost.types.js";
+import type { Locus } from "../../types/locus.types.js";
+
+type CapturedAction = Readonly<{ target: "host"; run: (payload: HsonDataValue | undefined) => unknown }>
+  | Readonly<{ target: "locus"; prepare: (payload: HsonDataValue | undefined) => PreparedLocusAction }>;
+
+function capture_actions(entries: LiveHostActionCatalog | undefined, context: LiveHostActionContext): Map<string, CapturedAction> {
+  if (entries === undefined) return new Map();
+  if (entries === null || typeof entries !== "object" || Array.isArray(entries)) {
+    throw new TypeError("Application actions must be a keyed collection.");
+  }
+  const catalog = new Map<string, CapturedAction>();
+  for (const [name, entry] of Object.entries(entries)) {
+    if (name.length === 0 || is_locus_document_action_name(name)) {
+      throw new TypeError(`Invalid or reserved Application Action name ${JSON.stringify(name)}.`);
+    }
+    if (entry === null || typeof entry !== "object" || !Object.hasOwn(entry, "handler") || !Object.hasOwn(entry, "target")) {
+      throw new TypeError(`Application Action ${JSON.stringify(name)} requires an executable handler.`);
+    }
+    const { target, handler } = entry;
+    const authorize = Object.hasOwn(entry, "authorize") ? entry.authorize : undefined;
+    const args = Object.hasOwn(entry, "args") ? entry.args : undefined;
+    if ((target !== "locus" && target !== "host") || typeof handler !== "function"
+      || (authorize !== undefined && (target !== "locus" || typeof authorize !== "function"))) {
+      throw new TypeError(`Invalid Application Action definition ${JSON.stringify(name)}.`);
+    }
+    const label = `Application Action ${JSON.stringify(name)}`;
+    const contract = capture_action_args(args === undefined ? undefined : { args }, label, "Application Action");
+    function validate(payload: HsonDataValue | undefined): void {
+      const error = action_args_error(contract, payload, label);
+      if (error !== undefined) throw new TypeError(error);
+    }
+    if (target === "host") {
+      catalog.set(name, { target, run(payload) {
+        validate(payload);
+        return Reflect.apply(handler, undefined, [context, payload]);
+      } });
+    } else {
+      catalog.set(name, { target, prepare(payload) {
+        validate(payload);
+        // The captured handler and policy share the one exact, qualified argument value.
+        return {
+          run: locus => Reflect.apply(handler, undefined, [locus, payload]),
+          ...(authorize === undefined ? {} : { authorize: authorization => Reflect.apply(authorize, undefined, [authorization, payload]) }),
+        };
+      } });
+    }
+  }
+  return catalog;
+}
+
+/** Application admission, captured definitions, and the exact work to drain on close. */
+export function create_application_actions<A extends LiveHostActionCatalog>(
+  applicationName: string,
+  entries: A | undefined,
+  disposeResources: (() => void | Promise<void>) | undefined,
+): Pick<LiveHost<A>, "actions" | "bind" | "dispose"> {
+  const catalog = capture_actions(entries, Object.freeze({ applicationName }));
+  const bindings = new Map<Locus, { port: LocusApplicationPort; release: () => void }>();
+  const active = new Set<Promise<void>>();
+  let accepting = true;
+  let disposed: Promise<void> | undefined;
+
+  function assertAccepting(): void {
+    if (!accepting) throw new Error("The Application has closed Action admission.");
+  }
+
+  function track(): () => void {
+    const pending = Promise.withResolvers<void>();
+    active.add(pending.promise);
+    return () => { active.delete(pending.promise); pending.resolve(); };
+  }
+
+  const binding: LocusApplicationBinding = {
+    accepting: () => accepting,
+    track,
+    resolve(name) {
+      const entry = catalog.get(name);
+      return entry?.target === "locus" ? entry.prepare : undefined;
+    },
+  };
+
+  return {
+    bind(locus) {
+      assertAccepting();
+      const port = locus_application_port(locus);
+      if (port === undefined) throw new TypeError("Application Actions require a concrete Locus.");
+      bindings.set(locus, { port, release: port.bind(binding, () => { bindings.delete(locus); }) });
+    },
+    actions: {
+      invoke(name, ...[input]) {
+        // `name` selects one captured definition, whose initial handler type owns the return type.
+        return (async () => {
+          assertAccepting();
+          const entry = catalog.get(name);
+          if (entry?.target !== "host") throw new Error(`Unknown host Action ${JSON.stringify(name)}.`);
+          const release = track();
+          try {
+            const payload = input === undefined ? undefined : admit_data_input(input);
+            assertAccepting();
+            return await entry.run(payload);
+          } finally { release(); }
+        })() as Promise<Awaited<ReturnType<A[typeof name]["handler"]>>>;
+      },
+      async invokeOn(locus, name, ...[input]: [ActionArgsInput?]) {
+        assertAccepting();
+        const target = bindings.get(locus);
+        if (target === undefined) throw new Error("The Locus is not bound to this Application.");
+        const prepare = binding.resolve(name);
+        if (prepare === undefined) throw new Error(`Unknown Locus Action ${JSON.stringify(name)}.`);
+        const release = track();
+        try {
+          const action = prepare(input === undefined ? undefined : admit_data_input(input));
+          assertAccepting();
+          return await target.port.invoke(action);
+        } finally { release(); }
+      },
+    },
+    dispose() {
+      if (disposed !== undefined) return disposed;
+      accepting = false;
+      disposed = Promise.all(active).then(async () => {
+        for (const { release } of bindings.values()) release();
+        bindings.clear();
+        await disposeResources?.();
+      });
+      return disposed;
+    },
+  };
+}

@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { WebSocketServer } from "ws";
 import { opaque_document_stylesheet } from "../dist/internal/css/opaque-stylesheet.js";
-import { Hson, encode_ssr_bootstrap, hson, enable_interactions, add_interaction } from "../dist/index.js";
+import { Hson, encode_ssr_bootstrap, hson, hsonLiveHost, enable_interactions, add_interaction } from "../dist/index.js";
 import { hsonLiveMap } from "hson-live/livemap";
 import { bind_node_locus_websocket } from "../dist/api/locus/node/index.js";
 import { parse_hson_exact_runtime } from "../dist/internal/exact-runtime-hson-codec.js";
@@ -44,6 +44,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
   }
 
   let server;
+  let librariesApplication;
   let librariesSocketServer;
   let librariesLocus;
   let cssSocketServer;
@@ -115,11 +116,21 @@ await test("Native Chrome server-rendered document adoption", async () => {
       kind: "locus",
       key: "state.interaction",
     });
-    librariesLocus = hsonLiveMap.locus.create({ "state": { json: { count: 0 }, schema: StateSchema, access: "shared" }, "page": { document: '<main id="libraries-ssr" <button/>/>', schema: PageSchema, access: "shared" }, "admin": { document: "<aside/>", schema: AdminSchema, access: "shared" } }, { sessions: {}, interactions: [browserInteraction, authorityInteraction], defaultProjection: { libraries: ["state", "admin", "page"], systemFeatures: ["interactions"] }, authorizeProjection: () => ({ libraries: ["state", "page", "admin"], systemFeatures: ["interactions"], writableDocuments: ["page"] }),
-      authorizeAction: ({ action }) => ["state.increment", "state.interaction", "document.attrs.set"].includes(action), actions: {
-        "state.increment": (context) => context.stage.data.must("state").at(["count"]).set(2),
-        "state.interaction": (context) => context.stage.data.must("state").at(["count"]).set(5),
-      } });
+    librariesLocus = hsonLiveMap.locus.create({ "state": { json: { count: 0 }, schema: StateSchema, access: "shared" }, "page": { document: '<main id="libraries-ssr" <button/>/>', schema: PageSchema, access: "shared" }, "admin": { document: "<aside/>", schema: AdminSchema, access: "shared" } }, {
+      sessions: {}, interactions: [browserInteraction, authorityInteraction],
+      defaultProjection: { libraries: ["state", "admin", "page"], systemFeatures: ["interactions"] },
+      authorizeProjection: () => ({ libraries: ["state", "page", "admin"], systemFeatures: ["interactions"], writableDocuments: ["page"] }),
+    });
+    librariesApplication = hsonLiveHost.create({
+      name: "document-ssr-browser",
+      actions: {
+        "state.increment": { target: "locus", authorize: () => true,
+          handler: (context) => context.stage.data.must("state").at(["count"]).set(2) },
+        "state.interaction": { target: "locus", authorize: () => true,
+          handler: (context) => context.stage.data.must("state").at(["count"]).set(5) },
+      },
+    });
+    librariesApplication.bind(librariesLocus);
     const retained = await librariesLocus.session.create({ libraries: ["state", "admin", "page"], systemFeatures: ["interactions"] });
     const libraries = retained.now({ html: "page" });
     const encoded = Object.freeze({
@@ -324,6 +335,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
     await new Promise((resolveClose) => cssSocketServer?.close(resolveClose) ?? resolveClose());
     await new Promise((resolveClose) => quadSocketServer?.close(resolveClose) ?? resolveClose());
     await new Promise((resolveClose) => server?.close(resolveClose) ?? resolveClose());
+    await librariesApplication?.dispose();
     librariesLocus?.dispose();
     cssLocus?.dispose();
     quadLocus?.dispose();

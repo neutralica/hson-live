@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { locus_observation_lifetime_cases, projection_snapshot_integrity_cases } from "./authority-observation-integrity-cases.mts";
-import { Hson, hsonLiveMap, bind_locus_http } from "../../src/index.js";
+import { Hson, hsonLiveHost, hsonLiveMap, bind_locus_http, type LocusActionContext } from "../../src/index.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
 import { make_livemap_client_composition_from_portable_aggregate_internal } from "../../src/api/livemap/livemap.libraries.js";
@@ -136,17 +136,21 @@ export async function parts_member_cases() {
   assert.match(composition.doc.must("laterPage").css.snapshot(), /red/);
 
   let retainedRead: { snap(): unknown } | undefined;
-  const locus = hsonLiveMap.locus.create(definitions, { actions: { inspect(context) {
-    const location = context.parts.components.heading;
-    retainedRead = location;
-    assert.deepEqual(location.snap(), heading);
-    assert.equal("set" in location, false); assert.equal("delete" in location, false);
-    assert.equal("setMany" in location.asObject()!.object, false);
-    assert.equal("schema" in location, false);
-    context.stage.parts.components.at([]).object.setKey("actionNew", replacement);
-  } } });
+  const locus = hsonLiveMap.locus.create(definitions);
+  const application = hsonLiveHost.create({ name: "parts-members", actions: {
+    inspect: { target: "locus", handler(context: LocusActionContext) {
+      const location = context.parts.must("components").at(["heading"]);
+      retainedRead = location;
+      assert.deepEqual(location.snap(), heading);
+      assert.equal("set" in location, false); assert.equal("delete" in location, false);
+      assert.equal("setMany" in location.asObject()!.object, false);
+      assert.equal("schema" in location, false);
+      context.stage.parts.must("components").at([]).object.setKey("actionNew", replacement);
+    } },
+  } });
+  application.bind(locus);
   try {
-    assert.equal((await locus.dispatchAction({ type: "action", id: "inspect", name: "inspect" })).type, "ack");
+    assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded");
     const location = locus.parts.components.heading;
     await assert.rejects(location.delete(), /Immutable Part/);
     await assert.rejects(locus.parts.components.at([]).object.setKey("heading", replacement), /Immutable Part/);
@@ -163,7 +167,7 @@ export async function parts_member_cases() {
       writer.parts.components.at([]).object.setKey("stageNew", replacement);
     });
     for (const operation of expired) assert.throws(operation, /Expired/);
-  } finally { locus.dispose(); }
+  } finally { await application.dispose(); locus.dispose(); }
 }
 
 export async function parts_member_echo_cases() {

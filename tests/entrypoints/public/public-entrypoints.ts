@@ -490,7 +490,8 @@ void multiLocus.admit({ "runtimeState": { json: { count: 1 }, access: "shared" }
 void multiLocus.session.get("session")!.update({ libraries: ["runtimeState"] });
 void multiLocus.session.get("session")!.update({ libraries: ["runtimeState"] },
   { principalId: "alice" });
-void multiActionContext.emitEvent("event", null);
+// @ts-expect-error Hosted Actions have no transient emitter.
+void multiActionContext.emitEvent;
 // @ts-expect-error Removed snake_case one-map method has no alias.
 void soloLocus.dispatch_action;
 // @ts-expect-error Removed snake_case multi-library method has no alias.

@@ -1,16 +1,12 @@
 import type { HsonDataValue } from "../data/hson-data.js";
 import type {
-  LocusActionAuthorizer,
-  LocusActionDelivery,
-  LocusActionPayloads,
   LocusActionTerminalOutcome,
   LocusClientActionMessage,
   LocusClientActionResult,
   LocusConnectionContext,
   LocusDisposer,
-  LocusActionOrigin,
 } from "../../types/locus.types.js";
-import { authorize_locus_action } from "./locus.action-authorization.js";
+import type { LocusActionAuthorizationResult } from "./locus.action-authorization.js";
 import type { LocusActionDedupeStore } from "./locus.actions.js";
 import { make_locus_action_response } from "./locus.action-response.js";
 
@@ -19,7 +15,8 @@ export type LocusAggregateAdmittedAction = Readonly<{
   ok: true;
   payload: HsonDataValue | undefined;
   redactExecutionFailure?: true;
-  run: () => Promise<HsonDataValue | undefined>;
+  authorize?: () => LocusActionAuthorizationResult | Promise<LocusActionAuthorizationResult>;
+  run: () => Promise<Readonly<{ result: HsonDataValue | undefined; completionRev: number }>>;
 }>;
 
 export type LocusAggregateValidatedAction =
@@ -27,14 +24,10 @@ export type LocusAggregateValidatedAction =
   | Readonly<{ ok: false; code: string; message: string }>;
 
 /** Internal authority capture installed only by the owning aggregate Locus runtime. */
-export type LocusAggregateActionAuthorityInternals<TActions extends LocusActionPayloads> = Readonly<{
-  authorizer: LocusActionAuthorizer<TActions> | undefined;
+export type LocusAggregateActionAuthorityInternals = Readonly<{
   actionRequests: LocusActionDedupeStore;
-  logicalMapId: string;
-  incarnationId: string;
   currentSeq: () => number;
   headRev: () => number;
-  validateAction: (message: LocusClientActionMessage, origin: LocusActionOrigin) => LocusAggregateValidatedAction;
   executeAction: (
     admitted: LocusAggregateAdmittedAction,
   ) => Promise<LocusActionTerminalOutcome>;
@@ -43,21 +36,18 @@ export type LocusAggregateActionAuthorityInternals<TActions extends LocusActionP
 
 export type LocusAggregateExternalActionAttempt = Readonly<{
   message: LocusClientActionMessage;
-  origin: Extract<LocusActionOrigin, { kind: "session" }>;
   connection?: LocusConnectionContext;
   attachmentCurrent: () => boolean;
+  validateAction: () => LocusAggregateValidatedAction;
+  application?: Readonly<{
+    isAccepting: () => boolean;
+    track: () => LocusDisposer;
+    holdSession: () => LocusDisposer | undefined;
+  }>;
 }>;
 
-export type LocusAggregateActionAdmissionResult =
-  | Readonly<{ response: LocusClientActionResult; kind: "untracked" | "rejected" }>
-  | Readonly<{
-      response: LocusClientActionResult;
-      kind: "deduped";
-      delivery: Exclude<LocusActionDelivery, "rejected">;
-    }>;
-
-function rejectionResponse<TActions extends LocusActionPayloads>(
-  authority: LocusAggregateActionAuthorityInternals<TActions>,
+function rejectionResponse(
+  authority: LocusAggregateActionAuthorityInternals,
   message: LocusClientActionMessage,
   code: string,
   errorMessage: string,
@@ -83,97 +73,68 @@ export function capture_locus_action_message(message: LocusClientActionMessage):
 }
 
 /** Authority-owned admission for one decoded remote action attempt. */
-export async function admit_locus_aggregate_external_action<
-  TActions extends LocusActionPayloads,
->(
-  authority: LocusAggregateActionAuthorityInternals<TActions>,
+export async function admit_locus_aggregate_external_action(
+  authority: LocusAggregateActionAuthorityInternals,
   attempt: LocusAggregateExternalActionAttempt,
-): Promise<LocusAggregateActionAdmissionResult> {
+): Promise<LocusClientActionResult> {
   const { message } = attempt;
   const stable = message.requestId !== undefined && message.clientId !== undefined;
-  const rejectStaleAttachment = (): LocusAggregateActionAdmissionResult => Object.freeze({
-    kind: "rejected",
-    response: rejectionResponse(
-      authority,
-      message,
-      "LOCUS_SESSION_ATTACHMENT_FENCED",
-      "Locus session attachment is no longer authoritative.",
-      stable,
-    ),
-  });
-
+  const reject = (code: string, detail: string) => rejectionResponse(authority, message, code, detail, stable);
+  const rejectStaleAttachment = () => reject("LOCUS_SESSION_ATTACHMENT_FENCED",
+    "Locus session attachment is no longer authoritative.");
+  const rejectClosedApplication = () => reject("LOCUS_ACTION_FORBIDDEN",
+    "The owning application is unavailable.");
   if (!attempt.attachmentCurrent()) return rejectStaleAttachment();
+  const application = attempt.application;
+  if (application !== undefined && !application.isAccepting()) return rejectClosedApplication();
+  const releaseAdmission = application?.track();
+  try {
+    const validated = attempt.validateAction();
+    if (!validated.ok) return reject(validated.code, validated.message);
 
-  const validated = authority.validateAction(message, attempt.origin);
-  if (!validated.ok) {
-    return Object.freeze({
-      kind: "rejected",
-      response: rejectionResponse(authority, message, validated.code, validated.message, stable),
-    });
-  }
+    // Data reflection may have closed the application or fenced the attachment.
+    if (!attempt.attachmentCurrent()) return rejectStaleAttachment();
+    if (application !== undefined && !application.isAccepting()) return rejectClosedApplication();
 
-  // Data reflection may have fenced the attachment before application authorization.
-  if (!attempt.attachmentCurrent()) return rejectStaleAttachment();
+    const authorization = validated.authorize?.();
+    const authorized = authorization instanceof Promise ? await authorization : authorization;
+    if (!attempt.attachmentCurrent()) return rejectStaleAttachment();
+    if (application !== undefined && !application.isAccepting()) return rejectClosedApplication();
+    if (authorized !== undefined && !authorized.ok) return reject(authorized.code, authorized.message);
 
-  const authorization = authorize_locus_action<TActions>({
-    authorizer: authority.authorizer,
-    action: message.name,
-    payload: validated.payload,
-    origin: attempt.origin,
-    logicalMapId: authority.logicalMapId,
-    incarnationId: authority.incarnationId,
-    ...(attempt.connection === undefined ? {} : { connection: attempt.connection }),
-  });
-  const authorized = authorization instanceof Promise ? await authorization : authorization;
-  if (!authorized.ok) {
-    return Object.freeze({
-      kind: "rejected",
-      response: rejectionResponse(authority, message, authorized.code, authorized.message, stable),
-    });
-  }
-
-  // This is the last attachment-sensitive boundary. Once a new request record
-  // is installed, aggregate authority work is independent of its transport.
-  if (!attempt.attachmentCurrent()) return rejectStaleAttachment();
-
-  const run = () => authority.executeAction(validated);
-  if (!stable) {
-    const releaseActivity = authority.acquireActionActivity();
-    try {
-      return Object.freeze({
-        kind: "untracked",
-        response: make_locus_action_response(message.id, await run()),
-      });
-    } finally {
-      releaseActivity();
+    // The first new receipt reserves execution synchronously. Keep its
+    // application work alive even if the initiating attempt cannot settle.
+    const acquireExecutionActivity = () => {
+      const releaseSession = application?.holdSession();
+      const releaseExecution = application?.track();
+      const releaseActivity = authority.acquireActionActivity();
+      return () => {
+        releaseSession?.();
+        releaseActivity();
+        releaseExecution?.();
+      };
+    };
+    const run = () => authority.executeAction(validated);
+    if (!stable) {
+      const releaseActivity = acquireExecutionActivity();
+      return run().then(outcome => make_locus_action_response(message.id, outcome)).finally(releaseActivity);
     }
-  }
 
-  const result = await authority.actionRequests.execute({
-    clientId: message.clientId,
-    requestId: message.requestId,
-    ownerPrincipalId: attempt.connection?.principalId,
-    actionName: message.name,
-    payload: validated.payload,
-    retry: message.retry === true,
-    acquireExecutionActivity: authority.acquireActionActivity,
-    run,
-  });
-  if (!result.ok) {
-    return Object.freeze({
-      kind: "rejected",
-      response: rejectionResponse(authority, message, result.code, result.message, true),
-    });
+    return authority.actionRequests.execute({
+      clientId: message.clientId,
+      requestId: message.requestId,
+      ownerPrincipalId: attempt.connection?.principalId,
+      actionName: message.name,
+      payload: validated.payload,
+      retry: message.retry === true,
+      acquireExecutionActivity,
+      run,
+    }).then(result => result.ok
+      ? make_locus_action_response(message.id, result.outcome, message.requestId, result.delivery, message.attemptId)
+      : reject(result.code, result.message));
+  } finally {
+    // Return the settlement Promise so admission relinquishes its separate hold
+    // after submitting the operation, even if the request is still pending.
+    releaseAdmission?.();
   }
-  return Object.freeze({
-    kind: "deduped",
-    delivery: result.delivery,
-    response: make_locus_action_response(
-      message.id,
-      result.outcome,
-      message.requestId,
-      result.delivery,
-      message.attemptId,
-    ),
-  });
 }

@@ -1,6 +1,7 @@
 import { create_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
+import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
 import { client_projection_map } from "./helpers/client-projection.mts";
 import assert from "node:assert/strict";
@@ -139,28 +140,37 @@ await test("Retained sessions recover and release projected state correctly", as
   }
 
 
-  // Ephemeral release is terminal for an acquired capability even if an
-  // application later assigns the same routing ID to a new retained session.
+  // Closing a non-resumable attachment retires its acquired capability.
+  // An expired routing ID cannot alias a later retained Session.
   {
-    const { admit_locus_remote_action_internal } = await import("../src/api/locus/locus.remote-action.internal.ts");
-    let recycledId: string | undefined;
+    let nextId = "non-resumable";
+    let closedId: string | undefined;
     let released: import("../src/types/locus.types.ts").LocusSession | undefined;
     const sessionMap = hsonLiveMap.fromLibraries({ state: { json: {} } });
-    const host: import("../src/types/locus.types.ts").Locus<typeof sessionMap> = create_locus_fixture({ ...authority_definitions_from_map_fixture(sessionMap, [{ name: "state", ownership: "shared" }]), sessionId: () => recycledId ?? "unused", authorizeProjection: () => ({ libraries: ["state"] }),
-      authorizeAction: ({ action }) => action === "remember", actions: { remember: context => {
+    const host: import("../src/types/locus.types.ts").Locus<typeof sessionMap> = create_locus_fixture({ ...authority_definitions_from_map_fixture(sessionMap, [{ name: "state", ownership: "shared" }]), sessionId: () => nextId, authorizeProjection: () => ({ libraries: ["state"] }),
+      authorizeFixtureAction: ({ action }) => action === "remember", actions: { remember: context => {
         if (context.origin.kind !== "session") throw new Error("Expected an operation session.");
-        recycledId = context.origin.sessionId;
-        released = host.session.get(recycledId);
+        assert.equal(context.origin.resumable, false);
+        closedId = context.origin.sessionId;
+        released = host.session.get(closedId);
         assert.ok(released);
         assert.deepEqual(released.now().libs.libraries, []);
       } } });
-    const result = await admit_locus_remote_action_internal(host, { message: { type: "action", id: "remember", name: "remember" } });
-    assert.equal(result.type, "ack");
-    assert.ok(released && recycledId);
+    const attachment = attach_locus_semantic_transport_internal(host, { notice: () => {} });
+    try {
+      const result = await attachment.operations.submit({ type: "action", id: "remember", name: "remember" });
+      assert.equal(result.type, "ack");
+    } finally {
+      attachment.close();
+    }
+    assert.ok(released && closedId);
     const stale = released;
     assert.throws(() => stale.now(), { code: "LOCUS_PROJECTION_UNAVAILABLE" });
+    assert.equal(host.session.get(closedId), undefined);
+    await assert.rejects(host.session.create({ libraries: ["state"] }), { code: "LOCUS_PROJECTION_UNAVAILABLE" });
+    nextId = "new-retained";
     const replacement = await host.session.create({ libraries: ["state"] });
-    assert.equal(host.session.get(recycledId), replacement);
+    assert.equal(host.session.get(nextId), replacement);
     assert.notEqual(released, replacement);
     assert.throws(() => stale.now(), { code: "LOCUS_PROJECTION_UNAVAILABLE" });
     assert.throws(() => stale.credential, { code: "LOCUS_PROJECTION_UNAVAILABLE" });

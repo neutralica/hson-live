@@ -1,4 +1,8 @@
-import type { Locus, LocusActivity, LocusActivityKind } from "./locus.types.js";
+import type { HsonDataInput, HsonDataValue } from "../api/data/hson-data.js";
+import type { HsonSchema } from "../api/schema/hson-schema.js";
+import type { ActionArgsInput, ActionArgsOptions } from "../internal/action-args.js";
+import type { Locus, LocusActionContext, LocusActionOrigin, LocusActionTerminalOutcome, LocusActivity,
+  LocusActivityKind, LocusConnectionContext, LocusIncarnationId, LocusLogicalMapId } from "./locus.types.js";
 import type { BrowserHtmlProducer } from "../internal/browser-html-producer.js";
 
 type RequestHandler = LiveHostRequestRoute["handle"] | BrowserHtmlProducer;
@@ -61,8 +65,66 @@ export type LiveHostApplication = Readonly<{
   dispose(): void | Promise<void>;
 }>;
 
-export type LiveHost = LiveHostApplication & Readonly<{
+export type LiveHostActionContext = Readonly<{ applicationName: string }>;
+
+export type LiveHostActionAuthorizationContext = Readonly<{
+  action: string;
+  session: Omit<Extract<LocusActionOrigin, { kind: "session" }>, "kind">;
+  logicalMapId: LocusLogicalMapId;
+  incarnationId: LocusIncarnationId;
+  connection?: LocusConnectionContext;
+}>;
+
+type DataSchema = HsonSchema<unknown, "data">;
+type ActionTarget = "locus" | "host";
+type LocusActionOutput = HsonDataInput | void | Promise<HsonDataInput | void>;
+type ExactActionArgs<Schema extends DataSchema | undefined, Required extends boolean> =
+  HsonDataValue<Schema extends DataSchema ? Schema : DataSchema> | (Required extends true ? never : undefined);
+type ActionArgumentContract<Schema extends DataSchema | undefined, Required extends boolean> =
+  Readonly<(Required extends true ? { required: true } : { required?: Required })
+    & (Schema extends DataSchema ? { schema: Schema } : { schema?: never })>;
+
+/** Named configuration type for an Action whose inputs are certified by its Schema. */
+export type LiveHostActionDefinition<
+  Schema extends DataSchema | undefined = undefined,
+  Target extends ActionTarget = "locus",
+  Required extends boolean = false,
+  Output = Target extends "locus" ? LocusActionOutput : unknown,
+> = Readonly<{
+  target: Target;
+  handler: (context: Target extends "locus" ? LocusActionContext : LiveHostActionContext,
+    args: ExactActionArgs<Schema, Required>) => Output;
+}> & (Target extends "locus" ? Readonly<{
+  authorize?: (context: LiveHostActionAuthorizationContext, args: ExactActionArgs<Schema, Required>) => boolean | Promise<boolean>;
+}> : Readonly<{ authorize?: never }>) & ([Schema, Required] extends [undefined, false]
+  ? Readonly<{ args?: ActionArgumentContract<Schema, Required> }>
+  : Readonly<{ args: ActionArgumentContract<Schema, Required> }>);
+
+type CatalogAction = ActionArgsOptions & (Readonly<{
+  target: "locus";
+  handler: (context: LocusActionContext, args: never) => LocusActionOutput;
+  authorize?: (context: LiveHostActionAuthorizationContext, args: never) => boolean | Promise<boolean>;
+}> | Readonly<{ target: "host"; handler: (context: LiveHostActionContext, args: never) => unknown; authorize?: never }>);
+
+export type LiveHostActionCatalog = Readonly<Record<string, CatalogAction>>;
+
+type ActionNames<A extends LiveHostActionCatalog, Target extends ActionTarget> = {
+  [Name in keyof A]: Extract<A[Name], { target: Target }> extends never ? never : Name;
+}[keyof A] & string;
+
+type InvocationArgs<Action> = Action extends { args: { required: true } }
+  ? [args: ActionArgsInput] : [args?: ActionArgsInput];
+
+export type LiveHost<A extends LiveHostActionCatalog = LiveHostActionCatalog> = LiveHostApplication & Readonly<{
   requests: readonly LiveHostRequestRoute[];
+  bind(locus: Locus): void;
+  actions: Readonly<{
+    invoke<Name extends ActionNames<A, "host">>(name: Name,
+      ...args: InvocationArgs<A[Name]>): Promise<Awaited<ReturnType<A[Name]["handler"]>>>;
+    invokeOn<Name extends ActionNames<A, "locus">>(locus: Locus, name: Name,
+      ...args: InvocationArgs<A[Name]>): Promise<LocusActionTerminalOutcome>;
+  }>;
+  dispose(): Promise<void>;
   add(...routes: readonly LiveHostRequestRoute[]): void;
   GET: LiveHostHttpMethod;
   POST: LiveHostHttpMethod;

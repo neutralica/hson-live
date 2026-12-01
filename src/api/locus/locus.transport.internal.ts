@@ -3,7 +3,6 @@ import type {
   LocusHostedAggregateSynchronizationOutput,
   LocusHostedAggregateSynchronizationRequest,
 } from "./locus.aggregate.transport.internal.js";
-import type { JsonValue } from "../../core/types.js";
 import type {
   LocusActionPayloads,
   LocusClientActionMessage,
@@ -51,7 +50,6 @@ export type LocusSemanticAttachment<TActions extends LocusActionPayloads = Locus
     open: (request: LocusHostedAggregateSynchronizationRequest, sink: LocusOrderedSynchronizationSink,
       onEnd?: (cause?: unknown) => void) => LocusDisposer;
   }>;
-  emit_event: (event: string, payload: JsonValue) => void;
   close: (hostShutdown?: boolean) => void;
 }>;
 

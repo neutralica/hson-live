@@ -6,7 +6,7 @@ import { activate_document_interactions_internal } from "../src/api/interactions
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
-import { create_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
+import { invoke_fixture_action, create_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import type { LocusActionContext } from "../src/types/locus.core.types.ts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
@@ -411,8 +411,8 @@ add_interaction(draft, { ...local("invalid", "run"), subject: { library: "page",
   map = locus_map_internal(locus);
   aggregate = internal_livemap_aggregate_authority(map);
 
-  const accepted = await locus.dispatchAction({ type: "action", id: "mixed-accept", name: "mixed" });
-  assert.equal(accepted.type, "ack");
+  const accepted = await invoke_fixture_action(locus, "mixed");
+  assert.equal(accepted.state, "succeeded");
   assert.equal(map.rev, 1);
   assert.equal(map.doc.must("page").document.attrs.get({ kind: "path", path: [0] }, "title"), "accepted");
   const acceptedCapture = aggregate.captureHosted();
@@ -421,8 +421,8 @@ add_interaction(draft, { ...local("invalid", "run"), subject: { library: "page",
   const beforeRevision = map.rev;
   const beforeIssued = aggregate.identityEpoch().issued().size;
   const beforeCapture = JSON.stringify(acceptedCapture);
-  const rejected = await locus.dispatchAction({ type: "action", id: "mixed-reject", name: "invalid" });
-  assert.equal(rejected.type, "error");
+  const rejected = await invoke_fixture_action(locus, "invalid");
+  assert.equal(rejected.state, "failed");
   assert.equal(map.rev, beforeRevision);
   assert.equal(aggregate.identityEpoch().issued().size, beforeIssued);
   assert.equal(map.doc.must("page").document.attrs.get({ kind: "path", path: [0] }, "blocked"), undefined);
@@ -465,11 +465,11 @@ await check("Locus staging authors hidden descriptors while direct managed write
       remove: (context) => (() => { const draft = context.stage; remove_interaction(draft, "managed"); })(),
     } });
   assert.throws(() => add_interaction(locus_map_internal(locus), descriptor), /exclusive Locus authority/i);
-  assert.equal((await locus.dispatchAction({ type: "action", id: "managed-add", name: "add" })).type, "ack");
+  assert.equal((await invoke_fixture_action(locus, "add")).state, "succeeded");
   assert.equal(locus.rev, 1);
-  assert.equal((await locus.dispatchAction({ type: "action", id: "managed-replace", name: "replace" })).type, "ack");
+  assert.equal((await invoke_fixture_action(locus, "replace")).state, "succeeded");
   assert.equal(locus.rev, 2);
-  assert.equal((await locus.dispatchAction({ type: "action", id: "managed-remove", name: "remove" })).type, "ack");
+  assert.equal((await invoke_fixture_action(locus, "remove")).state, "succeeded");
   assert.equal(locus.rev, 3);
   locus.dispose();
 });
@@ -1232,7 +1232,7 @@ await check("public Echo dispatcher preserves exact payload through configured L
   const configured = test_public_projection(authorityMap);
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...configured, map: authorityMap }),
     interactions: [authoritative("echo", "save", exact)],
-    authorizeAction: ({ action }) => action === "save",
+    authorizeFixtureAction: ({ action }) => action === "save",
     actions: { save: (_context: LocusActionContext, payload: HsonDataValue | undefined) => { handled = payload; } } });
   const captured = internal_livemap_aggregate_authority(locus_map_internal(locus)).captureHosted();
   const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,

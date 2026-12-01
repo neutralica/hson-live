@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
-import { Hson, hsonLiveMap, bind_locus_http } from "../../src/index.js";
+import { Hson, hsonLiveHost, hsonLiveMap, bind_locus_http, type LocusActionContext } from "../../src/index.js";
 import type { JsonValue } from "../../src/core/types.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
@@ -548,16 +548,20 @@ export async function library_evidence_cases() {
 
   const schema = Hson.schema`<hson:schema:data <object <'value' optional <any> 'parent' optional <object <'value' <any>>>>>>`;
   let retainedRead: ReturnType<ReadDataLocation<unknown>["asArray"]>;
-  const locus = hsonLiveMap.locus.create({ "state": { json: { value: [1], parent: { value: { n: 1 } } }, schema, access: "shared" } }, { actions: { inspect(context) {
+  const locus = hsonLiveMap.locus.create({ "state": { json: { value: [1], parent: { value: { n: 1 } } }, schema, access: "shared" } });
+  const application = hsonLiveHost.create({ name: "library-evidence", actions: {
+    inspect: { target: "locus", handler(context: LocusActionContext) {
       retainedRead = context.data.must("state").at(["value"]).asArray();
       assert.ok(retainedRead);
       assert.equal("set" in retainedRead, false);
       const checked = retainedRead.asArray()!;
       assert.equal("push" in checked.array, false);
       assert.equal("delete" in checked.at([0]), false);
-    } } });
+    } },
+  } });
+  application.bind(locus);
   try {
-    assert.equal((await locus.dispatchAction({ type: "action", id: "inspect", name: "inspect" })).type, "ack");
+    assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded");
     const raw = locus.data.must("state").at(["value"]);
     const checked = raw.asArray()!;
     const nested = checked.at([]);
@@ -588,7 +592,7 @@ export async function library_evidence_cases() {
     let expired: (() => void) | undefined;
     await locus.stage(writer => { const path = writer.data.must("state").at(["value"]).asArray(); expired = () => path.array.clear(); });
     assert.throws(() => expired!(), /expired/i);
-  } finally { locus.dispose(); }
+  } finally { await application.dispose(); locus.dispose(); }
   await retained_data_write_cases();
   await reentrant_collection_planning_cases();
   await delete_many_key_list_cases();

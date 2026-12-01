@@ -10,23 +10,18 @@ import type {
   LiveMapSynchronousAuthoring,
   LiveMapDefinitions,
   LiveMapLibraryDefinition,
-  LiveMapKnownDefinitions,
   LiveMapDefinitionCheck,
   LiveMapDefinitionsCheck,
 } from "./livemap.types.js";
-import type { JsonValue } from "../core/types.js";
 import type { LibraryCut, LibraryCommits } from "./governor.types.js";
-import type { HsonDataInput, HsonDataValue } from "../api/data/hson-data.js";
-import type { ActionArgsInput, ActionArgsOptions } from "../internal/action-args.js";
+import type { HsonDataValue } from "../api/data/hson-data.js";
 import type {
-  LocusActionAuthorizer,
   LocusActionOrigin,
   LocusActionPayloads,
   LocusActionStatusState,
   LocusActionTerminalOutcome,
   LocusClientActionResult,
-  LocusTriggerResult,
-  LocusClientActionMessage,
+  LocusDocumentClientActionMessage,
   LocusConnectionContext,
   LocusDocumentActionFn,
   LocusDocumentRetryActionFn,
@@ -64,54 +59,24 @@ export type LocusActionContext<
   stage: LiveMapStagedWriter<TMap, void>;
   seq: LocusSeq;
   origin: LocusActionOrigin;
-  emitEvent: (event: string, payload: JsonValue) => boolean;
 }>;
 
-export type LocusActionHandler<
-  TPayload extends HsonDataInput | undefined = HsonDataInput | undefined,
-  TMap extends LiveMap = LiveMap,
-  TActions extends LocusActionPayloads = LocusActionPayloads,
-> = (
-  ctx: LocusActionContext<TMap>,
-  args: HsonDataValue | undefined,
-) => HsonDataInput | void | Promise<HsonDataInput | void>;
-
-export type LocusActions<
-  TMap extends LiveMap = LiveMap,
-  TActions extends LocusActionPayloads = LocusActionPayloads,
-> = Readonly<{
-  [TName in keyof TActions & string]: LocusActionHandler<TActions[TName], TMap, TActions>
-    | (LocusActionDefinitionOptions & Readonly<{ handler: LocusActionHandler<TActions[TName], TMap, TActions> }>);
-}>;
-
-/** Argument admission shared by startup and additive action definitions. */
-export type LocusActionDefinitionOptions = ActionArgsOptions;
-
-type LocusConfigurationOptions<
-  TMap extends LiveMap,
-  TActions extends LocusActionPayloads = LocusActionPayloads,
-> = Readonly<{
+type LocusConfigurationOptions = Readonly<{
   /** Optional request used when a session supplies no request. Never implies all libraries. */
   defaultProjection?: LocusRequestedProjection;
   /** Absent authorizer grants no read, system-feature, or built-in write scope. */
   authorizeProjection?: LocusProjectionAuthorizer;
   state?: never;
-  actions?: Partial<LocusActions<NoInfer<TMap>, TActions>>;
   logicalMapId?: LocusLogicalMapId;
   incarnationId?: LocusIncarnationId;
   sessionId?: LocusSessionId | (() => LocusSessionId);
   sessions?: LocusSessionOptions;
   actionDedupe?: LocusActionDedupeOptions;
   schema?: LocusSchema;
-  /** Remote application actions require an affirmative decision. */
-  authorizeAction?: LocusActionAuthorizer<TActions>;
 }>;
 
 /** Internal composition record after Locus has constructed its authoritative map. */
-export type LocusRegistryOptions<
-  TMap extends LiveMap,
-  TActions extends LocusActionPayloads = LocusActionPayloads,
-> = LocusConfigurationOptions<TMap, TActions> & Readonly<{
+export type LocusRegistryOptions<TMap extends LiveMap> = LocusConfigurationOptions & Readonly<{
   map: TMap;
   /** Every map library is private/shared; local entries carry detached initializers. */
   libraries: readonly LocusLibraryCatalogEntry[];
@@ -148,10 +113,8 @@ export type LocusLocalNameCheck<D, L> =
 
 /** Existing owner configuration, separate from the flat authority definitions. */
 export type LocusDefinitionOptions<
-  D extends LocusDefinitionCandidates = LocusDefinitions,
-  A extends LocusActionPayloads = LocusActionPayloads,
   L extends readonly (LocusLocalLibraryDefinition | undefined)[] = readonly (LocusLocalLibraryDefinition | undefined)[],
-> = LocusConfigurationOptions<LiveMap<LiveMapKnownDefinitions<D>>, A> & Readonly<{
+> = LocusConfigurationOptions & Readonly<{
   local?: L;
   interactions?: readonly import("./interaction.descriptor.types.js").InteractionDescriptor[];
 }>;
@@ -461,10 +424,7 @@ export type LocusSession = Readonly<{
 }>;
 
 /** Locus result for the fixed library-registry construction surface. */
-export type Locus<
-  TMap extends LiveMap = LiveMap,
-  TActions extends LocusActionPayloads = LocusActionPayloads,
-> = Readonly<{
+export type Locus<TMap extends LiveMap = LiveMap> = Readonly<{
   readonly doc: LibraryFamilySelector<LiveMapEffectiveDefinitions<TMap>, "locus", "doc">;
   readonly data: LibraryFamilySelector<LiveMapEffectiveDefinitions<TMap>, "locus", "data">;
   readonly parts: LibraryFamilySelector<LiveMapEffectiveDefinitions<TMap>, "locus", "parts">;
@@ -478,16 +438,9 @@ export type Locus<
   readonly rev: number;
   activity: LocusActivity;
   session: LocusSessionApi;
-  actions: Readonly<{
-    /** Add an executable definition to this Locus runtime. */
-    define: (name: string, handler: LocusActionHandler<HsonDataInput | undefined, TMap>,
-      options?: LocusActionDefinitionOptions) => void;
-    /** Submit a registered action through trusted direct authority. */
-    trigger: (name: string, args?: ActionArgsInput) => Promise<LocusTriggerResult>;
-  }>;
   actionRequests: LocusActionDedupeInspector;
   stage: LocusStage<TMap>;
-  dispatchAction: (message: LocusClientActionMessage<TActions>) => Promise<LocusClientActionResult>;
+  dispatchAction: (message: LocusDocumentClientActionMessage) => Promise<LocusClientActionResult>;
   dispose: LocusDisposer;
 }>;
 
@@ -510,10 +463,8 @@ export interface LocusPersistenceAdapter {
 }
 
 export type LocusResumeOptions<
-  D extends LocusDefinitionCandidates = LocusDefinitions,
-  A extends LocusActionPayloads = LocusActionPayloads,
   L extends readonly (LocusLocalLibraryDefinition | undefined)[] = readonly (LocusLocalLibraryDefinition | undefined)[],
-> = LocusDefinitionOptions<D, A, L> & Readonly<{
+> = LocusDefinitionOptions<L> & Readonly<{
   logicalMapId: LocusLogicalMapId;
   persistence: LocusPersistenceAdapter;
 }>;

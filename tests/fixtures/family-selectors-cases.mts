@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Hson, hsonLiveMap, bind_locus_http } from "../../src/index.js";
+import { Hson, hsonLiveHost, hsonLiveMap, bind_locus_http, type LocusActionContext } from "../../src/index.js";
 import { HsonSchema, ANY_DOCUMENT, ANY_DATA } from "../../src/api/schema/hson-schema.js";
 import { locus_map_internal, echo_map_internal } from "../../src/internal/governor-maps.js";
 
@@ -79,8 +79,9 @@ export async function family_selector_cases() {
   assert.equal(map.data.state.snap(["count"]), 2);
 
   let read: object | undefined;
-  const locus = hsonLiveMap.locus.create(Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, { ...definition, access: "shared" as const }])), {
-    actions: { inspect: context => {
+  const locus = hsonLiveMap.locus.create(Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, { ...definition, access: "shared" as const }])));
+  const application = hsonLiveHost.create({ name: "family-selectors", actions: {
+    inspect: { target: "locus", handler(context: LocusActionContext) {
       const selected = context.data.must("state", same);
       assert.equal(selected, context.data("state")); assert.equal(selected, Reflect.get(context.data, "state"));
       assert.notEqual(selected, locus.data.must("state"));
@@ -93,14 +94,16 @@ export async function family_selector_cases() {
       assert.equal(context.data("state", other), undefined);
       assert.equal(context.stage.data.must("state"), context.stage.data("state"));
     } },
-  });
+  } });
+  application.bind(locus);
   try {
     assert.equal("lib" in locus, false);
     assert.equal(locus.data.must("state"), locus.data("state", same));
     assert.equal(locus.doc.must("page"), Reflect.get(locus.doc, "page"));
     assert.equal(locus.parts.must("components"), locus.parts("components"));
     assert.notEqual(locus.data.must("state"), locus_map_internal(locus).data.must("state"));
-    for (const id of ["one", "two"]) assert.equal((await locus.dispatchAction({ type: "action", id, name: "inspect" })).type, "ack");
+    assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded");
+    assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded");
     await locus.admit({ "incoming": { json: { count: 9 }, schema, access: "shared" } });
     assert.equal(locus.data.must("incoming", same).snap(["count"]), 9);
     assert.equal(locus.data("incoming", other), undefined);
@@ -109,7 +112,7 @@ export async function family_selector_cases() {
       expired = [() => writer.data("missing"), () => writer.parts.must("components")];
     });
     for (const operation of expired) assert.throws(operation, /Expired/);
-  } finally { locus.dispose(); }
+  } finally { await application.dispose(); locus.dispose(); }
 }
 
 export async function family_selector_echo_cases() {

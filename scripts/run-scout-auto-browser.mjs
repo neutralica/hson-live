@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
+import { hsonLiveHost } from 'hson-live/livehost';
 import { hsonLiveMap } from '../dist/api/livemap/index.js';
 import { bind_locus_http } from '../dist/api/locus/index.js';
 import { decode_ignition } from '../dist/api/scout/scout.ignition.js';
@@ -44,18 +45,33 @@ export async function start(root, gate) {
   }, { authorizeProjection: ({ requested }) => ({
     libraries: requested.libraries.filter(name => ['page', 'manual', 'action', 'actionDenied'].includes(name)),
     systemFeatures: requested.libraries.includes('action') ? requested.systemFeatures : [],
-  }), authorizeAction: ({ action, payload }) => ['SCOUT_FORM_INPUT', 'SCOUT_NEEDS_ARGS'].includes(action)
-    && payload?.materialize().value !== 'denied', sessions: {graceMs:500} });
+  }), sessions: {graceMs:500} });
   const actionRequests = [], actionExecutions = [], actionResponses = [];
   let dropNextActionResponse = false;
-  locus.actions.define('SCOUT_FORM_INPUT', ({ stage }, args) => {
-    const { value, marker } = args.materialize();
-    assert.equal(marker, captured);
-    if (value === 'fail') throw new Error(privateFailure);
-    actionExecutions.push(value);
-    stage.doc.action.at([]).asElement().attrs.set('data-form-value', value);
+  const authorizeScoutAction = (_, payload) => payload?.materialize().value !== 'denied';
+  const application = hsonLiveHost.create({
+    name: 'scout-auto-browser',
+    actions: {
+      SCOUT_FORM_INPUT: {
+        target: 'locus',
+        authorize: authorizeScoutAction,
+        handler({ stage }, args) {
+          const { value, marker } = args.materialize();
+          assert.equal(marker, captured);
+          if (value === 'fail') throw new Error(privateFailure);
+          actionExecutions.push(value);
+          stage.doc.action.at([]).asElement().attrs.set('data-form-value', value);
+        },
+      },
+      SCOUT_NEEDS_ARGS: {
+        target: 'locus',
+        args: { required: true },
+        authorize: authorizeScoutAction,
+        handler: () => assert.fail('Unadmitted handler executed'),
+      },
+    },
   });
-  locus.actions.define('SCOUT_NEEDS_ARGS', () => assert.fail('Unadmitted handler executed'), { args: { required: true } });
+  application.bind(locus);
   const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
   const pageIdentity = authority.libraries()[authority.hostedRegistry().libraries.findIndex(entry => entry.name === 'page')];
   const subject = authority.documentQuad(pageIdentity, 'message', undefined);
@@ -383,7 +399,7 @@ if (!globalThis.scoutLifecycleListeners) {
     for (const task of pending.values()) clearTimeout(task.timeout);
     socket?.close();
     if (chrome && chrome.exitCode === null) { const closed = new Promise(resolve => chrome.once('close', resolve)); chrome.kill('SIGTERM'); await closed; }
-    binding.dispose(); locus.dispose();
+    binding.dispose(); await application.dispose(); locus.dispose();
     server?.closeAllConnections(); if (server) await new Promise(resolve => server.close(resolve));
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

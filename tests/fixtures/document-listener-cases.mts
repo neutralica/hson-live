@@ -9,6 +9,7 @@ import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { require_interaction_system_internal } from "../../src/internal/interaction-storage.ts";
 import type { DocumentListener } from "../../src/types/interaction.descriptor.types.ts";
 import { deferred } from "../helpers/hosted-css-authority-fixture.mts";
+import { bind_fixture_actions, invoke_fixture_action } from "../helpers/locus-definition-fixture.mts";
 
 const source = '<main <button @:selected id="selected" "Selected"/> <button id="other" "Other"/>/>';
 const first = [1, 0, 0] as const;
@@ -174,6 +175,8 @@ export async function document_listener_cases(): Promise<void> {
       { name: "panel", ownership: "local", initializer: { document: '<main <button @:button "Label"/> <button id="unnamed"/>/>' } },
       { name: "ui", ownership: "local", initializer: { json: { count: 0 } } }],
     authorizeProjection: ({ requested }) => ({ ...requested, writableDocuments: ["page"] }),
+  }, { scopedDocuments: "auto", gate: () => gate?.() });
+  bind_fixture_actions(locus, {
     actions: { inspect(ctx) {
       const page = ctx.doc.must("page");
       assert.equal("listen" in page.at(second).asElement()!, false);
@@ -183,7 +186,7 @@ export async function document_listener_cases(): Promise<void> {
       actionEntered.resolve();
       await actionReleased.promise;
     } },
-  }, { scopedDocuments: "auto", gate: () => gate?.() });
+  });
   const binding = bind_locus_http(locus, { endpoint: "/listen" });
   const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://listen.test/listen",
     fetch: (input, init) => binding.handle(new Request(input, init), {}) });
@@ -220,16 +223,16 @@ export async function document_listener_cases(): Promise<void> {
     });
     await nested;
     assert_subjects(map, ids, 1);
-    assert.equal((await locus.actions.trigger("inspect")).type, "ack");
+    assert.equal((await invoke_fixture_action(locus, "inspect")).state, "succeeded");
     assert.equal(inspected, true);
 
-    const action = locus.actions.trigger("hold");
+    const action = invoke_fixture_action(locus, "hold");
     await actionEntered.promise;
     const update = locus.data.must("state").at(["count"]).replace(1);
     const independent = page.at(first).asElement()!.listen.host.onClick("unnamed");
     assert_subjects(map, ids, 1);
     actionReleased.resolve();
-    assert.equal((await action).type, "ack");
+    assert.equal((await action).state, "succeeded");
     await update;
     const unnamedId = await independent;
     assert.equal(descriptors(map).at(-1)?.has("payload"), false);

@@ -117,16 +117,16 @@ readArray.at([0]).asObject()!.object.setKey("bad", 1);
 // @ts-expect-error Generic refinements have no writable location methods.
 read.asObject()!.replace({});
 
-hsonLiveMap.locus.create(definitions, { actions: { inspect(context) {
-  context.data.deck.at(["rows"]).array.map(row => row.title);
-  // @ts-expect-error A read context has no direct setter after refinement.
-  context.data.deck.at(["unknown"]).asArray()!.set([]);
-} } });
-hsonLiveMap.locus.create(maybeDefinitions, { actions: { inspect(context) {
-  context.doc.page.render();
-  // @ts-expect-error Contextual callbacks cannot certify an optional definition.
-  context.data.deck.at(["rows"]).array;
-} } });
+const actionMap = hsonLiveMap.fromLibraries({ deck: definition, page: definitions.page });
+declare const actionContext: LocusActionContext<typeof actionMap>;
+actionContext.data.deck.at(["rows"]).array.map(row => row.title);
+// @ts-expect-error A read context has no direct setter after refinement.
+actionContext.data.deck.at(["unknown"]).asArray()!.set([]);
+const maybeMap = hsonLiveMap.fromLibraries(maybeDefinitions);
+declare const maybeContext: LocusActionContext<typeof maybeMap>;
+maybeContext.doc.page.render();
+// @ts-expect-error The context cannot certify an optional definition.
+maybeContext.data.deck.at(["rows"]).array;
 // @ts-expect-error Flat construction retains the existing duplicate-name check.
 hsonLiveMap.locus.create({ "duplicate": { ...definition, access: "shared" } }, { local: [{ name: "duplicate", initializer: definition }] });
 // @ts-expect-error Flat construction retains Parts validation, including explicit undefined Schema claims.

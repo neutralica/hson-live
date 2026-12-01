@@ -1,5 +1,5 @@
 import { AnyDataSchema, BlockSchema, InteractionFieldsSchema, RelationalUniqueSchema, TreeSchema, UserSchema } from "./producer.js";
-import { type JsonFromSchema, HsonData, HsonDataValue, Hson, hsonCalc, hsonLiveMap, hsonTransform, type HsonNumber } from "hson-live";
+import { type JsonFromSchema, HsonData, HsonDataValue, Hson, hsonCalc, hsonLiveHost, hsonLiveMap, hsonTransform, type HsonNumber, type LocusActionContext } from "hson-live";
 import type { HsonCanonical } from "hson-live/hson";
 
 const anyDataValue: JsonFromSchema<typeof AnyDataSchema> = { nested: ["text", 3, true, null] };
@@ -50,27 +50,34 @@ libraries.data.must("user").at(["name"]).set(37);
 // Dynamic names are type-safe unions and checked against the live registry at runtime.
 const dynamicLibraryName: string = "users";
 void dynamicLibraryName;
-const hostedLibraries = hsonLiveMap.locus.create({ "user": { ...definitions.user, access: "shared" }, "tree": { ...definitions.tree, access: "shared" } }, { actions: {
-    async rename(context) {
-      const currentName: string = context.data.must("user").at(["name"]).snap();
-      const noRawMap: "map" extends keyof typeof context ? true : false = false;
-      void [currentName, noRawMap];
-      {
-        const draft = context.stage;
-        draft.data.must("user").at(["name"]).set("Lin");
-        // @ts-expect-error Hosted stage retains generated Schema write types.
-        draft.data.must("user").at(["name"]).set(37);
-      }
+function checkActionContext(context: LocusActionContext<typeof libraries>) {
+  const currentName: string = context.data.must("user").at(["name"]).snap();
+  const noRawMap: "map" extends keyof typeof context ? true : false = false;
+  void [currentName, noRawMap];
+  context.stage.data.must("user").at(["name"]).set("Lin");
+  // @ts-expect-error A Schema-specific context retains generated write types.
+  context.stage.data.must("user").at(["name"]).set(37);
+}
+void checkActionContext;
+const hostedLibraries = hsonLiveMap.locus.create({
+  user: { ...definitions.user, access: "shared" },
+  tree: { ...definitions.tree, access: "shared" },
+});
+const owned = hsonLiveMap.locus.create({
+  user: { ...definitions.user, access: "shared" },
+  tree: { ...definitions.tree, access: "private" },
+});
+const app = hsonLiveHost.create({ name: "fixture-libraries", actions: {
+  rename: {
+    target: "locus",
+    handler(context: LocusActionContext) {
+      context.stage.data.must("user").at(["name"]).set("Lin");
     },
-  } });
-const hostedLibraryName: string = hostedLibraries.data.must("user").at(["name"]).snap();
-const owned = hsonLiveMap.locus.create({ "user": { ...definitions.user, access: "shared" }, "tree": { ...definitions.tree, access: "private" } }, { actions: {
-  rename(context) {
-    context.stage.data.must("user").at(["name"]).set("Mira");
-    // @ts-expect-error Owned actions retain generated Schema write types.
-    context.stage.data.must("user").at(["name"]).set(37);
   },
 } });
+app.bind(hostedLibraries);
+app.bind(owned);
+const hostedLibraryName: string = hostedLibraries.data.must("user").at(["name"]).snap();
 owned.data.must("user").at(["name"]).set("Mira");
 owned.stage((loc) => { loc.data.must("user").at(["name"]).set("Mira"); });
 // @ts-expect-error Owned construction preserves generated Schema write types.

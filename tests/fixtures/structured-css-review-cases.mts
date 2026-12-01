@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { hsonLiveHost } from '../../src/api/livehost/index.ts';
 import { hsonLiveMap } from '../../src/api/livemap/index.ts';
 import { hsonLiveTree } from '../../src/api/livetree/livetree.facade.ts';
+import type { LocusActionContext } from '../../src/types/locus.core.types.ts';
 import { CSS_PROPERTY_NAMES } from '../../src/core/css-properties.ts';
 import { css_property, normalize_css_map } from '../../src/core/css-map.ts';
 import { trim_css_value_boundary } from '../../src/core/css-value-boundary.ts';
@@ -46,10 +48,15 @@ export async function structured_css_review_cases(check: (name: string, run: () 
     assert.doesNotThrow(()=>record({'--1':'x','--λ':'x','--\\31 foo':'x','--x\u00a0':'x'}));
   });
   await check('Library path snapshots and captured location snapshots agree across forwarding', async () => {
-    const m=define(), l=hsonLiveMap.locus.create({parts:{parts:{p:part}}},{actions:{readSnapshots(context){
-      assert.equal(context.parts.parts.snap(['p','document']),part.document);
-      assert.deepEqual(context.parts.parts.at([]).snap(),context.parts.parts.snap());
-    }}});
+    const m=define(), l=hsonLiveMap.locus.create({parts:{parts:{p:part}}});
+    const application = hsonLiveHost.create({ name: 'part-snapshots', actions: {
+      readSnapshots: { target: 'locus', handler(context: LocusActionContext) {
+        const library = context.parts.must('parts');
+        assert.equal(library.snap(['p','document']),part.document);
+        assert.deepEqual(library.at([]).snap(),library.snap());
+      } },
+    } });
+    application.bind(l);
     try {
       for (const library of [m.parts.parts,l.parts.parts]) {
         assert.equal(library.snap(['p','document']),part.document);
@@ -59,8 +66,8 @@ export async function structured_css_review_cases(check: (name: string, run: () 
         assert.equal(library.p.at(['kind']).snap(),'document');
         assert.match(library.p.write(),/hson-part/);
       }
-      assert.equal((await l.dispatchAction({type:'action',id:'read',name:'readSnapshots'})).type,'ack');
-    } finally {l.dispose();}
+      assert.equal((await application.actions.invokeOn(l, 'readSnapshots')).state, 'succeeded');
+    } finally { await application.dispose(); l.dispose(); }
   });
   await check('ordinary Part-shaped Data rejects omission without acquiring Part governance', () => {
     const m=hsonLiveMap.fromLibraries({data:{json:{...part,stylesheet:''}}}), data=m.data.data.at([]);

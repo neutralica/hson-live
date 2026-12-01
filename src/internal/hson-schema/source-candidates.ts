@@ -280,11 +280,12 @@ export function static_source_candidates(typescript: typeof ts, checker: ts.Type
     }
     return work.exhausted ? { ...result, complete: false } : result;
   };
-  // Event-facing declarations have one path: parentheses, at most eight
-  // unannotated top-level const bindings, and one direct relative named import.
+  // Event-facing declarations follow parentheses, at most eight top-level
+  // const bindings, and one direct relative named import. Callers may qualify
+  // a specific annotation; other annotated bindings remain opaque.
   // Inspect the module's own export before asking for immutable value identity.
   const declarationSource = (input: ts.Expression, terminalImport?: (site: ts.ImportSpecifier, symbol: ts.Symbol) => boolean,
-    work?: PartOwnershipWork, depth = 0): ts.Expression | undefined => {
+    work?: PartOwnershipWork, depth = 0, acceptAnnotation?: (node: ts.TypeNode) => boolean): ts.Expression | undefined => {
     const seen = new Set<ts.VariableDeclaration>();
     let node = input, imported = false;
     const checked = eligibility(work);
@@ -312,8 +313,9 @@ export function static_source_candidates(typescript: typeof ts, checker: ts.Type
         imported = true;
       }
       const found = declaration(node, work);
-      if (!found?.initializer || found !== expected || !is_event_const_declaration(typescript, found) || found.type || seen.has(found) || !checked(found)
+      if (!found?.initializer || found !== expected || !is_event_const_declaration(typescript, found) || seen.has(found) || !checked(found)
         || found.getSourceFile().isDeclarationFile || program?.isSourceFileFromExternalLibrary(found.getSourceFile())) return undefined;
+      if (found.type !== undefined && !acceptAnnotation?.(found.type)) return undefined;
       const statement = found.parent.parent;
       if (!typescript.isVariableStatement(statement) || !typescript.isSourceFile(statement.parent)
         || statement.modifiers?.some(token => token.kind === typescript.SyntaxKind.DeclareKeyword)

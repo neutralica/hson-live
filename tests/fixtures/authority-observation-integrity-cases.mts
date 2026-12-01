@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { hsonLiveHost } from "../../src/api/livehost/index.js";
 import { hsonLiveMap } from "../../src/api/livemap/index.js";
 import { locus_map_internal } from "../../src/internal/governor-maps.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
@@ -16,6 +17,7 @@ import { local_initializers } from "../helpers/client-projection.mts";
 import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
 import type { DocumentCssRecord } from "../../src/types/document-css.types.js";
+import type { LocusActionContext } from "../../src/types/locus.core.types.js";
 
 const part = { kind: "document", document: '<p hson:part "Private"/>' } as const;
 const disposed = { name: "Error", message: "Disposed Locus authority." };
@@ -27,19 +29,23 @@ export async function locus_observation_lifetime_cases() {
   const loc = hsonLiveMap.locus.create({ parts: { parts: { p: part } },
     data: { json: { nested: { items: [{ n: 1 }, { n: 2 }] } } },
     page: { document: '<main title="Visible" <b "Text"/>/>', stylesheet: 'main{color:red}' },
-  }, { actions: { inspect(context) {
-    const library = context.parts.parts, member = library.p, object = member.asObject()!.object;
-    const array = context.data.data.at(["nested", "items"]).asArray()!.array;
-    const page = context.doc.page, element = page.at([1, 0]).asElement()!;
-    actionReads.push(() => library.root(), () => library.p, () => member.kind(), () => member.path(),
-      () => member.rev, () => member.present(), () => member.at([]), () => member.asObject(),
-      () => object.toObject(), () => object.getKey("document"), () => array.toArray(), () => array.first(),
-      () => array.map(value => value), () => page.root(), () => page.render(), () => page.css.snapshot(),
-      () => page.document.content(), () => page.schema.get(), () => element.attrs.get("title"),
-      () => element.flags.has("hidden"), () => element.kind(), () => element.at([]));
-  } } });
+  });
+  const application = hsonLiveHost.create({ name: "observation-lifetime", actions: {
+    inspect: { target: "locus", handler(context: LocusActionContext) {
+      const library = context.parts.must("parts"), member = library.at(["p"]), object = member.asObject()!.object;
+      const array = context.data.must("data").at(["nested", "items"]).asArray()!.array;
+      const page = context.doc.must("page"), element = page.at([1, 0]).asElement()!;
+      actionReads.push(() => library.root(), () => Reflect.get(library, "p"), () => member.kind(), () => member.path(),
+        () => member.rev, () => member.present(), () => member.at([]), () => member.asObject(),
+        () => object.toObject(), () => object.getKey("document"), () => array.toArray(), () => array.first(),
+        () => array.map(value => value), () => page.root(), () => page.render(), () => page.css.snapshot(),
+        () => page.document.content(), () => page.schema.get(), () => element.attrs.get("title"),
+        () => element.flags.has("hidden"), () => element.kind(), () => element.at([]));
+    } },
+  } });
+  application.bind(loc);
   try {
-    await loc.dispatchAction({ type: "action", id: "inspect-lifetime", name: "inspect" });
+    assert.equal((await application.actions.invokeOn(loc, "inspect")).state, "succeeded");
     const library = loc.parts.parts, member = library.p, object = member.asObject()!.object;
     const nested = loc.data.data.at(["nested"]).asObject()!, arrayLocation = nested.at(["items"]).asArray()!;
     const array = arrayLocation.array, item = arrayLocation.at([0]).asObject()!.object;
@@ -81,7 +87,7 @@ export async function locus_observation_lifetime_cases() {
     assert.equal(Reflect.set(capturedRoot, "$_content", []), true);
     assert.deepEqual(authority.captureSemanticCheckpoint(), before);
     assert.equal(authority.identityEpoch().issued(), issued);
-  } finally { loc.dispose(); }
+  } finally { await application.dispose(); loc.dispose(); }
 
   const callbackOwner = hsonLiveMap.locus.create({ data: { json: [1, 2] } });
   const array = callbackOwner.data.data.at([]).asArray()!.array;
@@ -223,11 +229,12 @@ export async function data_watch_preparation_cases() {
         let actionWatch: ((listener: (value: unknown) => void) => () => void) | undefined;
         const persistence = new MemoryCheckpointAdapter(), logicalMapId = "data-watch-preparation";
         const definitions = { data: { json: { n: 0 } } };
-        const loc = await hsonLiveMap.locus.resume(definitions, {
-          persistence, logicalMapId,
-          actions: { inspect(ctx) { actionWatch = ctx.data.data.at(["n"]).watch; } },
-        });
-        if (action) await loc.dispatchAction({ type: "action", id: "data-watch", name: "inspect" });
+        const loc = await hsonLiveMap.locus.resume(definitions, { persistence, logicalMapId });
+        const application = hsonLiveHost.create({ name: "data-watch-preparation", actions: {
+          inspect: { target: "locus", handler(ctx: LocusActionContext) { actionWatch = ctx.data.must("data").at(["n"]).watch; } },
+        } });
+        application.bind(loc);
+        if (action) assert.equal((await application.actions.invokeOn(loc, "inspect")).state, "succeeded");
         const map = locus_map_internal(loc), authority = internal_livemap_aggregate_authority(map);
         const before = authority.telemetry(), revision = map.rev;
         const issued = enumerate_livemap_issued_quids(authority.identityEpoch().issued());
@@ -253,7 +260,7 @@ export async function data_watch_preparation_cases() {
           try { assert.equal(restarted.data.data.at(["n"]).snap(), 1); }
           finally { restarted.dispose(); }
           assert.deepEqual(persistence.state(logicalMapId), persisted);
-        } finally { for (const stop of stops) stop(); loc.dispose(); }
+        } finally { for (const stop of stops) stop(); await application.dispose(); loc.dispose(); }
       }
       if (reporter) {
         const map = hsonLiveMap.fromLibraries({ data: { json: { n: 0 } } });
@@ -344,10 +351,12 @@ export async function projection_snapshot_integrity_cases() {
 export async function quad_subscription_lifetime_cases() {
   type Quad = import('../../src/types/livemap.types.js').AuthorityDocumentQuadLocation<never>;
   let actionQuad: Quad | undefined;
-  const loc = hsonLiveMap.locus.create({ page: { document: '<main @:main title="private"/>' } }, {
-    actions: { inspect(ctx) { actionQuad = ctx.doc.page.q('main'); } },
-  });
-  await loc.dispatchAction({ type: 'action', id: 'quad', name: 'inspect' });
+  const loc = hsonLiveMap.locus.create({ page: { document: '<main @:main title="private"/>' } });
+  const application = hsonLiveHost.create({ name: 'quad-subscription', actions: {
+    inspect: { target: "locus", handler(ctx: LocusActionContext) { actionQuad = ctx.doc.must('page').q('main'); } },
+  } });
+  application.bind(loc);
+  assert.equal((await application.actions.invokeOn(loc, 'inspect')).state, 'succeeded');
   const quad = loc.doc.page.q('main')!;
   const handles = [quad, quad.at([]), actionQuad!, actionQuad!.at([])];
   const captured = quad.snap();
@@ -360,17 +369,21 @@ export async function quad_subscription_lifetime_cases() {
   for (const read of reads) assert.throws(read, disposed);
   assert.ok(captured); assert.doesNotThrow(() => JSON.stringify(captured));
   for (const q of handles) assert.doesNotThrow(() => q.dispose());
+  await application.dispose();
 
   for (const action of [false, true]) for (const kind of ['data', 'document', 'location', 'commits', 'aggregate'] as const) {
     const delivered: unknown[] = [], cleanup: (() => void)[] = [];
     let register: (listener: (value: unknown) => void) => () => void = () => { throw Error('unselected'); };
-    const owner = hsonLiveMap.locus.create({ data: { json: { n: 0 } }, page: { document: '<main title="old"/>' } }, {
-      actions: { inspect(ctx) {
-        register = kind === 'data' ? ctx.data.data.at(['n']).watch : kind === 'document' ? ctx.doc.page.watch
-          : kind === 'location' ? ctx.doc.page.at([1, 0]).watch : ctx.doc.page.commits.observe;
+    const owner = hsonLiveMap.locus.create({ data: { json: { n: 0 } }, page: { document: '<main title="old"/>' } });
+    const application = hsonLiveHost.create({ name: 'observation-subscription', actions: {
+      inspect: { target: "locus", handler(ctx: LocusActionContext) {
+        const page = ctx.doc.must('page');
+        register = kind === 'data' ? ctx.data.must('data').at(['n']).watch : kind === 'document' ? page.watch
+          : kind === 'location' ? page.at([1, 0]).watch : page.commits.observe;
       } },
-    });
-    if (action && kind !== 'aggregate') await owner.dispatchAction({ type: 'action', id: 'subscription', name: 'inspect' });
+    } });
+    application.bind(owner);
+    if (action && kind !== 'aggregate') assert.equal((await application.actions.invokeOn(owner, 'inspect')).state, 'succeeded');
     else register = kind === 'data' ? owner.data.data.at(['n']).watch : kind === 'document' ? owner.doc.page.watch
       : kind === 'location' ? owner.doc.page.at([1, 0]).watch : kind === 'aggregate' ? owner.commits.observe : owner.doc.page.commits.observe;
     const map = locus_map_internal(owner), authority = internal_livemap_aggregate_authority(map);
@@ -389,6 +402,7 @@ export async function quad_subscription_lifetime_cases() {
     if (kind === 'data' || kind === 'aggregate') assert.equal(map.data.must('data').at(['n']).snap(), 1);
     else assert.match(map.doc.must('page').render(), /title="new"/);
     for (const stop of [...cleanup, off]) assert.doesNotThrow(stop);
+    await application.dispose();
     owner.dispose();
   }
 

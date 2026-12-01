@@ -1,3 +1,4 @@
+import { authority_definition_from_fixture_options, create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { body_root } from "./helpers/document-library.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
@@ -182,7 +183,7 @@ function insert_item(quid?: string) {
   });
 }
 
-async function attach(server: ReturnType<typeof create_locus_hosted_aggregate_authority_internal>, options: Readonly<{ map?: LiveMap }> = {}) {
+async function attach(server: Readonly<{ logicalMapId: string }>, options: Readonly<{ map?: LiveMap }> = {}) {
   const pair = socket_pair();
   bind_locus_websocket(server, pair.server);
   const client = create_echo_aggregate_client_internal({
@@ -249,13 +250,16 @@ await check("projected bootstrap admission rejects generated authority QUID clai
 
 await check("custom socket action preserves one global projected commit", async () => {
   const map = make_map();
-  const server = create_locus_hosted_aggregate_authority_internal({
-    ...test_public_projection(map),
-    map,
-    authorizeAction: ({ action }) => action === "theme.all",
+  const server = create_locus_fixture({
+    ...authority_definition_from_fixture_options({ ...test_public_projection(map), map }),
     actions: {
-      "theme.all": async (context) => (() => { const draft = context.stage; data(draft, "state").at(["theme"]).set("dark");
-data(draft, "colors").at(["theme"]).set("blue"); })(),
+      "theme.all": {
+        authorize: ({ action }) => action === "theme.all",
+        handler({ stage }) {
+          data(stage, "state").at(["theme"]).set("dark");
+          data(stage, "colors").at(["theme"]).set("blue");
+        },
+      },
     },
   });
   const attached = await attach(server);

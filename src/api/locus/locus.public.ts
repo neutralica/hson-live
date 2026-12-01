@@ -4,7 +4,6 @@ import type {
   Locus, LocusDefinitions, LocusDefinitionCandidates, LocusLocalLibraryDefinition, LocusLocalNameCheck,
   LocusDefinitionOptions, LocusLocalEntriesCheck, LocusRegistryOptions, LocusResumeOptions,
 } from "../../types/locus.core.types.js";
-import type { LocusActionPayloads } from "../../types/locus.protocol.types.js";
 import type { LocusLibraryCatalogEntry } from "../../types/locus.projection.types.js";
 import { admit_public_livemap_definitions, make_livemap_from_admitted_libraries_internal } from "../livemap/livemap.libraries.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
@@ -18,15 +17,15 @@ type ConfigurationCheck<D, L> = LocusLocalNameCheck<D, L> & Readonly<{ local?: L
 /** Preserve owner configuration separately from all possible Library names. */
 function capture_configuration<T extends object>(input: T, durable: boolean): T {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new TypeError("Locus configuration must be an object.");
-  const fields = ["local", "interactions", "defaultProjection", "authorizeProjection", "actions", "logicalMapId",
-    "incarnationId", "sessionId", "sessions", "actionDedupe", "schema", "authorizeAction", ...(durable ? ["persistence"] : [])];
+  const fields = ["local", "interactions", "defaultProjection", "authorizeProjection", "logicalMapId",
+    "incarnationId", "sessionId", "sessions", "actionDedupe", "schema", ...(durable ? ["persistence"] : [])];
   const captured: T = Object.create(null);
   for (const key of Reflect.ownKeys(input)) {
     if (typeof key !== "string" || !fields.includes(key)) throw new TypeError("Locus configuration contains an unsupported field.");
     const value = Reflect.get(input, key);
     if (key === "schema" && value !== undefined && (typeof value !== "object" || value === null
       || Array.isArray(value) || Reflect.ownKeys(value).some(field => field !== "state"))) {
-      throw new TypeError("Locus schema options may contain only state. Configure action args in its definition.");
+      throw new TypeError("Locus schema options may contain only state. Configure Action arguments in LiveHost.");
     }
     Object.defineProperty(captured, key, { value, enumerable: true });
   }
@@ -34,8 +33,8 @@ function capture_configuration<T extends object>(input: T, durable: boolean): T 
 }
 
 /** Normalize construction into the existing registry owner. Admission has its own managed lifecycle. */
-function construct_locus_definition<D extends LocusDefinitionCandidates, A extends LocusActionPayloads>(
-  definitions: D, options: LocusDefinitionOptions<D, A>,
+function construct_locus_definition<D extends LocusDefinitionCandidates>(
+  definitions: D, options: LocusDefinitionOptions,
 ) {
   const captured = admit_public_livemap_definitions(definitions, true);
   const catalog: LocusLibraryCatalogEntry[] = captured.definitions.map(({name}) => ({
@@ -75,52 +74,52 @@ function construct_locus_definition<D extends LocusDefinitionCandidates, A exten
   for (const descriptor of options.interactions ?? []) add_interaction(map, descriptor);
   const { local: _local, interactions: _interactions, ...rest } = options;
   const typedMap = map as unknown as LiveMap<LiveMapKnownDefinitions<D>>;
-  const registry: LocusRegistryOptions<LiveMap<LiveMapKnownDefinitions<D>>, A> = { ...rest, map: typedMap, libraries: catalog };
+  const registry: LocusRegistryOptions<LiveMap<LiveMapKnownDefinitions<D>>> = { ...rest, map: typedMap, libraries: catalog };
   return registry;
 }
 
 /** Establish initial authority from flat keyed definitions; omitted access is private. */
-export function create<const D extends LocusDefinitions, A extends LocusActionPayloads = LocusActionPayloads,
+export function create<const D extends LocusDefinitions,
   const L extends LocalEntries = readonly []>(
   definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
-  configuration?: LocusDefinitionOptions<D, A, L> & ConfigurationCheck<NoInfer<D>, L>,
-): Locus<LiveMap<LiveMapKnownDefinitions<D>>, A>;
-export function create<const D extends LocusDefinitionCandidates, A extends LocusActionPayloads = LocusActionPayloads,
+  configuration?: LocusDefinitionOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
+): Locus<LiveMap<LiveMapKnownDefinitions<D>>>;
+export function create<const D extends LocusDefinitionCandidates,
   const L extends LocalEntries = readonly []>(
   definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
-  configuration?: LocusDefinitionOptions<D, A, L> & ConfigurationCheck<NoInfer<D>, L>,
-): Locus<LiveMap<LiveMapKnownDefinitions<D>>, A>;
-export function create<const D extends LocusDefinitionCandidates, A extends LocusActionPayloads = LocusActionPayloads,
+  configuration?: LocusDefinitionOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
+): Locus<LiveMap<LiveMapKnownDefinitions<D>>>;
+export function create<const D extends LocusDefinitionCandidates,
   const L extends LocalEntries = readonly []>(
   definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
-  configuration?: LocusDefinitionOptions<D, A, L> & ConfigurationCheck<NoInfer<D>, L>,
-): Locus<LiveMap<LiveMapKnownDefinitions<D>>, A> {
-  const options = capture_configuration<LocusDefinitionOptions<D, A, L>>(configuration === undefined ? {} : configuration, false);
-  return create_registry_locus(construct_locus_definition<D, A>(definitions, options));
+  configuration?: LocusDefinitionOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
+): Locus<LiveMap<LiveMapKnownDefinitions<D>>> {
+  const options = capture_configuration<LocusDefinitionOptions<L>>(configuration === undefined ? {} : configuration, false);
+  return create_registry_locus(construct_locus_definition<D>(definitions, options));
 }
 
 /** Restore a durable authority or establish the declared initial authority durably. */
-export function resume<const D extends LocusDefinitions, A extends LocusActionPayloads = LocusActionPayloads,
+export function resume<const D extends LocusDefinitions,
   const L extends LocalEntries = readonly []>(
   definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
-  configuration: LocusResumeOptions<D, A, L> & ConfigurationCheck<NoInfer<D>, L>,
-): Promise<Locus<LiveMap<LiveMapKnownDefinitions<D>>, A>>;
-export function resume<const D extends LocusDefinitionCandidates, A extends LocusActionPayloads = LocusActionPayloads,
+  configuration: LocusResumeOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
+): Promise<Locus<LiveMap<LiveMapKnownDefinitions<D>>>>;
+export function resume<const D extends LocusDefinitionCandidates,
   const L extends LocalEntries = readonly []>(
   definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
-  configuration: LocusResumeOptions<D, A, L> & ConfigurationCheck<NoInfer<D>, L>,
-): Promise<Locus<LiveMap<LiveMapKnownDefinitions<D>>, A>>;
-export async function resume<const D extends LocusDefinitionCandidates, A extends LocusActionPayloads = LocusActionPayloads,
+  configuration: LocusResumeOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
+): Promise<Locus<LiveMap<LiveMapKnownDefinitions<D>>>>;
+export async function resume<const D extends LocusDefinitionCandidates,
   const L extends LocalEntries = readonly []>(
   definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
-  configuration: LocusResumeOptions<D, A, L> & ConfigurationCheck<NoInfer<D>, L>,
-): Promise<Locus<LiveMap<LiveMapKnownDefinitions<D>>, A>> {
+  configuration: LocusResumeOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
+): Promise<Locus<LiveMap<LiveMapKnownDefinitions<D>>>> {
   const options = capture_configuration(configuration, true);
   if (typeof options.logicalMapId !== "string" || options.logicalMapId.trim().length === 0) {
     throw new TypeError("Locus resume requires a stable logicalMapId.");
   }
   if (options.persistence === undefined) throw new TypeError("Locus persistence adapter is required.");
-  const registry = construct_locus_definition<D, A>(definitions, options);
+  const registry = construct_locus_definition<D>(definitions, options);
   return resume_registry_locus({ ...registry, persistence: options.persistence }, { scopedDocuments: "auto" });
 }
 

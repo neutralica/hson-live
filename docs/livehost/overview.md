@@ -8,18 +8,19 @@ LiveHost, and the LiveHost Node runtime.
 | Layer | Owns | Cardinality |
 |---|---|---|
 | LiveMap | Canonical graph state, revision, mutation, schema enforcement, capture/apply/replay, paths, and graph equality | May exist without a Locus |
-| Locus | Private/shared authority state, local initializer definitions, mutation admission, history, sessions, actions, persistence, and projected synchronization | One authority registry plus one definition catalog |
+| Locus | Private/shared authority state, local initializers, Session admission, authoritative Action execution, staging, durability, publication and request settlement | One authority registry. A Locus has at most one owning Application relationship. |
 | Echo | Semantic hosted client endpoint and request/session lifecycle, optionally managing one composed projected LiveMap | Endpoint-only or one authority-projected registry replica |
 | Mirror | LiveTree ↔ LiveMap bridge; delegates supported hosted authoring through Echo without owning transport policy | One binding |
-| Application | Domain meaning, custom actions and side effects, authorization policy, event semantics, topology, acquisition-key meaning, retention policy, and cross-Locus workflows | Zero or more Loci |
-| LiveHost | Runtime-neutral application identity, request and connection routes, readiness/disposal, and progressive authoring | One application component |
+| Application | Captured custom Action definitions and argument contracts, operation policy, Locus bindings, routes, owned resources and domain workflows | Zero or more Loci |
+| LiveHost | Runtime-neutral Application authoring, hosting and lifecycle contracts | Application runtime subsystem |
 | LiveHostRuntime | Bound application registration, dispatch, and lifecycle | Zero or more applications |
 | LiveHost Node | HTTP and WebSocket ingress, Web Request/Response adaptation, origin and proxy policy, limits, heartbeat/backpressure, `/healthz`, and network/process shutdown | One concrete runtime implementation of `LiveHostRuntime` |
 
 LiveMap is state, with Locus and Echo as its authoritative and replica governors.
 LiveTree realizes state in a browser, and Mirror connects LiveMap to LiveTree.
-An application owns meaning and topology. `LiveHost` describes one runtime-neutral
-application component; LiveHost Node binds components into a `LiveHostRuntime`.
+An Application is an entity within LiveHost and owns domain meaning and topology.
+The TypeScript `LiveHost` handle represents an authored Application. LiveHost Node
+hosts Applications in a `LiveHostRuntime`.
 
 For hosted documents, the client path is
 `LiveTree → Mirror → Echo → Locus → authoritative library registry`, followed by
@@ -199,14 +200,14 @@ The layering is:
 
 ```text
 LiveHost Node ingress -> establishes authentication and security evidence
-LiveHost             -> transports LiveHostPrincipal in generic context
-application          -> defines domain authorization policy
-Locus                -> enforces application-supplied policy for Locus-origin actions
+LiveHost             -> carries LiveHostPrincipal in generic context
+Application          -> supplies the custom Action operation policy
+Locus                -> checks that policy at admission and authoritative execution entry
 ```
 
-Direct/internal Locus dispatch retains its certified bypass behavior. This
-boundary does not define users, roles, login, cookies, or an authentication
-framework.
+Trusted application code invokes its bound Loci through `app.actions.invokeOn`.
+Remote built-in Document operations use the Session's writable-Document grant
+at admission and execution entry. Authentication remains the host's responsibility.
 
 ## Bounded Locus registry
 
@@ -245,3 +246,23 @@ The following identities are distinct:
 There is no generic `LocusId`.
 
 Locus supplies a session-projected `AuthorityProjectionSnapshot` from one coherent authority cut. Application/runtime code supplies routing, HTML shell, carrier placement, and delivery. Hosted SSR uses `hson-ssr-bootstrap` with `hosted-projection`; local SSR uses the distinct `libraries` payload family. The active hosted socket envelope is `hson-locus-hosted-aggregate-message`. All are QUID-free and bound to the session projection. Malformed hosted payloads are rejected. Authority persistence remains complete and server-side.
+
+
+## Application Actions
+
+`hsonLiveHost.create` accepts an optional keyed `actions` catalog. Compose that catalog before creation. Entries name their target (`"host"` or `"locus"`), argument contract, handler and any remote operation authorization. `app.bind(locus)` selects a concrete borrowed authority for Locus-targeted Actions. See the [governed invocation contract](../locus/api-locus.md#application-actions).
+
+Host-only Actions use the same definition model and run through `app.actions.invoke(name, args?)` as ordinary typed promises. They work in a headless Application with no listener or Locus. A host-only handler receives application context and its qualified Data argument. An ordinary route can call a host-only Action explicitly under the route’s own security contract.
+
+```ts
+import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
+
+const status: LiveHostActionDefinition<undefined, "host", false, string> = {
+  target: "host",
+  handler: ({ applicationName }) => `${applicationName} ready`,
+};
+const app = hsonLiveHost.create({ name: "reports", actions: { status } });
+const message = await app.actions.invoke("status");
+```
+
+`await app.dispose()` closes Action admission, waits for outstanding admission callbacks and admitted executions, releases Locus bindings, then frees Application-owned resources once. Concurrent disposal calls share one completion. Code running inside a tracked handler or authorization callback must finish before that completion can resolve.

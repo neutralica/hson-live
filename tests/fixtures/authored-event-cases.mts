@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Hson, add_interaction, hsonLiveMap, hsonTransform, remove_interaction, replace_interaction, type LiveMap, type LiveMapDocumentPart } from "../../src/index.ts";
+import { Hson, add_interaction, hsonLiveHost, hsonLiveMap, hsonTransform, remove_interaction, replace_interaction, type LiveMap, type LiveMapDocumentPart } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { make_livemap_mirror_from_semantic_checkpoint_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import { resolve_document_path, validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
@@ -280,7 +280,9 @@ function grammar_cases() {
   assert.equal(qualified[0]?.key, "deck.advance");
   assert.throws(() => admit(advance.replace("host:ADVANCE_SLIDE", "host:")), /Expected an action name/);
   assert.throws(() => admit(advance.replace("host:", "remote:")), /Unsupported authored event header/);
-  assert.throws(() => hsonLiveMap.locus.create({}, { actions: { "document.attrs.set": () => {} } }), /reserved for a built-in/);
+  assert.throws(() => hsonLiveHost.create({ name: "reserved-document-action", actions: {
+    "document.attrs.set": { target: "locus", handler() {} },
+  } }), /reserved Application Action name "document\.attrs\.set"/);
   assert.throws(() => admit(advance, '<div hson:part <hson-part event:advance at="literal"/>/>'), /ordinary Part element/);
   assert.throws(() => hsonLiveMap.fromLibraries({ parts: collection, page: { document: "<button event:advance/>" } }), /governed Part/);
   assert.throws(() => hsonTransform.fromHson("<hson:event/>").toNode(), /reserved/);

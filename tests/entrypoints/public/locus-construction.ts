@@ -1,8 +1,9 @@
 import { Hson, type HsonDataValue } from "hson-live/hson";
 import * as hsonLiveMap from "hson-live/livemap";
 
-import type { LocusActionContext, LocusActionDefinitionOptions, LocusClientActionResult, LocusPersistenceAdapter, LocusTriggerResult } from "hson-live/locus";
+import type { LocusActionContext, LocusActionTerminalOutcome, LocusPersistenceAdapter } from "hson-live/locus";
 import type { HsonSchema } from "hson-live";
+import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
 
 const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
 const Page = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
@@ -80,52 +81,47 @@ void [resumedName, hsonLiveMap.locus.checkpoint(resumed)];
 // @ts-expect-error Checkpointing is a Locus namespace operation.
 void resumed.checkpoint;
 
-const actionOptions: LocusActionDefinitionOptions = { args: { schema: Count, required: true } };
-locus.actions.define("count.advance", (context, args) => {
-  const exact: HsonDataValue | undefined = args;
-  const schema: typeof Count = context.data.must("count").schema.get();
-  context.stage.data.must("count").at(["value"]).set(2);
-  void schema;
-  return exact;
-}, actionOptions);
-resumed.actions.define("ready", () => true);
-// @ts-expect-error Registered handlers receive two parameters.
-locus.actions.define("three", (_context: unknown, _args: unknown, _message: unknown) => {});
-// @ts-expect-error The registry options key is args.
-locus.actions.define("legacy", () => {}, { input: { required: true } });
-const execution: LocusTriggerResult = await locus.actions.trigger("count.advance", { value: 2 });
-const wireResult: LocusClientActionResult = execution;
-const id: string = execution.id;
-const ok: boolean = execution.ok;
+declare const ActionArgs: HsonSchema<{ readonly value: number }, "data">;
+const advance: LiveHostActionDefinition<typeof ActionArgs, "locus", true> = {
+  target: "locus", args: { schema: ActionArgs, required: true },
+  authorize(context, args) { return context.action === "count.advance" && args.materialize().value > 0; },
+  handler(context, args) {
+    const exact: HsonDataValue<typeof ActionArgs> = args;
+    context.stage.data.must("count").at(["value"]).set(args.materialize().value);
+    return exact;
+  },
+};
+const hostStatus: LiveHostActionDefinition<undefined, "host", false, Promise<string>> = {
+  target: "host", async handler({ applicationName }) { return applicationName; },
+};
+const actions: Readonly<{ "count.advance": typeof advance; status: typeof hostStatus }> = {
+  "count.advance": advance, status: hostStatus,
+};
+const application = hsonLiveHost.create({ name: "construction", actions });
+application.bind(locus);
+application.bind(resumed);
+const execution: LocusActionTerminalOutcome = await application.actions.invokeOn(locus, "count.advance", { value: 2 });
+const hostResult: string = await application.actions.invoke("status");
 const completion: number = execution.completionRev;
-void [wireResult, id, ok, completion];
-if (execution.type === "ack") {
+void [hostResult, completion];
+if (execution.state === "succeeded") {
   const result: HsonDataValue | undefined = execution.result;
   void result;
 }
-void resumed.actions.trigger("ready");
-void locus.actions.trigger("count.advance", Hson.data.from({ value: 3 }));
-// @ts-expect-error Trigger accepts Data input.
-void locus.actions.trigger("count.advance", new Date());
-// @ts-expect-error Dynamic definitions require an HSON Schema handle.
-locus.actions.define("decoder", () => {}, { args: { schema: () => true } });
-
-const typed = hsonLiveMap.locus.create<typeof definitions, { startup: { readonly value: number } }>(definitions, {
-  actions: {
-    startup: {
-      args: { schema: Count, required: true },
-      handler(context, args) {
-        const exact: HsonDataValue | undefined = args;
-        const schema: typeof Count = context.data.must("count").schema.get();
-        void schema;
-        return exact;
-      },
-    },
-  },
-  authorizeAction: ({ action }) => action === "startup" || action === "added.later",
-});
-typed.actions.define("added.later", () => null);
-// @ts-expect-error Action args belong in the action definition.
-void hsonLiveMap.locus.create(definitions, { schema: { actions: {} } });
-// @ts-expect-error Startup action Schemas must be handles.
-void hsonLiveMap.locus.create(definitions, { actions: { probe: { handler: () => {}, args: { schema: () => true } } } });
+void application.actions.invokeOn(resumed, "count.advance", Hson.data.from({ value: 3 }));
+// @ts-expect-error Input is required by the selected definition.
+void application.actions.invokeOn(locus, "count.advance");
+// @ts-expect-error Invocation accepts Data input.
+void application.actions.invokeOn(locus, "count.advance", new Date());
+// @ts-expect-error Host-only Actions have separate direct invocation.
+void application.actions.invokeOn(locus, "status");
+// @ts-expect-error Catalog keys are known at the Application boundary.
+void application.actions.invoke("unknown");
+// @ts-expect-error The standalone Locus owns no custom Action registry.
+void locus.actions;
+// @ts-expect-error The standalone Locus does not dispatch custom application Actions.
+void locus.dispatchAction({ type: "action", id: "custom", name: "count.advance", payload: { value: 1 } });
+// @ts-expect-error Custom application Actions are no longer Locus startup options.
+void hsonLiveMap.locus.create(definitions, { actions });
+// @ts-expect-error Durable recovery restores graph authority without executable configuration.
+void hsonLiveMap.locus.resume(definitions, { logicalMapId: "recovery", persistence: provider, actions });

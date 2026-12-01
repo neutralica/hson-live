@@ -1,4 +1,4 @@
-import { ANY_DATA, ANY_DOCUMENT, Hson, HsonDataValue, hsonLiveMap, type HsonData, type HsonFromSchema, type HsonSchema, type JsonFromSchema } from "../src/index.js";
+import { ANY_DATA, ANY_DOCUMENT, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type LiveHostActionDefinition, type HsonData, type HsonFromSchema, type HsonSchema, type JsonFromSchema } from "../src/index.js";
 import type { HsonDataValue as NarrowValue } from "../src/hson-authoring.js";
 
 declare const identityA: unique symbol;
@@ -82,12 +82,15 @@ map.parts.parts.p.write({ x: certified });
 map.parts.parts.p.write({ x: new Date() });
 // @ts-expect-error Library inputs do not accept arbitrary object instances.
 hsonLiveMap.fromLibraries({ state: { json: new Date() } });
-const locus = hsonLiveMap.locus.create({}, { actions: { forward(_context, args) {
-  const input: HsonDataValue | undefined = args;
-  return input;
-} } });
-const acknowledgment = await locus.dispatchAction({ type: "action", id: "value", name: "forward", payload: certified });
-if (acknowledgment.type === "ack") { const output: HsonDataValue | undefined = acknowledgment.result; void output; }
+const locus = hsonLiveMap.locus.create({});
+const forward: LiveHostActionDefinition<typeof A, "locus", true> = {
+  target: "locus", args: { schema: A, required: true },
+  handler(_context, args) { return args satisfies HsonDataValue<typeof A>; },
+};
+const app = hsonLiveHost.create({ name: "data-values", actions: { forward } });
+app.bind(locus);
+const outcome = await app.actions.invokeOn(locus, "forward", certified);
+if (outcome.state === "succeeded") { const output: HsonDataValue | undefined = outcome.result; void output; }
 void projected; void encoded; void narrow; void inferred; void wrong; void unproven; void textIsValue; void forged;
 
 // Carrier evidence is semantic, never the physical wrapper's object shape.

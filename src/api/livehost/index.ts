@@ -3,6 +3,10 @@ export { hsonLiveHost } from "./livehost.facade.js";
 export type { LiveHostCreateInput } from "./livehost.facade.js";
 export type {
   LiveHost,
+  LiveHostActionAuthorizationContext,
+  LiveHostActionCatalog,
+  LiveHostActionContext,
+  LiveHostActionDefinition,
   LiveHostRuntime,
   LiveHostApplication,
   LiveHostApplicationContext,

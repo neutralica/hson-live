@@ -17,6 +17,7 @@
       decode_hosted_root,
       echo_map_internal,
       enable_interactions,
+      hsonLiveHost,
       hsonLiveMap,
       hsonLiveTree,
       hsonTransform,
@@ -895,18 +896,25 @@
         },
       } }, {
         authorizeProjection: ({ requested }) => requested,
-        authorizeAction: () => true,
+      });
+      const application = hsonLiveHost.create({
+        name: "hosted-submission-events",
         actions: {
-          SAVE: { args: { required: true, schema: ANY_DATA }, handler(ctx, args) {
-            check(!("event" in ctx) && !("subject" in ctx), "A native object entered a hosted Action context.");
-            calls.push(args);
-          } },
-          STRICT: { args: { required: true, schema: Hson.schema`<hson:schema:data <object <'email' <string>>>>` },
+          SAVE: { target: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
+            handler(ctx, args) {
+              check(!("event" in ctx) && !("subject" in ctx), "A native object entered a hosted Action context.");
+              calls.push(args);
+            } },
+          STRICT: { target: "locus", authorize: () => true,
+            args: { required: true, schema: Hson.schema`<hson:schema:data <object <'email' <string>>>>` },
             handler() { throw new Error("Native null bypassed the hosted Action Schema."); } },
-          FILE: { args: { required: true, schema: ANY_DATA }, handler() { throw new Error("File crossed hosted transport."); } },
-          SUBMIT: { args: { required: true, schema: ANY_DATA }, handler(ctx, args) { submissions.push(args); } },
+          FILE: { target: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
+            handler() { throw new Error("File crossed hosted transport."); } },
+          SUBMIT: { target: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
+            handler(ctx, args) { submissions.push(args); } },
         },
       });
+      application.bind(locus);
       const binding = bind_locus_http(locus, { endpoint: "/submission-event" });
       const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://authored.test/submission-event", fetch(input, init) {
         const body = JSON.parse(init.body);
@@ -968,7 +976,9 @@
         check(submit.defaultPrevented && native.length === 2 && submissions[0].equals(Hson.data.from({ id: "host-form", button: "send" })),
           "Hosted submit changed native cancellation or constructed implicit FormData.");
       } finally {
-        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); frame.remove();
+        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
+        await application.dispose();
+        locus.dispose(); frame.remove();
       }
     }
 
@@ -980,12 +990,18 @@
           events: { toggle: '<hson:event on:change host:toggle name:str=^{change.target.name} offset:num="-0" value:data=^{change.target.value} checked:data=^{change.target.checked} <> >' } },
       }, {
         authorizeProjection: ({ requested }) => requested,
-        authorizeAction: ({ action }) => action === "toggle",
-        actions: { toggle: { args: { required: true, schema: ANY_DATA }, handler(context, args) {
-          check(!("event" in context) && !("subject" in context), "A browser object reached the hosted Action.");
-          calls.push(args);
-        } } },
       });
+      const application = hsonLiveHost.create({
+        name: "hosted-form-event",
+        actions: {
+          toggle: { target: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
+            handler(context, args) {
+              check(!("event" in context) && !("subject" in context), "A browser object reached the hosted Action.");
+              calls.push(args);
+            } },
+        },
+      });
+      application.bind(locus);
       const binding = bind_locus_http(locus, { endpoint: "/form-event" });
       const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://authored.test/form-event", fetch(input, init) {
         const body = JSON.parse(init.body);
@@ -1028,7 +1044,9 @@
           && submissions.length === 1 && wire.length === 1 && calls.length === 1,
           "An invalid hosted form lookup attempted to dispatch the Action.");
       } finally {
-        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); frame.remove();
+        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
+        await application.dispose();
+        locus.dispose(); frame.remove();
       }
     }
 
@@ -1057,19 +1075,29 @@
         page: { access: "shared", document: '<hson-part at=parts/slide slide:data="<index -0>"/>' },
       }, {
         authorizeProjection: ({ requested }) => requested,
-        authorizeAction: ({ action, payload }) => {
-          authorizations.push([action, payload]);
-          return action === "move" && payload.materialize().x !== 8;
-        },
-        actions: { move: { args: { required: true, schema }, handler: (context, payload) => {
-          check(!("event" in context) && !("subject" in context), "Browser resources reached the hosted Action context.");
-          const { stage } = context;
-          calls.push(payload);
-          const { x, offset } = payload.materialize();
-          stage.data.must("state").at(["x"]).set(x);
-          stage.data.must("state").at(["offset"]).set(x === 99 ? "invalid" : offset);
-        } } },
       });
+      const application = hsonLiveHost.create({
+        name: "hosted-native-event",
+        actions: {
+          move: {
+            target: "locus",
+            args: { required: true, schema },
+            authorize({ action }, payload) {
+              authorizations.push([action, payload]);
+              return action === "move" && payload.materialize().x !== 8;
+            },
+            handler(context, payload) {
+              check(!("event" in context) && !("subject" in context), "Browser resources reached the hosted Action context.");
+              const { stage } = context;
+              calls.push(payload);
+              const { x, offset } = payload.materialize();
+              stage.data.must("state").at(["x"]).set(x);
+              stage.data.must("state").at(["offset"]).set(x === 99 ? "invalid" : offset);
+            },
+          },
+        },
+      });
+      application.bind(locus);
       const binding = bind_locus_http(locus, { endpoint: "/native-events" });
       let loseFirstReply = true, occurrence;
       const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://authored.test/native-events", async fetch(input, init) {
@@ -1165,7 +1193,9 @@
         const direct = await continued.echo.action("move", expected(2));
         check(direct.ok && calls.length === 5 && calls[4].equals(expected(2)), "A direct hosted Action changed its supplied Data.");
       } finally {
-        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); frame.remove();
+        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
+        await application.dispose();
+        locus.dispose(); frame.remove();
       }
     }
 
@@ -1812,12 +1842,21 @@
         events: { shortcut: '<hson:event on:key:down host:deck.advance pressed:str=^{key.key} <> >' },
       } }, {
         authorizeProjection: ({ requested }) => requested,
-        authorizeAction: ({ action }) => action === "deck.advance",
-        actions: { "deck.advance": (context, payload) => {
-          check(!("event" in context) && !("subject" in context) && !!context.doc.must("page"), "Hosted Action received browser context.");
-          payloads.push(payload);
-        } },
       });
+      const application = hsonLiveHost.create({
+        name: "selected-hosted-listener",
+        actions: {
+          "deck.advance": {
+            target: "locus",
+            authorize: () => true,
+            handler(context, payload) {
+              check(!("event" in context) && !("subject" in context) && !!context.doc.must("page"), "Hosted Action received browser context.");
+              payloads.push(payload);
+            },
+          },
+        },
+      });
+      application.bind(locus);
       const binding = bind_locus_http(locus, { endpoint: "/selected-listener" });
       const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://listen.test/selected-listener",
         fetch: (input, init) => binding.handle(new Request(input, init), {}) });
@@ -1900,7 +1939,9 @@
         check(coordinateCalls === 3, "Hosted continuation disposal left a native callback installed.");
         coordinate.off();
       } finally {
-        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); frame.remove();
+        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
+        await application.dispose();
+        locus.dispose(); frame.remove();
       }
     }
 
@@ -1954,15 +1995,21 @@
       };
       const locus = hsonLiveMap.locus.create({ anchor: { access: "shared", document: "<aside/>" } }, {
         authorizeProjection: ({ requested }) => requested,
-        authorizeAction: ({ action }) => action === "deck.advance" || action === "deck.reset",
+      });
+      const application = hsonLiveHost.create({
+        name: "authored-hosted-events",
         actions: {
           "deck.advance": {
+            target: "locus",
+            authorize: () => true,
             args: { required: true, schema: Hson.schema`<hson:schema:data <object <'step' <number> 'offset' <number> 'title' <string> 'settings' <any>>>>` },
             handler: (_context, payload) => { payloads.push(payload); },
           },
-          "deck.reset": { args: { schema: ANY_DATA }, handler: (_context, payload) => { payloads.push(payload); } },
+          "deck.reset": { target: "locus", authorize: () => true, args: { schema: ANY_DATA },
+            handler: (_context, payload) => { payloads.push(payload); } },
         },
       });
+      application.bind(locus);
       const binding = bind_locus_http(locus, { endpoint: "/authored-events" });
       const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://authored.test/authored-events",
         fetch: (input, init) => binding.handle(new Request(input, init), {}) });
@@ -2063,6 +2110,7 @@
         continuation?.echo.dispose();
         transport.dispose();
         binding.dispose();
+        await application.dispose();
         locus.dispose();
         receiver.remove();
       }

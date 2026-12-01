@@ -1,6 +1,5 @@
 import type { LiveMap } from "../../types/livemap.types.js";
 import type {
-  LocusActionPayloads,
   Locus,
   LocusRegistryOptions,
   LocusPersistenceAdapter,
@@ -16,17 +15,14 @@ import {
   type LocusHostedAggregatePersistenceAdapter,
   type LocusDurableOwnershipEntry,
 } from "./locus.aggregate.persistence.js";
-import { capture_locus_action_definitions, type LocusActionDefinition } from "./locus.action-validation.js";
-import type { LocusActionHandler } from "../../types/locus.types.js";
-import type { HsonDataInput } from "../data/hson-data.js";
 import { create_registry_locus_internal } from "./locus.registry.js";
 import type { LocusHostedAggregateRecovery } from "./locus.aggregate.authority.js";
 import { make_locus_hosted_projection_policy } from "./locus.projection.js";
 import { assert_part_members_preserved, PART_COLLECTION_VALIDATION } from "../livemap/livemap.parts.js";
 import { projected_value_from_hson_node } from "../../core/projected-value-graph.js";
 
-type DurableRegistryOptions<TMap extends LiveMap, TActions extends LocusActionPayloads> =
-  LocusRegistryOptions<TMap, TActions> & Readonly<{ persistence: LocusPersistenceAdapter }>;
+type DurableRegistryOptions<TMap extends LiveMap> =
+  LocusRegistryOptions<TMap> & Readonly<{ persistence: LocusPersistenceAdapter }>;
 
 const checkpoints = new WeakMap<object, () => Promise<void>>();
 
@@ -83,14 +79,12 @@ async function append_durable_commit(
 
 async function persistent_view<
   TMap extends LiveMap,
-  TActions extends LocusActionPayloads,
 >(
-  options: DurableRegistryOptions<TMap, TActions>,
-  definitions: readonly LocusActionDefinition<LocusActionHandler<HsonDataInput | undefined, TMap, TActions>>[],
+  options: DurableRegistryOptions<TMap>,
   scopedDocuments?: true | "auto",
   recovery?: LocusHostedAggregateRecovery,
   runtimeOwnership = new Map<string, "private" | "shared">(),
-): Promise<Locus<TMap, TActions>> {
+): Promise<Locus<TMap>> {
   const exposureAuthority = internal_livemap_aggregate_authority(options.map);
   const suppliedAuthority = exposureAuthority.hostedPosition().authority;
   if (recovery === undefined) {
@@ -137,7 +131,7 @@ async function persistent_view<
       if (record === undefined) throw new Error("Prepared durable aggregate record is unavailable.");
       return append_durable_commit(persistence, record);
     },
-    }, definitions); } catch (cause) {
+    }); } catch (cause) {
       if (recovery === undefined && exposureAuthority.hostedPosition().revision === 0) {
         exposureAuthority.setInitialHostedAuthority(suppliedAuthority);
       }
@@ -177,13 +171,10 @@ async function persistent_view<
 /** Create a durable Locus through the ordinary persistence entry point. */
 export async function resume_registry_locus<
   TMap extends LiveMap,
-  TActions extends LocusActionPayloads = LocusActionPayloads,
 >(
-  options: DurableRegistryOptions<TMap, TActions>,
+  options: DurableRegistryOptions<TMap>,
   internal: Readonly<{ scopedDocuments?: true | "auto" }> = {},
-): Promise<Locus<TMap, TActions>> {
-  // Admit executable configuration before even calling the adapter's load method.
-  const definitions = capture_locus_action_definitions(options.actions);
+): Promise<Locus<TMap>> {
   const initialAuthority = internal_livemap_aggregate_authority(options.map);
   const probe = Object.freeze({});
   initialAuthority.claimManagement(probe);
@@ -204,7 +195,7 @@ export async function resume_registry_locus<
   });
   if (restored === undefined) {
     assertInitialCurrent();
-    return persistent_view(options, definitions, internal.scopedDocuments);
+    return persistent_view(options, internal.scopedDocuments);
   }
   try {
     assertInitialCurrent();
@@ -245,7 +236,7 @@ export async function resume_registry_locus<
     assertInitialCurrent();
     // Build the durable owner at the prepared position, then install and publish.
     const checkpoint = prepare_livemap_semantic_checkpoint_internal(options.map, restoredCheckpoint);
-    return persistent_view({ ...options, libraries: combinedCatalog }, definitions, internal.scopedDocuments,
+    return persistent_view({ ...options, libraries: combinedCatalog }, internal.scopedDocuments,
       { checkpoint, owner: Object.freeze({}), projectionPolicy }, runtimeOwnership);
   } finally { restored.dispose(); }
 }

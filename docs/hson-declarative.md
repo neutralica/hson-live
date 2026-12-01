@@ -374,7 +374,7 @@ This separation is the general model available to future consumers: authored sou
 
 ## 10. Action contracts and authority
 
-Actions are registered JavaScript implementations, not authored HSON functions. The established registries are `tree.actions`, `map.actions`, and `locus.actions`.
+Actions are registered JavaScript implementations, not authored HSON functions. Local definitions use `tree.actions` or `map.actions`. Hosted definitions belong to the LiveHost Application’s keyed Action catalog.
 
 Registered handlers receive `(context, args)`. The current argument interface uses an exact `HsonDataValue | undefined` carrier; conceptual examples of named fields must not be mistaken for a guarantee that the handler receives a freely destructurable JavaScript object.
 

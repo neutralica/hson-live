@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
-import { Hson, hsonLiveMap, type LiveMap } from "../../src/index.ts";
+import { Hson, hsonLiveHost, hsonLiveMap, type LiveMap, type LocusActionContext } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { registry_from_entries } from "../../src/api/livemap/livemap.hosted.ts";
 import { hson_schema_digest } from "../../src/api/schema/hson-schema.ts";
@@ -271,11 +271,6 @@ export async function locus_recovery_integrity_cases(run: RunCase) {
     const stopInstalled = authority.observeAuthorityPosition(() => { publications++; }, "installed");
     const stopRestore = authority.observeRestore(() => { publications++; });
     const options = { ...config, map, libraries };
-    const malformed = { ...options };
-    Reflect.set(malformed, "actions", { malformed: false });
-    await assert.rejects(resume_registry_locus(malformed), /requires an executable handler/);
-    assert.equal(map.rev, before.revision, "handler rejection exposed the restored graph");
-    assert.deepEqual(map.capture(), before);
     await assert.rejects(resume_registry_locus({ ...options, libraries: libraries.slice(0, 1) }), invalid);
     await assert.rejects(resume_registry_locus({ ...options, sessions: { graceMs: -1 } }), /graceMs/);
 
@@ -337,13 +332,16 @@ export async function verify_recovery_reporter(mode: (typeof recoveryReporterMod
   process.on("uncaughtException", captureUncaught);
   const resumed = await resume_registry_locus({
     ...config, map, libraries,
-    actions: { advance({ stage }) { stage.data.state.at(["count"]).set(1); } },
   }).finally(() => {
     for (const stop of stops) stop();
     process.off("uncaughtException", captureUncaught);
     if (priorReporter === undefined) Reflect.deleteProperty(globalThis, "reportError");
     else Object.defineProperty(globalThis, "reportError", priorReporter);
   });
+  const application = hsonLiveHost.create({ name: "post-recovery",
+    actions: { advance: { target: "locus", handler({ stage }: LocusActionContext) { stage.data.must("state").at(["count"]).set(1); } } },
+  });
+  application.bind(resumed);
   try {
     assert.equal(resumed.rev, 1);
     const page = snapshot.libraries.find(entry => entry.name === "page")!.root;
@@ -363,13 +361,13 @@ export async function verify_recovery_reporter(mode: (typeof recoveryReporterMod
       assert.match(report[1].message, /restore observer failed after state acceptance/);
       assert.equal(report[1].cause, observerFailure);
     }
-    const result = await resumed.dispatchAction({ type: "action", id: "advance", name: "advance" });
-    assert.equal(result.ok, true);
+    const result = await application.actions.invokeOn(resumed, "advance");
+    assert.equal(result.state, "succeeded");
     assert.equal(result.completionRev, 2);
     assert.equal(config.persistence.appendCalls.length, 2);
     const durableHead = config.persistence.state(config.logicalMapId)!.commits.at(-1)!.commit;
     assert.deepEqual([durableHead.prevRev, durableHead.rev, durableHead.registryDigest], [1, 2, authority.hostedPosition().registryDigest]);
     assert.equal(resumed.rev, 2);
     assert.deepEqual(commits, [2]);
-  } finally { stopCommit(); resumed.dispose(); }
+  } finally { stopCommit(); await application.dispose(); resumed.dispose(); }
 }

@@ -9,6 +9,7 @@ import type { EchoAttachmentEvent, EchoFiniteOperationRequest, EchoReplicaTransp
   EchoSynchronizationObserver, EchoSynchronizationRequest } from "../src/types/echo.transport.types.ts";
 import type { LocusWebSocketLike } from "../src/api/locus/locus.websocket.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
+import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import { test_public_projection } from "./helpers/hosted-catalog.mts";
 import { create_test_event_emitter } from "./test-events.mjs";
 import { create_echo_websocket_transport, type EchoWebSocketLike } from "../src/api/echo/echo.websocket.ts";
@@ -116,11 +117,16 @@ await check("ordered feed replacement fences late output without ending finite o
 await check("Locus logical attachment keeps finite admission separate from replaceable sync", async () => {
   const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
   const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 }, schema } });
-  const authority = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map,
-    authorizeAction: ({ action }) => action === "echo",
-    actions: { echo: (_context, payload) => payload } });
+  const authority = create_locus_fixture({
+    ...authority_definition_from_fixture_options({ ...test_public_projection(map), map }),
+    authorizeFixtureAction: ({ action }) => action === "echo",
+    actions: { echo: (_context, payload) => payload },
+  });
   const notices: string[] = [];
-  const attachment = authority.attach((notice) => { notices.push(notice.type); }, { principalId: "alice" });
+  const attachment = attach_locus_semantic_transport_internal(authority, {
+    notice: notice => { notices.push(notice.type); },
+    connection: { principalId: "alice" },
+  });
   const created = await attachment.operations.submit({ type: "session-create", id: "create" });
   assert.equal(created.type, "session-created");
   assert.equal(attachment.binding.attached, true);

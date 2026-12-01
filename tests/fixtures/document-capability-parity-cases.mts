@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { document_recursive_authority_cases, echo_local_quad_owner_cases } from "./document-recursive-authority-cases.mts";
-import { hsonLiveMap, hsonTransform, Hson, type LocusWebSocketLike } from "hson-live";
+import { hsonLiveHost, hsonLiveMap, hsonTransform, Hson, type LocusActionContext, type LocusWebSocketLike } from "hson-live";
 import { bind_locus_websocket } from "hson-live/locus";
 import { test_echo_transport } from "../helpers/public-echo-websocket-transport.mts";
 // This governing schema describes the admitted page; raw element-schema fixtures
@@ -178,7 +178,12 @@ export async function document_css_parity_cases() {
 
 export async function document_read_authority_cases() {
   let inspected = 0;
-  const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } }, { local: [{ name: "panel", initializer: { document: '<aside <button id="localButton"/>/>' } }], authorizeProjection: () => ({ libraries: ["page", "panel"] }), authorizeAction: () => false, actions: { inspect(context) {
+  const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } }, {
+    local: [{ name: "panel", initializer: { document: '<aside <button id="localButton"/>/>' } }],
+    authorizeProjection: () => ({ libraries: ["page", "panel"] }),
+  });
+  const application = hsonLiveHost.create({ name: "document-read-authority", actions: {
+    inspect: { target: "locus", handler(context: LocusActionContext) {
       const page = context.doc.must("page"); if (page.mode !== "document") throw Error("Expected document");
       const selected = page.at([1, 0]).id("button")!.asElement()!;
       assert.equal(selected.attrs.must.get("title"), "old"); assert.equal(selected.flags.has("disabled"), true);
@@ -188,9 +193,11 @@ export async function document_read_authority_cases() {
       assert.equal("replace" in page.document.content, false);
       assert.equal(page.document.flags.has({ kind: "path", path: [0, 0, 1, 0, 0, 0, 0, 0, 0] }, "disabled"), true);
       inspected++;
-    } } });
+    } },
+  } });
+  application.bind(locus);
   try {
-    assert.equal((await locus.dispatchAction({ type: "action", id: "inspect", name: "inspect" })).type, "ack");
+    assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded");
     assert.equal(inspected, 1);
     await locus.admit({ "dynamic": { document: '<html <head/> <body/>/>', schema: firstSchema, access: "private" } });
     await locus.doc.must("dynamic", firstSchema).at([1]).attrs.setMany({ title: "admitted" });
@@ -226,11 +233,11 @@ export async function document_read_authority_cases() {
       assert.throws(() => read.attrs.must.get("title"), /stale|unknown|revoked|retired|library|authority/i);
       await assert.rejects(read.attrs.clear());
     } finally { echo.dispose(); detach(); }
-  } finally { locus.dispose(); }
+  } finally { await application.dispose(); locus.dispose(); }
 }
 
 export async function document_echo_submission_cases() {
-  const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } }, { authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }), authorizeAction: () => true });
+  const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } }, { authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }) });
   const session = await locus.session.create({ libraries: ["page"] });
   const pair = sockets(), detach = bind_locus_websocket(locus, pair.server);
   const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
@@ -335,13 +342,19 @@ export async function document_identity_authority_cases() {
   await document_recursive_authority_cases();
   await echo_local_quad_owner_cases();
   const definition = { document: '<main @:page <button @:button title="initial"/> <aside/>/>' };
-  const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } }, { authorizeProjection: () => ({ libraries: ["page"] }), actions: { inspect(context) {
+  const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } }, {
+    authorizeProjection: () => ({ libraries: ["page"] }),
+  });
+  const application = hsonLiveHost.create({ name: "document-identity-authority", actions: {
+    inspect: { target: "locus", handler(context: LocusActionContext) {
       const page = context.doc.must("page"); if (page.mode !== "document") throw Error("Expected document");
       const selected = page.q("button")!;
       assert.equal(selected.attrs.must.get("title"), "moved");
       assert.equal("set" in selected.attrs, false); assert.equal("set" in selected.flags, false);
       assert.equal("delete" in selected, false); assert.equal(selected.q("absent"), undefined);
-    } } });
+    } },
+  } });
+  application.bind(locus);
   try {
     const page = locus.doc.must("page"), selected = page.q("button")!;
     assert.equal(page.q("absent"), undefined);
@@ -350,7 +363,7 @@ export async function document_identity_authority_cases() {
     assert.deepEqual(selected.path(), [1, 0, 1]);
     await selected.flags.set("checked");
     assert.equal(selected.flags.has("checked"), true);
-    assert.equal((await locus.dispatchAction({ type: "action", id: "inspect", name: "inspect" })).type, "ack");
+    assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded");
     const session = await locus.session.create({ libraries: ["page"] });
     const pair = sockets(), detach = bind_locus_websocket(locus, pair.server);
     const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
@@ -375,7 +388,7 @@ export async function document_identity_authority_cases() {
       assert.equal(disposed.active, false);
       await assert.rejects(disposed.flags.set("hidden"));
     } finally { echo.dispose(); detach(); }
-  } finally { locus.dispose(); }
+  } finally { await application.dispose(); locus.dispose(); }
 }
 
 export async function document_scoped_guard_cases() {

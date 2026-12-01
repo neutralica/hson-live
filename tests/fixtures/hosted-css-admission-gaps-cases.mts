@@ -74,7 +74,7 @@ export async function hosted_css_missing_correspondence_cases() {
 
 export async function hosted_css_execution_authorization_cases() {
   for (const subject of [false, true]) for (const revoked of ["projection", "write"] as const) {
-    const f = await queued_fixture(false, 1, true), entered = deferred(), release = deferred(), admitted = deferred();
+    const f = await queued_fixture(false, 1, true), entered = deferred(), release = deferred();
     let commits = 0;
     const stop = f.locus.commits.observe(() => { commits++; });
     try {
@@ -86,10 +86,9 @@ export async function hosted_css_execution_authorization_cases() {
       await entered.promise;
       if (revoked === "write") f.writable(false);
       const update = f.session.update({ libraries: revoked === "projection" ? ["state"] : ["page", "state"] });
-      f.onAuthorize(admitted.resolve);
       const settled = subject ? assert.rejects(f.page.css(rule(`[hson\\:quid="${local.quid}"]`)), /unavailable|unauthorized|projection/)
         : f.echo.action("document.css", wire({ library: "page", operation: rule(".ordinary") })).then(result => assert.equal(result.type, "error"));
-      await admitted.promise;
+      await f.waitForAdmission();
       const before = state(), native = f.native();
       release.resolve(); await barrier; await update; await settled;
       await f.run_exclusive(() => {});
@@ -98,14 +97,13 @@ export async function hosted_css_execution_authorization_cases() {
     } finally { release.resolve(); stop(); f.close(); }
   }
   // An ordinary action carries no revision fence and may run after an unrelated commit.
-  const f = await queued_fixture(), entered = deferred(), release = deferred(), admitted = deferred();
+  const f = await queued_fixture(), entered = deferred(), release = deferred();
   try {
     const barrier = f.run_exclusive(async () => { entered.resolve(); await release.promise; });
     await entered.promise;
     const earlier = f.locus.stage(w => w.data.must("state").at(["n"]).set(1));
-    f.onAuthorize(admitted.resolve);
     const request = f.echo.action("document.css", wire({ library: "page", operation: rule(".no-revision-fence") }));
-    await admitted.promise; release.resolve(); await barrier; await earlier;
+    await f.waitForAdmission(); release.resolve(); await barrier; await earlier;
     assert.equal((await request).type, "ack"); assert.equal(f.locus.rev, 2);
     const retry = await f.echo.retryAction(request.request);
     assert.equal(retry.type, "ack"); assert.equal(retry.delivery, "cached"); assert.equal(f.locus.rev, 2);

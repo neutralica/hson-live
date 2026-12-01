@@ -1,6 +1,7 @@
 import { Hson, type HsonSchema, type HsonData, type HsonDocument } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
 import type { Echo } from "hson-live/echo";
+import type { LocusActionContext } from "hson-live/locus";
 declare const State: HsonSchema<{ count: number }, "data">;
 type Text = Readonly<{ $_tag: "_hson_str"; $_content: readonly [string] }>;
 type PageGraph = Readonly<{ $_tag: "_hson_root"; $_content: readonly [Readonly<{
@@ -53,13 +54,13 @@ map.batch(writer => {
   // @ts-expect-error No required read on a write-only stage.
   writer.data.state.at(["count"]).must.snap();
 });
-const locus = hsonLiveMap.locus.create(definitions, { actions: { inspect(ctx) {
-  ctx.doc.page.must.snap() satisfies string;
-  ctx.doc.page.at([0]).hson() satisfies HsonDocument;
-  ctx.data.state.at(["count"]).must.snap() satisfies number;
-  // @ts-expect-error Read-only authority stays read-only.
-  ctx.doc.page.at([0]).replace("text");
-} } });
+const locus = hsonLiveMap.locus.create(definitions);
+declare const context: LocusActionContext<typeof map>;
+context.doc.page.must.snap() satisfies string;
+context.doc.page.at([0]).hson() satisfies HsonDocument;
+context.data.state.at(["count"]).must.snap() satisfies number;
+// @ts-expect-error Read-only authority stays read-only.
+context.doc.page.at([0]).replace("text");
 locus.doc.page.snap() satisfies string;
 locus.doc.page.at([0]).must.hson() satisfies HsonDocument;
 locus.parts.components.submit.must.snap().document satisfies string;

@@ -1,29 +1,12 @@
-import {
-  capture_locus_action_definition,
-  capture_locus_action_definitions,
-  type LocusActionDefinition,
-} from "./locus.action-validation.js";
 import { register_scout_session, register_scout_capture } from "../../internal/scout-delivery-session.js";
-import { required_reads } from "../../internal/required-reads.js";
-import { make_parts_facade } from "../../internal/parts-facade.js";
-import { make_family_selectors } from "../../internal/library-selectors.js";
-import { resolve_livemap_library_internal } from "../livemap/livemap.libraries.js";
-import { read_document_quad } from "../../internal/governed-document.js";
-import { document_css_reads } from "../../internal/document-css-commands.js";
-import { live_observation, live_subscription, read_data_location, read_document_location } from "../../internal/library-observation.js";
-import type { JsonValue } from "../../core/types.js";
-import type { HsonDataInput } from "../data/hson-data.js";
 import type {
   LiveMap,
   LiveMapStagedWriter,
 } from "../../types/livemap.types.js";
 import type {
-  LocusActionPayloads,
-  LocusActionHandler,
-  LocusClientActionMessage,
+  LocusDocumentClientActionMessage,
   LocusConnectionContext,
   Locus,
-  LocusActionContext,
   LocusRegistryOptions,
   LocusSessionId,
   LocusSession,
@@ -31,7 +14,8 @@ import type {
   LocusSessionHtmlNow,
   AuthorityProjectionSnapshot,
 } from "../../types/locus.types.js";
-import { alias_locus_remote_action_admission_internal } from "./locus.remote-action.internal.js";
+import { register_locus_application_port } from "../../internal/application-actions.js";
+import { live_subscription } from "../../internal/library-observation.js";
 import { alias_locus_retained_action_status_internal } from "./locus.action-status.internal.js";
 import { make_locus_activity_controller } from "./locus.activity.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
@@ -39,7 +23,7 @@ import {
   create_locus_hosted_aggregate_authority_internal,
   type LocusHostedAggregateRecovery,
 } from "./locus.aggregate.authority.js";
-import type { LocusHostedAggregateAction, LocusHostedAggregateGateInput } from "./locus.aggregate.js";
+import type { LocusHostedAggregateGateInput } from "./locus.aggregate.js";
 import { cut_hosted_projection } from "../../internal/document-cut.js";
 import { capture_selected_authority_projection_snapshot } from "./locus.authority-projection-snapshot.js";
 import { LocusProjectionUnavailableError } from "./locus.projection.js";
@@ -47,7 +31,6 @@ import { make_locus_hosted_projection_policy } from "./locus.projection.js";
 import { register_locus_semantic_attachment_internal } from "./locus.transport.internal.js";
 import { make_locus_stage } from "./locus.stage.js";
 import { register_locus_map_internal } from "../../internal/governor-maps.js";
-import { mark_browser_html_producer } from "../../internal/browser-html-producer.js";
 
 function establish_authority_identity(
   map: LiveMap,
@@ -74,19 +57,17 @@ function establish_authority_identity(
  */
 export function create_registry_locus<
   TMap extends LiveMap,
-  TActions extends LocusActionPayloads = LocusActionPayloads,
 >(
-  options: LocusRegistryOptions<TMap, TActions>,
-): Locus<TMap, TActions> {
+  options: LocusRegistryOptions<TMap>,
+): Locus<TMap> {
   return create_registry_locus_internal(options, { scopedDocuments: "auto" }).locus;
 }
 
 /** Shared in-package composition point for the ordinary and durable Locus views. */
 export function create_registry_locus_internal<
   TMap extends LiveMap,
-  TActions extends LocusActionPayloads = LocusActionPayloads,
 >(
-  options: LocusRegistryOptions<TMap, TActions>,
+  options: LocusRegistryOptions<TMap>,
   internal: Readonly<{
     gate?: (input: LocusHostedAggregateGateInput) => void | Promise<void>;
     prepareGate?: (input: LocusHostedAggregateGateInput) => void;
@@ -95,11 +76,10 @@ export function create_registry_locus_internal<
     scopedDocuments?: true | "auto";
     afterRecoveryCut?: () => void | Promise<void>;
     runtimeOwnership?: Map<string, "private" | "shared">;
-    onDispose?: (locus: Locus<TMap, TActions>) => void;
+    onDispose?: (locus: Locus<TMap>) => void;
   }> = {},
-  definitions = capture_locus_action_definitions(options.actions),
 ): Readonly<{
-  locus: Locus<TMap, TActions>;
+  locus: Locus<TMap>;
   run_exclusive: <TResult>(operation: () => TResult | Promise<TResult>) => Promise<TResult>;
 }> {
   const startingAuthority = internal_livemap_aggregate_authority(options.map);
@@ -117,70 +97,8 @@ export function create_registry_locus_internal<
   establish_authority_identity(options.map, options.logicalMapId, options.incarnationId);
   const activity = make_locus_activity_controller();
   activityForCleanup = activity;
-  let actionSequence = 0;
-  let triggerSequence = 0;
   let disposed = false;
   const assertReadable = () => { if (disposed) throw new Error("Disposed Locus authority."); };
-  const observe = live_observation(assertReadable);
-  const readFacades = new WeakMap<object, ReturnType<typeof readLib>>();
-  const readLib = (selected: import("../../types/livemap.types.js").LiveMapDataLibrary | import("../../types/livemap.types.js").LiveMapDocumentLibrary, parts: boolean) => {
-    if (selected.mode !== "document") {
-      const handle = Object.freeze({
-        mode: selected.mode, get rev() { assertReadable(); return selected.rev; }, root: observe(() => selected.root()),
-        snap: observe((path?: import("../../types/livemap.types.js").LivePath) => path === undefined ? selected.snap() : selected.snap(path)),
-        hson: observe(() => selected.hson()),
-        must: required_reads(observe(() => selected.snap()), observe(() => selected.hson())), schema: Object.freeze({ get: observe(() => selected.schema.get()) }),
-        at: observe((path: import("../../types/livemap.types.js").LivePath) => read_data_location(selected.at(path), assertReadable)),
-      });
-      return parts ? make_parts_facade(handle, observe((key: string) => selected.snap([key]) !== undefined)) : handle;
-    }
-    return Object.freeze({
-      mode: "document" as const, get rev() { assertReadable(); return selected.rev; }, root: observe(() => selected.root()),
-      snap: observe(() => selected.snap()), hson: observe(() => selected.hson()),
-      must: required_reads(observe(() => selected.snap()), observe(() => selected.hson())), watch: live_subscription(selected.watch.bind(selected), () => { assertReadable(); void selected.rev; }),
-      render: mark_browser_html_producer(observe(() => selected.render())), commits: Object.freeze({ observe: live_subscription(selected.commits.observe, () => { assertReadable(); void selected.rev; }) }),
-      schema: Object.freeze({ get: observe(() => selected.schema.get()) }),
-      css: document_css_reads(selected.css, assertReadable),
-      document: Object.freeze({ root: observe(() => selected.root()), content: observe(() => selected.document.content()),
-        attrs: Object.freeze({ get: observe(selected.document.attrs.get), has: observe(selected.document.attrs.has),
-          keys: observe(selected.document.attrs.keys), must: Object.freeze({ get: observe(selected.document.attrs.must.get) }) }),
-        flags: Object.freeze({ has: observe(selected.document.flags.has) }),
-      }),
-      at: observe((path: readonly number[]) => read_document_location(selected.at(path), assertReadable)),
-      q: observe((name: string) => { const subject = selected.q(name); return subject === undefined ? undefined : read_document_quad(subject, assertReadable); }),
-    });
-  };
-  const readNamespaces = make_family_selectors(name => {
-    if (disposed) throw new Error("Disposed Locus authority.");
-    const binding = resolve_livemap_library_internal(options.map, name);
-    if (binding === undefined) return undefined;
-    let handle = readFacades.get(binding.handle);
-    if (handle === undefined) { handle = readLib(binding.handle, binding.family === "parts"); readFacades.set(binding.handle, handle); }
-    return { ...binding, handle };
-  });
-
-  // Both setup and runtime definitions receive the same governed context and
-  // contribute their writes to the aggregate's single staged decision.
-  function wrapAction<A extends LocusActionPayloads>(
-    definition: LocusActionDefinition<LocusActionHandler<HsonDataInput | undefined, TMap, A>>,
-  ): LocusActionDefinition<LocusHostedAggregateAction> {
-    const { handler } = definition;
-    const execute: LocusHostedAggregateAction = (context, args) => {
-      actionSequence += 1;
-      const publicContext = Object.freeze({
-        ...readNamespaces,
-        stage: context.stage as LiveMapStagedWriter<TMap, void>,
-        seq: actionSequence,
-        origin: context.origin,
-        // Aggregate transport does not carry application events. Keep the
-        // established action context callable without fabricating a stream.
-        emitEvent: () => false,
-      }) as unknown as LocusActionContext<TMap>;
-      return handler(publicContext, args);
-    };
-    return Object.freeze({ ...definition, handler: execute });
-  }
-
   const authority = create_locus_hosted_aggregate_authority_internal({
     map: options.map,
     ...(internal.scopedDocuments === undefined ? {} : { scopedDocuments: internal.scopedDocuments }),
@@ -191,7 +109,6 @@ export function create_registry_locus_internal<
     ...(internal.gate === undefined ? {} : { gate: internal.gate }),
     ...(internal.prepareGate === undefined ? {} : { prepareGate: internal.prepareGate }),
     ...(internal.maxHistoryBytes === undefined ? {} : { maxHistoryBytes: internal.maxHistoryBytes }),
-    ...(options.authorizeAction === undefined ? {} : { authorizeAction: options.authorizeAction }),
     ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
     ...(options.sessions === undefined ? {} : { sessions: options.sessions }),
     ...(options.actionDedupe === undefined ? {} : { actionDedupe: options.actionDedupe }),
@@ -199,11 +116,10 @@ export function create_registry_locus_internal<
       ...(internal.recovery === undefined ? {} : { recovery: internal.recovery, recoveryFloorRevision: internal.recovery.checkpoint.revision }),
       ...(internal.afterRecoveryCut === undefined ? {} : { afterRecoveryCut: internal.afterRecoveryCut }),
       acquireActionActivity: () => activity.acquire("action"),
-      acquireSessionActivity: () => activity.acquire("session"),
       acquireConnectionActivity: () => activity.acquire("connection"),
       acquireRecoveryActivity: () => activity.acquire("recovery"),
     }),
-  }, definitions.map(wrapAction));
+  });
   authorityForCleanup = authority;
   const capabilities = new Map<LocusSessionId, LocusSession>();
   const retainedSessionReleases = new Map<string, () => void>();
@@ -239,16 +155,6 @@ export function create_registry_locus_internal<
   };
   const governed = make_locus_stage(options.map, submitStage,
     (definitions, ownership, css) => authority.add_owned_libraries(definitions, ownership, css), assertStageSubmissionAllowed, assertReadable);
-
-  const actions: Locus<TMap, TActions>["actions"] = Object.freeze({
-    define: (name, handler, configuration) => authority.defineAction(() => wrapAction(capture_locus_action_definition(name, handler, configuration))),
-    trigger: (name, args) => authority.dispatch_message({
-      type: "action",
-      id: `locus-trigger-${++triggerSequence}`,
-      name,
-      ...(args === undefined ? {} : { payload: args }),
-    }, true),
-  });
 
   function with_client_capture<TResult>(sessionId: LocusSessionId, key: object,
     consume: (snapshot: AuthorityProjectionSnapshot, effective: import("./locus.projection.js").LocusEffectiveProjection) => TResult): TResult {
@@ -299,7 +205,7 @@ export function create_registry_locus_internal<
       },
       now,
       update: (scope, context) => authority.sessions.updateProjection(sessionId, scope, context, key),
-      revoke: () => !disposed && authority.sessions.key(sessionId) === key && authority.sessions.revoke(sessionId),
+      revoke: () => !disposed && authority.sessions.revoke(sessionId, key),
     });
     let deliveryStarted = false;
     register_scout_session(session, { map: options.map,
@@ -367,10 +273,9 @@ export function create_registry_locus_internal<
       onChange: authority.sessions.onChange,
       dispose: authority.sessions.dispose,
     }),
-    actions,
     actionRequests: authority.actionRequests,
     stage: governed.stage,
-    dispatchAction: (message: LocusClientActionMessage<TActions>) => authority.dispatch_message(message),
+    dispatchAction: (message: LocusDocumentClientActionMessage) => authority.dispatch_message(message),
     dispose: () => {
       if (disposed) return;
       disposed = true;
@@ -386,7 +291,7 @@ export function create_registry_locus_internal<
   register_locus_map_internal(locus, options.map);
   register_locus_semantic_attachment_internal(locus, ({ notice, connection, onClose }) =>
     authority.attach(notice, connection, onClose), authority.debug().effectiveLiveWireBytes);
-  alias_locus_remote_action_admission_internal(locus, authority);
+  register_locus_application_port(locus, authority.application);
   alias_locus_retained_action_status_internal(locus, authority);
   return Object.freeze({ locus, run_exclusive: authority.run_exclusive });
   } catch (cause) {

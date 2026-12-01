@@ -1,4 +1,4 @@
-import { hsonLiveMap, type HsonSchema, type LocusDefinitions } from "../src/index.js";
+import { hsonLiveMap, type HsonSchema, type LocusActionContext, type LocusDefinitions } from "../src/index.js";
 import type { DataValueRead } from "../src/core/data-value.types.js";
 declare const schema: HsonSchema<{ rows: readonly { title: string }[]; optional?: number }, "data">;
 const definitions = { deck: { json: { rows: [] }, schema }, page: { document: "<main/>", stylesheet: "main{color:red}", access: "shared" },
@@ -65,11 +65,11 @@ roots.data.object.at([]).object.setKey("other", true);
 roots.data.array.snap() satisfies readonly DataValueRead[];
 // @ts-expect-error Initial contents are not persistent field evidence.
 roots.data.object.at(["first"]).snap() satisfies number;
-hsonLiveMap.locus.create(definitions, { actions: { inspect(context) {
-  context.data.deck.at(["rows"]).array.map(row => row.title);
-  // @ts-expect-error The action context remains read-only.
-  context.data.deck.at(["rows"]).array.push({ title: "forbidden" });
-} } });
+const actionMap = hsonLiveMap.fromLibraries({ deck: definitions.deck });
+declare const actionContext: LocusActionContext<typeof actionMap>;
+actionContext.data.deck.at(["rows"]).array.map(row => row.title);
+// @ts-expect-error The action context remains read-only.
+actionContext.data.deck.at(["rows"]).array.push({ title: "forbidden" });
 // @ts-expect-error Client-local initializer collision is rejected statically too.
 hsonLiveMap.locus.create(definitions, { local: [{ name: "page", initializer: { json: 1 } }] });
 

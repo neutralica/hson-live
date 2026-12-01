@@ -130,12 +130,6 @@ export type LocusActionOrigin =
     kind: "direct";
   }>;
 
-export type LocusActionAuthorizationSession = Readonly<{
-  sessionId: LocusSessionId;
-  epoch: LocusConnectionEpoch;
-  resumable: boolean;
-}>;
-
 /**
  * Opaque, transport-supplied attachment context for one Locus connection.
  *
@@ -147,24 +141,6 @@ export type LocusConnectionContext = Readonly<{
   principalId?: string;
   attachment?: unknown;
 }>;
-
-export type LocusActionAuthorizationContext<
-  TActions extends LocusActionPayloads = LocusActionPayloads,
-> = Readonly<{
-  /** Startup names are suggested, and additive registration can supply any string. */
-  action: (keyof TActions & string) | (string & {});
-  session: LocusActionAuthorizationSession;
-  payload: HsonDataValue | undefined;
-  logicalMapId: LocusLogicalMapId;
-  incarnationId: LocusIncarnationId;
-  connection?: LocusConnectionContext;
-}>;
-
-export type LocusActionAuthorizer<
-  TActions extends LocusActionPayloads = LocusActionPayloads,
-> = (
-  context: LocusActionAuthorizationContext<TActions>,
-) => boolean | Promise<boolean>;
 
 export type LocusSchema<TState = JsonValue | undefined> = Readonly<{
   state?: LocusValidator<TState> | LocusSchemaDecoder<TState>;
@@ -200,6 +176,11 @@ export type LocusClientActionMessage<
 > = {
   [TName in keyof TActions & string]: LocusClientActionMessageFor<TActions, TName>;
 }[keyof TActions & string];
+
+/** A trusted direct submission for one built-in Document operation. */
+export type LocusDocumentClientActionMessage = Omit<LocusClientActionMessage, "name"> & Readonly<{
+  name: LocusDocumentActionName;
+}>;
 
 export type LocusClientActionStatusMessage = Readonly<{
   type: "action-status";
@@ -272,11 +253,6 @@ export type LocusServerErrorMessage = Readonly<{
 }>;
 
 export type LocusClientActionResult = LocusServerAckMessage | LocusServerErrorMessage;
-
-/** Local execution always reports the invocation identity and completion position. */
-export type LocusTriggerResult =
-  | (LocusServerAckMessage & Required<Pick<LocusServerAckMessage, "completionRev">>)
-  | (LocusServerErrorMessage & Required<Pick<LocusServerErrorMessage, "id" | "ok" | "completionRev">>);
 
 export type LocusActionDelivery = "executed" | "joined" | "cached" | "rejected";
 

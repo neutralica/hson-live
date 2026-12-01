@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { ANY_DATA, Hson, hsonLiveMap, LiveMapDocumentMutationError, TransformError } from "../../src/index.js";
+import { ANY_DATA, Hson, hsonLiveHost, hsonLiveMap, LiveMapDocumentMutationError, TransformError } from "../../src/index.js";
 import type { HsonNode } from "../../src/core/types.js";
 import type { LiveMapCssOp, LiveMapDocumentRequestTarget } from "../../src/types/livemap.types.js";
 import { locus_map_internal } from "../../src/internal/governor-maps.js";
@@ -15,6 +15,8 @@ import { compile_portable_schema_definition } from "../../src/internal/hson-sche
 import { generate_hson_schema_types } from "../../src/internal/hson-schema/generate-types.js";
 import { capture_document_css_command } from "../../src/internal/document-css-commands.js";
 import { capture_document_content } from "../../src/api/livemap/livemap.document.mutation.js";
+import type { LiveHostActionDefinition } from "../../src/types/livehost.types.js";
+import { make_locus_action_response } from "../../src/api/locus/locus.action-response.js";
 import { create_locus_hosted_aggregate_internal } from "../../src/api/locus/locus.aggregate.js";
 import { bind_locus_websocket, type LocusWebSocketLike } from "../../src/api/locus/locus.websocket.js";
 import { test_echo_transport } from "../helpers/echo-websocket-transport.mts";
@@ -113,21 +115,24 @@ async function action_result_admission_cases(check: Check): Promise<void> {
       const persistence = new MemoryCheckpointAdapter();
       const locus = await hsonLiveMap.locus.resume({ state: { json: { saved: false }, schema, access: "shared" } }, {
         logicalMapId: `action-result-${route}`, persistence,
-        authorizeAction({ action, connection }) {
+      });
+      const save: LiveHostActionDefinition = {
+        target: "locus",
+        authorize({ action, connection }) {
           authorized++;
           return action === "save" && connection?.principalId === "result-tester";
         },
-        actions: {
-          // @ts-expect-error Exercise runtime admission of untyped JavaScript handler results.
-          save(context) {
-            calls++;
-            const saved = context.data.must("state").snap(["saved"]) === true;
-            const write = context.stage.data.must("state").at(["saved"]);
-            write.set(!saved);
-            return respond(() => write.set(saved));
-          },
+        // @ts-expect-error Exercise runtime admission of untyped JavaScript handler results.
+        handler(context) {
+          calls++;
+          const saved = context.data.must("state").snap(["saved"]) === true;
+          const write = context.stage.data.must("state").at(["saved"]);
+          write.set(!saved);
+          return respond(() => write.set(saved));
         },
-      });
+      };
+      const app = hsonLiveHost.create({ name: `action-results-${route}`, actions: { save } });
+      app.bind(locus);
       const remote = route === "Echo" ? action_result_echo(locus) : undefined;
       const map = locus_map_internal(locus);
       const native = { score: -0 };
@@ -139,10 +144,18 @@ async function action_result_admission_cases(check: Check): Promise<void> {
           remote.echo.connect();
           await remote.echo.session.create();
         }
+        const revoked = Proxy.revocable({}, {});
+        revoked.revoke();
+        let prototypeReads = 0;
+        const unreadable = new Proxy({}, {
+          getPrototypeOf() { prototypeReads++; throw new Error("private prototype trap"); },
+        });
         const cases: readonly ({ respond: ResultFactory } & ({ error: RegExp } | { result: HsonDataValue | undefined }))[] = [
           { respond: () => new Date(0), error: /object prototype/ },
           { respond: () => NaN, error: /number must be finite/ },
           { respond: () => { throw new Error("handler threw after staging"); }, error: /handler threw after staging/ },
+          { respond: () => { throw revoked.proxy; }, error: /^Hosted aggregate action failed\.$/ },
+          { respond: () => { throw unreadable; }, error: /^Hosted aggregate action failed\.$/ },
           { respond: async () => { await Promise.resolve(); return new Date(0); }, error: /object prototype/ },
           { respond: () => ({ get score() { getterCalls++; return 1; } }), error: /must be a data property/ },
           { respond: lateWrite => new Proxy(native, {
@@ -162,9 +175,11 @@ async function action_result_admission_cases(check: Check): Promise<void> {
           respond = test.respond;
           const beforeCalls = calls, beforeAuthorized = authorized;
           const pending = remote?.echo.action("save");
-          const result = await (pending ?? locus.dispatchAction({ type: "action", id: `save-${beforeCalls}`, name: "save" }));
+          const result = pending === undefined
+            ? make_locus_action_response(`save-${beforeCalls}`, await app.actions.invokeOn(locus, "save"))
+            : await pending;
           assert.equal(calls, beforeCalls + 1);
-          assert.equal(authorized, beforeAuthorized + (remote === undefined ? 0 : 1));
+          assert.equal(authorized, beforeAuthorized + (remote === undefined ? 0 : 2));
           if ("error" in test) {
             assert.ok(result.type === "error" && !result.ok);
             if (remote === undefined) {
@@ -210,10 +225,12 @@ async function action_result_admission_cases(check: Check): Promise<void> {
         }
         assert.equal(getterCalls, 0);
         assert.equal(reflected, 1);
+        if (remote !== undefined) assert.equal(prototypeReads, 0);
       } finally {
         remote?.echo.dispose();
         remote?.stop();
         stop();
+        await app.dispose();
         locus.dispose();
       }
     });
@@ -506,23 +523,38 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
     finally { resumed.dispose(); }
   });
 
-  await check("internal aggregate Library submission owns sources and CSS; action values capture before deferred handlers", async () => {
+  await check("internal aggregate Library submission owns sources and CSS", async () => {
     const map = hsonLiveMap.fromLibraries({ initial: { json: 0 } });
-    let called = false;
-    const aggregate = create_locus_hosted_aggregate_internal({ map, actions: { capture: (_context, payload) => {
-      called = true; return payload?.materialize();
-    } } });
+    const aggregate = create_locus_hosted_aggregate_internal({ map });
     try {
       const value = Proxy.revocable({ n: -0 }, {});
       const css = { page: { rules: [], properties: [], keyframes: [], order: [{ kind: "text" as const, text: "p{color:red}" }] } };
       const adding = aggregate.add_libraries_internal({ added: { json: value.proxy }, page: { document: "<p/>" } }, undefined, undefined, css);
       value.revoke(); css.page.order[0]!.text = "p{color:blue}"; await adding;
       assert.ok(Object.is(map.data.must("added").snap(["n"]), -0)); assert.equal(map.doc.must("page").css.snapshot(), "p{color:red}");
-      const payload = Proxy.revocable({ count: 1 }, {}), dispatched = aggregate.dispatch_action("capture", payload.proxy);
-      assert.equal(called, false); payload.revoke(); assert.deepEqual((await dispatched)?.materialize(), { count: 1 });
       const before = map.capture(); await rejected(() => Reflect.apply(aggregate.add_libraries_internal, aggregate, [{ bad: { json: new Date() } }]));
       assert.deepEqual(map.capture(), before);
     } finally { aggregate.dispose(); }
+  });
+
+  await check("direct Application arguments capture before deferred Locus work", async () => {
+    const locus = create();
+    let called = false;
+    const capture: LiveHostActionDefinition<undefined, "locus", true> = {
+      target: "locus", args: { required: true },
+      handler(_context, payload) { called = true; return payload; },
+    };
+    const app = hsonLiveHost.create({ name: "submission-ownership", actions: { capture } });
+    app.bind(locus);
+    try {
+      const payload = Proxy.revocable({ count: 1 }, {});
+      const pending = app.actions.invokeOn(locus, "capture", payload.proxy);
+      assert.equal(called, false);
+      payload.revoke();
+      const outcome = await pending;
+      assert.ok(outcome.state === "succeeded");
+      assert.deepEqual(outcome.result?.materialize(), { count: 1 });
+    } finally { await app.dispose(); locus.dispose(); }
   });
 
   await check("scoped Part QUAD convenience writes capture values while retaining occurrence authority", async () => {

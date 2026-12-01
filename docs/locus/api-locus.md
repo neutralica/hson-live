@@ -48,7 +48,7 @@ progress when disposed. Its idle lease is refreshed by admitted requests and
 stream opens; expiry releases the logical attachment under ordinary retained
 session grace rules.
 
-`hsonLiveMap.locus.create(definitions, configuration?)` takes a flat keyed authority inventory. Each definition has exactly one of `data`, `document`, or `parts`; `access: "private" | "shared"` defaults to private. Configuration, including actions and projection policy, is a separate second argument. Client-local seeds use `configuration.local: [{ name, initializer }]` and remain outside authority state. Document definitions accept `stylesheet: string | CssMap`; Parts members accept structured `css: CssMap` and separate textual `stylesheet`. Data and Parts Library definitions cannot carry a Library stylesheet. Initial document CSS is admitted at revision zero. Empty authority definitions are valid. Shared eligibility remains separate from authorization; selected HTML must be an authorized shared document. `defaultProjection` is only a default request and still passes authorization.
+`hsonLiveMap.locus.create(definitions, configuration?)` takes a flat keyed authority inventory. Each definition has exactly one of `data`, `document`, or `parts`; `access: "private" | "shared"` defaults to private. Authority configuration, including projection policy, is a separate second argument. Custom Action definitions belong to the Application. Client-local seeds use `configuration.local: [{ name, initializer }]` and remain outside authority state. Document definitions accept `stylesheet: string | CssMap`; Parts members accept structured `css: CssMap` and separate textual `stylesheet`. Data and Parts Library definitions cannot carry a Library stylesheet. Initial document CSS is admitted at revision zero. Empty authority definitions are valid. Shared eligibility remains separate from authorization; selected HTML must be an authorized shared document. `defaultProjection` is only a default request and still passes authorization.
 
 `await locus.admit({ nextPage: { document: "<main/>", access: "shared", stylesheet: "main{color:blue}" } })` admits one atomic flat keyed authority batch and returns `Promise<void>`. At least one new Library is required, names must be unique, and the batch uses the construction grammar. The existing Locus and retained selectors/Library handles remain valid across admission. The current API has no dynamic client-local admission operation. Shared classification never changes an existing session grant automatically.
 
@@ -76,27 +76,39 @@ The first argument to `locus.create(definitions, configuration?)` and `locus.res
 
 A resumed durable authority gives reconnecting clients a projected snapshot for cursors at or before its loaded revision. This reestablishes client identity after restart even when durable authority revision and incarnation are unchanged.
 
-## Application actions
+## Application Actions
 
-`locus.actions.define(name, handler, options?)` adds a function to the owning Locus. Names are nonempty strings. Duplicate names and reserved built-in Document action names throw. Construction and resume seed the same registry from `configuration.actions`. Registration leaves the authority revision and canonical state unchanged. Snapshots and checkpoints carry symbolic Descriptor references. Application setup supplies executable definitions each time a runtime starts.
+LiveHost owns custom Action definitions. Create an Application with a keyed `actions` catalog and explicitly bind each concrete Locus it serves. One definition can serve multiple Loci. A binding borrows the authority and leaves control of its lifetime with its caller.
 
 ```ts
-const advanceSchema = Hson.schema`<hson:schema:data <object <'step' <number>>>>`;
-locus.actions.define("deck.advance", advanceSlide, {
-  args: { required: true, schema: advanceSchema },
-});
-const execution = await locus.actions.trigger("deck.advance", { step: 1 });
+import { Hson } from "hson-live/hson";
+import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
+
+const AdvanceArgs = Hson.schema`<hson:schema:data <object <'step' <number>>>>`;
+const advance: LiveHostActionDefinition<typeof AdvanceArgs, "locus", true> = {
+  target: "locus",
+  args: { schema: AdvanceArgs, required: true },
+  authorize({ connection }) { return connection?.principalId === "presenter"; },
+  handler(ctx, args) {
+    const step = args.materialize().step;
+    ctx.stage.data.must("slides").at(["position"]).set(step);
+  },
+};
+const actions: Readonly<{ "deck.advance": typeof advance }> = { "deck.advance": advance };
+const app = hsonLiveHost.create({ name: "deck", actions });
+app.bind(locus);
+const execution = await app.actions.invokeOn(locus, "deck.advance", { step: 1 });
 ```
 
-The equivalent startup configuration is `actions: { "deck.advance": { handler: advanceSlide, args: { required: true, schema: advanceSchema } }, "deck.reset": resetSlide }`. Durable resume captures and validates these definitions before it loads or writes persisted state.
+Application initialization captures definitions, including their behavior, Data contract and operation policy. In a Schema-enabled authoring project, a named definition type gives the handler and policy the argument Schema's materialized types. Required arguments admit an exact object carrier or an ordinary Data object. `{}` is present, omission is optional by default, and `null` is not a top-level argument object. Use `Hson.data.fromSource()` to read encoded Hson or JSON Data. Handler results for Locus-targeted Actions admit as exact Data.
 
-Registered Action arguments are optional unless `args.required` is true. A supplied Data Schema validates the exact named Data object and its fields. An explicit `{}` counts as present. Handlers receive `(context, args)`, where `context` provides governed reads and a staged writer and `args` is `HsonDataValue | undefined`. Direct callers can supply an ordinary Data object or an exact object carrier. Use `Hson.data.fromSource()` to admit encoded JSON or Hson. Handler results can be any supported Data value.
+Trusted `app.actions.invokeOn` returns the authoritative `LocusActionTerminalOutcome` from the explicit bound Locus without a Session or remote request. It includes the execution state and completion revision. Success can complete at the current revision. An uncertain durable append fences the authority and is reported as an error whose cause is a `LocusPersistenceError` with code `LOCUS_PERSISTENCE_APPEND_UNCERTAIN`.
 
-`trigger` submits the registered action through the trusted direct queue. The next queued operation can start after the handler finishes and the aggregate makes its acceptance decision. The returned `LocusTriggerResult` carries `id`, `ok`, `seq`, and `completionRev` and either an `ack` with optional exact `result` or an `error`. A successful invocation can complete at the existing revision. An uncertain durable append fences the authority and is reported through the existing `error.cause` field as a `LocusPersistenceError` with code `LOCUS_PERSISTENCE_APPEND_UNCERTAIN`.
+Use `ctx.stage` for writes during the occupied authority turn. That turn includes governed reads, asynchronous handler work, result validation and acceptance. Awaiting another operation queued on the same Locus from inside a handler or execution-entry authorization callback can deadlock.
 
-Use `ctx.stage` for writes belonging to the current action. The runtime accepts separate submissions to the same Locus into its FIFO behind the running action. Awaiting one inside the handler can deadlock. An unawaited submission can still commit after the handler fails.
+Remote custom Actions require affirmative Application authorization at admission and again in the authority turn before execution. Locus verifies the Session, principal and bound authority. Revocation prevents queued work from starting, while eligible disconnected and reattached sessions can retain admitted work. A projected Event descriptor supplies the Action name and argument plan. Its disclosure grants no permission to execute. Built-in Document operations require a writable-Document grant both at admission and at execution.
 
-Remote custom actions require `authorizeAction` to return `true` for the validated submission and its session context. A projected Descriptor supplies a symbolic action reference. Built-in Document actions require a current session write grant both at admission and when execution begins. They also pass through `authorizeAction` when it is configured. Trusted direct actions run under the owning Locus without a remote session.
+Locus checkpoints store graph state and symbolic Event bindings. Each Application initializes its executable definitions separately. Application disposal closes admission, drains admitted work, releases bindings and disposes its own resources. The caller retains responsibility for independently disposing the Loci.
 
 ## Persistence
 

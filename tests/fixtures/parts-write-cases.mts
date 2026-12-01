@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Hson, hsonLiveMap, type HsonAuthored } from "../../src/index.js";
+import { Hson, hsonLiveHost, hsonLiveMap, type HsonAuthored, type LocusActionContext } from "../../src/index.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
 import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.js";
@@ -182,17 +182,24 @@ export async function parts_write_cases() {
   }
 
   let readWrite: (() => HsonAuthored) | undefined;
-  const locus = hsonLiveMap.locus.create(definitions, { actions: { inspect(context) {
-    const read = context.parts.components.blank;
-    assert.equal("set" in read, false); assert.equal("delete" in read, false);
-    readWrite = read.write;
-    assert.equal(readWrite(), parts.blank.write());
-    assert.equal(context.parts.components.at(["blank"]).write(), readWrite());
-  } } });
+  const locus = hsonLiveMap.locus.create(definitions);
+  const application = hsonLiveHost.create({ name: "parts-write", actions: {
+    inspect: { target: "locus", handler(context: LocusActionContext) {
+      const components = context.parts.must("components");
+      const read = components.at(["blank"]);
+      const named: unknown = Reflect.get(components, "blank");
+      assert.ok(typeof named === "object" && named !== null && "write" in named && typeof named.write === "function");
+      assert.equal("set" in named, false); assert.equal("delete" in named, false);
+      readWrite = read.write;
+      assert.equal(readWrite(), parts.blank.write());
+      assert.equal(named.write(), readWrite());
+    } },
+  } });
+  application.bind(locus);
   const locusWrite = locus.parts.components.blank.write;
   try {
     assert.equal(locusWrite(), parts.blank.write());
-    assert.equal((await locus.dispatchAction({ type: "action", id: "write", name: "inspect" })).type, "ack");
+    assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded");
     await assert.rejects(locus.parts.components.blank.delete(), /Immutable Part/);
     await assert.rejects(locus.parts.components.at([]).object.setKey("blank", blank), /Immutable Part/);
     assert.equal(locusWrite(), readWrite!());
@@ -200,7 +207,7 @@ export async function parts_write_cases() {
     const disposalArgs = new Proxy({}, { ownKeys() { locus.dispose(); return []; } });
     assert.throws(() => locus.parts.components.blank.write(disposalArgs), /disposed/i);
     assert.throws(locusWrite, /disposed/i); assert.throws(readWrite!, /disposed/i);
-  } finally { locus.dispose(); }
+  } finally { await application.dispose(); locus.dispose(); }
 
   // Existing admission owns nested occurrence lifetimes, local QUADs, and CSS.
   const styled = hsonLiveMap.fromLibraries({ components: { parts: {

@@ -1,6 +1,6 @@
 import { document_markup, document_hson } from "../../src/internal/document-representation.js";
 import assert from "node:assert/strict";
-import { Hson, hsonLiveMap, hsonTransform } from "../../src/index.js";
+import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform, type LocusActionContext } from "../../src/index.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
 
@@ -114,15 +114,20 @@ export async function representation_required_cases() {
 
   const locus = hsonLiveMap.locus.create({
     page: { document: '<main <b "before"/>/>' }, state: { json: { value: [1] } },
-  }, { actions: { inspect(context) {
-    assert.equal(context.doc.page.must.snap(), "<html><head></head><body><main><b>before</b></main></body></html>");
-    assert.equal(context.doc.page.at([1, 0, 0]).must.hson(), Hson.document`<b "before"/>`);
-    assert.deepEqual(context.data.state.at(["value"]).must.snap(), [1]);
-    assert.equal("set" in context.data.state.at(["value"]).must, false);
-    assert.equal("snap" in context.stage.doc.page.at([]), false);
-    assert.equal("must" in context.stage.data.state.at([]), false);
-  } } });
-  await locus.dispatchAction({ type: "action", id: "inspect", name: "inspect" });
+  });
+  const application = hsonLiveHost.create({ name: "required-representation", actions: {
+    inspect: { target: "locus", handler(context: LocusActionContext) {
+      const page = context.doc.must("page"), state = context.data.must("state");
+      assert.equal(page.must.snap(), "<html><head></head><body><main><b>before</b></main></body></html>");
+      assert.equal(page.at([1, 0, 0]).must.hson(), Hson.document`<b "before"/>`);
+      assert.deepEqual(state.at(["value"]).must.snap(), [1]);
+      assert.equal("set" in state.at(["value"]).must, false);
+      assert.equal("snap" in context.stage.doc.must("page").at([]), false);
+      assert.equal("must" in context.stage.data.must("state").at([]), false);
+    } },
+  } });
+  application.bind(locus);
+  assert.equal((await application.actions.invokeOn(locus, "inspect")).state, "succeeded");
   const localRequired = locus.doc.page.at([1, 0, 0]).must;
   const localElement = locus.doc.page.at([1, 0, 0]).asElement()!, localElementMust = localElement.must;
   await locus.doc.page.at([1, 0, 0]).replace("after");
@@ -142,6 +147,7 @@ export async function representation_required_cases() {
   });
   assert.throws(() => expired!(), /Expired/);
   const localLibrary = locus.doc.page.must;
+  await application.dispose();
   locus.dispose();
   assert.throws(localRequired.snap, /Disposed/); assert.throws(localLibrary.hson, /Disposed/);
 }

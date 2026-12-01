@@ -464,7 +464,7 @@ async function checkAcceptance() {
     const inputs = new Map<string, HsonDataValue | undefined>();
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(authority, [...test_application_catalog(authority),
         { name: "ui", ownership: "local", initializer: { json: { value: 0 } } }]), defaultProjection: { libraries: ["page", "ui"], systemFeatures: ["interactions"] }, authorizeProjection: () => ({ libraries: ["page", "ui"], systemFeatures: ["interactions"] }),
-      authorizeAction: ({ action }) => ["save", "omitted", "null", "required"].includes(action), actions: {
+      authorizeFixtureAction: ({ action }) => ["save", "omitted", "null", "required"].includes(action), actions: {
         save: (_context, payload) => { handled = payload; },
         omitted: {
           args: { schema: optionalInput },

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { ANY_DATA, ANY_DOCUMENT, Hson, HsonDataValue, hsonLiveMap, hsonTransform, type HsonDataInput } from "../../src/index.js";
+import { ANY_DATA, ANY_DOCUMENT, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, hsonTransform, type HsonDataInput,
+  type LiveHostActionAuthorizationContext, type LocusActionContext } from "../../src/index.js";
 import { admit_data_input, decode_hson_data_internal, encode_hson_data_internal, hson_data_value } from "../../src/api/data/hson-data.js";
 import { admit_echo_action_payload } from "../../src/api/echo/echo.request.js";
 import { decodeEndpointMessage, encodeEndpointMessage } from "../../src/api/echo/echo.semantic-codec.internal.js";
 import { decode_locus_message, encode_locus_client_message } from "../../src/api/locus/locus.protocol.js";
-import { admit_locus_remote_action_internal } from "../../src/api/locus/locus.remote-action.internal.js";
+import { attach_locus_semantic_transport_internal } from "../../src/api/locus/locus.transport.internal.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { document_composition_options } from "../../src/api/livemap/livemap.document.composition.js";
 import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.js";
@@ -291,54 +292,63 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
     assert.equal(publications, 0); assert.equal(map.rev, 0);
   });
 
-  await check("Locus Schema admission, authorizers, handlers and results use authenticated values", async () => {
+  await check("Locus-targeted Application Schema admission, authorizers, handlers and results use authenticated values", async () => {
     const schema = Hson.schema`<hson:schema:data <object <'value' <any>>>>`;
     const received: HsonDataValue[] = [], authorized: HsonDataValue[] = [];
     let resultValue: HsonDataInput = {};
-    const locus = hsonLiveMap.locus.create({ state: { json: { value: 0 } } }, {
+    const locus = hsonLiveMap.locus.create({ state: { json: { value: 0 } } });
+    const application = hsonLiveHost.create({ name: "authenticated-data-sources",
       actions: {
-        probe: { args: { schema }, handler: (_context, payload) => { received.push(payload!); return resultValue; } },
-      },
-      authorizeAction: ({ action, payload }) => {
-        assert.ok(payload instanceof HsonDataValue);
-        authorized.push(payload);
-        return action === "probe";
+        probe: {
+          target: "locus",
+          args: { schema },
+          handler(_context: LocusActionContext, payload: HsonDataValue | undefined) {
+            assert.ok(payload);
+            received.push(payload);
+            return resultValue;
+          },
+          authorize({ action }: LiveHostActionAuthorizationContext, payload: HsonDataValue | undefined) {
+            assert.ok(payload instanceof HsonDataValue);
+            authorized.push(payload);
+            return action === "probe";
+          },
+        },
       },
     });
+    application.bind(locus);
+    const attachment = attach_locus_semantic_transport_internal(locus, { notice() {} });
     let publications = 0; locus.commits.observe(() => { publications++; });
     const publicFrom = HsonDataValue.from;
     try {
+      assert.equal((await attachment.operations.submit({ type: "session-create", id: "open" })).type, "session-created");
       HsonDataValue.from = () => { throw new Error("A public factory cannot control action admission."); };
       for (const value of [...literals, -0, null, Hson.data.fromSource("[-0,null]"), Hson.data.fromSource(orderedJson), Hson.data.fromSource(orderedHson)]) {
         const expected = Hson.data.from(value); resultValue = value;
         const exactArgs = Hson.data.parse`<value ${expected.toHson()}>`;
         const payload = value instanceof HsonDataValue ? exactArgs : { value };
         assert.ok(exactArgs.entries()?.[0]?.[1].equals(expected));
-        const result = await locus.dispatchAction({ type: "action", id: "value", name: "probe", payload });
-        assert.ok(result.type === "ack" && result.result?.equals(expected));
+        const result = await application.actions.invokeOn(locus, "probe", payload);
+        assert.ok(result.state === "succeeded" && result.result?.equals(expected));
         assert.ok(received.at(-1)?.equals(exactArgs));
-        const remote = await admit_locus_remote_action_internal(locus, {
-          message: { type: "action", id: "exact", name: "probe", payload: exactArgs },
-        });
+        const remote = await attachment.operations.submit({ type: "action", id: "exact", name: "probe", payload: exactArgs });
         assert.ok(remote.type === "ack" && remote.result?.equals(expected));
         assert.strictEqual(authorized.at(-1), exactArgs);
         assert.strictEqual(received.at(-1), exactArgs);
       }
       const count = received.length, authorizationCount = authorized.length;
-      const missingField = await admit_locus_remote_action_internal(locus, {
-        message: { type: "action", id: "missing", name: "probe", payload: {} },
+      const missingField = await attachment.operations.submit({
+        type: "action", id: "missing", name: "probe", payload: Hson.data.from({}),
       });
       assert.equal(missingField.type, "error");
       assert.equal(missingField.error.code, "LOCUS_SCHEMA_INVALID_PAYLOAD");
       assert.match(missingField.error.message, /MISSING_REQUIRED/);
       for (const payload of invalidValues) {
-        const result = await Reflect.apply(locus.dispatchAction, locus, [{ type: "action", id: "invalid", name: "probe", payload }]);
-        assert.equal(result.type, "error"); assert.equal(result.error.code, "LOCUS_SCHEMA_INVALID_PAYLOAD");
+        await assert.rejects(Reflect.apply(application.actions.invokeOn, undefined, [locus, "probe", payload]), TypeError);
       }
       assert.equal(authorized.length, authorizationCount);
       assert.equal(received.length, count); assert.equal(locus.rev, 0); assert.equal(publications, 0);
       assert.deepEqual(locus.data.must("state").snap(), { value: 0 });
-    } finally { HsonDataValue.from = publicFrom; locus.dispose(); }
+    } finally { HsonDataValue.from = publicFrom; attachment.close(); await application.dispose(); locus.dispose(); }
   });
 
   await check("Echo and Locus retain exact canonical wire bytes and strict decoding", () => {

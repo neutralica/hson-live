@@ -24,6 +24,16 @@ type SessionAttachment = Readonly<{
   committed?: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch) => void;
 }>;
 
+export type LocusActionSessionAuthority = Readonly<{
+  epoch: LocusConnectionEpoch;
+  connection: LocusConnectionContext | undefined;
+}>;
+
+export type LocusHeldActionSession = Readonly<{
+  current: () => LocusActionSessionAuthority | undefined;
+  release: LocusDisposer;
+}>;
+
 type SessionRecord = {
   readonly key: object;
   readonly binding: string;
@@ -46,6 +56,7 @@ type SessionRecord = {
   fencingCount: number;
   expiryCount: number;
   resourcesDisposed: boolean;
+  actionWork?: { count: number; authority: LocusActionSessionAuthority };
 };
 
 type SessionSuccess = Readonly<{
@@ -73,9 +84,7 @@ export type LocusSessionManager = Readonly<{
   ) => LocusResult<SessionSuccess>;
   detach: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch) => boolean;
   goodbye: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch) => LocusResult<void>;
-  revoke: (sessionId: LocusSessionId) => boolean;
-  /** Permanently release one attached non-resumable operation session. */
-  release_ephemeral: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch) => boolean;
+  revoke: (sessionId: LocusSessionId, expectedKey?: object) => boolean;
   is_active: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch) => boolean;
   key: (sessionId: LocusSessionId) => object | undefined;
   binding: (sessionId: LocusSessionId) => string | undefined;
@@ -86,6 +95,8 @@ export type LocusSessionManager = Readonly<{
   projection_at_digest: (sessionId: LocusSessionId, digest: string, sequence: number) => Readonly<{
     projection: LocusEffectiveProjection; sequence: number;
   }> | undefined;
+  hold_action: (sessionId: LocusSessionId, key: object, epoch: LocusConnectionEpoch,
+    context?: LocusConnectionContext) => LocusHeldActionSession | undefined;
   principal_matches: (sessionId: LocusSessionId, context?: LocusConnectionContext) => boolean;
   disconnected_with_principal: (sessionId: LocusSessionId, context: LocusConnectionContext) => boolean;
   update_projection: (sessionId: LocusSessionId, expected: LocusEffectiveProjection, next: LocusEffectiveProjection) => number;
@@ -314,6 +325,9 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       detach(record.sessionId, previousEpoch + 1);
       return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session changed during reattachment.");
     }
+    if (record.actionWork !== undefined) {
+      record.actionWork.authority = Object.freeze({ epoch: record.epoch, connection: context });
+    }
     emit(Object.freeze({ kind: "attached", session: diagnostic(record), attachment: "reattached" }));
     if (!committedCurrent()) {
       detach(record.sessionId, previousEpoch + 1);
@@ -356,9 +370,11 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     return ok(undefined);
   }
 
-  function revoke(sessionId: LocusSessionId): boolean {
+  function revoke(sessionId: LocusSessionId, expectedKey?: object): boolean {
     const record = sessions.get(sessionId);
-    if (!record || record.state === "expired" || record.state === "revoked") return false;
+    if (disposed || record === undefined || record.state === "revoked"
+      || (expectedKey !== undefined && record.key !== expectedKey)) return false;
+    if (record.state === "expired" && (expectedKey !== record.key || !detached_with_action_work(record))) return false;
     const previous = record.attachment;
     const stopExpiry = record.stopExpiry;
     record.stopExpiry = undefined;
@@ -375,21 +391,6 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     }
     dispose_resources(record);
     emit(Object.freeze({ kind: "revoked", session: diagnostic(record), reason: "policy_revoked" }));
-    return true;
-  }
-
-  function release_ephemeral(sessionId: LocusSessionId, epoch: LocusConnectionEpoch): boolean {
-    const record = sessions.get(sessionId);
-    if (!record || record.resumable || record.epoch !== epoch) return false;
-    if (record.state === "attached") {
-      record.attachment = undefined;
-      record.state = "revoked";
-      dispose_resources(record);
-      emit(Object.freeze({ kind: "revoked", session: diagnostic(record), reason: "goodbye" }));
-    } else if (record.state !== "revoked" && record.state !== "expired") {
-      return false;
-    }
-    sessions.delete(sessionId);
     return true;
   }
 
@@ -435,6 +436,33 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     const record = sessions.get(sessionId);
     return !disposed && record?.state === "disconnected" && record.resumable
       && record.principalId === context.principalId;
+  }
+
+  function detached_with_action_work(record: SessionRecord): boolean {
+    return record.state === "expired" && !record.resumable && record.disconnectedAt !== undefined
+      && record.actionWork !== undefined;
+  }
+
+  function hold_action(sessionId: LocusSessionId, key: object, epoch: LocusConnectionEpoch,
+    context?: LocusConnectionContext): LocusHeldActionSession | undefined {
+    const record = sessions.get(sessionId);
+    if (record?.key !== key || record.principalId !== context?.principalId || !is_active(sessionId, epoch)) return undefined;
+    const work = record.actionWork ??= { count: 0, authority: Object.freeze({ epoch, connection: context }) };
+    work.count++;
+    let held = true;
+    return Object.freeze({
+      current: () => {
+        if (!held || disposed || record.actionWork !== work) return undefined;
+        return record.state === "attached" || record.state === "disconnected" || detached_with_action_work(record)
+          ? work.authority : undefined;
+      },
+      release: () => {
+        if (!held) return;
+        held = false;
+        work.count--;
+        if (record.actionWork === work && work.count === 0) record.actionWork = undefined;
+      },
+    });
   }
 
   function principal_matches(sessionId: LocusSessionId, context?: LocusConnectionContext): boolean {
@@ -508,6 +536,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       record.stopExpiry?.();
       record.stopExpiry = undefined;
       record.attachment = undefined;
+      record.actionWork = undefined;
       const revoke = record.state !== "expired" && record.state !== "revoked";
       if (revoke) record.state = "revoked";
       record.disconnectedAt = undefined;
@@ -519,7 +548,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     listeners.clear();
   }
 
-  return Object.freeze({ create, reattach, detach, goodbye, revoke, release_ephemeral, is_active,
-    key, binding, epoch, credential, projection, projection_sequence, projection_at_digest, principal_matches, disconnected_with_principal,
+  return Object.freeze({ create, reattach, detach, goodbye, revoke, is_active,
+    key, binding, epoch, credential, projection, projection_sequence, projection_at_digest, hold_action, principal_matches, disconnected_with_principal,
     update_projection, resumable_projections, debug, onChange, dispose });
 }

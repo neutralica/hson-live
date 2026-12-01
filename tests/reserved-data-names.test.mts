@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { ANY_DATA, ANY_DOCUMENT, Hson, hsonLiveMap, hsonTransform, read_transform_error_details, type LiveMapDataLibrary } from "../src/index.js";
+import { ANY_DATA, ANY_DOCUMENT, Hson, hsonLiveHost, hsonLiveMap, hsonTransform, read_transform_error_details, type LiveMapDataLibrary } from "../src/index.js";
 import type { JsonValue } from "../src/core/types.js";
 import { is_Node } from "../src/core/node-guards.js";
 import { HsonDataValue, decode_hson_data_internal } from "../src/api/data/hson-data.js";
 import { compiled_hson_schema_of } from "../src/api/schema/hson-schema.js";
+import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.js";
 import { parse_ordered_json_text } from "../src/core/exact-data-codec.js";
 import { evaluate_static_schema_candidate } from "../src/internal/hson-schema/candidate-evaluation.js";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.js";
@@ -158,34 +159,37 @@ await check("D2 direct Part Data rejects before writing; source validation stays
 });
 
 await check("action input rejects before handlers and invalid computed results cannot certify success", async () => {
-  let executions = 0, computations = 0, resultValue: unknown = null;
-  const locus = hsonLiveMap.locus.create({ state: { json: { value: 0 } } }, {
+  let executions = 0, computations = 0, resultValue: JsonValue = null;
+  const locus = hsonLiveMap.locus.create({ state: { json: { value: 0 } } });
+  const application = hsonLiveHost.create({ name: "reserved-data-names",
     actions: {
-      probe: () => { executions++; },
-      // @ts-expect-error Deliberately invalid output exercises runtime admission.
-      result: () => { computations++; return resultValue; },
+      probe: { target: "locus", authorize: () => true, handler() { executions++; } },
+      result: { target: "locus", handler() { computations++; return resultValue; } },
     },
   });
+  application.bind(locus);
+  const attachment = attach_locus_semantic_transport_internal(locus, { notice() {} });
   let publications = 0;
   locus.commits.observe(() => { publications++; });
   try {
+    assert.equal((await attachment.operations.submit({ type: "session-create", id: "open" })).type, "session-created");
     for (const payload of invalidValues) {
-      const rejected = await Reflect.apply(locus.dispatchAction, locus, [{ type: "action", id: "invalid", name: "probe", payload }]);
+      const rejected = await Reflect.apply(attachment.operations.submit, undefined, [{ type: "action", id: "invalid", name: "probe", payload }]);
       assert.equal(rejected.type, "error");
       assert.equal(rejected.error.code, "LOCUS_SCHEMA_INVALID_PAYLOAD");
       assert.equal(executions, 0);
       resultValue = payload;
-      const result = await locus.dispatchAction({ type: "action", id: "result", name: "result" });
-      assert.equal(result.type, "error");
-      if (result.type === "error") assert.equal(result.error.code, "LOCUS_ACTION_FAILED");
+      const result = await application.actions.invokeOn(locus, "result");
+      assert.ok(result.state === "failed");
+      assert.equal(result.error.code, "LOCUS_ACTION_FAILED");
     }
     assert.equal(computations, invalidValues.length);
     for (const source of sources) assert.throws(() => Hson.data.fromSource(source));
     assert.equal(locus.rev, 0); assert.equal(publications, 0);
     assert.deepEqual(locus.data.must("state").snap(), { value: 0 });
-    const accepted = await locus.dispatchAction({ type: "action", id: "valid", name: "probe", payload: Hson.data.from({ text: "$_meta _hson_root" }) });
+    const accepted = await attachment.operations.submit({ type: "action", id: "valid", name: "probe", payload: Hson.data.from({ text: "$_meta _hson_root" }) });
     assert.equal(accepted.type, "ack"); assert.equal(executions, 1);
-  } finally { locus.dispose(); }
+  } finally { attachment.close(); await application.dispose(); locus.dispose(); }
 });
 
 await check("interaction args and payload reject without replacing installed descriptors", () => {

@@ -1,7 +1,7 @@
 import {
   bind_node_locus_websocket,
 } from "hson-live/locus/node";
-import type { LiveHostApplication } from "hson-live/livehost";
+import { hsonLiveHost, type LiveHostActionDefinition, type LiveHostApplication } from "hson-live/livehost";
 import { hsonLiveMap } from "hson-live/livemap";
 import { Hson } from "hson-live/hson";
 import {
@@ -27,11 +27,15 @@ const pointerLocus = hsonLiveMap.locus.create({
       key: "<hson:event on:key:down host:MOVE key:str=^{key.key} ctrl:data=^{key.ctrlKey} <> >" } } } },
   page: { document: Hson.document`<hson-part at=controls/handle/>` },
 });
-pointerLocus.actions.define("MOVE", (ctx, args) => {
-  // @ts-expect-error A hosted Action receives Data without access to the browser event.
-  void ctx.event;
-  return args;
-});
+const move: LiveHostActionDefinition = {
+  target: "locus", handler(ctx, args) {
+    // @ts-expect-error A hosted Action receives Data without access to the browser event.
+    void ctx.event;
+    return args;
+  },
+};
+const pointerApp = hsonLiveHost.create({ name: "pointer", actions: { MOVE: move } });
+pointerApp.bind(pointerLocus);
 
 // TLS material is an explicit Node-only startup choice; the application stays unchanged.
 void start_node_application_host({ applications: [application], http2: { key: "PEM key", cert: "PEM certificate" } });

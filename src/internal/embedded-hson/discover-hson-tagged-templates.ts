@@ -89,10 +89,13 @@ export function selected_hson_value_declaration(typescript: typeof ts, checker: 
   return site;
 }
 
+type OfficialHsonPackageBinding = "Hson" | "HsonDataValue" | "HsonData" | "HsonDocument" | "HsonAuthored"
+  | "HsonFromSchema" | "JsonFromSchema" | "LiveHostActionDefinition";
+
 /** Require the lexical import binding, rather than a matching symbol name or filename. */
 export function is_official_hson_package_binding(
   identifier: ts.Identifier,
-  expected: "Hson" | "HsonDataValue" | "HsonData" | "HsonDocument" | "HsonAuthored" | "HsonFromSchema" | "JsonFromSchema",
+  expected: OfficialHsonPackageBinding,
   checker: ts.TypeChecker,
   requireResolvedOrigin = false,
   typescript: typeof ts = defaultTs,
@@ -108,7 +111,9 @@ export function is_official_hson_package_binding(
   const imported = clause.parent;
   const officialImport = typescript.isImportDeclaration(imported)
     && typescript.isStringLiteral(imported.moduleSpecifier)
-    && supportedPackageSpecifiers.has(imported.moduleSpecifier.text)
+    && (expected === "LiveHostActionDefinition"
+      ? ["hson-live", "hson-live/livehost"].includes(imported.moduleSpecifier.text)
+      : supportedPackageSpecifiers.has(imported.moduleSpecifier.text))
     && (declaration.propertyName?.text ?? declaration.name.text) === expected
     && (expected !== "Hson" || !declaration.isTypeOnly && !clause.isTypeOnly);
   if (!officialImport) return false;
@@ -150,8 +155,9 @@ export function hson_package_declaration_path(fileName: string): string | undefi
   }
 }
 
-function official_declaration_origin(fileName: string, expected: "Hson" | "HsonDataValue" | "HsonData" | "HsonDocument" | "HsonAuthored" | "HsonFromSchema" | "JsonFromSchema"): boolean {
+function official_declaration_origin(fileName: string, expected: OfficialHsonPackageBinding): boolean {
   const path = hson_package_declaration_path(fileName);
+  if (expected === "LiveHostActionDefinition") return path === "src/types/livehost.types.ts" || path === "dist/types/livehost.types.d.ts";
   return path !== undefined && (expected === "Hson"
     ? ["src/index.ts", "src/hson-authoring.ts", "dist/index.d.ts", "dist/hson-authoring.d.ts"].includes(path)
     : ["src/index.ts", "src/hson-authoring.ts", "src/api/transform/transform.types.ts", "src/api/data/hson-data.ts",
@@ -419,6 +425,7 @@ export function package_value_import(typescript: typeof ts, checker: ts.TypeChec
   if (clause.isTypeOnly || !typescript.isImportDeclaration(statement) || !typescript.isStringLiteral(statement.moduleSpecifier)) return undefined;
   const specifier = statement.moduleSpecifier.text;
   const entry = specifier === "hson-live" ? "index" : specifier === "hson-live/livemap" ? "api/livemap/index"
+    : specifier === "hson-live/livehost" ? "api/livehost/index"
     : specifier === "hson-live/hson" ? "hson-authoring" : undefined;
   const file = checker.getSymbolAtLocation(statement.moduleSpecifier)?.valueDeclaration;
   if (!entry || !file || !typescript.isSourceFile(file)) return undefined;

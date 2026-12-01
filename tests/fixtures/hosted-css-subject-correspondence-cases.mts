@@ -112,11 +112,10 @@ export async function queued_fixture(scoped = false, subjects = 1, native = fals
       : `<html <head/> <body ${Array.from({ length: subjects }, (_, index) => `<p @:${index === 0 ? "label" : `subject${index}`}/>`).join(" ")}/>/>` },
     state: { json: { n: 0 } },
   });
-  let onAuthorize = () => {};
   let writable = true;
   const control = create_registry_locus_internal({ map, libraries: [
     { name: "parts", ownership: "private" }, { name: "page", ownership: "shared" }, { name: "state", ownership: "shared" },
-  ], authorizeAction: () => { onAuthorize(); return true; }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, writableDocuments: writable ? ["page"] : [] }) }, { scopedDocuments: "auto" });
+  ], authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, writableDocuments: writable ? ["page"] : [] }) }, { scopedDocuments: "auto" });
   const locus = control.locus, session = await locus.session.create({ libraries: ["page", "state"] });
   const binding = bind_locus_http(locus, { endpoint: "/subjects" });
   const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://subjects.test/subjects",
@@ -147,7 +146,7 @@ export async function queued_fixture(scoped = false, subjects = 1, native = fals
       return root === undefined ? undefined : snapshot(root);
     },
     writable(value: boolean) { writable = value; },
-    onAuthorize(callback: () => void) { onAuthorize = callback; },
+    waitForAdmission: () => eventually(() => locus.actionRequests.debug().pendingRequestCount === 1),
     close() { continuation?.dispose(); echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); } };
 }
 
@@ -166,10 +165,9 @@ export async function hosted_css_subject_ordering_cases() {
     const barrier = f.run_exclusive(async () => { entered.resolve(); await release.promise; });
     await entered.promise;
     const earlier = f.locus.stage(w => w.data.must("state").at(["n"]).set(1));
-    const received = deferred(); f.onAuthorize(received.resolve);
     const pending = f.page.css(subject_operation(quid, "red"));
     const settled = assert.rejects(pending, /stale|position/);
-    await received.promise; f.onAuthorize(() => {});
+    await f.waitForAdmission();
     release.resolve(); await barrier; await earlier; await settled;
     assert.equal(f.locus.rev, 1); assert.equal(f.map.doc.must("page").css.snapshot(), "");
     await caught_up(f.echo, f.locus.rev);
@@ -181,16 +179,14 @@ export async function hosted_css_subject_ordering_cases() {
       subjectContext: { at: { logicalMapId: f.locus.logicalMapId, incarnationId: f.locus.incarnationId,
         sessionId: f.echo.session.sessionId!, revision: f.locus.rev, projectionSequence: 0 },
         subjects: [{ name: "_123456789", path: [...r.overlay.pathForQuid(quid)!], disposition: "disposable" }] } };
-    const held = deferred(), unhold = deferred(), admitted = deferred();
+    const held = deferred(), unhold = deferred();
     const blocked = f.run_exclusive(async () => { held.resolve(); await unhold.promise; });
     await held.promise;
-    f.onAuthorize(admitted.resolve);
     const request = f.echo.action("document.css", portable);
-    await admitted.promise;
-    const joinedAdmission = deferred(); f.onAuthorize(joinedAdmission.resolve);
+    await f.waitForAdmission();
     const joined = f.echo.retryAction(request.request);
-    await joinedAdmission.promise;
-    f.onAuthorize(() => {}); unhold.resolve(); await blocked;
+    await eventually(() => f.locus.actionRequests.debug().pendingWaiterCount === 2);
+    unhold.resolve(); await blocked;
     const accepted = await request; assert.equal(accepted.type, "ack", JSON.stringify(accepted));
     const duplicate = await joined; assert.equal(duplicate.type, "ack"); assert.equal(duplicate.delivery, "joined");
     assert.equal(f.locus.rev, 3, "Joined duplicate publishes once");
@@ -230,17 +226,17 @@ export async function hosted_css_subject_ordering_cases() {
 
 export async function hosted_css_subject_revocation_race_cases() {
   for (const subject of [false, true]) {
-    const f = await queued_fixture(), entered = deferred(), release = deferred(), admitted = deferred();
+    const f = await queued_fixture(), entered = deferred(), release = deferred();
     try {
       const document = document_css_subjects_internal(f.receiver.doc.must("page"));
       const quid = authority(f.receiver).documentQuad(document.owner, "label", undefined)!.quid;
       const barrier = f.run_exclusive(async () => { entered.resolve(); await release.promise; });
-      await entered.promise; f.onAuthorize(admitted.resolve);
+      await entered.promise;
       const before = f.state();
       const pending = f.page.css(subject ? subject_operation(quid, "red") : { domain: "css", kind: "rule",
         ruleKey: "ordinary", scopes: [], rule: { ruleKey: "ordinary", selector: ".ordinary", scopes: [], declarations: [["color", "red"]] } });
       const denied = assert.rejects(pending);
-      await admitted.promise;
+      await f.waitForAdmission();
       assert.equal(f.session.revoke(), true);
       release.resolve(); await barrier;
       await f.run_exclusive(() => {}); // Drain the authority work after its session was revoked.

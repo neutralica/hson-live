@@ -1,5 +1,6 @@
 import { is_browser_html_producer, type BrowserHtmlProducer } from "../../internal/browser-html-producer.js";
-import type { LiveHost, LiveHostApplication, LiveHostHttpMethod, LiveHostRequestRoute } from "../../types/livehost.types.js";
+import type { LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostHttpMethod, LiveHostRequestRoute } from "../../types/livehost.types.js";
+import { create_application_actions } from "./livehost.actions.js";
 
 type ResponseHandler = LiveHostRequestRoute["handle"];
 type HtmlProducer = BrowserHtmlProducer;
@@ -14,8 +15,8 @@ function is_request_tuple(value: unknown): value is RequestTuple {
   return Array.isArray(value) && typeof value[0] === "string" && is_request_handler(value[1]);
 }
 
-export type LiveHostCreateInput = Omit<LiveHostApplication, "dispose"> &
-  Partial<Pick<LiveHostApplication, "dispose">>;
+export type LiveHostCreateInput<A extends LiveHostActionCatalog = LiveHostActionCatalog> = Omit<LiveHostApplication, "dispose"> &
+  Partial<Pick<LiveHostApplication, "dispose">> & Readonly<{ actions?: A }>;
 
 /** An ordinary application with pre-bind authoring operations. */
 function request_route(method: string, path: string, handler: RequestHandler): LiveHostRequestRoute {
@@ -51,16 +52,15 @@ function http_method(method: string, destination?: LiveHostRequestRoute[]): Live
   return construct;
 }
 
-function create(input: LiveHostCreateInput): LiveHost {
+function create<const A extends LiveHostActionCatalog = {}>(input: LiveHostCreateInput<A>): LiveHost<A> {
   const requests = [...(input.requests ?? [])];
   const ready = input.ready?.bind(input);
-  const dispose = input.dispose?.bind(input) ?? (() => undefined);
   return {
     name: input.name,
     requests,
     ...(input.connections === undefined ? {} : { connections: [...input.connections] }),
     ...(ready === undefined ? {} : { ready }),
-    dispose,
+    ...create_application_actions(input.name, input.actions, input.dispose?.bind(input)),
     add(...routes) { requests.push(...routes); },
     GET: http_method("GET", requests),
     POST: http_method("POST", requests),

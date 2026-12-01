@@ -1,4 +1,4 @@
-import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
+import { create_locus_fixture, invoke_fixture_action } from "./helpers/locus-definition-fixture.mts";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { test_application_catalog } from "./helpers/hosted-catalog.mts";
@@ -367,7 +367,7 @@ await check("retained session and admitted action own independent activity block
   const socket = socket_fixture();
   bind_locus_websocket(locus, socket.socket);
   await create_session(socket);
-  const action = locus.dispatchAction({ type: "action", id: "slow-1", name: "slow" });
+  const action = invoke_fixture_action(locus, "slow");
   await entered.promise;
   socket.close();
   assert.deepEqual(

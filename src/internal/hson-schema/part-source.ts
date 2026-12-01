@@ -423,6 +423,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   const eventOwners = new Map<EventLiteral, Set<ts.CallExpression>>();
   const actionDeclarations: ActionDeclarationSource[] = [];
   const actionCalls: ts.CallExpression[] = [];
+  const hostBindings = new Map<ts.CallExpression, ts.CallExpression | undefined>();
   const owners = new Map<ts.CallExpression, ActionDeclarationSource["domain"]>();
   const parsedEvents = new Map<EventLiteral, EventSource>();
   const eventAttachments = new Map<EventLiteral, EventAttachmentSource[]>();
@@ -492,23 +493,36 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       ...(schemaInput && schema && action_args_schema_is_data(schema.graph) ? { schema: { value: schema, location: location(sources.unwrap(schemaInput)) } } : {}),
     };
   };
-  const startupDeclarations = (owner: ts.CallExpression) => {
-    const config = directRecord(owner.arguments[1]);
-    const fields = config && library_source_field_candidates(config, typescript, { methods: true });
-    const table = fields?.complete ? directRecord(fields.fields.find(field => field.name === "actions")?.value) : undefined;
+  const hostActionRecord = (input: ts.Expression | undefined) => {
+    const inline = directRecord(input);
+    if (inline !== undefined || input === undefined) return inline;
+    let named = false;
+    const source = sources.declarationSource(input, undefined, undefined, 0, annotation => {
+      if (named || !typescript.isTypeReferenceNode(annotation) || !typescript.isIdentifier(annotation.typeName)) return false;
+      named = is_official_hson_package_binding(annotation.typeName, "LiveHostActionDefinition", checker, true, typescript, sources.eligible);
+      return named;
+    });
+    return named ? directRecord(source) : undefined;
+  };
+  const hostActionDeclarations = (owner: ts.CallExpression, application: ts.CallExpression) => {
+    const config = directRecord(application.arguments[0]);
+    const configFields = config && library_source_field_candidates(config, typescript, { methods: true });
+    const table = configFields?.complete ? directRecord(configFields.fields.find(field => field.name === "actions")?.value) : undefined;
     if (!table) return;
-    const entries = library_source_field_candidates(table, typescript, { methods: true });
+    const entries = library_source_field_candidates(table, typescript);
     if (!entries.complete) return;
     for (const { name, value, declaration } of entries.fields) {
       if (!name || is_locus_document_action_name(name)) continue;
-      const record = directRecord(value);
-      const fields = record && library_source_field_candidates(record, typescript, { methods: true });
-      if (fields && (!fields.complete || fields.fields.some(field => field.name !== "handler" && field.name !== "args"))) continue;
-      const entry = fields?.fields.find(field => field.name === "handler");
-      const handler = entry?.value ?? entry?.declaration ?? value ?? declaration;
-      if (!checker.getTypeAtLocation(handler).getCallSignatures().length) continue;
+      const record = hostActionRecord(value);
+      if (record === undefined) continue;
+      const fields = library_source_field_candidates(record, typescript, { methods: true });
+      if (!fields.complete || fields.fields.some(field => !["target", "handler", "args", "authorize"].includes(field.name ?? ""))) continue;
+      const target = fields.fields.find(field => field.name === "target")?.value;
+      if (target === undefined || !typescript.isStringLiteralLike(target) || target.text !== "locus") continue;
+      const entry = fields.fields.find(field => field.name === "handler");
+      if (entry === undefined || !checker.getTypeAtLocation(entry.value ?? entry.declaration).getCallSignatures().length) continue;
       actionDeclarations.push({ owner, domain: "host", name, location: location(declaration.name ?? declaration),
-        ...actionContract(fields?.fields.find(field => field.name === "args")?.value) });
+        ...actionContract(fields.fields.find(field => field.name === "args")?.value) });
     }
   };
   // A literal Library declaration has an authored statement or initializer.
@@ -535,6 +549,39 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const domain = construction.family === "locus" ? "host" : "local";
     owners.set(call, domain);
     return domain;
+  };
+  const applicationConstructor = (input: ts.Expression): ts.CallExpression | undefined => {
+    const call = sources.declarationSource(input);
+    if (call === undefined || !typescript.isCallExpression(call) || !declarationSite(call) || call.arguments.length !== 1) return undefined;
+    const method = literal_member(call.expression, typescript);
+    if (method?.name !== "create") return undefined;
+    const member = literal_member(method.owner, typescript);
+    const receiver = member?.name === "liveHost" ? member.owner : method.owner;
+    if (!typescript.isIdentifier(receiver)) return undefined;
+    const symbol = checker.getSymbolAtLocation(receiver);
+    if (symbol === undefined) return undefined;
+    const target = package_value_import(typescript, checker, symbol, sources.eligible);
+    const declaration = target?.valueDeclaration;
+    const path = declaration === undefined ? undefined : hson_package_declaration_path(declaration.getSourceFile().fileName);
+    if (receiver === method.owner
+      ? target?.name === "hsonLiveHost" && (path === "src/api/livehost/livehost.facade.ts" || path === "dist/api/livehost/livehost.facade.d.ts")
+      : target?.name === "hson" && (path === "src/hson.ts" || path === "dist/hson.d.ts")) return call;
+    return undefined;
+  };
+  const recordHostBinding = (call: ts.CallExpression) => {
+    const method = literal_member(call.expression, typescript);
+    const target = call.arguments[0];
+    if (method?.name !== "bind" || call.arguments.length !== 1 || target === undefined || typescript.isSpreadElement(target)) return;
+    const site = sources.declarationSource(target);
+    const owner = site !== undefined && typescript.isAwaitExpression(site) ? sources.unwrap(site.expression) : site;
+    if (owner === undefined || !typescript.isCallExpression(owner) || eventOwnerDomain(owner) !== "host") return;
+    const signature = checker.getResolvedSignature(call)?.getDeclaration();
+    if (signature === undefined || !official_library_source(signature, "livehost.types")) return;
+    // A unique, direct binding provides source evidence. Additional or conditional
+    // binds leave the matching Action contract unknown.
+    const application = !hostBindings.has(owner) && declarationSite(call) && sources.eligible(call)
+      ? applicationConstructor(method.owner) : undefined;
+    hostBindings.set(owner, application);
   };
   const eventSources = (input: ts.Expression): EventSources => {
     const cached = adjacent.get(input);
@@ -1090,6 +1137,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
         if (typescript.isPropertyAccessExpression(node.expression) && node.expression.name.text === "write") writeCalls.push(node);
         if (typescript.isPropertyAccessExpression(node.expression) && node.expression.name.text === "define"
           && typescript.isPropertyAccessExpression(node.expression.expression) && node.expression.expression.name.text === "actions") actionCalls.push(node);
+        recordHostBinding(node);
         const admission = library_source_admission(node, checker, mapSymbols, false, typescript, sources.eligible);
         if (admission !== undefined) {
           const eligible = admission.eligible && sources.eligible(admission.definitions);
@@ -1101,7 +1149,6 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const owner = eligible && declarationSite(node) && !node.arguments.some(typescript.isSpreadElement) && (!incremental || sources.declarationSource(admission.receiver) === admission.owner)
             && eventOwnerDomain(admission.owner) ? admission.owner : undefined;
           const hosted = admission.operation === "create" || admission.operation === "resume" || admission.operation === "admit";
-          if (owner && hosted && !incremental) startupDeclarations(owner);
           const literalBatch = owner !== undefined && fields?.complete === true && directRecord(admission.definitions) !== undefined;
           const libraries: PartLibrarySource[] = [];
           for (const entry of fields?.fields ?? []) {
@@ -1291,23 +1338,25 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     if (complete || established.length) writes.push({ call, location: location(call), ...target,
       arguments: established, ...(complete ? {} : { partial: true }) });
   }
-  // A declaration belongs to the same lexical owner in any statement order.
-  // Keep duplicate declarations distinct. No claim is made about installation.
+  for (const [owner, application] of hostBindings) {
+    if (application !== undefined) hostActionDeclarations(owner, application);
+  }
+  // Local declarations belong to the same lexical owner in any statement
+  // order. Keep duplicates distinct without inferring installation.
   for (const call of actionCalls) {
     const method = literal_member(call.expression, typescript);
     const namespace = method && literal_member(method.owner, typescript);
     const owner = namespace && sources.declarationSource(namespace.owner);
     if (!owner || !typescript.isCallExpression(owner) || !sources.eligible(call)
       || call.arguments.length < 2 || call.arguments.length > 3) continue;
-    const domain = eventOwnerDomain(owner);
-    if (!domain) continue;
+    if (eventOwnerDomain(owner) !== "local") continue;
     const signature = checker.getResolvedSignature(call)?.getDeclaration();
-    if (!signature || !official_library_source(signature, domain === "host" ? "locus.core.types" : "local-action.types")) continue;
+    if (!signature || !official_library_source(signature, "local-action.types")) continue;
     const name = sources.declarationSource(call.arguments[0]!);
-    if (!name || !typescript.isStringLiteralLike(name) || !name.text || domain === "host" && is_locus_document_action_name(name.text)
+    if (!name || !typescript.isStringLiteralLike(name) || !name.text
       || !checker.getTypeAtLocation(call.arguments[1]!).getCallSignatures().length) continue;
     const options = directFields(call.arguments[2]);
-    actionDeclarations.push({ owner, domain, name: name.text, location: location(call.arguments[0]!),
+    actionDeclarations.push({ owner, domain: "local", name: name.text, location: location(call.arguments[0]!),
       ...actionContract(options && action_args_keys_valid([...options.keys()], "options") ? options.get("args") : undefined) });
   }
   const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, inlineEventLiterals, eventIssues, eventLiterals, parsedEvents, eventAttachments };
