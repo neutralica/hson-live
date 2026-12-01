@@ -815,14 +815,14 @@ function validate_reference_capabilities(root: HsonSchemaSemanticNode | undefine
 function validate_document_attr_capabilities(root: HsonSchemaSemanticNode | undefined, definitions: readonly HsonSchemaDefinition[], ranges: ReadonlyMap<HsonSchemaRangedNode, HsonSchemaSourceRange>, issues: HsonSchemaIssue[]): void {
   if (root === undefined) return;
   const byName = new Map(definitions.map((definition) => [definition.name, definition.schema]));
-  const attrCompatible = (input: HsonSchemaDataSemanticNode): boolean => {
+  const attrCompatible = (input: HsonSchemaDataSemanticNode): boolean | undefined => {
     const seen = new Set<string>();
     let schema = input;
     while (schema.kind === "ref") {
-      if (seen.has(schema.name)) return false;
+      if (seen.has(schema.name)) return undefined;
       seen.add(schema.name);
       const target = byName.get(schema.name);
-      if (target === undefined || target.kind === "document-element") return false;
+      if (target === undefined || target.kind === "document-element") return undefined;
       schema = target;
     }
     return schema.kind === "string" || schema.kind === "exact" && typeof schema.value === "string";
@@ -833,17 +833,29 @@ function validate_document_attr_capabilities(root: HsonSchemaSemanticNode | unde
     const items = content.kind === "document-sequence" ? content.items : content.kind === "document-repeat" ? [content.item] : [];
     for (let index = items.length - 1; index >= 0; index--) pending.push(items[index]!);
   };
-  if (root.kind === "document") enqueueContent(root.content);
-  while (pending.length) {
-    const item = pending.pop()!;
-    const target = item.kind === "document-ref" ? byName.get(item.name) : item;
-    if (target?.kind !== "document-element" || seenElements.has(target)) continue;
-    seenElements.add(target);
-    for (const attr of target.attrs) if (!attr.flag && !attrCompatible(attr.schema)) {
-      const range = ranges.get(attr.schema);
-      issues.push(Object.freeze({ code: "INVALID_REFERENCE", path: Object.freeze([]), message: "Authored valued attrs require a string-capable Schema, including through `ref`.", ...(range === undefined ? {} : { range }) }));
+  const visitPending = (reportUnknown: boolean): void => {
+    while (pending.length) {
+      const item = pending.pop()!;
+      const target = item.kind === "document-ref" ? byName.get(item.name) : item;
+      if (target?.kind !== "document-element" || seenElements.has(target)) continue;
+      seenElements.add(target);
+      for (const attr of target.attrs) if (!attr.flag) {
+        const compatible = attrCompatible(attr.schema);
+        if (compatible === false || compatible === undefined && reportUnknown) {
+          const range = ranges.get(attr.schema);
+          issues.push(Object.freeze({ code: "INVALID_REFERENCE", path: Object.freeze([]), message: "Authored valued attrs require a string-capable Schema, including through `ref`.", ...(range === undefined ? {} : { range }) }));
+        }
+      }
+      enqueueContent(target.content);
     }
-    enqueueContent(target.content);
+  };
+  if (root.kind === "document") enqueueContent(root.content);
+  visitPending(true);
+  // Definitions are authored contracts even when excluded from the issued root.
+  // Reuse the same visited set so a reachable definition is checked only once.
+  for (const definition of definitions) if (definition.schema.kind === "document-element") {
+    pending.push(definition.schema);
+    visitPending(false);
   }
 }
 
