@@ -71,9 +71,10 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   }
 
   function track(): () => void {
-    const pending = Promise.withResolvers<void>();
-    active.add(pending.promise);
-    return () => { active.delete(pending.promise); pending.resolve(); };
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    active.add(pending);
+    return () => { active.delete(pending); finish(); };
   }
 
   const binding: LocusApplicationBinding = {
