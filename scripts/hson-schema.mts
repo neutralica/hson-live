@@ -55,12 +55,15 @@ async function run_project(watch: boolean): Promise<void> {
   let published = false;
   let issues: readonly string[] = [];
   const watcher = create_schema_compiler_project_watch(projectPath, (config, program, configDiagnostics) => {
+    // Broken config inheritance leaves a fallback Program with incomplete options and membership.
+    if (configDiagnostics.length > 0) {
+      return { schemas: [], overlays: [], diagnostics: configDiagnostics.map(format_ts_diagnostic) };
+    }
     const checker = program.getTypeChecker();
-    const diagnostics: Diagnostic[] = [...configDiagnostics, ...program.getOptionsDiagnostics(), ...program.getSyntacticDiagnostics()].map(d => ({ message: format_ts_diagnostic(d) }));
+    const diagnostics: Diagnostic[] = [...program.getOptionsDiagnostics(), ...program.getSyntacticDiagnostics()].map(d => ({ message: format_ts_diagnostic(d) }));
     let schemas = discover_schemas(program, checker, diagnostics);
     try { require_schema_compiler_options(config, schemas.length); reject_schema_reexports(program, checker, schemas); }
     catch (error) { diagnostics.push({ message: error_message(error) }); schemas = []; }
-    if (configDiagnostics.length) schemas = [];
     const analysis = analyze_static_hson(program, checker, schemas, diagnostics);
     diagnostics.push(...static_schema_candidate_diagnostics(ts, program));
     // Generated precision replaces ordinary broad-tag diagnostics; missing
