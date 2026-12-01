@@ -150,3 +150,36 @@ await test("SSR bootstrap codec round trips and rejects malformed or unsupported
 
   process.stdout.write("SSR bootstrap codec acceptance passed.\n");
 });
+
+await test("local SSR round trips every Data root mode", () => {
+  const cases = [
+    { value: { x: 1 }, rule: '<object <x "number">>', mode: "data-object" },
+    { value: [1], rule: '<array "number">', mode: "data-array" },
+    { value: '<p "source"/>', rule: '"string"', mode: "data-string" },
+    { value: -0, rule: '"number"', mode: "data-number" },
+    { value: true, rule: '"boolean"', mode: "data-boolean" },
+    { value: null, rule: '"null"', mode: "data-null" },
+  ] as const;
+  for (const { value, rule, mode } of cases) {
+    const schema = SchemaHandle.fromHson(`<schema "hson:schema" type "data" root ${rule}>`);
+    const capture = hsonLiveMap.fromLibraries({ state: { json: value, schema } }).capture();
+    assert.equal(capture.libraries.find(entry => entry.name === "state")?.mode, mode);
+    const decoded = decode_ssr_bootstrap(encode_ssr_bootstrap(capture));
+    assert.equal(decoded.kind, "libraries");
+    if (decoded.kind !== "libraries") throw new Error("Expected Libraries bootstrap.");
+    const restored = install_libraries_snapshot(decoded.bootstrap).map.data.must("state");
+    assert.equal(restored.mode, mode);
+    assert.deepStrictEqual(restored.snap(), value);
+    assert.deepEqual(decoded.bootstrap, capture);
+
+    const badMode = { ...capture, libraries: capture.libraries.map(entry => entry.name === "state"
+      ? { ...entry, mode: "data-unknown" } : entry) };
+    // @ts-expect-error Deliberately malformed mode tests the runtime boundary.
+    assert.throws(() => encode_ssr_bootstrap(badMode), { code: "SSR_BOOTSTRAP_INPUT_INVALID" });
+    const mismatch: typeof capture = { ...capture, libraries: capture.libraries.map(entry => entry.name === "state"
+      ? { ...entry, mode: mode === "data-string" ? "data-number" : "data-string" } : entry) };
+    const mismatched = decode_ssr_bootstrap(encode_ssr_bootstrap(mismatch));
+    if (mismatched.kind !== "libraries") throw new Error("Expected Libraries bootstrap.");
+    assert.throws(() => install_libraries_snapshot(mismatched.bootstrap));
+  }
+});

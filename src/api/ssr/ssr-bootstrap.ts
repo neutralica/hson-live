@@ -502,7 +502,10 @@ function exact_keys(value: Readonly<Record<string, unknown>>, keys: readonly str
 }
 function safe_nonnegative_integer(value: unknown): value is number { return typeof value === "number" && Number.isSafeInteger(value) && value >= 0; }
 function is_string_array(value: unknown): value is string[] { return Array.isArray(value) && value.every((item) => typeof item === "string"); }
-function is_mode(value: unknown): value is LiveMapRootMode { return value === "document" || value === "data-object" || value === "data-array"; }
+function is_mode(value: unknown): value is LiveMapRootMode {
+  return value === "document" || value === "data-object" || value === "data-array"
+    || value === "data-string" || value === "data-number" || value === "data-boolean" || value === "data-null";
+}
 function require_mode(value: unknown): LiveMapRootMode { if (!is_mode(value)) throw new TypeError("Root mode is malformed."); return value; }
 function require_string(value: unknown): string { if (typeof value !== "string") throw new TypeError("String field is malformed."); return value; }
 function require_root_format(value: unknown): "hson-exact-value" { if (value !== "hson-exact-value") throw new TypeError("Root codec is malformed."); return value; }
