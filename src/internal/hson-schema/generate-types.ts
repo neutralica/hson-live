@@ -33,14 +33,6 @@ export function generate_hson_schema_types(name: string, root: HsonSchemaSemanti
       }
     }
   };
-  const visitDocument = (element: HsonSchemaDocumentElement): void => {
-    element.attrs.forEach((attr) => { if (!attr.flag) visitData(attr.schema); });
-    const items = element.content.kind === "document-sequence" ? element.content.items : element.content.kind === "document-repeat" ? [element.content.item] : [];
-    items.forEach((item) => {
-      if (item.kind === "document-ref") visitDefinition(item.name);
-      else if (item.kind === "document-element") visitDocument(item);
-    });
-  };
   const registerDefinition = (definitionName: string): HsonSchemaDefinition | undefined => {
     if (aliases.has(definitionName)) return;
     const definition = definitionsByName.get(definitionName);
@@ -51,17 +43,22 @@ export function generate_hson_schema_types(name: string, root: HsonSchemaSemanti
     reachableDefinitions.push(definition);
     return definition;
   };
-  const visitDefinition = (name: string): void => {
-    const definition = registerDefinition(name);
-    if (definition?.schema.kind === "document-element") visitDocument(definition.schema);
+  const visitDocumentItems = (items: readonly HsonSchemaDocumentItem[]): void => {
+    const pending = [...items].reverse();
+    while (pending.length) {
+      const item = pending.pop()!;
+      const element = item.kind === "document-ref" ? registerDefinition(item.name)?.schema : item;
+      if (element?.kind !== "document-element") continue;
+      element.attrs.forEach((attr) => { if (!attr.flag) visitData(attr.schema); });
+      const children = element.content.kind === "document-sequence" ? element.content.items
+        : element.content.kind === "document-repeat" ? [element.content.item] : [];
+      for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]!);
+    }
   };
   if (root.kind === "document") {
     const items = root.content.kind === "document-sequence" ? root.content.items : root.content.kind === "document-repeat" ? [root.content.item] : [];
-    items.forEach((item) => {
-      if (item.kind === "document-ref") visitDefinition(item.name);
-      else if (item.kind === "document-element") visitDocument(item);
-    });
-  } else if (root.kind === "document-element") visitDocument(root);
+    visitDocumentItems(items);
+  } else if (root.kind === "document-element") visitDocumentItems([root]);
   else visitData(root);
   const proof = (label: string): string => {
     const proofIndex = proofNodeCount;

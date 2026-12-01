@@ -227,7 +227,12 @@ export function compile_hson_schema_definition(
     const first = result.issues[0];
     const nodeIndex = first?.path[0] === "nodes" && typeof first.path[1] === "number" ? first.path[1] : undefined;
     const nodeSource = nodeIndex === undefined ? undefined : sources[nodeIndex];
-    const range = (nodeSource && ranges.get(nodeSource))
+    // A table-wide format overflow has no verifier node index. Anchor the
+    // reachable graph at its first excess node, without changing detached or
+    // node-specific diagnostics.
+    const excessSource = detached === undefined && first?.path.length === 1 && first.path[0] === "nodes"
+      && sources.length > CANONICAL_SCHEMA_FORMAT_LIMITS.maxGraphNodes ? sources[CANONICAL_SCHEMA_FORMAT_LIMITS.maxGraphNodes] : undefined;
+    const range = (nodeSource && ranges.get(nodeSource)) ?? (excessSource && ranges.get(excessSource))
       ?? (source.kind === "authored" ? authored_anchor(detached ? ["defs", detached.name] : [], source) : detached?.range);
     const label = nodeSource?.kind === "ref" || nodeSource?.kind === "document-ref" ? ` Reference ${JSON.stringify(nodeSource.name)} is involved.` : "";
     return Object.freeze({ ok: false, issues: Object.freeze([Object.freeze({
@@ -721,51 +726,66 @@ function lower_hson_schema_semantic_with_sources(root: HsonSchemaSemanticNode, d
     while (pending.length) pending.pop()!();
     return result;
   };
-  const lowerDocumentItem = (item: HsonSchemaDocumentItem, source: HsonSchemaRangedNode): number => {
+  // Reserve at first discovery and defer expansion in depth-first order. This
+  // preserves graph indices and shared targets without using the JS call stack.
+  const documentWork: (() => void)[] = [];
+  function lowerDocumentItem(item: HsonSchemaDocumentItem, source: HsonSchemaRangedNode): number {
     if (item.kind === "document-string") { const ref = reserve(source); nodes[ref] = { kind: "document-text" }; return ref; }
     if (item.kind === "document-ref") return lowerDocumentDefinition(item.name);
     return lowerDocumentElement(item);
-  };
-  const lowerDocumentContent = (content: HsonSchemaDocumentContent, source: HsonSchemaRangedNode): number => {
-    const ref = reserve(content.kind === "document-repeat" ? content : source); nodes[ref] = { kind: "document-sequence", items: [] };
-    if (content.kind === "document-broad") nodes[ref] = { kind: "document-broad-content" };
-    else if (content.kind === "document-empty") nodes[ref] = { kind: "document-sequence", items: Object.freeze([]) };
-    else if (content.kind === "document-string-content") { const text = reserve(source); nodes[text] = { kind: "document-text" }; nodes[ref] = { kind: "document-sequence", items: Object.freeze([text]) }; }
-    else if (content.kind === "document-sequence") nodes[ref] = { kind: "document-sequence", items: Object.freeze(content.items.map((item) => lowerDocumentItem(item, source))) };
-    else nodes[ref] = { kind: "document-repeat", item: lowerDocumentItem(content.item, source), ...(content.count === undefined ? {} : { count: content.count }) };
+  }
+  function lowerDocumentContent(content: HsonSchemaDocumentContent, source: HsonSchemaRangedNode): number {
+    const ref = reserve(content.kind === "document-repeat" ? content : source);
+    documentWork.push(() => {
+      if (content.kind === "document-broad") nodes[ref] = { kind: "document-broad-content" };
+      else if (content.kind === "document-empty") nodes[ref] = { kind: "document-sequence", items: Object.freeze([]) };
+      else if (content.kind === "document-string-content") {
+        const text = reserve(source); nodes[text] = { kind: "document-text" };
+        nodes[ref] = { kind: "document-sequence", items: Object.freeze([text]) };
+      } else if (content.kind === "document-sequence") {
+        const items: number[] = [];
+        nodes[ref] = { kind: "document-sequence", items };
+        documentWork.push(() => { nodes[ref] = { kind: "document-sequence", items: Object.freeze(items) }; });
+        for (const item of content.items.slice().reverse()) documentWork.push(() => { items.push(lowerDocumentItem(item, source)); });
+      } else {
+        const item = lowerDocumentItem(content.item, source);
+        nodes[ref] = { kind: "document-repeat", item, ...(content.count === undefined ? {} : { count: content.count }) };
+      }
+    });
     return ref;
-  };
-  const lowerDocumentElement = (element: HsonSchemaDocumentElement): number => {
+  }
+  function lowerDocumentElement(element: HsonSchemaDocumentElement): number {
     const ref = reserve(element);
-    lowerDocumentElementInto(element, ref);
+    documentWork.push(() => lowerDocumentElementInto(element, ref));
     return ref;
-  };
-  const lowerDocumentDefinition = (name: string): number => {
+  }
+  function lowerDocumentDefinition(name: string): number {
     const existing = loweredDefinitions.get(name);
     if (existing !== undefined) return existing;
     const definition = byName.get(name);
     if (definition === undefined || definition.schema.kind !== "document-element") throw new Error(`Invalid document definition reference ${JSON.stringify(name)}.`);
     const ref = reserve(definition.schema);
     loweredDefinitions.set(name, ref);
-    lowerDocumentElementInto(definition.schema, ref);
+    const element = definition.schema;
+    documentWork.push(() => lowerDocumentElementInto(element, ref));
     return ref;
-  };
-  const lowerDocumentElementInto = (element: HsonSchemaDocumentElement, ref: number): void => {
-    nodes[ref] = { kind: "document-element", tag: element.tag, content: 0 };
+  }
+  function lowerDocumentElementInto(element: HsonSchemaDocumentElement, ref: number): void {
     let attrsRef: number | undefined;
     if (element.attrs.length > 0 || element.attrsExact) {
-      attrsRef = reserve(element); nodes[attrsRef] = { kind: "document-attrs", exact: element.attrsExact, properties: [] };
+      attrsRef = reserve(element);
       nodes[attrsRef] = { kind: "document-attrs", exact: element.attrsExact, properties: Object.freeze(element.attrs.map((attr) => attr.flag
         ? Object.freeze({ name: attr.name, optional: attr.optional, flag: true } as const)
         : Object.freeze({ name: attr.name, optional: attr.optional, flag: false, value: lower(attr.schema) } as const))) };
     }
     const content = lowerDocumentContent(element.content, element);
     nodes[ref] = { kind: "document-element", tag: element.tag, ...(attrsRef === undefined ? {} : { attrs: attrsRef }), content };
-  };
+  }
   if (root.kind === "document") {
     const documentRoot = reserve(root);
     const content = lowerDocumentContent(root.content, root);
     nodes[documentRoot] = { kind: "document-root", content };
+    while (documentWork.length) documentWork.pop()!();
     return { graph: { format: CANONICAL_SCHEMA_FORMAT, capabilities: { documentRoot }, nodes: Object.freeze(nodes) }, sources: Object.freeze(sources) };
   }
   if (root.kind === "document-element") {
@@ -774,6 +794,7 @@ function lower_hson_schema_semantic_with_sources(root: HsonSchemaSemanticNode, d
     const item = lowerDocumentElement(root);
     nodes[content] = { kind: "document-sequence", items: Object.freeze([item]) };
     nodes[documentRoot] = { kind: "document-root", content };
+    while (documentWork.length) documentWork.pop()!();
     return { graph: { format: CANONICAL_SCHEMA_FORMAT, capabilities: { documentRoot }, nodes: Object.freeze(nodes) }, sources: Object.freeze(sources) };
   }
   const projectedRoot = lower(root);
@@ -794,35 +815,36 @@ function validate_reference_capabilities(root: HsonSchemaSemanticNode | undefine
 function validate_document_attr_capabilities(root: HsonSchemaSemanticNode | undefined, definitions: readonly HsonSchemaDefinition[], ranges: ReadonlyMap<HsonSchemaRangedNode, HsonSchemaSourceRange>, issues: HsonSchemaIssue[]): void {
   if (root === undefined) return;
   const byName = new Map(definitions.map((definition) => [definition.name, definition.schema]));
-  const attrCompatible = (schema: HsonSchemaDataSemanticNode, seen = new Set<string>()): boolean => {
-    if (schema.kind === "string" || schema.kind === "exact" && typeof schema.value === "string") return true;
-    if (schema.kind !== "ref" || seen.has(schema.name)) return false;
-    seen.add(schema.name);
-    const target = byName.get(schema.name);
-    return target !== undefined && target.kind !== "document-element" && attrCompatible(target, seen);
+  const attrCompatible = (input: HsonSchemaDataSemanticNode): boolean => {
+    const seen = new Set<string>();
+    let schema = input;
+    while (schema.kind === "ref") {
+      if (seen.has(schema.name)) return false;
+      seen.add(schema.name);
+      const target = byName.get(schema.name);
+      if (target === undefined || target.kind === "document-element") return false;
+      schema = target;
+    }
+    return schema.kind === "string" || schema.kind === "exact" && typeof schema.value === "string";
   };
   const seenElements = new Set<HsonSchemaDocumentElement>();
-  const visitItem = (item: HsonSchemaDocumentItem): void => {
-    if (item.kind === "document-element") visitElement(item);
-    else if (item.kind === "document-ref") {
-      const target = byName.get(item.name);
-      if (target?.kind === "document-element") visitElement(target);
-    }
-  };
-  const visitContent = (content: HsonSchemaDocumentContent): void => {
+  const pending: HsonSchemaDocumentItem[] = [];
+  const enqueueContent = (content: HsonSchemaDocumentContent): void => {
     const items = content.kind === "document-sequence" ? content.items : content.kind === "document-repeat" ? [content.item] : [];
-    items.forEach(visitItem);
+    for (let index = items.length - 1; index >= 0; index--) pending.push(items[index]!);
   };
-  const visitElement = (element: HsonSchemaDocumentElement): void => {
-    if (seenElements.has(element)) return;
-    seenElements.add(element);
-    for (const attr of element.attrs) if (!attr.flag && !attrCompatible(attr.schema)) {
+  if (root.kind === "document") enqueueContent(root.content);
+  while (pending.length) {
+    const item = pending.pop()!;
+    const target = item.kind === "document-ref" ? byName.get(item.name) : item;
+    if (target?.kind !== "document-element" || seenElements.has(target)) continue;
+    seenElements.add(target);
+    for (const attr of target.attrs) if (!attr.flag && !attrCompatible(attr.schema)) {
       const range = ranges.get(attr.schema);
       issues.push(Object.freeze({ code: "INVALID_REFERENCE", path: Object.freeze([]), message: "Authored valued attrs require a string-capable Schema, including through `ref`.", ...(range === undefined ? {} : { range }) }));
     }
-    visitContent(element.content);
-  };
-  if (root.kind === "document") visitContent(root.content);
+    enqueueContent(target.content);
+  }
 }
 
 type UnionValidationWork = { used: number; comparisons: number; exhausted: boolean };
