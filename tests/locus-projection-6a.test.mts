@@ -154,7 +154,7 @@ await test("Ownership catalogue and session projection preserve admitted data", 
     assert.equal(JSON.stringify(first).toLowerCase().includes("quid"), false);
   }
 
-  // Session creation stores one frozen effective scope. Reattachment reuses it; revocation fences it.
+  // Session creation stores one frozen scope. Reattachment can confirm it and explicit revocation terminates it.
   {
     const authority = map();
     const server = create_locus_hosted_aggregate_authority_internal({ map: authority, libraries: CATALOG,
@@ -175,6 +175,7 @@ await test("Ownership catalogue and session projection preserve admitted data", 
     await second.attached.operations.submit({ type: "session-attach", id: "reattach", credential: created.credential });
     assert.equal(second.finite.some((entry) => entry.type === "session-attached"), true);
     assert.strictEqual(server.sessions.projection(created.sessionId), scope);
+    assert.equal(first.finite.some(entry => entry.type === "session-fenced"), true);
     const otherPrincipal = attachment(server, "bob");
     await otherPrincipal.attached.operations.submit({ type: "session-attach", id: "wrong-principal", credential: created.credential });
     assert.equal(otherPrincipal.finite.some((entry) => entry.type === "session-rejected"), true);
@@ -185,7 +186,7 @@ await test("Ownership catalogue and session projection preserve admitted data", 
     assert.deepEqual(server.sessions.projection(createdB.sessionId)?.libraries.map((entry) => entry.name), ["presentation"]);
     assert.equal(server.sessions.revoke(created.sessionId), true);
     assert.equal(server.sessions.projection(created.sessionId), undefined);
-    assert.equal(second.finite.some((entry) => entry.type === "session-fenced"), true);
+    assert.equal(second.finite.some((entry) => entry.type === "session-ended"), true);
     const afterRevocation = attachment(server, "alice");
     await afterRevocation.attached.operations.submit({ type: "session-attach", id: "revoked", credential: created.credential });
     assert.equal(afterRevocation.finite.some((entry) => entry.type === "session-rejected"), true);

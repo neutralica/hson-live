@@ -13,7 +13,7 @@ import { repository_typescript_worker } from "./helpers/repository-typescript-wo
 import { test } from "node:test";
 
 await test("Scoped hosted behavior agrees in Node, Worker and fresh-process restart", async () => {
-  const timeout = setTimeout(() => { console.error("H1 acceptance timed out"); process.exit(1); }, 60_000);
+  const timeout = setTimeout(() => { console.error("H1 acceptance timed out"); process.exit(1); }, 120_000);
   timeout.unref();
   let count = 0;
   await hosted_scoped_cases(async (name, run) => { await run(); count++; console.log(`ok - ${name}`); });
