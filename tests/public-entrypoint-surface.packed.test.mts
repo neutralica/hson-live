@@ -306,7 +306,7 @@ const ownerProofs = Object.freeze({
     "LiveTreeActionContext", "LiveTreeActionHandler", "LiveTreeActions", "LocalActionResult"],
   "dist/api/livemap/index.d.ts": ["CssMap", "LiveMapGraphCommit", "LiveMapRegistryCommitObserverApi", "LiveMapSnapshot", "snap_live_path"],
   "dist/api/mirror/index.d.ts": ["DocumentMirrorErrorCode", "DOCUMENT_MIRROR_DISPOSED_ERROR_CODE"],
-  "dist/api/echo/index.d.ts": ["EchoSync", "EchoSyncStrategy"],
+  "dist/api/echo/index.d.ts": ["EchoSync", "EchoSyncStatus", "EchoSyncFailure"],
   "dist/api/locus/index.d.ts": ["LocusDefinitionOptions", "LocusResumeOptions", "LocusPersistenceAdapter"],
   "dist/api/locus/node/index.d.ts": ["bind_node_locus_websocket", "NodeLocusWebSocketOptions"],
   "dist/api/ssr/index.d.ts": ["BrowserRealizationHtml", "DocumentSsrError"],
@@ -326,6 +326,11 @@ await check("specialist contracts remain available from owning entrypoints", () 
       }
     }
   }
+});
+
+await check("Echo exposes readiness and failure without a historical synchronization strategy", () => {
+  const exports = declaration_exports("dist/api/echo/index.d.ts");
+  assert.equal(exports.includes("EchoSyncStrategy"), false);
 });
 
 await check("retired local Action message types are absent from public declarations", () => {
