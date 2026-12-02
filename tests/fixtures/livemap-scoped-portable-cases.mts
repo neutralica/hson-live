@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, type LiveMap } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
@@ -18,12 +19,12 @@ function receiver() {
   return { map, aggregate, owner, restore: (input: unknown) => aggregate.prepareScopedDocumentRestoration(owner, input) };
 }
 function unchanged(f: { map: Pick<LiveMap, "capture" | "rev" | "commits">; aggregate: ReturnType<typeof authority> }, run: () => void) {
-  const snapshot = f.map.capture(), hosted = f.aggregate.captureHosted(), checkpoint = f.aggregate.captureSemanticState();
+  const snapshot = f.map.capture(), hosted = f.aggregate.captureHosted(), checkpoint = capture_semantic_state(f.aggregate);
   const ledger = f.aggregate.identityEpoch().issued(), rev = f.map.rev; let commits = 0;
   const off = f.map.commits.observe(() => commits++);
   try { run(); } finally { off(); }
   assert.deepEqual(f.map.capture(), snapshot); assert.deepEqual(f.aggregate.captureHosted(), hosted);
-  assert.deepEqual(f.aggregate.captureSemanticState(), checkpoint);
+  assert.deepEqual(capture_semantic_state(f.aggregate), checkpoint);
   assert.equal(f.aggregate.identityEpoch().issued(), ledger); assert.equal(f.map.rev, rev); assert.equal(commits, 0);
 }
 function fixture() {

@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
 import { Hson, add_interaction, hsonLiveHost, hsonLiveMap, hsonTransform, remove_interaction, replace_interaction, type LiveMap, type LiveMapDocumentPart } from "../../src/index.ts";
@@ -751,7 +752,7 @@ async function composition_cases() {
       assert.ok(descriptor.data?.equals(panel_args(expected)));
     }
     assert.ok(all[5]?.data?.equals(Hson.data.from({ title: "<step 3>" })));
-    const beforeFailure = authority(map).captureSemanticState();
+    const beforeFailure = capture_semantic_state(authority(map));
     const epoch = authority(map).identityEpoch().current();
     await assert.rejects(locus.stage(stage => {
       const page = stage.doc.must("page");
@@ -760,7 +761,7 @@ async function composition_cases() {
     }), /missing/);
     assert.equal(published, 1);
     assert.equal(authority(map).identityEpoch().current(), epoch);
-    assert.deepEqual(authority(map).captureSemanticState(), beforeFailure);
+    assert.deepEqual(capture_semantic_state(authority(map)), beforeFailure);
 
     await locus.stage(stage => stage.doc.must("page").content.move(parent, 1, 0));
     const moved = descriptors(map);
@@ -798,14 +799,14 @@ async function composition_cases() {
   assert.deepEqual(descriptors(mapWithEmptyPage).map(entry => entry.path), [[...parent.path, 0]]);
   const aggregate = authority(mapWithEmptyPage);
   const page = aggregate.libraries().at(-1)!;
-  const beforeDetached = aggregate.captureSemanticState();
+  const beforeDetached = capture_semantic_state(aggregate);
   const source = (text: string) => ({ root: parse_authored_document_library(text).root });
   assert.throws(() => aggregate.prepareScopedDocument(page, source(invocation)), /Detached scoped preparation cannot carry authored interactions/);
   const plain = aggregate.prepareScopedDocument(page, source("<main <i/>/>"));
   assert.throws(() => aggregate.prepareScopedDocumentOperations(plain, [{
     domain: "graph", op: "insert-content", target: parent, index: 0, content: connector(invocation),
   }]), /Detached scoped preparation cannot carry authored interactions/);
-  assert.deepEqual(aggregate.captureSemanticState(), beforeDetached);
+  assert.deepEqual(capture_semantic_state(aggregate), beforeDetached);
   const revision = mapWithEmptyPage.rev;
   mapWithEmptyPage.addLibraries({ next: { document: invocation } });
   assert.equal(mapWithEmptyPage.rev, revision + 1);
@@ -897,10 +898,10 @@ async function live_library_projection_cases() {
     assert.doesNotMatch(JSON.stringify(plain), /OPEN_PANEL|canonical-interactions/);
 
     assert.ok(enabled.map && featureless.map);
-    const rejected = authority(featureless.map), before = rejected.captureSemanticState();
+    const rejected = authority(featureless.map), before = capture_semantic_state(rejected);
     const expectedIds = [...descriptors(map).map(entry => entry.id), "local-descriptor"];
     assert.throws(() => featureless.installProjectedTopology(capable.commit.topology!, plain.commit.registryDigest), /interactions feature/);
-    assert.deepEqual(rejected.captureSemanticState(), before);
+    assert.deepEqual(capture_semantic_state(rejected), before);
     assert.throws(() => featureless.map!.doc.must("page"));
     featureless.installProjectedTopology(plain.commit.topology, plain.commit.registryDigest);
     assert.deepEqual(ids(featureless.map), ["local-descriptor"]);
@@ -931,7 +932,7 @@ async function hosted_library_cases() {
     authorizeProjection: ({ requested }: { requested: import("../../src/types/locus.projection.types.ts").LocusRequestedProjection }) => requested };
   const locus = hsonLiveMap.locus.create(startup, config);
   const map = locus_map_internal(locus), aggregate = authority(map);
-  const initial = aggregate.captureSemanticState(), epoch = aggregate.identityEpoch().current();
+  const initial = capture_semantic_state(aggregate), epoch = aggregate.identityEpoch().current();
   const issued = aggregate.identityEpoch().issued(), registry = aggregate.hostedRegistry();
   const system = aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY);
   assert.ok(system);
@@ -943,7 +944,7 @@ async function hosted_library_cases() {
   const off = aggregate.observe(commit => published.push({ topology: commit.hosted?.topology,
     descriptors: descriptors(map).length }));
   const unchanged = () => {
-    assert.deepEqual(aggregate.captureSemanticState(), initial);
+    assert.deepEqual(capture_semantic_state(aggregate), initial);
     assert.equal(aggregate.hostedRegistry(), registry);
     assert.equal(aggregate.identityEpoch().issued(), issued);
     assert.equal(aggregate.identityEpoch().current(), epoch);

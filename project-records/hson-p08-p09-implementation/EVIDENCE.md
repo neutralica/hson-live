@@ -27,7 +27,8 @@ A direct cut retains detached canonical graphs and companion state for fresh ini
 - Direct admission preserved detached state across source and recipient mutations. The reviewer confirmed that fresh scopes established different QUIDs, checked generated-identity rejection at the portable boundary, and exercised restored CSS and symbolic Events through a newly authorized session. The focused fixture now asserts an actual issued occurrence QUID.
 - Ordinary source construction could lose editor Schema diagnostics when an immutable options object proved restoration absent. Source analysis now recognizes bounded empty and statically undefined configuration while treating genuinely unknown configuration as capable of supplying saved state.
 - A disconnected registry test still expected source admission on its preflight roster. The fixture now checks zero work without a live feed, then establishes a qualified feed and checks that connected successors reuse its registry evidence in Node and Worker.
-- The Chrome native rollback matrix passed all modes with instrumentation. Its 15 flat cases took about 17 seconds as one DevTools command. The fixture runs the four startup faults, eight transient DOM faults and three persistent DOM faults as separate bounded evaluations.
+- The Chrome native rollback matrix passed all modes with instrumentation. Its 15 flat cases took about 17 seconds as one DevTools command. The fixture runs the four startup faults, eight transient DOM faults and three persistent DOM faults as separate bounded evaluations. The full uninstrumented matrix passed afterward.
+- The runtime-admission fixture awaited a second feed on a WebSocket double that ignored physical close. It stalled on A as well as B. The fixture now verifies continued installation on the existing feed. Dedicated controls exercise physical reconnect and current-cut recovery.
 
 ## Application-owned save fixture
 
@@ -52,5 +53,32 @@ The connected visible successor was 1,016 bytes and the hidden progress record w
 The current-cut checkpoint retires the baseline's 98 exclusively identified P08 lines and updates mixed transport, publication, and receiving code. The default 4 MiB disconnected history budget and prior-grant archive disappear. The opening successor bound is 4 MiB, with a 68 MiB combined authority output bound at the 64 MiB cut limit. The adapter bounds and the Action receipt retention serve different lifetimes.
 
 Canonical operation admission, connected successors, interaction system state, native correspondence and explicit local LiveMap replay still have current consumers. Journal append, chunked checkpoints, durable replay and journal recovery are retired in P09. Release disposition and any external migration requirement remain for the owner before integration. The human-owned README still describes retained history and journal persistence.
+
+## Production census and retained responsibilities
+
+Counts are physical TypeScript lines from Git numstat under `src`. The combined comparison counts the final tree directly against the baseline, so changes that cross a checkpoint can yield a different gross count.
+
+| Comparison | Added | Deleted | Net |
+|---|---:|---:|---:|
+| Baseline to A | 987 | 837 | +150 |
+| A to B | 603 | 2,612 | −2,009 |
+| B to C | 1 | 23 | −22 |
+| Baseline to final tree | 1,527 | 3,408 | −1,881 |
+
+All 98 exclusive P08 candidates and all 1,596 exclusive P09 candidates retired. The P09 inventory comprised 1,337 whole-file lines and 259 mixed-file lines for durable topology, covered-prefix replay and interaction scratch state. The final candidate also removes the old semantic checkpoint installer and its ownership module. The surviving graph-native capture supplies one selected-state path for Locus, and the exact portable view retains the existing root encoding. Fresh construction qualifies scoped companions against the admitted root and reconstructs them once against new ownership. The test-only full-authority observation is assembled in a fixture.
+
+The simplification review of A's +150 lines removed the intermediate readiness barrier for a pending durable decision, consolidated initial explicit and implicit session admission, reused one FIFO wrapper, and unified attachment termination. Current-cut qualification and confirmation, bounded feed ordering, grant transitions, native correspondence, the before-install interaction witness, and finite Action outcome control still have production consumers. The same-runtime exact identity facility and explicit LiveMap replay remain available for their original local boundaries.
+
+Current delivery retains no graph-operation range or historical grant archive while a consumer is disconnected. Feed opening retains at most 4 MiB of pending successors and the authority output bound is 68 MiB at the 64 MiB snapshot limit. Finite Action settlement independently retains up to 1,024 terminal records and 4 MiB of accounted terminal bytes for five minutes by default, with up to 1,024 expired tombstones. A captured cut retains detached selected graph state while its caller holds it. Browser bundle size, peak heap reduction and provider save performance were outside these measurements.
+
+## Decision and release audit
+
+The approved public change is the optional whole-cut `restore` field of `locus.create`, with scoped Document companions on `locus.cut`. Session authorization, local initializers and Action policy continue to come from the running application. The policy for saved versus deployed authored Events follows Library selection. Compiler analysis proves authored initial state when its evidence excludes a cut and stays conservative for configuration that can supply one.
+
+The package dependency inputs are unchanged. No deployed journal reader was identified in accessible preparation evidence. External consumers, legacy stores and provider data remain unverified. Release disposition and any actual migration stay under owner control. P10 and P11 remain separate projects for LiveHost lifecycle and regeneration decisions.
+
+The owner-maintained README is unchanged. Its overview of Locus at line 95, the Locus contract at lines 299, 304, 307–308 and 314, and Echo description at line 325 still describe history, replay or persistence primitives from the previous contract. Line 225 also describes capture and replay across hosted compositions without distinguishing current-cut delivery from local replay.
+
+The full certification receipt must identify the exact final commit and tree and record cleanup of the certification checkout. Integration and publication remain owner decisions.
 
 [Plan](PLAN.md) · [Progress](PROGRESS.md)

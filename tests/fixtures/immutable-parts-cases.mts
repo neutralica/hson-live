@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap } from "../../src/api/livemap/index.js";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.js";
@@ -25,7 +26,7 @@ const fixture = () => hsonLiveMap.fromLibraries({ parts: { parts: { p: part } },
 /** Include identity, history, occurrence and notification effects in every rejection probe. */
 function rejection(map: ReturnType<typeof fixture> | ReturnType<typeof snapshotFixture>, run: () => unknown,
   pattern: RegExp | ((error: unknown) => boolean) = /Immutable Part.*parts.*p/) {
-  const authority = owner(map), before = authority.captureSemanticState(), ledger = authority.identityEpoch().issued();
+  const authority = owner(map), before = capture_semantic_state(authority), ledger = authority.identityEpoch().issued();
   const epoch = authority.identityEpoch().current(), stats = authority.telemetry();
   const occurrence = map.doc.page.root(), css = map.doc.page.css.snapshot();
   const identity = authority.libraries()[0]!, overlay = authority.projectedOverlay(identity);
@@ -34,7 +35,7 @@ function rejection(map: ReturnType<typeof fixture> | ReturnType<typeof snapshotF
     authority.observeRestore(() => publications++), authority.observeAuthorityPosition(() => publications++),
     map.parts.parts.at([]).watch(() => publications++), map.parts.parts.p.feed(() => publications++)];
   try { assert.throws(run, pattern); } finally { stops.forEach(stop => stop()); }
-  assert.deepEqual(authority.captureSemanticState(), before); assert.equal(authority.identityEpoch().issued(), ledger);
+  assert.deepEqual(capture_semantic_state(authority), before); assert.equal(authority.identityEpoch().issued(), ledger);
   assert.equal(authority.identityEpoch().current(), epoch); assert.equal(authority.projectedOverlay(identity), overlay);
   assert.equal(authority.telemetry().acceptedTransitions, stats.acceptedTransitions);
   assert.equal(authority.telemetry().aggregatePublications, stats.aggregatePublications);
@@ -235,9 +236,9 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       writer.parts.parts.at(["constructed", "document"]).set('<strong hson:part "Final"/>');
       collection.setKey("parent", { kind: "document", document: '<section hson:part <hson-part lib="parts" at="later"/>/>' });
     });
-    const before = owner(map).captureSemanticState();
+    const before = capture_semantic_state(owner(map));
     assert.throws(() => map.addLibraries({ unavailable: { document: root.at(["parent"]).write() } }), /Unknown Part member/);
-    assert.deepEqual(owner(map).captureSemanticState(), before);
+    assert.deepEqual(capture_semantic_state(owner(map)), before);
     // The receiving Document precedes dependency admission within this transaction.
     map.batch(writer => {
       writer.doc.page.graph({ domain: "graph", op: "insert-content", target: { kind: "path", path: validate_document_path([0, 0, 1, 0]) }, index: 1,

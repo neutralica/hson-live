@@ -88,10 +88,9 @@ every operation against an already admitted member rejects, including batches th
 restore the original final value. Genuinely inert helper operations retain no-op behavior.
 Caller-owned source remains editable before admission; reads return detached values.
 
-Checkpoint and snapshot installation may extend an active owner's baseline but
-cannot change or withdraw existing definitions. Fresh owners may initialize from
-valid persisted definitions. Durable resume rejects conflicting deployment definitions
-before installing recovered topology. Echo permission withdrawal removes only a
+Snapshot and Locus restoration can extend the supplied Part baseline with
+valid saved definitions. They reject changed, missing, or conflicting
+baseline members before installing state. Echo permission withdrawal removes only a
 receiving projection; regrant and recovery remain supported. Part definitions never
 acquire runtime subject identity; composed Document occurrences own their identities.
 
@@ -341,7 +340,7 @@ own the final overlay, authored QUAD bindings, issued ledger and CSS retirement.
 
 The bounded feasibility review found one graph, sparse identity overlay and
 mutation ledger per document in `livemap.library.ts`/`livemap.core.ts`; document
-capture, semantic checkpoints, projection and restore all transport that graph.
+capture, Locus application saves, projection and restore all transport that graph.
 Editable source retention would add a second authoritative graph plus transport
 and reconciliation of arbitrary source/runtime edits. That is outside this cut.
 Unrelated live edits are preserved because construction only handles the newly
@@ -351,22 +350,21 @@ inserted/replaced content, rather than recomposing the retained document.
 
 Canonical restore, replay, rendering, and continuation consume realized state;
 they never expand Parts. Residual connectors at canonical document ingress reject.
-Coordinated hosted snapshots and semantic checkpoints carry realized graph,
+Authorized hosted cuts and server-side Locus saves carry realized graph,
 occurrence topology, flat local namespaces, owned CSS, and portable subject
 correspondence. Receivers issue fresh runtime identities; source collections are
 not needed to render or continue the final document.
 
 Document `render()` supports scoped first paint. Governed admission has already
 established the complete `html/head/body` page, including managed-style transport checks. Authorized `session.now({ html: "page" })`, SSR
-bootstrap encoding, Echo initial admission/replay/reconcile, durable checkpoints
-and tails, and hosted continuation support scoped Part documents. Continuation
+bootstrap encoding, Echo current-cut installation and connected updates, Locus
+application saves, and hosted continuation support scoped Part Documents. Continuation
 validates original carriers, establishes receiver-owned correspondence, switches
 CSS synchronously, and consumes disposable markers while retaining compatible
 Elements. See [document continuation](../document-continuation.md).
 
-Public local `map.capture()` / `map.cut()` and full-authority `locus.cut()` still
-reject scoped documents. This is an implemented local-transfer limitation, not a
-restriction on authorized hosted delivery. The local SSR text encoder also rejects
+Local `map.capture()` and `map.cut()` support flat Documents. Server-side
+`locus.cut()` and authorized hosted cuts also carry scoped Documents. The local SSR text encoder also rejects
 selected governed Parts collections; exclude source collections from flat local
 transfers. Client-local initializer envelopes retain their subject-correspondence
 limitation. Ordinary standalone LiveTree admission and DOM graft do not reconstruct
@@ -383,7 +381,7 @@ CSS owners.
 Permanent acceptance covers Node and actual Worker construction/mutation, scalar
 parameters, inert definitions, coherent batches, ownership retirement, local CSS
 references, conflict and reentrancy failures, source-free A→B→C restoration,
-private projection and durable checkpoints. Source-bundled real Chrome checks
+private projection and Locus semantic restoration. Source-bundled real Chrome checks
 JavaScript-disabled first paint, parent rules reaching nested Part buttons,
 outside controls, root-only allocation, synchronous CSS handoff, retained Elements,
 strict independent-rule retirement, owned teardown and re-grafting without sources.

@@ -1,6 +1,6 @@
 # Authorized hosted client projection
 
-Locus owns current authority state containing private and shared libraries, plus a deployment catalog of canonical local initializers. Local definitions are not installed in authority state, committed, checkpointed, or replayed. The session request and `authorizeProjection` decide which shared state and local initializers may be delivered. With no authorizer, all grants are empty.
+Locus owns current authority state containing private and shared libraries, plus a deployment catalog of canonical local initializers. Local definitions deliver initial values for independently owned client Libraries. The session request and `authorizeProjection` decide which shared state and local initializers may be delivered. With no authorizer, all grants are empty.
 
 ```ts
 const locus = hsonLiveMap.locus.create({
@@ -28,4 +28,4 @@ Hosted continuation receives the admitted `now` composition, credential, transpo
 
 The active formats identify distinct contracts: `hson-authority-projection-snapshot` for projected state, `hson-locus-live-projected-client-commit` and `hson-locus-live-projected-client-wire` for live effects, `hson-locus-hosted-aggregate-message` for the hosted socket, and `hson-ssr-bootstrap` for projected hosted SSR. Local SSR uses the distinct `libraries` payload family. Unknown format identities and malformed payloads reject.
 
-Durable persistence stores complete private/shared authority state without generated QUIDs. The Locus durable envelope retains ownership for runtime-added libraries; source definitions retain ownership for originals. Local initializer definitions remain deployment configuration and evolving local state remains client-owned.
+Applications save selected authoritative Libraries through [a server-side Locus cut](api-locus.md#application-saves-and-restoration). On restore the supplied definitions establish ownership and client-local initializers, and the new runtime establishes its own sessions and grants.

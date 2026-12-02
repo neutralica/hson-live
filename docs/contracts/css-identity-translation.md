@@ -138,17 +138,16 @@ only the complete candidate is judged. Independently authored selectors/rules ar
 Cut 9C-3 removes only explicitly occurrence-owned entries when their root retires,
 before this final correspondence check.
 
-Selected Locus/Echo snapshots and semantic checkpoints carry subject correspondence;
-scoped documents carry their explicit occurrence topology and local namespaces.
-Checkpoint equivalence compares disposable references by explicit paths, never by
-persisting a runtime QUID ledger. Coordinated flat/scoped hosted effects now carry
-authenticated correspondence through incremental replay, topology, reconciliation,
-and durable recovery. This supersedes the original Cut 9B-0 affected-Library
+Selected Locus cuts and Echo snapshots carry subject correspondence. Scoped
+Documents carry their explicit occurrence topology and local namespaces. Saved
+correspondence uses paths and disposable labels. Flat and scoped hosted effects
+carry authenticated correspondence through connected updates, topology, and
+current replacement. This supersedes the original Cut 9B-0 affected-Library
 subject-CSS prohibition; it does not make arbitrary portable QUID operations valid.
 The sender/receiver owner and transport fences remain authoritative.
 
-Public local capture/cut and full-authority `locus.cut()` still reject scoped
-documents. Authorized `session.now()` supports their public transfer and SSR.
+Public local capture and cut support flat Documents. Server-side `locus.cut()`
+and authorized `session.now()` also carry scoped Documents.
 Client-local initializer envelopes lack subject correspondence and reject subject
 references; identity-free CSS remains supported. Ordinary standalone LiveTree graft
 does not recover authored namespace evidence. See [Parts](styled-part-composition.md)

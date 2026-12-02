@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap } from "../../src/index.js";
 import type { LiveMap, LivePath } from "../../src/types/livemap.types.js";
@@ -224,7 +225,7 @@ export async function livemap_setter_exact_order_cases(check: Check): Promise<vo
       const map = create(), owner = internal_livemap_aggregate_authority(map);
       const dataIdentity = acquire_projected_identity(state(map), ["value"]);
       const documentIdentity = acquire_document_identity(map.doc.must("page").document, { kind: "path", path: [0] });
-      const before = owner.captureSemanticState(), issued = owner.identityEpoch().issued(), epoch = owner.identityEpoch().current();
+      const before = capture_semantic_state(owner), issued = owner.identityEpoch().issued(), epoch = owner.identityEpoch().current();
       assert.ok(issued.size >= 2);
       let commits = 0, watches = 0;
       map.commits.observe(() => { commits++; }); state(map).at([]).watch(() => { watches++; });
@@ -236,7 +237,7 @@ export async function livemap_setter_exact_order_cases(check: Check): Promise<vo
         });
         else Reflect.apply(state(map).at(["value"]).replace, undefined, [input]);
       });
-      assert.deepEqual(owner.captureSemanticState(), before);
+      assert.deepEqual(capture_semantic_state(owner), before);
       assert.equal(owner.identityEpoch().current(), epoch); assert.equal(owner.identityEpoch().issued(), issued);
       assert.equal(dataIdentity.active, true); assert.equal(documentIdentity.active, true);
       assert.equal(map.rev, 0); assert.equal(commits, 0); assert.equal(watches, 0);
@@ -247,14 +248,14 @@ export async function livemap_setter_exact_order_cases(check: Check): Promise<vo
   await check("late staged Schema failure rolls back exact Data and Document candidates together", () => {
     const schema = Hson.schema`<hson:schema:data <object <'value' <any> 'spare' <number>>>>`;
     const map = hsonLiveMap.fromLibraries({ state: { json: { value: {}, spare: 0 }, schema }, page: { document: '<main title="old"/>' } });
-    const owner = internal_livemap_aggregate_authority(map), before = owner.captureSemanticState(), ledger = owner.identityEpoch().issued();
+    const owner = internal_livemap_aggregate_authority(map), before = capture_semantic_state(owner), ledger = owner.identityEpoch().issued();
     let publications = 0; map.commits.observe(() => { publications++; });
     assert.throws(() => map.batch(tx => {
       tx.data.must("state").at(["value"]).replace(ordered_input());
       tx.doc.must("page").at([0]).asElement()!.attrs.set("title", "changed");
       Reflect.apply(tx.data.must("state").at(["spare"]).set, undefined, ["invalid"]);
     }), /Schema|schema/);
-    assert.deepEqual(owner.captureSemanticState(), before); assert.equal(owner.identityEpoch().issued(), ledger);
+    assert.deepEqual(capture_semantic_state(owner), before); assert.equal(owner.identityEpoch().issued(), ledger);
     assert.equal(map.rev, 0); assert.equal(publications, 0);
   });
 

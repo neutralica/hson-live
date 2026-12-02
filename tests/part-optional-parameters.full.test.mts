@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "./helpers/semantic-state.mts";
 import { action_args_error, capture_action_args } from "../src/internal/action-args.js";
 import { hson_data_from_value } from "../src/api/data/hson-data.js";
 import { complete_html } from "./helpers/document-library.mts";
@@ -442,20 +443,20 @@ async function checkAcceptance() {
     const map = hsonLiveMap.fromLibraries({ components: { parts: {
       x: part('<main hson:part @:root part:optional doc:c="%{content?}" <hson-part ^{c?}/>/>' , ':scope{color:red}'),
     } } });
-    const owner = internal_livemap_aggregate_authority(map), before = owner.captureSemanticState();
+    const owner = internal_livemap_aggregate_authority(map), before = capture_semantic_state(owner);
     const issued = enumerate_livemap_issued_quids(owner.identityEpoch().issued());
     let commits = 0, watches = 0;
     const off = map.commits.observe(() => commits++), unwatch = map.parts.components.x.watch(() => watches++);
     const authored = map.parts.components.x.write();
     assert.equal(commits, 0); assert.equal(watches, 0);
-    assert.deepEqual(owner.captureSemanticState(), before);
+    assert.deepEqual(capture_semantic_state(owner), before);
     assert.deepEqual(enumerate_livemap_issued_quids(owner.identityEpoch().issued()), issued);
     const bad = map.parts.components.x.write({ content: '<i @000000001/>' });
     assert.throws(() => map.addLibraries({ bad: { document: bad } }));
-    assert.deepEqual(owner.captureSemanticState(), before);
+    assert.deepEqual(capture_semantic_state(owner), before);
     assert.deepEqual(enumerate_livemap_issued_quids(owner.identityEpoch().issued()), issued);
     assert.throws(() => map.addLibraries({ absent: { document: authored } }), /exactly one/);
-    assert.deepEqual(owner.captureSemanticState(), before);
+    assert.deepEqual(capture_semantic_state(owner), before);
     assert.equal(commits, 0); assert.equal(watches, 0);
     assert.deepEqual(enumerate_livemap_issued_quids(owner.identityEpoch().issued()), issued);
     map.addLibraries({ present: { document: map.parts.components.x.write({ content: '<b @:inside "Body"/>' }) } });

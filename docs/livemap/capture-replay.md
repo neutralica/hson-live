@@ -1,10 +1,8 @@
 # LiveMap capture, restore, and recovery
 
-The public portable capture is a complete registry snapshot for supported flat documents.
-Scoped Part documents currently reject local `capture()` and `cut()`;
-authorized `session.now()`, Echo, and durable checkpoint/recovery have coordinated
-scoped support. Rendering a scoped document directly does not create a local
-transfer artifact. One-library registries use the same format as larger registries.
+Local `capture()` takes a complete registry snapshot for supported flat
+Documents. Authorized `session.now()`, Echo, and Locus application saves also
+support scoped Part Documents. Direct rendering produces HTML for first paint. One-library registries use the same format as larger registries.
 
 ```ts
 const snapshot = map.capture();
@@ -15,7 +13,7 @@ const { map: separateRuntime } = install_libraries_snapshot(snapshot);
 
 `LiveMapSnapshot` has format `"hson-livemap-libraries-snapshot"`, one global `revision`, an ordered registry with Schema sources and digests, a registry digest, and exact encoded roots for every library. Capture detaches its content from later mutation. It omits generated QUIDs, local identity epochs, and issued-QUID ledgers. Restoring or installing validates the entire registry and its roots before publishing a replacement; no partial library state becomes visible.
 
-Local captures may contain zero application libraries, including a completely empty registry. Hosted Locus admits runtime libraries through its durable authority gate; action-only client sessions use endpoint-only Echo.
+Local captures may contain zero application libraries, including a completely empty registry. Hosted Locus admits runtime Libraries through its atomic authority queue. Action-only client sessions use endpoint-only Echo.
 
 `restore` applies a complete local snapshot only when its library topology matches the map's current topology. It rejects incompatible topology before mutation. `install_libraries_snapshot` creates a separate local map and a fresh runtime identity domain. Portable data never claims process-local QUID continuity. Document identity capture and its local provenance remain internal. Public document inspection uses `root()`.
 
@@ -23,7 +21,7 @@ Internal document capture installation qualifies supplied graph storage before c
 
 On an unmanaged local map, `map.addLibraries(...)` returns `{ commit, libraries }` with a portable `library-add` commit, and `map.replay(commit)` can apply it to another local map at the recorded preceding revision. The operation carries names, modes, Schemas, and initial roots without generated QUIDs. Public topology addition and topology replay reject on an Echo client-composed map. Hosted Locus/Echo topology delivery uses the same registry model through its managed authority path.
 
-Changed local mutations produce map-wide commits with named library operations and a single revision transition. Hosted replay and durable recovery operate through internal authority facilities and exact registry or projected cuts; application code does not replay a solo-map capture. Locus persists semantic, QUID-free state and reconstructs a fresh generated identity epoch after process restart.
+Changed local mutations produce map-wide commits with named Library operations and a single revision transition. Echo establishes projected current state before applying ordered live successors. Applications save selected authority state with a [server-side Locus cut](../locus/api-locus.md#application-saves-and-restoration). Restoring that cut through Locus creation establishes a fresh generated identity domain.
 
 Local rendering uses `map.doc.must("page").render()`. `map.cut({ data?, documents?, html? })` transfers a self-contained selected registry in `libs`, optionally with coherent `html` and `document`. Omitted families include all application libraries of that family; empty arrays include none. HTML requires an already selected document. Interactions follow selected documents automatically. State-only, data-only, document-only, mixed, and empty selections reconstruct through the same local installer. Hosted SSR uses the authorized `session.now({ html: document })` projection and HTML.
 

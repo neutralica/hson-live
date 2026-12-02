@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "./semantic-state.mts";
 import { hsonLiveMap } from "../../src/api/livemap/index.ts";
 import { hsonLiveHost } from "../../src/api/livehost/livehost.facade.ts";
 import type { HsonDataInput, HsonDataValue } from "../../src/api/data/hson-data.ts";
@@ -126,7 +127,7 @@ type FixtureDefinition<TMap extends LiveMap> = FixtureInventory<TMap> & FixtureC
 }>;
 /** Recover flat authority definitions and separate client seeds from a transport fixture. */
 export function authority_definitions_from_map_fixture<TMap extends LiveMap>(map: TMap, catalog: readonly LocusLibraryCatalogEntry[]): FixtureDefinition<TMap> {
-  const checkpoint = internal_livemap_aggregate_authority(map).captureSemanticState();
+  const checkpoint = capture_semantic_state(internal_livemap_aggregate_authority(map));
   const supplied = new Set(catalog.filter(entry => entry.ownership !== "local").map(entry => entry.name));
   if (checkpoint.registry.libraries.some(entry => entry.scope !== "hson-internal" && !supplied.has(entry.name))) {
     throw new Error("Complete-map fixture catalog omitted a Library.");

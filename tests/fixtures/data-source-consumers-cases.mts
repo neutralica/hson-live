@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { ANY_DATA, ANY_DOCUMENT, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, hsonTransform, type HsonDataInput,
   type LiveHostActionAuthorizationContext, type LocusActionContext } from "../../src/index.js";
@@ -138,14 +139,14 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       { hson: '<slides "invalid">', schema }, { json: { slides: "invalid" }, schema },
       { hson: '<@000000001 slides []>' }, { json: { $_meta: { quid: "000000001" } } }];
     const map = hsonLiveMap.fromLibraries({ state: { json: true } });
-    const owner = internal_livemap_aggregate_authority(map), before = owner.captureSemanticState(), issued = owner.identityEpoch().issued();
+    const owner = internal_livemap_aggregate_authority(map), before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
     let publications = 0; map.commits.observe(() => publications++);
     for (const definition of invalid) {
       assert.throws(() => Reflect.apply(hsonLiveMap.fromLibraries, undefined, [{ bad: definition }]));
       assert.throws(() => Reflect.apply(map.addLibraries, map, [{ first: { json: 1 }, bad: definition }]));
       assert.throws(() => Reflect.apply(hsonLiveMap.locus.create, undefined, [{ bad: definition }]));
     }
-    assert.deepEqual(owner.captureSemanticState(), before); assert.equal(owner.identityEpoch().issued(), issued); assert.equal(publications, 0);
+    assert.deepEqual(capture_semantic_state(owner), before); assert.equal(owner.identityEpoch().issued(), issued); assert.equal(publications, 0);
     const order = hsonLiveMap.fromLibraries({ source: { hson: "<'10' -0 '2' 2>" }, native: { json: { "10": -0, "2": 2 } } });
     assert.deepEqual(Hson.data.parse(order.data.source.hson()).entries()?.map(([name]) => name), ["10", "2"]);
     assert.deepEqual(Hson.data.parse(order.data.native.hson()).entries()?.map(([name]) => name), ["2", "10"]);
@@ -227,13 +228,13 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       document: { kind: "document", document: '<main hson:part doc:d="%{incoming}" <hson-part ^{d}/>/>' },
       optional: { kind: "document", document: '<p hson:part data:d="%{incoming?}" "^{d.label?}"/>' },
     } } });
-    const owner = internal_livemap_aggregate_authority(map), before = owner.captureSemanticState();
+    const owner = internal_livemap_aggregate_authority(map), before = capture_semantic_state(owner);
     for (const text of literals) {
       const invocation = map.parts.components.value.write({ incoming: text });
       const connector = parse_authored_document_library(invocation).root.$_content[0]; assert.ok(is_Node(connector));
       assert.equal(connector.$_attrs?.["incoming:data"], Hson.data.from(text).toHson());
       assert.equal(invocation, map.parts.components.value.write({ incoming: Hson.data.from(text) }));
-      assert.deepEqual(owner.captureSemanticState(), before);
+      assert.deepEqual(capture_semantic_state(owner), before);
     }
     for (const [index, text] of ['{"child":{"label":"json","count":-0}}', '<child <label "json" count -0>>'].entries()) {
       const incoming = Hson.data.fromSource(text), invocation = map.parts.components.outer.write({ incoming });
@@ -267,12 +268,12 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       assert.equal(map.data.must("protectedValue").hson(), expectedText);
       assert.equal(encode_hson_data_internal(carrier), encode_hson_data_internal(Hson.data.fromSource(expectedText)));
     } finally { HsonDataValue.prototype.toHson = publicSerializer; HsonDataValue.from = publicFrom; HsonDataValue.fromSource = publicSource; }
-    const failureCheckpoint = owner.captureSemanticState(), failureLedger = owner.identityEpoch().issued();
+    const failureCheckpoint = capture_semantic_state(owner), failureLedger = owner.identityEpoch().issued();
     let publications = 0; map.commits.observe(() => { publications++; });
     for (const incoming of invalidValues) assert.throws(() => Reflect.apply(map.parts.components.outer.write, undefined, [{ incoming }]));
     const documentInvocation = map.parts.components.document.write({ incoming: '{"label":"json"}' });
     assert.throws(() => map.addLibraries({ rejected: { document: documentInvocation } }));
-    assert.deepEqual(owner.captureSemanticState(), failureCheckpoint); assert.equal(owner.identityEpoch().issued(), failureLedger); assert.equal(publications, 0);
+    assert.deepEqual(capture_semantic_state(owner), failureCheckpoint); assert.equal(owner.identityEpoch().issued(), failureLedger); assert.equal(publications, 0);
     for (const configuration of ['{"attrs":{"title":"configured"}}', '<attrs <title "configured">>']) {
       assert.deepEqual(Reflect.apply(document_composition_options, undefined, [{ configuration }]).configuration.attrs, [["title", "configured"]]);
     }
@@ -280,7 +281,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
 
   await check("Data and explicit-source failures publish no Library, revision, QUID or observation", () => {
     const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
-    const owner = internal_livemap_aggregate_authority(map), before = owner.captureSemanticState(), issued = owner.identityEpoch().issued();
+    const owner = internal_livemap_aggregate_authority(map), before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
     let publications = 0; map.commits.observe(() => { publications++; });
     for (const source of invalidSources) {
       assert.throws(() => map.addLibraries({ first: { json: 1 }, rejected: { json: Hson.data.fromSource(source) } }));
@@ -288,7 +289,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       assert.throws(() => ANY_DATA.certify(Hson.data.fromSource(source)));
     }
     for (const data of invalidValues) assert.throws(() => Reflect.apply(map.addLibraries, map, [{ first: { json: 1 }, rejected: { json: data } }]));
-    assert.deepEqual(owner.captureSemanticState(), before); assert.equal(owner.identityEpoch().issued(), issued);
+    assert.deepEqual(capture_semantic_state(owner), before); assert.equal(owner.identityEpoch().issued(), issued);
     assert.equal(publications, 0); assert.equal(map.rev, 0);
   });
 
@@ -395,8 +396,8 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       assert.deepEqual(descriptor[descriptor.kind === "browser" ? "args" : "payload"], index < values.length
         ? Hson.data.from(values[index]!).materialize() : { text: orderedJson, nested: ["<a 1>"] });
     }
-    const before = owner.captureSemanticState(), issued = owner.identityEpoch().issued();
+    const before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
     for (const args of invalidValues) assert.throws(() => Reflect.apply(add_interaction, undefined, [map, { ...base, id: "invalid", kind: "browser", args }]));
-    assert.deepEqual(owner.captureSemanticState(), before); assert.equal(owner.identityEpoch().issued(), issued);
+    assert.deepEqual(capture_semantic_state(owner), before); assert.equal(owner.identityEpoch().issued(), issued);
   });
 }

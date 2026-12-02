@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { document_q_cases } from "./livemap-document-q-cases.mts";
 import assert from "node:assert/strict";
@@ -359,7 +360,7 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
   });
   check("Library envelopes carry addresses and detached view-state captures retain an explicit fence", () => {
     const map = fixture(), aggregate = internal_livemap_aggregate_authority(map);
-    for (const capture of [map.capture(), map.cut().libs, aggregate.captureHosted(), aggregate.captureSemanticState()]) {
+    for (const capture of [map.capture(), map.cut().libs, aggregate.captureHosted(), capture_semantic_state(aggregate)]) {
       assert.equal(capture.libraries[0]?.quads?.length, 2);
     }
     for (const options of [undefined, { identity: "strip" as const }, { identity: "same-epoch" as const }]) {

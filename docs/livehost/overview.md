@@ -8,7 +8,7 @@ LiveHost, and the LiveHost Node runtime.
 | Layer | Owns | Cardinality |
 |---|---|---|
 | LiveMap | Canonical graph state, revision, mutation, schema enforcement, capture/apply/replay, paths, and graph equality | May exist without a Locus |
-| Locus | Private/shared authority state, local initializers, Session admission, authoritative Action execution, staging, durability, publication and request settlement | One authority registry. A Locus has at most one owning Application relationship. |
+| Locus | Private/shared authority state, local initializers, Session admission, authoritative Action execution, staging, installation, publication and request settlement | One authority registry. A Locus has at most one owning Application relationship. |
 | Echo | Semantic hosted client endpoint and request/session lifecycle, optionally managing one composed projected LiveMap | Endpoint-only or one authority-projected registry replica |
 | Mirror | LiveTree ↔ LiveMap bridge; delegates supported hosted authoring through Echo without owning transport policy | One binding |
 | Application | Captured custom Action definitions and argument contracts, operation policy, Locus bindings, routes, owned resources and domain workflows | Zero or more Loci |
@@ -24,7 +24,7 @@ hosts Applications in a `LiveHostRuntime`.
 
 For hosted documents, the client path is
 `LiveTree → Mirror → Echo → Locus → authoritative library registry`, followed by
-`Echo replay → Mirror → LiveTree / DOM` convergence. LiveHost routes and
+`Echo current cut and live successors → Mirror → LiveTree / DOM` convergence. LiveHost routes and
 hosts the application/Locus; it does not own Echo.
 
 ## Zero-Locus and optional-Locus applications
@@ -228,24 +228,21 @@ and whether to use the registry. A registry acquisition key is not inherently
 Capacity, creation coalescing, leases, activity blocking, residency, explicit
 eviction, and disposal are unchanged by that option.
 
-The basic multi-Locus store is an internal/application utility. The persistent
-multi-Locus store is also internal application composition. Neither constructor
-is advertised as public API. The bounded registry is the one public generic
-LiveHost service.
+The bounded registry is the public generic LiveHost service. Applications that store authority state choose what to save and restore it through normal Locus construction.
 
 ## Identity and bootstrap
 
 The following identities are distinct:
 
 - `LocusClientId`: client and action-deduplication identity;
-- `LocusLogicalMapId` / `logicalMapId`: stable logical map and persistence identity;
+- `LocusLogicalMapId` / `logicalMapId`: stable identity of the logical map;
 - `LocusIncarnationId` / `incarnationId`: one continuous authoritative incarnation;
 - `LocusSelector`: application routing/continuation selector for one Locus;
 - registry acquisition key: application-defined residency key.
 
 There is no generic `LocusId`.
 
-Locus supplies a session-projected `AuthorityProjectionSnapshot` from one coherent authority cut. Application/runtime code supplies routing, HTML shell, carrier placement, and delivery. Hosted SSR uses `hson-ssr-bootstrap` with `hosted-projection`; local SSR uses the distinct `libraries` payload family. The active hosted socket envelope is `hson-locus-hosted-aggregate-message`. All are QUID-free and bound to the session projection. Malformed hosted payloads are rejected. Authority persistence remains complete and server-side.
+Locus supplies a session-projected `AuthorityProjectionSnapshot` from one coherent authority cut. Application/runtime code supplies routing, HTML shell, carrier placement, and delivery. Hosted SSR uses `hson-ssr-bootstrap` with `hosted-projection`; local SSR uses the distinct `libraries` payload family. The active hosted socket envelope is `hson-locus-hosted-aggregate-message`. All are QUID-free and bound to the session projection. Malformed hosted payloads are rejected. The application owns storage for selected server-side Locus state.
 
 
 ## Application Actions

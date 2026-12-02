@@ -1,6 +1,6 @@
-# Locus persistence documentation moved
+# Saving Locus state
 
-Use [Persistence](api-locus.md#persistence) in the maintained API reference for
-the public adapter, checkpoint, and constructor surface. The
-[Locus architecture overview](overview.md) explains
-durability ordering and recovery boundaries.
+Use [Application saves and restoration](api-locus.md#application-saves-and-restoration)
+to capture selected canonical state and restore it into a fresh Locus. The application
+owns storage and publication. The [Locus overview](overview.md) describes the boundary
+between installation, client delivery, and saving.

@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { create_locus_hosted_aggregate_internal } from "../../src/api/locus/locus.aggregate.ts";
 import { make_test_receiving_replica } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ function data(w: Writer, n: number) {
 }
 function snapshot(map: LiveMap) {
   const a = owner(map);
-  return { semantic: a.captureSemanticState(), ledger: a.identityEpoch().issued(), position: a.hostedPosition(),
+  return { semantic: capture_semantic_state(a), ledger: a.identityEpoch().issued(), position: a.hostedPosition(),
     refs: a.libraries().map((id, index) => ({ part: map.parts(a.hostedRegistry().libraries[index]!.name) !== undefined, root: a.root(id), scopes: a.documentScopes(id),
       ...(a.inspect().libraries.find(l => l.identity === id)!.mode === "document"
         ? { overlay: a.documentOverlay(id), css: a.stylesheet(id) } : {}) })) };

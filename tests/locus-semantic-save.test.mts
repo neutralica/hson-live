@@ -69,9 +69,12 @@ test("an application-selected cut restores exact Data and independent scoped Doc
     await source.data.must("notes").at(["10"]).set(9);
     assert.equal(JSON.stringify(htmlCut), bytes);
 
-    const replacement = { ...definitions, page: { document: '<main "New deployment placeholder"/>' } } as const;
-    const verify = (saved: LiveMapCut) => {
-      const runtime = hsonLiveMap.locus.create(replacement, { restore: saved });
+    const replacement = { ...definitions, page: { document: '<main "New deployment placeholder"/>',
+      stylesheet: "main { color: red; }", access: "shared" } } as const;
+    const verify = async (saved: LiveMapCut) => {
+      const runtime = hsonLiveMap.locus.create(replacement, { restore: saved,
+        authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }),
+      });
       try {
         assert.notEqual(runtime.incarnationId, source.incarnationId);
         assert.equal(runtime.rev, 0);
@@ -82,7 +85,12 @@ test("an application-selected cut restores exact Data and independent scoped Doc
         assert.equal(runtime.data.must("omitted").snap(["value"]), "deployed");
         assert.equal(runtime.doc.must("page").at([1, 0]).asElement()!.attrs.get("title"), "Saved independently");
         assert.notEqual(occurrenceQuid(runtime), sourceOccurrence);
-        for (const value of [/padding/, /SAVED_EVENT/]) assert.match(JSON.stringify(runtime.cut(scope)), value);
+        const session = await runtime.session.create({ libraries: ["page"], systemFeatures: ["interactions"] });
+        const projected = session.now({ html: "page" });
+        assert.match(projected.html, /padding/);
+        assert.match(projected.html, /Saved independently/);
+        assert.doesNotMatch(projected.html, /color: red/);
+        assert.match(JSON.stringify(projected.libs.system), /SAVED_EVENT/);
       } finally { runtime.dispose(); }
     };
     await t.test("restores the direct cut without serialization", () => verify(direct));

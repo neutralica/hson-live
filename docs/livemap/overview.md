@@ -92,7 +92,7 @@ Document libraries expose `document.content`, `document.attrs`, `document.flags`
 - **Hson and Transform** define canonical values, Schemas, format conversion, and HTML ingress.
 - **LiveTree** manages browser tree operations and renderer-facing handles.
 - **Mirror** reflects a selected document library into LiveTree.
-- **Locus** manages hosted ordering, authorization, sessions, persistence, and recovery for a registry map.
+- **Locus** manages hosted ordering, authorization, sessions, current-state delivery, and semantic capture for a registry map.
 - **Echo** receives and applies an authorized projection on a client registry.
 
 LiveMap itself remains usable entirely within one process or browser. Hosting does not change the registry model; a hosted one-library map is still one named library in the same state machine.

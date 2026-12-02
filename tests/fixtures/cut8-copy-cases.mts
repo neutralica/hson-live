@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { body_root } from "../helpers/document-library.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform, continue_document } from "../../src/index.ts";
@@ -101,7 +102,7 @@ export function cut8_copy_cases(check: (name: string, run: () => void) => void):
       ] };
       const map = hsonLiveMap.fromLibraries({ data: { json: { nested: [0, -0] } }, page: { document } });
       const authority = internal_livemap_aggregate_authority(map);
-      const checkpoint = authority.captureSemanticState();
+      const checkpoint = capture_semantic_state(authority);
       const root = map.data.must("data").root();
       assert.ok(canonical_hson_graph_equal(root, checkpoint.libraries[0]!.root));
       const page = map.doc.must("page").root();

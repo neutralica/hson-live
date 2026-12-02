@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "./helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { ANY_DATA, ANY_DOCUMENT, Hson, hsonLiveHost, hsonLiveMap, hsonTransform, read_transform_error_details, type LiveMapDataLibrary } from "../src/index.js";
 import type { JsonValue } from "../src/core/types.js";
@@ -96,7 +97,7 @@ await check("Library addition and mutation publish no partial state or identity"
   let publications = 0, watches = 0;
   map.commits.observe(() => { publications++; });
   state.at([]).watch(() => { watches++; });
-  const before = owner.captureSemanticState(), issued = owner.identityEpoch().issued();
+  const before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
   const writes: readonly ((state: LiveMapDataLibrary, value: JsonValue) => unknown)[] = [
     (state, value) => state.at(["nested"]).set(value),
     (state, value) => state.at(["nested"]).replace(value),
@@ -121,7 +122,7 @@ await check("Library addition and mutation publish no partial state or identity"
       writer.data.must("state").at(["value"]).set(2);
       writer.data.must("state").at(["nested"]).set(value);
     }));
-    assert.deepEqual(owner.captureSemanticState(), before);
+    assert.deepEqual(capture_semantic_state(owner), before);
     assert.equal(owner.identityEpoch().issued(), issued);
   }
   for (const name of names) {
@@ -130,7 +131,7 @@ await check("Library addition and mutation publish no partial state or identity"
     assert.throws(() => state.at([]).asObject()!.object.renameKey("value", name));
     assert.throws(() => state.at([name]).set(1));
   }
-  assert.deepEqual(owner.captureSemanticState(), before);
+  assert.deepEqual(capture_semantic_state(owner), before);
   assert.equal(owner.identityEpoch().issued(), issued);
   assert.equal(map.rev, 0); assert.equal(publications, 0); assert.equal(watches, 0);
 });
@@ -140,7 +141,7 @@ await check("D2 direct Part Data rejects before writing; source validation stays
     value: { kind: "document", document: '<p hson:part data:d="%{incoming}" "^{d}"/>' },
   } } });
   const part = map.parts.components.value, owner = internal_livemap_aggregate_authority(map);
-  const before = owner.captureSemanticState(), issued = owner.identityEpoch().issued();
+  const before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
   let publications = 0;
   map.commits.observe(() => { publications++; });
   for (const value of invalidValues) {
@@ -150,7 +151,7 @@ await check("D2 direct Part Data rejects before writing; source validation stays
     assert.throws(() => part.write({ incoming: Hson.data.fromSource(source) }));
     assert.equal(map.doc("rejected"), undefined);
   }
-  assert.deepEqual(owner.captureSemanticState(), before);
+  assert.deepEqual(capture_semantic_state(owner), before);
   assert.equal(owner.identityEpoch().issued(), issued);
   assert.equal(publications, 0);
   const literal = Hson.data.from("$_meta _hson_root");
@@ -205,7 +206,7 @@ await check("interaction args and payload reject without replacing installed des
   const { args: _args, ...base } = descriptor;
   add_interaction(map, { ...base, id: "authority", kind: "locus", payload: Hson.data.from("$_meta _hson_root") });
   const owner = internal_livemap_aggregate_authority(map);
-  const before = owner.captureSemanticState(), issued = owner.identityEpoch().issued();
+  const before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
   let publications = 0;
   map.commits.observe(() => { publications++; });
   for (const value of invalidValues) {
@@ -217,7 +218,7 @@ await check("interaction args and payload reject without replacing installed des
       assert.throws(() => Reflect.apply(replace_interaction, undefined, [map, invalid]));
     }
   }
-  assert.deepEqual(owner.captureSemanticState(), before);
+  assert.deepEqual(capture_semantic_state(owner), before);
   assert.equal(owner.identityEpoch().issued(), issued);
   assert.equal(publications, 0);
 });

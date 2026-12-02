@@ -163,7 +163,7 @@ cannot survive HTML style transport, including parser-significant `</style` RAWT
 
 Structured rules, groups, properties, and keyframes retain their own validation,
 addressing, ordering, and portable subject-correspondence contracts. Capture,
-replay, checkpoints, and SSR retain both structured records and exact raw text.
+local replay, Locus saves, and SSR retain both structured records and exact raw text.
 See [the CSS reference](../livetree/api-css-manager.md#managed-stylesheet-ownership)
 and [CSS subject correspondence](../contracts/css-identity-translation.md).
 
@@ -195,7 +195,7 @@ const snapshot = map.capture();
 map.restore(snapshot);
 ```
 
-`capture()` returns a detached `LiveMapSnapshot` of the complete ordered registry at one revision for supported flat documents. Public local capture/cut and `locus.cut()` currently reject scoped Part documents; authorized `session.now()`, Echo, and durable checkpoints have a separate coordinated scoped path. It includes Schema sources and digests, exact encoded roots, and each document library's portable stylesheet record, including the explicit empty record. Data libraries have no CSS field. It omits generated QUIDs, identity epochs, and issued ledgers. `restore(snapshot)` requires the map's current library topology and rejects incompatible snapshots before mutation. `install_libraries_snapshot(snapshot)` creates a separate local map from a portable snapshot. On an unmanaged local map, `map.replay(commit)` applies one portable `library-add` or CSS commit at its recorded base revision. Public topology replay rejects on an Echo client-composed map; Echo applies projected topology through its internal managed path. The local snapshot shape changed in Phase A2; older pre-A2 development snapshots are not read.
+`capture()` returns a detached `LiveMapSnapshot` of the complete ordered registry at one revision for supported flat documents. Public local capture and cut support flat Documents. Authorized `session.now()`, Echo, and [Locus application saves](../locus/api-locus.md#application-saves-and-restoration) support scoped Part Documents. It includes Schema sources and digests, exact encoded roots, and each document library's portable stylesheet record, including the explicit empty record. Data libraries have no CSS field. It omits generated QUIDs, identity epochs, and issued ledgers. `restore(snapshot)` requires the map's current library topology and rejects incompatible snapshots before mutation. `install_libraries_snapshot(snapshot)` creates a separate local map from a portable snapshot. On an unmanaged local map, `map.replay(commit)` applies one portable `library-add` or CSS commit at its recorded base revision. Public topology replay rejects on an Echo client-composed map; Echo applies projected topology through its internal managed path. The local snapshot shape changed in Phase A2; older pre-A2 development snapshots are not read.
 
 Internal document capture retains runtime provenance for identity admission and observation. Public document libraries expose detached `root()` reads and rendering; transferable selections belong to the map.
 
@@ -234,7 +234,7 @@ Mirror binds a selected document library: `hsonMirror(map.doc.must("page"))`. Ec
 
 ## Public boundaries
 
-The `hson-live/livemap` subpath exports independent ESM bindings for `create`, `fromLibraries`, `echo`, and `locus`, along with current LiveMap and library types, snapshot installation, and structured errors. `hsonLiveMap.echo.create(...)` establishes an endpoint or retained-session replica; `hsonLiveMap.locus.create(...)`, `.resume(...)`, and `.checkpoint(...)` govern authority. The root `hsonLiveMap` and `hson.liveMap` convenience values remain broader imports. No solo data or document constructor, solo bootstrap, or standalone document map type is available. Transform owns format parsing and HTML ingress; LiveTree owns browser tree operations; Locus owns hosted authority.
+The `hson-live/livemap` subpath exports independent ESM bindings for `create`, `fromLibraries`, `echo`, and `locus`, along with current LiveMap and library types, snapshot installation, and structured errors. `hsonLiveMap.echo.create(...)` establishes an endpoint or retained-session replica; `hsonLiveMap.locus.create(...)` creates fresh authority from definitions and an optional application cut. The root `hsonLiveMap` and `hson.liveMap` convenience values remain broader imports. No solo data or document constructor, solo bootstrap, or standalone document map type is available. Transform owns format parsing and HTML ingress; LiveTree owns browser tree operations; Locus owns hosted authority.
 
 ## Authored Part construction
 
@@ -243,8 +243,7 @@ lifetime of its authoritative owner. Parts Libraries may admit new, distinct
 names atomically; existing members and their nested values cannot be replaced,
 edited, renamed, deleted, or cleared. Equal replacement and batches that restore
 the original final value also reject. Data and Document Libraries retain their
-ordinary editing behavior. Snapshot/checkpoint restoration preserves the admitted
-baseline, and durable resume rejects conflicting deployment definitions.
+ordinary editing behavior. Snapshot and Locus restoration preserve the admitted baseline. Locus rejects saved Parts that conflict with the supplied definitions.
 
 Authored document Libraries consume `<hson-part lib="parts" at="member"/>` during
 admission and ordinary connector graph insertion/replacement. Collections remain

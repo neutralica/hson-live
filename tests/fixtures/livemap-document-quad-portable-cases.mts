@@ -1,17 +1,15 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
+import { create_registry_locus_internal } from "../../src/api/locus/locus.registry.ts";
+import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { legacy_flat_styled_map } from "./livemap-styled-composition-cases.mts";
 import { local_initializers } from "../helpers/client-projection.mts";
 import { create_echo_scoped_replica_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { encode_ssr_bootstrap, decode_ssr_bootstrap } from "../../src/api/ssr/ssr-bootstrap.ts";
-import { create_echo_aggregate_client_internal } from "../../src/api/echo/echo.aggregate-replica.ts";
-import { create_locus_hosted_aggregate_authority_internal } from "../../src/api/locus/locus.aggregate.authority.ts";
-import { bind_locus_websocket } from "../../src/api/locus/locus.websocket.ts";
-import { test_echo_transport } from "../helpers/echo-websocket-transport.mts";
-import type { LocusWebSocketLike } from "../../src/index.ts";
 import { body_root } from "../helpers/document-library.mts";
 import assert from "node:assert/strict";
 import { document_css_subject_cases } from "./livemap-document-css-subject-cases.mts";
-import { Hson, hsonLiveMap } from "../../src/index.ts";
+import { bind_locus_http, Hson, hsonLiveMap } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 import { make_livemap_from_authored_libraries_internal as authored, compose_livemap_document_internal as compose,
@@ -485,31 +483,37 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
       const map = addressed ? authored({ page: { document: '<main @:root <button @:confirm/>/>' },
         extra: { json: { value: 1 } }, hidden: { document: '<aside @:private/>' } })
         : hsonLiveMap.fromLibraries({ page: { document: '<main <button/>/>' }, extra: { json: { value: 1 } }, hidden: { document: '<aside/>' } });
-      const server = create_locus_hosted_aggregate_authority_internal({ map,
+      const { locus } = create_registry_locus_internal({ map,
         libraries: [{ name: "page", ownership: "shared" }, { name: "extra", ownership: "shared" }, { name: "hidden", ownership: "private" }],
         defaultProjection: { libraries: ["page", "extra"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
-      const toServer = new Set<(raw: string) => void>(), toClient = new Set<(raw: string) => void>();
-      const clientSocket: LocusWebSocketLike = { send(raw) { for (const listener of toServer) listener(raw); }, close() {},
-        onMessage(listener) { toClient.add(listener); return () => { toClient.delete(listener); }; }, onClose() { return () => {}; } };
-      const serverSocket: LocusWebSocketLike = { send(raw) { for (const listener of toClient) listener(raw); }, close() {},
-        onMessage(listener) { toServer.add(listener); return () => { toServer.delete(listener); }; }, onClose() { return () => {}; } };
-      const detach = bind_locus_websocket(server, serverSocket), echo = create_echo_aggregate_client_internal({
-        transport: test_echo_transport(clientSocket), logicalMapId: server.logicalMapId });
+      const session = await locus.session.create({ libraries: ["page", "extra"] });
+      const binding = bind_locus_http(locus, { endpoint: "/document" });
+      const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://fixture.test/document", fetch: (input, init) =>
+        binding.handle(new Request(input, init), {}) });
+      const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport });
+      const settled = async (ready: () => boolean) => {
+        for (let turn = 0; turn < 250; turn++) {
+          if (echo.sync.status === "caught_up" && echo.sync.appliedRev === locus.rev && ready()) return;
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.fail("Echo did not install the qualified projected cut.");
+      };
       try {
-        await echo.connect(); const client = echo.map!; assert.ok(client); assert.equal(echo.diagnostics().status, "live");
+        const client = echo_map_internal(echo); assert.equal(echo.sync.status, "caught_up");
         assert.throws(() => client.doc.must("hidden"));
         if (addressed) assert.notEqual(subject(client).quid, subject(map).quid);
-        await server.sessions.updateProjection(echo.session.sessionId!, { libraries: ["page"] });
-        assert.equal(echo.diagnostics().status, "live"); assert.throws(() => client.data.must("extra"));
+        await session.update({ libraries: ["page"] });
+        await settled(() => echo.data("extra") === undefined && echo.doc("page") !== undefined);
+        assert.throws(() => client.data.must("extra"));
         if (addressed) assert.deepEqual(subject(client).path, [0, 0, 1, 0, 0, 0, 0]);
-        await server.stage(draft => { const page = draft.doc.must("page"); if (page.mode !== "document") throw Error("Document"); page.attrs.set(target(0, 0, 1, 0, 0), "title", "after"); });
-        assert.equal(echo.diagnostics().status, "live"); assert.equal(echo.lastAppliedRev, server.rev);
+        await locus.stage(draft => { const page = draft.doc.must("page"); if (page.mode !== "document") throw Error("Document"); page.attrs.set(target(0, 0, 1, 0, 0), "title", "after"); });
+        await settled(() => true);
         assert.equal(doc(client).document.attrs.get(target(0, 0, 1, 0, 0), "title"), "after");
         if (addressed) assert.ok(subject(client));
-        await server.sessions.updateProjection(echo.session.sessionId!, { libraries: ["hidden"] });
-        assert.equal(echo.diagnostics().status, "live");
+        await session.update({ libraries: ["hidden"] });
+        await settled(() => echo.doc("page") === undefined);
         assert.throws(() => client.doc.must("hidden"));
-      } finally { echo.dispose(); detach(); server.dispose(); }
+      } finally { echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); }
     }
   });
   await check("authored portable graph associations restore multiple names with fresh sparse receiving identity", () => {
@@ -565,7 +569,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.deepEqual(Object.keys(snapshot.libraries[1]!), ["name", "mode", "schema", "schemaDigest", "root"]);
     assert.deepEqual(install_libraries_snapshot(snapshot).map.capture(), snapshot);
     assert.deepEqual(map.cut().libs, snapshot);
-    assert.equal(JSON.stringify(owner(map).captureSemanticState()).includes("quads"), false);
+    assert.equal(JSON.stringify(capture_semantic_state(owner(map))).includes("quads"), false);
   });
   await check("exact binding decoding rejects malformed names shapes paths duplicates and ineligible subjects atomically", () => {
     const map = fixture(), snapshot = map.capture(), path = [0, 0, 1, 0, 0, 0, 0];
@@ -640,7 +644,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
   });
   await check("captures cannot observe a partial non-revisioned identity transaction", () => {
     const map = fixture(), aggregate = owner(map), id = aggregate.libraries()[0]!, before = subject(map), snapshot = map.capture();
-    const captures = [() => map.capture(), () => aggregate.captureHosted(), () => aggregate.captureSemanticState(),
+    const captures = [() => map.capture(), () => aggregate.captureHosted(), () => capture_semantic_state(aggregate),
       () => aggregate.captureSelectedHosted(["page"], false), () => map.cut()];
     aggregate.acquireLocalDocumentIdentity(id, validate_document_path([0, 0, 1, 0, 0, 0, 1]), mint_hson_node_quid(), {
       preflight() { for (const capture of captures) assert.throws(capture, /incomplete identity transaction/);

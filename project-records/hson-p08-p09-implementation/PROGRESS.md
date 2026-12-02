@@ -5,9 +5,9 @@
 | Baseline verification | Main and preparation resolve to the approved commit and tree. Main was clean and 23 commits ahead of its local upstream reference at preflight. |
 | Managed isolation | Created and attached the implementation checkout from the exact baseline. |
 | Execution preflight | Node 22.20.0, npm 11.7.0, Chrome 158.0.8127.38, VS Code 1.148.0, and the loopback listener were found. Both locked dependency installs and the baseline library build passed in a disposable checkout. |
-| Current-cut delivery | Independently reviewed and repaired. Focused authority, transport, browser and durable controls passed. |
-| Semantic capture and restoration | The owner approved whole-cut restoration through `locus.create`. Checkpoint B covers journal retirement, fresh initialization and the application save fixture. |
-| Integration readiness | Pending. |
+| A · Current-cut delivery | `3ff4bde3d9b8a6a05555127a3d664e887b674688`. Independently reviewed and repaired. Focused authority, transport, browser and then-operative durable controls passed. |
+| B · Semantic capture and restoration | `cd2b13959c3a2d088f13e127a3dab068249a2448`. Independently reviewed. Focused direct and portable restoration, process loss, native browser, editor, and Action controls passed. |
+| C · Contract closure | The final Git candidate records the documentation, deletion census and final fixtures. Integration readiness requires a passing full certification receipt for that exact commit and tree. |
 
 ## Focused verification
 
@@ -15,6 +15,6 @@
 - Candidate checks observed current-cut confirmation with zero additional graph body, direct replacement across multiple missed revisions, visible and invisible successors, retained independent local state, changed-context HTTP qualification, finite pending retry deduplication through both Echo forms, and governed Document completion after HTTP stream loss.
 - Real Chrome hosted continuation exercised flat and scoped exact adoption, connected native moves, disconnected replacement, revocation and rollback. The independent refreshed Document SSR run passed all 184 checks.
 - Automatic Scout passed in real Chrome, including native authored Event dispatch after disconnected replacement, lost acknowledgment and publication, and terminal cleanup. The physical HTTP/2 continuation and independent finite request passed.
-- The existing durable checkpoint and scoped restoration paths continued to run at this checkpoint. Journal retirement and direct semantic restoration remain a separate review boundary.
+- The existing durable checkpoint path continued to run at A. B retired it and verified direct initialization from an entire `locus.cut`, including the separately verified portable and process-loss paths.
 
 [Plan](PLAN.md) · [Evidence](EVIDENCE.md)

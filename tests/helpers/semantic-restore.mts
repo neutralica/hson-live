@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "./semantic-state.mts";
 import { create_echo_scoped_replica_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
@@ -10,7 +11,7 @@ import type { LiveMap, LiveMapCut } from "../../src/types/livemap.types.ts";
 
 /** Supply the same definitions for internal fixture rounds using the production cut admission. */
 export function restore_test_semantic_state(source: LiveMap, transform?: (cut: LiveMapCut) => LiveMapCut): LiveMap {
-  const state = internal_livemap_aggregate_authority(source).captureSemanticState();
+  const state = capture_semantic_state(internal_livemap_aggregate_authority(source));
   const definitions: CanonicalLibraryDefinition[] = state.registry.libraries.flatMap((entry, index) => {
     if (entry.scope !== undefined) return [];
     return [{

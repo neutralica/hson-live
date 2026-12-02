@@ -15,7 +15,7 @@ A data mutation:
 2. clones independent graphs for the immutable preparation baseline and private mutable candidate;
 3. applies ordered operations to that candidate, with later operations seeing earlier writes;
 4. qualifies the complete graph and validates it against its governing Schema;
-5. passes the single aggregate authority acceptance boundary, including any durable decision;
+5. passes the single aggregate authority installation boundary;
 6. installs the graph and identity state, advances the revision when changed, and publishes one normalized commit.
 A mutation either commits completely or has no observable effect.
 
@@ -177,8 +177,8 @@ A multi-operation batch or replay advances the revision once.
 `map.capture()` returns a detached `LiveMapSnapshot`: the ordered registry,
 Schema sources/digests, encoded Library roots, document CSS, and a global revision.
 It omits generated QUIDs, epochs, and issued ledgers. Public local capture/cut
-currently reject scoped Part documents; coordinated hosted snapshots and durable
-checkpoints carry those documents through their own admission path. Internal
+support flat Documents. Authorized hosted cuts and Locus application saves
+carry scoped Part Documents through their qualified admission paths. Internal
 single-Library structural payloads are not the public registry snapshot format.
 See [capture and replay](../livemap/capture-replay.md).
 

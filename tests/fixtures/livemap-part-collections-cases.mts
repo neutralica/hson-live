@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
 import { immutable_part_cases } from "./immutable-parts-cases.mts";
@@ -439,7 +440,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       rollbackRealization() {},
     });
     const ledger = aggregate.identityEpoch().issued(), roots = aggregate.libraries().map(id => aggregate.root(id));
-    map.capture(); map.cut(); aggregate.captureHosted(); aggregate.captureSemanticState();
+    map.capture(); map.cut(); aggregate.captureHosted(); capture_semantic_state(aggregate);
     read(map, "collection", "firstβ"); data(map).root(); data(map).at([]).hson();
     assert.deepEqual(map.capture(), before); assert.equal(aggregate.identityEpoch().issued(), ledger);
     aggregate.libraries().forEach((id, index) => assert_unchanged_library_root(aggregate, id, roots[index]));

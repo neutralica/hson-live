@@ -150,7 +150,7 @@ operation and continuing synchronization request. WebSocket and HTTP share
 the semantic Locus authority; HTTP/1 and HTTP/2 use one HTTP adapter. HTTP/3
 is an architectural fit for ordered response streams, not a tested runtime.
 
-LiveMap owns local state, Locus owns authority state, and Echo owns composed replica/client state. Locus takes flat keyed definitions plus separate configuration: `locus.create({ page: { document, access: "shared", stylesheet } }, options)`. Access defaults to private. `options.local` holds client-local initializers outside authority state. `await locus.admit(definitions)` admits a later atomic authority batch. Local `map.addLibraries(definitions)` returns `{ commit, libraries }`. Definitions discriminate with exactly one of `data`, `document`, or `parts`. Select them through `.data`, `.doc`, or `.parts`; callable lookups are optional, `.must(name)` requires a match, and known safe names support property access. `locus.doc.must("page").css.stylesheet(cssText)` replaces a complete governed document stylesheet; `.css(operation)` applies a granular canonical CSS mutation. `locus.cut(...)` captures full authority state; `session.now(...)` captures only an authorized client scope. `hsonLiveMap.locus.resume(definitions, { ...options, persistence, logicalMapId })` restores or establishes durable authority, and `hsonLiveMap.locus.checkpoint(locus)` compacts its durable history when needed. `session.update(request, context?)` expands or contracts a retained grant through the ordinary authorizer. Echo reconciles shared state while preserving client-owned local roots, Schemas, CSS, handles, and Mirror continuity. `echo.rev` tracks composed client state; `echo.sync.appliedRev` tracks processed authority revisions.
+LiveMap owns local state, Locus owns authority state, and Echo owns composed replica/client state. Locus takes flat keyed definitions plus separate configuration: `locus.create({ page: { document, access: "shared", stylesheet } }, options)`. Access defaults to private. `options.local` holds client-local initializers outside authority state. `await locus.admit(definitions)` admits a later atomic authority batch. Local `map.addLibraries(definitions)` returns `{ commit, libraries }`. Definitions discriminate with exactly one of `data`, `document`, or `parts`. Select them through `.data`, `.doc`, or `.parts`; callable lookups are optional, `.must(name)` requires a match, and known safe names support property access. `locus.doc.must("page").css.stylesheet(cssText)` replaces a complete governed document stylesheet; `.css(operation)` applies a granular canonical CSS mutation. `locus.cut({ data, documents })` captures selected installed authority state, including private Libraries. `session.now(...)` captures an authorized client scope. Restore a saved cut with `hsonLiveMap.locus.create(definitions, { ...options, restore: cut })`. The application owns publication and can lose accepted changes made after its last successful save. `session.update(request, context?)` expands or contracts a retained grant through the ordinary authorizer. Echo reconciles shared state while preserving client-owned local roots, Schemas, CSS, handles, and Mirror continuity. `echo.rev` tracks composed client state; `echo.sync.appliedRev` tracks processed authority revisions.
 
 ### 6. Parts — deferred authored invocation
 
@@ -251,7 +251,7 @@ Hson** and branded `HsonCanonical` are authored/transport text forms. Hson
 `BrowserRealizationHtml` comes from document-library rendering and local or hosted
 HTML cuts. A semantic bootstrap
 is a captured map/authority state; `EncodedSsrBootstrap` is its deterministic
-delivery encoding. Snapshot transferability is not built-in durable persistence.
+delivery encoding. The application can publish detached Locus cuts to its own storage.
 HTML and continuation data must come from the same captured cut; Libraries SSR also
 returns the selected document name and it must travel with that result.
 
@@ -265,7 +265,7 @@ and document continuation.
   specialist subpaths; keep normal composition imports at the package root.
 - Treat action payload/result values as `HsonDataValue`: check presence, use
   `value.entries()` for exact semantics or `value.materialize()` for a detached JS view.
-- Construct Locus from flat keyed definitions with `access` metadata and a separate configuration argument; put local initializers in configuration. One-Library applications use the same path. Runtime authority admissions use `locus.admit(definitions)`. Use `hsonLiveMap.locus.resume` for durable authority and keep the adapter server-side.
+- Construct Locus from flat keyed definitions with `access` metadata and a separate configuration argument; put local initializers in configuration. One-Library applications use the same path. Runtime authority admissions use `locus.admit(definitions)`. Save selected authority state through `locus.cut()` and restore it with the `restore` configuration field. Keep application saves server-side.
 - Admit documents through `hsonLiveMap.fromLibraries({ page: { document, schema } })`;
   use `map.doc.must("page").render()` for local HTML and path document requests for mutation.
 - Use `TransformOutput`, `SsrBootstrapCodecError`, `tree.style`/`tree.css` or

@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
@@ -19,7 +20,7 @@ import type { LiveMap, LiveMapInput, LiveMapDocumentLibrary, LiveMapDocumentComm
 // Dynamic admission now retains scopes; only this fixture discards namespace
 // semantics after projecting complete flat subject correspondence.
 export function legacy_flat_styled_map(input: LiveMapInput): LiveMap {
-  const source = hsonLiveMap.fromLibraries(input), a = owner(source), snapshot = a.captureSemanticState();
+  const source = hsonLiveMap.fromLibraries(input), a = owner(source), snapshot = capture_semantic_state(a);
   const libraries = snapshot.libraries.map((entry, index) => {
     if (entry.scopes === undefined) return entry;
     const id = a.libraries()[index]!, overlay = a.documentOverlay(id);

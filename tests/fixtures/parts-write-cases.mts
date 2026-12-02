@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveHost, hsonLiveMap, type HsonAuthored, type LocusActionContext } from "../../src/index.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
@@ -42,24 +43,24 @@ export async function parts_write_cases() {
 
   const structured = hsonLiveMap.fromLibraries({ components: { parts: { nav: { kind: "document", document: '<nav hson:part data:slide="%{payload}" title="^{slide.title}" "^{slide.no}"/>' } } } });
   const structuredAuthority = internal_livemap_aggregate_authority(structured);
-  const structuredBefore = structuredAuthority.captureSemanticState(), structuredIssued = structuredAuthority.identityEpoch().issued();
+  const structuredBefore = capture_semantic_state(structuredAuthority), structuredIssued = structuredAuthority.identityEpoch().issued();
   const slide = Hson.data.parse`<title "Navigation" no -0>`;
   const written: HsonAuthored = structured.parts.components.nav.write({ payload: slide });
   assert.equal(written, Hson.document`<hson-part lib="components" at="nav" payload:data="${(slide).toHson()}"/>`);
   const malformed = structured.parts.components.nav.write({ payload: "<broken" });
-  assert.deepEqual(structuredAuthority.captureSemanticState(), structuredBefore);
+  assert.deepEqual(capture_semantic_state(structuredAuthority), structuredBefore);
   assert.equal(structuredAuthority.identityEpoch().issued(), structuredIssued);
   for (const args of [{ "payload:data": false }, { "payload:data": 1 }, { "payload:data": null },
     { payload: "ordinary", "payload:data": slide }, { "payload:data": slide, payload: "ordinary" }, { "lib:data": "null" }, { "Data:x": "null" }]) {
     assert.throws(() => Reflect.apply(structured.parts.components.nav.write, undefined, [args]));
   }
   assert.throws(() => structured.addLibraries({ bad: { document: malformed } }));
-  assert.deepEqual(structuredAuthority.captureSemanticState(), structuredBefore);
+  assert.deepEqual(capture_semantic_state(structuredAuthority), structuredBefore);
   structured.addLibraries({ page: { document: Hson.document`<main ${written}/>` } });
   assert.match(structured.doc.must("page").render(), /title="Navigation">0<\/nav>/);
   const map = hsonLiveMap.fromLibraries(definitions), parts = map.parts.components;
   const authority = internal_livemap_aggregate_authority(map);
-  const before = authority.captureSemanticState();
+  const before = capture_semantic_state(authority);
   const issued = enumerate_livemap_issued_quids(authority.identityEpoch().issued());
   let commits = 0, watches = 0;
   const off = map.commits.observe(() => commits++), unwatch = parts.heading.watch(() => watches++);
@@ -115,7 +116,7 @@ export async function parts_write_cases() {
     return Reflect.getOwnPropertyDescriptor(target, key);
   } });
   assert.equal(parts.heading.write(recursive), parts.heading.write({ content: "outer" }));
-  assert.deepEqual(authority.captureSemanticState(), before);
+  assert.deepEqual(capture_semantic_state(authority), before);
   assert.deepEqual(enumerate_livemap_issued_quids(authority.identityEpoch().issued()), issued);
   assert.equal(commits, 0); assert.equal(watches, 0); off(); unwatch();
 
@@ -215,10 +216,10 @@ export async function parts_write_cases() {
     panel: { kind: "document", document: '<article hson:part @:root <hson-part @:child at="leaf"/>/>', css: { color: "red" } },
   } } });
   const styledAuthority = internal_livemap_aggregate_authority(styled);
-  const styledBefore = styledAuthority.captureSemanticState();
+  const styledBefore = capture_semantic_state(styledAuthority);
   const styledIssued = enumerate_livemap_issued_quids(styledAuthority.identityEpoch().issued());
   const panel = styled.parts.components.panel.write();
-  assert.deepEqual(styledAuthority.captureSemanticState(), styledBefore);
+  assert.deepEqual(capture_semantic_state(styledAuthority), styledBefore);
   assert.deepEqual(enumerate_livemap_issued_quids(styledAuthority.identityEpoch().issued()), styledIssued);
   styled.addLibraries({ page: { document: Hson.document`<main ${panel} ${panel}/>` } });
   const occurrences = styledAuthority.documentScopes(styledAuthority.libraries()[1]!)!.occurrences;

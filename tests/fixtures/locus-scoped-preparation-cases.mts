@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
 import { HsonSchema } from "../../src/api/schema/hson-schema.ts";
 import assert from "node:assert/strict";
@@ -92,7 +93,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
         });
         assert.equal(gates, 1); assert.equal(map.rev, 1); assert.equal(observations, 1);
         assert.equal(a.documentScopes(ids[1]!), undefined);
-        assert.equal(a.captureSemanticState().libraries.find(entry => entry.name === "flat")!.scopes, undefined);
+        assert.equal(capture_semantic_state(a).libraries.find(entry => entry.name === "flat")!.scopes, undefined);
         const before = ids.map(id => ({ root: a.root(id), graph: JSON.stringify(a.root(id)), overlay: a.documentOverlay(id),
           css: a.stylesheet(id), scopes: a.documentScopes(id) }));
         const issued = a.identityEpoch().issued(), epoch = a.identityEpoch().current();
@@ -158,7 +159,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
     assert.throws(() => make_portable_aggregate_commit(accepted!), /Echo/);
     assert.equal(project_locus_live_transition_internal(accepted!, effective).kind, "commit");
     assert.throws(() => f.map.capture(), /Echo or a Locus cut/);
-    assert.ok(f.a.captureSemanticState().libraries.some(entry => entry.scopes !== undefined));
+    assert.ok(capture_semantic_state(f.a).libraries.some(entry => entry.scopes !== undefined));
     assert.throws(() => f.a.captureDocumentSsr(f.library, []), /inactive/);
     locus.dispose();
   });

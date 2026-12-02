@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { replace_structured_fixture } from "../helpers/structured-css-fixture.mts";
 import { read_document_quad } from "../../src/internal/governed-document.ts";
 import assert from "node:assert/strict";
@@ -586,7 +587,7 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
       assert.throws(() => make_portable_aggregate_commit(accepted), /Echo/);
       assert.throws(() => project_locus_live_transition_internal(accepted, f.effective), /interaction state/);
       r.cap.replayScopedHosted(batch);
-      assert.throws(() => r.map.capture(), /Echo or a Locus cut/); assert.ok(r.a.captureSemanticState().libraries.some(entry => entry.scopes !== undefined));
+      assert.throws(() => r.map.capture(), /Echo or a Locus cut/); assert.ok(capture_semantic_state(r.a).libraries.some(entry => entry.scopes !== undefined));
       assert.throws(() => r.a.captureDocumentSsr(r.library, []), /inactive/);
       r.cap.dispose(); unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(batch), /disposed/));
     } finally { r.cap.dispose(); f.locus.dispose(); }

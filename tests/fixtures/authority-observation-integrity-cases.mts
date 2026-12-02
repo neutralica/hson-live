@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { hsonLiveHost } from "../../src/api/livehost/index.js";
 import { hsonLiveMap } from "../../src/api/livemap/index.js";
@@ -77,7 +78,7 @@ export async function locus_observation_lifetime_cases() {
     for (const read of reads) read();
     const captured = object.toObject(), capturedArray = array.toArray(), capturedRoot = library.root();
     const authority = internal_livemap_aggregate_authority(locus_map_internal(loc));
-    const before = authority.captureSemanticState(), issued = authority.identityEpoch().issued();
+    const before = capture_semantic_state(authority), issued = authority.identityEpoch().issued();
     loc.dispose();
     for (const read of reads) assert.throws(read, disposed);
     for (const subscribe of [() => member.watch(() => {}), () => page.watch(() => {}),
@@ -86,7 +87,7 @@ export async function locus_observation_lifetime_cases() {
     assert.equal(Reflect.set(captured, "document", "detached"), true);
     assert.equal(Reflect.set(capturedArray[0]!, "n", 99), true);
     assert.equal(Reflect.set(capturedRoot, "$_content", []), true);
-    assert.deepEqual(authority.captureSemanticState(), before);
+    assert.deepEqual(capture_semantic_state(authority), before);
     assert.equal(authority.identityEpoch().issued(), issued);
   } finally { await application.dispose(); loc.dispose(); }
 
@@ -216,12 +217,12 @@ export async function data_watch_preparation_cases() {
           assert.equal(client.rev, revision + accepted + 2, "only accepted writes, withdrawal and regrant advance revision");
           assert.equal(authority.telemetry().acceptedTransitions, before.acceptedTransitions + accepted);
           assert.equal(authority.telemetry().aggregatePublications, before.aggregatePublications + accepted);
-          const captured = authority.captureSemanticState();
+          const captured = capture_semantic_state(authority);
           // With no reporter or uncaught handler, a spurious queued failure would terminate Node/Worker here.
           await new Promise<void>(resolve => setTimeout(resolve, 0));
           assert.deepEqual(reports, []);
           for (const stop of stops) { stop(); stop(); }
-          assert.deepEqual(authority.captureSemanticState(), captured);
+          assert.deepEqual(capture_semantic_state(authority), captured);
         } finally { for (const stop of stops) stop(); }
       }
 

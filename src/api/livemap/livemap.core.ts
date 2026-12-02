@@ -148,7 +148,7 @@ import {
   stage_livemap_identity_epoch,
   type LiveMapIssuedQuidLedger
 } from "./livemap.identity-epoch.js";
-import type { LiveMapAggregateRestore, LiveMapSemanticState, SelectedLibraryState } from "./livemap.internal.js";
+import type { LiveMapAggregateRestore } from "./livemap.internal.js";
 import {
   type InternalLiveMapAggregateAuthority
 } from "./livemap.internal.js";
@@ -2880,18 +2880,6 @@ function make_livemap_registry_engine(
     return snapshot;
   }
 
-  function capture_semantic_state(): LiveMapSemanticState {
-    const { registry } = require_hosted_state();
-    const names = registry.libraries.filter(entry => entry.scope !== "hson-internal").map(entry => entry.name);
-    const { authority, revision, libraries, system } = capture_selected_libraries(names, true, true);
-    if (system === null) throw new Error("Canonical interaction state is unavailable.");
-    const byName = new Map<string, SelectedLibraryState>(libraries.map(entry => [entry.name, entry]));
-    byName.set(systemState.transportName, Object.freeze({ name: systemState.transportName, root: system }));
-    return Object.freeze({ authority, revision, registry,
-      libraries: Object.freeze(registry.libraries.map(entry => byName.get(entry.name)!)),
-    });
-  }
-
   function restore_local_topology(
     snapshot: LiveMapSnapshot,
     afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
@@ -3993,7 +3981,6 @@ function make_livemap_registry_engine(
     stylesheet,
     commitStylesheet: commit_stylesheet,
     captureHosted: capture_hosted_aggregate,
-    captureSemanticState: capture_semantic_state,
     restoreLibraries: (snapshot, afterTopologyInstall, currentTopologyOnly) => transitionController.runUnmanaged(
       () => restore_libraries_aggregate(snapshot, undefined, afterTopologyInstall, currentTopologyOnly)),
     restorePortableLibraries: (snapshot) => restore_libraries_aggregate(snapshot),

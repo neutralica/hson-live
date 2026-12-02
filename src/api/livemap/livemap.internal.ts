@@ -36,14 +36,6 @@ export type SelectedLibraryState = Readonly<{
   css?: import("../../types/document-css.types.js").DocumentCssRecord;
 }>;
 
-/** Detached, QUID-free observation of an authority at one revision. @internal */
-export type LiveMapSemanticState = Readonly<{
-  authority: HostedAuthorityFence;
-  revision: number;
-  registry: HostedRegistry;
-  libraries: readonly SelectedLibraryState[];
-}>;
-
 type InternalLiveMapOwner = Readonly<{
   root: () => HsonNode;
 }>;
@@ -301,7 +293,6 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   stylesheet: (library: LiveMapLibraryIdentity) => import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
   commitStylesheet: (library: LiveMapLibraryIdentity, operation: import("../../types/livemap.types.js").LiveMapCssOp) => LiveMapAggregateCommit;
   captureHosted: () => HostedLiveMapSnapshot;
-  captureSemanticState: () => LiveMapSemanticState;
   restoreLibraries: (snapshot: LiveMapSnapshot, afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
     currentTopologyOnly?: boolean) => void;
   restorePortableLibraries: (snapshot: LiveMapSnapshot) => void;

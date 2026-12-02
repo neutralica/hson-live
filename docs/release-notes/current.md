@@ -1,6 +1,7 @@
 # Hson release notes - vX
 
 - Hosted Echo now establishes a current authorized cut on initial connection and reconnection, then follows ordered live successors. Exact transferred SSR evidence can confirm an installed cut without a second graph body. Disconnected graph replay and `echo.sync.strategy` have been retired.
+- Locus captures selected canonical state with `locus.cut()` and restores it through `locus.create(definitions, { ...configuration, restore: cut })`. Applications own storage and publication. Acceptance means installation in the live authority, and a process exit can lose changes made after the last save. Journal-based resume, checkpoints and adapters have been retired.
 - Endpoint and managed Echo now join same-attachment retries of a pending Action through independently correlated finite attempts.
 - Locus uses flat keyed definitions with `access` metadata and separate configuration; dynamic admission is `await locus.admit(definitions)`.
 - LiveMap, Locus, Echo replicas, read contexts, and writers select `data`, `doc`, and `parts`; the former `.lib(...)` selector is removed.
@@ -8,7 +9,7 @@
 - Part definitions require the valueless `hson:part` flag on their single root; governed realization removes it before publication. Definitions without it are invalid.
 - Part members require `kind: "document"`, authored `document`, optional structured `css: CssMap`, and separate textual `stylesheet`; protected CSS fields require whole definitions.
 - `part.write(args?)` authors a deferred receiver-relative invocation; `Hson.document` returns `HsonAuthored`. Quoted interpolation supports prefixes, suffixes, and multiple scalar slots.
-- Authorized hosted scoped SSR, continuation, and recovery are supported. Public local capture/cut and full-authority `locus.cut()` still reject scoped documents.
+- Locus application cuts and authorized hosted SSR and continuation support scoped Part Documents. Public local LiveMap capture and cut support flat Documents.
 
 - Reworked Hson interpolation around grammar context: whole quoted "${value}" interpolation became string substitution, while unquoted ${value} became structural document content or exactly one HsonData value. The temporary #${...} syntax was removed.
 - Tightened HsonDocument special-tag rules: <style> is empty or exactly one nonempty string leaf; <script> requires src and does not permit an inline body.

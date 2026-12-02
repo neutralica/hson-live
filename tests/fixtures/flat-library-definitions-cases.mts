@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.js";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap } from "../../src/index.js";
@@ -12,7 +13,7 @@ const components = { button: { kind: "document" as const, document: '<button hso
 const document = '<html <head/> <body <hson-part lib="components" at="button"/>/>/>';
 function capture(locus: Locus) {
   const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
-  return { rev: locus.rev, cut: authority.captureSemanticState(), registry: authority.hostedRegistry(), identities: authority.libraries(),
+  return { rev: locus.rev, cut: capture_semantic_state(authority), registry: authority.hostedRegistry(), identities: authority.libraries(),
     epoch: authority.identityEpoch(), issued: authority.identityEpoch().issued() };
 }
 async function rejected(locus: Locus, definitions: unknown) {

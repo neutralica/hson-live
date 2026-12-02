@@ -46,8 +46,8 @@ subscription, and a physical connection are distinct. WebSocket carries all
 three semantic capabilities on one socket. HTTP uses independent finite
 requests and one continuing response for observation or replica recovery and
 live publication. A replica stream carries attachment notices and ordered
-current, replay, or reconcile output, then `recovery-caught-up`, then live
-commits, progress, and projection changes. It stays open at caught-up.
+cut confirmation or a current replacement, followed by `recovery-caught-up`
+and live commits, progress, and projection changes. It stays open at caught-up.
 
 The server issues a 256-bit capability from `crypto.getRandomValues` and keeps
 it as an opaque key to the current semantic attachment in a runtime-local Map.

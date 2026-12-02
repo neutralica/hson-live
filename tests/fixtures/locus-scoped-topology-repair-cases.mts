@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
@@ -19,14 +20,14 @@ function scopes(map: LiveMap, name: string) {
   return a.documentScopes(a.libraries()[index]!);
 }
 function unchanged(map: LiveMap) {
-  const a = authority(map), checkpoint = a.captureSemanticState(), registry = a.hostedRegistry();
+  const a = authority(map), checkpoint = capture_semantic_state(a), registry = a.hostedRegistry();
   const ledger = a.identityEpoch().issued(), epoch = a.identityEpoch().current();
   const refs = a.libraries().map(id => ({ id, root: a.root(id), scopes: a.documentScopes(id) }));
   let observations = 0;
   const stop = map.commits.observe(() => observations++), off = a.observeAuthorityPosition(() => observations++);
   return () => {
     stop(); off(); assert.equal(observations, 0); assert.equal(a.hostedRegistry(), registry);
-    assert.deepEqual(a.captureSemanticState(), checkpoint); assert.equal(a.identityEpoch().issued(), ledger); assert.equal(a.identityEpoch().current(), epoch);
+    assert.deepEqual(capture_semantic_state(a), checkpoint); assert.equal(a.identityEpoch().issued(), ledger); assert.equal(a.identityEpoch().current(), epoch);
     for (const ref of refs) { assert_unchanged_library_root(a, ref.id, ref.root); assert.equal(a.documentScopes(ref.id), ref.scopes); }
   };
 }

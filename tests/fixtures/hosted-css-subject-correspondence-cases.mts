@@ -233,7 +233,7 @@ export async function hosted_css_subject_revocation_race_cases() {
       const quid = authority(f.receiver).documentQuad(document.owner, "label", undefined)!.quid;
       const barrier = f.run_exclusive(async () => { entered.resolve(); await release.promise; });
       await entered.promise;
-      const before = f.state();
+      const before = f.map.capture();
       const pending = f.page.css(subject ? subject_operation(quid, "red") : { domain: "css", kind: "rule",
         ruleKey: "ordinary", scopes: [], rule: { ruleKey: "ordinary", selector: ".ordinary", scopes: [], declarations: [["color", "red"]] } });
       const denied = assert.rejects(pending);
@@ -241,10 +241,10 @@ export async function hosted_css_subject_revocation_race_cases() {
       assert.equal(f.session.revoke(), true);
       release.resolve(); await barrier;
       await f.run_exclusive(() => {}); // Drain the authority work after its session was revoked.
-      assert.deepEqual(f.state(), before, "Session revocation before serialized preparation publishes no CSS");
-      // A fenced transport cannot deliver the terminal result. Explicit teardown
-      // settles the caller's existing uncertainty/readiness wait without a new protocol rule.
-      f.echo.dispose(); await denied;
+      assert.deepEqual(f.map.capture(), before, "Session revocation before serialized preparation publishes no CSS");
+      await denied;
+      await eventually(() => f.echo.session.status === "ended");
+      assert.equal(f.echo.doc("page"), undefined);
     } finally { release.resolve(); f.close(); }
   }
   console.log("Hosted ordinary and subject CSS cannot outlive session revocation while waiting for Locus stage.");

@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
 import assert from "node:assert/strict";
 import { topology_repair_cases } from "./locus-scoped-topology-repair-cases.mts";
@@ -38,14 +39,14 @@ function id(map: LiveMap, name: string) { const a = authority(map); return a.lib
 function data(map: LiveMap, name: string) { const library = map.data.must(name); if (String(library.mode) === "document") throw Error(); return library.snap(); }
 function state(map: LiveMap, name = "page") { return authority(map).scopedDocumentState(id(map, name)); }
 function preserved(map: LiveMap) {
-  const a = authority(map), checkpoint = a.captureSemanticState(), ledger = a.identityEpoch().issued(), epoch = a.identityEpoch().current();
+  const a = authority(map), checkpoint = capture_semantic_state(a), ledger = a.identityEpoch().issued(), epoch = a.identityEpoch().current();
   const registry = a.hostedRegistry(), position = a.hostedPosition();
   const refs = a.libraries().map(library => ({ library, root: a.root(library), scopes: a.documentScopes(library),
     ...(a.inspect().libraries.find(entry => entry.identity === library)!.mode === "document" ? { overlay: a.documentOverlay(library), css: a.stylesheet(library) } : {}) }));
   let observations = 0;
   const off = map.commits.observe(() => observations++), stop = a.observeAuthorityPosition(() => observations++);
   return () => {
-    off(); stop(); assert.deepEqual(a.captureSemanticState(), checkpoint); assert.equal(a.identityEpoch().issued(), ledger);
+    off(); stop(); assert.deepEqual(capture_semantic_state(a), checkpoint); assert.equal(a.identityEpoch().issued(), ledger);
     assert.equal(a.identityEpoch().current(), epoch); assert.equal(a.hostedRegistry(), registry); assert.deepEqual(a.hostedPosition(), position); assert.equal(observations, 0);
     for (const item of refs) { assert_unchanged_library_root(a, item.library, item.root); assert.equal(a.documentScopes(item.library), item.scopes);
       if (item.overlay) { assert.equal(a.documentOverlay(item.library), item.overlay); assert.equal(a.stylesheet(item.library), item.css); } }

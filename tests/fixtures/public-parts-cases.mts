@@ -76,7 +76,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
     assert.deepEqual(parts.snap(), deckParts);
     assert.match(page.render(), /^<!doctype html><html><head>/);
     if (!dynamic) {
-      assert.throws(() => map.capture(), /Echo\/checkpoint|scoped/i);
+      assert.throws(() => map.capture(), /Echo or a Locus cut|scoped/i);
     }
   });
 

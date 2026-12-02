@@ -123,14 +123,23 @@ an application effect, while generic progress advances the processed authority
 position without graph or DOM work. For a replica, `echo.rev` is the local
 composed replica-state revision. `echo.sync.appliedRev` is the latest contiguous
 authority revision processed under Echo's current authority identity and
-synchronization status. A
-completion waiter settles only after Echo has processed every authority
-revision through `completionRev`, including progress-only revisions. It does not
-compare `completionRev` to `echo.rev`.
+synchronization status. A governed Document completion waiter settles when an eligible
+receiving cut or ordered successor covers `completionRev` under the relevant authority
+and Document grant. A progress frame can advance that frontier. `echo.rev` remains
+the separate composed-state revision.
 
 Configured Actions preserve exact Data in both directions. For a registered Action, supply an ordinary Data object or an exact object carrier to `Echo.action(name, payload)`. The authority validates present arguments against the registered contract and authorizes the request. An explicit empty object remains distinct from omission. Use `Hson.data.fromSource(source)` to admit serialized JSON/Hson. Action results can be any supported Data value.
 
 Echo retains an immutable carrier in `call.request.payload`, so caller mutation cannot affect retries. Handlers, validators, and authorizers receive carriers; `payload.materialize()` provides a detached JavaScript view. Successful acknowledgments, retained status, and cached retries carry `HsonDataValue` results. Handlers may return ordinary supported values or genuine carriers; void remains no result.
+
+Keep `call.request` and the same client identity when delivery is uncertain.
+`echo.actionStatus(requestId)` retrieves eligible outcomes independently of the graph feed.
+A marked `echo.retryAction(call.request)` can join the pending execution or retrieve its
+cached outcome, subject to invocation authorization. Status uses the receipt owner's
+eligibility. Receipts are bounded by retention and the lifetime of the executing authority.
+A marked retry whose receipt expired or is unknown returns a failure for that request.
+Application saves can restore the Action's graph effects, while the restored authority
+begins with a new receipt lifetime. Applications own idempotency for external side effects.
 
 The action fingerprint and transport use the same deterministic exact-data
 encoding. Therefore `0` differs from `-0`, object member order is semantic,

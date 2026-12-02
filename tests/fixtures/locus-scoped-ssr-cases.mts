@@ -1,3 +1,4 @@
+import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { Hson } from "../../src/hson-authoring.ts";
 import assert from "node:assert/strict";
 import { hsonLiveMap } from "../../src/api/livemap/index.ts";
@@ -86,7 +87,7 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
     let publications = 0, allocations = 0;
     const stops = [map.commits.observe(() => publications++), aggregate.observe(() => publications++),
       aggregate.observeAuthorityPosition(() => publications++), locus.doc.must("page").commits.observe(() => publications++)];
-    const checkpoint = aggregate.captureSemanticState(), ledger = aggregate.identityEpoch().issued();
+    const checkpoint = capture_semantic_state(aggregate), ledger = aggregate.identityEpoch().issued();
     const epoch = aggregate.identityEpoch().current(), revision = locus.rev;
     const installed = aggregate.inspect().libraries.filter(entry => entry.mode === "document").map(({ identity: id }) => ({ id, root: aggregate.root(id),
       overlay: aggregate.documentOverlay(id), css: aggregate.stylesheet(id), scopes: aggregate.documentScopes(id) }));
@@ -94,7 +95,7 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
     try {
       for (let repeat = 0; repeat < 3; repeat++) for (const name of ["page", "flat", "bare"] as const) locus.doc.must(name).render();
       assert.match(locus.doc.must("page").render(), /background-color:orange/);
-      assert.deepEqual(aggregate.captureSemanticState(), checkpoint);
+      assert.deepEqual(capture_semantic_state(aggregate), checkpoint);
       assert.equal(aggregate.identityEpoch().issued(), ledger); assert.equal(aggregate.identityEpoch().current(), epoch);
       assert.equal(locus.rev, revision); assert.equal(publications, 0); assert.equal(allocations, 0);
       for (const state of installed) {
