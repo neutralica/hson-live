@@ -29,6 +29,7 @@ A direct cut retains detached canonical graphs and companion state for fresh ini
 - A disconnected registry test still expected source admission on its preflight roster. The fixture now checks zero work without a live feed, then establishes a qualified feed and checks that connected successors reuse its registry evidence in Node and Worker.
 - The Chrome native rollback matrix passed all modes with instrumentation. Its 15 flat cases took about 17 seconds as one DevTools command. The fixture runs the four startup faults, eight transient DOM faults and three persistent DOM faults as separate bounded evaluations. The full uninstrumented matrix passed afterward.
 - The runtime-admission fixture awaited a second feed on a WebSocket double that ignored physical close. It stalled on A as well as B. The fixture now verifies continued installation on the existing feed. Dedicated controls exercise physical reconnect and current-cut recovery.
+- Exact certification caught a changed case in the established scoped-capture diagnostic. The repaired wording passed all 31 portable SSR controls in both Node and Worker.
 
 ## Application-owned save fixture
 
@@ -62,7 +63,7 @@ Counts are physical TypeScript lines from Git numstat under `src`. The combined 
 |---|---:|---:|---:|
 | Baseline to A | 987 | 837 | +150 |
 | A to B | 603 | 2,612 | −2,009 |
-| B to C | 1 | 23 | −22 |
+| B to C | 2 | 24 | −22 |
 | Baseline to final tree | 1,527 | 3,408 | −1,881 |
 
 All 98 exclusive P08 candidates and all 1,596 exclusive P09 candidates retired. The P09 inventory comprised 1,337 whole-file lines and 259 mixed-file lines for durable topology, covered-prefix replay and interaction scratch state. The final candidate also removes the old semantic checkpoint installer and its ownership module. The surviving graph-native capture supplies one selected-state path for Locus, and the exact portable view retains the existing root encoding. Fresh construction qualifies scoped companions against the admitted root and reconstructs them once against new ownership. The test-only full-authority observation is assembled in a fixture.

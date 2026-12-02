@@ -561,7 +561,7 @@ function make_livemap_registry_engine(
     css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheetRecord;
   }> {
     if (state.mode !== "document") return {};
-    if (state.documentScopes !== undefined) throw new Error("Scoped Document capture requires Echo or a Locus cut.");
+    if (state.documentScopes !== undefined) throw new Error("Scoped document capture requires Echo or a Locus cut.");
     const assertCurrent = capture_fence();
     const css = encode_portable_document_stylesheet(state.stylesheet ?? empty_portable_document_stylesheet());
     const overlay = require_document_overlay(state.documentOverlay);
