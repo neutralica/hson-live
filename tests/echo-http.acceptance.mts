@@ -412,13 +412,21 @@ try {
     } finally { replica.dispose(); }
   } finally { replacementSocket.dispose(); }
 
-  const fenceTransport = hsonLiveMap.echo.transport.http({ endpoint });
+  let controlOpened = false;
+  const fenceTransport = hsonLiveMap.echo.transport.http({ endpoint, fetch: async (input, init) => {
+    const response = await fetch(input, init);
+    if (String(input).endsWith("/sync") && init?.body === '{"type":"observe"}' && response.status === 200) {
+      controlOpened = true;
+    }
+    return response;
+  } });
   const fenceEcho = hsonLiveMap.echo.create({ transport: fenceTransport });
   const notices: string[] = [];
   const stopNotice = fenceTransport.attachment.observe((event) => notices.push(event.kind));
   try {
     fenceEcho.connect();
     const attached = await fenceEcho.session.create();
+    await waitFor(() => controlOpened, "The old attachment has an open control stream before takeover");
     const takenOver = await raw({ type: "session-attach", id: "control-takeover", credential: fenceEcho.session.credential });
     assert.equal((await takenOver.json() as { type: string }).type, "session-attached");
     await waitFor(() => notices.includes("fenced"), "Endpoint-only HTTP control stream observes attachment takeover");
