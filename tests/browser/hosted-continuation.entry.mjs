@@ -73,7 +73,8 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
     const button = doc.querySelector('button'); let clicks = 0;
     button.addEventListener('click', () => clicks++);
     let http = hsonLiveMap.echo.transport.http({ endpoint });
-    let notify, stopInner = () => {}, omitCursor = false, resolveEnded;
+    let notify, stopInner = () => {}, resolveEnded;
+    const feeds = [];
     const ended = new Promise(resolve => { resolveEnded = resolve; });
     const observe = listener => http.attachment.observe(event => {
       try { listener(event); } finally { if (event.kind === 'ended' || event.kind === 'fenced') resolveEnded(); }
@@ -85,7 +86,10 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
     };
     const transport = { operations: { submit: (...args) => http.operations.submit(...args) }, synchronization: { open(request, observer, options) {
       const downstream = observer;
+      const types = [];
+      feeds.push(types);
       observer = { ...downstream, async onOutput(output) {
+        types.push(output.type);
         if (!rejectNext || output.type !== 'commit') return downstream.onOutput(output);
         const pending = rejectNext; rejectNext = undefined;
         const aggregate = internal_livemap_aggregate_authority(echo_map_internal(c.echo));
@@ -101,16 +105,14 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
           pending.resolve();
         } catch (error) { pending.reject(error); }
       } };
-      if (!omitCursor) return http.synchronization.open(request, observer, options);
-      omitCursor = false; const { cursor: _cursor, ...fresh } = request;
-      return http.synchronization.open(fresh, observer, options);
+      return http.synchronization.open(request, observer, options);
     } }, dispose: () => http.dispose(),
       attachment: { observe(listener) { notify = listener; stopInner = observe(listener); return () => stopInner(); } } };
     const pause = () => { stopInner(); http.dispose(); notify({ kind: 'observation-interrupted' }); };
     const resume = () => { http = hsonLiveMap.echo.transport.http({ endpoint }); stopInner = observe(notify); };
     const options = { now: session.cut, credential: session.credential, transport, root };
     const c = await continue_hosted_document(options);
-    const receiver = { c, host, doc, root, nodes, text, transport, options, scoped, notify, pause, resume, ended, listenerCheck() { const before = clicks; button.dispatchEvent(new Event('click')); assert(clicks === before + 1, 'Original listener retained through live move'); }, armReject, rejected: () => rejection, reconcile: () => { omitCursor = true; } };
+    const receiver = { c, host, doc, root, nodes, text, transport, options, scoped, notify, pause, resume, ended, feeds, listenerCheck() { const before = clicks; button.dispatchEvent(new Event('click')); assert(clicks === before + 1, 'Original listener retained through live move'); }, armReject, rejected: () => rejection };
     receiver.cssRule = c.tree.css.global.sel('.cut3a');
     receiver.asyncCssRule = c.tree.async.css.global.sel('.cut3a');
     receivers.push(receiver);
@@ -127,6 +129,7 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
       receiver.quads = { left: label, right, initialPath: label.path() };
     }
     assert(c.mirror.status === 'active', 'Mirror active');
+    assert(!feeds[0].includes('recovery-snapshot'), 'Exact SSR adoption confirms without another graph body');
     assert(c.tree.dom.el() === root, 'Original root adopted');
     assert(nodes.every((n, index) => [root, ...root.querySelectorAll('*')][index] === n), 'Every original Element retained');
     assert(text.every(n => n.isConnected), 'Original text nodes retained');
@@ -254,7 +257,7 @@ globalThis.hostedCheckLive = phase => {
       r.inserted = doc.querySelector('#inserted');
       assert(r.inserted?.textContent === 'Inserted', 'Structural insert');
       assert(a === r.a && b === r.b, 'Surviving Elements retained through content edit');
-      if (scoped) assert(r.quads.left.active && r.quads.left.snap().includes('Changed') && r.quads.right.active, 'Recursive projected children observe replay');
+      if (scoped) assert(r.quads.left.active && r.quads.left.snap().includes('Changed') && r.quads.right.active, 'Recursive projected children observe connected changes');
       assert(doc.defaultView.getComputedStyle(a).color === 'rgb(21, 43, 65)', 'Subject CSS update');
     } else if (phase === 'demand') {
       assert(doc.querySelector('#inserted') === r.inserted, 'First CSS demand retains original Element');
@@ -320,22 +323,20 @@ globalThis.hostedPause = () => receivers.map(r => {
   return r.reconnectQuad.active;
 });
 globalThis.hostedResume = async rev => {
-  receivers[0].reconcile();
   for (const r of receivers) { r.resume(); await r.c.echo.session.reattach();
-    assert(r.c.echo.sync.appliedRev === rev && r.c.mirror.sourceRevision === r.c.map.rev, 'Recovery revisions coherent');
-    assert(r.c.mirror.status === 'active' && r.c.tree.dom.el() === r.root, 'Recovery retains adopted root');
-    assert(r.doc.querySelector(r.scoped ? '#right' : '#hosted-b').getAttribute('title') === 'missed', 'Missed update recovered');
+    assert(r.c.echo.sync.appliedRev === rev && r.c.mirror.sourceRevision === r.c.map.rev, 'Current revisions coherent');
+    assert(r.c.mirror.status === 'active' && r.c.tree.dom.el() === r.root, 'Replacement retains adopted root');
+    const selected = r.doc.querySelector(r.scoped ? '#right' : '#hosted-b');
+    assert(selected.getAttribute('title') === 'missed', 'Replacement installs the current value');
+    assert(r.feeds.at(-1).join(',') === 'recovery-plan,recovery-snapshot,recovery-caught-up', 'Reconnection receives one current cut');
     r.carriers = checkCarriers(r.c, r.doc, r.carriers);
+    if (r.scoped) {
+      assert(!r.reconnectQuad.active, 'Replacement retires old projected occurrence evidence');
+      const fresh = r.c.map.q('right').q('child').q('label'); readOnlyQuad(fresh);
+      assert(fresh.active && !r.quads.right.active, 'Replacement establishes a fresh recursive selection lifetime');
+    }
   }
-  assert(receivers[0].c.echo.sync.strategy === 'reconcile', 'Forced full reconciliation exercised');
-  assert(receivers[1].c.echo.sync.strategy === 'replay', 'Missed revision replay exercised');
-  if (receivers[0].scoped) {
-    assert(!receivers[0].reconnectQuad.active, 'Full reconciliation retires old projected occurrence evidence');
-    assert(receivers[1].reconnectQuad.active, 'Authenticated replay preserves the surviving projected selection');
-    const fresh = receivers[0].c.map.q('right').q('child').q('label'); readOnlyQuad(fresh);
-    assert(fresh.active && !receivers[0].quads.right.active, 'Reconstruction establishes fresh recursive selection lifetime');
-  }
-  return receivers.map(({ c }) => [c.echo.sync.strategy, c.echo.sync.appliedRev]);
+  return receivers.map(({ c }) => c.echo.sync.appliedRev);
 };
 
 globalThis.hostedTopologies = async ({ variants, endpoint }) => {

@@ -3,6 +3,7 @@ import type {
   LocusConnectionContext,
   LocusDisposer,
   LocusResult,
+  LocusRequestedProjection,
   LocusSessionCredential,
   LocusSessionDiagnostic,
   LocusSessionDiagnostics,
@@ -17,7 +18,7 @@ import type { LocusEffectiveProjection } from "./locus.projection.js";
 const DEFAULT_GRACE_MS = 30_000;
 
 type SessionAttachment = Readonly<{
-  fence: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch) => void;
+  fence: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch, revoked?: true) => void;
   /** A destination reservation must survive all old-attachment callbacks. */
   current?: () => boolean;
   /** Publish the new epoch before attached observers may close the destination. */
@@ -43,7 +44,7 @@ type SessionRecord = {
   readonly principalId?: string;
   effectiveProjection?: LocusEffectiveProjection;
   projectionSequence: number;
-  readonly projectionHistory: Map<number, LocusEffectiveProjection>;
+  requestedProjection?: LocusRequestedProjection;
   readonly disposeResources: LocusDisposer;
   readonly subscriptionCount: () => number;
   state: LocusSessionState;
@@ -76,6 +77,7 @@ export type LocusSessionManager = Readonly<{
     subscriptionCount: () => number,
     context?: LocusConnectionContext,
     effectiveProjection?: LocusEffectiveProjection,
+    requestedProjection?: LocusRequestedProjection,
   ) => LocusResult<SessionSuccess>;
   reattach: (
     credential: unknown,
@@ -92,16 +94,13 @@ export type LocusSessionManager = Readonly<{
   credential: (sessionId: LocusSessionId) => LocusSessionCredential | undefined;
   projection: (sessionId: LocusSessionId) => LocusEffectiveProjection | undefined;
   projection_sequence: (sessionId: LocusSessionId) => number | undefined;
-  projection_at_digest: (sessionId: LocusSessionId, digest: string, sequence: number) => Readonly<{
-    projection: LocusEffectiveProjection; sequence: number;
-  }> | undefined;
+  requested_projection: (sessionId: LocusSessionId) => LocusRequestedProjection | undefined;
   hold_action: (sessionId: LocusSessionId, key: object, epoch: LocusConnectionEpoch,
     context?: LocusConnectionContext) => LocusHeldActionSession | undefined;
   principal_matches: (sessionId: LocusSessionId, context?: LocusConnectionContext) => boolean;
   disconnected_with_principal: (sessionId: LocusSessionId, context: LocusConnectionContext) => boolean;
-  update_projection: (sessionId: LocusSessionId, expected: LocusEffectiveProjection, next: LocusEffectiveProjection) => number;
-  /** Immutable projections of all still-resumable sessions at one roster cut. */
-  resumable_projections: () => readonly Readonly<{ sessionId: LocusSessionId; projection: LocusEffectiveProjection }>[];
+  update_projection: (sessionId: LocusSessionId, expected: LocusEffectiveProjection,
+    next: LocusEffectiveProjection, requested?: LocusRequestedProjection) => number;
   debug: () => LocusSessionDiagnostics;
   onChange: (listener: (event: LocusSessionLifecycleEvent) => void) => LocusDisposer;
   dispose: LocusDisposer;
@@ -180,7 +179,8 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
   function dispose_resources(record: SessionRecord): void {
     if (record.resourcesDisposed) return;
     record.resourcesDisposed = true;
-    record.projectionHistory.clear();
+    record.effectiveProjection = undefined;
+    record.requestedProjection = undefined;
     record.disposeResources();
   }
 
@@ -213,6 +213,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     subscriptionCount: () => number,
     context?: LocusConnectionContext,
     effectiveProjection?: LocusEffectiveProjection,
+    requestedProjection?: LocusRequestedProjection,
   ): LocusResult<SessionSuccess> {
     if (disposed) return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
     if (sessions.has(sessionId)) return fail("LOCUS_SESSION_CREDENTIAL_UNKNOWN", `Locus session ID is already in use: ${sessionId}`);
@@ -232,7 +233,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       ...(context?.principalId === undefined ? {} : { principalId: context.principalId }),
       ...(effectiveProjection === undefined ? {} : { effectiveProjection }),
       projectionSequence: 0,
-      projectionHistory: new Map(effectiveProjection === undefined ? [] : [[0, effectiveProjection]]),
+      requestedProjection,
       disposeResources,
       subscriptionCount,
       state: "attached",
@@ -384,7 +385,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     record.expiresAt = undefined;
     stopExpiry?.();
     if (previous) {
-      previous.fence(record.sessionId, record.epoch);
+      previous.fence(record.sessionId, record.epoch, true);
       record.fencingCount += 1;
       totalFencing += 1;
       emit(Object.freeze({ kind: "fenced", sessionId: record.sessionId, epoch: record.epoch }));
@@ -425,11 +426,8 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     return !disposed && (record?.state === "attached" || record?.state === "disconnected") ? record.projectionSequence : undefined;
   }
 
-  function projection_at_digest(sessionId: LocusSessionId, digest: string, sequence: number) {
-    const record = sessions.get(sessionId);
-    const projection = !disposed && (record?.state === "attached" || record?.state === "disconnected")
-      ? record.projectionHistory.get(sequence) : undefined;
-    return projection?.digest === digest ? Object.freeze({ projection, sequence }) : undefined;
+  function requested_projection(sessionId: LocusSessionId): LocusRequestedProjection | undefined {
+    return projection(sessionId) === undefined ? undefined : sessions.get(sessionId)?.requestedProjection;
   }
 
   function disconnected_with_principal(sessionId: LocusSessionId, context: LocusConnectionContext): boolean {
@@ -471,27 +469,20 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       && record.principalId === context?.principalId;
   }
 
-  function update_projection(sessionId: LocusSessionId, expected: LocusEffectiveProjection, next: LocusEffectiveProjection): number {
+  function update_projection(sessionId: LocusSessionId, expected: LocusEffectiveProjection, next: LocusEffectiveProjection,
+    requested?: LocusRequestedProjection): number {
     const record = sessions.get(sessionId);
     if (disposed || record === undefined || (record.state !== "attached" && record.state !== "disconnected")
       || (record.state === "attached" && record.attachment === undefined)
       || record.effectiveProjection !== expected) {
       throw new Error("Locus session projection update is stale or unavailable.");
     }
-    record.effectiveProjection = next;
-    record.projectionSequence += 1;
-    record.projectionHistory.set(record.projectionSequence, next);
-    return record.projectionSequence;
-  }
-
-  function resumable_projections(): readonly Readonly<{ sessionId: LocusSessionId; projection: LocusEffectiveProjection }>[] {
-    const result: Readonly<{ sessionId: LocusSessionId; projection: LocusEffectiveProjection }>[] = [];
-    for (const record of sessions.values()) {
-      if (!record.resumable || (record.state !== "attached" && record.state !== "disconnected")) continue;
-      if (record.effectiveProjection === undefined) continue;
-      result.push(Object.freeze({ sessionId: record.sessionId, projection: record.effectiveProjection }));
+    record.requestedProjection = requested;
+    if (next.compositionDigest !== expected.compositionDigest) {
+      record.effectiveProjection = next;
+      record.projectionSequence += 1;
     }
-    return Object.freeze(result);
+    return record.projectionSequence;
   }
 
   function diagnostic(record: SessionRecord): LocusSessionDiagnostic {
@@ -549,6 +540,6 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
   }
 
   return Object.freeze({ create, reattach, detach, goodbye, revoke, is_active,
-    key, binding, epoch, credential, projection, projection_sequence, projection_at_digest, hold_action, principal_matches, disconnected_with_principal,
-    update_projection, resumable_projections, debug, onChange, dispose });
+    key, binding, epoch, credential, projection, projection_sequence, requested_projection, hold_action, principal_matches, disconnected_with_principal,
+    update_projection, debug, onChange, dispose });
 }

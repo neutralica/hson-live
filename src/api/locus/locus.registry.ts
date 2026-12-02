@@ -71,7 +71,6 @@ export function create_registry_locus_internal<
   internal: Readonly<{
     gate?: (input: LocusHostedAggregateGateInput) => void | Promise<void>;
     prepareGate?: (input: LocusHostedAggregateGateInput) => void;
-    maxHistoryBytes?: number;
     recovery?: LocusHostedAggregateRecovery;
     scopedDocuments?: true | "auto";
     afterRecoveryCut?: () => void | Promise<void>;
@@ -108,12 +107,11 @@ export function create_registry_locus_internal<
     ...(options.authorizeProjection === undefined ? {} : { authorizeProjection: options.authorizeProjection }),
     ...(internal.gate === undefined ? {} : { gate: internal.gate }),
     ...(internal.prepareGate === undefined ? {} : { prepareGate: internal.prepareGate }),
-    ...(internal.maxHistoryBytes === undefined ? {} : { maxHistoryBytes: internal.maxHistoryBytes }),
     ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
     ...(options.sessions === undefined ? {} : { sessions: options.sessions }),
     ...(options.actionDedupe === undefined ? {} : { actionDedupe: options.actionDedupe }),
     internal: Object.freeze({
-      ...(internal.recovery === undefined ? {} : { recovery: internal.recovery, recoveryFloorRevision: internal.recovery.checkpoint.revision }),
+      ...(internal.recovery === undefined ? {} : { recovery: internal.recovery }),
       ...(internal.afterRecoveryCut === undefined ? {} : { afterRecoveryCut: internal.afterRecoveryCut }),
       acquireActionActivity: () => activity.acquire("action"),
       acquireConnectionActivity: () => activity.acquire("connection"),

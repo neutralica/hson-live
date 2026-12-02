@@ -241,7 +241,7 @@ export async function scoped_tail_cases(check: (name: string, run: () => Promise
     f.adapter.load = originalLoad;
     const l = await resume_registry_locus(options, { scopedDocuments: true }); l.dispose();
   });
-  await check("B2 registry recovery floor reconciles an equal revision without runtime continuity", async () => {
+  await check("B2 an equal revision without a qualified session binding receives current state", async () => {
     const f = await scoped_tail_fixture(), target = await scoped_initial_fixture(); target.l.dispose();
     const l = await resume_registry_locus({ map: target.map, persistence: f.adapter,
       logicalMapId: f.state.checkpoint.logicalMapId, libraries: catalog,
@@ -255,8 +255,8 @@ export async function scoped_tail_cases(check: (name: string, run: () => Promise
       const client = create_recovery_test_driver({ map, transport: test_echo_transport(pair.client) });
       try {
         client.connect(); await client.session.create();
-        assert.equal((await client.completeRecovery()).strategy, "reconcile");
-        assert.match(pair.frames.join("\n"), /history_unavailable/);
+        await client.completeRecovery();
+        assert.ok(pair.frames.some(raw => JSON.parse(raw).type === "recovery-snapshot"));
       } finally { client.dispose(); detach(); }
     } finally { l.dispose(); }
   });

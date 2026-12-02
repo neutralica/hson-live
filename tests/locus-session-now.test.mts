@@ -12,9 +12,6 @@ import { type Locus, type LocusWebSocketLike } from "../src/api/locus/index.ts";
 import type { LocusRegistryOptions } from "../src/types/locus.core.types.ts";
 
 
-// Only the fallback authority uses the existing history-budget test hook.
-// Session creation, capture, composition, and Echo consumers use public APIs.
-import { create_registry_locus_internal } from "../src/api/locus/locus.registry.ts";
 import { test } from "node:test";
 
 await test("Session initial state preserves document, mixed hosted state and CSS", async () => {
@@ -59,7 +56,7 @@ await test("Session initial state preserves document, mixed hosted state and CSS
   }
 
   const Data = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
-  for (const strategy of ["replay", "reconcile"] as const) {
+  {
     const map = hsonLiveMap.fromLibraries({
       visible: { json: { value: "INITIAL" }, schema: Data },
       PRIVATE_NAME: { json: { PRIVATE_SCHEMA: "PRIVATE_ROOT" }, schema: Hson.schema`<hson:schema:data <object <'PRIVATE_SCHEMA' <string>>>>` },
@@ -72,8 +69,7 @@ await test("Session initial state preserves document, mixed hosted state and CSS
       // A grant makes an eligible library available; it does not select it.
       authorizeProjection: () => ({ libraries: ["visible", "UNSELECTED_NAME"] }),
     };
-    const locus = strategy === "replay" ? create_locus_fixture(authority_definition_from_fixture_options(options))
-      : create_registry_locus_internal(options, { maxHistoryBytes: 1 }).locus;
+    const locus = create_locus_fixture(authority_definition_from_fixture_options(options));
     await locus.stage((draft) => draft.data.must("PRIVATE_NAME").at(["PRIVATE_SCHEMA"]).set("PRIVATE_ROOT_ADVANCED"));
     const initial = await session(locus);
     const sentBefore = initial.pair.serverSent.length;
@@ -103,11 +99,12 @@ await test("Session initial state preserves document, mixed hosted state and CSS
     const echo = create_recovery_test_driver({ transport: test_echo_transport(pair.client), map: client, session: { credential: initial.credential } });
     echo.connect();
     await echo.session.reattach();
-    assert.equal((await echo.completeRecovery()).strategy, "current");
+    await echo.completeRecovery();
     assert.equal(echo.sync.appliedRev, snapshot.revision);
     const local = data(client, "local");
     const localHandle = local.at(["value"]);
     echo.disconnect(); detach();
+    const beforeReconnect = pair.serverSent.length;
     localHandle.set("LOCAL_OFFLINE");
     await locus.stage((draft) => draft.data.must("visible").at(["value"]).set("RECOVERED"));
     await locus.stage((draft) => draft.data.must("PRIVATE_NAME").at(["PRIVATE_SCHEMA"]).set("PRIVATE_ROOT_OFFLINE"));
@@ -115,16 +112,12 @@ await test("Session initial state preserves document, mixed hosted state and CSS
     assert.equal(JSON.stringify(snapshot), retained, "captured artifact is detached from later mutations");
     detach = bind_locus_websocket(locus, pair.server);
     echo.connect(); await echo.awaitReconnect();
-    assert.equal(echo.sync.strategy, strategy);
     assert.equal(echo.sync.appliedRev, locus.rev);
     assert.equal(echo.map, client);
     assert.equal(client.data.must("local"), local);
     assert.equal(localHandle.snap(), "LOCAL_OFFLINE");
     assert.equal(data(client, "visible").snap(["value"]), "RECOVERED");
-    if (strategy === "reconcile") {
-      assert.ok(pair.serverSent.some((raw) => JSON.parse(raw).type === "recovery-snapshot"));
-      assert.equal(echo.sync.strategy, "reconcile");
-    }
+    assert.equal(pair.serverSent.slice(beforeReconnect).filter((raw) => JSON.parse(raw).type === "recovery-snapshot").length, 1);
     portable_private_free(pair.serverSent.join("\n"));
     const beforeProjection = initial.capability.now().libs;
     await initial.capability.update({ libraries: [] });
@@ -136,7 +129,7 @@ await test("Session initial state preserves document, mixed hosted state and CSS
     assert.throws(() => initial.capability.now().libs, { code: "LOCUS_PROJECTION_UNAVAILABLE" });
     echo.dispose(); detach(); locus.dispose();
     assert.throws(() => initial.capability.now().libs, { code: "LOCUS_PROJECTION_UNAVAILABLE" });
-    console.log(`ok - data-only public capture, privacy, current position, ${strategy}, local preservation, and projection changes`);
+    console.log("ok - data-only public capture, privacy, current replacement, local preservation, and projection changes");
   }
 
   // Expiration is driven by the existing public session scheduler, with no wall-clock race.

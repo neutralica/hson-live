@@ -183,7 +183,7 @@ function page_item(map: ReturnType<typeof make_map>): import("../src/core/types.
   return typeof item === "object" && item !== null ? item : undefined;
 }
 
-await check("the public Locus and Echo paths bootstrap one typed aggregate mirror and replay atomic named-library actions", async () => {
+await check("the public Locus and Echo paths bootstrap one typed aggregate mirror and receive atomic named-library Actions", async () => {
   install_fake_document();
   let serverMap = make_map();
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(serverMap), map: serverMap }),
@@ -232,7 +232,7 @@ draft.doc.must("page").graph(insert_item()); })();
   assert.equal(client.session.incarnationId, locus.incarnationId);
   const bootstrap = await client.completeRecovery();
   const bootstrapMs = performance.now() - started;
-  assert.equal(bootstrap.strategy, "current");
+  assert.equal(bootstrap.headRev, 0);
   assert.equal(client.map, clientMap);
   assert.equal(client.rev, 0);
   assert.throws(() => clientMap.data.must("state").at(["count"]).set(9), /library mutation authority/i);
@@ -425,12 +425,11 @@ await check("named Mirror text replacement carries empty portable lineage throug
   stop(); reflection.dispose(); echo.dispose(); locus.dispose();
 });
 
-await check("projected fallback restores the observed authority document in place, then retained replay follows", async () => {
+await check("current replacements and live successors keep the observed authority Document binding", async () => {
   install_fake_document();
   const serverMap = make_map();
   const staleMap = make_client_map(serverMap);
-  const locus = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(serverMap), map: serverMap,
-    maxHistoryBytes: 4_000 });
+  const locus = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(serverMap), map: serverMap });
   const stateHandle = staleMap.data.must("state").at(["theme"]);
   const reflection = hsonMirror(staleMap.doc.must("page"));
   const staleMain = reflected_document_element(reflection);
@@ -447,7 +446,7 @@ await check("projected fallback restores the observed authority document in plac
   const snapshotClient = create_recovery_test_driver({ transport: test_echo_transport(first.client), map: staleMap });
   snapshotClient.connect();
   await snapshotClient.session.create();
-  assert.equal((await snapshotClient.completeRecovery()).strategy, "reconcile");
+  await snapshotClient.completeRecovery();
   assert.equal(snapshotClient.map, staleMap);
   assert.equal(snapshotClient.sync.appliedRev, 2);
   assert.equal(stateHandle.snap(), "dark");
@@ -469,15 +468,24 @@ await check("projected fallback restores the observed authority document in plac
   });
   const second = socket_pair();
   bind_locus_websocket(locus, second.server);
-  const replayClient = create_recovery_test_driver({ transport: test_echo_transport(second.client), map: staleMap });
-  replayClient.connect();
-  await replayClient.session.create();
-  assert.equal((await replayClient.completeRecovery()).strategy, "replay");
-  assert.equal(replayClient.sync.appliedRev, 3);
+  const currentClient = create_recovery_test_driver({ transport: test_echo_transport(second.client), map: staleMap });
+  currentClient.connect();
+  await currentClient.session.create();
+  await currentClient.completeRecovery();
+  assert.equal(currentClient.sync.status, "caught_up");
+  assert.equal(currentClient.sync.appliedRev, 3);
+  assert.deepEqual(second.serverSent.map(raw => JSON.parse(raw).type), [
+    "session-created", "recovery-plan", "recovery-snapshot", "recovery-caught-up",
+  ]);
   assert.deepEqual([staleMap.rev, stateHandle.snap(), reflection.sourceRevision], [2, "dark", 2]);
   assert.equal(page_item(staleMap)?.$_tag, "item");
-  assert.equal((await replayClient.completeRecovery()).strategy, "current");
-  replayClient.dispose();
+  const beforeSuccessor = second.serverSent.length;
+  const settled = wait_for_aggregate_revision(staleMap, 3);
+  await locus.stage(draft => draft.data.must("state").at(["count"]).set(3));
+  await settled;
+  assert.equal(staleMap.data.must("state").snap(["count"]), 3);
+  assert.deepEqual(second.serverSent.slice(beforeSuccessor).map(raw => JSON.parse(raw).type), ["commit"]);
+  currentClient.dispose();
   reflection.dispose();
   locus.dispose();
 });
@@ -498,49 +506,58 @@ await check("LiveHost lifecycle composition treats the multi-library Locus as on
   await registry.dispose();
 });
 
-await check("the public socket fails closed for malformed requests and an ahead global recovery cursor", async () => {
+await check("the public socket confirms a qualified current cut and rejects an ahead cursor", async () => {
   const map = make_map();
-  const locus = create_locus_fixture(authority_definition_from_fixture_options({ ...test_public_projection(map), map }));
-  const pair = socket_pair();
-  bind_locus_websocket(locus, pair.server);
-  pair.client.send("{");
-  assert.equal(
-    pair.serverSent.map((raw) => JSON.parse(raw) as Record<string, unknown>).some((message) => message.type === "error"),
-    true,
-  );
+  const projection = test_public_projection(map);
+  const locus = create_locus_fixture(authority_definition_from_fixture_options({ ...projection, map }));
+  const retained = await locus.session.create(projection.defaultProjection);
+  const credential = retained.credential;
+  assert.ok(credential);
 
-  pair.client.send(JSON.stringify({ type: "recover", id: "bootstrap", logicalMapId: locus.logicalMapId }));
-  await Promise.resolve();
-  const bootstrap = pair.serverSent
-    .map((raw) => JSON.parse(raw) as Record<string, any>)
-    .find((message) => message.type === "recovery-snapshot");
-  const bootstrapPlan = pair.serverSent
-    .map((raw) => JSON.parse(raw) as Record<string, any>)
-    .find((message) => message.type === "recovery-plan" && message.id === "bootstrap");
-  assert.ok(bootstrap?.snapshot);
-  assert.ok(bootstrapPlan);
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(pair.serverSent.some((raw) => {
-    const message = JSON.parse(raw) as Record<string, unknown>;
-    return message.type === "recovery-caught-up" && message.id === "bootstrap";
-  }), true);
-  pair.client.send(JSON.stringify({
-    type: "recover",
-    id: "ahead",
-    logicalMapId: locus.logicalMapId,
-    incarnationId: bootstrap.snapshot.authority.incarnationId,
-    registryDigest: bootstrapPlan.registryDigest,
-    projectionDigest: bootstrapPlan.projectionDigest,
-    projectionSequence: 0,
-    lastAppliedRev: 1,
-  }));
-  await Promise.resolve();
-  const ahead = pair.serverSent
-    .map((raw) => JSON.parse(raw) as Record<string, any>)
-    .find((message) => message.type === "error" && message.code === "REVISION_AHEAD_OF_AUTHORITY");
-  assert.match(ahead?.message ?? "", /ahead/i);
-  assert.equal(map.rev, 0);
-  locus.dispose();
+  async function openSocket() {
+    const pair = socket_pair();
+    bind_locus_websocket(locus, pair.server);
+    pair.client.send(JSON.stringify({ type: "session-attach", id: "attach", credential }));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(pair.serverSent.some(raw => JSON.parse(raw).type === "session-attached"), true);
+    return pair;
+  }
+
+  try {
+    const first = await openSocket();
+    first.client.send("{");
+    assert.equal(first.serverSent.some(raw => JSON.parse(raw).code === "LOCUS_PROTOCOL_INVALID"), true);
+    first.client.send(JSON.stringify({ type: "recover", id: "bootstrap", logicalMapId: locus.logicalMapId }));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const cut = first.serverSent.map(raw => JSON.parse(raw)).slice(-3);
+    assert.deepEqual(cut.map(message => message.type), ["recovery-plan", "recovery-snapshot", "recovery-caught-up"]);
+    const [plan, body, complete] = cut;
+    assert.equal(body.snapshot.revision, complete.throughRev);
+    const cursor = {
+      type: "recover",
+      logicalMapId: locus.logicalMapId,
+      incarnationId: plan.incarnationId,
+      registryDigest: plan.registryDigest,
+      projectionDigest: plan.projectionDigest,
+      projectionSequence: plan.projectionSequence ?? 0,
+      cutSessionBinding: plan.cutSessionBinding,
+      lastAppliedRev: complete.throughRev,
+    };
+    const confirmation = await openSocket();
+    confirmation.client.send(JSON.stringify({ ...cursor, id: "confirmed" }));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const confirmed = confirmation.serverSent.slice(1).map(raw => JSON.parse(raw));
+    assert.deepEqual(confirmed.map(message => message.type), ["recovery-plan", "recovery-caught-up"]);
+    assert.equal(confirmed[1].throughRev, complete.throughRev);
+
+    const future = await openSocket();
+    future.client.send(JSON.stringify({ ...cursor, id: "ahead", lastAppliedRev: complete.throughRev + 1 }));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const rejection = future.serverSent.map(raw => JSON.parse(raw))
+      .find(message => message.type === "error" && message.code === "REVISION_AHEAD_OF_AUTHORITY");
+    assert.match(rejection?.message ?? "", /ahead/i);
+    assert.equal(locus.rev, 0);
+  } finally { locus.dispose(); }
 });
 
 await check("the public persistence path checkpoints, reloads, recovers, and continues one global aggregate stream", async () => {
@@ -628,7 +645,9 @@ draft.doc.must("page").graph(insert_item()); })();
   const reconnectStarted = performance.now();
   recovered.connect();
   await recovered.session.create();
-  assert.equal((await recovered.completeRecovery()).strategy, "reconcile");
+  await recovered.completeRecovery();
+  assert.equal(recovered.sync.status, "caught_up");
+  assert.equal(second.serverSent.some(raw => JSON.parse(raw).type === "recovery-snapshot"), true);
   assert.equal(reflected_document_element(reflection).quid, echoMainQuid);
   assert.equal(second.serverSent.join("\n").includes(LOCUS_RESTART_A_QUID), false);
   assert.equal(second.serverSent.join("\n").includes(LOCUS_RESTART_B_QUID), false);
@@ -639,7 +658,9 @@ draft.doc.must("page").graph(insert_item()); })();
   });
   fallback.connect();
   await fallback.session.create();
-  assert.equal((await fallback.completeRecovery()).strategy, "reconcile");
+  await fallback.completeRecovery();
+  assert.equal(fallback.sync.status, "caught_up");
+  assert.equal(fallbackPair.serverSent.some(raw => JSON.parse(raw).type === "recovery-snapshot"), true);
   assert.equal(fallbackMap.rev, 1);
   assert.equal(fallbackMap.data.must("state").snap(["count"]), 2);
   assert.equal(fallbackMap.doc.must("page").document.byQuid(LOCUS_RESTART_A_QUID), undefined);

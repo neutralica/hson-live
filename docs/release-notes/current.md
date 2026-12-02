@@ -1,5 +1,7 @@
 # Hson release notes - vX
 
+- Hosted Echo now establishes a current authorized cut on initial connection and reconnection, then follows ordered live successors. Exact transferred SSR evidence can confirm an installed cut without a second graph body. Disconnected graph replay and `echo.sync.strategy` have been retired.
+- Endpoint and managed Echo now join same-attachment retries of a pending Action through independently correlated finite attempts.
 - Locus uses flat keyed definitions with `access` metadata and separate configuration; dynamic admission is `await locus.admit(definitions)`.
 - LiveMap, Locus, Echo replicas, read contexts, and writers select `data`, `doc`, and `parts`; the former `.lib(...)` selector is removed.
 - Local `addLibraries()` returns `{ commit, libraries }`; shape commands use `.object` and `.array`.

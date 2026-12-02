@@ -12,7 +12,6 @@ export type {
   EchoSyncFailure,
   EchoReplicaOptions,
   EchoSyncStatus,
-  EchoSyncStrategy,
   EchoSession,
   EchoSessionDiagnostics,
   EchoSessionFailure,

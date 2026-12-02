@@ -12,7 +12,6 @@ import type { LocusRegistryOptions } from "../src/types/locus.core.types.ts";
 import type { LocusActionContext } from "../src/types/locus.core.types.ts";
 
 
-import { create_registry_locus_internal } from "../src/api/locus/locus.registry.ts";
 import { create_locus_hosted_aggregate_internal, type LocusHostedAggregateStageWriter } from "../src/api/locus/locus.aggregate.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
@@ -67,12 +66,9 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
     };
   }
 
-  // Only reconcile uses an internal history-budget hook. Mutation, session
-  // creation, capture, client composition, action completion, and recovery are public.
-  for (const strategy of ["replay", "reconcile"] as const) {
-    let map = make_map();
-    const locus = strategy === "replay" ? create_locus_fixture(authority_definition_from_fixture_options(options(map)))
-      : create_registry_locus_internal(options(map), { maxHistoryBytes: 1 }).locus;
+  {
+    const locus = create_locus_fixture(authority_definition_from_fixture_options(options(make_map())));
+    const map = locus_map_internal(locus);
     bind_fixture_actions(locus, {
       authorizeFixtureAction: ({ action }) => action === "noop",
       actions: { noop: async ({ stage }) => {
@@ -80,7 +76,6 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
         data_draft(stage, "game").at(["ready"]).set(true);
       } },
     });
-    if (strategy === "replay") map = locus_map_internal(locus);
     const pair = socket_pair();
     const endpoint = hsonLiveMap.echo.create({ transport: test_echo_transport(pair.client) });
     let detach = () => {};
@@ -117,7 +112,8 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
       const echo = create_recovery_test_driver({ transport: test_echo_transport(pair.client), map: client, session: { credential } });
       try {
         echo.connect(); await echo.session.reattach();
-        assert.equal((await echo.completeRecovery()).strategy, "current");
+        await echo.completeRecovery();
+        assert.equal(echo.sync.status, "caught_up");
         const before = echo.sync.debug();
         const sent = pair.sent.length;
         await noop();
@@ -160,15 +156,21 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
         assert.equal(echo.sync.appliedRev, 2);
         detach = bind_locus_websocket(locus, pair.server);
         echo.connect(); await echo.awaitReconnect();
-        assert.equal(echo.sync.strategy, strategy);
+        assert.equal(echo.sync.status, "caught_up");
         assert.equal(echo.sync.appliedRev, 3);
         assert.equal(data(client, "game").snap(["ready"]), true);
-        assert.equal(pair.messages("recovery-commit").length, strategy === "replay" ? 1 : 0);
-        assert.equal(pair.messages("recovery-snapshot").length, strategy === "reconcile" ? 1 : 0);
+        assert.deepEqual(pair.sent.slice(offlineSent).map(message => message.type), [
+          "session-attached", "recovery-plan", "recovery-snapshot", "recovery-caught-up",
+        ]);
         assert.deepEqual([commits, feeds], [3, 2]);
 
-        const empty = await locus.session.get(sessionId)!.update({ libraries: [] });
+        echo.disconnect(); detach();
+        const empty = await locus.session.get(sessionId)!.update({ libraries: [] }, {});
         assert.equal(empty.sequence, 1);
+        detach = bind_locus_websocket(locus, pair.server);
+        echo.connect(); await echo.awaitReconnect();
+        assert.equal(echo.sync.status, "caught_up");
+        assert.throws(() => client.data.must("game"));
         const emptySnapshot = locus.session.get(sessionId)!.now().libs;
         const emptySent = pair.sent.length;
         await noop();
@@ -183,7 +185,7 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
       stopCommits(); stopFeed(); endpoint.dispose(); detach(); locus.dispose();
       assert.equal(pair.listeners(), 0);
     }
-    console.log(`ok - public no-op silence, second operator, action, private progress, empty projection, and ${strategy}`);
+    console.log("ok - public no-op silence, second operator, Action, private progress, and current replacement");
   }
 
   // Existing internal authority hooks expose acceptance gates and commit listeners.
@@ -220,8 +222,7 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
     console.log("ok - unchanged hosted results bypass gates and internal commit notifications");
   }
 
-  // Inspect retained history with the existing socket authority debug surface.
-  // Recovery without session-create establishes a non-resumable projected session.
+  // Establishment without session-create uses a non-resumable projected session.
   {
     const map = make_map();
     const host = create_locus_hosted_aggregate_authority_internal(options(map));
@@ -232,7 +233,6 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
       await new Promise<void>(resolve => setImmediate(resolve));
       assert.equal(pair.messages("recovery-caught-up").length, 1);
       assert.equal(host.sessions.debug().sessions[0]?.resumable, false);
-      const history = host.debug();
       const sent = pair.sent.length;
       const set = (value: boolean) => host.stage(draft => {
         const game = draft.data.must("game");
@@ -240,17 +240,16 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
         game.at(["ready"]).set(value);
       });
       await set(true);
-      assert.deepEqual(host.debug(), history);
+      assert.equal(host.rev, 0);
       assert.equal(pair.sent.length, sent);
       await set(false);
-      assert.equal(host.debug().retainedCommits, 1);
+      assert.equal(host.rev, 1);
       assert.equal(pair.messages("commit").length, 1);
-      const afterReal = host.debug();
       await set(false);
-      assert.deepEqual(host.debug(), afterReal);
+      assert.equal(host.rev, 1);
       assert.equal(pair.messages("commit").length, 1);
     } finally { detach(); host.dispose(); assert.equal(pair.listeners(), 0); }
-    console.log("ok - non-resumable projected no-ops retain no history or wire events");
+    console.log("ok - non-resumable projected no-ops add no revision or wire events");
   }
 
   {

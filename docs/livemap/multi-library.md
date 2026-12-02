@@ -65,7 +65,7 @@ A `LiveMapCommit` holds one map-wide `prevRev`/`rev` transition and one ordered 
 
 Local `map.addLibraries(definitions)` synchronously returns a `LiveMapLibraryAdmission<D>` receipt: `{ commit, libraries }`. For a nonempty batch, `receipt.commit` is one `LiveMapCommit` containing one `library-add` operation and advancing revision once. `receipt.libraries` carries typed handles for the admitted literal names. An empty local batch returns a receipt with an unchanged commit and no admitted handles, and publishes nothing.
 
-A hosted Locus retains one global revision and complete authority commit history as its registry grows. Echo receives one ordered client stream in which a revision has either a graph commit or generic progress without a graph effect.
+A hosted Locus maintains one global revision as its registry grows. Each connected Echo feed follows a current authorized cut. Each successor carries a projected graph commit or generic progress.
 
 An ordinary selected write installs immediately and synchronously. To describe several writes as one map transition, use `map.batch(callback)`:
 
@@ -146,9 +146,9 @@ observation, or Mirror work. Local writes advance only `echo.rev`.
 Connection loss does not destroy the replica map or its bound Mirror resources.
 After reconnecting transport, awaiting `echo.session.reattach()` synchronizes
 the replica. Live projection expansion and contraction update authority-owned
-libraries in that same map. Retained replay installs missed topology before
-later writes; reconcile synchronizes the current authorized shared authority
-projection in place. Authorized local initializers are installed only when the
+libraries in that same map. After interruption, Echo installs or confirms the
+current authorized projection in place before applying live successors.
+Authorized local initializers are installed only when the
 named local instance is absent; later local state is client-owned and survives
 shared synchronization. `hsonLiveMap.echo.create(...)` has no receiving-runtime local
 library input. Echo has no public dynamic local-topology admission API in this
@@ -159,4 +159,4 @@ Actions use the same retry-safe client request identity, action status, authoriz
 
 `await hsonLiveMap.locus.resume(definitions, { local, logicalMapId, persistence })` restores an existing durable authority or establishes the declared initial authority durably. Source definitions govern original libraries and local initializers. Durable Locus state supplies ownership for libraries added at runtime, so the deployment does not redeclare them. The new process starts a fresh generated-QUID runtime epoch. Issued-QUID nonreuse is enforced within each living epoch. `hsonLiveMap.locus.checkpoint(locus)` compacts durable state when needed; accepted commits restore without a manual checkpoint.
 
-Hosted authority topology grows through explicit `await locus.admit(definitions)` admissions; authorized projection changes update client-visible topology. The current local initializer catalog comes from Locus construction and may be granted later. Public Library removal, replacement, and rename remain unsupported, as do a default Library and cross-Library QUID transfer. Locus and Echo each own local generated QUID identity, so equal subjects may have different QUIDs. A projected named document Library may be bound through Mirror; supported hosted LiveTree authoring becomes visible only after Locus acceptance and aggregate Echo replay.
+Hosted authority topology grows through explicit `await locus.admit(definitions)` admissions; authorized projection changes update client-visible topology. The current local initializer catalog comes from Locus construction and may be granted later. Public Library removal, replacement, and rename remain unsupported, as do a default Library and cross-Library QUID transfer. Locus and Echo each own local generated QUID identity, so equal subjects may have different QUIDs. A projected named document Library may be bound through Mirror. Hosted LiveTree authoring becomes visible after Locus acceptance and Echo installation.

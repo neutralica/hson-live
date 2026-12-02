@@ -34,7 +34,6 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
     libraries: [{ name: "page", ownership: "shared" }],
     defaultProjection: { libraries: ["page"] },
     authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
-    maxHistoryBytes: 1,
   });
   const wire = pair();
   let detach = bind_locus_websocket(server, wire.server, { principalId: "alice" });
@@ -89,6 +88,12 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
     raw.includes("HIDDEN_FALLBACK_SENTINEL") || raw.includes("BATCH_HIDDEN_FALLBACK_SENTINEL")), false);
   process.stdout.write("ok - changed-topology fallback reconciles authority only\n");
 
+  const reopen = async () => {
+    echo.disconnect();
+    detach();
+    detach = bind_locus_websocket(server, wire.server, { principalId: "alice" });
+    await echo.connect();
+  };
   const authorityRev = server.rev;
   const authorityMapRev = authority.rev;
   const clientRev = map.rev;
@@ -96,6 +101,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   const contraction = await server.sessions.updateProjection(sessionId,
     { libraries: ["page"] });
   assert.equal(contraction.changed, true);
+  await reopen();
   assert.equal(contraction.authorityRev, authorityRev);
   assert.equal(server.rev, authorityRev);
   assert.equal(authority.rev, authorityMapRev);
@@ -118,6 +124,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.equal(newAdded.snap(["value"]), 2);
   assert.throws(() => oldAdded.snap(["value"]), /authority|map/i);
   await server.sessions.updateProjection(sessionId, { libraries: [] });
+  await reopen();
   assert.throws(() => map.doc.must("page"), /Unknown/);
   assert.throws(() => map.data.must("added"), /Unknown/);
   assert.throws(() => map.data.must("batchVisible"), /Unknown/);
@@ -217,7 +224,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   const cutServer = create_locus_fixture({ ...authority_definitions_from_map_fixture(cutAuthority, [{ name: "firstPage", ownership: "shared" },
       { name: "secondPage", ownership: "shared" }]), defaultProjection: { libraries: ["firstPage", "secondPage"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   const cutWire = pair();
-  const detachCut = bind_locus_websocket(cutServer, cutWire.server);
+  let detachCut = bind_locus_websocket(cutServer, cutWire.server);
   const cutEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(cutWire.client),
     logicalMapId: cutServer.logicalMapId });
   await cutEcho.connect();
@@ -226,6 +233,9 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.match(cutServer.session.get(cutSession)!.now({ html: "secondPage" }).html, /Second/);
   const cutAuthorityRev = cutServer.rev;
   await cutServer.session.get(cutSession)!.update({ libraries: ["firstPage"] });
+  cutEcho.disconnect(); detachCut();
+  detachCut = bind_locus_websocket(cutServer, cutWire.server);
+  await cutEcho.connect();
   assert.equal(cutServer.rev, cutAuthorityRev);
   assert.match(cutServer.session.get(cutSession)!.now({ html: "firstPage" }).html, /First/);
   assert.throws(() => cutServer.session.get(cutSession)!.now({ html: "secondPage" }), /unavailable|authorized/i);
@@ -241,7 +251,6 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
     libraries: [{ name: "anchor", ownership: "shared" }],
     defaultProjection: { libraries: ["anchor"] },
     authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
-    maxHistoryBytes: 1,
   });
   const collisionWire = pair();
   let detachCollision = bind_locus_websocket(collisionServer, collisionWire.server, { principalId: "alice" });
@@ -284,7 +293,6 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
     libraries: [{ name: "anchor", ownership: "shared" }],
     defaultProjection: { libraries: ["anchor"] },
     authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
-    maxHistoryBytes: 1,
     internal: { afterRecoveryCut: async () => { cutCount += 1;
       if (cutCount === 2) { enteredCut(); await cutGate; } } },
   });
@@ -306,8 +314,6 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   detachTail = bind_locus_websocket(tailServer, tailWire.server, { principalId: "alice" });
   const recoveringTail = tailEcho.connect();
   await cutEntered;
-  await assert.rejects(tailServer.sessions.updateProjection(tailSession,
-    { libraries: ["anchor"] }, { principalId: "alice" }), /unavailable/i);
   await tailServer.stage((draft) => {
     const target = draft.data.must("target");
     if (String(target.mode) === "document") throw new Error("Expected queued target data Library.");
@@ -342,7 +348,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
       { name: "revoke", ownership: "shared" }]), defaultProjection: { libraries: ["keep", "revoke"], systemFeatures: ["interactions"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries,
       systemFeatures: requested.systemFeatures }) });
   const interactionWire = pair();
-  const detachInteraction = bind_locus_websocket(interactionServer, interactionWire.server);
+  let detachInteraction = bind_locus_websocket(interactionServer, interactionWire.server);
   const interactionEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(interactionWire.client),
     logicalMapId: interactionServer.logicalMapId });
   await interactionEcho.connect();
@@ -364,6 +370,9 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.ok(interactionSession);
   const interactionStart = interactionWire.serverSent.length;
   await interactionServer.session.get(interactionSession)!.update({ libraries: ["keep"], systemFeatures: ["interactions"] });
+  interactionEcho.disconnect(); detachInteraction();
+  detachInteraction = bind_locus_websocket(interactionServer, interactionWire.server);
+  await interactionEcho.connect();
   assert.equal(interactionMap.doc.must("keep"), keep);
   assert.equal(retained_subject(keepMirror.tree), keepTree);
   assert.equal(keepMirror.status, "active");
@@ -378,7 +387,8 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   obsoleteCommit.commit.commit.rev = obsoleteAuthorityRev + 1;
   interactionWire.server.send(JSON.stringify(obsoleteCommit));
   await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(interactionEcho.diagnostics().status, "failed");
+  assert.equal(interactionEcho.diagnostics().status, "live");
+  assert.equal(interactionEcho.lastAppliedRev, obsoleteAuthorityRev);
   assert.throws(() => interactionMap.doc.must("revoke"), /Unknown/);
   interactionEcho.dispose();
   detachInteraction();
@@ -394,7 +404,6 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
       { name: "B", ownership: "shared" }, { name: "C", ownership: "shared" }],
     defaultProjection: { libraries: ["A", "B"] },
     authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
-    maxHistoryBytes: 1,
   });
   const replaceWire = pair();
   let detachReplace = bind_locus_websocket(replaceServer, replaceWire.server, { principalId: "alice" });
@@ -442,7 +451,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
     maxWireBytes: 2048,
   });
   const boundedWire = pair();
-  const detachBounded = bind_locus_websocket(boundedServer, boundedWire.server);
+  let detachBounded = bind_locus_websocket(boundedServer, boundedWire.server);
   const boundedEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(boundedWire.client),
     logicalMapId: boundedServer.logicalMapId });
   await boundedEcho.connect();
@@ -452,6 +461,9 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   const boundedSession = boundedEcho.session.sessionId;
   assert.ok(boundedSession);
   await boundedServer.sessions.updateProjection(boundedSession, { libraries: ["retained"] });
+  boundedEcho.disconnect(); detachBounded();
+  detachBounded = bind_locus_websocket(boundedServer, boundedWire.server);
+  await boundedEcho.connect();
   assert.equal(boundedMap.data.must("retained"), retainedLarge);
   assert.throws(() => boundedMap.data.must("revoked"), /Unknown/);
   assert.equal(boundedEcho.diagnostics().status, "live");

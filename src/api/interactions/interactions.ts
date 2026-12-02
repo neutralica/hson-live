@@ -135,12 +135,14 @@ export function activate_interactions(options: InteractionActivationOptions): ()
 /** Document lifecycle owns this provider; public activation retains fixed-tree semantics. @internal */
 export function activate_document_interactions_internal(
   options: InteractionActivationOptions, currentTree: () => LiveTree, reportDefault?: DefaultFailureReporter,
+  canInvoke?: () => boolean,
 ): () => void {
-  return activate_with_tree_provider(options, currentTree, reportDefault);
+  return activate_with_tree_provider(options, currentTree, reportDefault, canInvoke);
 }
 
 function activate_with_tree_provider(
   options: InteractionActivationOptions, currentTree?: () => LiveTree, reportDefault?: DefaultFailureReporter,
+  canInvoke?: () => boolean,
 ): () => void {
   const activation = snapshot_activation(options, currentTree);
   const aggregate = internal_livemap_aggregate_authority(activation.map);
@@ -280,7 +282,7 @@ function activate_with_tree_provider(
             const plan = descriptor.eventArgs === undefined ? undefined
               : read_event_argument_plan(descriptor.listener.event, hson_data_value(descriptor.eventArgs));
             const handler = (event: Event): void => {
-              if (disposed) return;
+              if (disposed || canInvoke?.() === false) return;
               if (currentTree !== undefined) {
                 // Resolve current canonical intent, including maintained paths after
                 // movement. A transition must never fall back to an obsolete handle.

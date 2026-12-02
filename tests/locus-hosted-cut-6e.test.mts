@@ -8,6 +8,7 @@ import { Hson, hsonLiveMap, add_interaction, enable_interactions, encode_ssr_boo
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggregate-replica.ts";
 import { create_registry_locus_internal } from "../src/api/locus/locus.registry.ts";
+import { authority_projection_state_fingerprint_internal } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { acquire_livemap_document_identity } from "../src/api/livemap/livemap.document.identity-handle.ts";
@@ -148,7 +149,7 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
     map: client, session: { credential: created.credential as string } });
   assert.equal(echoClient.lastAppliedRev, cut.libs.revision);
   const firstRecovery = await echoClient.connect();
-  assert.equal(firstRecovery.outcome, "replay");
+  assert.equal(firstRecovery.outcome, "reconcile");
   assert.equal(echoClient.lastAppliedRev, cut.libs.revision + 1);
   assert.equal(client.rev, 1);
   assert.equal(client.data.must("local").mode, "data-object");
@@ -164,11 +165,11 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
   await locus.stage((draft) => { const library = draft.data.must("PRIVATE_NAME_SENTINEL"); library.at(["PRIVATE_SCHEMA_SENTINEL"]).set("PRIVATE_AFTER_DISCONNECT"); });
   stopServer = bind_locus_websocket(locus, serverSocket);
   const secondRecovery = await echoClient.connect();
-  assert.equal(secondRecovery.outcome, "replay");
+  assert.equal(secondRecovery.outcome, "reconcile");
   assert.equal(echoClient.lastAppliedRev, cut.libs.revision + 2);
   assert.equal(client.rev, 1);
   assert.equal(client.data.must("local").mode, "data-object");
-  assert.ok(downstream.some((raw) => raw.includes('"progress"')));
+  assert.equal(JSON.parse(downstream.findLast((raw) => JSON.parse(raw).type === "recovery-snapshot")!).snapshot.revision, cut.libs.revision + 2);
   assert.equal(downstream.join("\n").includes("PRIVATE_AFTER_DISCONNECT"), false);
   echoClient.dispose();
   stopServer();
@@ -182,8 +183,8 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
   const local = hsonLiveMap.fromLibraries({ page: { document: '<main <p "LOCAL_CUT"/>/>', schema: Page } });
   assert.match(local.cut({ html: "page" }).html, /LOCAL_CUT/);
 
-  // The same hostile authority fixture crosses an actual SSR -> live -> history-insufficient
-  // recovery. Inspect every emitted wire frame, including the fallback envelope and tail.
+  // The same hostile authority fixture crosses an actual SSR -> live -> current
+  // replacement. Inspect every emitted wire frame, including the fallback envelope and tail.
   {
     let recoveryCuts = 0;
     let mutateTail: (() => Promise<void>) | undefined;
@@ -198,7 +199,7 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
         { name: "unselectedPage", ownership: "shared" },
       ],
       authorizeProjection: () => ({ libraries: ["page", "permittedData"], systemFeatures: ["interactions"] }),
-    }, { maxHistoryBytes: 1, afterRecoveryCut: async () => {
+    }, { afterRecoveryCut: async () => {
       recoveryCuts += 1;
       if (recoveryCuts === 2) await mutateTail?.();
     } });
@@ -238,8 +239,9 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
       close() {}, onMessage(listener) { toServer.add(listener); return () => { toServer.delete(listener); }; },
       onClose() { return () => {}; } };
     let stopAuthority = bind_locus_websocket(fallbackLocus, authoritySocket);
-    const browser = create_echo_aggregate_client_internal({ transport: test_echo_transport(browserSocket), map: browserMap,
-      session: { credential } });
+    const browser = create_echo_aggregate_client_internal({ transport: test_echo_transport(browserSocket), map: browserMap, session: { credential },
+      initialStateFingerprint: authority_projection_state_fingerprint_internal(ssr.libs, true),
+      initialInitializerDigest: ssr.initializerDigest, initialSessionBinding: ssr.sessionBinding });
     assert.equal(browser.lastAppliedRev, ssr.libs.revision);
     assert.equal((await browser.connect()).outcome, "current");
     await fallbackLocus.stage((draft) => { const permitted = draft.data.must("permittedData");
@@ -325,15 +327,16 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
       onMessage(listener) { onePairServer.add(listener); return () => { onePairServer.delete(listener); }; }, onClose() { return () => {}; } };
     stop();
     let stopOne = bind_locus_websocket(oneLocus, authoritySocket);
-    const oneEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(browserSocket), map: oneBrowser,
-      session: { credential } });
+    const oneEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(browserSocket), map: oneBrowser, session: { credential },
+      initialStateFingerprint: authority_projection_state_fingerprint_internal(selected.libs, true),
+      initialInitializerDigest: selected.initializerDigest, initialSessionBinding: selected.sessionBinding });
     assert.equal((await oneEcho.connect()).outcome, "current");
     await oneLocus.stage((draft) => { const page = draft.doc.must("page"); if ("attrs" in page) page.attrs.set({ kind: "path", path: validate_document_path([0]) }, "title", "ONE_LIBRARY_LIVE"); });
     assert.equal(oneEcho.lastAppliedRev, oneLocus.rev);
     oneEcho.disconnect(); stopOne();
     await oneLocus.stage((draft) => { const page = draft.doc.must("page"); if ("attrs" in page) page.attrs.set({ kind: "path", path: validate_document_path([0]) }, "title", "ONE_LIBRARY_RECOVERY"); });
     stopOne = bind_locus_websocket(oneLocus, authoritySocket);
-    assert.equal((await oneEcho.connect()).outcome, "replay");
+    assert.equal((await oneEcho.connect()).outcome, "reconcile");
     assert.equal(oneEcho.lastAppliedRev, oneLocus.rev);
     assert.equal(frames.some((raw) => raw.includes("ONE_LIBRARY_RECOVERY")), true);
     oneEcho.dispose(); stopOne(); oneLocus.dispose();

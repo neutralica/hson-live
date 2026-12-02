@@ -6,7 +6,6 @@ import type {
   EchoSyncDiagnostics,
   EchoSyncFailure,
   EchoSyncStatus,
-  EchoSyncStrategy,
   EchoSessionResult,
   EchoSession,
   EchoSessionOptions,
@@ -32,9 +31,10 @@ import {
   type EchoEndpointConnection,
 } from "./echo.client.js";
 
+const MAX_AUTOMATIC_RECONNECTION_ATTEMPTS = 3;
+
 type EchoMap = LiveMap;
 type EchoSyncResult = Readonly<{
-  strategy: EchoSyncStrategy;
   sessionId: string;
   logicalMapId: string;
   incarnationId: string;
@@ -49,12 +49,14 @@ export type ReplicaOptions<TMap extends EchoMap> = Readonly<{
   initialStateFingerprint?: string;
   initialInitializerDigest?: string;
   initialSessionBinding?: string;
+  transferredInitializers?: readonly import("../../types/locus.projection.types.js").LocusLocalInitializer[];
 }>;
 export type ReplicaStrategy = Readonly<{
   sync: EchoSync & Readonly<{
     synchronize: () => Promise<EchoSyncResult>;
   }>;
   dispose: LocusDisposer;
+  failEstablishment: (reason: Error) => void;
   ensureDocumentAuthority: (selected: LiveMapDocumentLibrary) => EchoDocumentAuthority;
 }>;
 type ReplicaComposition<TActions extends LocusActionPayloads> = Readonly<{
@@ -88,7 +90,6 @@ export function create_lazy_replica_echo_internal<
     ...(options.clientId === undefined ? {} : { clientId: options.clientId }),
     ...(options.session === undefined ? {} : { session: options.session }),
     ...({
-      actionMessageId: "attempt" as const,
       operationLossError: (reason: "disconnect" | "fenced" | "ended") => new Error(reason === "ended"
         ? "Hosted aggregate Echo session ended before the pending operation completed."
         : reason === "fenced"
@@ -106,6 +107,7 @@ export function create_lazy_replica_echo_internal<
     ...(options.initialStateFingerprint === undefined ? {} : { initialStateFingerprint: options.initialStateFingerprint }),
     ...(options.initialInitializerDigest === undefined ? {} : { initialInitializerDigest: options.initialInitializerDigest }),
     ...(options.initialSessionBinding === undefined ? {} : { initialSessionBinding: options.initialSessionBinding }),
+    ...(options.transferredInitializers === undefined ? {} : { transferredInitializers: options.transferredInitializers }),
   });
   const deferredDocumentAuthorities = management.documentMaps.map((map) => {
     const deferred = create_deferred_echo_document_authority_internal();
@@ -121,6 +123,14 @@ export function create_lazy_replica_echo_internal<
   let previouslyConnected = false;
   let established = false;
   let reconnecting: Promise<EchoSessionResult> | undefined;
+  let automaticAttempts = 0;
+  let disconnectedDuringReconnect = false;
+  const startAutomaticReconnect = (): void => {
+    if (!established || disposed || automaticAttempts >= MAX_AUTOMATIC_RECONNECTION_ATTEMPTS
+      || reconnecting !== undefined || !connection.available || connection.endpoint.session.status !== "detached") return;
+    automaticAttempts += 1;
+    void reattachAndRecover(undefined, true).catch(() => {});
+  };
   const stopShellConnection = connection.onAvailabilityChange((connected) => {
     // Fence before later availability listeners can reenter or throw during cancellation.
     if (previouslyConnected && !connected) releaseHandoff?.();
@@ -130,10 +140,11 @@ export function create_lazy_replica_echo_internal<
       initialization = undefined;
     }
     previouslyConnected = connected;
-    if (!connected && !disposed) shellStatus = "idle";
-    if (connected && established && echo.session.status === "detached" && !disposed) {
-      void reattachAndRecover().catch(() => {});
+    if (!connected && !disposed) {
+      shellStatus = "idle";
+      if (reconnecting !== undefined) disconnectedDuringReconnect = true;
     }
+    if (connected) startAutomaticReconnect();
   });
 
   const initialize = (): Promise<ReplicaStrategy> => {
@@ -216,23 +227,39 @@ export function create_lazy_replica_echo_internal<
       .finally(() => { pendingRecovery = false; });
   };
 
-  const reattachAndRecover = (credential?: string): Promise<EchoSessionResult> => {
+  const reattachAndRecover = (credential?: string, automatic = false): Promise<EchoSessionResult> => {
     if (reconnecting !== undefined) return reconnecting;
     if (disposed) return Promise.reject(new EchoSyncError("LOCUS_SYNC_DISPOSED", "Echo synchronization is disposed."));
+    if (!automatic) automaticAttempts = 0;
     shellFailure = undefined;
     shellStatus = "syncing";
+    disconnectedDuringReconnect = false;
     const task = (async (): Promise<EchoSessionResult> => {
       const result = await echo.session.reattach(credential);
       await recover();
+      automaticAttempts = 0;
       return result;
     })().catch((cause: unknown) => {
       if (!disposed) {
-        shellStatus = "failed";
-        shellFailure = Object.freeze({ code: cause instanceof EchoSyncError ? cause.code : "LOCUS_SYNC_FAILED",
-          message: cause instanceof Error ? cause.message : "Echo replica reconnect failed.", cause });
+        const terminal = cause instanceof EchoSyncError && cause.code !== "LOCUS_SYNC_FEED_INTERRUPTED"
+          && cause.code !== "LOCUS_SYNC_FEED_OVERFLOW" && cause.code !== "LOCUS_SYNC_GRANT_CHANGED";
+        if (terminal || !disconnectedDuringReconnect || automaticAttempts >= MAX_AUTOMATIC_RECONNECTION_ATTEMPTS) {
+          automaticAttempts = MAX_AUTOMATIC_RECONNECTION_ATTEMPTS;
+          const error = cause instanceof Error ? cause : new Error("Echo replica reconnect failed.", { cause });
+          try { strategy?.failEstablishment(error); }
+          finally {
+            shellStatus = "failed";
+            shellFailure = Object.freeze({ code: error instanceof EchoSyncError ? error.code : "LOCUS_SYNC_FAILED",
+              message: error.message, cause: error });
+          }
+        }
       }
       throw cause;
-    }).finally(() => { if (reconnecting === task) reconnecting = undefined; });
+    }).finally(() => {
+      if (reconnecting !== task) return;
+      reconnecting = undefined;
+      if (disconnectedDuringReconnect) startAutomaticReconnect();
+    });
     reconnecting = task;
     return task;
   };
@@ -248,12 +275,10 @@ export function create_lazy_replica_echo_internal<
       return strategy?.sync.status ?? shellStatus;
     },
     get failure(): EchoSyncFailure | undefined { return shellFailure ?? strategy?.sync.failure; },
-    get strategy(): EchoSyncStrategy | undefined { return strategy?.sync.strategy; },
     debug(): EchoSyncDiagnostics {
       const details = strategy?.sync.debug();
       return Object.freeze({
         status: sync.status,
-        ...(sync.strategy === undefined ? {} : { strategy: sync.strategy }),
         logicalMapId,
         ...((details?.incarnationId ?? management.initialRecovery.incarnationId) === undefined ? {} : {
           incarnationId: details?.incarnationId ?? management.initialRecovery.incarnationId,
@@ -350,7 +375,11 @@ export function create_lazy_replica_echo_internal<
     echo: governedEcho,
     rawSession: echo.session,
     attach: () => echo.session.reattach(),
-    detach: () => connection.endpoint.detachSession(),
+    async detach(): Promise<void> {
+      if (!connection.available) return;
+      try { await connection.endpoint.detachSession(); }
+      catch (cause) { if (connection.available) throw cause; }
+    },
     complete: recover,
   });
 }

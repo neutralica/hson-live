@@ -51,7 +51,6 @@ test("governed writes, SSR continuation, Echo reconciliation and durable recover
         fetch: (url, init) => binder.handle(new Request(url, init), { principalId: "reader" }) });
       const echo = await hsonLiveMap.echo.create({ now, credential: session.credential!, transport });
       try {
-        assert.equal(echo.sync.strategy, "reconcile");
         assert.equal(echo.sync.appliedRev, locus.rev);
         const replica = echo.data.must("state");
         assert.equal(replica.snap(["x"]), 3);

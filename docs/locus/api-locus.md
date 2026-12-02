@@ -36,7 +36,7 @@ const requests = ["/_hson", "/_hson/sync"].map((path) => ({
 The application supplies the authenticated context and owns origin/CSRF and
 cross-origin policy. The binder checks a current attachment capability and
 exact principal continuity on every attached request. It uses the same Locus
-session, action, status, recovery, projection, and publication authority as
+session, action, status, current-cut, projection, and publication authority as
 `bind_locus_websocket`; no physical HTTP connection identifies a session.
 The bearer capability is private runtime-local attachment authorization,
 separate from the retained session credential. Dispose the binding with its
@@ -74,7 +74,7 @@ The first argument to `locus.create(definitions, configuration?)` and `locus.res
 
 `await hsonLiveMap.locus.resume(definitions, { local, persistence, logicalMapId })` restores a durable authority when present, or establishes the flat initial inventory durably when absent. `logicalMapId` is required and stable across restarts. It returns an ordinary Locus that gates accepted changes through durable append. Source definitions govern original Libraries and local initializers; durable records retain runtime-added private/shared ownership without source shadow declarations. Server code can read private state through its family selectors and remains responsible for arbitrary HTML or `Response` values it writes itself.
 
-A resumed durable authority gives reconnecting clients a projected snapshot for cursors at or before its loaded revision. This reestablishes client identity after restart even when durable authority revision and incarnation are unchanged.
+A resumed durable authority establishes a fresh client cut binding. A previous runtime's cut cannot be confirmed even when its durable revision and incarnation match.
 
 ## Application Actions
 
@@ -144,9 +144,11 @@ The capability is stable through resumable disconnect, reattachment, and scope u
 
 The application owns the HTML shell, routing, headers, CSP, asset tags, and carrier placement. `new Response(now.html)` is valid when no browser continuation is needed. When continuation is needed, encode the whole `now` value so the text carrier preserves local definitions as well as `libs`. Local `LiveMap.cut()` SSR uses the distinct `libraries` payload family.
 
-Echo creates missing local libraries from verified definitions in the same composed map. Existing local libraries win: scope retention, removal, re-add, replay, and reconcile do not overwrite them. Scope removal only stops future seed delivery. Local Schema and CSS operations behave as local LiveMap operations; shared Schema and CSS remain managed. Complete client loss cannot be repaired by Locus, so applications must persist evolving local state when that matters.
+Echo creates missing local libraries from verified definitions in the same composed map. Existing local libraries and their state survive shared replacement and seed grant changes. Local Schema and CSS operations use local LiveMap semantics, and shared Schema and CSS remain managed.
 
-The current WebSocket adapter uses the `hson-locus-hosted-aggregate-message` wire envelope. Hidden runtime additions emit progress with no private topology. A session expansion emits a separate `projection-change` at the current authority revision. On reattachment, retained revisions replay under the client's prior contract; when replay is unsafe, reconcile derives the current authorized shared view through the same scope/capture machinery as `session.now()`. It updates only the shared partition before queued live traffic. Local state, unchanged authority handles, and unrelated Mirror/LiveTree resources survive.
+Initial connections and reconnects establish a currently authorized cut and its ordered live successors. Locus confirms an already installed cut when session, authority, grant, registry, and applied revision qualify. Otherwise Echo installs the current shared view using the same projection as `session.now()`. Matching authorized SSR state can be confirmed without transferring a second graph body.
+
+Connected receivers get a projected commit or an invisible progress frame for each successor. Explicit session scope changes update the grant independently of graph revision. HSON bounds pending delivery per feed. An obsolete or over-capacity feed is invalidated without rejecting otherwise valid authority mutations. Echo reestablishes current state after recoverable interruption, and an oversized current representation produces a synchronization failure.
 
 Local `map.cut({ data?, documents?, html? })` produces selected transferable `libs` and optional coherent HTML for supported flat documents. It and `locus.cut()` currently reject scoped Part documents. Public scoped delivery uses authorized `session.now()` and Echo, including hosted SSR/continuation and durable checkpoint/restart. A selected document's `render()` supports scoped first paint; it is distinct from a transferable local cut. One-Library registries use the same `fromLibraries` constructor; there are no solo-map constructors.
 

@@ -10,10 +10,13 @@ import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap
 import { encode_locus_client_message } from "../src/api/locus/locus.protocol.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
+import { LocusSynchronizationInvalidation } from "../src/api/locus/locus.transport.internal.ts";
+import type { LocusOrderedSynchronizationOutput } from "../src/api/locus/locus.transport.internal.ts";
+import type { LocusHostedAggregateRecoveryCursor } from "../src/api/locus/locus.aggregate.transport.internal.ts";
 import type { LocusHostedAggregatePersistedCommit } from "../src/api/locus/locus.aggregate.persistence.ts";
 import { test } from "node:test";
 
-await test("Locus authority accepts the expected command and session roster", async () => {
+await test("Locus authority installs commands independently of current-cut recipients", async () => {
   const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
   function make_map() {
     return hsonLiveMap.fromLibraries({
@@ -97,49 +100,37 @@ await test("Locus authority accepts the expected command and session roster", as
     return { ...connection, close, credential: created.credential };
   }
 
-  // One oversized visible projection rejects a persistent, multi-session
-  // candidate before append, even when another session's projection is small.
+  // A representation too large for one feed leaves durable acceptance and an
+  // unrelated customer's ordered feed intact.
   {
     const persistence = new MemoryPersistence();
     const map = make_map();
     const host = await resume_registry_locus({ map, libraries,
       defaultProjection: { libraries: ["A"] }, authorizeProjection: ({ requested }) => requested,
-      logicalMapId: "z1z2-persistent-rejection", persistence });
+      logicalMapId: "z1z2-recipient-overflow", persistence });
     let installed = 0;
     internal_livemap_aggregate_authority(map).observe(() => { installed += 1; });
     const a = await session(host, "A");
     const b = await session(host, "B");
     const huge = "X".repeat(4_500_000);
-    await assert.rejects(host.stage((draft) => {
+    await host.stage((draft) => {
       draft.data.must("A").at(["value"]).set(huge);
       draft.data.must("B").at(["value"]).set("B-small");
-    }), /byte limit/i);
-    assert.equal(map.rev, 0);
-    assert.equal(installed, 0);
-    assert.equal(persistence.appendCalls.length, 0);
-    assert.equal(persistence.commits.length, 0);
-    for (const connection of [a, b]) {
-      assert.equal(messages(connection, "commit").length, 0);
-      assert.equal(messages(connection, "progress").length, 0);
-    }
-    await host.stage((draft) => {
-      draft.data.must("A").at(["value"]).set("A-small");
-      draft.data.must("B").at(["value"]).set("B-small");
     });
-    assert.equal(map.rev, 1);
-    assert.equal(installed, 1);
-    assert.equal(persistence.appendCalls.length, 1);
-    assert.equal(persistence.commits.length, 1);
-    assert.equal(messages(a, "commit").length, 1);
+    assert.deepEqual([map.rev, installed, persistence.appendCalls.length, persistence.commits.length], [1, 1, 1, 1]);
+    assert.equal(messages(a, "commit").length, 0);
     assert.equal(messages(b, "commit").length, 1);
+    await host.stage((draft) => draft.data.must("A").at(["value"]).set("A-small"));
+    assert.deepEqual([map.rev, installed, persistence.appendCalls.length, persistence.commits.length], [2, 2, 2, 2]);
+    assert.equal(messages(a, "commit").length, 0);
+    assert.equal(messages(b, "progress").length, 1);
     host.dispose();
     const restoredMap = make_map();
     const restored = await resume_registry_locus({ map: restoredMap, libraries,
-      logicalMapId: "z1z2-persistent-rejection", persistence });
-    assert.equal(restored.rev, 1);
+      logicalMapId: "z1z2-recipient-overflow", persistence });
+    assert.equal(restored.rev, 2);
     assert.equal(restoredMap.data.must("A").snap(["value"]), "A-small");
     assert.equal(restoredMap.data.must("B").snap(["value"]), "B-small");
-    assert.equal(persistence.commits.length, 1);
     restored.dispose();
   }
 
@@ -180,7 +171,8 @@ await test("Locus authority accepts the expected command and session roster", as
     restored.dispose();
   }
 
-  // A resumably disconnected session remains in the preaccept roster.
+  // A disconnected credential carries no publication obligation. The new
+  // feed gets a fresh snapshot even when the missed effect exceeded its live bound.
   {
     const map = make_map();
     const server = create_locus_hosted_aggregate_authority_internal({ map, libraries,
@@ -188,9 +180,8 @@ await test("Locus authority accepts the expected command and session roster", as
     const disconnected = await session(server, "A");
     disconnected.close();
     assert.equal(server.sessions.debug().disconnectedSessionCount, 1);
-    await assert.rejects(server.stage((draft) => set_value(draft, "A", "X".repeat(40_000))), /byte limit/i);
-    assert.equal(server.rev, 0);
-    assert.equal(server.debug().retainedCommits, 0);
+    await server.stage((draft) => set_value(draft, "A", "X".repeat(40_000)));
+    assert.equal(server.rev, 1);
     const attached = pair();
     bind_locus_websocket(server, attached.socket);
     attached.client.send(encode_locus_client_message({ type: "session-attach", id: "reattach-A", credential: disconnected.credential }));
@@ -199,13 +190,15 @@ await test("Locus authority accepts the expected command and session roster", as
     attached.client.send(JSON.stringify({ type: "recover", id: "recovery-A", logicalMapId: server.logicalMapId }));
     await settle();
     assert.equal(messages(attached, "recovery-caught-up").length, 1);
-    assert.equal(messages(attached, "error").some((message) => message.code === "LOCUS_SYNC_FAILED"), false);
-    await server.stage((draft) => set_value(draft, "A", "A-small"));
-    assert.equal(server.rev, 1);
+    assert.equal((messages(attached, "recovery-snapshot")[0]?.snapshot as { revision: number })?.revision, 1);
+    assert.equal(messages(attached, "commit").length, 0);
+    await server.stage((draft) => set_value(draft, "B", "B-small"));
+    assert.equal(server.rev, 2);
+    assert.equal(messages(attached, "progress").length, 1);
     server.dispose();
   }
 
-  // Revocation before the roster cut removes the session's future obligation.
+  // A revoked session has no graph publication entitlement.
   {
     const map = make_map();
     const server = create_locus_hosted_aggregate_authority_internal({ map, libraries,
@@ -220,7 +213,7 @@ await test("Locus authority accepts the expected command and session roster", as
   }
 
   // The recovery ID bound is enforced at ingress, including a direct recovery
-  // request that would otherwise leave an unprovable future wrapper size.
+  // request that would otherwise exceed the synchronization envelope bound.
   {
     const map = make_map();
     const server = create_locus_hosted_aggregate_authority_internal({ map, libraries,
@@ -233,8 +226,8 @@ await test("Locus authority accepts the expected command and session roster", as
     server.dispose();
   }
 
-  // During recovery the same session must reject an oversized event, then
-  // buffer/drain a proven-small accepted event after its captured cut.
+  // A held transfer is invalidated if its successor cannot fit. Its replacement
+  // installs the already accepted revision without any disconnected operations.
   {
     const map = make_map();
     const held = deferred();
@@ -243,20 +236,145 @@ await test("Locus authority accepts the expected command and session roster", as
     const server = create_locus_hosted_aggregate_authority_internal({ map, libraries,
       authorizeProjection: ({ requested }) => requested, maxWireBytes: 30_000,
       internal: { afterRecoveryCut: async () => { if (hold) { entered.resolve(); await held.promise; } } } });
-    const recovering = await session(server, "A", false);
-    recovering.client.send(JSON.stringify({ type: "recover", id: "recover-A", logicalMapId: server.logicalMapId }));
+    const attachment = server.attach(() => {});
+    await attachment.operations.submit({ type: "session-create", id: "create-A", projection: { libraries: ["A"] } });
+    const first: LocusOrderedSynchronizationOutput[] = [];
+    let invalidation: unknown;
+    attachment.synchronization.open({ type: "recover", id: "recover-A", logicalMapId: server.logicalMapId },
+      output => { first.push(output); }, cause => { invalidation = cause; });
     await entered.promise;
-    await assert.rejects(server.stage((draft) => set_value(draft, "A", "X".repeat(40_000))), /byte limit/i);
-    assert.equal(server.rev, 0);
-    assert.equal(server.debug().retainedCommits, 0);
-    await server.stage((draft) => set_value(draft, "A", "A-small"));
+    await server.stage((draft) => set_value(draft, "A", "X".repeat(40_000)));
     assert.equal(server.rev, 1);
+    assert.ok(invalidation instanceof LocusSynchronizationInvalidation);
+    assert.equal(invalidation.code, "LOCUS_SYNC_FEED_OVERFLOW");
     hold = false;
     held.resolve();
+    const second: LocusOrderedSynchronizationOutput[] = [];
+    attachment.synchronization.open({ type: "recover", id: "fresh-A", logicalMapId: server.logicalMapId },
+      output => { second.push(output); });
     await settle();
-    assert.equal(messages(recovering, "recovery-caught-up").length, 1);
-    assert.equal(messages(recovering, "commit").length, 1);
-    assert.equal(messages(recovering, "error").some((message) => message.code === "LOCUS_SYNC_FAILED"), false);
+    assert.deepEqual(first, []);
+    assert.deepEqual(second.map(output => output.type), ["recovery-plan", "recovery-snapshot", "recovery-caught-up"]);
+    assert.equal(second.find(output => output.type === "recovery-snapshot")?.snapshot.revision, 1);
+    await server.stage((draft) => set_value(draft, "B", "B-small"));
+    assert.equal(server.rev, 2);
+    assert.equal(second.find(output => output.type === "progress")?.progress.rev, 2);
+    attachment.close();
+    server.dispose();
+  }
+
+  // One decision qualifies create/attach and first feed. Reopening an attached
+  // feed qualifies current policy once. Equal revision alone cannot confirm.
+  {
+    const map = make_map();
+    let allowed = "A";
+    let decisions = 0;
+    const server = create_locus_hosted_aggregate_authority_internal({ map, libraries,
+      authorizeProjection: () => { decisions += 1; return { libraries: [allowed] }; } });
+    const first = server.attach(() => {});
+    const created = await first.operations.submit({ type: "session-create", id: "create",
+      projection: { libraries: ["A", "B"] } });
+    assert.equal(created.type, "session-created");
+    if (created.type !== "session-created") throw new Error("Expected session.");
+    const open = async (attachment: typeof first, id: string, cursor?: LocusHostedAggregateRecoveryCursor) => {
+      const outputs: LocusOrderedSynchronizationOutput[] = [];
+      attachment.synchronization.open({ type: "recover", id, logicalMapId: server.logicalMapId,
+        ...(cursor === undefined ? {} : { cursor }) }, output => { outputs.push(output); });
+      await settle();
+      return outputs;
+    };
+    const initial = await open(first, "first");
+    assert.equal(decisions, 1);
+    const plan = initial.find(output => output.type === "recovery-plan");
+    if (plan === undefined) throw new Error("Expected current-cut plan.");
+    const cursor = { incarnationId: plan.incarnationId, registryDigest: plan.registryDigest,
+      projectionDigest: plan.projectionDigest, projectionSequence: plan.projectionSequence ?? 0,
+      lastAppliedRev: plan.headRev, cutSessionBinding: plan.cutSessionBinding };
+    const equal = await open(first, "equal", cursor);
+    assert.equal(decisions, 2);
+    assert.equal(equal[0]?.type === "recovery-plan" && equal[0].outcome, "current");
+    assert.equal(equal.some(output => output.type === "recovery-snapshot"), false);
+    const unqualified = await open(first, "unqualified", { ...cursor, cutSessionBinding: "0".repeat(32) });
+    assert.equal(decisions, 3);
+    assert.equal(unqualified[0]?.type === "recovery-plan" && unqualified[0].outcome, "reconcile");
+    allowed = "B";
+    const next = server.attach(() => {});
+    assert.equal((await next.operations.submit({ type: "session-attach", id: "attach", credential: created.credential })).type, "session-attached");
+    assert.equal(decisions, 4);
+    const replacement = await open(next, "new-grant", cursor);
+    assert.equal(decisions, 4);
+    assert.equal(replacement[0]?.type === "recovery-plan" && replacement[0].outcome, "reconcile");
+    assert.deepEqual(replacement.find(output => output.type === "recovery-snapshot")?.snapshot.libraries.map(library => library.name), ["B"]);
+    assert.deepEqual(await open(first, "stale", cursor), []);
+    await server.stage(draft => set_value(draft, "A", "A1"));
+    await server.stage(draft => set_value(draft, "B", "B1"));
+    assert.deepEqual(replacement.slice(-2).map(output => output.type), ["progress", "commit"]);
+    assert.equal(decisions, 4);
+    first.close();
+    next.close();
+    server.dispose();
+  }
+
+  // Request metadata for a feed is current authorization evidence. A changed
+  // HTTP context bypasses the first-feed ticket and retains its own scope.
+  {
+    const map = make_map();
+    const contexts: unknown[] = [];
+    const server = create_locus_hosted_aggregate_authority_internal({ map, libraries,
+      defaultProjection: { libraries: ["A", "B"] },
+      authorizeProjection: ({ connection }) => {
+        contexts.push(connection?.attachment);
+        return { libraries: [connection?.attachment === "old" ? "A" : "B"] };
+      } });
+    const attachment = server.attach(() => {}, { principalId: "reader", attachment: "old" });
+    await attachment.operations.submit({ type: "session-create", id: "context-create" });
+    const outputs: LocusOrderedSynchronizationOutput[] = [];
+    attachment.synchronization.open({ type: "recover", id: "context-feed", logicalMapId: server.logicalMapId },
+      output => { outputs.push(output); }, undefined, { principalId: "reader", attachment: "new" });
+    await settle();
+    assert.deepEqual(contexts, ["old", "new"]);
+    assert.deepEqual(outputs.find(output => output.type === "recovery-snapshot")?.snapshot.libraries.map(library => library.name), ["B"]);
+    attachment.close();
+    server.dispose();
+  }
+
+  // A caller awaiting a finite operation settles when the authority is disposed.
+  {
+    const entered = deferred(), release = deferred();
+    const server = create_locus_hosted_aggregate_authority_internal({ map: make_map(), libraries,
+      defaultProjection: { libraries: ["A"] }, authorizeProjection: async ({ requested }) => {
+        entered.resolve();
+        await release.promise;
+        return requested;
+      } });
+    const attachment = server.attach(() => {});
+    const pending = attachment.operations.submit({ type: "session-create", id: "terminal" });
+    await entered.promise;
+    server.dispose();
+    await assert.rejects(pending, /closed/i);
+    release.resolve();
+  }
+
+  // A feed opened from an installation observer already includes that
+  // installed revision in its cut. Its first successor must be the next turn.
+  {
+    const map = make_map();
+    const server = create_locus_hosted_aggregate_authority_internal({ map, libraries,
+      defaultProjection: { libraries: ["A"] }, authorizeProjection: ({ requested }) => requested });
+    const attachment = server.attach(() => {});
+    await attachment.operations.submit({ type: "session-create", id: "create" });
+    const outputs: LocusOrderedSynchronizationOutput[] = [];
+    const stop = map.commits.observe(() => {
+      stop();
+      attachment.synchronization.open({ type: "recover", id: "reentrant", logicalMapId: server.logicalMapId },
+        output => { outputs.push(output); });
+    });
+    await server.stage(draft => set_value(draft, "A", "A1"));
+    await server.stage(draft => set_value(draft, "A", "A2"));
+    await settle();
+    assert.equal(outputs.find(output => output.type === "recovery-snapshot")?.snapshot.revision, 1);
+    assert.deepEqual(outputs.flatMap(output => output.type === "commit" ? [output.commit.commit.rev] : []), [2]);
+    attachment.close();
     server.dispose();
   }
 
@@ -294,7 +412,7 @@ await test("Locus authority accepts the expected command and session roster", as
     host.dispose();
   }
 
-  // Failure in mandatory postinstall history work is fatal after append. The
+  // Failure in mandatory postinstall bookkeeping is fatal after append. The
   // existing internal preaccept installer supplies the fault injection seam.
   {
     const persistence = new MemoryCheckpointAdapter();
@@ -313,5 +431,5 @@ await test("Locus authority accepts the expected command and session roster", as
     restored.dispose();
   }
 
-  process.stdout.write("Z1/Z2 authority acceptance and session roster acceptance passed.\n");
+  process.stdout.write("Z1/Z2 authority acceptance and current-cut delivery passed.\n");
 });

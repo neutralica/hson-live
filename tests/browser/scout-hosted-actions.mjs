@@ -40,7 +40,7 @@ export async function exerciseScoutHostedActions({
     return entry[0];
   }
   async function enter(text) {
-    await evaluate("originalInput.select(); true");
+    await evaluate("document.getElementById('scout-input').select(); true");
     await command('Input.insertText', { text });
   }
   await command('Page.navigate', { url: base + '/action-manual' });
@@ -106,6 +106,7 @@ export async function exerciseScoutHostedActions({
   await evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); true");
   await until("document.documentElement.title === 'action-reconnected'", 'Action document recovered after suspension');
   assert.equal(locus.session.debug().reattachmentCount, attachmentCount + 1);
+  await evaluate("globalThis.reconnectedInput = document.getElementById('scout-input'); reconnectedInput.focus(); true");
   const preReconnectRequests = requests.length;
   const preReconnectWarnings = diagnostics.length;
   await enter('reconnected');
@@ -113,12 +114,12 @@ export async function exerciseScoutHostedActions({
   assert.deepEqual(requests.slice(preReconnectRequests), [action]);
   assert.deepEqual(executions, ['sample', 'lost', 'reconnected']);
   assert.equal(diagnostics.length, preReconnectWarnings);
-  assert.equal(await evaluate("originalInput === document.getElementById('scout-input')"), true);
+  assert.equal(await evaluate("reconnectedInput === document.getElementById('scout-input')"), true);
 
   await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); true");
   await enter('disposed');
   await delay(100);
-  assert.equal(await evaluate("originalInput.value"), 'disposed');
+  assert.equal(await evaluate("reconnectedInput.value"), 'disposed');
   assert.deepEqual(requests.slice(preReconnectRequests), [action], 'Disposed Scout listeners do not dispatch');
   assert.equal(diagnostics.length, preReconnectWarnings);
   const invoked = requests.slice();

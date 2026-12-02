@@ -22,8 +22,7 @@ import { project_authority_snapshot, authority_projection_as_client_composition_
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../src/api/locus/locus.aggregate.protocol.ts";
-import { create_locus_hosted_aggregate_authority_internal, derive_locus_hosted_progress_internal } from "../src/api/locus/locus.aggregate.authority.ts";
-import { create_registry_locus_internal } from "../src/api/locus/locus.registry.ts";
+import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import type { EchoAttachmentEvent, EchoCancellationSignal, EchoFiniteOperationRequest, EchoReplicaTransport,
   EchoSynchronizationObserver, EchoSynchronizationOutput, EchoSynchronizationRequest } from "../src/types/echo.transport.types.ts";
@@ -280,51 +279,7 @@ await check("Echo processes commit, consecutive progress, commit as one contiguo
   server.dispose();
 });
 
-await check("replay history processes commit, progress, commit, final progress before caught-up", async () => {
-  const authority = make_map();
-  const snapshot = internal_livemap_aggregate_authority(authority).captureHosted();
-  const source = make_livemap_hosted_mirror_from_snapshot_internal(snapshot);
-  const sourceAuthority = internal_livemap_aggregate_authority(source);
-  const first = live_committed_value(source, 1);
-  const sourceReplica = create_echo_aggregate_replica_capability_internal(source);
-  sourceReplica.advanceHostedProgress(progress(snapshot, 1));
-  sourceReplica.dispose();
-  const third = live_committed_value(source, 2);
-  const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(authority), map: authority });
-  const pair = socket_pair();
-  pair.replaceServerDelivery((message) => {
-    if (message.type === "recovery-plan") {
-      const id = message.id;
-      return [
-        Object.freeze({ ...message, outcome: "replay", headRev: 4 }),
-        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "recovery-commit", id, phase: "body", ...projection_fence(authority), commit: first }),
-        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "recovery-progress", id, phase: "body", ...projection_fence(authority), progress: live_progress(snapshot, 1) }),
-        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "recovery-commit", id, phase: "body", ...projection_fence(authority), commit: third }),
-        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "recovery-progress", id, phase: "body", ...projection_fence(authority), progress: live_progress(snapshot, 3) }),
-      ];
-    }
-    if (message.type === "recovery-caught-up") return [Object.freeze({ ...message, throughRev: 4 })];
-    return [message];
-  });
-  bind_locus_websocket(server, pair.server);
-  const map = projected_client_map(authority);
-  let commits = 0;
-  map.commits.observe(() => { commits += 1; });
-  const client = create_echo_aggregate_client_internal({ transport: test_echo_transport(pair.client), map, logicalMapId: server.logicalMapId });
-  const recovered = await client.connect();
-  const state = map.data.must("state");
-  if (!("snap" in state)) throw new Error("Expected data Library.");
-  assert.equal(recovered.outcome, "replay");
-  assert.equal(recovered.revision, 4);
-  assert.equal(client.lastAppliedRev, 4);
-  assert.equal(map.rev, 2);
-  assert.equal(state.snap(["value"]), 2);
-  assert.equal(commits, 2);
-  client.dispose();
-  server.dispose();
-});
-
-await check("reconcile synchronization drains buffered progress and graph tail through caught-up", async () => {
+await check("a current cut precedes ordered invisible progress and visible live successors", async () => {
   const authority = make_map();
   const aggregate = internal_livemap_aggregate_authority(authority);
   for (let revision = 1; revision <= 4; revision += 1) {
@@ -339,16 +294,15 @@ await check("reconcile synchronization drains buffered progress and graph tail t
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(authority), map: authority });
   const pair = socket_pair();
   pair.replaceServerDelivery((message) => {
-    if (message.type === "recovery-snapshot") {
+    if (message.type === "recovery-caught-up") {
       const id = message.id;
       return [
         message,
-        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "recovery-progress", id, phase: "tail", ...projection_fence(authority), progress: live_progress(snapshot, 4) }),
-        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "recovery-commit", id, phase: "tail", ...projection_fence(authority), commit: sixth }),
-        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "recovery-progress", id, phase: "tail", ...projection_fence(authority), progress: live_progress(snapshot, 6) }),
+        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "progress", id, ...projection_fence(authority), progress: live_progress(snapshot, 4) }),
+        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "commit", id, ...projection_fence(authority), commit: sixth }),
+        Object.freeze({ format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, type: "progress", id, ...projection_fence(authority), progress: live_progress(snapshot, 6) }),
       ];
     }
-    if (message.type === "recovery-caught-up") return [Object.freeze({ ...message, throughRev: 7 })];
     return [message];
   });
   bind_locus_websocket(server, pair.server);
@@ -359,7 +313,8 @@ await check("reconcile synchronization drains buffered progress and graph tail t
   const state = map.data.must("state");
   if (!("snap" in state)) throw new Error("Expected data Library.");
   assert.equal(recovered.outcome, "reconcile");
-  assert.equal(recovered.revision, 7);
+  assert.equal(recovered.revision, 4);
+  await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(client.lastAppliedRev, 7);
   assert.equal(map.rev, 1);
   assert.equal(state.snap(["value"]), 6);
@@ -477,110 +432,106 @@ await check("completionRev waits through ordered progress while local identity s
   replica.dispose();
 });
 
-for (const strategy of ["replay", "reconcile"] as const) {
-  await check(`admitted document completionRev survives semantic interruption and ${strategy}`, async () => {
-    const authority = make_map();
-    const options = { ...test_public_projection(authority), map: authority };
-    const locus = strategy === "reconcile"
-      ? create_registry_locus_internal(options, { maxHistoryBytes: 1 }).locus
-      : create_locus_fixture(authority_definition_from_fixture_options(options));
-    const session = await locus.session.create({ libraries: ["state", "page"] });
-    const notices = new Set<(event: EchoAttachmentEvent) => void>();
-    const attachment = attach_locus_semantic_transport_internal(locus, {
-      notice(event) {
-        if (event.type === "session-fenced") for (const listener of notices) listener({ kind: "fenced", sessionId: event.sessionId, epoch: event.epoch });
-      },
-    });
-    const plans: string[] = [];
-    let holdLive = false;
-    let heldLive = 0;
-    let dispatches = 0;
-    let actionRequest: Extract<EchoFiniteOperationRequest, { type: "action" }> | undefined;
-    let releaseRecovery: () => void = () => {};
-    const recoveryGate = new Promise<void>((resolve) => { releaseRecovery = resolve; });
-    let pauseRecovery = false;
-    let current: { interrupt(): void } | undefined;
-    const transport: EchoReplicaTransport = Object.freeze({
-      operations: Object.freeze({ async submit(request: EchoFiniteOperationRequest) {
-        if (request.type === "action" && request.name === "document.attrs.set") {
-          dispatches += 1;
-          actionRequest = request;
-        }
-        try { return Object.freeze({ kind: "response" as const, outcome: await attachment.operations.submit(request) }); }
-        catch (cause) { return Object.freeze({ kind: "uncertain" as const, cause }); }
-      } }),
-      attachment: Object.freeze({ observe(listener: (event: EchoAttachmentEvent) => void) {
-        notices.add(listener); listener({ kind: "available" }); return () => { notices.delete(listener); };
-      } }),
-      synchronization: Object.freeze({ async open(request: EchoSynchronizationRequest, observer: EchoSynchronizationObserver,
-        options?: Readonly<{ signal?: EchoCancellationSignal }>) {
-        if (options?.signal?.aborted) throw new Error("Synchronization opening aborted.");
-        if (pauseRecovery && plans.length > 0) await recoveryGate;
-        let ended = false;
-        const onOutput = (output: EchoSynchronizationOutput): void | Promise<void> => {
-          if (ended) return;
-          if (output.type === "recovery-plan") plans.push(output.outcome);
-          if (holdLive && output.type === "commit") { heldLive += 1; return; }
-          return observer.onOutput(output);
-        };
-        const stop = attachment.synchronization.open(request, onOutput, (cause) => {
-          if (ended) return;
-          ended = true;
-          observer.onEnd({ kind: cause === undefined ? "cancelled" : "interrupted", cause });
-        });
-        const feed = { interrupt() {
-          if (ended) return;
-          ended = true;
-          observer.onEnd({ kind: "interrupted" });
-          stop();
-        } };
-        current = feed;
-        return Object.freeze({ cancel() { if (ended) return; ended = true; stop(); observer.onEnd({ kind: "cancelled" }); } });
-      } }),
-    });
-    const echo = await bounded(hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport }), 1_000,
-      () => `Replica establishment stalled: ${JSON.stringify({ plans, binding: attachment.binding.attached })}`);
-    const documentAuthority = echo_document_authority_for(echo_map_internal(echo).doc.must("page"));
-    assert.ok(documentAuthority);
-    holdLive = true;
-    const pending = documentAuthority.enqueue(() => Object.freeze({ name: "document.attrs.set" as const,
-      payload: { target: { kind: "path" as const, path: [0] }, name: "title", value: "restored" } }));
-    let settlements = 0;
-    void pending.then(() => { settlements += 1; }, () => { settlements += 1; });
-    for (let turn = 0; turn < 100 && (heldLive === 0 || documentAuthority.pendingRevisionWaits() === 0); turn++) {
-      await new Promise((resolve) => setTimeout(resolve, 1));
-    }
-    assert.equal(heldLive, 1);
-    assert.equal(documentAuthority.pendingRevisionWaits(), 1);
-    assert.equal(settlements, 0);
-    holdLive = false;
-    pauseRecovery = true;
-    current?.interrupt();
-    assert.notEqual(echo.sync.status, "caught_up");
-    assert.ok(actionRequest);
-    const firstAttempt = actionRequest.attemptId;
-    assert.equal((await echo.actionStatus(actionRequest.requestId!)).state, "succeeded");
-    const retry = await echo.retryAction({ requestId: actionRequest.requestId!, name: actionRequest.name,
-      ...(actionRequest.payload === undefined ? {} : { payload: actionRequest.payload }) });
-    assert.equal(retry.type, "ack");
-    assert.notEqual(actionRequest.attemptId, firstAttempt);
-    await assert.rejects(echo.action("document.attrs.set", {
-      library: "page", target: { kind: "path", path: [0] }, name: "title", value: "new-work",
-    }), /disconnect|unavailable/i);
-    releaseRecovery();
-    for (let turn = 0; turn < 100 && echo.sync.status !== "caught_up"; turn++) await new Promise((resolve) => setTimeout(resolve, 1));
-    await bounded(pending, 2_000,
-      () => `Completion stalled: ${JSON.stringify({ plans, status: echo.sync.status, rev: echo.sync.appliedRev, waits: documentAuthority.pendingRevisionWaits() })}`);
-    assert.equal(plans.at(-1), strategy);
-    assert.equal(settlements, 1);
-    assert.equal(dispatches, 2, "retry uses the existing logical request");
-    assert.equal(locus.rev, 1);
-    assert.equal(echo.sync.appliedRev, 1);
-    echo.dispose(); attachment.close(); locus.dispose();
+await check("admitted document completionRev survives semantic interruption through a fresh covering cut", async () => {
+  const authority = make_map();
+  const options = { ...test_public_projection(authority), map: authority };
+  const locus = create_locus_fixture(authority_definition_from_fixture_options(options));
+  const session = await locus.session.create({ libraries: ["state", "page"] });
+  const notices = new Set<(event: EchoAttachmentEvent) => void>();
+  const attachment = attach_locus_semantic_transport_internal(locus, {
+    notice(event) {
+      if (event.type === "session-fenced") for (const listener of notices) listener({ kind: "fenced", sessionId: event.sessionId, epoch: event.epoch });
+    },
   });
-}
+  const plans: string[] = [];
+  let holdLive = false;
+  let heldLive = 0;
+  let dispatches = 0;
+  let actionRequest: Extract<EchoFiniteOperationRequest, { type: "action" }> | undefined;
+  let releaseRecovery: () => void = () => {};
+  const recoveryGate = new Promise<void>((resolve) => { releaseRecovery = resolve; });
+  let pauseRecovery = false;
+  let current: { interrupt(): void } | undefined;
+  const transport: EchoReplicaTransport = Object.freeze({
+    operations: Object.freeze({ async submit(request: EchoFiniteOperationRequest) {
+      if (request.type === "action" && request.name === "document.attrs.set") {
+        dispatches += 1;
+        actionRequest = request;
+      }
+      try { return Object.freeze({ kind: "response" as const, outcome: await attachment.operations.submit(request) }); }
+      catch (cause) { return Object.freeze({ kind: "uncertain" as const, cause }); }
+    } }),
+    attachment: Object.freeze({ observe(listener: (event: EchoAttachmentEvent) => void) {
+      notices.add(listener); listener({ kind: "available" }); return () => { notices.delete(listener); };
+    } }),
+    synchronization: Object.freeze({ async open(request: EchoSynchronizationRequest, observer: EchoSynchronizationObserver,
+      options?: Readonly<{ signal?: EchoCancellationSignal }>) {
+      if (options?.signal?.aborted) throw new Error("Synchronization opening aborted.");
+      if (pauseRecovery && plans.length > 0) await recoveryGate;
+      let ended = false;
+      const onOutput = (output: EchoSynchronizationOutput): void | Promise<void> => {
+        if (ended) return;
+        if (output.type === "recovery-plan") plans.push(output.outcome);
+        if (holdLive && output.type === "commit") { heldLive += 1; return; }
+        return observer.onOutput(output);
+      };
+      const stop = attachment.synchronization.open(request, onOutput, (cause) => {
+        if (ended) return;
+        ended = true;
+        observer.onEnd({ kind: cause === undefined ? "cancelled" : "interrupted", cause });
+      });
+      const feed = { interrupt() {
+        if (ended) return;
+        ended = true;
+        observer.onEnd({ kind: "interrupted" });
+        stop();
+      } };
+      current = feed;
+      return Object.freeze({ cancel() { if (ended) return; ended = true; stop(); observer.onEnd({ kind: "cancelled" }); } });
+    } }),
+  });
+  const echo = await bounded(hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport }), 1_000,
+    () => `Replica establishment stalled: ${JSON.stringify({ plans, binding: attachment.binding.attached })}`);
+  const documentAuthority = echo_document_authority_for(echo_map_internal(echo).doc.must("page"));
+  assert.ok(documentAuthority);
+  holdLive = true;
+  const pending = documentAuthority.enqueue(() => Object.freeze({ name: "document.attrs.set" as const,
+    payload: { target: { kind: "path" as const, path: [0] }, name: "title", value: "restored" } }));
+  let settlements = 0;
+  void pending.then(() => { settlements += 1; }, () => { settlements += 1; });
+  for (let turn = 0; turn < 100 && (heldLive === 0 || documentAuthority.pendingRevisionWaits() === 0); turn++) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  assert.equal(heldLive, 1);
+  assert.equal(documentAuthority.pendingRevisionWaits(), 1);
+  assert.equal(settlements, 0);
+  holdLive = false;
+  pauseRecovery = true;
+  current?.interrupt();
+  assert.notEqual(echo.sync.status, "caught_up");
+  assert.ok(actionRequest);
+  const firstAttempt = actionRequest.attemptId;
+  assert.equal((await echo.actionStatus(actionRequest.requestId!)).state, "succeeded");
+  const retry = await echo.retryAction({ requestId: actionRequest.requestId!, name: actionRequest.name,
+    ...(actionRequest.payload === undefined ? {} : { payload: actionRequest.payload }) });
+  assert.equal(retry.type, "ack");
+  assert.notEqual(actionRequest.attemptId, firstAttempt);
+  await assert.rejects(echo.action("document.attrs.set", {
+    library: "page", target: { kind: "path", path: [0] }, name: "title", value: "new-work",
+  }), /disconnect|unavailable/i);
+  releaseRecovery();
+  for (let turn = 0; turn < 100 && echo.sync.status !== "caught_up"; turn++) await new Promise((resolve) => setTimeout(resolve, 1));
+  await bounded(pending, 2_000,
+    () => `Completion stalled: ${JSON.stringify({ plans, status: echo.sync.status, rev: echo.sync.appliedRev, waits: documentAuthority.pendingRevisionWaits() })}`);
+  assert.equal(plans.at(-1), "reconcile");
+  assert.equal(settlements, 1);
+  assert.equal(dispatches, 2, "retry uses the existing logical request");
+  assert.equal(locus.rev, 1);
+  assert.equal(echo.sync.appliedRev, 1);
+  echo.dispose(); attachment.close(); locus.dispose();
+});
 
-await check("exact identity history derives generic client progress without rewriting authority history", () => {
+await check("portable connected effects preserve Data and omit authority identity-only operations", () => {
   const authority = make_map();
   const aggregate = internal_livemap_aggregate_authority(authority);
   const snapshot = aggregate.captureHosted();
@@ -590,31 +541,6 @@ await check("exact identity history derives generic client progress without rewr
     [identities[0]!, Object.freeze({ name: "state", identity: identities[0]!, mode: "data-object", schema: DataSchema })],
     [pageIdentity, Object.freeze({ name: "page", identity: pageIdentity, mode: "document", schema: PageSchema })],
   ]);
-  const historical = make_hosted_commit(snapshot.authority, aggregate.hostedRegistry(), bindings, Object.freeze({
-    changed: true,
-    prevRev: 0,
-    rev: 1,
-    operations: Object.freeze([Object.freeze({
-      target: Object.freeze({ library: pageIdentity }),
-      operation: Object.freeze({
-        domain: "graph" as const,
-        op: "ensure-quid" as const,
-        target: Object.freeze({ kind: "path" as const, path: validate_document_path([0]) }),
-        quid: "000004b31",
-      }),
-    })]),
-  }));
-  const envelope = Object.freeze({
-    logicalMapId: snapshot.authority.logicalMapId,
-    incarnationId: snapshot.authority.incarnationId,
-    registryDigest: snapshot.registryDigest,
-    commit: historical,
-  });
-  const original = JSON.stringify(envelope);
-  assert.deepEqual(derive_locus_hosted_progress_internal(envelope), progress(snapshot, 0));
-  assert.equal(JSON.stringify(envelope), original);
-  assert.equal(JSON.stringify(derive_locus_hosted_progress_internal(envelope)).includes("quid"), false);
-
   const mixed = make_hosted_commit(snapshot.authority, aggregate.hostedRegistry(), bindings, Object.freeze({
     changed: true,
     prevRev: 0,

@@ -20,7 +20,7 @@ import { hosted_flat_subject_fixture } from '../tests/fixtures/hosted-styled-par
 import { structured_css_fixture } from '../tests/helpers/structured-css-fixture.mts';
 import { chromeIsolationArgs } from "./validation-host-flags.mjs";
 
-await test("Native Chrome hosted continuation, replay and revocation", async () => {
+await test("Native Chrome hosted adoption, current cut replacement and revocation", async () => {
   // These cases exercise governed subject references, not opaque stylesheet text.
   const replaceSubjectCss = (document, text) => document.css({ domain: 'css', kind: 'replace', stylesheet: structured_css_fixture(text) });
 
@@ -263,10 +263,11 @@ await test("Native Chrome hosted continuation, replay and revocation", async () 
         console.log('Chrome rejected correspondence preserved DOM/CSS and ledger');
       }
       assert.deepEqual(await evaluate('hostedPause()'), page.sessions.map(() => true));
+      await page.locus.stage(w => w.doc.must('page').at([1,0]).asElement().attrs.set('title', 'offline intermediate'));
       await page.locus.stage(w => w.doc.must('page').at([1,0]).asElement().attrs.set('title', 'missed'));
       const revision = page.locus.rev;
-      assert.deepEqual(await evaluate(`hostedResume(${revision})`), [['reconcile', revision], ['replay', revision]]);
-      console.log("Chrome replay/reconciliation passed");
+      assert.deepEqual(await evaluate(`hostedResume(${revision})`), page.sessions.map(() => revision));
+      console.log("Chrome current-cut replacement passed");
       await page.owners[0].update({ libraries: [] });
       const refreshed = await evaluate('hostedRefresh()');
       assert.equal(refreshed?.length, receivers);

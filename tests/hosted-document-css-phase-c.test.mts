@@ -150,7 +150,7 @@ word"; font-family:var(--x); } } }
   await locus.stage((draft) => { const selected = draft.doc.must("page"); if ("graph" in selected) selected.css(append("@keyframes pulse { from { opacity: 0; } to { opacity: 1; } }", page.css.list())); });
   detach = bind_locus_websocket(locus, wire.server, { principalId: "alice" });
   const recovered = await echo.connect();
-  assert.equal(recovered.outcome, "replay");
+  assert.equal(recovered.outcome, "reconcile");
   assert.match(clientPage.css.snapshot(), /@keyframes pulse/);
   assert.equal(localPage.css.snapshot(), localCss);
   echo.disconnect(); detach();
@@ -229,7 +229,7 @@ word"; font-family:var(--x); } } } @layer { .x { color: red !important; } .x { c
   if (fallbackPage.mode !== "document" || fallbackHidden.mode !== "document") throw new Error("Expected fallback documents.");
   fallbackPage.css.stylesheet("body { color: olive; }");
   fallbackHidden.css.stylesheet(".HIDDEN_FALLBACK_CSS_SENTINEL { color: red; }");
-  const fallbackHost = create_locus_hosted_aggregate_authority_internal({ map: fallbackMap, maxHistoryBytes: 1,
+  const fallbackHost = create_locus_hosted_aggregate_authority_internal({ map: fallbackMap,
     libraries: [{ name: "page", ownership: "shared" }, { name: "hidden", ownership: "private" }],
     defaultProjection: { libraries: ["page"] },
     authorizeProjection: () => ({ libraries: ["page"] }) });

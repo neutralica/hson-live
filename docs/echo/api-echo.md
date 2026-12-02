@@ -36,17 +36,14 @@ const replica = await hsonLiveMap.echo.create({ now: sessionNow, credential, tra
 For a replica, `create` accepts retained-session `now` state, its separate
 credential, and a transport. It admits the shared authority state and authorized local
 initializers, constructs one composed client map, reattaches the session, and
-completes `current`, `replay`, or `reconcile` synchronization before resolving.
+establishes the current authorized cut before resolving.
 The returned Echo exposes the endpoint capabilities plus `rev`, family selectors `data`, `doc`, and `parts`,
 `cut(...)`, `commits.observe(...)`, and read-only `sync` state: `appliedRev`,
-`status`, `failure`, `strategy`, and `debug()`. `strategy`
-reports the latest completed recovery, including automatic same-attachment
-stream replacement.
-An initial transferred state is checked against authority content before
-`current` can establish it; a stale or mismatched starting state is reconciled
-from a current authorized view. Local initializer fingerprints are verified
-against the retained session independently of the shared-state fingerprint.
-Later reconnects retain verified replica continuity and synchronize automatically.
+`status`, `failure`, and `debug()`. Locus can confirm an installed cut after
+verifying continuity with the current authority, session, projection, and
+registry. For a transferred initial cut it also checks the shared content and
+local initializer evidence. When current state differs, Echo installs the
+current shared representation in the existing map and follows its live feed.
 
 Library count is a topology concern, not an Echo kind. Echo composes authorized
 shared projections and client-local initializers in one replica state. The
@@ -83,8 +80,8 @@ uses only lineage to preserve its own subject identities during replacement.
 
 Echo does not perform optimistic mutation, authorization, application policy,
 or generic data proposals. Hosted data changes continue through
-application-defined Locus actions. A client-local QUID remains readable after
-replay while its subject survives. An unquidded Echo-bound node may acquire a
+application-defined Locus actions. A client-local QUID remains readable across
+connected updates while its subject survives. An unquidded Echo-bound node may acquire a
 client-local QUID through its
 LiveMap and Mirror. That demand does not contact Locus, advance `echo.rev`, or
 publish an application commit.
@@ -165,14 +162,12 @@ watches and document commits remain available. `echo.cut(...)` is a coherent cut
 of currently composed projected and local state. It is neither a full authority
 cut nor a session authorization artifact. Progress-only authority advancement
 emits no composed-state commit or value observation.
-Retained synchronization applies projected library additions before later writes,
-then reconciles any explicit disconnected grant expansion at the current cut.
-When retained history is unavailable, a current projected snapshot reconciles
-the authority-owned libraries in the existing map before queued live
-traffic. Bound Mirror/LiveTree resources remain.
-Hidden additions advance only `echo.sync.appliedRev`. A session projection
-contraction removes revoked authority libraries and makes their old handles
-stale, without changing authority revision.
+An open feed applies projected Library additions before later writes. Hidden
+additions advance only `echo.sync.appliedRev`. Reopening a feed establishes a
+fresh authorized cut. A projection contraction fences delivery, retires
+revoked Library handles and releases affected HSON-owned resources. A borrowed
+root may remain mounted with its governed interactions disabled. Unrelated
+bindings and independently owned local Libraries survive.
 `EchoSync` has no `onChange` observation member. Echo has no topology-aware
 `subscribe`/`unsubscribe`, public `seq`, or `onEvent` surface.
 
@@ -197,8 +192,8 @@ Local mutation capture checks the owner both before capture and before writing,
 so reentrant owner disposal cannot publish the pending mutation. Selection
 `dispose()` remains available for idempotent cleanup.
 
-Disconnect changes readiness without automatically retiring selections. Authenticated
-replay may preserve surviving occurrences. Full projected reconciliation can
+Disconnect changes readiness without automatically retiring selections. Connected
+moves preserve supported selections. Current-cut replacement can
 retain the composed map epoch and local state while retiring projected selections
 whose occurrence evidence is replaced, even with equal content. Fresh receiving
 or reconstruction establishes fresh lifetimes. See the
@@ -206,7 +201,7 @@ or reconstruction establishes fresh lifetimes. See the
 
 Shared libraries remain managed by Locus. Local libraries are initialized only
 when absent and are thereafter client-owned: local root, Schema, and document
-CSS changes stay local and survive replay, reconcile, scope removal, and re-add.
+CSS changes stay local and survive current-cut replacement, scope removal, and re-add.
 An already-running Echo can receive a later grant for a cataloged local
 initializer. Installing that local topology may advance `echo.rev`; the session
 contract change alone does not advance `locus.rev` or `echo.sync.appliedRev`.
@@ -214,6 +209,6 @@ If the entire client runtime and its application persistence are lost, evolved
 local state is lost and a new replica starts from the currently authorized seed.
 Canonical interaction descriptors use one composed system root. Subject Library
 ownership partitions it: shared descriptors synchronize from Locus, while local
-document descriptors are client-owned and survive replay, reconcile, and scope
+document descriptors are client-owned and survive replacement and scope
 changes. Local interaction capability does not require the shared `interactions`
 feature; the projected registry digest and authority cursor exclude local state.

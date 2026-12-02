@@ -22,6 +22,7 @@ export function prepare_echo_replica_internal<TActions extends LocusActionPayloa
 ): Readonly<{
   echo: Echo<LiveMap, TActions>;
   map: LiveMap;
+  snapshot: import("../../types/locus.projection.types.js").AuthorityProjectionSnapshot;
   attach: () => Promise<void>;
   detach: () => Promise<void>;
   complete: () => Promise<void>;
@@ -30,7 +31,7 @@ export function prepare_echo_replica_internal<TActions extends LocusActionPayloa
     throw new TypeError("Echo replica creation requires retained-session now state.");
   }
   const now = admit_locus_session_now(options.now);
-  const map = compose_client_projection_internal(now.libs, now.local, true);
+  const map = compose_client_projection_internal(now.libs, [], true);
   const management = acquire_echo_map_management_internal(map);
   try {
     const digest = client_projection_identity_internal(map);
@@ -48,12 +49,14 @@ export function prepare_echo_replica_internal<TActions extends LocusActionPayloa
       initialStateFingerprint: authority_projection_state_fingerprint_internal(now.libs, true),
       initialInitializerDigest: now.initializerDigest,
       initialSessionBinding: now.sessionBinding,
+      transferredInitializers: now.local,
       ...(options.clientId === undefined ? {} : { clientId: options.clientId }),
     }, management, handoff.release);
     receivingHandoffs.set(prepared.echo, handoff);
     return Object.freeze({
       echo: prepared.echo,
       map,
+      snapshot: now.libs,
       async attach(): Promise<void> {
         prepared.echo.connect();
         await prepared.attach();

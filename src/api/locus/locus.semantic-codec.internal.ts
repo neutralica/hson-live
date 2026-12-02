@@ -57,12 +57,14 @@ export function decode_request(raw: string, maxWireBytes: number): HostedRequest
     const hasCursor = Object.hasOwn(value, "incarnationId") || Object.hasOwn(value, "registryDigest")
       || Object.hasOwn(value, "projectionDigest") || Object.hasOwn(value, "projectionSequence")
       || Object.hasOwn(value, "lastAppliedRev") || Object.hasOwn(value, "initialStateFingerprint")
-      || Object.hasOwn(value, "initialInitializerDigest") || Object.hasOwn(value, "initialSessionBinding");
+      || Object.hasOwn(value, "initialInitializerDigest") || Object.hasOwn(value, "initialSessionBinding")
+      || Object.hasOwn(value, "cutSessionBinding");
     exact_keys(value, hasCursor
       ? ["type", "id", "logicalMapId", "incarnationId", "registryDigest", "projectionDigest", "projectionSequence", "lastAppliedRev",
         ...(Object.hasOwn(value, "initialStateFingerprint") ? ["initialStateFingerprint"] : []),
         ...(Object.hasOwn(value, "initialInitializerDigest") ? ["initialInitializerDigest"] : []),
-        ...(Object.hasOwn(value, "initialSessionBinding") ? ["initialSessionBinding"] : [])]
+        ...(Object.hasOwn(value, "initialSessionBinding") ? ["initialSessionBinding"] : []),
+        ...(Object.hasOwn(value, "cutSessionBinding") ? ["cutSessionBinding"] : [])]
       : ["type", "id", "logicalMapId"], "Hosted recovery request");
     const id = required_string(value.id);
     const logicalMapId = required_string(value.logicalMapId);
@@ -80,17 +82,22 @@ export function decode_request(raw: string, maxWireBytes: number): HostedRequest
       ? required_digest(value.initialInitializerDigest) : undefined;
     const initialSessionBinding = Object.hasOwn(value, "initialSessionBinding")
       ? required_string(value.initialSessionBinding) : undefined;
+    const cutSessionBinding = Object.hasOwn(value, "cutSessionBinding")
+      ? required_string(value.cutSessionBinding) : undefined;
     if (incarnationId === undefined || registryDigest === undefined || projectionDigest === undefined
       || projectionSequence === undefined || lastAppliedRev === undefined
       || (Object.hasOwn(value, "initialStateFingerprint") && initialStateFingerprint === undefined)
       || (Object.hasOwn(value, "initialInitializerDigest") && initialInitializerDigest === undefined)
       || (Object.hasOwn(value, "initialSessionBinding")
-        && (initialSessionBinding === undefined || !/^[a-f0-9]{32}$/u.test(initialSessionBinding)))) throw new Error("Hosted recovery cursor is malformed.");
+        && (initialSessionBinding === undefined || !/^[a-f0-9]{32}$/u.test(initialSessionBinding)))
+      || (Object.hasOwn(value, "cutSessionBinding")
+        && (cutSessionBinding === undefined || !/^[a-f0-9]{32}$/u.test(cutSessionBinding) || initialSessionBinding !== undefined))) throw new Error("Hosted recovery cursor is malformed.");
     return Object.freeze({ type: "recover", id, logicalMapId,
       cursor: Object.freeze({ incarnationId, registryDigest, projectionDigest, projectionSequence, lastAppliedRev,
         ...(initialStateFingerprint === undefined ? {} : { initialStateFingerprint }),
         ...(initialInitializerDigest === undefined ? {} : { initialInitializerDigest }),
-        ...(initialSessionBinding === undefined ? {} : { initialSessionBinding }) }) });
+        ...(initialSessionBinding === undefined ? {} : { initialSessionBinding }),
+        ...(cutSessionBinding === undefined ? {} : { cutSessionBinding }) }) });
   }
   if (value.type === "session-create" || value.type === "session-goodbye" || value.type === "session-detach") {
     const decoded = decode_locus_message(raw);

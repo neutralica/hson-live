@@ -56,7 +56,7 @@ await test("Retained sessions recover and release projected state correctly", as
   const wire = pair();
   let detach = bind_locus_websocket(locus, wire.server, { principalId: "alice" });
   const echo = await hsonLiveMap.echo.create({ now: html, credential: session.credential!, transport: test_echo_transport(wire.client) });
-  assert.equal(echo.sync.strategy, "current");
+  assert.equal(wire.frames.some(raw => JSON.parse(raw).type === "recovery-snapshot"), false);
   const id = echo.session.sessionId;
   assert.ok(id);
   assert.equal(locus.session.get(id), session);
@@ -70,7 +70,7 @@ await test("Retained sessions recover and release projected state correctly", as
   await locus.stage(draft => { const state = draft.data.must("state"); state.at(["value"]).set("LATER"); });
   detach = bind_locus_websocket(locus, wire.server, { principalId: "alice" });
   echo.connect(); await echo.session.reattach();
-  assert.equal(echo.sync.strategy, "reconcile");
+  assert.equal(wire.frames.filter(raw => JSON.parse(raw).type === "recovery-snapshot").length, 1);
   assert.equal(locus.session.get(id), session);
   assert.equal(echo.sync.appliedRev, locus.rev);
   assert.deepEqual(session.now().libs.libraries.map(entry => entry.name), ["state"]);
@@ -87,7 +87,9 @@ await test("Retained sessions recover and release projected state correctly", as
   assert.throws(() => session.credential, { code: "LOCUS_PROJECTION_UNAVAILABLE" });
   await assert.rejects(session.update({ libraries: ["page"] }), { code: "LOCUS_PROJECTION_UNAVAILABLE" });
   echo.dispose(); locus.dispose();
-  assert.equal(requests.length, 2);
+  assert.deepEqual(requests, [
+    ["page", "secret", "state"], ["page", "secret", "state"], ["state"], ["state"],
+  ]);
 
   // Session HTML consumes the same legal aggregate root bound as captured state.
   {
@@ -121,7 +123,9 @@ await test("Retained sessions recover and release projected state correctly", as
     let updating = false;
     const started = new Promise<void>(resolve => { authorizing = resolve; });
     const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.fromLibraries({ state: { json: {} }, other: { json: {} } }), ["state", "other"].map(library => ({ name: library, ownership: "shared" }))), authorizeProjection: async ({ requested }) => {
-        if (updating) { authorizing?.(); await new Promise<void>(resolve => { release = resolve; }); }
+        if (updating && requested.libraries.includes("other")) {
+          authorizing?.(); await new Promise<void>(resolve => { release = resolve; });
+        }
         return { libraries: requested.libraries };
       } });
     const retained = await host.session.create({ libraries: ["state"] });
@@ -131,7 +135,7 @@ await test("Retained sessions recover and release projected state correctly", as
     const wire = pair();
     const stop = bind_locus_websocket(host, wire.server);
     wire.client.send(JSON.stringify({ type: "session-attach", id: "during-update", credential: retained.credential }));
-    await Promise.resolve();
+    for (let turn = 0; turn < 10 && wire.frames.length === 0; turn++) await Promise.resolve();
     assert.ok(wire.frames.some(raw => JSON.parse(raw).type === "session-attached"));
     release?.();
     await assert.rejects(pending, { code: "LOCUS_PROJECTION_UNAVAILABLE" });
@@ -233,7 +237,7 @@ await test("Retained sessions recover and release projected state correctly", as
     host.dispose();
   }
 
-  // CURRENT recovery must retain the admitted interaction-feature contract.
+  // A current cut retains the admitted interaction-feature contract.
   {
     const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" },
       state: { json: { value: "STATE" } }, added: { json: { value: "ADDED" } } });
@@ -248,7 +252,7 @@ await test("Retained sessions recover and release projected state correctly", as
     const wire = pair(); const stop = bind_locus_websocket(host, wire.server);
     const echo = create_recovery_test_driver({ transport: test_echo_transport(wire.client), map: clientMap, session: { credential: retained.credential } });
     echo.connect(); await echo.awaitReconnect();
-    assert.equal(echo.sync.strategy, "current");
+    assert.equal(echo.sync.status, "caught_up");
     assert.equal((await retained.update({ libraries: ["page", "state", "added"],
       systemFeatures: ["interactions"] })).changed, true);
     assert.equal(echo.sync.status, "caught_up");
@@ -266,7 +270,7 @@ await test("Retained sessions recover and release projected state correctly", as
     echo.dispose(); stop(); host.dispose();
   }
 
-  // Reconciliation consumes the same legal >4 MiB hosted root as installation.
+  // Replacement transfers the same legal >4 MiB hosted root as initial state.
   {
     const text = "x".repeat(4 * 1024 * 1024 + 256);
     const map = hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main "${text}"/>` },
@@ -279,13 +283,16 @@ await test("Retained sessions recover and release projected state correctly", as
     assert.equal(cut.html, `<!doctype html><html><head></head><body><main>${text}</main></body></html>`);
     assert.ok(cut.libs.libraries.find(entry => entry.name === "page")!.root.payload.length > 4 * 1024 * 1024);
     const clientMap = client_projection_map({ authority: cut.libs, local: {} });
-    const wire = pair(); const stop = bind_locus_websocket(host, wire.server);
+    const wire = pair(); let stop = bind_locus_websocket(host, wire.server);
     const echo = create_recovery_test_driver({ transport: test_echo_transport(wire.client), map: clientMap, session: { credential: retained.credential } });
     echo.connect(); await echo.awaitReconnect();
-    assert.equal(echo.sync.strategy, "current");
+    assert.equal(echo.sync.status, "caught_up");
+    echo.disconnect(); stop();
     assert.equal((await retained.update({ libraries: ["page"] })).changed, true);
-    assert.ok(wire.frames.map(raw => JSON.parse(raw)).some(frame => frame.type === "projection-change"
-      && frame.reconciliation !== undefined));
+    const beforeReduced = wire.frames.length;
+    stop = bind_locus_websocket(host, wire.server);
+    echo.connect(); await echo.awaitReconnect();
+    assert.ok(wire.frames.slice(beforeReduced).some(raw => JSON.parse(raw).type === "recovery-snapshot"));
     assert.equal(echo.sync.status, "caught_up");
     assert.throws(() => clientMap.data.must("extra"));
     assert.equal(clientMap.doc.must("page").mode, "document");
@@ -296,7 +303,6 @@ await test("Retained sessions recover and release projected state correctly", as
     assert.equal((await retained.update({ libraries: ["page"] })).changed, true);
     const reconnect = bind_locus_websocket(host, wire.server);
     echo.connect(); await echo.awaitReconnect();
-    assert.equal(echo.sync.strategy, "reconcile");
     assert.equal(echo.sync.status, "caught_up");
     assert.throws(() => clientMap.data.must("extra"));
     assert.equal(clientMap.doc.must("page").mode, "document");

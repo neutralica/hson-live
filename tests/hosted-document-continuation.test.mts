@@ -596,7 +596,7 @@ async function checkAcceptance() {
     const { root, button } = native_button_page();
     const continuation = await continue_hosted_document({ now: mixed, credential: session.credential!,
       transport: test_echo_transport(pair.client), root: root as unknown as Element });
-    assert.equal(continuation.echo.sync.strategy, "reconcile");
+    assert.equal(continuation.echo.sync.appliedRev, locus.rev);
     const ui = continuation.echo.data.must("ui");
     if (String(ui.mode) === "document" || ui.source !== "client-local") throw new Error("Expected local data Library.");
     assert.equal(ui.snap(["value"]), 0);

@@ -31,6 +31,15 @@ export type LocusAttachmentNotice = Extract<LocusServerMessage, { type: "session
 export type LocusOrderedSynchronizationOutput = LocusSynchronizationOutput | LocusCanonicalPublication;
 export type LocusOrderedSynchronizationSink = (output: LocusOrderedSynchronizationOutput) => void | Promise<void>;
 
+/** An active synchronization feed ended while its finite attachment can still be used. */
+export class LocusSynchronizationInvalidation extends Error {
+  constructor(readonly code: "LOCUS_SYNC_FEED_OVERFLOW" | "LOCUS_SYNC_GRANT_CHANGED") {
+    super(code === "LOCUS_SYNC_FEED_OVERFLOW"
+      ? "The graph feed exceeded its delivery capacity."
+      : "The authorized graph grant changed.");
+  }
+}
+
 export type LocusAuthoritySessionBinding = Readonly<{
   principalId: string | undefined;
   logicalMapId: LocusLogicalMapId;
@@ -48,7 +57,7 @@ export type LocusSemanticAttachment<TActions extends LocusActionPayloads = Locus
   }>;
   synchronization: Readonly<{
     open: (request: LocusHostedAggregateSynchronizationRequest, sink: LocusOrderedSynchronizationSink,
-      onEnd?: (cause?: unknown) => void) => LocusDisposer;
+      onEnd?: (cause?: unknown) => void, feedContext?: LocusConnectionContext) => LocusDisposer;
   }>;
   close: (hostShutdown?: boolean) => void;
 }>;

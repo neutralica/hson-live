@@ -17,6 +17,7 @@ import { encode_locus_graph_content, encode_locus_portable_graph_content } from 
 import {
   create_echo_aggregate_client_internal,
 } from "../src/api/echo/echo.aggregate-replica.ts";
+import type { LocusOrderedSynchronizationOutput } from "../src/api/locus/locus.transport.internal.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import type {
   LocusHostedAggregateDataStage,
@@ -185,7 +186,7 @@ function insert_item(quid?: string) {
 
 async function attach(server: Readonly<{ logicalMapId: string }>, options: Readonly<{ map?: LiveMap }> = {}) {
   const pair = socket_pair();
-  bind_locus_websocket(server, pair.server);
+  const detach = bind_locus_websocket(server, pair.server);
   const client = create_echo_aggregate_client_internal({
     transport: test_echo_transport(pair.client),
     logicalMapId: server.logicalMapId,
@@ -193,7 +194,7 @@ async function attach(server: Readonly<{ logicalMapId: string }>, options: Reado
   });
   const started = performance.now();
   const recovery = await client.connect();
-  return Object.freeze({ pair, client, recovery, elapsedMs: performance.now() - started });
+  return Object.freeze({ pair, client, recovery, detach, elapsedMs: performance.now() - started });
 }
 
 await check("actual socket aggregate bootstrap establishes one projected QUID-free client replica", async () => {
@@ -274,7 +275,7 @@ await check("custom socket action preserves one global projected commit", async 
   server.dispose();
 });
 
-await check("retained global history recovers QUID-free aggregate effects without per-library cursors", async () => {
+await check("a stale map installs QUID-free current state without per-library cursors", async () => {
   const map = make_map();
   const stale = projected_client_map(map);
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
@@ -284,7 +285,7 @@ await check("retained global history recovers QUID-free aggregate effects withou
     document(draft, "page").graph(insert_item());
   });
   const attached = await attach(server, { map: stale });
-  assert.equal(attached.recovery.outcome, "replay");
+  assert.equal(attached.recovery.outcome, "reconcile");
   assert.equal(attached.client.lastAppliedRev, 2);
   assert.equal(data_library(stale, "state").snap(["theme"]), "dark");
   assert.equal(data_library(stale, "colors").snap(["accent"]), "#fff");
@@ -301,7 +302,7 @@ await check("retained global history recovers QUID-free aggregate effects withou
 await check("aggregate reconcile restores a retained mirror in place and converges selected page Mirror once", async () => {
   install_fake_document();
   const map = make_map();
-  const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map, maxHistoryBytes: 1 });
+  const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
   const stale = projected_client_map(map);
   const stateHandle = data_library(stale, "state").at(["theme"]);
   const pageHandle = page_library(stale).at([]);
@@ -326,7 +327,7 @@ await check("aggregate reconcile restores a retained mirror in place and converg
 await check("a state-only aggregate snapshot preserves unchanged document identity and Mirror resources", async () => {
   install_fake_document();
   const map = make_map();
-  const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map, maxHistoryBytes: 1 });
+  const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
   const stale = projected_client_map(map);
   set_livemap_document_quid_candidate_source_for_tests(page_library(stale).document, () => "000008299");
   const oldSubject = acquire_document_identity(page_library(stale).document, { kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) });
@@ -345,7 +346,7 @@ await check("a state-only aggregate snapshot preserves unchanged document identi
   server.dispose();
 });
 
-await check("socket document action requires a named document library and replays through the projected mirror", async () => {
+await check("socket document action requires a named document library and updates the projected mirror", async () => {
   const map = make_map();
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
   const attached = await attach(server);
@@ -410,35 +411,27 @@ await check("authority retains local issued-QUID history while client bootstrap 
   server.dispose();
 });
 
-await check("registry mismatch refuses replay against an existing topology and leaves its mirror unchanged", async () => {
+await check("registry mismatch requires a current snapshot for an existing topology and leaves its mirror unchanged", async () => {
   const map = make_map();
   const stale = projected_client_map(map);
   const before = internal_livemap_aggregate_authority(stale).captureHosted();
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
-  // The bad projected-registry claim changes the synchronization strategy without
-  // changing this detached composed map.
-  const pair = socket_pair();
-  bind_locus_websocket(server, pair.server);
-  pair.client.send(JSON.stringify({ type: "recover", id: "bootstrap-registry", logicalMapId: server.logicalMapId }));
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  const initialPlan = pair.serverSent.map((raw) => JSON.parse(raw) as Record<string, unknown>)
-    .find((message) => message.type === "recovery-plan" && message.id === "bootstrap-registry");
-  assert.ok(initialPlan);
-  pair.client.send(JSON.stringify({
-    type: "recover",
-    id: "bad-registry",
-    logicalMapId: server.logicalMapId,
-    incarnationId: server.incarnationId,
-    registryDigest: "0".repeat(64),
-    projectionDigest: initialPlan.projectionDigest,
-    projectionSequence: 0,
-    lastAppliedRev: 0,
-  }));
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  const plan = pair.serverSent.map((raw) => JSON.parse(raw) as Record<string, unknown>)
-    .find((message) => message.type === "recovery-plan" && message.id === "bad-registry");
-  assert.equal(plan?.outcome, "reconcile");
-  assert.equal(plan?.reason, "registry_mismatch");
+  const attachment = server.attach(() => {});
+  const outputs: LocusOrderedSynchronizationOutput[] = [];
+  attachment.synchronization.open({ type: "recover", id: "bootstrap-registry", logicalMapId: server.logicalMapId },
+    output => { outputs.push(output); });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const initial = outputs.find(output => output.type === "recovery-plan");
+  if (initial === undefined) throw new Error("Expected initial cut.");
+  attachment.synchronization.open({ type: "recover", id: "bad-registry", logicalMapId: server.logicalMapId,
+    cursor: { incarnationId: initial.incarnationId, registryDigest: "0".repeat(64), projectionDigest: initial.projectionDigest,
+      projectionSequence: initial.projectionSequence ?? 0, lastAppliedRev: initial.headRev, cutSessionBinding: initial.cutSessionBinding } },
+    output => { outputs.push(output); });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const plan = outputs.find(output => output.type === "recovery-plan" && output.id === "bad-registry");
+  assert.equal(plan?.type === "recovery-plan" && plan.outcome, "reconcile");
+  assert.equal(plan?.type === "recovery-plan" && plan.outcome === "reconcile" && plan.reason, "registry_mismatch");
+  attachment.close();
   assert.deepEqual(internal_livemap_aggregate_authority(stale).captureHosted(), before);
   server.dispose();
 });
@@ -450,7 +443,6 @@ await check("snapshot cut buffers an accepted aggregate tail and drains it in gl
   server = create_locus_hosted_aggregate_authority_internal({
     ...test_public_projection(map),
     map,
-    maxHistoryBytes: 1,
     internal: {
       afterRecoveryCut: async () => {
         await server.stage((draft) => {
@@ -473,11 +465,15 @@ await check("current recovery preserves the global cursor and projected mirror",
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(make_map()), map: make_map() });
   const attached = await attach(server);
   const mirror = attached.client.map;
+  attached.client.disconnect();
+  attached.detach();
+  const detach = bind_locus_websocket(server, attached.pair.server);
   const recovered = await attached.client.connect();
   assert.equal(recovered.outcome, "current");
   assert.equal(recovered.revision, 0);
   assert.equal(attached.client.map, mirror);
   assert.equal(data_library(attached.client.map!, "state").snap(["theme"]), "light");
+  detach();
   server.dispose();
 });
 

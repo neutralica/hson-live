@@ -20,18 +20,22 @@ import type { LiveMap } from "../src/types/livemap.types.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { test } from "node:test";
 
-await test("Hosted runtime replay preserves ownership and fences revoked delivery", async () => {
+await test("Hosted runtime replacement preserves ownership and fences revoked delivery", async () => {
   function pair() {
     const toServer = new Set<(raw: string) => void>();
     const toClient = new Set<(raw: string) => void>();
     const serverSent: string[] = [];
-    const client: LocusWebSocketLike = {
+    const closeClient = new Set<(code?: number, reason?: string) => void>();
+    const client: LocusWebSocketLike & {
+      onClose(listener: (code?: number, reason?: string) => void): () => void;
+    } = {
       send(raw) { for (const listener of [...toServer]) listener(raw); }, close() {},
       onMessage(listener) { toClient.add(listener); return () => { toClient.delete(listener); }; },
-      onClose() { return () => {}; },
+      onClose(listener) { closeClient.add(listener); return () => { closeClient.delete(listener); }; },
     };
     const server: LocusWebSocketLike = {
-      send(raw) { serverSent.push(raw); for (const listener of [...toClient]) listener(raw); }, close() {},
+      send(raw) { serverSent.push(raw); for (const listener of [...toClient]) listener(raw); },
+      close(code, reason) { for (const listener of [...closeClient]) listener(code, reason); },
       onMessage(listener) { toServer.add(listener); return () => { toServer.delete(listener); }; },
       onClose() { return () => {}; },
     };
@@ -87,7 +91,7 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   const beforeReplay = wire.serverSent.length;
   detach = bind_locus_websocket(locus, wire.server, { principalId: "alice" });
   const recovery = await echo.connect();
-  assert.equal(recovery.outcome, "replay");
+  assert.equal(recovery.outcome, "reconcile");
   assert.equal(echo.map, clientMap);
   assert.equal(echo.lastAppliedRev, locus.rev);
   assert.equal(clientMap.rev, startingClientRev + 1);
@@ -114,14 +118,13 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
     }
   }
   const types = replayWire.map((raw) => JSON.parse(raw).type as string);
-  assert.ok(types.includes("projection-change"));
-  assert.ok(types.indexOf("projection-change") < types.indexOf("recovery-caught-up"));
-  assert.equal(types.filter((type) => type === "recovery-progress").length, locus.rev);
+  assert.ok(types.indexOf("recovery-snapshot") < types.indexOf("recovery-caught-up"));
+  assert.equal(types.some(type => type === "commit" || type === "progress"), false);
   echo.dispose();
   detach();
   mirror.dispose();
   locus.dispose();
-  process.stdout.write("ok - retained reconnect installs current grant after hidden history without rebuilding the client\n");
+  process.stdout.write("ok - reconnect installs current grant after hidden edits without rebuilding the client\n");
 
   const currentAuthority = hsonLiveMap.fromLibraries({ anchor: { json: { value: 1 } } });
   const currentServer = create_locus_fixture({ ...authority_definitions_from_map_fixture(currentAuthority, [{ name: "anchor", ownership: "shared" }]), defaultProjection: { libraries: ["anchor"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
@@ -143,7 +146,7 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   const currentGrant = await currentServer.session.get(currentSession)!.update({ libraries: ["anchor", "later"] }, { principalId: "alice" });
   assert.equal(currentGrant.authorityRev, currentAuthorityRev);
   detachCurrent = bind_locus_websocket(currentServer, currentWire.server, { principalId: "alice" });
-  assert.equal((await currentEcho.connect()).outcome, "current");
+  assert.equal((await currentEcho.connect()).outcome, "reconcile");
   assert.equal(currentEcho.map, currentMap);
   assert.equal(currentEcho.lastAppliedRev, currentAuthorityRev);
   assert.equal(currentMap.rev, currentMapRev + 1);
@@ -239,8 +242,8 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   detachTail = bind_locus_websocket(tailServer, tailWire.server, { principalId: "alice" });
   const tailRecovery = tailEcho.connect();
   await cutEntered;
-  await assert.rejects(tailServer.sessions.updateProjection(tailSession,
-    { libraries: ["anchor", "added"] }, { principalId: "alice" }), /projection.*unavailable/i);
+  assert.equal((await tailServer.sessions.updateProjection(tailSession,
+    { libraries: ["anchor", "added"] }, { principalId: "alice" })).changed, false);
   await tailServer.stage((draft) => {
     const added = draft.data.must("added");
     if (String(added.mode) === "document") throw new Error("Expected added data Library.");
@@ -248,7 +251,7 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   });
   await tailServer.add_libraries({ hiddenTail: { json: { secret: "HIDDEN_TAIL_SENTINEL" } } });
   releaseCut();
-  assert.equal((await tailRecovery).outcome, "replay");
+  assert.equal((await tailRecovery).outcome, "reconcile");
   assert.equal(tailEcho.map, tailMap);
   for (let turn = 0; turn < 30 && tailEcho.lastAppliedRev !== tailServer.rev; turn++) await Promise.resolve();
   assert.equal(tailEcho.lastAppliedRev, tailServer.rev);
@@ -257,14 +260,14 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   assert.equal(tailAdded.snap(["value"]), 3);
   assert.throws(() => tailMap.data.must("hiddenTail"), /Unknown/);
   const tailMessages = tailWire.serverSent.slice(beforeTailWire).map((raw) => JSON.parse(raw));
-  assert.deepEqual(tailMessages.filter((message) => ["recovery-progress", "projection-change",
+  assert.deepEqual(tailMessages.filter((message) => ["recovery-snapshot",
     "recovery-caught-up", "commit", "progress"].includes(message.type)).map((message) => message.type),
-    ["recovery-progress", "recovery-progress", "projection-change", "recovery-caught-up", "commit", "progress"]);
+    ["recovery-snapshot", "recovery-caught-up", "commit", "progress"]);
   assert.equal(tailMessages.some((message) => JSON.stringify(message).includes("HIDDEN_TAIL_SENTINEL")), false);
   tailEcho.dispose();
   detachTail();
   tailServer.dispose();
-  process.stdout.write("ok - queued live writes and hidden topology follow retained recovery in order\n");
+  process.stdout.write("ok - queued live writes and hidden topology follow the current cut in order\n");
 
   const emptyAuthority = hsonLiveMap.create();
   const emptyServer = create_locus_fixture({ ...authority_definitions_from_map_fixture(emptyAuthority, []), authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
@@ -281,7 +284,7 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   await emptyServer.admit({ "first": { json: { value: 7 }, access: "shared" } });
   await emptyServer.session.get(emptySession)!.update({ libraries: ["first"] }, { principalId: "alice" });
   detachEmpty = bind_locus_websocket(emptyServer, emptyWire.server, { principalId: "alice" });
-  assert.equal((await emptyEcho.connect()).outcome, "replay");
+  assert.equal((await emptyEcho.connect()).outcome, "reconcile");
   const recoveredEmptyMap = require_map(emptyEcho);
   const firstLibrary = recoveredEmptyMap.data.must("first");
   if (!("snap" in firstLibrary)) throw new Error("Expected first recovered Library.");
@@ -290,7 +293,7 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   emptyEcho.dispose();
   detachEmpty();
   emptyServer.dispose();
-  process.stdout.write("ok - an empty projected client gains its first Library through retained recovery\n");
+  process.stdout.write("ok - an empty projected client gains its first Library through current replacement\n");
 
   const interactionAuthority = hsonLiveMap.fromLibraries({ basePage: { document: Hson.document`<main/>` } });
   enable_interactions(interactionAuthority);
@@ -321,7 +324,7 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   await interactionServer.session.get(interactionSession)!.update({ libraries: ["basePage", "nextPage"], systemFeatures: ["interactions"] }, { principalId: "alice" });
   const beforeInteractionReplay = interactionWire.serverSent.length;
   detachInteraction = bind_locus_websocket(interactionServer, interactionWire.server, { principalId: "alice" });
-  assert.equal((await interactionEcho.connect()).outcome, "replay");
+  assert.equal((await interactionEcho.connect()).outcome, "reconcile");
   assert.equal(interactionEcho.map, interactionMap);
   assert.equal(interactionMap.doc.must("basePage"), basePage);
   assert.equal(retained_subject(baseMirror.tree), baseTree);
@@ -330,9 +333,7 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   const nextMirror = hsonMirror(nextPage);
   assert.ok(retained_subject(nextMirror.tree));
   const interactionMessages = interactionWire.serverSent.slice(beforeInteractionReplay).map((raw) => JSON.parse(raw));
-  assert.equal(interactionMessages.filter((message) => message.type === "recovery-commit"
-    || message.type === "recovery-progress").some((message) => JSON.stringify(message).includes("RECOVERED_INTERACTION_SENTINEL")), false);
-  assert.ok(interactionMessages.find((message) => message.type === "projection-change"
+  assert.ok(interactionMessages.some(message => message.type === "recovery-snapshot"
     && JSON.stringify(message).includes("RECOVERED_INTERACTION_SENTINEL")));
   interactionEcho.dispose();
   detachInteraction();
@@ -373,10 +374,10 @@ await test("Hosted runtime replay preserves ownership and fences revoked deliver
   await assert.rejects(revokedRecovery);
   const revokedMessages = revokeWire.serverSent.slice(beforeRevokedReplay);
   assert.equal(revokedMessages.some((raw) => raw.includes("REVOKED_REPLAY_SENTINEL")), false);
-  assert.equal(revokedMessages.some((raw) => ["recovery-commit", "recovery-progress", "projection-change"]
+  assert.equal(revokedMessages.some((raw) => ["recovery-snapshot", "commit", "progress", "projection-change"]
     .includes(JSON.parse(raw).type)), false);
   revokeEcho.dispose();
   detachRevoke();
   revokeServer.dispose();
-  process.stdout.write("ok - revocation fences prepared retained topology delivery\n");
+  process.stdout.write("ok - revocation fences a prepared current cut\n");
 });

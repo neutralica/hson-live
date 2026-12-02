@@ -5,7 +5,7 @@ import type { InteractionActionDispatcher, InteractionFailure } from "../../type
 import type { HsonNode } from "../../core/types.js";
 import { echo_receiving_document_handoff_internal, prepare_echo_replica_internal } from "../echo/echo.replica-preparation.js";
 import { echo_document_authority_for } from "../echo/echo.document-authority.js";
-import { admit_authority_projection_snapshot, client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
+import { client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { is_staged_thenable } from "../livemap/livemap.staged.js";
 import { activate_document_interactions_internal } from "../interactions/interactions.js";
@@ -71,18 +71,15 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
     if (resolved.aggregate === undefined) {
       throw new TypeError("Hosted continuation requires a projected library registry.");
     }
-    const snapshot = admit_authority_projection_snapshot(options.now.libs, true);
+    const snapshot = replica.snapshot;
     const aggregate = internal_livemap_aggregate_authority(resolved.aggregate);
     const projection = aggregate.clientProjection();
-    const current = aggregate.captureSelectedHosted(snapshot.libraries.map((entry) => entry.name), false, true);
-    const currentLibraries = new Map(current.libraries.map((entry) => [entry.name, entry]));
     const selectedName = continuation_document_library_name(resolved.aggregate, resolved.selected);
     if (projection === undefined
       || client_projection_identity_internal(resolved.aggregate) !== snapshot.projectionDigest
       || projection.authority.logicalMapId !== snapshot.authority.logicalMapId
       || projection.authority.incarnationId !== snapshot.authority.incarnationId
       || projection.revision !== snapshot.revision
-      || snapshot.libraries.some((entry) => currentLibraries.get(entry.name)?.root.payload !== entry.root.payload)
       || !snapshot.libraries.some((entry) => entry.name === selectedName && entry.mode === "document")) {
       throw new Error("Hosted continuation authority projection does not match its selected document.");
     }
@@ -184,8 +181,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     } catch (cause) {
       throw new DocumentContinuationError("mirror", cause);
     }
-    // Consume authenticated admission synchronously, before attachment can replay
-    // newer authority. The existing Mirror and CSS binding own later revisions.
+    // Consume adoption evidence synchronously before opening the current authorized
+    // cut. The Mirror and CSS binding own subsequent changes.
     assertHandoff();
     try {
       disposeCssBinding = bind_document_css_tree(reflect.tree, resolved.selected,
@@ -248,7 +245,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           // A retained rollback tree does not authorize live interaction work.
           if (reflect!.status !== "active") throw new Error("Document interaction binding is not active.");
           return reflect!.tree;
-        }, report_hosted_action_failure);
+        }, report_hosted_action_failure, () => echo.sync.status === "caught_up");
       } catch (cause) {
         throw new DocumentContinuationError("interactions", cause);
       }

@@ -55,12 +55,13 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     return { server, snapshot, client, engine, replica };
   }
 
-  function socket_pair(): Readonly<{ client: LocusWebSocketLike; server: LocusWebSocketLike; clientSent: string[]; drop: () => void }> {
+  function socket_pair(): Readonly<{ client: LocusWebSocketLike; server: LocusWebSocketLike; clientSent: string[]; serverSent: string[]; drop: () => void }> {
     const clientMessages = new Set<(raw: string) => void>();
     const serverMessages = new Set<(raw: string) => void>();
     const clientCloses = new Set<() => void>();
     const serverCloses = new Set<() => void>();
     const clientSent: string[] = [];
+    const serverSent: string[] = [];
     return Object.freeze({
       client: Object.freeze({
         send(raw: string) { clientSent.push(raw); for (const listener of [...serverMessages]) listener(raw); },
@@ -69,12 +70,13 @@ await test("Client library composition, authority and CSS in Node and Worker", a
         onClose(listener: () => void) { clientCloses.add(listener); return () => clientCloses.delete(listener); },
       }),
       server: Object.freeze({
-        send(raw: string) { for (const listener of [...clientMessages]) listener(raw); },
+        send(raw: string) { serverSent.push(raw); for (const listener of [...clientMessages]) listener(raw); },
         close() { for (const listener of [...clientCloses]) listener(); for (const listener of [...serverCloses]) listener(); },
         onMessage(listener: (raw: string) => void) { serverMessages.add(listener); return () => serverMessages.delete(listener); },
         onClose(listener: () => void) { serverCloses.add(listener); return () => serverCloses.delete(listener); },
       }),
       clientSent,
+      serverSent,
       drop() { for (const listener of [...serverCloses]) listener(); },
     });
   }
@@ -159,13 +161,18 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(pair.clientSent.length, sentDuringOffline);
     assert.equal(echo.sync.appliedRev, 0);
     assert.equal(retained_subject(localMirror.tree), localTree);
+    await locus.stage((draft) => { draft.data.must("state").at(["value"]).set(3); });
     await locus.stage((draft) => { draft.data.must("state").at(["value"]).set(4); });
+    const beforeReconnect = pair.serverSent.length;
     bind_locus_websocket(locus, pair.server);
     echo.connect();
     await echo.awaitReconnect();
-    assert.equal(echo.sync.strategy, "replay");
+    const graphFrames = pair.serverSent.slice(beforeReconnect).map(raw => JSON.parse(raw).type)
+      .filter(type => type !== "session-attached");
+    assert.deepEqual(graphFrames, ["recovery-plan", "recovery-snapshot", "recovery-caught-up"]);
     assert.equal(echo.map, client);
-    assert.equal(echo.sync.appliedRev, 1);
+    assert.equal(echo.sync.status, "caught_up");
+    assert.equal(echo.sync.appliedRev, 2);
     assert.equal(client.rev, before + 4);
     assert.equal(ui.at(["value"]).snap(), 2);
     const projectedState = client.data.must("state");

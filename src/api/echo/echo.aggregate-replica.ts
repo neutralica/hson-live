@@ -16,7 +16,7 @@ import type {
 } from "../../types/locus.types.js";
 import type { EchoReplicaTransport, EchoSynchronizationSubscription, EchoSynchronizationEnd } from "../../types/echo.transport.types.js";
 import type { EchoMapManagementLease } from "../../internal/echo-map-capability.js";
-import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
+import type { AuthorityProjectionSnapshot, LocusLocalInitializer } from "../../types/locus.projection.types.js";
 import { make_livemap_libraries, make_livemap_client_composition_from_portable_aggregate_internal } from "../livemap/livemap.libraries.js";
 import { admit_locus_local_initializers, install_client_local_initializers_internal, locus_local_initializer_digest } from "../locus/locus.local-initializer.js";
 import { decode_locus_live_projected_envelope_internal, type LocusLiveProjectedWireEnvelope } from "../locus/locus.live-projection.js";
@@ -34,11 +34,24 @@ import {
   type EchoAggregateReplicaCapability,
 } from "./echo.aggregate-replica.lifecycle.js";
 import type { EchoSynchronizationOutput } from "../../types/echo.transport.types.js";
+import { EchoSessionError, EchoSyncError } from "./echo.error.js";
 import type { DocumentCssActionPosition } from "../../internal/css/document-css-action-subjects.js";
 
 
-type HostedPlanOutcome = "current" | "replay" | "reconcile" | "reject";
+type HostedPlanOutcome = "current" | "reconcile";
+const MAX_ESTABLISHMENT_ATTEMPTS = 3;
+const OPEN_RETRY_DELAY_MS = 1_000;
+const AUTHORIZATION_UNAVAILABLE = "LOCUS_PROJECTION_UNAVAILABLE";
+const GRANT_CHANGED = "LOCUS_SYNC_GRANT_CHANGED";
+const FEED_OVERFLOW = "LOCUS_SYNC_FEED_OVERFLOW";
+const FEED_INTERRUPTED = "LOCUS_SYNC_FEED_INTERRUPTED";
 type AggregateSynchronizationOutput = EchoSynchronizationOutput;
+type ReceivingAttachment = Readonly<{
+  id: string;
+  sessionId: string;
+  sessionEpoch: number;
+  assertManagement: () => void;
+}>;
 
 /** @internal */
 export type EchoAggregateClientOptions<TActions extends LocusActionPayloads = LocusActionPayloads> = Readonly<{
@@ -60,15 +73,16 @@ export type EchoAggregateClientOptions<TActions extends LocusActionPayloads = Lo
   initialStateFingerprint?: string;
   initialInitializerDigest?: string;
   initialSessionBinding?: string;
+  transferredInitializers?: readonly LocusLocalInitializer[];
   /** Internal direct-replay harness publishes installed progress synchronously. */
   scopedReconciliation?: boolean;
   /** @internal Already-admitted session-authorized initializer definitions. */
-  initializers?: readonly import("../../types/locus.projection.types.js").LocusLocalInitializer[];
+  initializers?: readonly LocusLocalInitializer[];
 }>;
 
 /** @internal */
 export type EchoAggregateRecovery = Readonly<{
-  outcome: Exclude<HostedPlanOutcome, "reject">;
+  outcome: HostedPlanOutcome;
   revision: number;
 }>;
 
@@ -80,7 +94,7 @@ export type EchoAggregateClient = Readonly<{
   readonly incarnationId: string | undefined;
   readonly registryDigest: string | undefined;
   readonly lastAppliedRev: number | undefined;
-  readonly lastRecoveryOutcome: Exclude<HostedPlanOutcome, "reject"> | undefined;
+  failEstablishment: (reason: Error) => void;
   captureCssActionPosition: () => Readonly<{ at: DocumentCssActionPosition; assertCurrent: () => void }>;
   observeAuthorityPosition: (listener: (revision: number) => void) => LocusDisposer;
   /** @internal Exact aggregate replica owner used by full-Echo composition. */
@@ -119,7 +133,6 @@ export function create_echo_aggregate_client_internal<
       ...(options.actionAttemptId === undefined ? {} : { actionAttemptId: options.actionAttemptId }),
       ...(options.actionStatusId === undefined ? {} : { actionStatusId: options.actionStatusId }),
     },
-    actionMessageId: "attempt",
     operationLossError: (reason) => new Error(reason === "ended"
       ? "Hosted aggregate Echo session ended before the pending operation completed."
       : reason === "fenced"
@@ -145,11 +158,15 @@ function create_registry_echo_semantic_client_internal<
   let registryDigest: string | undefined;
   let projectionDigest: string | undefined = map === undefined ? undefined : client_projection_identity_internal(map);
   let projectionSequence = 0;
+  let cutSessionBinding: string | undefined;
+  let grantInvalidated = false;
   let initialStateFingerprint = options.initialStateFingerprint;
   const initializers = admit_locus_local_initializers(options.initializers ?? []);
   let initialInitializerDigest = options.initialInitializerDigest
     ?? (options.initializers === undefined ? undefined : locus_local_initializer_digest(initializers));
+  let installedInitializerDigest = initialInitializerDigest;
   let initialSessionBinding = options.initialSessionBinding;
+  let transferredInitializers = options.transferredInitializers;
   let projectionFeatures: readonly string[] = map === undefined ? [] : client_projection_features_internal(map) ?? [];
   let authorityRev: number | undefined;
   const authorityPositionListeners = new Set<(revision: number) => void>();
@@ -178,6 +195,7 @@ function create_registry_echo_semantic_client_internal<
   let attachmentAvailable = false;
   let syncSubscription: EchoSynchronizationSubscription | undefined;
   let openingRecovery: Readonly<{ id: string; controller: AbortController }> | undefined;
+  let preservedControlId: string | undefined;
   const compositionDisposers: LocusDisposer[] = [];
   // Keep the cursor current before installation listeners can accept another
   // message. Private scoped replay also publishes directly through this seam.
@@ -189,25 +207,24 @@ function create_registry_echo_semantic_client_internal<
   }
   if (map !== undefined) observeInstalledPosition(map);
   let nextId = 0;
-  let recovery: Readonly<{
-    id: string;
-    sessionId: string;
-    sessionEpoch: number;
-    assertManagement: () => void;
+  let recovery: ReceivingAttachment & Readonly<{
     resolve: (value: EchoAggregateRecovery) => void;
     reject: (reason: Error) => void;
-    outcome?: Exclude<HostedPlanOutcome, "reject">;
+    outcome?: HostedPlanOutcome;
     projectionDigest?: string;
+    cutSessionBinding?: string;
+    initializerDigest?: string;
     projectionSequence?: number;
     registryDigest?: string;
-    snapshotReceived: boolean;
+    snapshotInitializers?: readonly LocusLocalInitializer[];
     snapshotReceiving?: boolean;
     completing?: boolean;
     headRev?: number;
   }> | undefined;
-  let liveRecovery: Readonly<{ id: string; sessionId: string; sessionEpoch: number; assertManagement: () => void }> | undefined;
-  let lastRecoveryOutcome: Exclude<HostedPlanOutcome, "reject"> | undefined;
-  let recoveryRetryTimer: ReturnType<typeof setTimeout> | undefined;
+  let liveRecovery: ReceivingAttachment | undefined;
+  let reopening: Readonly<{ attachment: ReceivingAttachment; generation: number; delay: boolean }> | undefined;
+  let cancelRetryDelay: (() => void) | undefined;
+  let failure: Error | undefined;
   const readyWaiters = new Set<Readonly<{ resolve: () => void; reject: (reason: Error) => void }>>();
 
   const endpoint = options.connection.endpoint;
@@ -224,7 +241,9 @@ function create_registry_echo_semantic_client_internal<
   compositionDisposers.push(options.connection.onReadyChange(onSessionStateChange));
   onSessionStateChange();
   compositionDisposers.push(options.connection.onAttachmentLost((reason, error) => {
-    if (reason !== "disconnect") interruptRecovery(error);
+    if (reason === "ended") {
+      failReplica(new EchoSyncError(AUTHORIZATION_UNAVAILABLE, error.message, error));
+    } else if (reason === "fenced") interruptRecovery(error, false, true);
   }));
   compositionDisposers.push(options.connection.onAvailabilityChange((nextConnected) => {
       if (nextConnected) {
@@ -241,44 +260,67 @@ function create_registry_echo_semantic_client_internal<
     const active = recovery ?? liveRecovery;
     if (active?.id !== id) return;
     const stillOwns = () => recovery === active || liveRecovery === active;
-    let end: EchoSynchronizationEnd, error: Error;
+    let end: EchoSynchronizationEnd;
     try {
       const assertManagement = replica.captureManagementFence();
       end = Object.freeze({ kind: input.kind, cause: input.cause });
-      error = end.cause instanceof Error ? end.cause : new Error("Hosted aggregate synchronization interrupted.");
       assertManagement(); active.assertManagement();
     } catch (cause) {
       if (stillOwns()) failReplica(cause instanceof Error ? cause : new Error("Hosted synchronization end was revoked."));
       return;
     }
     if (!stillOwns()) return;
-    const failedWhileOpening = openingRecovery?.id === id;
     syncSubscription = undefined;
     if (status === "closed" || end.kind === "cancelled") return;
-    if (end.kind === "invalid") { failReplica(error); return; }
-    const retryGeneration = nextId;
-    const retryEligible = () => {
-      if (nextId !== retryGeneration || recovery !== undefined || liveRecovery !== undefined
-        || status !== "idle" || replica.disposed || !attachmentAvailable
-        || endpoint.session.status !== "attached" || endpoint.session.sessionId !== active.sessionId
-        || endpoint.session.epoch !== active.sessionEpoch) return false;
-      try { active.assertManagement(); return true; }
-      catch { return false; }
-    };
-    try { interruptRecovery(error); }
-    finally {
-      // Notification errors still propagate to synchronous callers, after this
-      // invocation has secured its eligible retry. Never adopt a callback's grant.
-      if (retryEligible()) {
-        const retry = () => {
-          if (!retryEligible()) return;
-          recoveryRetryTimer = undefined;
-          void recover_feed().catch(() => {});
-        };
-        if (failedWhileOpening) recoveryRetryTimer = setTimeout(retry, 1000);
-        else queueMicrotask(retry);
-      }
+    if (end.kind === "invalid") {
+      failReplica(end.cause instanceof Error ? end.cause : new Error("Invalid hosted synchronization."));
+      return;
     }
+    const error = end.cause instanceof EchoSyncError ? end.cause
+      : new EchoSyncError(FEED_INTERRUPTED, "Hosted synchronization was interrupted.", end.cause);
+    interruptFeed(id, error, openingRecovery?.id === id);
+  }
+
+  function canReopen(session: ReceivingAttachment, generation: number): boolean {
+    if (nextId !== generation || recovery !== undefined || liveRecovery !== undefined
+      || status !== "idle" || replica.disposed || !attachmentAvailable
+      || endpoint.session.status !== "attached" || endpoint.session.sessionId !== session.sessionId
+      || endpoint.session.epoch !== session.sessionEpoch) return false;
+    try { session.assertManagement(); return true; }
+    catch { return false; }
+  }
+
+  function interruptFeed(id: string, error: EchoSyncError, failedWhileOpening = false): void {
+    const live = liveRecovery, active = recovery ?? live;
+    if (active?.id !== id) return;
+    if (error.code === GRANT_CHANGED) {
+      grantInvalidated = true;
+      cutSessionBinding = undefined;
+    }
+    const generation = nextId;
+    reopening = Object.freeze({ attachment: active, generation, delay: failedWhileOpening });
+    try { interruptRecovery(error, false, true); }
+    finally {
+      if (live?.id === id && canReopen(live, generation)) queueMicrotask(() => {
+        if (canReopen(live, generation)) void recover_feed().catch(() => {});
+      });
+    }
+  }
+
+  function stopRetryDelay(): void {
+    const cancel = cancelRetryDelay;
+    cancelRetryDelay = undefined;
+    cancel?.();
+  }
+
+  function waitForRetryDelay(): Promise<boolean> {
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        cancelRetryDelay = undefined;
+        resolve(true);
+      }, OPEN_RETRY_DELAY_MS);
+      cancelRetryDelay = () => { clearTimeout(timer); resolve(false); };
+    });
   }
 
   function next(prefix: string): string {
@@ -287,12 +329,13 @@ function create_registry_echo_semantic_client_internal<
   }
 
   function interruptRecovery(error: Error, failed = false, cancelSubscription = false): void {
-    if (recoveryRetryTimer !== undefined) { clearTimeout(recoveryRetryTimer); recoveryRetryTimer = undefined; }
+    stopRetryDelay();
     const active = recovery, opening = openingRecovery;
     // Attachment fencing and failed establishment retain the control channel
     // for session reattachment/detach. Transport loss and terminal session
     // disposal cancel that binding.
     const subscription = cancelSubscription ? syncSubscription : undefined;
+    if (cancelSubscription) preservedControlId = undefined;
     const waiters = failed ? [...readyWaiters] : [];
     if (failed) readyWaiters.clear();
     // Detach every resource of this invocation before application callbacks can
@@ -311,7 +354,7 @@ function create_registry_echo_semantic_client_internal<
         else replica.markRecovering();
       }
     } finally {
-      try { opening?.controller.abort(error); }
+      try { if (opening?.id !== preservedControlId) opening?.controller.abort(error); }
       finally { subscription?.cancel(); }
     }
   }
@@ -323,9 +366,45 @@ function create_registry_echo_semantic_client_internal<
       && endpoint.session.epoch === active.sessionEpoch;
   }
 
-  function failReplica(error: Error): void {
-    if (status === "closed" || status === "failed") return;
-    interruptRecovery(error, true);
+  function retireReceived(): void {
+    cutSessionBinding = undefined;
+    initialStateFingerprint = undefined;
+    initialInitializerDigest = undefined;
+    initialSessionBinding = undefined;
+    transferredInitializers = undefined;
+    if (map === undefined || incarnationId === undefined || authorityRev === undefined
+      || replica.clientProjection()?.libraries.length === 0 && projectionFeatures.length === 0) return;
+    const authority = Object.freeze({ logicalMapId: clientLogicalMapId, incarnationId });
+    const digest = locus_projection_contract_digest(authority, [], [], []);
+    const snapshot = admit_authority_projection_snapshot(Object.freeze({
+      format: AUTHORITY_PROJECTION_SNAPSHOT_FORMAT,
+      authority, revision: authorityRev, projectionDigest: digest, libraries: Object.freeze([]),
+      systemFeatures: Object.freeze([]), writableDocuments: Object.freeze([]), system: null,
+    }));
+    const composition = authority_projection_as_client_composition_internal(snapshot);
+    const assertManagement = replica.captureManagementFence();
+    replica.restoreHosted(composition, assertManagement);
+    assertManagement();
+    replace_client_projection_identity_internal(map, projectionDigest, snapshot);
+    projectionDigest = digest;
+    registryDigest = composition.registryDigest;
+    projectionFeatures = snapshot.systemFeatures;
+  }
+
+  function failReplica(error: Error, keepControlId?: string): void {
+    if (status === "closed" || replica.disposed) return;
+    const mustRetire = grantInvalidated || (error instanceof EchoSyncError && error.code === AUTHORIZATION_UNAVAILABLE)
+      || (error instanceof EchoSessionError && (error.code === "LOCUS_SESSION_CREDENTIAL_REVOKED"
+        || error.code === "LOCUS_SESSION_CREDENTIAL_EXPIRED" || error.code === "LOCUS_SESSION_ALREADY_GONE"));
+    if (status === "failed") {
+      if (mustRetire) retireReceived();
+      return;
+    }
+    failure = error;
+    preservedControlId = keepControlId;
+    const generation = nextId;
+    try { interruptRecovery(error, true, keepControlId === undefined); }
+    finally { if (mustRetire && generation === nextId && !replica.disposed) retireReceived(); }
   }
 
   function disconnect(): void {
@@ -336,8 +415,27 @@ function create_registry_echo_semantic_client_internal<
     return options.connection.echo.connect();
   }
 
-  function recover_feed(): Promise<EchoAggregateRecovery> {
-    if (recoveryRetryTimer !== undefined) { clearTimeout(recoveryRetryTimer); recoveryRetryTimer = undefined; }
+  async function recover_feed(): Promise<EchoAggregateRecovery> {
+    for (let attempt = 1; ; attempt += 1) {
+      const opening = recover_once();
+      const generation = nextId;
+      try { return await opening; }
+      catch (cause) {
+        const interrupted = reopening;
+        if (!(cause instanceof EchoSyncError)
+          || (cause.code !== FEED_INTERRUPTED && cause.code !== FEED_OVERFLOW && cause.code !== GRANT_CHANGED)
+          || interrupted?.generation !== generation || !canReopen(interrupted.attachment, generation)) throw cause;
+        if (attempt >= MAX_ESTABLISHMENT_ATTEMPTS) {
+          const error = new EchoSyncError(cause.code, "Hosted synchronization repeatedly failed to establish a current cut.", cause);
+          failReplica(error);
+          throw error;
+        }
+        if (interrupted.delay && (!(await waitForRetryDelay()) || !canReopen(interrupted.attachment, generation))) throw cause;
+      }
+    }
+  }
+
+  function recover_once(): Promise<EchoAggregateRecovery> {
     if (status === "closed") return Promise.reject(new Error("Hosted aggregate Echo is closed."));
     if (endpoint.session.status === "disposed") return Promise.reject(new Error("Hosted aggregate Echo session is disposed."));
     if (!attachmentAvailable) return Promise.reject(new Error("Hosted aggregate synchronization requires a connected transport."));
@@ -362,8 +460,11 @@ function create_registry_echo_semantic_client_internal<
       projectionDigest = client_projection_identity_internal(map);
     }
     const assertManagement = replica.captureManagementFence();
+    stopRetryDelay();
+    reopening = undefined;
     const id = next("recover");
     const controller = new AbortController();
+    preservedControlId = undefined;
     liveRecovery = undefined;
     openingRecovery = Object.freeze({ id, controller });
     const recoverySessionId = endpoint.session.sessionId;
@@ -376,10 +477,10 @@ function create_registry_echo_semantic_client_internal<
         assertManagement,
         resolve,
         reject,
-        snapshotReceived: false,
       });
       const active = recovery;
       status = "recovering";
+      failure = undefined;
       try {
         replica.markRecovering();
         assertManagement();
@@ -398,6 +499,7 @@ function create_registry_echo_semantic_client_internal<
           ? {}
           : { cursor: Object.freeze({ incarnationId, registryDigest, projectionDigest,
             projectionSequence, lastAppliedRev: authorityRev,
+            ...(cutSessionBinding === undefined ? {} : { cutSessionBinding }),
             ...(initialStateFingerprint === undefined ? {} : { initialStateFingerprint }),
             ...(initialInitializerDigest === undefined ? {} : { initialInitializerDigest }),
             ...(initialSessionBinding === undefined ? {} : { initialSessionBinding }) }) }),
@@ -424,8 +526,9 @@ function create_registry_echo_semantic_client_internal<
           onEnd: (end) => onSyncEnd(id, end),
         }), { signal: controller.signal }).then((subscription) => {
           if (openingRecovery?.id === id) openingRecovery = undefined;
-          if (status === "closed" || (recovery?.id !== id && liveRecovery?.id !== id)) subscription.cancel();
-          else syncSubscription = subscription;
+          if (status === "closed" || (recovery?.id !== id && liveRecovery?.id !== id && preservedControlId !== id)) {
+            subscription.cancel();
+          } else syncSubscription = subscription;
         }, openFailed).catch(report_recovery_callback_failure);
       } catch (cause) { openFailed(cause); }
     });
@@ -467,11 +570,10 @@ function create_registry_echo_semantic_client_internal<
     assertInvocation();
     if (type === "synchronization-failure") {
       if (recovery?.id !== id && liveRecovery?.id !== id) return;
-      const error = new Error(message.error.message);
-      // Preserve the control channel so failed establishment can detach the
-      // retained server session without revoking it.
+      const error = new EchoSyncError(message.error.code ?? "LOCUS_SYNC_FAILED", message.error.message);
       assertAdmission();
-      failReplica(error);
+      if (error.code === FEED_OVERFLOW || error.code === GRANT_CHANGED) interruptFeed(id, error);
+      else failReplica(error, id);
       return;
     }
     if (type === "recovery-plan") {
@@ -479,10 +581,10 @@ function create_registry_echo_semantic_client_internal<
       if (active === undefined) return;
       if (active.outcome !== undefined) throw new Error("Hosted recovery received a duplicate plan.");
       const outcome = message.outcome;
-      if (outcome === "reject") throw new Error(message.error.message);
       const plan = Object.freeze({ headRev: message.headRev, logicalMapId: message.logicalMapId,
         incarnationId: message.incarnationId, outcome, projectionDigest: message.projectionDigest,
-        registryDigest: message.registryDigest, projectionSequence: message.projectionSequence ?? 0 });
+        registryDigest: message.registryDigest, projectionSequence: message.projectionSequence ?? 0,
+        cutSessionBinding: message.cutSessionBinding, initializerDigest: message.initializerDigest });
       if (!Number.isSafeInteger(plan.headRev) || plan.headRev < 0
         || (plan.incarnationId === incarnationId && authorityRev !== undefined && plan.headRev < authorityRev)) {
         throw new Error("Hosted recovery plan revision is stale or invalid.");
@@ -492,24 +594,25 @@ function create_registry_echo_semantic_client_internal<
         || plan.incarnationId !== endpoint.session.incarnationId) {
         throw new Error("Hosted recovery plan authority fence is incompatible with the attached session.");
       }
-      if ((plan.outcome !== "current" && plan.outcome !== "replay" && plan.outcome !== "reconcile")
+      if ((plan.outcome !== "current" && plan.outcome !== "reconcile")
         || !Number.isSafeInteger(plan.projectionSequence) || plan.projectionSequence < 0
-        || (plan.outcome !== "reconcile" && plan.projectionSequence !== projectionSequence)) {
-        throw new Error("Hosted recovery plan is invalid.");
+        || typeof plan.cutSessionBinding !== "string" || plan.cutSessionBinding.length === 0) {
+        throw new Error("Hosted cut plan is invalid.");
       }
-      if (incarnationId === plan.incarnationId && projectionDigest !== undefined
-        && plan.outcome !== "reconcile" && plan.projectionDigest !== projectionDigest) {
-        throw new Error("Hosted recovery projection is incompatible.");
-      }
-      if (incarnationId === plan.incarnationId && registryDigest !== undefined
-        && plan.outcome !== "reconcile" && plan.registryDigest !== registryDigest) {
-        throw new Error("Hosted recovery projected registry mismatch.");
+      const transferred = cutSessionBinding === undefined && initialStateFingerprint !== undefined
+        && initialInitializerDigest !== undefined && initialSessionBinding !== undefined;
+      const installedBinding = transferred ? initialSessionBinding : cutSessionBinding;
+      if (plan.outcome === "current" && (plan.headRev !== authorityRev || plan.incarnationId !== incarnationId
+        || plan.registryDigest !== registryDigest || plan.projectionDigest !== projectionDigest
+        || (!transferred && plan.projectionSequence !== projectionSequence) || plan.cutSessionBinding !== installedBinding
+        || plan.initializerDigest !== installedInitializerDigest)) {
+        throw new Error("Hosted confirmation does not match the installed authorized cut.");
       }
       assertAdmission();
       if (!recoveryCurrent(active)) throw new Error("Hosted recovery attachment changed during plan admission.");
       recovery = Object.freeze({ ...active, outcome: plan.outcome, headRev: plan.headRev,
         projectionDigest: plan.projectionDigest, registryDigest: plan.registryDigest,
-        projectionSequence: plan.projectionSequence });
+        projectionSequence: plan.projectionSequence, cutSessionBinding: plan.cutSessionBinding, initializerDigest: plan.initializerDigest });
       return;
     }
     if (type === "recovery-snapshot") {
@@ -518,60 +621,27 @@ function create_registry_echo_semantic_client_internal<
         if (liveRecovery?.id === id) throw new Error("Hosted recovery received a duplicate snapshot after completion.");
         return;
       }
-      if (active.outcome !== "reconcile" || active.snapshotReceived || active.snapshotReceiving) throw new Error("Hosted recovery received an unexpected or duplicate aggregate snapshot.");
+      if (active.outcome !== "reconcile" || active.snapshotInitializers !== undefined || active.snapshotReceiving) throw new Error("Hosted recovery received an unexpected or duplicate aggregate snapshot.");
       // Reserve this single receipt before inspection; reentrant delivery cannot install another.
       const receiving = Object.freeze({ ...active, snapshotReceiving: true });
       recovery = receiving;
       invocation = receiving;
-      install_snapshot(message.snapshot, receiving, assertAdmission, assertInvocation);
-      if (recoveryCurrent(receiving)) recovery = Object.freeze({ ...receiving, snapshotReceiving: false, snapshotReceived: true });
+      const snapshotInitializers = install_snapshot(message.snapshot, message.local, receiving, assertAdmission, assertInvocation);
+      if (recoveryCurrent(receiving)) recovery = Object.freeze({
+        ...receiving, snapshotReceiving: false, snapshotInitializers,
+      });
       return;
     }
-    if (type === "recovery-commit") {
-      const active = current_recovery(id, entryRecovery);
-      if (active === undefined) return;
-      if (active.outcome !== "replay" && active.outcome !== "reconcile") throw new Error("Hosted recovery received an unexpected aggregate commit.");
-      if (active.outcome === "reconcile" && !active.snapshotReceived) throw new Error("Hosted reconciliation snapshot is missing.");
-      assert_projection_message(message, active);
-      apply_live_envelope(message.commit, assertAdmission, assertInvocation);
-      return;
-    }
-    if (type === "recovery-progress") {
-      const active = current_recovery(id, entryRecovery);
-      if (active === undefined) return;
-      if (active.outcome !== "replay" && active.outcome !== "reconcile") throw new Error("Hosted recovery received unexpected authority progress.");
-      if (active.outcome === "reconcile" && !active.snapshotReceived) throw new Error("Hosted reconciliation snapshot is missing.");
-      assert_projection_message(message, active);
-      apply_progress(message.progress, assertAdmission, assertInvocation);
-      return;
-    }
-    if (type === "commit") {
-      const active = entryLive;
-      if (status !== "live" || active === undefined || active.id !== id) return;
-      if (endpoint.session.status !== "attached" || endpoint.session.sessionId !== active.sessionId || endpoint.session.epoch !== active.sessionEpoch) return;
-      assert_projection_message(message);
-      apply_live_envelope(message.commit, assertAdmission, assertInvocation);
-      return;
-    }
-    if (type === "progress") {
-      const active = entryLive;
-      if (status !== "live" || active === undefined || active.id !== id) return;
-      if (endpoint.session.status !== "attached" || endpoint.session.sessionId !== active.sessionId || endpoint.session.epoch !== active.sessionEpoch) return;
-      assert_projection_message(message);
-      apply_progress(message.progress, assertAdmission, assertInvocation);
-      return;
-    }
-    if (type === "projection-change") {
-      const recovering = current_recovery(id, entryRecovery);
-      if (recovering !== undefined && recovering.outcome !== "reconcile") {
-        apply_projection_change(message, assertAdmission, assertInvocation, true);
-        return;
+    if (type === "commit" || type === "progress" || type === "projection-change") {
+      if (status !== "live" || entryLive?.id !== id) {
+        throw new Error("Hosted live publication arrived before its current cut.");
       }
-      const active = entryLive;
-      if (status !== "live" || active === undefined || active.id !== id) return;
-      if (endpoint.session.status !== "attached" || endpoint.session.sessionId !== active.sessionId
-        || endpoint.session.epoch !== active.sessionEpoch) return;
-      apply_projection_change(message, assertAdmission, assertInvocation);
+      if (type === "projection-change") apply_projection_change(message, assertAdmission, assertInvocation);
+      else {
+        assert_projection_message(message);
+        if (type === "commit") apply_live_envelope(message.commit, assertAdmission, assertInvocation);
+        else apply_progress(message.progress, assertAdmission, assertInvocation);
+      }
       return;
     }
     if (type === "recovery-caught-up") {
@@ -584,18 +654,20 @@ function create_registry_echo_semantic_client_internal<
       const evidence = Object.freeze({ throughRev: message.throughRev, logicalMapId: message.logicalMapId,
         incarnationId: message.incarnationId, registryDigest: message.registryDigest,
         projectionDigest: message.projectionDigest, projectionSequence: message.projectionSequence ?? 0 });
-      const assertCompletion = () => {
-        assertAdmission();
-        if (!recoveryCurrent(completing)) throw new Error("Hosted recovery attachment changed during completion.");
+      const assertCut = () => {
+        assertInvocation();
+        if (authorityRev !== entryRevision || projectionDigest !== entryDigest || projectionSequence !== entrySequence
+          || !recoveryCurrent(completing)) throw new Error("Hosted recovery attachment changed during completion.");
         const installed = replica.clientProjection();
         if (installed !== undefined && (installed.revision !== authorityRev
           || installed.authority.logicalMapId !== clientLogicalMapId || installed.authority.incarnationId !== incarnationId
           || installed.registry.digest !== registryDigest)) throw new Error("Hosted recovery installed position is incompatible.");
       };
-      assertCompletion();
-      if (active.outcome === undefined || (active.outcome === "reconcile" && !active.snapshotReceived)
+      assertAdmission();
+      assertCut();
+      if (active.outcome === undefined || (active.outcome === "reconcile" && active.snapshotInitializers === undefined)
         || active.headRev === undefined || !Number.isSafeInteger(evidence.throughRev)
-        || evidence.throughRev < active.headRev) throw new Error("Hosted recovery has not established its announced cut.");
+        || evidence.throughRev !== active.headRev) throw new Error("Hosted recovery has not established its announced cut.");
       if (evidence.logicalMapId !== clientLogicalMapId || evidence.incarnationId !== incarnationId
         || evidence.registryDigest !== registryDigest || evidence.projectionDigest !== projectionDigest) {
         throw new Error("Hosted recovery caught-up fence is incompatible with this mirror.");
@@ -603,10 +675,15 @@ function create_registry_echo_semantic_client_internal<
       if (authorityRev !== evidence.throughRev) {
         throw new Error("Hosted recovery caught-up authority revision does not match the Echo cursor.");
       }
-      if (evidence.projectionSequence !== (active.outcome === "reconcile"
-        ? (active.projectionSequence ?? 0) : projectionSequence)) {
+      if (evidence.projectionSequence !== active.projectionSequence) {
         throw new Error("Hosted recovery projection sequence is incompatible.");
       }
+      const cutInitializers = active.outcome === "current" ? transferredInitializers : active.snapshotInitializers;
+      if (cutInitializers !== undefined && map !== undefined) {
+        install_client_local_initializers_internal(map, cutInitializers, assertAdmission);
+      }
+      const assertInstalled = replica.captureRestorationFence();
+      const assertCompletion = () => { assertInstalled(); assertCut(); };
       assertCompletion();
       status = "live";
       replica.markReady(assertCompletion);
@@ -616,7 +693,10 @@ function create_registry_echo_semantic_client_internal<
       initialStateFingerprint = undefined;
       initialInitializerDigest = undefined;
       initialSessionBinding = undefined;
-      lastRecoveryOutcome = active.outcome;
+      transferredInitializers = undefined;
+      cutSessionBinding = active.cutSessionBinding;
+      installedInitializerDigest = active.initializerDigest;
+      grantInvalidated = false;
       recovery = undefined;
       liveRecovery = Object.freeze({ id: active.id, sessionId: active.sessionId, sessionEpoch: active.sessionEpoch,
         assertManagement: active.assertManagement });
@@ -630,10 +710,8 @@ function create_registry_echo_semantic_client_internal<
     throw new Error("Unknown hosted aggregate synchronization output.");
   }
 
-  function assert_projection_message(message: Readonly<{ projectionSequence: number; projectionDigest: string }>,
-    active?: NonNullable<typeof recovery>): void {
-    const expectedSequence = active?.outcome === "reconcile" ? active.projectionSequence : projectionSequence;
-    if (message.projectionSequence !== expectedSequence || message.projectionDigest !== projectionDigest) {
+  function assert_projection_message(message: Readonly<{ projectionSequence: number; projectionDigest: string }>): void {
+    if (message.projectionSequence !== projectionSequence || message.projectionDigest !== projectionDigest) {
       throw new Error("Hosted authority message projection fence is incompatible.");
     }
   }
@@ -643,14 +721,18 @@ function create_registry_echo_semantic_client_internal<
     return active;
   }
 
-  function install_snapshot(input: AuthorityProjectionSnapshot, active: NonNullable<typeof recovery>, assertEntry: () => void,
-    assertManagement: () => void): void {
+  function install_snapshot(input: AuthorityProjectionSnapshot, inputLocal: unknown,
+    active: NonNullable<typeof recovery>, assertEntry: () => void, assertManagement: () => void): readonly LocusLocalInitializer[] {
     const assertAcceptance = () => {
       assertEntry();
       if (!recoveryCurrent(active)) throw new Error("Hosted recovery attachment changed during restoration.");
     };
     const scoped = options.scopedReconciliation === true;
     const snapshot = admit_authority_projection_snapshot(input, true);
+    const local = admit_locus_local_initializers(inputLocal);
+    if (locus_local_initializer_digest(local) !== active.initializerDigest) {
+      throw new Error("Hosted cut initializers do not match the authorized plan.");
+    }
     if (active.outcome !== "reconcile" || snapshot.revision !== active.headRev
       || active.projectionDigest !== snapshot.projectionDigest
       || snapshot.authority.logicalMapId !== clientLogicalMapId
@@ -661,7 +743,7 @@ function create_registry_echo_semantic_client_internal<
     assertAcceptance();
     if (active.registryDigest !== composition.registryDigest) throw new Error("Hosted projected snapshot registry is incompatible.");
     if (map === undefined) {
-      if (composition.registry.libraries.length > 0 || initializers.length > 0) {
+      if (composition.registry.libraries.length > 0 || local.length > 0 || initializers.length > 0) {
         const created = make_livemap_client_composition_from_portable_aggregate_internal(composition, true);
         install_client_local_initializers_internal(created, initializers);
         assertAcceptance();
@@ -701,12 +783,16 @@ function create_registry_echo_semantic_client_internal<
     if (map === undefined) authorityRev = snapshot.revision;
     if (!scoped) publishAuthorityPosition(assertInstalledCut);
     assertInstalledCut();
+    return local;
   }
 
   function apply_projection_change(message: import("../locus/locus.aggregate.transport.internal.js").LocusHostedProjectionChange,
-    assertAcceptance: () => void, assertInvocation: () => void, recovering = false): void {
+    assertAcceptance: () => void, assertInvocation: () => void): void {
     message = own_sync_evidence(message);
     const local = admit_locus_local_initializers(message.local);
+    if (locus_local_initializer_digest(local) !== message.initializerDigest) {
+      throw new Error("Hosted projection initializers do not match their digest.");
+    }
     const previousSequence = projectionSequence;
     const assertProjectionPosition = () => {
       assertInvocation();
@@ -719,7 +805,7 @@ function create_registry_echo_semantic_client_internal<
       || message.logicalMapId !== clientLogicalMapId || message.incarnationId !== incarnationId
       || !Number.isSafeInteger(message.sequence) || message.sequence < 0
       || message.authorityRev !== authorityRev
-      || (recovering ? message.sequence <= projectionSequence : message.sequence !== projectionSequence + 1)
+      || message.sequence !== projectionSequence + 1
       || message.previousDigest !== projectionDigest
       || (message.reconciliation === undefined
         && JSON.stringify(message.systemFeatures) !== JSON.stringify(projectionFeatures))) {
@@ -765,6 +851,7 @@ function create_registry_echo_semantic_client_internal<
       registryDigest = message.registryDigest;
       projectionFeatures = message.systemFeatures;
       projectionSequence = message.sequence;
+      installedInitializerDigest = message.initializerDigest;
       if (map !== undefined) {
         const assertSeedPosition = replica.captureRestorationFence();
         install_client_local_initializers_internal(map, local, () => { assertSeedPosition(); assertInvocation(); });
@@ -773,7 +860,7 @@ function create_registry_echo_semantic_client_internal<
       return;
     }
     const current = replica.clientProjection();
-    if ((map === undefined && !recovering) || (map !== undefined && current === undefined)) {
+    if (map !== undefined && current === undefined) {
       throw new Error("Hosted projection change requires a composed client map.");
     }
     const oldEntries = current?.registry.libraries.filter((entry) => entry.scope === undefined) ?? [];
@@ -834,6 +921,7 @@ function create_registry_echo_semantic_client_internal<
     registryDigest = message.registryDigest;
     projectionFeatures = message.systemFeatures;
     projectionSequence = message.sequence;
+    installedInitializerDigest = message.initializerDigest;
     const assertSeedPosition = replica.captureRestorationFence();
     install_client_local_initializers_internal(map, local, () => { assertSeedPosition(); assertInvocation(); });
     assertInvocation();
@@ -907,6 +995,7 @@ function create_registry_echo_semantic_client_internal<
     if (endpoint.session.status === "disposed") return Promise.reject(new Error("Hosted aggregate Echo session is disposed."));
     if (status === "live" && recovery === undefined && replica.ready && endpoint.ready) return Promise.resolve();
     if (status === "closed") return Promise.reject(new Error("Hosted aggregate Echo is closed."));
+    if (failure !== undefined) return Promise.reject(failure);
     return new Promise((resolve, reject) => { readyWaiters.add(Object.freeze({ resolve, reject })); });
   }
 
@@ -921,7 +1010,7 @@ function create_registry_echo_semantic_client_internal<
     get incarnationId() { return incarnationId; },
     get registryDigest() { return registryDigest; },
     get lastAppliedRev() { return authorityRev; },
-    get lastRecoveryOutcome() { return lastRecoveryOutcome; },
+    failEstablishment: failReplica,
     captureCssActionPosition() {
       const assertReplica = replica.captureRestorationFence();
       const sessionId = endpoint.session.sessionId, epoch = endpoint.session.epoch;

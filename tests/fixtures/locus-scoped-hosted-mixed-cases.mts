@@ -94,7 +94,7 @@ export async function hosted_mixed_cases(check: (name: string, run: () => Promis
       } finally { stop(); all.dispose(); flat.dispose(); locus.dispose(); }
     });
 
-    await check(`${kind}: scoped-empty provenance and candidate-relative promotion survive replay and fresh receiving`, async () => {
+    await check(`${kind}: scoped-empty provenance and candidate-relative promotion survive current replacement and fresh receiving`, async () => {
       const locus = hsonLiveMap.locus.create(definition[0], definition[1]);
       const all = await receiver(locus, kind, ["page", "flat"]), flat = await receiver(locus, kind, ["flat"]);
       try {
@@ -138,13 +138,15 @@ export async function hosted_mixed_cases(check: (name: string, run: () => Promis
         assert.match(document(all.echo, "promote").css.snapshot(), /padding:3px/);
         assert.equal(document(all.echo, "promote").at([1, 0, 0]).asElement()!.attrs.get("title"), "candidate-relative");
         assert.throws(() => flat.echo.parts.must("later")); assert.throws(() => flat.echo.doc.must("promote"));
+        const previousFrames = all.frames.length;
         all.echo.disconnect(); await new Promise<void>(resolve => setImmediate(resolve));
         await locus.stage(w => {
           w.doc.must("flat").at([]).asElement().attrs.set("title", "missed-mixed");
           w.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib="parts" at="panel"/>'));
         });
         all.echo.connect(); await caught(all.echo, locus); await caught(flat.echo, locus);
-        assert.equal(all.echo.sync.strategy, "replay"); classification(all, flat, 2);
+        assert.ok(all.frames.slice(previousFrames).some(raw => JSON.parse(raw).type === "recovery-snapshot"));
+        classification(all, flat, 2);
         const fresh = await receiver(locus, kind, ["page", "flat", "promote"]);
         try {
           classification(fresh, flat, 2);

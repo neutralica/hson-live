@@ -444,21 +444,24 @@ await test("Interaction ownership survives graph edits, replay and local element
     map.actions.define("run", () => { calls += 1; });
     const dispose = activate_interactions({ map, tree: reflection.tree, document: "panel" });
     target.dispatchEvent(new Event("click"));
+    echo.disconnect();
+    detach();
     await session.update({ libraries: ["page"] });
     await session.update({ libraries: ["page", "panel"] });
     assert.equal(echo.doc.must("panel"), panel);
     assert.deepEqual(ids(echo_map_internal(echo)), ["local-only"]);
     target.dispatchEvent(new Event("click"));
     assert.equal(calls, 2);
-    echo.disconnect();
-    detach();
     detach = bind_locus_websocket(locus, pair.server);
     echo.connect();
     await until(() => echo.sync.status === "caught_up");
-    assert.equal(echo.sync.strategy, "current");
+    assert.equal(echo.sync.appliedRev, beforeCursor);
+    assert.equal(echo.doc.must("panel"), panel);
     assert.deepEqual(ids(echo_map_internal(echo)), ["local-only"]);
+    target.dispatchEvent(new Event("click"));
+    assert.equal(calls, 3);
     dispose(); reflection.dispose(); echo.dispose(); detach(); locus.dispose();
-    process.stdout.write("ok - local interactions leave public Echo current sync and authority state unchanged\n");
+    process.stdout.write("ok - local interactions survive a changed grant at the same authority revision\n");
   }
 
   {

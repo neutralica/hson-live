@@ -1,7 +1,7 @@
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import assert from "node:assert/strict";
-import { Hson, hsonLiveMap, type HsonSchema } from "../src/index.ts";
+import { Hson, bind_locus_http, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import { EventEmitter } from "node:events";
 import WebSocket from "ws";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
@@ -28,16 +28,84 @@ async function check(name: string, run: () => void | Promise<void>): Promise<voi
   process.stdout.write(`ok ${++checks} - ${name}\n`);
 }
 
+await check("an unknown HTTP capability leaves a diagnosed detachment until explicit reattachment", async () => {
+  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+  const locus = create_locus_fixture(authority_definition_from_fixture_options({
+    ...test_public_projection(map), map,
+  }));
+  const session = await locus.session.create({ libraries: ["state"] });
+  const binder = bind_locus_http(locus, { endpoint: "/_echo" });
+  let attachCount = 0;
+  let rejectCapability = true;
+  const transport = hsonLiveMap.echo.transport.http({
+    endpoint: "https://localhost/_echo",
+    fetch: async (input, init) => {
+      if (typeof init?.body === "string") {
+        const { type } = JSON.parse(init.body);
+        if (type === "session-attach") attachCount++;
+        if (type === "action-status" && rejectCapability) {
+          rejectCapability = false;
+          return new Response(null, { status: 403, headers: { "x-hson-attachment-state": "invalid" } });
+        }
+      }
+      return binder.handle(new Request(String(input), init), {});
+    },
+  });
+  const echo = await hsonLiveMap.echo.create({ transport, now: session.now(), credential: session.credential! });
+  try {
+    await assert.rejects(echo.actionStatus("missing"), /attachment is unavailable/);
+    assert.equal(echo.session.status, "detached");
+    assert.equal(echo.session.failure?.code, "LOCUS_SESSION_NOT_ATTACHED");
+    assert.notEqual(echo.sync.status, "caught_up");
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(attachCount, 1);
+    await echo.session.reattach();
+    assert.equal(echo.sync.status, "caught_up");
+    assert.equal(attachCount, 2);
+  } finally { echo.dispose(); binder.dispose(); locus.dispose(); }
+});
+
+await check("HTTP explicit takeover clears old capability before notifying observers", async () => {
+  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+  const locus = create_locus_fixture(authority_definition_from_fixture_options({
+    ...test_public_projection(map), map,
+  }));
+  const session = await locus.session.create({ libraries: ["state"] });
+  const binder = bind_locus_http(locus, { endpoint: "/_echo" });
+  const makeTransport = () => hsonLiveMap.echo.transport.http({
+    endpoint: "https://localhost/_echo", fetch: async (input, init) => binder.handle(new Request(String(input), init), {}),
+  });
+  const oldTransport = makeTransport(), nextTransport = makeTransport();
+  const first = await hsonLiveMap.echo.create({ transport: oldTransport, now: session.now(), credential: session.credential! });
+  let staleSubmission: ReturnType<typeof oldTransport.operations.submit> | undefined;
+  const stop = oldTransport.attachment.observe(event => {
+    if (event.kind === "fenced") staleSubmission = oldTransport.operations.submit({
+      type: "action-status", id: "obsolete-capability", clientId: first.clientId, requestId: "missing",
+    });
+  });
+  try {
+    const second = await hsonLiveMap.echo.create({ transport: nextTransport, now: session.now(), credential: session.credential! });
+    try {
+      await waitFor(() => staleSubmission !== undefined);
+      assert.equal((await staleSubmission!)?.kind, "not-submitted");
+      assert.equal(first.session.status, "detached");
+      assert.equal(second.session.status, "attached");
+      assert.equal(second.sync.status, "caught_up");
+    } finally { second.dispose(); }
+  } finally {
+    stop(); first.dispose(); nextTransport.dispose(); oldTransport.dispose(); binder.dispose(); locus.dispose();
+  }
+});
+
 await check("shared synchronization codec rejects extra fields in every output family", () => {
   const digest = "0".repeat(64);
   const base = { format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT, id: "sync" };
   const progress = { logicalMapId: "map", incarnationId: "incarnation", registryDigest: digest, prevRev: 0, rev: 1 };
   const samples = [
     { ...base, type: "recovery-plan", logicalMapId: "map", incarnationId: "incarnation",
-      registryDigest: digest, projectionDigest: digest, headRev: 1, outcome: "current" },
-    { ...base, type: "recovery-snapshot", snapshot: {} },
-    { ...base, type: "recovery-commit", phase: "body", projectionSequence: 0, projectionDigest: digest, commit: {} },
-    { ...base, type: "recovery-progress", phase: "tail", projectionSequence: 0, projectionDigest: digest, progress },
+      registryDigest: digest, projectionDigest: digest, headRev: 1, outcome: "current",
+      cutSessionBinding: "a".repeat(32), initializerDigest: digest },
+    { ...base, type: "recovery-snapshot", snapshot: {}, local: [] },
     { ...base, type: "commit", projectionSequence: 0, projectionDigest: digest, commit: {} },
     { ...base, type: "progress", projectionSequence: 0, projectionDigest: digest, progress },
     { ...base, type: "recovery-caught-up", logicalMapId: "map", incarnationId: "incarnation",
@@ -50,6 +118,9 @@ await check("shared synchronization codec rejects extra fields in every output f
     assert.throws(() => decode_echo_hosted_aggregate_synchronization_frame_internal(
       JSON.stringify({ ...sample, unexpected: true })), `${sample.type} accepted an extra field`);
   }
+  assert.throws(() => decode_echo_hosted_aggregate_synchronization_frame_internal(JSON.stringify({
+    ...samples[0], outcome: "reject", error: { message: "retired plan outcome" },
+  })));
 });
 
 await check("finite submission distinguishes response, proved non-submission, and uncertainty", async () => {
@@ -334,6 +405,38 @@ await check("late old synchronization error cannot terminate a replacement", asy
   await waitFor(() => next.length === 1);
   assert.deepEqual(next, ["synchronization-failure"]);
   replacement.cancel(); transport.dispose(); socket.finishClose();
+});
+
+await check("stalled WebSocket observer bounds pending graph delivery and discards obsolete frames", async () => {
+  ControlledWebSocket.sockets = []; ControlledWebSocket.autoOpen = true;
+  const transport = create_echo_websocket_transport({ url: "fixture://echo", WebSocketConstructor: ControlledWebSocket });
+  let deliver = 0;
+  let end: import("../src/types/echo.transport.types.ts").EchoSynchronizationEnd | undefined;
+  let release!: () => void;
+  const stalled = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await transport.synchronization.open({ type: "recover", id: "stalled", logicalMapId: "map" }, {
+      onOutput() { deliver++; return stalled; },
+      onEnd(value) { end = value; },
+    });
+    const socket = ControlledWebSocket.sockets[0]!;
+    const record = { type: "recovery-snapshot", format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT,
+      id: "stalled", snapshot: { payload: "x".repeat(23 * 1024 * 1024) }, local: [] };
+    socket.emitFrame(record);
+    await waitFor(() => deliver === 1);
+    socket.emitFrame(record);
+    socket.emitFrame(record);
+    assert.equal(socket.readyState, 2);
+    socket.finishClose();
+    assert.equal(end?.kind, "interrupted");
+    assert.equal((end?.cause as { code?: string } | undefined)?.code, "LOCUS_SYNC_FEED_OVERFLOW");
+    release();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(deliver, 1, "no queued stale record reached the observer");
+  } finally {
+    release();
+    transport.dispose();
+  }
 });
 
 await check("pending synchronization open aborts without an orphan feed", async () => {

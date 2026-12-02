@@ -12,7 +12,7 @@ import type { LocusRegistryOptions } from "../src/types/locus.core.types.ts";
 import { create_registry_locus_internal } from "../src/api/locus/locus.registry.ts";
 import { encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
-import { admit_locus_session_now, install_client_local_initializers_internal, make_locus_application_catalog } from "../src/api/locus/locus.local-initializer.ts";
+import { admit_locus_session_now, install_client_local_initializers_internal, locus_local_initializer_digest, make_locus_application_catalog } from "../src/api/locus/locus.local-initializer.ts";
 import { prepare_echo_replica_internal } from "../src/api/echo/echo.replica-preparation.ts";
 import type { EchoAttachmentEvent, EchoCancellationSignal, EchoFiniteOperationRequest, EchoReplicaTransport,
   EchoSynchronizationObserver, EchoSynchronizationRequest } from "../src/types/echo.transport.types.ts";
@@ -22,27 +22,52 @@ await test("Echo admits and transports initial state, preserving ownership and C
   function socket_pair() {
     const toServer = new Set<(raw: string) => void>();
     const toClient = new Set<(raw: string) => void>();
+    const closeClient = new Set<(code?: number, reason?: string) => void>();
+    const closeServer = new Set<() => void>();
+    let reopen: (() => void) | undefined;
     const held: string[] = [];
     let holdCaughtUp = false;
     let actionFrames = 0;
-    const client: LocusWebSocketLike = {
-      send(raw) {
+    let snapshotFrames = 0;
+    const client = {
+      send(raw: string) {
         if (JSON.parse(raw).type === "action") actionFrames++;
         for (const listener of [...toServer]) listener(raw);
-      }, close() {},
-      onMessage(listener) { toClient.add(listener); return () => { toClient.delete(listener); }; },
-      onClose() { return () => {}; },
+      },
+      close() { for (const listener of [...closeServer]) listener(); },
+      onMessage(listener: (raw: string) => void) { toClient.add(listener); return () => { toClient.delete(listener); }; },
+      onClose(listener: (code?: number, reason?: string) => void) {
+        closeClient.add(listener); return () => { closeClient.delete(listener); };
+      },
     };
     const server: LocusWebSocketLike = {
       send(raw) {
-        if (holdCaughtUp && JSON.parse(raw).type === "recovery-caught-up") { held.push(raw); return; }
+        const type = JSON.parse(raw).type;
+        if (type === "recovery-snapshot") snapshotFrames++;
+        if (holdCaughtUp && type === "recovery-caught-up") { held.push(raw); return; }
         for (const listener of [...toClient]) listener(raw);
-      }, close() {},
+      },
+      close(code, reason) {
+        for (const listener of [...closeServer]) listener();
+        for (const listener of [...closeClient]) listener(code, reason);
+        if (reason === "LOCUS_SYNC_GRANT_CHANGED" || reason === "LOCUS_SYNC_FEED_REPLACED") reopen?.();
+      },
       onMessage(listener) { toServer.add(listener); return () => { toServer.delete(listener); }; },
-      onClose() { return () => {}; },
+      onClose(listener) { closeServer.add(listener); return () => { closeServer.delete(listener); }; },
     };
-    return { client, server, clientListenerCount: () => toClient.size,
+    const bind = (locus: Parameters<typeof bind_locus_websocket>[0],
+      context?: Parameters<typeof bind_locus_websocket>[2]): (() => void) => {
+      let detach = bind_locus_websocket(locus, server, context);
+      const bindSuccessor = () => { detach = bind_locus_websocket(locus, server, context); };
+      reopen = bindSuccessor;
+      return () => {
+        if (reopen === bindSuccessor) reopen = undefined;
+        detach();
+      };
+    };
+    return { client, bind, clientListenerCount: () => toClient.size,
       actionFrames: () => actionFrames,
+      snapshotFrames: () => snapshotFrames,
       holdCaughtUp: () => { holdCaughtUp = true; },
       releaseCaughtUp: () => {
         holdCaughtUp = false;
@@ -58,9 +83,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.fail("Expected asynchronous replica lifecycle transition.");
   }
 
-  for (const [expected, advance, truncateHistory] of [
-    ["current", false, false], ["reconcile", true, false], ["reconcile", true, true],
-  ] as const) {
+  for (const advance of [false, true]) {
     const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
     const options: LocusRegistryOptions<typeof map> = {
       map,
@@ -68,9 +91,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
       defaultProjection: { libraries: ["state"] },
       authorizeProjection: () => ({ libraries: ["state"] }),
     };
-    const locus = truncateHistory
-      ? create_registry_locus_internal(options, { maxHistoryBytes: 1 }).locus
-      : create_locus_fixture(authority_definition_from_fixture_options(options));
+    const locus = create_locus_fixture(authority_definition_from_fixture_options(options));
     const session = await locus.session.create({ libraries: ["state"] });
     const cut = session.now();
     if (advance) await locus.stage((draft) => {
@@ -79,13 +100,13 @@ await test("Echo admits and transports initial state, preserving ownership and C
       state.at(["value"]).set(1);
     });
     const pair = socket_pair();
-    let detach = bind_locus_websocket(locus, pair.server);
-    if (expected === "current") {
+    let detach = pair.bind(locus);
+    if (!advance) {
       await assert.rejects(hsonLiveMap.echo.create({ now: { ...cut, libs: { ...cut.libs, projectionDigest: "0".repeat(64) } },
         credential: session.credential!, transport: test_echo_transport(pair.client) }), /digest|projection/i);
       assert.equal(pair.clientListenerCount(), 0, "invalid cut does not install transport listeners");
       const ahead = socket_pair();
-      const detachAhead = bind_locus_websocket(locus, ahead.server);
+      const detachAhead = ahead.bind(locus);
       await assert.rejects(hsonLiveMap.echo.create({ now: { ...cut, libs: { ...cut.libs, revision: cut.libs.revision + 1 } },
         credential: session.credential!, transport: test_echo_transport(ahead.client) }), /ahead|synchronization/i);
       assert.equal(ahead.clientListenerCount(), 0, "failed synchronization releases transport listeners");
@@ -99,12 +120,12 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const echo = await hsonLiveMap.echo.create({ now: cut, credential: session.credential!, transport: test_echo_transport(pair.client) });
     assert.equal(echo.session.status, "attached");
     assert.equal(echo.sync.status, "caught_up");
-    assert.equal(echo.sync.strategy, expected);
+    assert.equal(pair.snapshotFrames(), advance ? 1 : 0);
     assert.equal(echo.sync.appliedRev, locus.rev);
     assert.equal(echo.session.credential, session.credential);
     const state = echo.data.must("state");
     if (String(state.mode) === "document") throw new Error("Expected a data library.");
-    assert.equal(state.snap(["value"]), expected === "current" ? 0 : 1);
+    assert.equal(state.snap(["value"]), advance ? 1 : 0);
     assert.equal("set" in state.at(["value"]), false, "projected data has no direct setter");
     echo.dispose();
     assert.equal(echo.session.credential, undefined);
@@ -119,7 +140,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), defaultProjection: { libraries: ["state"] }, authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
     const pair = socket_pair();
-    const detach = bind_locus_websocket(locus, pair.server);
+    const detach = pair.bind(locus);
     const transport = test_echo_transport(pair.client);
     const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport });
     assert.equal(echo.sync.status, "caught_up");
@@ -169,7 +190,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const locus = create_registry_locus_internal({ map, libraries: [
       { name: "state", ownership: "shared" },
       { name: "ui", ownership: "local", initializer: { json: { value: 0 } } },
-    ], authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) }, { maxHistoryBytes: 1 }).locus;
+    ], authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) }).locus;
     const a = await locus.session.create({ libraries: ["state", "ui"] });
     const b = await locus.session.create({ libraries: ["state", "ui"] });
     assert.deepEqual(a.now().libs, b.now().libs);
@@ -178,19 +199,19 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.notEqual(a.now().sessionBinding, b.now().sessionBinding);
     assert.notEqual(a.now().sessionBinding, a.credential);
     const bindingA = a.now().sessionBinding;
-    const mixedPair = socket_pair(); const detachMixed = bind_locus_websocket(locus, mixedPair.server);
+    const mixedPair = socket_pair(); const detachMixed = mixedPair.bind(locus);
     await assert.rejects(hsonLiveMap.echo.create({ now: a.now(), credential: b.credential!, transport: test_echo_transport(mixedPair.client) }),
       /binding|session/i);
     detachMixed();
     const c = await locus.session.create({ libraries: ["state"] });
-    const differentPair = socket_pair(); const detachDifferent = bind_locus_websocket(locus, differentPair.server);
+    const differentPair = socket_pair(); const detachDifferent = differentPair.bind(locus);
     await assert.rejects(hsonLiveMap.echo.create({ now: a.now(), credential: c.credential!, transport: test_echo_transport(differentPair.client) }),
       /binding|session|initializer|projection/i);
     detachDifferent();
-    const validPair = socket_pair(); let detachValid = bind_locus_websocket(locus, validPair.server);
+    const validPair = socket_pair(); let detachValid = validPair.bind(locus);
     const valid = await hsonLiveMap.echo.create({ now: a.now(), credential: a.credential!, transport: test_echo_transport(validPair.client) });
     assert.equal(valid.sync.status, "caught_up");
-    const secondPair = socket_pair(); let detachSecond = bind_locus_websocket(locus, secondPair.server);
+    const secondPair = socket_pair(); let detachSecond = secondPair.bind(locus);
     const second = await hsonLiveMap.echo.create({ now: b.now(), credential: b.credential!, transport: test_echo_transport(secondPair.client) });
     const localA = valid.data.must("ui"); const localB = second.data.must("ui");
     if (String(localA.mode) === "document" || String(localB.mode) === "document"
@@ -208,12 +229,12 @@ await test("Echo admits and transports initial state, preserving ownership and C
       const state = draft.data.must("state");
       state.at(["value"]).set(1);
     });
-    detachValid = bind_locus_websocket(locus, validPair.server);
-    detachSecond = bind_locus_websocket(locus, secondPair.server);
+    detachValid = validPair.bind(locus);
+    detachSecond = secondPair.bind(locus);
     valid.connect(); second.connect();
     await until(() => valid.sync.status === "caught_up" && second.sync.status === "caught_up");
-    assert.equal(valid.sync.strategy, "reconcile");
-    assert.equal(second.sync.strategy, "reconcile");
+    assert.equal(validPair.snapshotFrames(), 1);
+    assert.equal(secondPair.snapshotFrames(), 1);
     assert.equal(localA.snap(["value"]), 12);
     assert.equal(localB.snap(["value"]), 20);
     assert.equal(a.now().sessionBinding, bindingA, "reattachment retains logical session provenance");
@@ -232,9 +253,9 @@ await test("Echo admits and transports initial state, preserving ownership and C
       ...entry, root: { ...entry.root, payload: entry.root.payload.replace('value 0>', 'value 99>') },
     })) } };
     assert.notEqual(forged.libs.libraries[0]!.root.payload, cut.libs.libraries[0]!.root.payload);
-    const pair = socket_pair(); const detach = bind_locus_websocket(locus, pair.server);
+    const pair = socket_pair(); const detach = pair.bind(locus);
     const echo = await hsonLiveMap.echo.create({ now: forged, credential: session.credential!, transport: test_echo_transport(pair.client) });
-    assert.equal(echo.sync.strategy, "reconcile");
+    assert.equal(pair.snapshotFrames(), 1);
     const state = echo.data.must("state");
     if (String(state.mode) === "document") throw new Error("Expected data.");
     assert.equal(state.snap(["value"]), 0);
@@ -254,9 +275,9 @@ await test("Echo admits and transports initial state, preserving ownership and C
         ...rule, declarations: rule.declarations.map(([name, value]): readonly [string, string] =>
           [name, value === "red" ? "blue" : value]),
       })) } }) } };
-    const pair = socket_pair(); const detach = bind_locus_websocket(locus, pair.server);
+    const pair = socket_pair(); const detach = pair.bind(locus);
     const echo = await hsonLiveMap.echo.create({ now: forged, credential: session.credential!, transport: test_echo_transport(pair.client) });
-    assert.equal(echo.sync.strategy, "reconcile");
+    assert.equal(pair.snapshotFrames(), 1);
     const projectedPage = echo.doc.must("page");
     if (projectedPage.mode !== "document" || projectedPage.source !== "authority-projected")
       throw new Error("Expected projected document.");
@@ -302,23 +323,22 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const current = session.now();
     assert.notDeepEqual(current.libs.system, emptySystem);
     const mixed = { ...current, libs: { ...current.libs, system: emptySystem } };
-    const pair = socket_pair(); const detach = bind_locus_websocket(locus, pair.server);
+    const pair = socket_pair(); const detach = pair.bind(locus);
     const echo = await hsonLiveMap.echo.create({ now: mixed, credential: session.credential!, transport: test_echo_transport(pair.client) });
-    assert.equal(echo.sync.strategy, "reconcile");
+    assert.equal(pair.snapshotFrames(), 1);
     assert.equal(echo.sync.status, "caught_up");
     echo.dispose(); detach(); locus.dispose(); emptyLocus.dispose();
   }
 
-  // Once Echo has established continuity, reconnect retains current and replay
-  // optimizations. Recovery is automatic and actions wait for caught-up.
-  for (const [mutate, truncateHistory] of [[false, false], [true, false], [true, true]] as const) {
+  // A reconnect can confirm the installed cut or must replace it at the
+  // present position. Recovery is automatic and Actions wait for the cut.
+  for (const mutate of [false, true]) {
     const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
     const options: LocusRegistryOptions<typeof map> = { map, libraries: [{ name: "state", ownership: "shared" }],
       authorizeProjection: () => ({ libraries: ["state"] }) };
-    const locus = truncateHistory ? create_registry_locus_internal(options, { maxHistoryBytes: 1 }).locus
-      : create_locus_fixture(authority_definition_from_fixture_options(options));
+    const locus = create_locus_fixture(authority_definition_from_fixture_options(options));
     const session = await locus.session.create({ libraries: ["state"] });
-    const pair = socket_pair(); let detach = bind_locus_websocket(locus, pair.server);
+    const pair = socket_pair(); let detach = pair.bind(locus);
     const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
     echo.disconnect();
     detach();
@@ -329,7 +349,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
       state.at(["value"]).set(1);
     });
     pair.holdCaughtUp();
-    detach = bind_locus_websocket(locus, pair.server);
+    detach = pair.bind(locus);
     echo.connect(); echo.connect();
     await until(() => echo.session.status === "attached");
     assert.equal(echo.sync.status, "syncing");
@@ -338,7 +358,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.equal(pair.actionFrames(), sent, "action must not send before synchronization completes");
     pair.releaseCaughtUp();
     await until(() => echo.sync.status === "caught_up");
-    assert.equal(echo.sync.strategy, truncateHistory ? "reconcile" : mutate ? "replay" : "current");
+    assert.equal(pair.snapshotFrames(), mutate ? 1 : 0);
     assert.equal(locus.session.debug().reattachmentCount, 2, "one initial attach and one reconnect attach");
     echo.dispose(); detach(); locus.dispose();
   }
@@ -347,20 +367,20 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
-    const pair = socket_pair(); let detach = bind_locus_websocket(locus, pair.server);
+    const pair = socket_pair(); let detach = pair.bind(locus);
     const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
     echo.disconnect();
     detach();
     if (outcome === "rejected") {
       session.revoke();
-      detach = bind_locus_websocket(locus, pair.server);
+      detach = pair.bind(locus);
       echo.connect();
       await until(() => echo.sync.status === "failed");
       assert.ok(echo.sync.failure);
       assert.equal(echo.sync.debug().status, "failed");
     } else {
       pair.holdCaughtUp();
-      detach = bind_locus_websocket(locus, pair.server);
+      detach = pair.bind(locus);
       echo.connect();
       await until(() => echo.sync.status === "syncing");
       echo.dispose();
@@ -378,7 +398,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
     const beforeAttachment = locus.session.debug().sessions[0]!;
-    const pair = socket_pair(); const detach = bind_locus_websocket(locus, pair.server);
+    const pair = socket_pair(); const detach = pair.bind(locus);
     let fail = true;
     const socket: LocusWebSocketLike = {
       ...pair.client,
@@ -405,7 +425,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
     const pair = socket_pair();
-    const detach = bind_locus_websocket(locus, pair.server);
+    const detach = pair.bind(locus);
     await assert.rejects(hsonLiveMap.echo.create({ now: session.now(), credential: "invalid-credential", transport: test_echo_transport(pair.client) }));
     assert.equal(pair.clientListenerCount(), 0, "failed attachment releases transport listeners");
     const empty = await locus.session.create({ libraries: [] });
@@ -420,7 +440,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] }, { connection: { principalId: "alice" } });
     const pair = socket_pair();
-    const detach = bind_locus_websocket(locus, pair.server, { principalId: "mallory" });
+    const detach = pair.bind(locus, { principalId: "mallory" });
     await assert.rejects(hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) }));
     assert.equal(pair.clientListenerCount(), 0, "principal rejection releases transport listeners");
     detach(); locus.dispose();
@@ -486,7 +506,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
       ],
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, writableDocuments: ["panel"] }),
     };
-    const locus = create_registry_locus_internal(options, { maxHistoryBytes: 1 }).locus;
+    const locus = create_registry_locus_internal(options).locus;
     const immutableA = await locus.session.create({ libraries: ["panel", "ui"] });
     const immutableB = await locus.session.create({ libraries: ["panel", "ui"] });
     const first = immutableA.now();
@@ -516,7 +536,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const session = await locus.session.create({ libraries: ["state"] });
     assert.deepEqual(session.now().local, []);
     const pair = socket_pair();
-    let detach = bind_locus_websocket(locus, pair.server);
+    let detach = pair.bind(locus);
     const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
     assert.throws(() => echo.data.must("ui"), /unknown/i);
     const beforeTopologyRev = echo.rev;
@@ -572,16 +592,17 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.equal(ui.snap(["value"]), 12, "remove/re-add does not reapply the seed");
     assert.equal(ui.schema.get(), localSchema, "re-add preserves the admitted local Schema binding");
 
+    const priorSnapshots = pair.snapshotFrames();
     echo.disconnect();
     detach();
     await locus.stage((draft) => {
       const state = draft.data.must("state");
       state.at(["value"]).set(1);
     });
-    detach = bind_locus_websocket(locus, pair.server);
+    detach = pair.bind(locus);
     echo.connect();
     await until(() => echo.sync.status === "caught_up");
-    assert.equal(echo.sync.strategy, "reconcile");
+    assert.equal(pair.snapshotFrames(), priorSnapshots + 1);
     assert.equal(ui.snap(["value"]), 12);
     assert.match(JSON.stringify(panel.css.snapshot()), /blue/);
     const cssReplayRev = echo.rev;
@@ -609,7 +630,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     if (carried.kind !== "hosted-projection") throw new Error("Expected hosted current-state carrier.");
     assert.deepEqual(carried.bootstrap.local.map(({ name }) => name), ["panel", "ui"]);
     const freshPair = socket_pair();
-    const detachFresh = bind_locus_websocket(locus, freshPair.server);
+    const detachFresh = freshPair.bind(locus);
     const fresh = await hsonLiveMap.echo.create({ now: freshSession.now(), credential: freshSession.credential!, transport: test_echo_transport(freshPair.client) });
     const freshUi = fresh.data.must("ui");
     if (String(freshUi.mode) === "document" || freshUi.source !== "client-local") throw new Error("Expected fresh local data Library.");
@@ -621,19 +642,30 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
     const authorized = await locus.session.create({ libraries: ["state", "ui"] });
     const authentic = authorized.now();
-    const original = authentic.local[0]!;
-    const root = Object.freeze({ ...original.root, payload: original.root.payload.replace("value 0>", "value 99>") });
-    const { fingerprint: _originalFingerprint, ...definition } = original;
-    const withoutFingerprint = Object.freeze({ ...definition, root });
-    const altered: typeof original = Object.freeze({ ...withoutFingerprint,
-      fingerprint: sha256_sync(JSON.stringify({ format: "hson-local-initializer", ...withoutFingerprint })) });
+    const altered = make_locus_application_catalog(hsonLiveMap.create(), [
+      { name: "ui", ownership: "local", initializer: { json: { value: 99 } } },
+    ]).local.get("ui")!;
     const tampered = Object.freeze({ ...authentic, local: Object.freeze([altered]),
-      initializerDigest: sha256_sync(JSON.stringify({ format: "hson-local-initializer-set",
-        initializers: [{ name: altered.name, fingerprint: altered.fingerprint }] })) });
+      initializerDigest: locus_local_initializer_digest([altered]) });
     const tamperPair = socket_pair();
-    const detachTamper = bind_locus_websocket(locus, tamperPair.server);
-    await assert.rejects(hsonLiveMap.echo.create({ now: tampered as typeof authentic,
-      credential: authorized.credential!, transport: test_echo_transport(tamperPair.client) }), /initializer|integrity|sync/i);
+    const detachTamper = tamperPair.bind(locus);
+    const repaired = await hsonLiveMap.echo.create({ now: tampered,
+      credential: authorized.credential!, transport: test_echo_transport(tamperPair.client) });
+    assert.equal(tamperPair.snapshotFrames(), 1);
+    const repairedLocal = repaired.data.must("ui");
+    if (repairedLocal.source !== "client-local" || String(repairedLocal.mode) === "document") throw new Error("Expected local data.");
+    assert.equal(repairedLocal.snap(["value"]), 0, "only the authorized initializer can seed local state");
+    repaired.dispose();
+
+    const stale = await locus.session.create({ libraries: ["state", "ui"] });
+    const staleNow = stale.now();
+    await stale.update({ libraries: ["state"] });
+    const stalePair = socket_pair();
+    const detachStale = stalePair.bind(locus);
+    const current = await hsonLiveMap.echo.create({ now: staleNow, credential: stale.credential!, transport: test_echo_transport(stalePair.client) });
+    assert.equal(stalePair.snapshotFrames(), 1);
+    assert.throws(() => current.data.must("ui"), /unknown/i, "a superseded initializer never becomes local state");
+    current.dispose(); detachStale();
 
     echo.dispose(); detachTamper(); detach(); locus.dispose();
   }
@@ -651,10 +683,10 @@ await test("Echo admits and transports initial state, preserving ownership and C
         { name: "local", ownership: "local", initializer: { json: { value: 0 } } },
       ],
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
-    }, { maxHistoryBytes: 1 }).locus;
+    }).locus;
     const session = await locus.session.create({ libraries: ["visible"] });
     const pair = socket_pair();
-    let detach = bind_locus_websocket(locus, pair.server);
+    let detach = pair.bind(locus);
     const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
     assert.equal("map" in echo, false);
     assert.equal(echo.sync.appliedRev, locus.rev);
@@ -692,13 +724,14 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.equal(echo.rev, beforeLocalRev + 1);
     assert.equal(echo.sync.appliedRev, beforeGrantApplied);
 
+    const beforeSnapshotCount = pair.snapshotFrames();
     echo.disconnect(); detach();
     const beforeSnapshotRev = echo.rev;
     await locus.data.must("hidden").at(["value"]).set(2);
-    detach = bind_locus_websocket(locus, pair.server);
+    detach = pair.bind(locus);
     echo.connect();
     await echo.session.reattach();
-    assert.equal(echo.sync.strategy, "reconcile");
+    assert.equal(pair.snapshotFrames(), beforeSnapshotCount + 1);
     assert.equal(echo.sync.appliedRev, locus.rev, "snapshot installs recovered authority position");
     assert.equal(echo.rev, beforeSnapshotRev, "unchanged composed state keeps its revision");
     assert.equal(local.at(["value"]).snap(), 2);
@@ -714,7 +747,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     echo.dispose(); detach(); locus.dispose();
   }
 
-  console.log("Echo initialization and sync current, replay, reconcile, local ownership, admission, QUID fencing, and failure cleanup passed.");
+  console.log("Echo initialization and current-cut confirmation and replacement, local ownership, admission, QUID fencing, and failure cleanup passed.");
 
   // Submission capture precedes the lazy replica import, including nested evidence.
   for (const revoke of [false, true]) {
@@ -723,7 +756,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
     });
     const session = await locus.session.create({ libraries: ["state", "ui"] });
-    const pair = socket_pair(), detach = bind_locus_websocket(locus, pair.server);
+    const pair = socket_pair(), detach = pair.bind(locus);
     const caller = JSON.parse(JSON.stringify(session.now()));
     const proxy = Proxy.revocable(caller, {});
     try {
@@ -749,7 +782,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.doesNotThrow(() => { pending = hsonLiveMap.echo.create({ now: invalid, credential: session.credential!, transport }); });
     await assert.rejects(pending!);
     assert.equal(pair.clientListenerCount(), 0);
-    const detach = bind_locus_websocket(locus, pair.server);
+    const detach = pair.bind(locus);
     try { const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport }); echo.dispose(); }
     finally { detach(); locus.dispose(); }
   }

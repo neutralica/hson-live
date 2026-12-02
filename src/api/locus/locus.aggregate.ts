@@ -22,14 +22,6 @@ import { is_staged_thenable, make_livemap_staged_writer } from "../livemap/livem
 
 export { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "./locus.aggregate.protocol.js";
 
-/** Complete exact living-authority history envelope, never a client message. */
-export type LocusHostedAggregateAuthorityEnvelope = Readonly<{
-  logicalMapId: string;
-  incarnationId: string;
-  registryDigest: string;
-  commit: HostedAggregateCommit;
-}>;
-
 export type LocusHostedAggregateStageWriter = LiveMapStagedWriter<LiveMap, void>;
 export type LocusHostedAggregateDocumentStage = Extract<ReturnType<LocusHostedAggregateStageWriter["doc"]["must"]> | ReturnType<LocusHostedAggregateStageWriter["data"]["must"]>, Readonly<{ mode: "document" }>>;
 export type LocusHostedAggregateDataStage = Exclude<ReturnType<LocusHostedAggregateStageWriter["doc"]["must"]> | ReturnType<LocusHostedAggregateStageWriter["data"]["must"]>, LocusHostedAggregateDocumentStage>;
@@ -43,7 +35,7 @@ export type LocusHostedAggregateGateInput = Readonly<{
 }>;
 
 export type LocusHostedAggregatePreaccept = Readonly<{
-  /** Install an already prepared retained-history decision after runtime installation. */
+  /** Install required bookkeeping after runtime installation. */
   install?: () => void;
   /** Release the session admission fence on either outcome. */
   release?: () => void;
@@ -85,7 +77,7 @@ export type LocusHostedAggregate = Readonly<{
   }>>;
   /** @internal Ordered non-mutation barrier shared with aggregate mutations. */
   run_exclusive: <TResult>(operation: () => TResult | Promise<TResult>) => Promise<TResult>;
-  /** Internal exact transition feed for retained authority history. */
+  /** Internal exact transition publication after installation. */
   on_commit: (listener: (commit: HostedAggregateCommit) => void) => () => void;
   dispose: () => void;
 }>;

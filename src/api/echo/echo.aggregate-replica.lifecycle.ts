@@ -200,6 +200,7 @@ export function create_echo_aggregate_replica_capability_internal(
     waitUntilReady(): Promise<void> {
       if (ready && readinessPublication === undefined) return Promise.resolve();
       if (disposed) return Promise.reject(terminalError());
+      if (failure !== undefined) return Promise.reject(failure);
       return new Promise((resolve, reject) => readyWaiters.add(Object.freeze({ resolve, reject })));
     },
     onStateChange(listener): LocusDisposer {

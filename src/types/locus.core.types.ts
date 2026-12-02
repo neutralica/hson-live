@@ -275,7 +275,6 @@ export type EchoActionStatusResult = Readonly<{
 }>;
 
 export type EchoSyncStatus = "idle" | "syncing" | "caught_up" | "failed" | "disposed";
-export type EchoSyncStrategy = "current" | "replay" | "reconcile";
 
 export type EchoSyncFailure = Readonly<{
   code: string;
@@ -285,7 +284,6 @@ export type EchoSyncFailure = Readonly<{
 
 export type EchoSyncDiagnostics = Readonly<{
   status: EchoSyncStatus;
-  strategy?: EchoSyncStrategy;
   logicalMapId?: LocusLogicalMapId;
   incarnationId?: LocusIncarnationId;
 }>;
@@ -295,7 +293,6 @@ export type EchoSync = Readonly<{
   readonly appliedRev: number | undefined;
   readonly status: EchoSyncStatus;
   readonly failure: EchoSyncFailure | undefined;
-  readonly strategy: EchoSyncStrategy | undefined;
   debug: () => EchoSyncDiagnostics;
 }>;
 

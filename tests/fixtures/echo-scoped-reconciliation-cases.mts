@@ -9,8 +9,7 @@ import { scoped_initial_fixture as fixture, scoped_receiver_view as view, assert
 import { create_echo_aggregate_client_internal as client } from "../../src/api/echo/echo.aggregate-replica.ts";
 import { create_echo_aggregate_replica_capability_internal as replica } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { compose_client_projection_internal } from "../../src/api/echo/echo.projection.ts";
-import { authority_projection_as_client_composition_internal as composition, capture_locus_session_authority_projection_snapshot as captureSession } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
-import { plan_locus_revision_recovery_internal as plan } from "../../src/api/locus/locus.aggregate.authority.ts";
+import { authority_projection_as_client_composition_internal as composition, capture_locus_session_authority_projection_snapshot as captureSession, authority_projection_state_fingerprint_internal as fingerprint } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_session_manager } from "../../src/api/locus/locus.session.ts";
 import { document_scoped_libraries_semantically_equal as equal } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
@@ -27,7 +26,7 @@ type Output = EchoSynchronizationOutput;
 type Snapshot = Extract<Output, { type: "recovery-snapshot" }>;
 
 // Private semantic receiving seam: real Locus session grants and captured cuts,
-// existing history selection and Echo recovery orchestration. No wire codec is opened.
+// current-cut qualification and Echo establishment. No wire codec is opened.
 function receiving(f: Fixture, scoped = true, initial = f.state(), existingMap?: import("../../src/types/livemap.types.ts").LiveMap) {
   const map = existingMap ?? compose_client_projection_internal(initial, local_initializers({ local: { json: { n: 5 } }, localPage: { document: '<nav @:local/>' } }), scoped);
   const management = acquire_echo_map_management_internal(map), a = authority(map);
@@ -72,7 +71,10 @@ function receiving(f: Fixture, scoped = true, initial = f.state(), existingMap?:
       return Promise.resolve({ cancel() { opening.cancellations++; } });
     } },
   };
-  const echo = client({ map, management, transport, scopedReconciliation: scoped });
+  const cutSessionBinding = "a".repeat(32);
+  const initializerDigest = locus_local_initializer_digest([]);
+  const echo = client({ map, management, transport, scopedReconciliation: scoped,
+    initialStateFingerprint: fingerprint(initial, scoped), initialSessionBinding: cutSessionBinding, initialInitializerDigest: initializerDigest });
   async function begin() {
     const result = echo.connect().then(value => ({ ok: true as const, value }), error => ({ ok: false as const, error }));
     const current = await Promise.race([ready, result.then(outcome => {
@@ -81,8 +83,8 @@ function receiving(f: Fixture, scoped = true, initial = f.state(), existingMap?:
     ready = new Promise<Feed>(resolve => { opened = resolve; });
     const state = captureSession(f.map, sessions, "receiving-session", scoped), registryDigest = composition(state, scoped).registryDigest;
     const fence = { ...state.authority, projectionDigest: state.projectionDigest, registryDigest };
-    const recoveryPlan: Extract<Output, { type: "recovery-plan" }> = { type: "recovery-plan", id: current.request.id, ...fence, headRev: state.revision, outcome: "reconcile", reason: "history_unavailable" };
-    const snapshot: Snapshot = { type: "recovery-snapshot", id: current.request.id, snapshot: state };
+    const recoveryPlan: Extract<Output, { type: "recovery-plan" }> = { type: "recovery-plan", id: current.request.id, ...fence, headRev: state.revision, outcome: "reconcile", cutSessionBinding, initializerDigest };
+    const snapshot: Snapshot = { type: "recovery-snapshot", id: current.request.id, snapshot: state, local: [] };
     const caught: Extract<Output, { type: "recovery-caught-up" }> = { type: "recovery-caught-up", id: current.request.id, ...fence, throughRev: state.revision };
     const send = (output: Output) => { void current.observer.onOutput(output); };
     return { result, send, recoveryPlan, snapshot, caught, request: current.request, end: current.observer.onEnd, signal: current.signal };
@@ -175,7 +177,7 @@ export async function scoped_reconciliation_repair_cases(check: (name: string, r
     } finally { h.dispose(); f.l.dispose(); }
   });
 
-  for (const scoped of [true, false]) for (const outcome of ["reconcile", "current", "replay"] as const) {
+  for (const scoped of [true, false]) for (const outcome of ["reconcile", "current"] as const) {
     await check(`${scoped ? "scoped" : "flat"} ${outcome} caught-up retains its original management and attachment grants`, async () => {
       for (const action of ["release", "same-owner", "replacement", "session", "dispose"] as const) {
         const f = await fixture(!scoped), h = receiving(f, scoped), replacement = {};
@@ -266,7 +268,6 @@ export async function scoped_reconciliation_repair_cases(check: (name: string, r
           return Reflect.get(target, field, receiver);
         } }));
         assert.equal(hit, true); assert.equal((await feed.result).ok, false);
-        assert.equal(h.echo.lastRecoveryOutcome, undefined);
         assert_position(h, feed.caught.throughRev, false, action === "dispose" ? "closed" : action === "session" ? "idle" : "failed",
           action === "dispose" ? "disposed" : action === "session" ? "detached" : "attached");
       } finally { h.dispose(); f.l.dispose(); }
@@ -287,7 +288,6 @@ export async function scoped_reconciliation_repair_cases(check: (name: string, r
         });
         feed.send(feed.caught); off();
         assert.equal(hit, true); assert.equal((await feed.result).ok, false);
-        assert.equal(h.echo.lastRecoveryOutcome, undefined);
         assert_position(h, feed.caught.throughRev, false, action === "dispose" ? "closed" : action === "session" ? "idle" : "failed",
           action === "dispose" ? "disposed" : action === "session" ? "detached" : "attached");
       } finally { h.dispose(); f.l.dispose(); }
@@ -312,18 +312,17 @@ export async function scoped_reconciliation_repair_cases(check: (name: string, r
     }
   });
 
-  await check("current and replay plans cannot contradict the established projection sequence", async () => {
-    for (const outcome of ["current", "replay"] as const) {
-      const f = await fixture(), h = receiving(f);
-      try {
-        const feed = await h.begin();
-        unchanged(h.echo.replica, () => {
-          feed.send({ ...feed.recoveryPlan, outcome, projectionSequence: 1 }); feed.send(feed.caught);
-        });
-        assert.equal((await feed.result).ok, false);
-        assert_position(h, feed.caught.throughRev, false, "failed");
-      } finally { h.dispose(); f.l.dispose(); }
-    }
+  await check("current confirmation cannot substitute another installed grant sequence", async () => {
+    const f = await fixture(), h = receiving(f);
+    try {
+      await finish(h);
+      const feed = await h.begin();
+      unchanged(h.echo.replica, () => {
+        feed.send({ ...feed.recoveryPlan, outcome: "current", projectionSequence: 1 }); feed.send(feed.caught);
+      });
+      assert.equal((await feed.result).ok, false);
+      assert_position(h, feed.caught.throughRev, false, "failed");
+    } finally { h.dispose(); f.l.dispose(); }
   });
 }
 
@@ -422,7 +421,6 @@ export async function recovery_closure_cases(check: (name: string, run: () => Pr
         const result = await feed.result;
         assert.ok(hit); assert.equal(result.ok, false);
         assert_position(h, feed.caught.throughRev, false, "failed");
-        assert.equal(h.echo.lastRecoveryOutcome, undefined);
       } finally { h.dispose(); f.l.dispose(); }
     });
 
@@ -580,11 +578,11 @@ export async function recovery_closure_cases(check: (name: string, run: () => Pr
   }
 }
 
-async function bounded_lifecycle<T>(promise: Promise<T>): Promise<T> {
+async function bounded_lifecycle<T>(promise: Promise<T>, timeout = 2000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([promise, new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(Error("Lifecycle promise did not settle")), 2000);
+      timer = setTimeout(() => reject(Error("Lifecycle promise did not settle")), timeout);
     })]);
   } finally { clearTimeout(timer); }
 }
@@ -734,21 +732,22 @@ export async function terminal_progress_open_cases(check: (name: string, run: ()
     });
 
     for (const failure of ["synchronous", "asynchronous"] as const) {
-      await check(`${label} ${failure} open failure relinquishes ownership and readiness waits for legitimate retry`, async () => {
+      await check(`${label} ${failure} repeated open failure is terminal until an explicit fresh attempt`, async () => {
         const f = await fixture(!scoped), h = receiving(f, scoped);
         try {
           h.echo.attachTransport(); await h.echo.session.create(); h.opening.failure = failure;
           const revision = h.echo.lastAppliedRev!, outcomes: string[] = [];
           const waits = [h.echo.replica.waitUntilReady(), h.echo.wait_until_ready()]
             .map(p => p.then(() => { outcomes.push("ready"); }, () => { outcomes.push("rejected"); }));
-          await assert.rejects(bounded_lifecycle(h.echo.recover()), /review open failure/);
-          assert_position(h, revision, false, "idle"); assert.equal(h.opening.attempts, 1);
-          assert.deepEqual(outcomes, [], "recoverable interruption keeps waiters for the next accepted recovery");
+          await assert.rejects(bounded_lifecycle(h.echo.recover(), 4000), /repeatedly failed to establish a current cut/);
+          assert_position(h, revision, false, "failed"); assert.equal(h.opening.attempts, 3);
+          await bounded_lifecycle(Promise.all(waits));
+          assert.deepEqual(outcomes, ["rejected", "rejected"]);
           delete h.opening.failure;
           const retry = await h.begin(); retry.send({ ...retry.recoveryPlan, outcome: "current" }); retry.send(retry.caught);
-          assert.ok((await bounded_lifecycle(retry.result)).ok); await bounded_lifecycle(Promise.all(waits));
-          assert.deepEqual(outcomes, ["ready", "ready"]); assert_position(h, revision, true, "live");
-          assert.equal(h.opening.attempts, 2); assert.equal(retry.signal!.aborted, false);
+          assert.ok((await bounded_lifecycle(retry.result)).ok);
+          assert_position(h, revision, true, "live");
+          assert.equal(h.opening.attempts, 4); assert.equal(retry.signal!.aborted, false);
         } finally { h.dispose(); f.l.dispose(); }
       });
 
@@ -766,7 +765,7 @@ export async function terminal_progress_open_cases(check: (name: string, run: ()
             if (phase === "opening-callback") h.opening.before = ({ observer }) => {
               observer.onEnd({ kind: "interrupted", cause: Error("opening callback interrupted") });
             };
-            await assert.rejects(bounded_lifecycle(h.echo.recover()), phase === "cleanup" ? /review open failure/ : /opening callback interrupted/);
+            await assert.rejects(bounded_lifecycle(h.echo.recover()), /synchronization was interrupted/);
             off(); assert.ok(replacement);
             const next = await bounded_lifecycle(replacement);
             const waits = [h.echo.replica.waitUntilReady(), h.echo.wait_until_ready()];
@@ -779,6 +778,45 @@ export async function terminal_progress_open_cases(check: (name: string, run: ()
       }
     }
   }
+
+  await check("an obsolete opening never initializes an independent Library from a displaced cut", async () => {
+    const f = await fixture(), h = receiving(f);
+    try {
+      const pending = local_initializers({ pending: { json: { value: 17 } } });
+      const feed = await h.begin();
+      feed.send({ ...feed.recoveryPlan, initializerDigest: locus_local_initializer_digest(pending) });
+      feed.send({ ...feed.snapshot, local: pending });
+      assert.throws(() => h.echo.map!.data.must("pending"), /unknown/i);
+      feed.end({ kind: "invalid", cause: Error("Superseded cut") });
+      assert.equal((await feed.result).ok, false);
+      await finish(h);
+      assert.throws(() => h.echo.map!.data.must("pending"), /unknown/i);
+      assert.equal(h.echo.replica.ready, true);
+    } finally { h.dispose(); f.l.dispose(); }
+  });
+
+  await check("session revocation after graph failure retires the received partition", async () => {
+    const f = await fixture(), h = receiving(f);
+    try {
+      const feed = await finish(h);
+      const held = h.echo.map!.doc.must("page");
+      const local = h.echo.map!.data.must("local");
+      const localPage = h.echo.map!.doc.must("localPage");
+      if (String(local.mode) === "document") throw Error("Expected local data.");
+      local.at(["n"]).set(17);
+      feed.end({ kind: "invalid", cause: Error("Graph feed failed first") });
+      assert.equal(h.echo.diagnostics().status, "failed");
+      assert.equal(h.echo.map!.doc.must("page"), held);
+      h.endSession();
+      assert.equal(h.echo.session.status, "ended");
+      assert.equal(h.echo.diagnostics().status, "failed");
+      assert.throws(() => h.echo.map!.doc.must("page"), /unknown/i);
+      assert.throws(() => held.root());
+      assert.equal(h.echo.map!.doc.must("localPage"), localPage);
+      assert.equal(h.echo.map!.data.must("local"), local);
+      assert.equal(local.snap(["n"]), 17);
+    } finally { h.dispose(); f.l.dispose(); }
+  });
 
   await check("public HTTP Echo terminal session disposal cannot retain caught-up readiness", async () => {
     const map = hsonLiveMap.fromLibraries({ state: { json: { n: 0 } } });
@@ -838,7 +876,9 @@ export async function retry_progress_publication_cases(check: (name: string, run
               };
               throw callbackError;
             });
-            await assert.rejects(bounded_lifecycle(h.echo.recover()), /review open failure/);
+            const result = bounded_lifecycle(h.echo.recover());
+            if (completion === "retry") assert.deepEqual(await result, { outcome: "current", revision });
+            else await assert.rejects(result, /synchronization was interrupted/);
             off();
             assert.equal(failedSignal!.aborted, true);
             if (completion === "replacement") {
@@ -848,8 +888,7 @@ export async function retry_progress_publication_cases(check: (name: string, run
               assert.deepEqual(await bounded_lifecycle(next.result), { ok: true, value: { outcome: "current", revision } });
             }
             await bounded_lifecycle(Promise.all(waits));
-            // Let the discarded opening promise's rejection and any stale retry run.
-            await new Promise(resolve => setTimeout(resolve, completion === "retry" ? 0 : 1100));
+            await new Promise<void>(resolve => setImmediate(resolve));
             assert.deepEqual(unhandled, []); assert.equal(reports.length, 1);
             assert.equal(reports[0], callbackError, "async reporting retains the original callback error");
             if (completion === "dispose") {
@@ -859,7 +898,7 @@ export async function retry_progress_publication_cases(check: (name: string, run
               assert.throws(grant); const next = replica(h.echo.map); next.dispose();
             } else {
               assert.deepEqual(outcomes, ["ready", "ready"]); grant();
-              assert_position(h, revision, true, "live"); assert.equal(h.echo.lastRecoveryOutcome, "current");
+              assert_position(h, revision, true, "live");
               assert.equal(nextSignal!.aborted, false); assert.equal(h.opening.attempts, 3);
               old.end({ kind: "invalid", cause: Error("obsolete feed") });
               assert_position(h, revision, true, "live"); grant();
@@ -913,10 +952,10 @@ export async function retry_progress_publication_cases(check: (name: string, run
         }
         const feed = await h.begin(), waits = [h.echo.replica.waitUntilReady(), h.echo.wait_until_ready()];
         assert.equal(feed.request.cursor!.lastAppliedRev, 3);
-        feed.send({ ...feed.recoveryPlan, outcome: "replay", headRev: 4 });
+        feed.send({ ...feed.recoveryPlan, outcome: "current", headRev: 3 });
+        feed.send({ ...feed.caught, throughRev: 3 });
+        assert.deepEqual(await bounded_lifecycle(feed.result), { ok: true, value: { outcome: "current", revision: 3 } });
         h.echo.replica.advanceHostedProgress(progress(3));
-        feed.send({ ...feed.caught, throughRev: 4 });
-        assert.deepEqual(await bounded_lifecycle(feed.result), { ok: true, value: { outcome: "replay", revision: 4 } });
         await bounded_lifecycle(Promise.all(waits)); assert_position(h, 4, true, "live"); grant();
         off(); stop(); stopPublished(); assert.deepEqual(installed, [3, 4]); assert.equal(commits, 0); assert.equal(published, 0);
         // A legitimate graph replay after progress uses the same authority cursor.
@@ -959,7 +998,7 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
   await terminal_progress_open_cases(check);
   await recovery_closure_cases(check);
   await scoped_reconciliation_repair_cases(check);
-  await check("initial state to missing-history reconciliation to ordered replay converges across independent Echoes", async () => {
+  await check("current replacement and connected scoped effects converge across independent Echoes", async () => {
     const f = await fixture(), start = f.state(), first = f.fresh(start), h = receiving(f, true, start), second = h.echo.replica;
     try {
       const a = view(first), b = view(second), oldA = a.scopes(), oldB = b.scopes(), originalGraph = f.a.root(f.pageId);
@@ -982,8 +1021,6 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
       assert.equal((a.map.doc.must("page").css.snapshot().match(/padding:3px/g) ?? []).length, 1);
       assert.equal(a.scopes()[0]!.lifetime === oldA[0]!.lifetime, false);
       assert.equal(a.scopes()[1]!.lifetime === oldA[1]!.lifetime, false);
-      const decision = plan(start.revision, f.l.rev, two.rev, [three], entry => entry);
-      assert.deepEqual(decision, { outcome: "reconcile", reason: "history_unavailable" });
       await finish(h); assert.equal(h.echo.lastAppliedRev, f.l.rev);
       for (const scope of b.scopes()) assert.ok(!oldB.some(old => old.lifetime === scope.lifetime));
       for (const id of retired) { assert.equal(b.a.documentOverlay(b.id).pathForQuid(id), undefined); assert.ok(!b.map.doc.must("page").css.snapshot().includes(id)); }
@@ -993,7 +1030,6 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
       same(f, first); same(f, second);
       const beforeA = a.scopes(), beforeB = b.scopes();
       const four = await f.stage(w => page(w).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "resumed"));
-      assert.equal(plan(three.rev, f.l.rev, three.rev, [four], entry => entry).outcome, "replay");
       for (const cap of [first, second]) cap.replayScopedHosted(four);
       assert.deepEqual(a.scopes().map(s => s.lifetime), beforeA.map(s => s.lifetime));
       assert.deepEqual(b.scopes().map(s => s.lifetime), beforeB.map(s => s.lifetime));
@@ -1004,7 +1040,6 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
       assert.match(b.map.doc.must("page").css.snapshot(), /border:0/);
       const current = await h.begin();
       assert.equal(current.request.cursor!.lastAppliedRev, four.rev);
-      assert.equal(plan(four.rev, f.l.rev, four.rev, [], entry => entry).outcome, "current");
       unchanged(second, () => { current.send({ ...current.recoveryPlan, outcome: "current" }); current.send(current.caught); });
       const result = await current.result; assert.ok(result.ok); assert.equal(result.value.outcome, "current");
     } finally { first.dispose(); h.dispose(); f.l.dispose(); }
@@ -1036,7 +1071,7 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
     ["wrong projection sequence", x => { x.send({ ...x.recoveryPlan, projectionSequence: 1 }); x.send({ ...x.caught, projectionSequence: 0 }); }],
     ["wrong incarnation", x => x.send({ ...x.recoveryPlan, incarnationId: "wrong" })],
     ["wrong logical authority", x => x.send({ ...x.recoveryPlan, logicalMapId: "wrong" })],
-    ["explicit rejection", x => x.send({ ...x.recoveryPlan, outcome: "reject", error: { message: "Unauthorized" } })],
+    ["explicit rejection", x => x.send({ type: "synchronization-failure", id: x.request.id, error: { message: "Synchronization rejected" } })],
     ["malformed final Library", x => { const state: any = structuredClone(x.snapshot.snapshot); delete state.libraries.find((e: any) => e.name === "zpage").scopes.occurrences; x.send(x.recoveryPlan); x.send({ ...x.snapshot, snapshot: state }); }],
     ["unavailable scoped evidence", x => { const state: any = structuredClone(x.snapshot.snapshot); delete state.libraries.find((e: any) => e.name === "zpage").scopes; x.send(x.recoveryPlan); x.send({ ...x.snapshot, snapshot: state }); }],
   ];

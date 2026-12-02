@@ -1,3 +1,4 @@
+import { locus_local_initializer_digest } from "../src/api/locus/locus.local-initializer.ts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { client_projection_map } from "./helpers/client-projection.mts";
@@ -61,16 +62,16 @@ function socket_pair(): Readonly<{
 }> {
   const clientMessages = new Set<(raw: string) => void>();
   const serverMessages = new Set<(raw: string) => void>();
-  const clientCloses = new Set<() => void>();
-  const serverCloses = new Set<() => void>();
+  const clientCloses = new Set<(code?: number, reason?: string) => void>();
+  const serverCloses = new Set<(code?: number, reason?: string) => void>();
   const clientSent: Record<string, unknown>[] = [];
   const serverSent: Record<string, unknown>[] = [];
   let closed = false;
-  const disconnect = (): void => {
+  const disconnect = (code?: number, reason?: string): void => {
     if (closed) return;
     closed = true;
-    for (const listener of [...clientCloses]) listener();
-    for (const listener of [...serverCloses]) listener();
+    for (const listener of [...clientCloses]) listener(code, reason);
+    for (const listener of [...serverCloses]) listener(code, reason);
   };
   return Object.freeze({
     client: Object.freeze({
@@ -80,7 +81,7 @@ function socket_pair(): Readonly<{
       },
       close: disconnect,
       onMessage(listener: (raw: string) => void) { clientMessages.add(listener); return () => clientMessages.delete(listener); },
-      onClose(listener: () => void) { clientCloses.add(listener); return () => clientCloses.delete(listener); },
+      onClose(listener: (code?: number, reason?: string) => void) { clientCloses.add(listener); return () => clientCloses.delete(listener); },
     }),
     server: Object.freeze({
       send(raw: string) {
@@ -89,7 +90,7 @@ function socket_pair(): Readonly<{
       },
       close: disconnect,
       onMessage(listener: (raw: string) => void) { serverMessages.add(listener); return () => serverMessages.delete(listener); },
-      onClose(listener: () => void) { serverCloses.add(listener); return () => serverCloses.delete(listener); },
+      onClose(listener: (code?: number, reason?: string) => void) { serverCloses.add(listener); return () => serverCloses.delete(listener); },
     }),
     clientSent,
     serverSent,
@@ -115,7 +116,7 @@ function make_projected_map() {
   if (effective instanceof Promise) throw new Error("Expected synchronous test projection.");
   const snapshot = project_authority_snapshot(complete, effective);
   return { map: client_projection_map({ authority: snapshot, local: {} }),
-    projectionDigest: snapshot.projectionDigest };
+    projectionDigest: snapshot.projectionDigest, snapshot };
 }
 
 function state(draft: LocusHostedAggregateStageWriter): LocusHostedAggregateDataStage {
@@ -204,6 +205,7 @@ await check("replacement immediately before caught-up prevents completion and st
   const first = connect_endpoint(server);
   const interrupted = first.client.connect();
   await entered.promise;
+  await new Promise<void>(resolve => setImmediate(resolve));
   const revisionAtFence = first.client.lastAppliedRev;
   const credential = first.client.session.credential;
   assert.ok(credential);
@@ -229,14 +231,13 @@ await check("replacement after caught-up suppresses queued live drain", async ()
     internal: {
       afterRecoveryCaughtUp: async () => {
         caughtUpCount += 1;
-        if (caughtUpCount !== 2) return;
+        if (caughtUpCount !== 1) return;
         entered.resolve();
         await release.promise;
       },
     },
   });
   const first = connect_endpoint(server);
-  await first.client.connect();
   const caughtUp = first.client.connect();
   await entered.promise;
   await caughtUp;
@@ -320,9 +321,14 @@ await check("stale recovery identity cannot settle a replacement recovery on the
     incarnationId: client.incarnationId,
     registryDigest: client.registryDigest,
     projectionDigest: projected.projectionDigest,
+    cutSessionBinding: "1".repeat(32),
+    initializerDigest: locus_local_initializer_digest([]),
     headRev: 0,
-    outcome: "current",
+    outcome: "reconcile",
+    reason: "no_usable_revision",
   });
+  pair.deliverToClient({ type: "recovery-snapshot", format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT,
+    id: requestB.id, snapshot: projected.snapshot, local: [] });
   pair.deliverToClient({
     type: "recovery-caught-up",
     format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT,
@@ -386,20 +392,14 @@ await check("replica synchronization failure leaves the attached endpoint usable
     incarnationId: client.incarnationId,
   });
   const recover = await sent_request(pair.clientSent, "recover");
-  assert.ok(client.incarnationId);
-  assert.ok(client.registryDigest);
   pair.deliverToClient({
-    type: "recovery-plan",
+    type: "error",
     format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT,
     id: recover.id,
-    logicalMapId: client.logicalMapId,
-    incarnationId: client.incarnationId,
-    registryDigest: "0".repeat(64),
-    projectionDigest: projected.projectionDigest,
-    headRev: 0,
-    outcome: "current",
+    code: "LOCUS_SYNC_CUT_TOO_LARGE",
+    message: "The current authorized cut exceeds the transfer limit.",
   });
-  await assert.rejects(connecting, /registry mismatch/i);
+  await assert.rejects(connecting, /transfer limit/i);
   assert.equal(client.diagnostics().status, "failed");
   assert.equal(client.session.status, "attached");
 

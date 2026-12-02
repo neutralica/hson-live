@@ -10,7 +10,7 @@ import { Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type HsonSchema, type L
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
-import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
+import type { LocusProjectionAuthorizer, LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { install_fake_document } from "./helpers/fake-document.mts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
@@ -87,22 +87,22 @@ function socket_pair(): Readonly<{
 }> {
   const clientMessages = new Set<(raw: string) => void>();
   const serverMessages = new Set<(raw: string) => void>();
-  const clientCloses = new Set<() => void>();
-  const serverCloses = new Set<() => void>();
+  const clientCloses = new Set<(code?: number, reason?: string) => void>();
+  const serverCloses = new Set<(code?: number, reason?: string) => void>();
   let dropActionResult = false;
   let closed = false;
   const received: Readonly<{ type?: string; requestId?: string }>[] = [];
-  const disconnect = (): void => {
+  const disconnect = (code?: number, reason?: string): void => {
     if (closed) return;
     closed = true;
-    for (const listener of [...clientCloses]) listener();
-    for (const listener of [...serverCloses]) listener();
+    for (const listener of [...clientCloses]) listener(code, reason);
+    for (const listener of [...serverCloses]) listener(code, reason);
   };
   const client = Object.freeze({
     send(raw: string) { for (const listener of [...serverMessages]) listener(raw); },
     close: disconnect,
     onMessage(listener: (raw: string) => void) { clientMessages.add(listener); return () => clientMessages.delete(listener); },
-    onClose(listener: () => void) { clientCloses.add(listener); return () => clientCloses.delete(listener); },
+    onClose(listener: (code?: number, reason?: string) => void) { clientCloses.add(listener); return () => clientCloses.delete(listener); },
   });
   const server = Object.freeze({
     send(raw: string) {
@@ -116,7 +116,7 @@ function socket_pair(): Readonly<{
     },
     close: disconnect,
     onMessage(listener: (raw: string) => void) { serverMessages.add(listener); return () => serverMessages.delete(listener); },
-    onClose(listener: () => void) { serverCloses.add(listener); return () => serverCloses.delete(listener); },
+    onClose(listener: (code?: number, reason?: string) => void) { serverCloses.add(listener); return () => serverCloses.delete(listener); },
   });
   return Object.freeze({ client, server, received, dropNextActionResult: () => { dropActionResult = true; }, disconnect });
 }
@@ -411,6 +411,79 @@ await check("retry, dedupe conflict, and action status use the hosted request co
   assert.equal(locus.rev, 1);
   second.dispose();
   locus.dispose();
+});
+
+await check("finite receipt settlement remains available during retained graph authorization", async () => {
+  const map = make_map();
+  const enteredGraphPolicy = deferred();
+  const releaseGraphPolicy = deferred();
+  let holdGraph = false;
+  let executions = 0;
+  const authorizeProjection: LocusProjectionAuthorizer = async ({ requested }) => {
+    if (holdGraph) {
+      enteredGraphPolicy.resolve();
+      await releaseGraphPolicy.promise;
+      return { libraries: requested.libraries, writableDocuments: [] };
+    }
+    return { libraries: requested.libraries, writableDocuments: ["page"] };
+  };
+  const locus = create_locus_fixture({
+    ...authority_definition_from_fixture_options({ ...test_public_projection(map), map,
+      defaultProjection: { libraries: ["page"] }, authorizeProjection }),
+    authorizeFixtureAction: ({ action }) => action === "probe",
+    actions: { probe() { executions++; return Hson.data.from("retained"); } },
+  });
+  const firstPair = socket_pair();
+  const stopFirst = bind_locus_websocket(locus, firstPair.server, { principalId: "reader" });
+  const first = hsonLiveMap.echo.create({ transport: test_echo_transport(firstPair.client), clientId: "held-graph-receipt" });
+  const secondPair = socket_pair();
+  let stopSecond: (() => void) | undefined;
+  let second: { dispose(): void } | undefined;
+  try {
+    first.connect();
+    await first.session.create();
+    const credential = first.session.credential;
+    assert.ok(credential);
+    const invocation = first.action("probe");
+    assert.equal((await invocation).type, "ack");
+    firstPair.disconnect();
+    holdGraph = true;
+    stopSecond = bind_locus_websocket(locus, secondPair.server, { principalId: "reader" });
+    const endpoint = hsonLiveMap.echo.create({
+      transport: test_echo_transport(secondPair.client), clientId: first.clientId, session: { credential },
+    });
+    second = endpoint;
+    endpoint.connect();
+    const attaching = endpoint.session.reattach();
+    await enteredGraphPolicy.promise;
+    await attaching;
+
+    const document = endpoint.action("document.attrs.set", {
+      library: "page", target: { kind: "path", path: [0] }, name: "title", value: "must not execute",
+    });
+    let documentSettled = false;
+    void document.then(() => { documentSettled = true; }, () => { documentSettled = true; });
+    const status = await endpoint.actionStatus(invocation.request.requestId);
+    assert.equal(status.state, "succeeded");
+    const cached = await endpoint.retryAction(invocation.request);
+    assert.equal(cached.type === "ack" && cached.delivery, "cached");
+    assert.equal(executions, 1);
+    assert.equal(documentSettled, false);
+    assert.equal(locus.rev, 0);
+    assert.equal(secondPair.received.some(frame => frame.type === "recovery-plan"), false);
+
+    releaseGraphPolicy.resolve();
+    const denied = await document;
+    assert.equal(denied.type === "error" && denied.error.code, "LOCUS_ACTION_FORBIDDEN");
+    assert.equal(locus.rev, 0);
+  } finally {
+    releaseGraphPolicy.resolve();
+    second?.dispose();
+    stopSecond?.();
+    first.dispose();
+    stopFirst();
+    locus.dispose();
+  }
 });
 
 await check("aggregate retained action lineage enforces exact principal continuity", async () => {

@@ -15,6 +15,8 @@ export type LocusHostedAggregateRecoveryCursor = Readonly<{
   projectionDigest: string;
   projectionSequence: number;
   lastAppliedRev: number;
+  /** Non-bearer runtime/session binding of a previously installed cut. */
+  cutSessionBinding?: string;
   /** Present only until a transferred initial cut has been verified by recovery. */
   initialStateFingerprint?: string;
   /** Establishment-only identity of the transferred authorized local initializer set. */
@@ -31,8 +33,7 @@ export type LocusHostedAggregateSynchronizationRequest = Readonly<{
   cursor?: LocusHostedAggregateRecoveryCursor;
 }>;
 
-type PlanOutcome = "current" | "replay" | "reconcile" | "reject";
-type SnapshotReason = "no_usable_revision" | "incarnation_mismatch" | "registry_mismatch" | "history_unavailable" | "projection_changed";
+type SnapshotReason = "no_usable_revision" | "incarnation_mismatch" | "registry_mismatch" | "projection_changed";
 
 /** One ordered authority revision with no graph effect for this replica. */
 export type LocusHostedAggregateProgress = Readonly<{
@@ -65,11 +66,9 @@ export type LocusHostedProjectionChange = Readonly<{
 }>;
 
 export type LocusHostedAggregateSynchronizationOutput =
-  | Readonly<{ type: "recovery-plan"; id: string; logicalMapId: string; incarnationId: string; registryDigest: string; projectionDigest: string; projectionSequence?: number; headRev: number; outcome: Exclude<PlanOutcome, "reject">; reason?: SnapshotReason }>
-  | Readonly<{ type: "recovery-plan"; id: string; logicalMapId: string; incarnationId: string; registryDigest: string; projectionDigest: string; projectionSequence?: number; headRev: number; outcome: "reject"; error: Readonly<{ code?: string; message: string }> }>
-  | Readonly<{ type: "recovery-snapshot"; id: string; snapshot: AuthorityProjectionSnapshot }>
-  | Readonly<{ type: "recovery-commit"; id: string; phase: "body" | "tail"; projectionSequence: number; projectionDigest: string; commit: LocusLiveProjectedWireEnvelope }>
-  | Readonly<{ type: "recovery-progress"; id: string; phase: "body" | "tail"; projectionSequence: number; projectionDigest: string; progress: LocusHostedAggregateProgress }>
+  | Readonly<{ type: "recovery-plan"; id: string; logicalMapId: string; incarnationId: string; registryDigest: string; projectionDigest: string; projectionSequence?: number; headRev: number; outcome: "current" | "reconcile"; reason?: SnapshotReason; cutSessionBinding: string; initializerDigest: string }>
+  | Readonly<{ type: "recovery-snapshot"; id: string; snapshot: AuthorityProjectionSnapshot;
+    local: readonly import("../../types/locus.projection.types.js").LocusLocalInitializer[] }>
   | Readonly<{ type: "recovery-caught-up"; id: string; logicalMapId: string; incarnationId: string; registryDigest: string; projectionDigest: string; projectionSequence?: number; throughRev: number }>
   | Readonly<{ type: "synchronization-failure"; id: string; error: Readonly<{ code?: string; message: string; cause?: unknown }> }>;
 

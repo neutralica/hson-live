@@ -1,9 +1,12 @@
 import type { LocusConnectionContext } from "../../types/locus.types.js";
 import type { LocusAttachmentNotice } from "./locus.transport.internal.js";
 import type { LocusFiniteOperationRequest, LocusSemanticAttachment } from "./locus.transport.internal.js";
-import { attach_locus_semantic_transport_internal, locus_publication_byte_limit_internal } from "./locus.transport.internal.js";
+import {
+  attach_locus_semantic_transport_internal,
+  LocusSynchronizationInvalidation,
+  locus_publication_byte_limit_internal,
+} from "./locus.transport.internal.js";
 import { decode_request, encode_downstream_message } from "./locus.semantic-codec.internal.js";
-import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "./locus.aggregate.protocol.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted-limits.internal.js";
 
 const CAPABILITY_HEADER = "x-hson-attachment";
@@ -132,7 +135,7 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
       }
       const entry = current(request.headers.get(CAPABILITY_HEADER), context);
       if (entry === undefined) return rejectCapability();
-      return stream(entry, recovery, request.signal);
+      return stream(entry, recovery, request.signal, context);
     }
     if (raw === '{"type":"heartbeat"}') {
       const entry = current(request.headers.get(CAPABILITY_HEADER), context);
@@ -205,30 +208,54 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
   }
 
   function stream(entry: Entry, recovery: Extract<ReturnType<typeof decode_request>, { type: "recover" }> | undefined,
-    signal: AbortSignal): Response {
+    signal: AbortSignal, context: LocusConnectionContext): Response {
     entry.currentStream?.();
+    const queue: Uint8Array[] = [];
+    const queueLimit = HOSTED_MAX_SNAPSHOT_BYTES + limit;
+    let queuedBytes = 0;
+    let waitingForChunk = false;
     let stopSubscription: (() => void) | undefined;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     let stopped = false;
     let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
-    const stop = (): void => {
+    const terminate = (terminal?: unknown): void => {
       if (stopped) return;
       stopped = true;
+      queue.length = 0;
+      queuedBytes = 0;
       if (entry.currentStream === stop) entry.currentStream = undefined;
       entry.notices.delete(notice);
       signal.removeEventListener("abort", stop);
       if (heartbeat !== undefined) clearInterval(heartbeat);
       stopSubscription?.();
+      try {
+        if (terminal !== undefined) controller?.enqueue(encoder.encode(encode_downstream_message(terminal, limit) + "\n"));
+      } catch { /* The terminal record may be undeliverable. Unread graph work is already discarded. */ }
       try { controller?.close(); } catch { /* Already closed or cancelled. */ }
+    };
+    const stop = (): void => terminate();
+    const invalidate = (cause: LocusSynchronizationInvalidation): void => {
+      if (recovery === undefined) { stop(); return; }
+      terminate({ type: "synchronization-failure", id: recovery.id,
+        error: { code: cause.code, message: cause.message } });
     };
     const push = (value: string): void => {
       if (stopped || controller === undefined) return;
-      const encoded = encoder.encode(`${value}\n`);
-      if ((controller.desiredSize ?? 0) < encoded.byteLength) { stop(); return; }
-      try { controller.enqueue(encoded); } catch { stop(); }
+      const encoded = encoder.encode(value + "\n");
+      if (waitingForChunk) {
+        waitingForChunk = false;
+        controller.enqueue(encoded);
+        return;
+      }
+      if (queuedBytes + encoded.byteLength > queueLimit) {
+        invalidate(new LocusSynchronizationInvalidation("LOCUS_SYNC_FEED_OVERFLOW"));
+        return;
+      }
+      queuedBytes += encoded.byteLength;
+      queue.push(encoded);
     };
     const notice = (event: LocusAttachmentNotice): void => {
-      try { push(encode_downstream_message(event, limit)); } finally { stop(); }
+      terminate(event);
     };
     const readable = new ReadableStream<Uint8Array>({
       start(target) {
@@ -236,7 +263,7 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
         entry.currentStream = stop;
         entry.notices.add(notice);
         signal.addEventListener("abort", stop, { once: true });
-        push(JSON.stringify({ type: "ready" }));
+        target.enqueue(encoder.encode('{"type":"ready"}\n'));
         if (signal.aborted || stopped) { stop(); return; }
         if (recovery !== undefined) {
           try {
@@ -245,14 +272,23 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
               const bound = output.type === "recovery-snapshot" || (output.type === "projection-change" && output.reconciliation !== undefined)
                 ? HOSTED_MAX_SNAPSHOT_BYTES : limit;
               push(encode_downstream_message(output, bound));
-            }, () => stop());
+            }, (cause) => cause instanceof LocusSynchronizationInvalidation ? invalidate(cause) : stop(), context);
           } catch (cause) { stop(); throw cause; }
           if (stopped) stopSubscription();
         }
-        if (!stopped) heartbeat = setInterval(() => push(JSON.stringify({ type: "heartbeat" })), HEARTBEAT_MS);
+        if (!stopped) heartbeat = setInterval(() => {
+          if (queue.length === 0) push('{"type":"heartbeat"}');
+        }, HEARTBEAT_MS);
+      },
+      pull(target) {
+        const chunk = queue.shift();
+        if (chunk === undefined) { waitingForChunk = true; return; }
+        queuedBytes -= chunk.byteLength;
+        target.enqueue(chunk);
       },
       cancel: stop,
-    }, { highWaterMark: HOSTED_MAX_SNAPSHOT_BYTES + limit, size: (chunk) => chunk.byteLength });
+      // Keep unread graph records here so fencing can drop them before pull.
+    }, { highWaterMark: 0 });
     return new Response(readable, { headers: { "content-type": STREAM_TYPE, "cache-control": NO_STORE,
       "x-content-type-options": "nosniff" } });
   }

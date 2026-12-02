@@ -62,15 +62,14 @@ try {
   try {
     assert.equal(echo.sync.status, "caught_up");
     const epoch = echo.session.epoch;
-    failures = 3;
+    failures = 2;
     wrapNext = true;
     interrupt?.();
-    for (let turn = 0; turn < 550 && (failedAt.length < 3 || echo.sync.status !== "caught_up"); turn += 1) {
+    for (let turn = 0; turn < 550 && (failedAt.length < 2 || echo.sync.status !== "caught_up"); turn += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    assert.equal(failedAt.length, 3);
+    assert.equal(failedAt.length, 2);
     assert.ok(failedAt[1]! - failedAt[0]! >= 900, "first physical reopen was not delayed");
-    assert.ok(failedAt[2]! - failedAt[1]! >= 900, "second physical reopen was not delayed");
     assert.equal(echo.sync.status, "caught_up");
     assert.equal(echo.session.epoch, epoch);
     connectionFailures = 2;
@@ -85,10 +84,10 @@ try {
     assert.equal(echo.session.epoch, epoch);
     failures = 1;
     interrupt?.();
-    for (let turn = 0; turn < 100 && failedAt.length < 4; turn += 1) {
+    for (let turn = 0; turn < 100 && failedAt.length < 3; turn += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    assert.equal(failedAt.length, 4);
+    assert.equal(failedAt.length, 3);
     assert.equal(locus.session.get(echo.session.sessionId!)?.revoke(), true);
     assert.equal((await transport.operations.submit({ type: "action-status", id: "fenced",
       clientId: "client", requestId: "request" })).kind, "uncertain");
@@ -118,6 +117,28 @@ try {
       assert.equal(openingCount, beforeDisposal, "disposal allowed a delayed synchronization retry");
     } finally { disposalEcho.dispose(); }
   } finally { disposalTransport.dispose(); }
+  const repeatedRetained = await locus.session.create({ libraries: ["state"] }, { connection: { principalId: "alice" } });
+  const repeatedTransport = hsonLiveMap.echo.transport.http({ endpoint: "https://example.test/_hson", fetch: fetcher });
+  try {
+    wrapNext = true;
+    const repeatedEcho = await hsonLiveMap.echo.create({ now: repeatedRetained.now(), credential: repeatedRetained.credential!,
+      transport: repeatedTransport });
+    try {
+      const beforeFailure = openingCount;
+      failures = 4;
+      interrupt?.();
+      for (let turn = 0; turn < 500 && repeatedEcho.sync.status !== "failed"; turn += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.equal(repeatedEcho.sync.status, "failed");
+      assert.match(repeatedEcho.sync.failure?.message ?? "", /repeatedly failed/);
+      assert.equal(openingCount, beforeFailure + 3);
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      assert.equal(openingCount, beforeFailure + 3);
+      assert.equal((await repeatedTransport.operations.submit({ type: "action-status", id: "finite-after-feed-failure",
+        clientId: "client", requestId: "request" })).kind, "response");
+    } finally { repeatedEcho.dispose(); }
+  } finally { repeatedTransport.dispose(); }
   const invalidRetained = await locus.session.create({ libraries: ["state"] }, { connection: { principalId: "alice" } });
   let invalidRecoveryOpens = 0;
   const invalidTransport = hsonLiveMap.echo.transport.http({ endpoint: "https://example.test/_hson", fetch: async (input, init) => {

@@ -76,15 +76,22 @@ export function route(kind: Route, locus: Locus, principalId: string) {
     dispose = () => { transport.dispose(); binding.dispose(); };
   } else {
     const incoming = new Set<(raw: string) => void>(), outgoing = new Set<(raw: string) => void>();
-    const serverClose = new Set<() => void>(), clientClose = new Set<() => void>();
+    const serverClose = new Set<() => void>();
+    const clientClose = new Set<(code?: number, reason?: string) => void>();
     let binding: (() => void) | undefined;
     const server: LocusWebSocketLike = {
       send(raw) { for (const text of output(raw)) for (const listener of [...incoming]) listener(text); },
-      close() { for (const listener of [...clientClose]) listener(); },
+      close(code, reason) {
+        const closed = binding; binding = undefined;
+        for (const listener of [...clientClose]) listener(code, reason);
+        closed?.();
+      },
       onMessage(listener) { outgoing.add(listener); return () => { outgoing.delete(listener); }; },
       onClose(listener) { serverClose.add(listener); return () => { serverClose.delete(listener); }; },
     };
-    const physical: LocusWebSocketLike = {
+    const physical: LocusWebSocketLike & {
+      onClose(listener: (code?: number, reason?: string) => void): (() => void) | void;
+    } = {
       send(raw) { for (const listener of [...outgoing]) listener(raw); },
       close() { for (const listener of [...serverClose]) listener(); binding?.(); binding = undefined; },
       onMessage(listener) {
@@ -273,7 +280,7 @@ export async function hosted_scoped_cases(check: (name: string, run: () => Promi
         assert.equal(retained.active, false); assert.throws(() => a.echo.doc.must("page"));
         for (const raw of [...a.frames, ...denied.frames]) privateAbsent(raw);
         for (const raw of denied.frames) assert.doesNotMatch(raw, /"name":"page"|padding:3px|margin:7px/);
-        const revokedPage = document(b.echo), beforeRevoke = revokedPage.root();
+        const revokedPage = document(b.echo);
         const revokedNow = b.session.now(), revokedCredential = b.session.credential!, beforeRevocation = locus.rev;
         assert.equal(b.session.revoke(), true);
         const rejected = revokedPage.at([1, 0]).asElement()!.attrs.set("title", "revoked");
@@ -284,7 +291,7 @@ export async function hosted_scoped_cases(check: (name: string, run: () => Promi
         try { await assert.rejects(hsonLiveMap.echo.create({ now: revokedNow, credential: revokedCredential, transport: staleRoute.transport })); }
         finally { staleRoute.dispose(); }
         await locus.doc.must("page").at([1, 0]).asElement()!.attrs.set("title", "after-revoke");
-        assert.deepEqual(revokedPage.root(), beforeRevoke);
+        assert.throws(() => revokedPage.root());
         assert.throws(() => b.session.now());
         const beforeDispose = a.echo.sync.appliedRev; a.echo.dispose();
         await locus.data.must("data").at(["n"]).set(2); assert.equal(a.echo.sync.appliedRev, beforeDispose);
@@ -315,25 +322,28 @@ export async function hosted_scoped_cases(check: (name: string, run: () => Promi
       } finally { active.dispose(); locus.dispose(); }
     });
 
-    await check(`${kind}: missed-tail replay, stale initialization and fresh session isolation`, async () => {
+    await check(`${kind}: missed-tail replacement, stale initialization and fresh session isolation`, async () => {
       const locus = hsonLiveMap.locus.create(definition[0], definition[1]), a = await receiver(locus, kind);
       try {
         const local = a.echo.data.must("local"); assert.ok(String(local.mode) !== "document" && local.source === "client-local"); local.at(["n"]).set(42);
         const left = document(a.echo).q("left")!, right = document(a.echo).q("right")!;
         const oldIds = subjectIds(document(a.echo).css.snapshot());
+        const oldFrameCount = a.frames.length;
         a.echo.disconnect();
         await locus.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib="parts" at="panel"/>'));
         await locus.doc.must("page").at([1, 0]).asElement()!.attrs.set("title", "missed");
         assert.equal(a.echo.sync.appliedRev, 0);
         await new Promise<void>(resolve => setImmediate(resolve)); a.echo.connect(); await caught(a.echo, locus);
-        assert.equal(a.echo.sync.strategy, "replay"); assert.equal(left.active, false); assert.equal(right.active, true);
+        assert.ok(a.frames.slice(oldFrameCount).some(raw => JSON.parse(raw).type === "recovery-snapshot"));
+        assert.equal(left.active, false); assert.equal(right.active, false);
+        assert.equal(document(a.echo).q("right")?.active, true);
         assert.equal(local.snap(["n"]), 42);
         const session = await locus.session.create({ libraries: names }, { connection: { principalId: "reader" } });
         const stale = session.now();
         await locus.doc.must("page").at([1, 0]).asElement()!.attrs.set("title", "current");
         const fresh = await receiving(locus, kind, session, "reader", stale);
         try {
-          assert.equal(fresh.echo.sync.strategy, "reconcile");
+          assert.ok(fresh.frames.some(raw => JSON.parse(raw).type === "recovery-snapshot"));
           assert.deepEqual(document(fresh.echo).root(), locus.doc.must("page").root());
           for (const id of subjectIds(document(fresh.echo).css.snapshot())) assert.ok(!oldIds.includes(id));
         } finally { fresh.dispose(); }
@@ -343,7 +353,7 @@ export async function hosted_scoped_cases(check: (name: string, run: () => Promi
         Object.assign(scoped.document[0]!, { name: "aFooter" });
         const reconciled = await receiving(locus, kind, divergentSession, "reader", divergent);
         try {
-          assert.equal(reconciled.echo.sync.strategy, "reconcile");
+          assert.ok(reconciled.frames.some(raw => JSON.parse(raw).type === "recovery-snapshot"));
           assert.ok(document(reconciled.echo).q("page")); assert.equal(document(reconciled.echo).q("aFooter"), undefined);
         } finally { reconciled.dispose(); }
         a.echo.disconnect(); await new Promise<void>(resolve => setImmediate(resolve));
@@ -382,7 +392,8 @@ export async function hosted_scoped_rejection_cases(check: (name: string, run: (
       } finally { active.dispose(); locus.dispose(); }
     });
     await check(`${kind}: corrupt projection reconciliation cannot install a partial Library grant`, async () => {
-      const locus = hsonLiveMap.locus.create(definition[0], definition[1]), active = await receiver(locus, kind);
+      const locus = hsonLiveMap.locus.create(definition[0], definition[1]);
+      const active = await receiver(locus, kind, ["page", "data", "local"]);
       try {
         await locus.admit({ "later": { ...page, access: "shared" } }); await caught(active.echo, locus);
         const graph = document(active.echo).root(), css = document(active.echo).css.snapshot();
@@ -430,7 +441,8 @@ export async function hosted_scoped_rejection_cases(check: (name: string, run: (
           assert.equal(subject.active, true); assert.equal(active.echo.sync.appliedRev, 0); assert.equal(observations, 0);
           const data = active.echo.data.must("data"); assert.ok(String(data.mode) !== "document"); assert.equal(data.snap(["n"]), 0);
           stop(); delete active.control.transform; active.echo.disconnect(); await new Promise<void>(resolve => setImmediate(resolve)); active.echo.connect(); await caught(active.echo, locus);
-          assert.equal(active.echo.sync.strategy, "replay"); assert.equal(subject.active, false);
+          assert.ok(active.frames.some(raw => JSON.parse(raw).type === "recovery-snapshot"));
+          assert.equal(subject.active, false);
           assert.deepEqual(document(active.echo).root(), locus.doc.must("page").root());
         } finally { active.dispose(); locus.dispose(); }
       }
@@ -458,7 +470,8 @@ export async function hosted_scoped_rejection_cases(check: (name: string, run: (
       await until(() => active.echo.sync.status === "failed", "out-of-order rejection");
       assert.equal(active.echo.sync.appliedRev, 1); assert.deepEqual(document(active.echo).root(), graph);
       delete active.control.transform; active.echo.disconnect(); await new Promise<void>(resolve => setImmediate(resolve)); active.echo.connect(); await caught(active.echo, locus);
-      assert.equal(active.echo.sync.strategy, "replay"); assert.equal(document(active.echo).at([1, 0]).asElement()!.attrs.get("title"), "three");
+      assert.ok(active.frames.some(raw => JSON.parse(raw).type === "recovery-snapshot"));
+      assert.equal(document(active.echo).at([1, 0]).asElement()!.attrs.get("title"), "three");
     } finally { active.dispose(); locus.dispose(); }
   });
 }

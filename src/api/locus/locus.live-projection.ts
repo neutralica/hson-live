@@ -81,7 +81,7 @@ export function decode_locus_live_projected_envelope_internal(
   return Object.freeze({ ...commit, format: "hson-portable-aggregate-commit" }) as Omit<PortableAggregateCommit, "operations"> & Readonly<{ operations: readonly PrivateScopedAggregateOperation[] }>;
 }
 
-/** Pure per-revision projection. Later replay can supply the same before/after cuts. */
+/** Project one qualified transition between two exact cuts. */
 export function project_locus_live_revision_internal(
   authority: HostedAggregateCommit,
   before: HostedLiveMapSnapshot,
@@ -133,7 +133,7 @@ function prepare_projected_registry_digest(effective: LocusEffectiveProjection):
   return make_hosted_registry(bindings).digest;
 }
 
-/** Reusable pure semantic boundary; prepared and retained transitions feed the same operation. */
+/** Project one installed transition for a receiving session. */
 export function project_locus_live_transition_internal(
   authority: HostedAggregateCommit,
   effective: LocusEffectiveProjection,

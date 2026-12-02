@@ -5,6 +5,7 @@ import type {
   EchoSyncFailure,
   EchoSyncStatus,
   LocusActionPayloads,
+  LocusDisposer,
 } from "../../types/locus.types.js";
 import type { LiveMap, LiveMapDocumentLibrary } from "../../types/livemap.types.js";
 import type { ReplicaOptions, ReplicaStrategy } from "./echo.lazy.js";
@@ -20,7 +21,8 @@ import { create_echo_aggregate_client_internal } from "./echo.aggregate-replica.
 import { encode_locus_portable_graph_content } from "../locus/locus.graph-content-codec.js";
 import type { EchoEndpointConnection } from "./echo.client.js";
 import { prepare_document_css_action_subjects } from "../../internal/css/document-css-action-subjects.js";
-import { document_css_subjects_internal } from "../livemap/livemap.libraries.js";
+import { EchoSyncError } from "./echo.error.js";
+import { document_css_subjects_internal, observe_client_library_retirement_internal } from "../livemap/livemap.libraries.js";
 import type {
   LocusHostedAggregateCanonicalPublication,
   LocusHostedAggregateSynchronizationOutput,
@@ -49,13 +51,14 @@ export function create_registry_echo<
     ...(options.initialStateFingerprint === undefined ? {} : { initialStateFingerprint: options.initialStateFingerprint }),
     ...(options.initialInitializerDigest === undefined ? {} : { initialInitializerDigest: options.initialInitializerDigest }),
     ...(options.initialSessionBinding === undefined ? {} : { initialSessionBinding: options.initialSessionBinding }),
+    ...(options.transferredInitializers === undefined ? {} : { transferredInitializers: options.transferredInitializers }),
   });
-  const documentAuthorities: Array<Readonly<{
-    map: object;
+  const documentAuthorities = new Map<LiveMapDocumentLibrary, Readonly<{
     authority: EchoDocumentAuthority;
-  }>> = [];
+    dispose: LocusDisposer;
+  }>>();
   const ensureDocumentAuthority = (map: LiveMapDocumentLibrary): EchoDocumentAuthority => {
-      const previous = documentAuthorities.find((entry) => entry.map === map);
+      const previous = documentAuthorities.get(map);
       if (previous !== undefined) return previous.authority;
       const name = internal_livemap_aggregate_authority(options.map).hostedRegistry().libraries
         .find((entry) => entry.mode === "document" && options.map.doc.must(entry.name) === map)?.name;
@@ -105,7 +108,14 @@ export function create_registry_echo<
         () => endpoint.replica.failure,
       );
       register_echo_document_authority(map, authority);
-      documentAuthorities.push(Object.freeze({ map, authority }));
+      const dispose = () => {
+        stopRetirement();
+        documentAuthorities.delete(map);
+        authority.dispose();
+        unregister_echo_document_authority(map, authority);
+      };
+      const stopRetirement = observe_client_library_retirement_internal(map, dispose);
+      documentAuthorities.set(map, Object.freeze({ authority, dispose }));
       return authority;
     };
   (internal_livemap_aggregate_authority(options.map).clientProjection()?.registry
@@ -114,10 +124,7 @@ export function create_registry_echo<
     .forEach((entry) => { ensureDocumentAuthority(options.map.doc.must(entry.name) as LiveMapDocumentLibrary); });
 
   const dispose = (): void => {
-    for (const registration of documentAuthorities) {
-      registration.authority.dispose();
-      unregister_echo_document_authority(registration.map, registration.authority);
-    }
+    for (const registration of documentAuthorities.values()) registration.dispose();
     endpoint.dispose();
   };
 
@@ -127,7 +134,8 @@ export function create_registry_echo<
     const underlying = endpoint.replica.failure;
     if (underlying === undefined) return recoveryFailure;
     if (underlying instanceof Error) return Object.freeze({
-      code: "LOCUS_SYNC_FAILED", message: underlying.message, cause: underlying,
+      code: underlying instanceof EchoSyncError ? underlying.code : "LOCUS_SYNC_FAILED",
+      message: underlying.message, cause: underlying,
     });
     return recoveryFailure ?? Object.freeze({ code: "LOCUS_SYNC_FAILED", message: "Aggregate Echo synchronization failed.", cause: underlying });
   }
@@ -145,7 +153,6 @@ export function create_registry_echo<
     get appliedRev() { return endpoint.lastAppliedRev; },
     get status() { return recoveryStatus(); },
     get failure() { return failure(); },
-    get strategy() { return endpoint.lastRecoveryOutcome; },
     async synchronize() {
       const previousIncarnation = endpoint.incarnationId;
       recoveryFailure = undefined;
@@ -157,7 +164,6 @@ export function create_registry_echo<
         const sessionId = endpoint.session.sessionId;
         if (sessionId === undefined) throw new Error("Aggregate synchronization completed without an attached session.");
         return Object.freeze({
-          strategy: result.outcome,
           sessionId,
           logicalMapId,
           incarnationId,
@@ -176,12 +182,11 @@ export function create_registry_echo<
     debug(): EchoSyncDiagnostics {
       return Object.freeze({
         status: recoveryStatus(),
-        ...(endpoint.lastRecoveryOutcome === undefined ? {} : { strategy: endpoint.lastRecoveryOutcome }),
         logicalMapId,
         ...(endpoint.incarnationId === undefined ? {} : { incarnationId: endpoint.incarnationId }),
       });
     },
   });
 
-  return Object.freeze({ sync, dispose, ensureDocumentAuthority });
+  return Object.freeze({ sync, dispose, failEstablishment: endpoint.failEstablishment, ensureDocumentAuthority });
 }

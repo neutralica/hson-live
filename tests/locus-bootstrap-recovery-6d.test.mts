@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, type HsonSchema, type LiveMap } from "../src/index.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import type { AuthorityProjectionSnapshot } from "../src/types/locus.projection.types.ts";
+import type { LocusOrderedSynchronizationOutput } from "../src/api/locus/locus.transport.internal.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggregate-replica.ts";
 import { local_initializers } from "./helpers/client-projection.mts";
@@ -23,7 +24,7 @@ import { INTERACTION_RESERVED_LIBRARY_KEY } from "../src/internal/interaction-st
 import { install_fake_document } from "./helpers/fake-document.mts";
 import { test } from "node:test";
 
-await test("Projected bootstrap and retained replay recover the expected state", async () => {
+await test("Projected bootstrap and current replacement recover the expected state", async () => {
   const VisibleSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
   const PrivateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'PRIVATE_SCHEMA_SENTINEL' <string>>>>`;
   const UnselectedSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'UNSELECTED_SCHEMA_SENTINEL' <string>>>>`;
@@ -33,7 +34,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
     const authority = hsonLiveMap.fromLibraries({ state: { json: { items: ["a", "b"] } } });
     const server = create_locus_hosted_aggregate_authority_internal({ map: authority,
       libraries: [{ name: "state", ownership: "shared" }], defaultProjection: { libraries: ["state"] },
-      authorizeProjection: () => ({ libraries: ["state"] }), maxHistoryBytes: 1 });
+      authorizeProjection: () => ({ libraries: ["state"] }) });
     const pair = socket_pair();
     const corrupt = (message: Record<string, unknown>) => {
       if (message.type !== "recovery-snapshot") return message;
@@ -49,6 +50,8 @@ await test("Projected bootstrap and retained replay recover the expected state",
     const rejectedInitialMap = client.map;
     assert.equal(rejectedInitialMap, undefined);
     pair.transformServer(message => message);
+    client.disconnect(); detach();
+    detach = bind_locus_websocket(server, pair.server);
     await client.connect();
     const owned = client.map;
     if (!owned) throw new Error("Expected composed map.");
@@ -78,6 +81,8 @@ await test("Projected bootstrap and retained replay recover the expected state",
     assert.equal(client.lastAppliedRev, 0);
     assert.equal(published, 0);
     pair.transformServer(message => message);
+    client.disconnect(); detach();
+    detach = bind_locus_websocket(server, pair.server);
     await client.connect();
     assert.equal(client.lastAppliedRev, 1);
     assert.equal(canonical_hson_graph_equal(owned.data.must("state").root(), authority.data.must("state").root()), true);
@@ -85,7 +90,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
     stop(); client.dispose(); detach(); server.dispose();
   }
 
-  function fixture(maxHistoryBytes?: number, afterRecoveryCut?: () => void | Promise<void>) {
+  function fixture(afterRecoveryCut?: () => void | Promise<void>) {
     const map = hsonLiveMap.fromLibraries({
       visible: { json: { value: "VISIBLE_BOOTSTRAP_SENTINEL" }, schema: VisibleSchema },
       PRIVATE_NAME_SENTINEL: { json: { PRIVATE_SCHEMA_SENTINEL: "PRIVATE_ROOT_SENTINEL" }, schema: PrivateSchema },
@@ -99,7 +104,6 @@ await test("Projected bootstrap and retained replay recover the expected state",
       ],
       defaultProjection: { libraries: ["visible"] },
       authorizeProjection: () => ({ libraries: ["visible"] }),
-      ...(maxHistoryBytes === undefined ? {} : { maxHistoryBytes }),
       ...(afterRecoveryCut === undefined ? {} : { internal: { afterRecoveryCut } }),
     });
     return { map, server };
@@ -146,7 +150,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
   }
 
   {
-    const { server } = fixture(1);
+    const { server } = fixture();
     const pair = socket_pair();
     const snapshots: AuthorityProjectionSnapshot[] = [];
     pair.transformServer(message => {
@@ -216,16 +220,16 @@ await test("Projected bootstrap and retained replay recover the expected state",
     await server.stage((draft) => { const library = draft.data.must("UNSELECTED_NAME_SENTINEL"); if (String(library.mode) !== "document") library.at(["UNSELECTED_SCHEMA_SENTINEL"]).set("UNSELECTED_REPLAY_SENTINEL"); });
     detachServer = bind_locus_websocket(server, pair.server);
     const recovered = await client.connect();
-    assert.equal(recovered.outcome, "replay");
+    assert.equal(recovered.outcome, "reconcile");
     assert.equal(client.lastAppliedRev, 4);
     assert.equal(data_library(client.map, "visible").snap(["value"]), "VISIBLE_REPLAY_SENTINEL");
     assert.equal(localHandle.snap(), "LOCAL_DISCONNECTED");
     assert.equal(client.map?.data.must("local"), local);
-    const replay = pair.serverSent.filter((raw) => ["recovery-commit", "recovery-progress"].includes(JSON.parse(raw).type));
-    assert.deepEqual(replay.map((raw) => JSON.parse(raw).type), ["recovery-commit", "recovery-progress", "recovery-progress"]);
-    assert.deepEqual(replay.map((raw) => { const message = JSON.parse(raw); return message.commit?.commit?.rev ?? message.progress?.rev; }), [2, 3, 4]);
-    for (const raw of replay) hidden_absent(raw);
-    assert.ok(replay[0]?.includes("VISIBLE_REPLAY_SENTINEL"));
+    const replacement = pair.serverSent.findLast((raw) => JSON.parse(raw).type === "recovery-snapshot");
+    assert.ok(replacement?.includes("VISIBLE_REPLAY_SENTINEL"));
+    assert.equal(JSON.parse(replacement!).snapshot.revision, 4);
+    hidden_absent(replacement!);
+    assert.equal(pair.serverSent.some((raw) => ["commit", "progress"].includes(JSON.parse(raw).type)), false);
     client.dispose();
     detachServer();
     server.dispose();
@@ -235,7 +239,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
   {
     let afterCuts = 0;
     let mutateDuringCut: (() => Promise<void>) | undefined;
-    const { server } = fixture(1, async () => {
+    const { server } = fixture(async () => {
       afterCuts += 1;
       if (afterCuts === 2) await mutateDuringCut?.();
     });
@@ -302,12 +306,13 @@ await test("Projected bootstrap and retained replay recover the expected state",
     await server.stage((draft) => { const library = draft.data.must("PRIVATE_NAME_SENTINEL"); if (String(library.mode) !== "document") library.at(["PRIVATE_SCHEMA_SENTINEL"]).set("PRIVATE_ENDPOINT_SENTINEL"); });
     detachServer = bind_locus_websocket(server, pair.server);
     const recovered = await client.connect();
-    assert.equal(recovered.outcome, "replay");
+    assert.equal(recovered.outcome, "reconcile");
     assert.equal(client.map, undefined);
     assert.equal(client.lastAppliedRev, 1);
-    const progress = pair.serverSent.find((raw) => JSON.parse(raw).type === "recovery-progress");
-    assert.ok(progress);
-    hidden_absent(progress);
+    const replacement = pair.serverSent.findLast((raw) => JSON.parse(raw).type === "recovery-snapshot");
+    assert.ok(replacement);
+    assert.equal(JSON.parse(replacement).snapshot.revision, 1);
+    hidden_absent(replacement);
     client.dispose();
     detachServer();
     server.dispose();
@@ -319,7 +324,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
     });
     const server = create_locus_hosted_aggregate_authority_internal({ map,
       libraries: [{ name: "PRIVATE_NAME_SENTINEL", ownership: "private" }],
-      defaultProjection: { libraries: [] }, maxHistoryBytes: 1 });
+      defaultProjection: { libraries: [] } });
     const pair = socket_pair();
     let detach = bind_locus_websocket(server, pair.server);
     const client = create_echo_aggregate_client_internal({ transport: test_echo_transport(pair.client), logicalMapId: server.logicalMapId,
@@ -344,33 +349,31 @@ await test("Projected bootstrap and retained replay recover the expected state",
 
   {
     const { server } = fixture();
-    const pair = socket_pair();
-    bind_locus_websocket(server, pair.server);
-    pair.client.send(JSON.stringify({ type: "session-create", id: "create-projection-mismatch" }));
-    await Promise.resolve();
-    const initial = messages(pair.serverSent).find((message) => message.type === "session-created");
-    assert.ok(initial);
-    pair.client.send(JSON.stringify({ type: "recover", id: "initial-projection-mismatch", logicalMapId: server.logicalMapId }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    const plan = messages(pair.serverSent).find((message) => message.type === "recovery-plan");
-    assert.ok(plan);
-    pair.client.send(JSON.stringify({ type: "recover", id: "bad-projection", logicalMapId: server.logicalMapId,
-      incarnationId: plan.incarnationId, registryDigest: plan.registryDigest,
-      projectionDigest: "a".repeat(64), projectionSequence: 0, lastAppliedRev: 0 }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    const bad = messages(pair.serverSent).find((message) => message.type === "recovery-plan"
-      && message.id === "bad-projection" && message.outcome === "reconcile"
-      && message.reason === "projection_changed");
-    assert.ok(bad);
-    pair.client.send(JSON.stringify({ type: "recover", id: "bad-projection-sequence", logicalMapId: server.logicalMapId,
-      incarnationId: plan.incarnationId, registryDigest: plan.registryDigest,
-      projectionDigest: plan.projectionDigest, projectionSequence: 1, lastAppliedRev: 0 }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    const staleSequence = messages(pair.serverSent).find((message) => message.type === "recovery-plan"
-      && message.id === "bad-projection-sequence" && message.outcome === "reconcile"
-      && message.reason === "projection_changed");
-    assert.ok(staleSequence);
-    assert.equal(pair.serverSent.some((raw) => raw.includes("PRIVATE_NAME_SENTINEL")), false);
+    const attachment = server.attach(() => {});
+    const outputs: LocusOrderedSynchronizationOutput[] = [];
+    await attachment.operations.submit({ type: "session-create", id: "create-projection-mismatch" });
+    const open = (id: string, cursor?: import("../src/api/locus/locus.aggregate.transport.internal.ts").LocusHostedAggregateRecoveryCursor) => {
+      attachment.synchronization.open({ type: "recover", id, logicalMapId: server.logicalMapId,
+        ...(cursor === undefined ? {} : { cursor }) }, output => { outputs.push(output); });
+    };
+    open("initial-projection-mismatch");
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const plan = outputs.find(output => output.type === "recovery-plan");
+    if (plan === undefined) throw new Error("Expected an initial cut.");
+    const cursor = { incarnationId: plan.incarnationId, registryDigest: plan.registryDigest,
+      projectionDigest: plan.projectionDigest, projectionSequence: plan.projectionSequence ?? 0,
+      lastAppliedRev: plan.headRev, cutSessionBinding: plan.cutSessionBinding };
+    open("bad-projection", { ...cursor, projectionDigest: "a".repeat(64) });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    open("bad-projection-sequence", { ...cursor, projectionSequence: 1 });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    for (const id of ["bad-projection", "bad-projection-sequence"]) {
+      const replacement = outputs.find(output => output.type === "recovery-plan" && output.id === id);
+      assert.equal(replacement?.type === "recovery-plan" && replacement.outcome, "reconcile");
+      assert.equal(replacement?.type === "recovery-plan" && replacement.outcome === "reconcile" && replacement.reason, "projection_changed");
+    }
+    assert.equal(JSON.stringify(outputs).includes("PRIVATE_NAME_SENTINEL"), false);
+    attachment.close();
     server.dispose();
   }
 
@@ -408,23 +411,22 @@ await test("Projected bootstrap and retained replay recover the expected state",
     });
     detachServer = bind_locus_websocket(server, pair.server);
     const result = await client.connect();
-    assert.equal(result.outcome, "replay");
+    assert.equal(result.outcome, "reconcile");
     assert.equal(client.lastAppliedRev, 2);
-    const replay = pair.serverSent.filter((raw) => ["recovery-commit", "recovery-progress"].includes(JSON.parse(raw).type));
-    assert.deepEqual(replay.map((raw) => JSON.parse(raw).type), ["recovery-commit", "recovery-progress"]);
-    assert.ok(replay[0]?.includes("VISIBLE_INTERACTION_REPLAY_SENTINEL"));
-    for (const raw of replay) {
-      assert.equal(raw.includes("PRIVATE_INTERACTION_REPLAY_SENTINEL"), false);
-      assert.equal(raw.includes("PRIVATE_INTERACTION_ONLY_SENTINEL"), false);
-      assert.equal(raw.includes("PRIVATE_NAME_SENTINEL"), false);
-    }
+    const replacement = pair.serverSent.findLast((raw) => JSON.parse(raw).type === "recovery-snapshot");
+    assert.ok(replacement?.includes("VISIBLE_INTERACTION_REPLAY_SENTINEL"));
+    const raw = replacement!;
+    assert.equal(JSON.parse(raw).snapshot.revision, 2);
+    assert.equal(raw.includes("PRIVATE_INTERACTION_REPLAY_SENTINEL"), false);
+    assert.equal(raw.includes("PRIVATE_INTERACTION_ONLY_SENTINEL"), false);
+    hidden_absent(raw);
     client.dispose();
     detachServer();
     server.dispose();
   }
 
   {
-    const { server } = fixture(4_000);
+    const { server } = fixture();
     const pairs = [socket_pair(), socket_pair(), socket_pair()];
     let detach = pairs.map((pair) => bind_locus_websocket(server, pair.server));
     const clients = pairs.map((pair, index) => create_echo_aggregate_client_internal({
@@ -448,7 +450,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
     detach[2] = bind_locus_websocket(server, pairs[2]!.server);
     const replayResult = await replay.connect();
     const fallbackResult = await fallback.connect();
-    assert.equal(replayResult.outcome, "replay");
+    assert.equal(replayResult.outcome, "reconcile");
     assert.equal(fallbackResult.outcome, "reconcile");
     for (const client of clients) {
       assert.equal(client.lastAppliedRev, 3);
@@ -457,7 +459,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
     assert.equal(data_library(live.map, "local").snap(["value"]), "LOCAL_LIVE_DIVERGENCE");
     assert.equal(data_library(replay.map, "local").snap(["value"]), "LOCAL_REPLAY_DIVERGENCE");
     assert.equal(data_library(fallback.map, "local").snap(["value"]), "LOCAL_FALLBACK_DIVERGENCE");
-    for (const pair of pairs) for (const raw of pair.serverSent.filter((entry) => ["recovery-snapshot", "recovery-commit", "commit"].includes(JSON.parse(entry).type))) hidden_absent(raw);
+    for (const pair of pairs) for (const raw of pair.serverSent.filter((entry) => ["recovery-snapshot", "progress", "commit"].includes(JSON.parse(entry).type))) hidden_absent(raw);
     for (const client of clients) client.dispose();
     for (const stop of detach) stop();
     server.dispose();
@@ -476,8 +478,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
         { name: "PRIVATE_NAME_SENTINEL", ownership: "private" },
         { name: "privateData", ownership: "private" }],
       defaultProjection: { libraries: ["page"], systemFeatures: ["interactions"] },
-      authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }),
-      maxHistoryBytes: 200_000 });
+      authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }) });
     const listener = Object.freeze({ event: "click", target: "element" as const, capture: false, once: false,
       passive: false, missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false,
       stopImmediatePropagation: false });
@@ -512,7 +513,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
     await server.stage((draft) => add(draft, "hidden-second", "PRIVATE_NAME_SENTINEL", "PRIVATE_INTERACTION_TAIL_SENTINEL"));
     bind_locus_websocket(server, pairs[1]!.server);
     bind_locus_websocket(server, pairs[2]!.server);
-    assert.equal((await replay.connect()).outcome, "replay");
+    assert.equal((await replay.connect()).outcome, "reconcile");
     assert.equal((await fallback.connect()).outcome, "reconcile");
     const projectedSystem = (client: typeof live) => {
       if (client.map === undefined) throw new Error("Missing composed interaction map.");
@@ -531,7 +532,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
     const fallbackSnapshots = pairs[2]!.serverSent.filter((raw) => JSON.parse(raw).type === "recovery-snapshot");
     assert.equal(fallbackSnapshots.length, 2);
     for (const raw of [fallbackSnapshots[1]!, ...pairs[1]!.serverSent.filter((entry) =>
-      ["recovery-commit", "recovery-progress"].includes(JSON.parse(entry).type))]) {
+      ["recovery-snapshot", "commit", "progress"].includes(JSON.parse(entry).type))]) {
       assert.equal(raw.includes("PRIVATE_INTERACTION_BOOTSTRAP_SENTINEL"), false);
       assert.equal(raw.includes("PRIVATE_INTERACTION_TAIL_SENTINEL"), false);
       assert.equal(raw.includes("PRIVATE_EVICTION_SENTINEL"), false);
@@ -540,8 +541,8 @@ await test("Projected bootstrap and retained replay recover the expected state",
     server.dispose();
   }
 
-  for (const mode of ["reconcile", "replay"] as const) {
-    const { server } = fixture(mode === "reconcile" ? 1 : undefined);
+  {
+    const { server } = fixture();
     const pair = socket_pair();
     let detachServer = bind_locus_websocket(server, pair.server);
     const client = create_echo_aggregate_client_internal({ transport: test_echo_transport(pair.client), logicalMapId: server.logicalMapId,
@@ -553,13 +554,9 @@ await test("Projected bootstrap and retained replay recover the expected state",
     detachServer();
     await server.stage((draft) => { const library = draft.data.must("visible"); if (String(library.mode) !== "document") library.at(["value"]).set("VISIBLE_MALFORMED_SOURCE"); });
     pair.transformServer((message) => {
-      if (mode === "reconcile" && message.type === "recovery-snapshot") {
+      if (message.type === "recovery-snapshot") {
         const snapshot = message.snapshot as Record<string, unknown>;
         return { ...message, snapshot: { ...snapshot, projectionDigest: "0".repeat(64) } };
-      }
-      if (mode === "replay" && message.type === "recovery-commit") {
-        const envelope = message.commit as Record<string, unknown>;
-        return { ...message, commit: { ...envelope, format: "retired-complete-recovery-format" } };
       }
       return message;
     });
@@ -577,7 +574,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
   {
     let cuts = 0;
     let createTail: (() => Promise<void>) | undefined;
-    const { server } = fixture(1, async () => { cuts += 1; if (cuts === 2) await createTail?.(); });
+    const { server } = fixture(async () => { cuts += 1; if (cuts === 2) await createTail?.(); });
     createTail = async () => {
       await server.stage((draft) => {
         const visible = draft.data.must("visible");
@@ -614,7 +611,7 @@ await test("Projected bootstrap and retained replay recover the expected state",
     const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: PageSchema } });
     const server = create_locus_hosted_aggregate_authority_internal({ map,
       libraries: [{ name: "page", ownership: "shared" }],
-      defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }), maxHistoryBytes: 1 });
+      defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }) });
     const pair = socket_pair();
     let detach = bind_locus_websocket(server, pair.server);
     const client = create_echo_aggregate_client_internal({ transport: test_echo_transport(pair.client),
@@ -725,16 +722,16 @@ await test("Projected bootstrap and retained replay recover the expected state",
     });
     const localUpdates = localMirror.diagnostics().updatesApplied;
     detach = bind_locus_websocket(server, pair.server);
-    assert.equal((await client.connect()).outcome, "replay");
+    assert.equal((await client.connect()).outcome, "reconcile");
     assert.equal(client.lastAppliedRev, 2);
     assert.equal(projectedMirror.tree.find.must.byTag("main").attrs.get("title"), "PROJECTED_DOCUMENT_REPLAY");
     assert.equal(localMirror.tree.find.must.byTag("aside").attrs.get("title"), "LOCAL_DOCUMENT_REPLAY_SURVIVES");
     assert.equal(retained_subject(localMirror.tree), localTree);
     assert.equal(localMirror.tree.find.must.byTag("aside").quid, localQuid);
     assert.equal(localMirror.diagnostics().updatesApplied, localUpdates);
-    const replayFrames = pair.serverSent.filter((raw) => ["recovery-commit", "recovery-progress"].includes(JSON.parse(raw).type));
-    assert.deepEqual(replayFrames.map((raw) => JSON.parse(raw).type), ["recovery-commit", "recovery-progress"]);
-    for (const raw of replayFrames) assert.equal(raw.includes("PRIVATE_DOCUMENT_REPLAY"), false);
+    const replacement = pair.serverSent.findLast((raw) => JSON.parse(raw).type === "recovery-snapshot");
+    assert.ok(replacement?.includes("PROJECTED_DOCUMENT_REPLAY"));
+    assert.equal(replacement?.includes("PRIVATE_DOCUMENT_REPLAY"), false);
     projectedMirror.dispose(); localMirror.dispose(); client.dispose(); detach(); server.dispose();
   }
 
@@ -754,5 +751,5 @@ await test("Projected bootstrap and retained replay recover the expected state",
     server.dispose();
   }
 
-  process.stdout.write("Step 6D projected bootstrap and retained replay acceptance passed.\n");
+  process.stdout.write("Step 6D projected bootstrap and current-cut acceptance passed.\n");
 });

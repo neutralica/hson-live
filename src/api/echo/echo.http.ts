@@ -1,3 +1,4 @@
+import { EchoSessionError } from "./echo.error.js";
 import type {
   EchoAttachmentEvent, EchoCancellationSignal, EchoFiniteOperationOutcome, EchoFiniteOperationRequest,
   EchoReplicaTransport, EchoSubmission, EchoSynchronizationEnd, EchoSynchronizationObserver,
@@ -61,15 +62,20 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
   };
   const currentAttachment = (token: string, expectedGeneration: number): boolean =>
     !disposed && !ownerReleased && capability === token && attachmentGeneration === expectedGeneration;
-  const fence = (): void => {
+  const fence = (explicit = false): void => {
     if (capability === undefined) return;
-    if (sessionId !== undefined && epoch !== undefined) emit(Object.freeze({ kind: "fenced", sessionId, epoch }));
+    const fencedSession = sessionId, fencedEpoch = epoch;
     capability = undefined;
     attachmentGeneration += 1;
     stopHeartbeat();
-    stopPhysical(Object.freeze({ kind: "invalid" }));
-    emit(Object.freeze({ kind: "observation-interrupted" }));
-    queueMicrotask(() => { if (!disposed && listeners.size > 0) emit(Object.freeze({ kind: "available" })); });
+    stopPhysical(Object.freeze({ kind: "cancelled" }));
+    if (explicit && fencedSession !== undefined && fencedEpoch !== undefined) {
+      emit(Object.freeze({ kind: "fenced", sessionId: fencedSession, epoch: fencedEpoch }));
+    } else {
+      const cause = new EchoSessionError("LOCUS_SESSION_NOT_ATTACHED",
+        "The HTTP Echo attachment is unavailable. Reattach the session to establish current authorization.");
+      emit(Object.freeze({ kind: "observation-interrupted", cause }));
+    }
   };
   const stopPhysical = (end: EchoSynchronizationEnd): void => {
     const active = physical;
@@ -220,6 +226,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
         attachmentGeneration += 1;
         sessionId = outcome.sessionId;
         epoch = outcome.epoch;
+        emit(Object.freeze({ kind: "available" }));
         startHeartbeat();
         void startControl();
       } else if (outcome.type === "session-detached" || outcome.type === "session-ended") {
@@ -310,7 +317,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
         if (raw === '{"type":"heartbeat"}') return;
         const control = decodeEndpointMessage(raw, LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT);
         if (control?.type === "session-fenced") {
-          if (control.sessionId === sessionId && control.epoch === epoch) fence();
+          if (control.sessionId === sessionId && control.epoch === epoch) fence(true);
           return;
         }
         if (control?.type === "session-ended") {

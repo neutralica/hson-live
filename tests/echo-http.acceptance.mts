@@ -9,15 +9,32 @@ import { create_test_event_emitter } from "./test-events.mjs";
 const events = create_test_event_emitter("echo.http", undefined, import.meta.url);
 events.case_begin("http1", "HTTP/1 finite operations and continuing synchronization");
 
-const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } }, hidden: { json: 0 } });
+let heldAction: Promise<void> | undefined;
+let executions = 0;
+const authorizationInputs: unknown[] = [];
 const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" },
-  { name: "ui", ownership: "local", initializer: { json: { value: 0 } } }]), defaultProjection: { libraries: ["state", "ui"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
-  authorizeFixtureAction: ({ action }) => action === "echo", actions: { echo: (_context, payload) => payload } });
+  { name: "hidden", ownership: "private" },
+  { name: "ui", ownership: "local", initializer: { json: { value: 0 } } }]), defaultProjection: { libraries: ["state", "ui"] },
+  authorizeProjection: ({ requested, connection }) => {
+    authorizationInputs.push(connection?.attachment);
+    return { libraries: connection?.attachment === "restricted" ? [] : requested.libraries };
+  },
+  authorizeFixtureAction: ({ action }) => action === "echo", actions: { echo: async (_context, payload) => {
+    executions++;
+    await heldAction;
+    return payload;
+  } } });
+async function waitFor(condition: () => boolean, description: string): Promise<void> {
+  for (let turn = 0; turn < 100 && !condition(); turn++) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(condition(), description);
+}
 const binding = bind_locus_http(locus, { endpoint: "/_hson" });
 const application: LiveHostApplication = {
   name: "echo-http",
   requests: ["/_hson", "/_hson/sync"].map((path) => ({ method: "POST", path,
-    handle: (request, context) => binding.handle(request, { principalId: context.principal.id }) })),
+    handle: (request, context) => binding.handle(request, { principalId: context.principal.id,
+      attachment: request.headers.get("x-fixture-view") ?? undefined }) })),
   connections: [{ path: "/ws", accept(_request, connection, context) {
     bind_locus_websocket(locus, {
       send: (message) => connection.send(message),
@@ -44,6 +61,29 @@ try {
   assert.equal(result.type, "ack");
   assert.equal((await echo.actionStatus(action.request.requestId)).state, "succeeded");
   assert.equal((await echo.retryAction(action.request)).type, "ack");
+  {
+    let release!: () => void;
+    heldAction = new Promise<void>((resolve) => { release = resolve; });
+    const original = echo.action("echo", Hson.data.from({ value: 8 }));
+    const before = locus.actionRequests.debug().joinedPendingDuplicateCount;
+    await waitFor(() => locus.actionRequests.debug().pendingRequestCount === 1, "Endpoint-only Action is pending");
+    const retry = echo.retryAction(original.request);
+    // Set rejection observers before testing that the duplicate reached the authority.
+    const outcomes = Promise.allSettled([original, retry]);
+    try {
+      await waitFor(() => locus.actionRequests.debug().joinedPendingDuplicateCount === before + 1,
+        "Same-attachment endpoint-only retry joins the pending invocation");
+      assert.equal((await echo.actionStatus(original.request.requestId)).state, "pending");
+    } finally {
+      release();
+      heldAction = undefined;
+    }
+    for (const outcome of await outcomes) {
+      assert.equal(outcome.status, "fulfilled");
+      assert.equal(outcome.value.type, "ack");
+    }
+    assert.equal(executions, 2);
+  }
   const response = await transport.operations.submit({ type: "action-status", id: "status", clientId: "client", requestId: "request" });
   assert.equal(response.kind, "response");
   const messages: string[] = [];
@@ -64,6 +104,7 @@ try {
     { connection: { principalId: "development-anonymous" } });
   let interruptSync: (() => void) | undefined;
   let syncOpens = 0;
+  const feedRecords: string[][] = [];
   let pauseNextRecovery = false;
   let resumeRecovery: (() => void) | undefined;
   const releaseRecovery = () => {
@@ -81,6 +122,10 @@ try {
     const response = await fetch(input, init);
     if (!recovering || response.body === null || response.status !== 200) return response;
     syncOpens += 1;
+    const records: string[] = [];
+    feedRecords.push(records);
+    const decoder = new TextDecoder();
+    let incomplete = "";
     const source = response.body.getReader();
     let target: ReadableStreamDefaultController<Uint8Array> | undefined;
     let interrupted = false;
@@ -93,6 +138,9 @@ try {
           if (interrupted) return;
           if (next.done) controller.close();
           else {
+            const lines = (incomplete + decoder.decode(next.value, { stream: true })).split("\n");
+            incomplete = lines.pop() ?? "";
+            for (const line of lines) records.push(JSON.parse(line).type);
             controller.enqueue(next.value);
           }
         } catch (cause) { if (!interrupted) controller.error(cause); }
@@ -113,7 +161,27 @@ try {
     closeReplica = () => replica.dispose();
     assert.equal(replica.session.status, "attached");
     assert.equal(replica.sync.status, "caught_up");
-    assert.equal(replica.sync.strategy, "current");
+    assert.deepEqual(feedRecords[0], ["ready", "recovery-plan", "recovery-caught-up"]);
+    {
+      let release!: () => void;
+      heldAction = new Promise<void>((resolve) => { release = resolve; });
+      const original = replica.action("echo", Hson.data.from({ value: 9 }));
+      const before = locus.actionRequests.debug().joinedPendingDuplicateCount;
+      await waitFor(() => locus.actionRequests.debug().pendingRequestCount === 1, "Managed Action is pending");
+      const outcomes = Promise.allSettled([original, replica.retryAction(original.request)]);
+      try {
+        await waitFor(() => locus.actionRequests.debug().joinedPendingDuplicateCount === before + 1,
+          "Same-attachment managed retry joins the pending invocation");
+      } finally {
+        release();
+        heldAction = undefined;
+      }
+      for (const outcome of await outcomes) {
+        assert.equal(outcome.status, "fulfilled");
+        assert.equal(outcome.value.type, "ack");
+      }
+      assert.equal(executions, 3);
+    }
     const ui = replica.data.must("ui");
     if (String(ui.mode) === "document" || ui.source !== "client-local") throw new Error("Expected local data library.");
     ui.at(["value"]).set(23);
@@ -126,11 +194,16 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     assert.equal(replica.sync.appliedRev, locus.rev);
+    await locus.stage((draft) => { draft.data.must("hidden").at([]).set(1); });
+    await waitFor(() => replica.sync.appliedRev === locus.rev, "Invisible changes advance the receiving frontier");
+    assert.deepEqual(feedRecords[0]?.slice(3), ["commit", "progress"]);
+    assert.equal(replica.data("hidden"), undefined);
     const attachmentEpoch = replica.session.epoch;
     pauseNextRecovery = true;
     interruptSync?.();
     for (let i = 0; i < 100 && resumeRecovery === undefined; i++) await new Promise((resolve) => setTimeout(resolve, 10));
     assert.ok(resumeRecovery, "replacement recovery waits before admission");
+    await locus.stage((draft) => { draft.data.must("state").at(["value"]).set(99); });
     await locus.stage((draft) => {
       const state = draft.data.must("state");
 
@@ -141,7 +214,8 @@ try {
       || replica.sync.appliedRev !== locus.rev); i++) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    assert.equal(replica.sync.strategy, "replay");
+    assert.deepEqual(feedRecords[1], ["ready", "recovery-plan", "recovery-snapshot", "recovery-caught-up"]);
+    assert.equal(replica.data.must("state").snap(["value"]), 2);
     assert.equal(replica.sync.appliedRev, locus.rev);
     pauseNextRecovery = true;
     interruptSync?.();
@@ -176,8 +250,8 @@ try {
   try {
     const reconciled = await hsonLiveMap.echo.create({ now: forgedCut, credential: reconcileSession.credential!,
       transport: reconcileTransport });
-    assert.equal(reconciled.sync.strategy, "reconcile");
     assert.equal(reconciled.sync.status, "caught_up");
+    assert.equal(reconciled.data.must("state").snap(["value"]), 2);
     reconciled.dispose();
   } finally { reconcileTransport.dispose(); }
 
@@ -190,18 +264,40 @@ try {
   assert.equal((await binding.handle(new Request(endpoint, { method: "POST", headers: json,
     body: '{"type":"session-create","id":"extra","unexpected":true}' }),
   { principalId: "development-anonymous" })).status, 400);
-  const raw = async (value: unknown, token?: string, suffix = "") => fetch(`${endpoint}${suffix}`, {
-    method: "POST", headers: { ...json, ...(token === undefined ? {} : { "x-hson-attachment": token }) },
+  const raw = async (value: unknown, token?: string, suffix = "", view?: string) => fetch(`${endpoint}${suffix}`, {
+    method: "POST", headers: { ...json, ...(token === undefined ? {} : { "x-hson-attachment": token }),
+      ...(view === undefined ? {} : { "x-fixture-view": view }) },
     body: JSON.stringify(value),
   });
   const rejectedAttach = await raw({ type: "session-attach", id: "wrong-credential", credential: "0".repeat(64) });
   assert.equal(rejectedAttach.status, 200);
   assert.equal((await rejectedAttach.json() as { type: string }).type, "session-rejected");
-  const createdRaw = await raw({ type: "session-create", id: "raw-create" });
+  const createdRaw = await raw({ type: "session-create", id: "raw-create" }, undefined, "", "regular");
   assert.equal(createdRaw.status, 200);
   const capabilityA = createdRaw.headers.get("x-hson-attachment")!;
   assert.match(capabilityA, /^[a-f0-9]{64}$/u);
   const retainedRaw = await createdRaw.json() as { sessionId: string; credential: string; epoch: number };
+  const readCut = async (id: string, view: string): Promise<string> => {
+    const stream = await raw({ type: "recover", id, logicalMapId: locus.logicalMapId }, capabilityA, "/sync", view);
+    assert.equal(stream.status, 200);
+    const reader = stream.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    try {
+      while (!text.includes('"type":"recovery-caught-up"')) {
+        const next = await reader.read();
+        if (next.done) throw new Error("HTTP graph feed terminated before establishing the cut.");
+        text += decoder.decode(next.value, { stream: true });
+      }
+      return text;
+    } finally { await reader.cancel(); }
+  };
+  const beforeContextChange = authorizationInputs.length;
+  const initialRawCut = await readCut("raw-first-feed", "regular");
+  assert.match(initialRawCut, /"name":"state"/);
+  const restrictedRawCut = await readCut("raw-renewed-feed", "restricted");
+  assert.doesNotMatch(restrictedRawCut, /"name":"state"/);
+  assert.deepEqual(authorizationInputs.slice(beforeContextChange), ["restricted"]);
   const statusRequest = { type: "action-status", id: "raw-status", clientId: "raw-client", requestId: "raw-request" };
   assert.equal((await raw(statusRequest, capabilityA)).status, 200);
   assert.equal((await raw(statusRequest, "0".repeat(64))).status, 403);
@@ -281,6 +377,41 @@ try {
     switched.dispose();
   } finally { switchedTransport.dispose(); }
 
+  const socketSession = await locus.session.create({ libraries: ["state", "ui"] },
+    { connection: { principalId: "development-anonymous" } });
+  let physical: WebSocket | undefined;
+  class InterruptibleSocket extends WebSocket {
+    constructor(url: string) { super(url); physical = this; }
+  }
+  const replacementSocket = hsonLiveMap.echo.transport.websocket({ url: `${host.url}/ws`,
+    WebSocketConstructor: InterruptibleSocket });
+  try {
+    const replica = await hsonLiveMap.echo.create({ now: socketSession.now(),
+      credential: socketSession.credential!, transport: replacementSocket });
+    try {
+      const epoch = replica.session.epoch!;
+      const oldSocket = physical!;
+      const local = replica.data.must("ui");
+      if (local.source !== "client-local") throw new Error("Expected the independent local Library.");
+      const heldPath = local.at(["value"]);
+      heldPath.set(31);
+      oldSocket.terminate();
+      await waitFor(() => replica.sync.status !== "caught_up", "Physical WebSocket loss interrupts the graph feed");
+      await locus.stage((draft) => { draft.data.must("state").at(["value"]).set(101); });
+      await locus.stage((draft) => { draft.data.must("state").at(["value"]).set(102); });
+      await waitFor(() => replica.sync.status === "caught_up" && replica.sync.appliedRev === locus.rev,
+        "A fresh WebSocket catches up to the installed authority");
+      assert.notEqual(physical, oldSocket);
+      assert.ok(replica.session.epoch! > epoch);
+      assert.equal(replica.data.must("state").snap(["value"]), 102);
+      assert.equal(heldPath.snap(), 31);
+      assert.equal(socketSession.revoke(), true);
+      await waitFor(() => replica.session.status === "ended", "WebSocket reports terminal revocation");
+      assert.equal(replica.data("state"), undefined);
+      assert.equal(heldPath.snap(), 31);
+    } finally { replica.dispose(); }
+  } finally { replacementSocket.dispose(); }
+
   const fenceTransport = hsonLiveMap.echo.transport.http({ endpoint });
   const fenceEcho = hsonLiveMap.echo.create({ transport: fenceTransport });
   const notices: string[] = [];
@@ -288,9 +419,10 @@ try {
   try {
     fenceEcho.connect();
     const attached = await fenceEcho.session.create();
+    const takenOver = await raw({ type: "session-attach", id: "control-takeover", credential: fenceEcho.session.credential });
+    assert.equal((await takenOver.json() as { type: string }).type, "session-attached");
+    await waitFor(() => notices.includes("fenced"), "Endpoint-only HTTP control stream observes attachment takeover");
     assert.equal(locus.session.get(attached.sessionId)?.revoke(), true);
-    for (let i = 0; i < 100 && !notices.includes("fenced"); i++) await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.equal(notices.includes("fenced"), true, "endpoint-only HTTP control stream observes fencing");
   } finally { stopNotice(); fenceEcho.dispose(); fenceTransport.dispose(); }
   const shutdownRaw = await raw({ type: "session-create", id: "shutdown-session" });
   const shutdownCapability = shutdownRaw.headers.get("x-hson-attachment")!;

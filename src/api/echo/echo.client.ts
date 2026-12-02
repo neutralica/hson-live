@@ -21,7 +21,6 @@ export type EchoEndpointConnectionOptions<TActions extends LocusActionPayloads =
   clientId?: string;
   session?: EchoSessionOptions;
   ids?: EchoEndpointIdFactories;
-  actionMessageId?: "request" | "attempt";
   operationLossError?: (reason: "disconnect" | "fenced" | "ended") => Error;
   additionalReady?: () => boolean;
 }>;
@@ -52,7 +51,6 @@ export function create_echo_semantic_connection_internal<TActions extends LocusA
     ...(options.session?.credential === undefined ? {} : { credential: options.session.credential }),
     sessionRequired: true,
     ...(options.ids === undefined ? {} : { ids: options.ids }),
-    ...(options.actionMessageId === undefined ? {} : { actionMessageId: options.actionMessageId }),
     ...(options.operationLossError === undefined ? {} : { operationLossError: options.operationLossError }),
     ...(options.additionalReady === undefined ? {} : { additionalReady: options.additionalReady }),
     onAvailable: () => {

@@ -78,7 +78,6 @@ export type EchoEndpointOptions<TActions extends LocusActionPayloads = LocusActi
   sessionRequired: boolean;
   credential?: LocusSessionCredential;
   ids?: EchoEndpointIdFactories;
-  actionMessageId?: "request" | "attempt";
   onSequence?: (sequence: number) => void;
   onAttachmentLost?: (reason: "disconnect" | "fenced" | "ended", error: Error) => void;
   operationLossError?: (reason: "disconnect" | "fenced" | "ended") => Error;
@@ -218,7 +217,7 @@ export function create_echo_endpoint_internal<TActions extends LocusActionPayloa
         runtimeOptions.onAvailable?.();
         runtimeOptions.onReadyChange?.();
       } else if (event.kind === "observation-interrupted") {
-        interrupt();
+        interrupt(event.cause);
       } else if (event.kind === "fenced") {
         receive(Object.freeze({ type: "session-fenced", sessionId: event.sessionId, epoch: event.epoch,
           code: "LOCUS_SESSION_ATTACHMENT_FENCED" }));
@@ -243,13 +242,14 @@ export function create_echo_endpoint_internal<TActions extends LocusActionPayloa
     try { stop?.(); } finally { interrupt(); }
   }
 
-  function interrupt(): void {
+  function interrupt(cause?: unknown): void {
     if (disposed) return;
-    const error = runtimeOptions.operationLossError?.("disconnect") ?? new LocusDisconnectedError();
+    const reported = cause instanceof EchoSessionError ? cause : undefined;
+    const error = reported ?? runtimeOptions.operationLossError?.("disconnect") ?? new LocusDisconnectedError();
     rejectEndpointOperations(error);
-    const sessionError = new EchoSessionError("LOCUS_SESSION_DISCONNECTED", "Locus session transport disconnected.", "uncertain");
-    if (pendingSession?.kind === "create") sessionFailure = Object.freeze({ code: sessionError.code,
-      message: sessionError.message, delivery: "uncertain" });
+    const sessionError = reported ?? new EchoSessionError("LOCUS_SESSION_DISCONNECTED", "Locus session transport disconnected.", "uncertain");
+    if (reported !== undefined || pendingSession?.kind === "create") sessionFailure = Object.freeze({ code: sessionError.code,
+      message: sessionError.message, ...(sessionError.delivery === undefined ? {} : { delivery: sessionError.delivery }) });
     rejectPendingSession(sessionError);
     if (sessionStatus === "attached" || sessionStatus === "creating" || sessionStatus === "attaching") {
       sessionStatus = "detached";
@@ -487,7 +487,7 @@ export function create_echo_endpoint_internal<TActions extends LocusActionPayloa
       attemptsByRequest.set(request.requestId, attempts);
       const message = Object.freeze({
           type: "action",
-          id: runtimeOptions.actionMessageId === "attempt" ? attemptId : request.requestId,
+          id: attemptId,
           requestId: request.requestId,
           attemptId,
           clientId,

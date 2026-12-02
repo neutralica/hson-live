@@ -55,9 +55,9 @@ export function make_echo_document_authority(
   let tail = Promise.resolve();
   let disposed = false;
   const revisionWaits = new Set<Readonly<{
-    identity: EchoDocumentStreamIdentity;
     off: () => void;
     reject: (reason: Error) => void;
+    check: () => void;
   }>>();
   const readinessWaits = new Set<(reason: Error) => void>();
 
@@ -95,12 +95,7 @@ export function make_echo_document_authority(
     if (failure !== undefined) {
       for (const reject of [...readinessWaits]) reject(failure);
     }
-    for (const waiter of [...revisionWaits]) {
-      if (failure === undefined && identity_matches(waiter.identity)) continue;
-      if (!revisionWaits.delete(waiter)) continue;
-      waiter.off();
-      waiter.reject(failure ?? new Error("Echo document authority stream identity became incompatible."));
-    }
+    for (const waiter of [...revisionWaits]) waiter.check();
   });
 
   const wait_for_replica_ready = (): Promise<void> => {
@@ -142,30 +137,24 @@ export function make_echo_document_authority(
   const wait_for_revision = (target: number, identity: EchoDocumentStreamIdentity): Promise<void> => {
     if (disposed) return Promise.reject(terminalError());
     if (!identity_matches(identity)) return Promise.reject(new Error("Echo document authority stream identity became incompatible."));
-    if (revision() >= target) return Promise.resolve();
+    if (replicaReady() && revision() >= target) return Promise.resolve();
     return new Promise((resolve, reject) => {
       let off = (): void => {};
-      const waiter = Object.freeze({ identity, off: () => off(), reject });
-      revisionWaits.add(waiter);
-      off = observe(() => {
-        if (!identity_matches(identity)) {
-          if (!revisionWaits.delete(waiter)) return;
-          waiter.off();
-          reject(new Error("Echo document authority stream identity became incompatible."));
-          return;
-        }
-        if (revision() < target) return;
+      const check = (): void => {
+        const failure = replica_failure_error() ?? (identity_matches(identity)
+          ? undefined : new Error("Echo document authority stream identity became incompatible."));
+        if (failure === undefined && (!replicaReady() || revision() < target)) return;
         if (!revisionWaits.delete(waiter)) return;
-        waiter.off();
-        resolve();
-      });
-      if (!identity_matches(identity) && revisionWaits.delete(waiter)) {
-        waiter.off();
-        reject(new Error("Echo document authority stream identity became incompatible."));
-      } else if (revision() >= target && revisionWaits.delete(waiter)) {
-        waiter.off();
-        resolve();
-      }
+        off();
+        if (failure === undefined) resolve();
+        else reject(failure);
+      };
+      const waiter = Object.freeze({ off: () => off(), reject, check });
+      revisionWaits.add(waiter);
+      off = observe(check);
+      // A custom source may publish synchronously inside observe.
+      if (!revisionWaits.has(waiter)) off();
+      else check();
     });
   };
 
@@ -194,7 +183,7 @@ export function make_echo_document_authority(
         }
         if (!identity_matches(identity)) throw new Error("Echo document authority stream identity became incompatible.");
         await wait_for_revision(completionRev, identity);
-        if (!identity_matches(identity)) throw new Error("Echo document authority stream identity became incompatible.");
+        if (disposed || !identity_matches(identity)) throw new Error("Echo document authority stream identity became incompatible.");
       });
       tail = operation.catch(() => {
         // Keep serialization failure-isolated while returning the actual

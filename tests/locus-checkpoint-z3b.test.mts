@@ -572,7 +572,8 @@ await test("Checkpoint durability, activation recovery and size boundaries", asy
     const client = create_recovery_test_driver({ transport: test_echo_transport(pair.client), map: clientMap });
     client.connect();
     await client.session.create();
-    assert.equal((await client.completeRecovery()).strategy, "reconcile");
+    await client.completeRecovery();
+    assert.ok(pair.serverSent.some(raw => JSON.parse(raw).type === "recovery-snapshot"));
     const sessionId = client.session.sessionId;
     assert.ok(sessionId);
     const cut = restored.session.get(sessionId)!.now({ html: "page" });

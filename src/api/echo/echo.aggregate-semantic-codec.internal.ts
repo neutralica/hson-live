@@ -78,7 +78,7 @@ export function decode_echo_hosted_aggregate_synchronization_frame_internal(raw:
     const planFields = ["type", "format", "id", "logicalMapId", "incarnationId", "registryDigest",
       "projectionDigest", "headRev", "outcome",
       ...(Object.hasOwn(value, "projectionSequence") ? ["projectionSequence"] : []),
-      ...(value.outcome === "reject" ? ["error"] : Object.hasOwn(value, "reason") ? ["reason"] : [])];
+      "cutSessionBinding", "initializerDigest", ...(Object.hasOwn(value, "reason") ? ["reason"] : [])];
     if (!has_fields(value, planFields)) throw new Error("Hosted recovery plan fields are malformed.");
     const logicalMapId = required_string(value.logicalMapId);
     const incarnationId = required_string(value.incarnationId);
@@ -88,48 +88,21 @@ export function decode_echo_hosted_aggregate_synchronization_frame_internal(raw:
     const projectionSequence = value.projectionSequence === undefined ? undefined : required_revision(value.projectionSequence);
     if (value.projectionSequence !== undefined && projectionSequence === undefined) throw new Error("Hosted recovery projection sequence is malformed.");
     if (logicalMapId === undefined || incarnationId === undefined || registryDigest === undefined || projectionDigest === undefined || headRev === undefined) throw new Error("Hosted recovery plan is malformed.");
-    if (value.outcome === "reject") {
-      const error = exact_record(value.error, "Hosted recovery rejection");
-      if (!has_fields(error, ["message", ...(Object.hasOwn(error, "code") ? ["code"] : [])])) {
-        throw new Error("Hosted recovery rejection fields are malformed.");
-      }
-      const message = required_string(error.message);
-      if (message === undefined) throw new Error("Hosted recovery rejection is malformed.");
-      return Object.freeze({ type: "recovery-plan", id, logicalMapId, incarnationId, registryDigest, projectionDigest,
-        ...(projectionSequence === undefined ? {} : { projectionSequence }), headRev, outcome: "reject",
-        error: Object.freeze({ ...(typeof error.code === "string" ? { code: error.code } : {}), message }) });
-    }
-    if (value.outcome !== "current" && value.outcome !== "replay" && value.outcome !== "reconcile") throw new Error("Hosted sync plan outcome is invalid.");
-    const outcome: "current" | "replay" | "reconcile" = value.outcome;
+    if (value.outcome !== "current" && value.outcome !== "reconcile") throw new Error("Hosted cut plan outcome is invalid.");
+    const cutSessionBinding = required_string(value.cutSessionBinding);
+    const initializerDigest = required_digest(value.initializerDigest);
+    if (cutSessionBinding === undefined || initializerDigest === undefined) throw new Error("Hosted cut plan requires session and initializer evidence.");
+    const reason = value.reason;
+    if (reason !== undefined && reason !== "no_usable_revision" && reason !== "incarnation_mismatch"
+      && reason !== "registry_mismatch" && reason !== "projection_changed") throw new Error("Hosted cut reason is invalid.");
     return Object.freeze({ type: "recovery-plan", id, logicalMapId, incarnationId, registryDigest, projectionDigest,
-      ...(projectionSequence === undefined ? {} : { projectionSequence }), headRev, outcome,
-      ...(typeof value.reason === "string" ? { reason: value.reason as "no_usable_revision" | "incarnation_mismatch" | "registry_mismatch" | "history_unavailable" | "projection_changed" } : {}) });
+      ...(projectionSequence === undefined ? {} : { projectionSequence }), headRev, outcome: value.outcome, cutSessionBinding, initializerDigest,
+      ...(reason === undefined ? {} : { reason }) });
   }
   if (value.type === "recovery-snapshot") {
-    if (!has_fields(value, ["type", "format", "id", "snapshot"])) throw new Error("Hosted recovery snapshot fields are malformed.");
-    return Object.freeze({ type: "recovery-snapshot", id, snapshot: value.snapshot as AuthorityProjectionSnapshot });
-  }
-  if (value.type === "recovery-commit") {
-    if (!has_fields(value, ["type", "format", "id", "phase", "projectionSequence", "projectionDigest", "commit"])) {
-      throw new Error("Hosted recovery commit fields are malformed.");
-    }
-    if (value.phase !== "body" && value.phase !== "tail") throw new Error("Hosted recovery commit phase is malformed.");
-    const projectionSequence = required_revision(value.projectionSequence);
-    const projectionDigest = required_digest(value.projectionDigest);
-    if (projectionSequence === undefined || projectionDigest === undefined) throw new Error("Hosted recovery commit projection fence is malformed.");
-    return Object.freeze({ type: "recovery-commit", id, phase: value.phase, projectionSequence,
-      projectionDigest, commit: value.commit as LocusLiveProjectedWireEnvelope });
-  }
-  if (value.type === "recovery-progress") {
-    if (!has_fields(value, ["type", "format", "id", "phase", "projectionSequence", "projectionDigest", "progress"])) {
-      throw new Error("Hosted recovery progress fields are malformed.");
-    }
-    if (value.phase !== "body" && value.phase !== "tail") throw new Error("Hosted recovery progress phase is malformed.");
-    const projectionSequence = required_revision(value.projectionSequence);
-    const projectionDigest = required_digest(value.projectionDigest);
-    if (projectionSequence === undefined || projectionDigest === undefined) throw new Error("Hosted recovery progress projection fence is malformed.");
-    return Object.freeze({ type: "recovery-progress", id, phase: value.phase, projectionSequence,
-      projectionDigest, progress: decode_progress(value.progress) });
+    if (!has_fields(value, ["type", "format", "id", "snapshot", "local"])) throw new Error("Hosted cut snapshot fields are malformed.");
+    return Object.freeze({ type: "recovery-snapshot", id, snapshot: value.snapshot as AuthorityProjectionSnapshot,
+      local: admit_locus_local_initializers(value.local) });
   }
   if (value.type === "commit" || value.type === "progress") {
     if (!has_fields(value, ["type", "format", "id", "projectionSequence", "projectionDigest",

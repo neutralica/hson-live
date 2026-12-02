@@ -19,7 +19,7 @@ writes use the [staged Library writer](livemap/api-livemap.md#selection-and-read
 commits update the same browser realization. QUID CSS remains runtime-local in
 a separate later style host. Disposal stops the stylesheet observer and leaves
 the document Library and caller-owned DOM in place. Hosted cuts project CSS
-with the selected document, and Echo applies live, replayed, and fallback CSS
+with the selected document, and Echo applies connected changes and current-cut CSS
 through LiveMap before the adopted styles are updated. Synchronous hosted global
 writes are rejected; `tree.async.css.global` uses the document authority path.
 
@@ -128,9 +128,10 @@ preparation releases the root reservation and prepared Echo; the caller still
 owns the supplied transport. The public `continue_hosted_document` call composes
 these same stages without exposing the preparation controller. It
 resolves only when Echo is caught up and Mirror is active at the current map
-revision. Compatible replay therefore advances the already-adopted nodes in
-place. An incompatible root epoch fails closed through existing Mirror
-continuity rules.
+revision. A confirmed cut keeps the adopted nodes in place, and connected
+moves can preserve their native identity. After a gap, current replacement can
+reconstruct received occurrences. An incompatible root epoch fails closed
+through existing Mirror continuity rules.
 
 Hosted interactions activate after Echo catches up. The optional synchronous
 `registerActions` callback receives the composed client LiveMap's `actions`
@@ -243,8 +244,8 @@ existing server-authorized pathways. A `.q()` child owns independent selection
 disposal, while `.at()` aliases share their anchor's family and namespace.
 
 Disconnect alone does not retire these selections: `active` describes selection
-lifetime, separately from readiness. Authenticated replay can preserve surviving
-occurrences through movement. Full reconciliation can retain the composed map
+lifetime, separately from readiness. Connected updates can preserve surviving
+occurrences through movement. Current-cut replacement can retain the composed map
 epoch and local state while retiring replaced projected occurrence evidence,
 including equal content. Fresh hosted reconstruction establishes fresh selection
 lifetimes; old selections never revive through restored paths or names.

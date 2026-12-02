@@ -1,3 +1,4 @@
+import { EchoSyncError } from "./echo.error.js";
 import type {
   EchoAttachmentEvent,
   EchoFiniteOperationOutcome,
@@ -12,6 +13,22 @@ import type {
 } from "../../types/echo.transport.types.js";
 import { decodeEndpointMessage, encodeEndpointMessage } from "./echo.semantic-codec.internal.js";
 import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES, LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../locus/locus.aggregate.protocol.js";
+import { HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted-limits.internal.js";
+
+const MAX_PENDING_GRAPH_BYTES = HOSTED_MAX_SNAPSHOT_BYTES + DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES;
+const utf8 = new TextEncoder();
+
+type IncomingSync = {
+  id: string;
+  observer: EchoSynchronizationObserver;
+  socket: EchoWebSocketLike;
+  signal?: EchoCancellationSignal;
+  abort?: () => void;
+  queue: Array<Readonly<{ output: EchoSynchronizationOutput; bytes: number }>>;
+  queuedBytes: number;
+  draining: boolean;
+  overflowed: boolean;
+};
 
 export type EchoWebSocketLike = Readonly<{
   readonly readyState: number;
@@ -69,11 +86,9 @@ export function create_echo_websocket_transport(options: EchoWebSocketTransportO
   let opening: Promise<EchoWebSocketLike> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
-  let currentSync: Readonly<{ id: string; observer: EchoSynchronizationObserver; socket: EchoWebSocketLike;
-    signal?: EchoCancellationSignal; abort?: () => void }> | undefined;
+  let currentSync: IncomingSync | undefined;
   let syncOpeningGeneration = 0;
   let aggregateCodec: typeof import("./echo.aggregate-semantic-codec.internal.js") | undefined;
-  let syncTail = Promise.resolve();
 
   const emit = (event: EchoAttachmentEvent): void => {
     for (const listener of [...listeners]) {
@@ -86,10 +101,47 @@ export function create_echo_websocket_transport(options: EchoWebSocketTransportO
   const endSync = (end: EchoSynchronizationEnd): void => {
     const active = currentSync;
     currentSync = undefined;
-    syncTail = Promise.resolve();
-    if (active?.signal !== undefined && active.abort !== undefined) active.signal.removeEventListener("abort", active.abort);
-    try { active?.observer.onEnd(end); } catch { /* Adapter teardown must still complete. */ }
+    if (active === undefined) return;
+    active.queue.length = 0;
+    if (active.signal !== undefined && active.abort !== undefined) active.signal.removeEventListener("abort", active.abort);
+    try { active.observer.onEnd(end); } catch { /* Adapter teardown must still complete. */ }
   };
+
+  function queueSyncOutput(active: IncomingSync, output: EchoSynchronizationOutput, raw: string): void {
+    if (active.overflowed) return;
+    const bytes = utf8.encode(raw).byteLength;
+    if (active.queuedBytes + bytes > MAX_PENDING_GRAPH_BYTES) {
+      active.queue.length = 0;
+      active.overflowed = true;
+      active.socket.close(4000, "Echo graph receive buffer exceeded.");
+      return;
+    }
+    active.queuedBytes += bytes;
+    active.queue.push({ output, bytes });
+    if (active.draining) return;
+    active.draining = true;
+    queueMicrotask(() => { void drainSync(active); });
+  }
+
+  async function drainSync(active: IncomingSync): Promise<void> {
+    try {
+      while (currentSync === active && !active.overflowed) {
+        const queued = active.queue.shift();
+        if (queued === undefined) break;
+        await active.observer.onOutput(queued.output);
+        active.queuedBytes -= queued.bytes;
+      }
+    } catch (cause) {
+      if (currentSync === active && !active.overflowed) endSync(Object.freeze({ kind: "invalid", cause }));
+    } finally { active.draining = false; }
+  }
+
+  function closeSynchronizationSocket(current: EchoWebSocketLike, reason: string): void {
+    if (socket !== current || current.readyState !== 1) return;
+    current.close(1000, reason);
+    // Detach must observe closure before a native asynchronous close event.
+    if (socket === current) emit(Object.freeze({ kind: "observation-interrupted" }));
+  }
 
   function scheduleReconnect(): void {
     if (disposed || listeners.size === 0 || retry !== undefined) return;
@@ -110,6 +162,7 @@ export function create_echo_websocket_transport(options: EchoWebSocketTransportO
     socket = created;
     opening = new Promise<EchoWebSocketLike>((resolve, reject) => {
       let settled = false;
+      let attachment: Readonly<{ sessionId: string; epoch: number }> | undefined;
       const onOpen = (): void => {
         if (disposed || socket !== created) return;
         settled = true;
@@ -135,6 +188,10 @@ export function create_echo_websocket_transport(options: EchoWebSocketTransportO
           } else if (control !== undefined) {
             const id = outcome_id(control);
             const correlated = id !== undefined ? pending.get(id) : undefined;
+            if (correlated !== undefined && (control.type === "session-created" || control.type === "session-attached")) {
+              attachment = Object.freeze({ sessionId: control.sessionId, epoch: control.epoch });
+            }
+            if (control.type === "session-detached") attachment = undefined;
             correlated?.(Object.freeze({ kind: "response", outcome: control }));
             if (control.type === "session-ended" && correlated === undefined) {
               emit(Object.freeze({ kind: "ended", sessionId: control.sessionId, epoch: control.epoch }));
@@ -145,17 +202,14 @@ export function create_echo_websocket_transport(options: EchoWebSocketTransportO
             const active = currentSync;
             if (active?.socket !== created) return;
             if (output.id !== active.id) return;
-            syncTail = syncTail.then(() => currentSync === active ? active.observer.onOutput(output) : undefined).then(() => undefined);
-            void syncTail.catch((cause) => {
-              if (currentSync === active) endSync(Object.freeze({ kind: "invalid", cause }));
-            });
+            queueSyncOutput(active, output, event.data);
           }
         } catch (cause) {
           endSync(Object.freeze({ kind: "invalid", cause }));
           created.close(1003, "Malformed Echo frame.");
         }
       };
-      const onClose = (): void => {
+      const onClose = (event?: unknown): void => {
         created.removeEventListener("open", onOpen);
         created.removeEventListener("message", onMessage);
         created.removeEventListener("close", onClose);
@@ -166,9 +220,21 @@ export function create_echo_websocket_transport(options: EchoWebSocketTransportO
         if (!settled) reject(new Error("Echo WebSocket closed before opening."));
         if (disposed) return;
         interruptPending(new Error("Echo WebSocket closed."));
-        endSync(Object.freeze({ kind: "interrupted" }));
+        const code = typeof event === "object" && event !== null && "code" in event ? event.code : undefined;
+        const reason = typeof event === "object" && event !== null && "reason" in event ? event.reason : undefined;
+        const cause = currentSync?.overflowed
+          ? new EchoSyncError("LOCUS_SYNC_FEED_OVERFLOW", "Echo graph receive buffer exceeded.")
+          : code === 1012 && reason === "LOCUS_SYNC_GRANT_CHANGED"
+            ? new EchoSyncError(reason, "The hosted graph grant changed.")
+            : undefined;
+        const disposition = code === 1012 && reason === "LOCUS_SESSION_FENCED" ? "fenced"
+          : code === 1012 && reason === "LOCUS_SESSION_ENDED" ? "ended" : undefined;
+        if (disposition !== undefined && attachment !== undefined) {
+          emit(Object.freeze({ kind: disposition, ...attachment }));
+        }
+        endSync(Object.freeze({ kind: "interrupted", ...(cause === undefined ? {} : { cause }) }));
         emit(Object.freeze({ kind: "observation-interrupted" }));
-        scheduleReconnect();
+        if (disposition === undefined) scheduleReconnect();
       };
       const onError = (): void => {
         if (socket !== created) return;
@@ -257,10 +323,11 @@ export function create_echo_websocket_transport(options: EchoWebSocketTransportO
         const abort = (): void => {
           if (currentSync !== active) return;
           endSync(Object.freeze({ kind: "cancelled" }));
-          if (socket === current && current.readyState === 1) current.close(1000, "Echo synchronization cancelled.");
+          closeSynchronizationSocket(current, "Echo synchronization cancelled.");
         };
-        const active = Object.freeze({ id: request.id, observer, socket: current,
-          ...(options?.signal === undefined ? {} : { signal: options.signal, abort }) });
+        const active: IncomingSync = { id: request.id, observer, socket: current,
+          ...(options?.signal === undefined ? {} : { signal: options.signal, abort }),
+          queue: [], queuedBytes: 0, draining: false, overflowed: false };
         currentSync = active;
         options?.signal?.addEventListener("abort", abort, { once: true });
         if (options?.signal?.aborted) { abort(); throw options.signal.reason ?? new Error("Echo synchronization opening was cancelled."); }
@@ -274,7 +341,7 @@ export function create_echo_websocket_transport(options: EchoWebSocketTransportO
           endSync(Object.freeze({ kind: "cancelled" }));
           // The current WebSocket protocol has no recovery-cancel frame.
           // Closing this physical adapter binding resets its server subscription.
-          if (socket === current && current.readyState === 1) current.close(1000, "Echo synchronization cancelled.");
+          closeSynchronizationSocket(current, "Echo synchronization cancelled.");
         } });
       },
     }),

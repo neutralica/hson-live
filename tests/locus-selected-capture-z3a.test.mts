@@ -33,7 +33,7 @@ await test("Selected capture excludes unselected state and remains checkpointabl
   const { locus } = create_registry_locus_internal({ map, libraries,
     defaultProjection: { libraries: ["page"] },
     authorizeProjection: () => ({ libraries: ["page"] }),
-  }, { maxHistoryBytes: 1 });
+  });
 
   const serverListeners = new Set<(raw: string) => void>();
   const clientListeners = new Set<(raw: string) => void>();
@@ -100,7 +100,7 @@ await test("Selected capture excludes unselected state and remains checkpointabl
 
   const { locus: zeroLocus } = create_registry_locus_internal({ map, libraries,
     defaultProjection: { libraries: [] }, authorizeProjection: () => ({ libraries: [] }),
-  }, { maxHistoryBytes: 1 });
+  });
   let detachZero = bind_locus_websocket(zeroLocus, serverSocket);
   const endpoint = create_echo_aggregate_client_internal({ transport: test_echo_transport(clientSocket), logicalMapId: zeroLocus.logicalMapId });
   const zeroInitial = await endpoint.connect();
