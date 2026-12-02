@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Hson, hsonTransform, hsonLiveMap, hsonLiveHost, type LocusActionContext, type LocusWebSocketLike, type HsonSchema } from "hson-live";
-import { bind_locus_websocket } from "hson-live/locus";
+import { bind_locus_http, bind_locus_websocket } from "hson-live/locus";
 import { test_echo_transport } from "../helpers/public-echo-websocket-transport.mts";
 
 import { DeckSchema } from "./hson-schema-document/out/deck.js";
@@ -220,8 +220,11 @@ export async function collection_capability_cases() {
     await changing.asObject()!.object.setKey("n", 2);
 
     const session = await locus.session.create({ libraries: ["deck", "state", "page", "ui"] });
-    const pair = sockets(), detach = bind_locus_websocket(locus, pair.server);
-    const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
+    const binding = bind_locus_http(locus, { endpoint: "/libraries" });
+    const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://fixture.test/libraries",
+      fetch: (input, init) => binding.handle(new Request(input, init), {}),
+    });
+    const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport });
     try {
       const projected = echo.data.must("state"), ui = echo.data.must("ui");
       if (String(projected.mode) === "document" || String(ui.mode) === "document" || ui.source !== "client-local") throw Error("Expected data sources");
@@ -238,9 +241,14 @@ export async function collection_capability_cases() {
       assert.equal(rejected.type, "error");
       assert.equal(actionReads, 1);
       await session.update({ libraries: ["page", "ui"] });
-      await new Promise(resolve => setTimeout(resolve, 0));
+      for (let attempt = 0; attempt < 300 && echo.data("state") !== undefined; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      assert.equal(echo.data("state"), undefined);
       assert.throws(() => read.array.length(), /stale|unknown|revoked|retired|library|authority/i);
-    } finally { echo.dispose(); detach(); }
+      assert.equal(echo.data.must("ui"), ui);
+      assert.deepEqual(ui.at(["values"]).snap(), [1, 2]);
+    } finally { echo.dispose(); transport.dispose(); binding.dispose(); }
   } finally { await application.dispose(); locus.dispose(); }
   await assert.rejects(retained.push(1), /disposed|closed|faulted/i);
 }
