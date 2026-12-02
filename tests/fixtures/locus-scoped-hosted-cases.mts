@@ -223,6 +223,7 @@ export async function hosted_scoped_cases(check: (name: string, run: () => Promi
         assert.match(a.session.now({ html: "bare" }).html, /Bare/);
         assert.match(document(a.echo).render(), /^<!doctype html><html><head><style/);
         const saved = locus.cut({ data: [], documents: ["page"], html: "page" });
+        assert.ok("html" in saved);
         assert.match(saved.html, /^<!doctype html><html><head><style/);
         const savedDocument = saved.libs.libraries.find(entry => entry.name === "page");
         assert.equal(savedDocument?.scopes?.occurrences.length, scopes.occurrences.length);
