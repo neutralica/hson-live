@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform, Hson, enable_interactions, add_interaction } from "../../src/index.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
-import { create_locus_hosted_aggregate_internal as create, type LocusHostedAggregateGateInput, type LocusHostedAggregateStageWriter } from "../../src/api/locus/locus.aggregate.ts";
+import { create_locus_hosted_aggregate_internal as create, type LocusHostedAggregateStageWriter } from "../../src/api/locus/locus.aggregate.ts";
 import { prepare_locus_scoped_commit_internal as encode } from "../../src/api/locus/locus.scoped-preparation.internal.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { project_locus_live_transition_internal } from "../../src/api/locus/locus.live-projection.ts";
@@ -15,6 +15,11 @@ import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../
 import { canonical_graph_equal } from "../../src/api/livemap/livemap.document.install.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import type { LiveMapGraphOp } from "../../src/types/livemap.types.ts";
+
+type Installation = Readonly<{
+  transition: import("../../src/api/livemap/livemap.authority.ts").PreparedLiveMapAuthorityTransition;
+  commit: import("../../src/api/livemap/livemap.hosted.ts").HostedAggregateCommit;
+}>;
 
 const node = (text: string) => { const value = hsonTransform.fromHson(text).toNode().$_content[0]; assert.ok(is_Node(value)); return value; };
 const connector = (member = "panel") => node(`<hson-part lib="parts" at="${member}"/>`);
@@ -69,14 +74,14 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
       const ledger = a.identityEpoch().issued();
       let gates = 0, observations = 0;
       const stop = map.commits.observe(() => observations++);
-      const locus = create({ map, scopedDocuments: true, prepareGate(input) {
+      const locus = create({ map, scopedDocuments: true, beforeInstall(transition, commit) {
         gates++;
         assert.equal(map.rev, 0); assert.equal(observations, 0);
         assert.equal(a.identityEpoch().issued(), ledger);
         assert.equal(a.documentScopes(ids[1]!), undefined);
         assert.equal(a.documentScopes(ids[0]!)!.occurrences.length, 1);
-        assert.deepEqual(input.commit.replay.operations.map(entry => [entry.library, entry.scoped !== undefined]), [["page", true], ["flat", false]]);
-        assert.deepEqual(encode(map, input.transition).operations.map(entry => entry.domain), ["document", cssOnly ? "css" : "graph"]);
+        assert.deepEqual(commit.replay.operations.map(entry => [entry.library, entry.scoped !== undefined]), [["page", true], ["flat", false]]);
+        assert.deepEqual(encode(map, transition).operations.map(entry => entry.domain), ["document", cssOnly ? "css" : "graph"]);
       } });
       try {
         await locus.stage(w => {
@@ -87,7 +92,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
         });
         assert.equal(gates, 1); assert.equal(map.rev, 1); assert.equal(observations, 1);
         assert.equal(a.documentScopes(ids[1]!), undefined);
-        assert.equal(a.captureSemanticCheckpoint().libraries.find(entry => entry.name === "flat")!.scopes, undefined);
+        assert.equal(a.captureSemanticState().libraries.find(entry => entry.name === "flat")!.scopes, undefined);
         const before = ids.map(id => ({ root: a.root(id), graph: JSON.stringify(a.root(id)), overlay: a.documentOverlay(id),
           css: a.stylesheet(id), scopes: a.documentScopes(id) }));
         const issued = a.identityEpoch().issued(), epoch = a.identityEpoch().current();
@@ -112,20 +117,18 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
     const f = fixture(), effective = await projection(f), initial = f.a.scopedDocumentState(f.library);
     const r = hsonLiveMap.fromLibraries({ page: { document: '<aside/>' } }), ra = authority(r), rl = ra.libraries()[0]!;
     const before = ra.prepareScopedDocumentRestoration(rl, initial);
-    let gate!: LocusHostedAggregateGateInput, portable!: ReturnType<typeof encode>, projected!: ReturnType<typeof encode>;
+    let gate!: Installation, portable!: ReturnType<typeof encode>, projected!: ReturnType<typeof encode>;
     const locus = create({ map: f.map, scopedDocuments: true,
-      prepareGate(input) {
-        gate = input; portable = encode(f.map, input.transition); projected = encode(f.map, input.transition, effective);
-        for (const op of [input.commit.operations[0]!.operation, input.transition.commit.operations[0]!.operation]) {
+      beforeInstall(transition, commit) {
+        gate = { transition, commit }; portable = encode(f.map, transition); projected = encode(f.map, transition, effective);
+        for (const op of [commit.operations[0]!.operation, transition.commit.operations[0]!.operation]) {
           assert.ok("domain" in op && op.domain === "graph" && op.op === "insert-content");
           if (!("domain" in op) || op.domain !== "graph" || op.op !== "insert-content" || !is_Node(op.content)) throw Error();
           const content = op.content;
           assert.throws(() => { content.$_tag = "forged"; }, TypeError);
         }
         assert.equal(f.map.rev, 0); assert.ok(equal(initial, f.a.scopedDocumentState(f.library)));
-      },
-      gate(input) {
-        assert.equal(input, gate); assert.deepEqual(encode(f.map, input.transition), portable);
+        assert.deepEqual(encode(f.map, transition), portable);
         assert.throws(() => f.a.acquireLocalDocumentIdentity(f.library, path([0, 0, 1, 0, 0]), "ABCDEFGHIJ"), /reserved|pending/);
       },
     });
@@ -154,38 +157,38 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
     assert.throws(() => encode(f.map, gate.transition), /stale/);
     assert.throws(() => make_portable_aggregate_commit(accepted!), /Echo/);
     assert.equal(project_locus_live_transition_internal(accepted!, effective).kind, "commit");
-    assert.throws(() => f.map.capture(), /Echo\/checkpoint/);
-    assert.ok(f.a.captureSemanticCheckpoint().libraries.some(entry => entry.scopes !== undefined));
+    assert.throws(() => f.map.capture(), /Echo or a Locus cut/);
+    assert.ok(f.a.captureSemanticState().libraries.some(entry => entry.scopes !== undefined));
     assert.throws(() => f.a.captureDocumentSsr(f.library, []), /inactive/);
     locus.dispose();
   });
   await check("graph-identical namespace and occurrence-only replacements advance authoritative revisions", async () => {
-    const f = fixture(), commits: LocusHostedAggregateGateInput[] = [];
-    const locus = create({ map: f.map, scopedDocuments: true, prepareGate: input => { commits.push(input); } });
+    const f = fixture(), commits: Installation[] = [];
+    const locus = create({ map: f.map, scopedDocuments: true, beforeInstall: (transition, commit) => { commits.push({ transition, commit }); } });
     await locus.stage(writer => insert(writer, 0, "plain"));
     const before = f.a.scopedDocumentState(f.library);
     await locus.stage(writer => replace(writer, 0, "plain"));
     await locus.stage(writer => replace(writer, 0, "plain"));
     await locus.stage(writer => replace(writer, 0, "named"));
-    assert.deepEqual(commits.map(input => [input.baseRevision, input.nextRevision]), [[0, 1], [1, 2], [2, 3], [3, 4]]);
+    assert.deepEqual(commits.map(({ commit }) => [commit.prevRev, commit.rev]), [[0, 1], [1, 2], [2, 3], [3, 4]]);
     assert.ok(canonical_graph_equal(before.root, f.a.scopedDocumentState(f.library).root));
-    for (const input of commits.slice(1)) {
-      const effect = input.commit.replay.operations[0]!.scoped!;
+    for (const { commit } of commits.slice(1)) {
+      const effect = commit.replay.operations[0]!.scoped!;
       assert.equal(effect.retired.length, 1); assert.equal(effect.created.length, 1); assert.equal(effect.ordinal, 0);
-      assert.equal(effect.styles.length, 0); assert.equal(input.commit.changed, true);
+      assert.equal(effect.styles.length, 0); assert.equal(commit.changed, true);
     }
     assert.equal(commits[1]!.commit.replay.operations[0]!.scoped!.before, commits[1]!.commit.replay.operations[0]!.scoped!.after);
     assert.equal(f.a.scopedDocumentState(f.library).scopes.occurrences[0]!.bindings[0]!.name, "label");
     locus.dispose();
   });
-  await check("failed operation prefix and durable refusal leave all installed state and observations unchanged", async () => {
+  await check("failed operation prefix and installation preparation refusal leave all installed state and observations unchanged", async () => {
     const f = fixture(), initial = f.a.scopedDocumentState(f.library), issued = f.a.identityEpoch().issued();
     let observations = 0, gates = 0;
     const off = f.map.commits.observe(() => observations++);
-    const locus = create({ map: f.map, scopedDocuments: true, gate() { gates++; throw Error("durable refusal"); } });
+    const locus = create({ map: f.map, scopedDocuments: true, beforeInstall() { gates++; throw Error("installation preparation refusal"); } });
     await assert.rejects(locus.stage(writer => { insert(writer); insert(writer, 1, "missing"); }), /Unknown Part/);
     assert.equal(gates, 0);
-    await assert.rejects(locus.stage(writer => insert(writer)), /durable refusal/);
+    await assert.rejects(locus.stage(writer => insert(writer)), /installation preparation refusal/);
     assert.equal(gates, 1); assert.equal(f.map.rev, 0); assert.equal(f.a.identityEpoch().issued(), issued);
     assert.equal(observations, 0); assert.ok(equal(initial, f.a.scopedDocumentState(f.library)));
     off(); locus.dispose();
@@ -334,35 +337,39 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
   });
   await check("CSS mixed preparation and dynamic occurrence evidence support subsequent writes", async () => {
     const f = fixture(); let gates = 0;
-    const locus = create({ map: f.map, scopedDocuments: true, gate() { gates++; } });
+    const locus = create({ map: f.map, scopedDocuments: true, beforeInstall() { gates++; } });
     await locus.stage(writer => { insert(writer); document(writer).css.stylesheet("main{color:red}"); });
     assert.equal(gates, 1); assert.equal(f.map.rev, 1); locus.dispose();
     gates = 0;
     // Dynamic construction now installs the same complete evidence as initial composition.
     const initial = hsonLiveMap.fromLibraries({ parts: { parts: { leaf: { kind: "document", document: '<b hson:part/>' } } } });
     initial.addLibraries({ page: { document: '<main <hson-part lib="parts" at="leaf"/>/>' } });
-    const blocked = create({ map: initial, scopedDocuments: true, gate() { gates++; } });
+    const blocked = create({ map: initial, scopedDocuments: true, beforeInstall() { gates++; } });
     await blocked.stage(writer => document(writer).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "new"));
     assert.equal(gates, 1); blocked.dispose();
   });
-  await check("durable suspension reserves the complete batch and queues the next revision", async () => {
-    const f = fixture();
-    let release!: () => void, entered!: () => void;
-    const pending = new Promise<void>(resolve => { release = resolve; });
-    const started = new Promise<void>(resolve => { entered = resolve; });
-    let gates = 0, observations = 0;
+  await check("an asynchronous graph Action retains the FIFO through scoped installation", async () => {
+    const f = fixture(), entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+    let installations = 0, observations = 0;
     const off = f.map.commits.observe(() => observations++);
-    const locus = create({ map: f.map, scopedDocuments: true, async gate(input) {
-      if (++gates === 1) { entered(); await pending; }
-      assert.equal(encode(f.map, input.transition).rev, input.nextRevision);
+    const locus = create({ map: f.map, scopedDocuments: true, beforeInstall(transition, commit) {
+      installations++;
+      assert.equal(encode(f.map, transition).rev, commit.rev);
+      assert.throws(() => f.a.acquireLocalDocumentIdentity(f.library, path([0, 0, 1, 0, 0]), "ABCDEFGHIJ"), /reserved/);
     } });
-    const first = locus.stage(writer => insert(writer, 0, "plain")); await started;
-    const second = locus.stage(writer => replace(writer, 0, "plain"));
-    await Promise.resolve(); assert.equal(f.map.rev, 0); assert.equal(gates, 1); assert.equal(observations, 0);
-    assert.throws(() => f.a.acquireLocalDocumentIdentity(f.library, path([0, 0, 1, 0, 0]), "ABCDEFGHIJ"), /reserved/);
-    release(); await first; await second;
-    assert.equal(f.map.rev, 2); assert.equal(gates, 2); assert.equal(observations, 2);
-    off(); locus.dispose();
+    try {
+      const first = locus.executeAction(async writer => {
+        entered.resolve();
+        await release.promise;
+        insert(writer, 0, "plain");
+      });
+      await entered.promise;
+      const second = locus.stage(writer => replace(writer, 0, "plain"));
+      await Promise.resolve(); assert.equal(f.map.rev, 0); assert.equal(observations, 0);
+      release.resolve();
+      await first; await second;
+      assert.equal(f.map.rev, 2); assert.equal(installations, 2); assert.equal(observations, 2);
+    } finally { release.resolve(); off(); locus.dispose(); }
   });
   await check("private projection retains existing interaction grants and filters hidden effects", async () => {
     const f = fixture(); enable_interactions(f.map);
@@ -375,8 +382,8 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
       undefined, () => ({ libraries: ["page"], systemFeatures: ["interactions"] }));
     const granted = await normalize_locus_effective_projection(policy, { libraries: ["page"], systemFeatures: ["interactions"] });
     const absent = await normalize_locus_effective_projection(policy, { libraries: ["page"] });
-    const locus = create({ map: f.map, scopedDocuments: true, prepareGate(input) {
-      const complete = encode(f.map, input.transition, granted), without = encode(f.map, input.transition, absent);
+    const locus = create({ map: f.map, scopedDocuments: true, beforeInstall(transition, commit) {
+      const complete = encode(f.map, transition, granted), without = encode(f.map, transition, absent);
       assert.deepEqual(complete.operations.map(op => op.library), ["page", "@hson/canonical-interactions"]);
       assert.deepEqual(without.operations.map(op => op.library), ["page"]);
       assert.ok(JSON.stringify(complete.operations[1]).includes("footer"));
@@ -397,7 +404,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
   });
   await check("identical nested styled replacements retain distinct commits and immutable earlier evidence", async () => {
     const f = fixture(), evidence: ReturnType<typeof encode>[] = [];
-    const locus = create({ map: f.map, scopedDocuments: true, prepareGate(input) { evidence.push(encode(f.map, input.transition)); } });
+    const locus = create({ map: f.map, scopedDocuments: true, beforeInstall(transition, commit) { evidence.push(encode(f.map, transition)); } });
     await locus.stage(writer => insert(writer));
     const initial = f.a.scopedDocumentState(f.library), retained = JSON.stringify(evidence[0]);
     await locus.stage(writer => replace(writer)); await locus.stage(writer => replace(writer));
@@ -415,8 +422,8 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
     const map = hsonLiveMap.fromLibraries({ parts: { parts: { plain: { kind: "document", document: '<i hson:part @:root/>' } } },
       page: { document: '<main <footer/>/>' }, second: { document: '<main <footer/>/>' } });
     const a = authority(map);
-    const locus = create({ map, scopedDocuments: true, prepareGate(input) {
-      const entries = encode(map, input.transition).operations;
+    const locus = create({ map, scopedDocuments: true, beforeInstall(transition, commit) {
+      const entries = encode(map, transition).operations;
       assert.deepEqual(entries.map(entry => [entry.library, entry.domain === "document" && "ordinal" in entry.effect ? entry.effect.ordinal : -1]),
         [["page", 0], ["second", 0], ["page", 1]]);
     } });
@@ -432,7 +439,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
   });
   await check("public managed Part delivery remains blocked while ordinary hosted commits remain available", async () => {
     const f = fixture(); let gates = 0;
-    const locus = create({ map: f.map, gate() { gates++; } });
+    const locus = create({ map: f.map, beforeInstall() { gates++; } });
     await assert.rejects(locus.stage(writer => insert(writer, 0, "plain")), /scoped evidence.*Echo/);
     assert.equal(f.map.rev, 0); assert.equal(gates, 0);
     const accepted = await locus.stage(writer => document(writer).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "ordinary"));

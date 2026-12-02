@@ -36,7 +36,7 @@ export function direct_data_part_cases(): void {
     document: { kind: "document", document: '<main hson:part doc:record="%{incoming}" <hson-part ^{record}/>/>' },
   } } });
   const parts = map.parts.components, owner = internal_livemap_aggregate_authority(map);
-  const before = owner.captureSemanticCheckpoint(), issued = owner.identityEpoch().issued();
+  const before = owner.captureSemanticState(), issued = owner.identityEpoch().issued();
   // Different invocations of one immutable definition retain their own values and shapes.
   const values: import("../../src/api/data/hson-data.js").HsonDataInput[] = [{ count: 42, label: "Example" }, ["42", 42, true, null, -0, [], {}], 42, true, false, null, -0,
     {}, [], { nested: [[], {}, { text: "", zero: -0, booleanText: "true", nullText: "null" }] }];
@@ -55,7 +55,7 @@ export function direct_data_part_cases(): void {
   direct.count = 99;
   const listSource = parts.list.write({ incoming: ["42", 42, true, null, -0] });
   const scalarSources = [42, true, false, null, -0].map(incoming => parts.value.write({ incoming }));
-  assert.deepEqual(owner.captureSemanticCheckpoint(), before);
+  assert.deepEqual(owner.captureSemanticState(), before);
   assert.equal(owner.identityEpoch().issued(), issued);
   map.addLibraries({ page: { document: Hson.document`<section ${recordSource} ${listSource} ${scalarSources.join(" ")}/>` },
     forwarded: { document: parts.forward.write({ incoming: { label: "Forwarded", count: 7 } }) } });
@@ -87,7 +87,7 @@ export function direct_data_part_cases(): void {
   assert.throws(() => parts.document.write({ incoming: {} }), /finite scalar/);
   assert.throws(() => parts.document.write({ incoming: false }), /serialized strings/);
   assert.throws(() => parts.record.write({ record: {} }), /unexpected/);
-  const checkpoint = owner.captureSemanticCheckpoint(), ledger = owner.identityEpoch().issued();
+  const checkpoint = owner.captureSemanticState(), ledger = owner.identityEpoch().issued();
   rejects_unsupported(value => Reflect.apply(parts.value.write, undefined, [{ incoming: value }]));
   // Source-looking strings are ordinary Data; explicit source admission rejects invalid claims.
   for (const incoming of ["<broken", '<p @000000001/>', '<_hson_obj @000000001>']) {
@@ -100,7 +100,7 @@ export function direct_data_part_cases(): void {
   // A supported value can still fail its receiving use; that remains a composition failure.
   const wrongShape = parts.record.write({ incoming: { count: 1 } });
   assert.throws(() => map.addLibraries({ rejected: { document: wrongShape } }), /label/);
-  assert.deepEqual(owner.captureSemanticCheckpoint(), checkpoint);
+  assert.deepEqual(owner.captureSemanticState(), checkpoint);
   assert.equal(owner.identityEpoch().issued(), ledger);
   const hostile = new Proxy({}, { ownKeys() {
     map.addLibraries({ duringCapture: { json: 1 } }); return [];

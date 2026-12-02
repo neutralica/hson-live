@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { hsonLiveMap } from "hson-live/livemap";
-import { FileCheckpointAdapter } from "../helpers/file-checkpoint-adapter.mts";
-import { definition, assert_cut } from "./locus-scoped-ssr-cases.mts";
+import { readFileSync } from "node:fs";
+import { definition, page as later, assert_cut } from "./locus-scoped-ssr-cases.mts";
 const [file, revision] = process.argv.slice(2);
 assert.ok(file && revision);
-const locus = await hsonLiveMap.locus.resume({ ...definition[0] }, { ...definition[1], logicalMapId: "h2-restart", persistence: new FileCheckpointAdapter(file) });
+const locus = hsonLiveMap.locus.create({ ...definition[0], later: { ...later, access: "shared" } }, { ...definition[1], logicalMapId: "h2-restart", restore: JSON.parse(readFileSync(file, "utf8")) });
 const restoredRevision = locus.rev;
 try {
   const session = await locus.session.create({ libraries: ["page", "flat", "later", "bare"] });
-  assert.equal(restoredRevision, Number(revision));
+  assert.equal(restoredRevision, 0);
   const page = session.now({ html: "page" }); assert_cut(JSON.parse(JSON.stringify(page)), 3);
   assert.match(page.html, /title="tail"/); assert.match(page.html, /color:purple/);
   assert_cut(JSON.parse(JSON.stringify(session.now({ html: "later" }))), 5);
   assert_cut(JSON.parse(JSON.stringify(session.now({ html: "bare" }))), 0);
-  const flat = session.now({ html: "flat" }); assert_cut(JSON.parse(JSON.stringify(flat))); assert.match(flat.html, /title="checkpoint"/);
+  const flat = session.now({ html: "flat" }); assert_cut(JSON.parse(JSON.stringify(flat))); assert.match(flat.html, /title="first-cut"/);
   assert.equal(flat.libs.libraries.find(e => e.name === "flat")!.scopes, undefined);
   const reconstructed = locus.doc.must("later").q("left")!, label = reconstructed.q("child")!.q("label")!;
   reconstructed.dispose(); assert.equal(label.active, true);

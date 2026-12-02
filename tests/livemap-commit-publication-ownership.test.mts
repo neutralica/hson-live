@@ -300,14 +300,14 @@ await check("multi-Library Data, Parts and scoped Document topology owns nested 
   assert.deepEqual(returned, retained);
 });
 
-await check("Locus gates cannot change the hosted description accepted and returned later", async () => {
+await check("Locus before-install observers receive the immutable commit later published", async () => {
   const map = hsonLiveMap.fromLibraries({ state: { json: { items: [] } } });
   let expected: HostedAggregateCommit | undefined, observed: HostedAggregateCommit | undefined;
-  let gates = 0, publications = 0;
-  const authority = create_locus_hosted_aggregate_internal({ map, gate(input) {
-    gates += 1;
-    expected = structuredClone(input.commit);
-    attack(input.commit);
+  let preparations = 0, publications = 0;
+  const authority = create_locus_hosted_aggregate_internal({ map, beforeInstall(_transition, commit) {
+    preparations += 1;
+    expected = structuredClone(commit);
+    attack(commit);
   } });
   authority.on_commit(commit => { publications += 1; observed = commit; });
   try {
@@ -317,7 +317,7 @@ await check("Locus gates cannot change the hosted description accepted and retur
     assert.equal(observed, returned);
     immutable(returned);
     assert.deepEqual(map.data.must("state").snap(), { items: [{ deep: [-0] }] });
-    assert.deepEqual([map.rev, gates, publications], [1, 1, 1]);
+    assert.deepEqual([map.rev, preparations, publications], [1, 1, 1]);
   } finally { authority.dispose(); }
 });
 

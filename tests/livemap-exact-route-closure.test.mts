@@ -1,3 +1,4 @@
+import { restore_test_semantic_state } from "./helpers/semantic-restore.mts";
 import { is_Node } from "../src/core/node-guards.ts";
 import { strict_tagged_receiver_controls } from "./helpers/strict-tagged-receivers.mts";
 import { hsonTransform } from "../src/api/transform/transform.facade.ts";
@@ -8,7 +9,6 @@ import {
   make_livemap_mirror_from_snapshot_internal,
   make_livemap_hosted_mirror_from_snapshot_internal,
   make_livemap_mirror_from_portable_aggregate_internal,
-  make_livemap_mirror_from_semantic_checkpoint_internal,
   make_livemap_client_composition_from_portable_aggregate_internal,
   portable_aggregate_inputs_internal,
 } from "../src/api/livemap/livemap.libraries.ts";
@@ -159,7 +159,6 @@ for (const fixture of orderedRootReconstructionFixtures) {
     const snapshot = source.capture();
     const hosted = engine.captureHosted();
     const portable = make_portable_aggregate_snapshot(hosted);
-    const checkpoint = engine.captureSemanticCheckpoint();
     const admitted = portable_aggregate_inputs_internal(portable);
     assert.equal(canonical_hson_graph_equal(admitted.inputs[0]!.root, original), true);
     const receivers = [
@@ -167,7 +166,7 @@ for (const fixture of orderedRootReconstructionFixtures) {
       () => make_livemap_mirror_from_snapshot_internal(snapshot),
       () => make_livemap_hosted_mirror_from_snapshot_internal(hosted),
       () => make_livemap_mirror_from_portable_aggregate_internal(portable),
-      () => make_livemap_mirror_from_semantic_checkpoint_internal(checkpoint),
+      () => restore_test_semantic_state(source),
       () => make_livemap_client_composition_from_portable_aggregate_internal(portable),
     ];
     for (const receive of receivers) {

@@ -1,7 +1,7 @@
+import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
 import { Hson, add_interaction, hsonLiveHost, hsonLiveMap, hsonTransform, remove_interaction, replace_interaction, type LiveMap, type LiveMapDocumentPart } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
-import { make_livemap_mirror_from_semantic_checkpoint_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import { resolve_document_path, validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 import { INTERACTION_RESERVED_LIBRARY_KEY } from "../../src/internal/interaction-storage.ts";
@@ -11,9 +11,6 @@ import { projected_value_from_hson_node, projected_value_to_hson_root } from "..
 import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../../src/core/ordered-projected-value.ts";
 import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.ts";
 import { read_transform_error_details } from "../../src/core/errors.ts";
-import { deferred, MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
-import { durable_aggregate_commit, write_semantic_checkpoint, type LocusHostedAggregatePersistedCommit } from "../../src/api/locus/locus.aggregate.persistence.ts";
-import { encode_checkpoint_chunks } from "../../src/api/locus/locus.checkpoint-chunks.ts";
 import { hson_schema_digest, HsonSchema as SchemaHandle } from "../../src/api/schema/hson-schema.ts";
 import { interaction_schema_internal } from "../../src/api/interactions/interactions.projection.ts";
 import { interaction_descriptors_from_root } from "../../src/internal/interaction-partitions.ts";
@@ -494,16 +491,14 @@ async function submission_event_cases() {
   assert.equal(map.rev, before);
   assert.deepEqual(map.capture(), snapshot);
 
-  const persistence = new MemoryCheckpointAdapter();
-  const config = { persistence, logicalMapId: "submission-event-plans", authorizeProjection: ({ requested }: Parameters<LocusProjectionAuthorizer>[0]) => requested };
   const startup = { page: { document: '<form/>', events: { submit, formdata }, access: "shared" } } as const;
-  let locus = await hsonLiveMap.locus.resume(startup, config);
-  const expected = encode_hosted_root(state(locus_map_internal(locus))).payload;
-  await hsonLiveMap.locus.checkpoint(locus);
-  locus.dispose();
-  locus = await hsonLiveMap.locus.resume(startup, config);
-  try { assert.equal(encode_hosted_root(state(locus_map_internal(locus))).payload, expected); }
-  finally { locus.dispose(); }
+  const saveSource = hsonLiveMap.locus.create(startup);
+  const expected = encode_hosted_root(state(locus_map_internal(saveSource))).payload;
+  const saved = saveSource.cut({ documents: ["page"] });
+  saveSource.dispose();
+  const restored = hsonLiveMap.locus.create(startup, { restore: saved });
+  try { assert.equal(encode_hosted_root(state(locus_map_internal(restored))).payload, expected); }
+  finally { restored.dispose(); }
 }
 
 async function native_event_cases() {
@@ -702,252 +697,20 @@ async function native_event_cases() {
   assert.equal(registry_from_entries(registry).digest, snapshot.registry.digest);
   assert.throws(() => registry_from_entries(registry.map(entry => entry === reserved
     ? { ...entry, schemaDigest: obsoleteDigest } : entry)), /Schema identity disagrees/);
-  const persistence = new MemoryCheckpointAdapter();
-  const authorizeProjection: LocusProjectionAuthorizer = ({ requested }) => requested;
-  const config = { persistence, logicalMapId: "native-event-checkpoint", authorizeProjection };
-  let locus = await hsonLiveMap.locus.resume(startup, config);
-  let expected: string;
+  const runtime = hsonLiveMap.locus.create({ ...startup, page: { document: composition, access: "shared" } }, {
+    authorizeProjection: ({ requested }) => requested,
+  });
   try {
-    await locus.admit({ page: { document: composition, access: "shared" } });
-    expected = encode_hosted_root(projectedState(locus_map_internal(locus))).payload;
-  } finally { locus.dispose(); }
-  for (const compact of [true, false]) {
-    locus = await hsonLiveMap.locus.resume(startup, config);
-    try {
-      assert.equal(encode_hosted_root(projectedState(locus_map_internal(locus))).payload, expected);
-      const session = await locus.session.create({ libraries: ["page"], systemFeatures: ["interactions"] });
-      const projection = session.now({ html: "page" }).libs;
-      assert.equal(projection.system?.interactions.payload, expected);
-      const projected = decode_hosted_root(projection.system!.interactions);
-      for (const descriptors of [forge(projected), forge(projected, "CHANGE", flatPath)]) {
-        const malformed = projected_value_to_hson_root(ordered_projected_object([["descriptors", descriptors]]));
-        assert.throws(() => admit_authority_projection_snapshot({ ...projection, system: { interactions: encode_hosted_root(malformed) } }));
-      }
-      if (compact) await hsonLiveMap.locus.checkpoint(locus);
-    } finally { locus.dispose(); }
-  }
-
-  const persisted = new MemoryCheckpointAdapter();
-  const coveredConfig = { persistence: persisted, logicalMapId: "covered-keyboard-plan" };
-  const flat = { ...startup, page: { document: '<main/>' } } as const;
-  const hosted = await hsonLiveMap.locus.resume(flat, coveredConfig);
-  const intent = { id: "retained-plan", subject: { library: "page", path: [0] }, kind: "browser", key: "SHORTCUT", listener: keyboardListener } as const;
-  const before = Hson.data.from([["value", "str", "key", "key"]]);
-  const after = Hson.data.from([["value", "str", "key", "code"]]);
-  let malformed: OrderedProjectedValue;
-  try {
-    await hosted.stage(stage => add_interaction(stage, { ...intent, eventArgs: before }));
-    await hosted.stage(stage => replace_interaction(stage, { ...intent, eventArgs: after }));
-    malformed = forge(projectedState(locus_map_internal(hosted)));
-    await hosted.admit({ extra: { document: composition, access: "shared" } });
-    persisted.failPrune = new Error("Fixture retained checkpoint-covered history.");
-    await assert.rejects(hsonLiveMap.locus.checkpoint(hosted), /checkpoint/i);
-  } finally { hosted.dispose(); }
-  persisted.failPrune = undefined;
-  const checkpoint = persisted.state(coveredConfig.logicalMapId)!;
-  const [firstCommit, secondCommit, ...later] = checkpoint.commits;
-  assert.equal(checkpoint.checkpoint.rev, 3);
-  assert.equal(later.length, 1);
-  const active = hsonLiveMap.fromLibraries(flat);
-  add_interaction(active, { ...intent, eventArgs: before });
-  const activeEngine = authority(active);
-  const activeSystem = activeEngine.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
-  const activeDescriptors = interaction_descriptors_from_root(projected_value_from_hson_node(projectedState(active)));
-  assert.ok(Array.isArray(malformed) && malformed[0] !== undefined);
-  const obsoletePlan = ordered_projected_array([ordered_projected_array(["value", "str", "keyboard", "code"])]);
-  const edits = [
-    { path: ["descriptors"], invalid: malformed },
-    { path: ["descriptors", 0], prev: activeDescriptors[0], invalid: malformed[0] },
-    { path: ["descriptors", 0, "eventArgs"], prev: hson_data_value(before), next: hson_data_value(after), invalid: obsoletePlan },
-    { path: ["descriptors", 0, "eventArgs", 0, 3], prev: "key", next: "code", invalid: "pressed" },
-    { path: ["descriptors", 0, "eventArgs", 0, 2], prev: "key", invalid: "keyboard" },
-  ] as const;
-  for (const { path, invalid } of edits) {
-    assert.throws(() => activeEngine.commit([{ target: activeEngine.systemTarget(activeSystem, path),
-      kind: "replace", value: invalid }]), /Invalid canonical event argument plan operand/);
-  }
-  const write = secondCommit!.commit.operations[0]!;
-  assert.equal(write.domain, "data");
-  const [edit] = decode_livemap_replay_payload(write.payload);
-  assert.ok(edit);
-  assert.equal(edit.kind, "replace");
-  assert.deepEqual(edit.path, ["descriptors"]);
-  const seed = (path: readonly (string | number)[], prev: OrderedProjectedValue | undefined, next: OrderedProjectedValue) => {
-    const payload = encode_livemap_replay_transport([{ ...edit, kind: "replace", path, prev, next }]).payload;
-    persisted.seed(coveredConfig.logicalMapId, { ...checkpoint, commits: [firstCommit!, { ...secondCommit!,
-      commit: { ...secondCommit!.commit, operations: [{ ...write, payload }] } }, ...later] });
-  };
-  for (const entry of edits) {
-    const prev = "prev" in entry ? entry.prev : edit.prev;
-    seed(entry.path, prev, entry.invalid);
-    await assert.rejects(hsonLiveMap.locus.resume(flat, coveredConfig), { code: "LOCUS_PERSISTED_STATE_INVALID" }, JSON.stringify(entry.path));
-    if ("next" in entry) {
-      replace_interaction(active, { ...intent, eventArgs: before });
-      activeEngine.commit([{ target: activeEngine.systemTarget(activeSystem, entry.path), kind: "replace", value: entry.next }]);
-      assert.ok(read(projectedState(active))[0]?.get("eventArgs")?.equals(after));
-      seed(entry.path, prev, entry.next);
-      const recovered = await hsonLiveMap.locus.resume(flat, coveredConfig);
-      try {
-        assert.equal(recovered.rev, 3);
-        const recoveredEntries = read(projectedState(locus_map_internal(recovered)));
-        assert.ok(recoveredEntries[0]?.get("eventArgs")?.equals(after));
-        assert.ok(recoveredEntries[1]?.get("eventArgs")?.equals(first));
-        assert.ok(recoveredEntries[5]?.get("eventArgs")?.equals(keyboardFirst));
-      } finally { recovered.dispose(); }
+    const expected = encode_hosted_root(projectedState(locus_map_internal(runtime))).payload;
+    const session = await runtime.session.create({ libraries: ["page"], systemFeatures: ["interactions"] });
+    const projection = session.now({ html: "page" }).libs;
+    assert.equal(projection.system?.interactions.payload, expected);
+    const projected = decode_hosted_root(projection.system!.interactions);
+    for (const descriptors of [forge(projected), forge(projected, "CHANGE", flatPath)]) {
+      const malformed = projected_value_to_hson_root(ordered_projected_object([["descriptors", descriptors]]));
+      assert.throws(() => admit_authority_projection_snapshot({ ...projection, system: { interactions: encode_hosted_root(malformed) } }));
     }
-  }
-  // A valid final checkpoint can cover a later edit whose previous state is
-  // invalid. Checking the submitted next value alone misses that boundary.
-  seed(["descriptors", 0, "eventArgs", 0, 2], "keyboard", "key");
-  await assert.rejects(hsonLiveMap.locus.resume(flat, coveredConfig), (error: unknown) =>
-    error instanceof Error && "code" in error && error.code === "LOCUS_PERSISTED_STATE_INVALID"
-    && error.cause instanceof TypeError && error.cause.message === 'Invalid canonical event argument plan operand for "value".');
-  seed(["descriptors", 0, "listener", "target"], "invalid-target", "element");
-  await assert.rejects(hsonLiveMap.locus.resume(flat, coveredConfig), { code: "LOCUS_PERSISTED_STATE_INVALID" });
-}
-
-export async function covered_event_recovery_cases(): Promise<void> {
-  class PartialPruneAdapter extends MemoryCheckpointAdapter {
-    pruneRevision: number | undefined;
-    override async pruneCommitsThrough(id: string, checkpointId: string, rev: number): Promise<void> {
-      if (this.pruneRevision === undefined) return super.pruneCommitsThrough(id, checkpointId, rev);
-      const active = this.state(id)!;
-      assert.equal(active.checkpoint.checkpointId, checkpointId);
-      assert.equal(active.checkpoint.rev, rev);
-      assert.ok(this.pruneRevision <= rev);
-      this.seed(id, { ...active, commits: active.commits.filter(record => record.commit.rev !== this.pruneRevision) });
-      throw new Error("Pruning interrupted after deleting one covered record.");
-    }
-  }
-  const definitions = { page: { document: '<main/>' }, state: { json: { count: 0 } } } as const;
-  const listener = { event: "pointermove", target: "element", capture: false, once: false, passive: false,
-    missingTarget: "ignore", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false } as const;
-  const pointer = { id: "pointer", subject: { library: "page", path: [0] }, kind: "browser", key: "MOVE", listener } as const;
-  const keyboard = { ...pointer, id: "key", key: "KEY", listener: { ...listener, event: "keydown" } } as const;
-  const pointerBefore = Hson.data.fromSource('[["x","num","pointer","clientX"],["offset","num",-0],["row","data",{"z":-0,"a":1}]]');
-  const pointerAfter = Hson.data.fromSource('[["x","num","pointer","clientY"],["offset","num",-0],["row","data",{"z":-0,"a":1}]]');
-  const keyBefore = Hson.data.fromSource('[["code","str","key","key"],["offset","num",-0]]');
-  const keyAfter = Hson.data.fromSource('[["code","str","key","code"],["offset","num",-0]]');
-  const systemRoot = (map: LiveMap) => authority(map).systemRoot(authority(map).systemState(INTERACTION_RESERVED_LIBRARY_KEY)!);
-  const invalid = { code: "LOCUS_PERSISTED_STATE_INVALID" };
-
-  for (const rewriteDescriptor of [false, true]) {
-    const persistence = new PartialPruneAdapter();
-    const config = { persistence, logicalMapId: `partial-prune-event-${rewriteDescriptor}` };
-    let hosted = await hsonLiveMap.locus.resume(definitions, config);
-    // Retain a complete Descriptor list at revision 1 as a history anchor.
-    await hosted.stage(stage => {
-      add_interaction(stage, { ...pointer, eventArgs: pointerBefore });
-      add_interaction(stage, { ...keyboard, eventArgs: keyBefore });
-    });
-    const uncovered = persistence.state(config.logicalMapId)!;
-    const map = make_livemap_mirror_from_semantic_checkpoint_internal(authority(locus_map_internal(hosted)).captureSemanticCheckpoint());
-    hosted.dispose();
-
-    // Use the same admissible semantic transition and encoder as durable replay.
-    const engine = authority(map);
-    const system = engine.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
-    const pointerPath = ["descriptors", 0, "eventArgs", 0, 3] as const;
-    const keyPath = ["descriptors", 1, "eventArgs"] as const;
-    assert.throws(() => engine.commit([{ target: engine.systemTarget(system, pointerPath), kind: "replace", value: "pressure" }]),
-      /Invalid canonical event argument plan operand/);
-    const { hosted: nested } = engine.commit([
-      { target: engine.systemTarget(system, pointerPath), kind: "replace", value: "clientY" },
-      { target: engine.systemTarget(system, keyPath), kind: "replace", value: hson_data_value(keyAfter) },
-    ]);
-    assert.ok(nested);
-    const record = durable_aggregate_commit(nested);
-    const firstWrite = record.commit.operations[0]!;
-    assert.equal(firstWrite.domain, "data");
-    const [edit] = decode_livemap_replay_payload(firstWrite.payload);
-    assert.ok(edit?.kind === "replace");
-    assert.deepEqual(edit.path, pointerPath);
-    const malformed = { ...record, commit: { ...record.commit, operations: [
-      { ...firstWrite, payload: encode_livemap_replay_transport([{ ...edit, next: "pressure" }]).payload },
-      ...record.commit.operations.slice(1),
-    ] } };
-    persistence.seed(config.logicalMapId, { ...uncovered, commits: [...uncovered.commits, malformed] });
-    await assert.rejects(hsonLiveMap.locus.resume(definitions, config), invalid, "uncovered nested operation requires canonical state");
-    persistence.seed(config.logicalMapId, { ...uncovered, commits: [record] });
-    await assert.rejects(hsonLiveMap.locus.resume(definitions, config), invalid, "uncovered replay cannot skip a revision");
-    persistence.seed(config.logicalMapId, uncovered);
-    await persistence.appendCommit(record);
-    hosted = await hsonLiveMap.locus.resume(definitions, config);
-    try {
-      assert.equal(hosted.rev, 2);
-      const replayed = descriptor_data(systemRoot(locus_map_internal(hosted)));
-      assert.ok(new Map(replayed[0]?.entries()).get("eventArgs")?.equals(pointerAfter));
-      assert.ok(new Map(replayed[1]?.entries()).get("eventArgs")?.equals(keyAfter));
-      await hosted.stage(stage => {
-        stage.data.state.at(["count"]).set(3);
-        if (rewriteDescriptor) replace_interaction(stage, { ...pointer, eventArgs: pointerBefore });
-      });
-      persistence.pruneRevision = rewriteDescriptor ? 2 : 3;
-      await assert.rejects(hsonLiveMap.locus.checkpoint(hosted), { code: "LOCUS_PERSISTENCE_CHECKPOINT_FAILED" });
-    } finally { hosted.dispose(); }
-
-    const pruned = persistence.state(config.logicalMapId)!;
-    assert.equal(pruned.checkpoint.rev, 3);
-    assert.deepEqual(pruned.commits.map(entry => entry.commit.rev), rewriteDescriptor ? [1, 3] : [1, 2]);
-    const assertCheckpoint = async (revision = 3) => {
-      const recovered = await hsonLiveMap.locus.resume(definitions, config);
-      try {
-        assert.equal(recovered.rev, revision);
-        assert.equal(recovered.data.state.snap(["count"]), revision);
-        const entries = descriptor_data(systemRoot(locus_map_internal(recovered)));
-        assert.ok(new Map(entries[0]?.entries()).get("eventArgs")?.equals(rewriteDescriptor ? pointerBefore : pointerAfter));
-        assert.ok(new Map(entries[1]?.entries()).get("eventArgs")?.equals(keyAfter));
-      } finally { recovered.dispose(); }
-    };
-    await assertCheckpoint();
-    const [first, second, third] = persistence.appendCalls;
-    assert.ok(first && second && third);
-    assert.deepEqual(persistence.appendCalls.map(entry => entry.commit.rev), [1, 2, 3]);
-    for (const commits of [[first, second, third], [first, third], [first, second], [second, third], [second], []]) {
-      persistence.seed(config.logicalMapId, { ...pruned, commits });
-      await assertCheckpoint();
-    }
-    persistence.seed(config.logicalMapId, { ...pruned, commits: [first, malformed] });
-    await assert.rejects(hsonLiveMap.locus.resume(definitions, config), invalid, "retained complete Descriptor list establishes historical context");
-    persistence.seed(config.logicalMapId, { ...pruned, commits: [third, first] });
-    await assert.rejects(hsonLiveMap.locus.resume(definitions, config), invalid, "partial pruning does not permit out-of-order records");
-    persistence.seed(config.logicalMapId, { ...pruned, commits: [first, third, third] });
-    await assert.rejects(hsonLiveMap.locus.resume(definitions, config), invalid, "partial pruning does not permit duplicate records");
-
-    if (rewriteDescriptor) {
-      persistence.seed(config.logicalMapId, { ...pruned, commits: [first, second, third] });
-      hosted = await hsonLiveMap.locus.resume(definitions, config);
-      try {
-        await hosted.stage(stage => stage.data.state.at(["count"]).set(4));
-        persistence.pruneRevision = 3;
-        await assert.rejects(hsonLiveMap.locus.checkpoint(hosted), { code: "LOCUS_PERSISTENCE_CHECKPOINT_FAILED" });
-      } finally { hosted.dispose(); }
-      const withGap = persistence.state(config.logicalMapId)!;
-      assert.deepEqual(withGap.commits.map(entry => entry.commit.rev), [1, 2, 4]);
-      await assertCheckpoint(4);
-      // The retained nested write can be checked against revision 1. It cannot
-      // be rewound from revision 4 across the missing Descriptor rewrite.
-      persistence.seed(config.logicalMapId, { ...withGap, commits: withGap.commits.slice(1) });
-      await assertCheckpoint(4);
-      persistence.seed(config.logicalMapId, { ...withGap, commits: [first, malformed, withGap.commits[2]!] });
-      await assert.rejects(hsonLiveMap.locus.resume(definitions, config), invalid, "validating a detached run still uses its retained anchor");
-    }
-
-    const invalidDescriptors = interaction_descriptors_from_root(projected_value_from_hson_node(systemRoot(map))).map(entry => {
-      assert.ok(is_ordered_projected_object(entry));
-      return ordered_projected_object(entry.entries.map(([name, value]) => [name, name === "eventArgs" ? ordered_projected_array([]) : value]));
-    });
-    const invalidRoot = projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(invalidDescriptors)]]));
-    const { checkpoint } = pruned;
-    const chunks = checkpoint.chunks.flatMap(descriptor => {
-      if (descriptor.owner !== INTERACTION_RESERVED_LIBRARY_KEY || descriptor.part !== "root") return [descriptor];
-      const [replacement] = encode_checkpoint_chunks(checkpoint.checkpointId, checkpoint.rev, descriptor.owner, "root", invalidRoot);
-      persistence.chunks.set(replacement!.chunk.id, replacement!.chunk);
-      return [replacement!.descriptor];
-    });
-    persistence.seed(config.logicalMapId, { checkpoint: { ...checkpoint, chunks }, commits: [] });
-    await assert.rejects(hsonLiveMap.locus.resume(definitions, config), invalid, "the active checkpoint itself requires canonical state");
-  }
+  } finally { runtime.dispose(); }
 }
 
 async function composition_cases() {
@@ -988,7 +751,7 @@ async function composition_cases() {
       assert.ok(descriptor.data?.equals(panel_args(expected)));
     }
     assert.ok(all[5]?.data?.equals(Hson.data.from({ title: "<step 3>" })));
-    const beforeFailure = authority(map).captureSemanticCheckpoint();
+    const beforeFailure = authority(map).captureSemanticState();
     const epoch = authority(map).identityEpoch().current();
     await assert.rejects(locus.stage(stage => {
       const page = stage.doc.must("page");
@@ -997,15 +760,14 @@ async function composition_cases() {
     }), /missing/);
     assert.equal(published, 1);
     assert.equal(authority(map).identityEpoch().current(), epoch);
-    assert.deepEqual(authority(map).captureSemanticCheckpoint(), beforeFailure);
+    assert.deepEqual(authority(map).captureSemanticState(), beforeFailure);
 
     await locus.stage(stage => stage.doc.must("page").content.move(parent, 1, 0));
     const moved = descriptors(map);
     assert.deepEqual(moved.map(entry => entry.id), all.map(entry => entry.id));
     assert.deepEqual(moved[1]?.path, [...parent.path, 0, 0, 0]);
     assert.deepEqual(moved[0]?.path, [...parent.path, 1]);
-    const checkpoint = authority(map).captureSemanticCheckpoint();
-    const recovered = make_livemap_mirror_from_semantic_checkpoint_internal(checkpoint);
+    const recovered = restore_test_semantic_state(map);
     assert.deepEqual(descriptors(recovered).map(({ data, ...entry }) => [entry, data?.toHson()]),
       moved.map(({ data, ...entry }) => [entry, data?.toHson()]));
     const rendered = session.now({ html: "page" });
@@ -1036,14 +798,14 @@ async function composition_cases() {
   assert.deepEqual(descriptors(mapWithEmptyPage).map(entry => entry.path), [[...parent.path, 0]]);
   const aggregate = authority(mapWithEmptyPage);
   const page = aggregate.libraries().at(-1)!;
-  const beforeDetached = aggregate.captureSemanticCheckpoint();
+  const beforeDetached = aggregate.captureSemanticState();
   const source = (text: string) => ({ root: parse_authored_document_library(text).root });
   assert.throws(() => aggregate.prepareScopedDocument(page, source(invocation)), /Detached scoped preparation cannot carry authored interactions/);
   const plain = aggregate.prepareScopedDocument(page, source("<main <i/>/>"));
   assert.throws(() => aggregate.prepareScopedDocumentOperations(plain, [{
     domain: "graph", op: "insert-content", target: parent, index: 0, content: connector(invocation),
   }]), /Detached scoped preparation cannot carry authored interactions/);
-  assert.deepEqual(aggregate.captureSemanticCheckpoint(), beforeDetached);
+  assert.deepEqual(aggregate.captureSemanticState(), beforeDetached);
   const revision = mapWithEmptyPage.rev;
   mapWithEmptyPage.addLibraries({ next: { document: invocation } });
   assert.equal(mapWithEmptyPage.rev, revision + 1);
@@ -1135,10 +897,10 @@ async function live_library_projection_cases() {
     assert.doesNotMatch(JSON.stringify(plain), /OPEN_PANEL|canonical-interactions/);
 
     assert.ok(enabled.map && featureless.map);
-    const rejected = authority(featureless.map), before = rejected.captureSemanticCheckpoint();
+    const rejected = authority(featureless.map), before = rejected.captureSemanticState();
     const expectedIds = [...descriptors(map).map(entry => entry.id), "local-descriptor"];
     assert.throws(() => featureless.installProjectedTopology(capable.commit.topology!, plain.commit.registryDigest), /interactions feature/);
-    assert.deepEqual(rejected.captureSemanticCheckpoint(), before);
+    assert.deepEqual(rejected.captureSemanticState(), before);
     assert.throws(() => featureless.map!.doc.must("page"));
     featureless.installProjectedTopology(plain.commit.topology, plain.commit.registryDigest);
     assert.deepEqual(ids(featureless.map), ["local-descriptor"]);
@@ -1164,34 +926,24 @@ async function live_library_projection_cases() {
 }
 
 async function hosted_library_cases() {
-  const entered = deferred(), release = deferred();
-  let holdAppend = false;
-  const persistence = new class extends MemoryCheckpointAdapter {
-    override async appendCommit(record: LocusHostedAggregatePersistedCommit) {
-      if (holdAppend) { entered.resolve(); await release.promise; }
-      return super.appendCommit(record);
-    }
-  }();
   const startup = { anchor: { document: "<aside/>", access: "shared" }, state: { json: { value: 0 } } } as const;
-  const config = { logicalMapId: "dynamic-interactions", persistence,
+  const config = { logicalMapId: "dynamic-interactions",
     authorizeProjection: ({ requested }: { requested: import("../../src/types/locus.projection.types.ts").LocusRequestedProjection }) => requested };
-  const locus = await hsonLiveMap.locus.resume(startup, config);
+  const locus = hsonLiveMap.locus.create(startup, config);
   const map = locus_map_internal(locus), aggregate = authority(map);
-  const initial = aggregate.captureSemanticCheckpoint(), epoch = aggregate.identityEpoch().current();
+  const initial = aggregate.captureSemanticState(), epoch = aggregate.identityEpoch().current();
   const issued = aggregate.identityEpoch().issued(), registry = aggregate.hostedRegistry();
   const system = aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY);
   assert.ok(system);
   const anchor = locus.doc.must("anchor");
   const session = await locus.session.create({ libraries: ["anchor"], systemFeatures: ["interactions"] });
   const before = session.now();
-  const durableBefore = persistence.state(config.logicalMapId);
   assert.ok(before.libs.system);
-  assert.ok(durableBefore?.checkpoint.registry.libraries.some(entry => entry.scope === "hson-internal"));
   const published: Array<{ topology: HostedAggregateCommit["topology"]; descriptors: number }> = [];
   const off = aggregate.observe(commit => published.push({ topology: commit.hosted?.topology,
     descriptors: descriptors(map).length }));
   const unchanged = () => {
-    assert.deepEqual(aggregate.captureSemanticCheckpoint(), initial);
+    assert.deepEqual(aggregate.captureSemanticState(), initial);
     assert.equal(aggregate.hostedRegistry(), registry);
     assert.equal(aggregate.identityEpoch().issued(), issued);
     assert.equal(aggregate.identityEpoch().current(), epoch);
@@ -1201,7 +953,6 @@ async function hosted_library_cases() {
     assert.throws(() => locus.parts.must("runtimeParts"));
     assert.deepEqual(session.now(), before);
     assert.equal(published.length, 0);
-    assert.deepEqual(persistence.state(config.logicalMapId), durableBefore);
   };
   let expected: ReturnType<typeof descriptors>;
   try {
@@ -1229,14 +980,7 @@ async function hosted_library_cases() {
     assert.equal(descriptorIds, 3);
     unchanged();
 
-    persistence.failAppend = new Error("declined topology append");
-    await assert.rejects(locus.admit(runtimeLibraries), /durably append/);
-    unchanged();
-    holdAppend = true;
-    const pending = locus.admit(runtimeLibraries);
-    try { await Promise.race([entered.promise, pending]); unchanged(); }
-    finally { release.resolve(); }
-    await pending;
+    await locus.admit(runtimeLibraries);
     assert.equal(locus.rev, initial.revision + 1);
     assert.equal(published.length, 1);
     assert.equal(published[0]?.descriptors, 2);
@@ -1246,13 +990,9 @@ async function hosted_library_cases() {
     assert.deepEqual(expected.map(entry => entry.attrs?.class), ["one", "two"]);
     assert.equal(new Set([...expected, ...descriptors(map, "privatePage")].map(entry => entry.id)).size, 3);
     assert.ok(expected.every(entry => entry.data?.equals(panel_args(runtimeInput))));
-    const accepted = persistence.state(config.logicalMapId)?.commits.at(-1)?.commit;
-    assert.equal(accepted?.previousRegistryDigest, registry.digest);
-    assert.equal(accepted?.registryDigest, aggregate.hostedRegistry().digest);
-    assert.deepEqual(accepted?.topology, published[0]?.topology);
+    const accepted = published[0];
     assert.deepEqual(accepted?.topology?.operation.libraries.map(entry => entry.name), ["page", "privatePage", "runtimeParts"]);
     assert.ok(accepted?.topology?.operation.interactionAdds);
-    assert.deepEqual(accepted?.operations, []);
 
     await session.update({ libraries: ["anchor", "page", "privatePage"], systemFeatures: ["interactions"] });
     const selected = session.now().libs;
@@ -1262,45 +1002,20 @@ async function hosted_library_cases() {
     assert.doesNotMatch(JSON.stringify(selected), /PRIVATE_INTERACTION_SENTINEL|runtimeParts|privatePage/);
     const featureless = await locus.session.create({ libraries: ["page"] });
     assert.equal(featureless.now().libs.system, null);
-  } finally { off(); locus.dispose(); }
-
-  const evidence = (entries: ReturnType<typeof descriptors>) => entries.map(({ data, ...entry }) => [entry, data?.toHson()]);
-  const saved = persistence.state(config.logicalMapId);
-  assert.ok(saved);
-  const malformed = structuredClone(saved), effect = malformed.commits.at(-1)?.commit.topology?.operation;
-  assert.ok(effect?.interactionAdds);
-  Reflect.set(effect, "interactionAdds", { format: "hson-exact-value", payload: "malformed" });
-  persistence.seed(config.logicalMapId, malformed);
-  await assert.rejects(hsonLiveMap.locus.resume(startup, config), { code: "LOCUS_PERSISTED_STATE_INVALID" });
-  persistence.seed(config.logicalMapId, saved);
-  const replayed = await hsonLiveMap.locus.resume(startup, config);
-  try {
-    assert.deepEqual(evidence(descriptors(locus_map_internal(replayed))), evidence(expected));
-    persistence.failPrune = new Error("interrupted after checkpoint activation");
-    await assert.rejects(hsonLiveMap.locus.checkpoint(replayed), { code: "LOCUS_PERSISTENCE_CHECKPOINT_FAILED" });
-    assert.equal(persistence.state(config.logicalMapId)?.checkpoint.rev, replayed.rev);
-    assert.equal(persistence.state(config.logicalMapId)?.commits.length, 1);
-  } finally { replayed.dispose(); }
-  const checkpointed = await hsonLiveMap.locus.resume(startup, config);
-  try {
-    const restored = locus_map_internal(checkpointed);
-    assert.deepEqual(evidence(descriptors(restored)), evidence(expected));
-    await hsonLiveMap.locus.checkpoint(checkpointed);
-    assert.deepEqual(persistence.state(config.logicalMapId)?.commits, []);
-    await checkpointed.stage(stage => stage.doc.must("page").content.move(parent, 1, 0));
-    const moved = descriptors(restored);
+    await locus.stage(stage => stage.doc.must("page").content.move(parent, 1, 0));
+    const moved = descriptors(map);
     assert.deepEqual(moved.map(entry => entry.id), expected.map(entry => entry.id));
     assert.deepEqual(moved.map(entry => entry.path), [[...parent.path, 0, 0, 0], [...parent.path, 0, 0, 1]]);
-    await checkpointed.stage(stage => stage.doc.must("page").content.replace(parent, 0,
+    await locus.stage(stage => stage.doc.must("page").content.replace(parent, 0,
       connector('<hson-part lib="runtimeParts" at="literal"/>')));
-    const replaced = descriptors(restored);
+    const replaced = descriptors(map);
     assert.equal(replaced.length, 1);
     assert.ok(!moved.some(entry => entry.id === replaced[0]?.id));
     assert.equal(replaced[0]?.attrs?.id, "literal");
-    await checkpointed.stage(stage => stage.doc.must("page").content.remove(parent, 0));
-    assert.deepEqual(descriptors(restored), []);
-    assert.equal(descriptors(restored, "privatePage").length, 1);
-  } finally { checkpointed.dispose(); }
+    await locus.stage(stage => stage.doc.must("page").content.remove(parent, 0));
+    assert.deepEqual(descriptors(map), []);
+    assert.equal(descriptors(map, "privatePage").length, 1);
+  } finally { off(); locus.dispose(); }
 }
 
 async function accumulated_root_cases() {
@@ -1339,9 +1054,8 @@ async function accumulated_root_cases() {
     assert.equal(local.rev, 7);
   } finally { stop(); }
 
-  const persistence = new MemoryCheckpointAdapter();
-  const config = { persistence, logicalMapId: "authored-root-bound" };
-  const locus = await hsonLiveMap.locus.resume(startup, config);
+  const config = { logicalMapId: "authored-root-bound" };
+  const locus = hsonLiveMap.locus.create(startup, config);
   const map = locus_map_internal(locus), aggregate = authority(map);
   const system = aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
   let expected: string;
@@ -1351,8 +1065,7 @@ async function accumulated_root_cases() {
     expected = encode_hosted_root(installed).payload;
     const issued = aggregate.identityEpoch().issued(), epoch = aggregate.identityEpoch().current();
     const position = aggregate.hostedPosition(), registry = aggregate.hostedRegistry();
-    const durable = persistence.state(config.logicalMapId);
-    const appends = persistence.appendCalls.length, publication = aggregate.telemetry().aggregatePublications;
+    const publication = aggregate.telemetry().aggregatePublications;
     await assert.rejects(locus.admit({ overflow: { document } }), overLimit);
     assert.deepEqual(aggregate.hostedPosition(), position);
     assert.equal(aggregate.hostedRegistry(), registry);
@@ -1361,111 +1074,11 @@ async function accumulated_root_cases() {
     assert.equal(aggregate.identityEpoch().issued(), issued);
     assert.equal(aggregate.identityEpoch().current(), epoch);
     assert.equal(aggregate.telemetry().aggregatePublications, publication);
-    assert.equal(persistence.appendCalls.length, appends);
-    assert.deepEqual(persistence.state(config.logicalMapId), durable);
     await locus.stage(stage => stage.data.state.at(["value"]).set(1));
     await locus.admit({ ordinary: { document: "<main/>" } });
     assert.equal(locus.rev, 7);
   } finally { locus.dispose(); }
 
-  const resumed = await hsonLiveMap.locus.resume(startup, config);
-  try {
-    const restored = authority(locus_map_internal(resumed));
-    const root = restored.systemRoot(restored.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!);
-    assert.equal(encode_hosted_root(root).payload, expected);
-    assert.equal(resumed.rev, 7);
-    assert.equal(resumed.data.state.snap(["value"]), 1);
-    assert.equal(resumed.doc.must("ordinary").mode, "document");
-    assert.throws(() => resumed.doc.must("overflow"), /Unknown LiveMap Library/);
-    await resumed.stage(stage => stage.data.state.at(["value"]).set(2));
-    assert.equal(resumed.rev, 8);
-  } finally { resumed.dispose(); }
-}
-
-async function durable_cases() {
-  const page = { document: "<main <i/>/>", access: "shared" } as const;
-  const plain = { kind: "document", document: "<aside hson:part/>" } as const;
-  const definitions = { parts: { parts: { plain, ...collection.parts } }, page };
-  const subset = { parts: { parts: { plain } }, page };
-  const persistence = new class extends MemoryCheckpointAdapter {
-    loads = 0;
-    failLoad: Error | undefined;
-    override async load(logicalMapId: string) {
-      this.loads++;
-      if (this.failLoad !== undefined) throw this.failLoad;
-      return super.load(logicalMapId);
-    }
-  }();
-  const unsupported = hsonLiveMap.fromLibraries({ parts: subset.parts, page: { document: page.document } });
-  const unsupportedAuthority = authority(unsupported);
-  const { authority: fence } = unsupportedAuthority.hostedPosition();
-  const captured = unsupportedAuthority.captureSemanticCheckpoint();
-  await write_semantic_checkpoint(captured, persistence);
-  const valid = persistence.state(fence.logicalMapId)!;
-  const registry = registry_from_entries(captured.registry.libraries.filter(entry => entry.scope === undefined));
-  const saved = { ...valid, checkpoint: { ...valid.checkpoint, registryDigest: registry.digest,
-    registry: { ...valid.checkpoint.registry, digest: registry.digest,
-      libraries: valid.checkpoint.registry.libraries.filter(entry => entry.scope === undefined) },
-    chunks: valid.checkpoint.chunks.filter(entry => entry.owner !== INTERACTION_RESERVED_LIBRARY_KEY) } };
-  persistence.seed(fence.logicalMapId, saved);
-  await assert.rejects(hsonLiveMap.locus.resume(subset, { logicalMapId: fence.logicalMapId, persistence }),
-    { code: "LOCUS_PERSISTED_STATE_INVALID", message: /required canonical interaction binding/ });
-  assert.deepEqual(persistence.state(fence.logicalMapId), saved);
-
-  const activeConfig = { persistence, logicalMapId: "authored-active-slot" };
-  const fresh = await hsonLiveMap.locus.resume(definitions, activeConfig);
-  const activeMap = locus_map_internal(fresh);
-  const first = await (async () => {
-    try {
-      assert.deepEqual(descriptors(activeMap), []);
-      await fresh.stage(writer => writer.doc.page.content.insert(parent, 0, connector(invocation)));
-      const firstId = descriptors(activeMap)[0]?.id;
-      assert.ok(firstId);
-      await fresh.stage(writer => writer.doc.page.content.insert(parent, 1, connector(invocation.replace('at="literal"', 'at="withoutInput"'))));
-      assert.deepEqual(descriptors(activeMap).map(entry => entry.id === firstId), [true, false]);
-      assert.equal(descriptors(activeMap)[1]?.data, undefined);
-      return authority(activeMap).captureSemanticCheckpoint();
-    } finally { fresh.dispose(); }
-  })();
-  const before = persistence.state(activeConfig.logicalMapId);
-  assert.equal(before?.commits.length, 2);
-  const loads = persistence.loads;
-  const writes = [persistence.checkpointCalls.length, persistence.appendCalls.length];
-  const schemaConflict = { ...subset, page: { ...page, schema: SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html">`) } };
-  await assert.rejects(hsonLiveMap.locus.resume(schemaConflict, activeConfig), /conflicts with durable topology/);
-  await assert.rejects(hsonLiveMap.locus.resume({ ...subset, parts: { parts: { plain: { ...plain, document: "<p hson:part/>" } } } },
-    activeConfig), /Immutable Part.*durable resume/);
-  const loadError = new Error("load failed");
-  persistence.failLoad = loadError;
-  await assert.rejects(hsonLiveMap.locus.resume(subset, activeConfig), {
-    code: "LOCUS_PERSISTENCE_LOAD_FAILED", cause: loadError,
-  });
-  assert.equal(persistence.loads, loads + 3);
-  assert.deepEqual(persistence.state(activeConfig.logicalMapId), before);
-  assert.deepEqual([persistence.checkpointCalls.length, persistence.appendCalls.length], writes);
-  persistence.failLoad = undefined;
-
-  for (const explicit of [false, true]) {
-    let reads = 0;
-    const startup = new Proxy(subset, { get(target, key, receiver) { reads++; return Reflect.get(target, key, receiver); } });
-    const loads = persistence.loads;
-    const again = await hsonLiveMap.locus.resume(startup, explicit ? { ...activeConfig, interactions: [] } : activeConfig);
-    try {
-      assert.equal(reads, 2);
-      assert.equal(persistence.loads, loads + 1);
-      assert.deepEqual(authority(locus_map_internal(again)).captureSemanticCheckpoint(), first);
-      assert.equal(descriptors(locus_map_internal(again))[1]?.data, undefined);
-      assert.deepEqual(persistence.state(activeConfig.logicalMapId), before);
-      if (explicit) await hsonLiveMap.locus.checkpoint(again);
-    } finally { again.dispose(); }
-  }
-  assert.deepEqual(persistence.state(activeConfig.logicalMapId)?.commits, []);
-  const compacted = await hsonLiveMap.locus.resume(subset, activeConfig);
-  try {
-    assert.deepEqual(authority(locus_map_internal(compacted)).captureSemanticCheckpoint(), first);
-    assert.equal(descriptors(locus_map_internal(compacted))[1]?.data, undefined);
-  }
-  finally { compacted.dispose(); }
 }
 
 async function document_event_cases() {
@@ -1493,7 +1106,7 @@ async function document_event_cases() {
   assert.deepEqual(state(map), expected);
   map.restore(snapshot);
   assert.deepEqual(state(map), expected);
-  assert.deepEqual(state(make_livemap_mirror_from_semantic_checkpoint_internal(authority(map).captureSemanticCheckpoint())), expected);
+  assert.deepEqual(state(restore_test_semantic_state(map)), expected);
   const added = hsonLiveMap.create(), replayed = hsonLiveMap.create();
   const commit = added.addLibraries(input).commit;
   assert.ok("interactionAdds" in commit.operations[0]!.operation);
@@ -1536,221 +1149,19 @@ async function document_event_cases() {
     install_client_local_initializers_internal(client.map, late);
     assert.equal(state(client.map).length, 3);
   } finally { client.dispose(); }
-  const persistence = new MemoryCheckpointAdapter();
-  const config = { logicalMapId: "document-owned-events", persistence };
-  const hosted = await hsonLiveMap.locus.resume(input, config);
+  const hosted = hsonLiveMap.locus.create(input);
   try {
     assert.deepEqual(state(locus_map_internal(hosted)), expected);
     await hosted.admit({ added: { document: "<section/>", events } });
     assert.equal(state(locus_map_internal(hosted)).length, 4);
-    await hsonLiveMap.locus.checkpoint(hosted);
+    const saved = hosted.cut();
+    const restored = hsonLiveMap.locus.create({ ...input, added: { document: "<section/>" } }, { restore: saved });
+    try { assert.equal(state(locus_map_internal(restored)).length, 4); }
+    finally { restored.dispose(); }
   } finally { hosted.dispose(); }
-  const recovered = await hsonLiveMap.locus.resume(input, config);
-  try { assert.equal(state(locus_map_internal(recovered)).length, 4); }
-  finally { recovered.dispose(); }
-
-  // Covered history must reject malformed Document subjects even when the
-  // active checkpoint itself contains valid canonical intent.
-  const retained = await hsonLiveMap.locus.resume(input, config);
-  try {
-    await retained.doc.must("page").listen.event(events.shortcut);
-    persistence.failPrune = new Error("Retain covered Document Event history.");
-    await assert.rejects(hsonLiveMap.locus.checkpoint(retained), /checkpoint/i);
-  } finally { retained.dispose(); persistence.failPrune = undefined; }
-  const saved = persistence.state(config.logicalMapId)!;
-  const record = saved.commits.at(-1)!;
-  const write = record.commit.operations[0]!;
-  assert.equal(write.domain, "data");
-  const [edit] = decode_livemap_replay_payload(write.payload);
-  assert.ok(edit && Array.isArray(edit.next));
-  assert.equal(edit.kind, "replace");
-  assert.deepEqual(edit.path, ["descriptors"]);
-  assert.equal(record.commit.rev, saved.checkpoint.rev);
-  const seed = (next: OrderedProjectedValue) => {
-    const payload = encode_livemap_replay_transport([{ ...edit, next }]).payload;
-    persistence.seed(config.logicalMapId, { ...saved, commits: [...saved.commits.slice(0, -1),
-      { ...record, commit: { ...record.commit, operations: [{ ...write, payload }] } }] });
-  };
-  for (const subject of [{ library: "page", kind: "document", path: [] }, { library: "page" },
-    { library: "missing", kind: "document" }, { library: "page", kind: "element" }]) {
-    const next = ordered_projected_array(edit.next.map((descriptor, index) => {
-      assert.ok(is_ordered_projected_object(descriptor));
-      return index === 0 ? ordered_projected_object(descriptor.entries.map(([name, value]) =>
-        [name, name === "subject" ? hson_data_value(Hson.data.from(subject)) : value])) : descriptor;
-    }));
-    seed(next);
-    await assert.rejects(hsonLiveMap.locus.resume(input, config), { code: "LOCUS_PERSISTED_STATE_INVALID" });
-  }
-  for (const target of [undefined, "unknown", "element", "document", "window"] as const) {
-    const next = ordered_projected_array(edit.next.map((descriptor, index) => {
-      if (index !== 0) return descriptor;
-      assert.ok(is_ordered_projected_object(descriptor));
-      return ordered_projected_object(descriptor.entries.map(([name, value]) => {
-        if (name !== "listener") return [name, value];
-        assert.ok(is_ordered_projected_object(value));
-        return [name, ordered_projected_object(value.entries.flatMap(entry =>
-          entry[0] !== "target" ? [entry] : target === undefined ? [] : [["target", target]]))];
-      }));
-    }));
-    seed(next);
-    if (target === "document" || target === "window") {
-      const recovered = await hsonLiveMap.locus.resume(input, config);
-      try { assert.equal(state(locus_map_internal(recovered)).length, 5); }
-      finally { recovered.dispose(); }
-    } else {
-      await assert.rejects(hsonLiveMap.locus.resume(input, config), { code: "LOCUS_PERSISTED_STATE_INVALID" }, `target ${String(target)}`);
-    }
-  }
-  persistence.seed(config.logicalMapId, saved);
-  const valid = await hsonLiveMap.locus.resume(input, config);
-  try { assert.equal(state(locus_map_internal(valid)).length, 5); }
-  finally { valid.dispose(); }
-}
-
-async function covered_atomic_document_event_cases(): Promise<void> {
-  const definitions = { page: { document: "<main/>" }, state: { json: { count: 0 } } };
-  const invalid = { code: "LOCUS_PERSISTED_STATE_INVALID" };
-  for (const nested of [true, false]) {
-    const persistence = new MemoryCheckpointAdapter();
-    const config = { logicalMapId: `covered-atomic-document-event-${nested}`, persistence };
-    let hosted = await hsonLiveMap.locus.resume(definitions, config);
-    let map: LiveMap;
-    try {
-      await hosted.admit({ added: { document: "<aside/>" } });
-      await hosted.stage(draft => add_interaction(draft, {
-        id: "atomic", subject: { library: "added", kind: "document" }, kind: "browser", key: "run",
-        listener: { ...parse_authored_event("<hson:event on:click local:RUN <> >").listener, target: "document" },
-      }));
-      map = make_livemap_mirror_from_semantic_checkpoint_internal(authority(locus_map_internal(hosted)).captureSemanticCheckpoint());
-    } finally { hosted.dispose(); }
-
-    const engine = authority(map), system = engine.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
-    const systemRoot = (value: LiveMap) => authority(value).systemRoot(authority(value).systemState(INTERACTION_RESERVED_LIBRARY_KEY)!);
-    const descriptor = interaction_descriptors_from_root(projected_value_from_hson_node(systemRoot(map)))[0];
-    assert.ok(is_ordered_projected_object(descriptor));
-    const withTarget = (target: string) => ordered_projected_object(descriptor.entries.map(([key, value]) => {
-      if (key !== "listener") return [key, value];
-      assert.ok(is_ordered_projected_object(value));
-      return [key, ordered_projected_object(value.entries.map(([field, original]) => [field, field === "target" ? target : original]))];
-    }));
-    const complete = engine.systemTarget(system, ["descriptors", 0]);
-    const placement = engine.systemTarget(system, ["descriptors", 0, "listener", "target"]);
-    const { hosted: accepted } = engine.commit([
-      ...(nested ? [{ target: placement, kind: "replace", value: "window" } as const] : []),
-      { target: complete, kind: "replace", value: withTarget("unknown") },
-      nested ? { target: placement, kind: "replace", value: "window" }
-        : { target: complete, kind: "replace", value: withTarget("window") },
-    ]);
-    assert.ok(accepted);
-    const record = durable_aggregate_commit(accepted);
-    const edits = record.commit.operations.map(write => {
-      assert.equal(write.domain, "data");
-      const [edit] = decode_livemap_replay_payload(write.payload);
-      assert.ok(edit && edit.kind === "replace");
-      return edit;
-    });
-    assert.deepEqual(edits.map(edit => edit.path), nested
-      ? [["descriptors", 0, "listener", "target"], ["descriptors", 0], ["descriptors", 0, "listener", "target"]]
-      : [["descriptors", 0], ["descriptors", 0]]);
-    assert.deepEqual(edits[nested ? 1 : 0]?.next, withTarget("unknown"));
-    await persistence.appendCommit(record);
-
-    const assertPlacement = (live: typeof hosted) => {
-      const fields = new Map(descriptor_data(systemRoot(locus_map_internal(live)))[0]?.entries());
-      assert.equal(new Map(fields.get("listener")?.entries()).get("target")?.scalar(), "window");
-    };
-    hosted = await hsonLiveMap.locus.resume(definitions, config);
-    try {
-      assert.equal(hosted.rev, record.commit.rev);
-      assertPlacement(hosted);
-      await hosted.stage(draft => draft.data.state.at(["count"]).set(1));
-      persistence.failPrune = new Error("Retain the atomic interaction commit after coverage.");
-      await assert.rejects(hsonLiveMap.locus.checkpoint(hosted), { code: "LOCUS_PERSISTENCE_CHECKPOINT_FAILED" });
-    } finally { hosted.dispose(); persistence.failPrune = undefined; }
-    const saved = persistence.state(config.logicalMapId)!;
-    assert.equal(saved.checkpoint.rev, record.commit.rev + 1);
-    assert.equal(saved.commits[0]?.commit.topology?.operation.libraries[0]?.name, "added");
-    for (const commits of [saved.commits, [record]]) {
-      persistence.seed(config.logicalMapId, { ...saved, commits });
-      const recovered = await hsonLiveMap.locus.resume(definitions, config);
-      try { assert.equal(recovered.rev, saved.checkpoint.rev); assertPlacement(recovered); }
-      finally { recovered.dispose(); }
-    }
-
-    // Leave the accepted checkpoint intact and corrupt only a retained commit boundary.
-    for (const boundary of ["prev", "next"] as const) {
-      const index = boundary === "prev" ? 0 : edits.length - 1;
-      const edit = edits[index]!;
-      const payload = encode_livemap_replay_transport([{ ...edit, [boundary]: nested ? "element" : withTarget("element") }]).payload;
-      const operations = record.commit.operations.map((write, current) => current === index ? { ...write, payload } : write);
-      persistence.seed(config.logicalMapId, { ...saved, commits: [{ ...record, commit: { ...record.commit, operations } }] });
-      await assert.rejects(hsonLiveMap.locus.resume(definitions, config), invalid, `invalid ${boundary} boundary`);
-    }
-  }
-}
-
-async function covered_interaction_root_field_cases(): Promise<void> {
-  const definitions = { page: { document: "<main/>", events: {
-    click: '<hson:event on:click local:RUN <> >',
-  } }, state: { json: { count: 0 } } };
-  const invalid = { code: "LOCUS_PERSISTED_STATE_INVALID" };
-  for (const mixed of [false, true]) {
-    const persistence = new MemoryCheckpointAdapter();
-    const config = { logicalMapId: `covered-interaction-root-field-${mixed}`, persistence };
-    let hosted = await hsonLiveMap.locus.resume(definitions, config);
-    let record: LocusHostedAggregatePersistedCommit;
-    try {
-      const map = make_livemap_mirror_from_semantic_checkpoint_internal(authority(locus_map_internal(hosted)).captureSemanticCheckpoint());
-      const engine = authority(map), system = engine.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
-      const { hosted: accepted } = engine.commit([
-        { target: engine.systemTarget(system, []), kind: "set-key", key: "extra", value: ordered_projected_object([["value", 1]]) },
-        ...(mixed ? [{ target: engine.systemTarget(system, ["descriptors", 0, "listener", "target"]),
-          kind: "replace", value: "window" } as const] : []),
-        { target: engine.systemTarget(system, ["extra", "value"]), kind: "replace", value: 2 },
-        { target: engine.systemTarget(system, ["extra"]), kind: "delete" },
-      ]);
-      assert.ok(accepted);
-      record = durable_aggregate_commit(accepted);
-    } finally { hosted.dispose(); }
-    const withoutDelete = { ...record, commit: { ...record.commit, operations: record.commit.operations.slice(0, -1) } };
-    const initial = persistence.state(config.logicalMapId)!;
-    persistence.seed(config.logicalMapId, { ...initial, commits: [withoutDelete] });
-    await assert.rejects(async () => (await hsonLiveMap.locus.resume(definitions, config)).dispose(), invalid, "uncovered extra field");
-    persistence.seed(config.logicalMapId, initial);
-    await persistence.appendCommit(record);
-
-    const assertBoundary = (live: typeof hosted) => {
-      const engine = authority(locus_map_internal(live));
-      const root = engine.systemRoot(engine.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!);
-      const value = projected_value_from_hson_node(root);
-      assert.ok(is_ordered_projected_object(value));
-      assert.deepEqual(value.entries.map(([name]) => name), ["descriptors"]);
-      const fields = new Map(descriptor_data(root)[0]?.entries());
-      assert.equal(new Map(fields.get("listener")?.entries()).get("target")?.scalar(), mixed ? "window" : "document");
-    };
-    hosted = await hsonLiveMap.locus.resume(definitions, config);
-    try {
-      assertBoundary(hosted);
-      await hosted.stage(draft => draft.data.state.at(["count"]).set(1));
-      persistence.failPrune = new Error("Retain the atomic root field commit after coverage.");
-      await assert.rejects(hsonLiveMap.locus.checkpoint(hosted), { code: "LOCUS_PERSISTENCE_CHECKPOINT_FAILED" });
-    } finally { hosted.dispose(); persistence.failPrune = undefined; }
-
-    const saved = persistence.state(config.logicalMapId)!;
-    assert.equal(saved.checkpoint.rev, record.commit.rev + 1);
-    for (const commits of [saved.commits, [record]]) {
-      persistence.seed(config.logicalMapId, { ...saved, commits });
-      const recovered = await hsonLiveMap.locus.resume(definitions, config);
-      try { assertBoundary(recovered); } finally { recovered.dispose(); }
-    }
-    persistence.seed(config.logicalMapId, { ...saved, commits: [withoutDelete] });
-    await assert.rejects(async () => (await hsonLiveMap.locus.resume(definitions, config)).dispose(), invalid, "covered extra field");
-  }
 }
 
 export async function authored_event_cases(): Promise<void> {
-  await covered_atomic_document_event_cases();
-  await covered_interaction_root_field_cases();
   await document_event_cases();
   authored_source_tag_cases();
   grammar_cases();
@@ -1760,11 +1171,9 @@ export async function authored_event_cases(): Promise<void> {
   iterator_event_arguments();
   await submission_event_cases();
   await native_event_cases();
-  await covered_event_recovery_cases();
   await composition_cases();
   local_library_cases();
   await live_library_projection_cases();
   await hosted_library_cases();
   await accumulated_root_cases();
-  await durable_cases();
 }

@@ -56,7 +56,7 @@ async function fixture() {
   const effective = await normalize_locus_effective_projection(policy, { libraries: ["page", "other", "parts"], systemFeatures: ["interactions"] });
   const projected = project_authority_snapshot(initial, effective);
   const batches: PrivateScopedAggregateCommit[] = [];
-  const locus = create({ map, scopedDocuments: true, prepareGate(input) { batches.push(encode(map, input.transition, effective)); } });
+  const locus = create({ map, scopedDocuments: true, beforeInstall(transition) { batches.push(encode(map, transition, effective)); } });
   const receive = (state = a.scopedDocumentState(library), revision = projected.revision,
     options: Readonly<{ initialize?: boolean; lease?: boolean }> = {}) => {
     // Existing private graph composition plus Cut 3B source-free reconstruction.
@@ -586,7 +586,7 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
       assert.throws(() => make_portable_aggregate_commit(accepted), /Echo/);
       assert.throws(() => project_locus_live_transition_internal(accepted, f.effective), /interaction state/);
       r.cap.replayScopedHosted(batch);
-      assert.throws(() => r.map.capture(), /Echo\/checkpoint/); assert.ok(r.a.captureSemanticCheckpoint().libraries.some(entry => entry.scopes !== undefined));
+      assert.throws(() => r.map.capture(), /Echo or a Locus cut/); assert.ok(r.a.captureSemanticState().libraries.some(entry => entry.scopes !== undefined));
       assert.throws(() => r.a.captureDocumentSsr(r.library, []), /inactive/);
       r.cap.dispose(); unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(batch), /disposed/));
     } finally { r.cap.dispose(); f.locus.dispose(); }

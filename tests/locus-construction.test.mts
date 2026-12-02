@@ -1,7 +1,6 @@
 import { locus_map_internal } from "../src/internal/governor-maps.js";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, type InteractionDescriptor } from "../src/index.ts";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { node_to_json_value } from "../src/api/livemap/livemap.editor.ts";
 import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import { authority_definitions_from_catalog_fixture, create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
@@ -50,7 +49,6 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
   const session = await locus.session.create({ libraries: ["count", "page", "secret", "ui"] });
   assert.deepEqual(session.now().libs.libraries.map((entry) => entry.name), ["count", "page"]);
   assert.deepEqual(session.now().local.map((entry) => entry.name), ["ui"]);
-  await assert.rejects(hsonLiveMap.locus.checkpoint(locus), /no durable backing/i);
   locus.dispose();
 
   const pathAuthority = hsonLiveMap.locus.create({ "page": { document: "<main <p/>/>", access: "shared" } });
@@ -72,17 +70,15 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
   {
     const document = '<main <p/> "second" <section id="one" <b id="one-child"/>/> <section id="two" <b id="two-child"/>/>/>';
     const definitions = { page: { document, access: "shared" } } as const;
-    const persistence = new MemoryCheckpointAdapter();
-    const options = { logicalMapId: "relative-document-location", persistence };
-    const authority = await hsonLiveMap.locus.resume(definitions, options);
+    const options = { logicalMapId: "relative-document-location" };
+    const authority = hsonLiveMap.locus.create(definitions, options);
     const page = authority.doc.must("page");
     const main = page.at([1, 0]);
     const standalone = hsonLiveMap.fromLibraries({ page: { document } }).doc.must("page");
     const standaloneMain = standalone.at([1, 0]);
-    const publications: { revision: number; durableRevision: number | undefined; hson: string }[] = [];
+    const publications: { revision: number; hson: string }[] = [];
     const stopCommits = authority.commits.observe(commit => publications.push({
       revision: commit.rev,
-      durableRevision: persistence.state(options.logicalMapId)?.commits.at(-1)?.commit.rev,
       hson: page.hson(),
     }));
     let watches = 0;
@@ -92,9 +88,8 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
       revision: authority.rev,
       publications: publications.length,
       watches,
-      appends: persistence.appendCalls.length,
     });
-    let saved: ReturnType<typeof state>;
+    let saved: ReturnType<typeof authority.cut>;
     try {
       const initial = state();
       const originalPath = changing_child_index(0, 1);
@@ -177,21 +172,18 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
       assert.equal(main.at([1]).snap(), "<em></em>");
       assert.deepEqual(state(), afterPreceding);
 
-      assert.deepEqual(publications.map(({ revision, durableRevision }) => [revision, durableRevision]),
-        [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]]);
+      assert.deepEqual(publications.map(({ revision }) => revision), [1, 2, 3, 4, 5]);
       assert.equal(watches, 5);
-      assert.equal(persistence.appendCalls.length, 5);
-      saved = state();
+      saved = authority.cut();
     } finally {
       stopWatch();
       stopCommits();
       authority.dispose();
     }
-    const recovered = await hsonLiveMap.locus.resume(definitions, options);
+    const recovered = hsonLiveMap.locus.create(definitions, { ...options, restore: saved });
     try {
-      assert.equal(recovered.rev, saved.revision);
+      assert.equal(recovered.rev, 0);
       assert.equal(recovered.doc.must("page").hson(), publications.at(-1)!.hson);
-      assert.equal(persistence.appendCalls.length, saved.appends);
     } finally {
       recovered.dispose();
     }
@@ -211,13 +203,10 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
     || !Array.isArray(combinedValue.descriptors)) throw new Error("Initial interaction descriptors are missing.");
   assert.equal(combinedValue.descriptors.length, 1);
     assert.equal(typeof combined.doc.must("page").css.clearAll, "function");
+  const combinedCut = combined.cut();
   combined.dispose();
-  const combinedStorage = new MemoryCheckpointAdapter();
-  const combinedDurable = await hsonLiveMap.locus.resume({ ...combinedDefinition[0] }, { ...combinedDefinition[1], persistence: combinedStorage });
-  assert.equal(combinedDurable.rev, 1);
-  combinedDurable.dispose();
-  const combinedRestored = await hsonLiveMap.locus.resume({ ...combinedDefinition[0] }, { ...combinedDefinition[1], persistence: combinedStorage });
-  assert.equal(combinedRestored.rev, 1);
+  const combinedRestored = hsonLiveMap.locus.create(combinedDefinition[0], { ...combinedDefinition[1], restore: combinedCut });
+  assert.equal(combinedRestored.rev, 0);
   assert.equal(combinedRestored.doc.must("page").css.snapshot(), css);
   const restoredSystem = locus_map_internal(combinedRestored).capture().libraries.find((entry) => entry.name === "@hson/canonical-interactions");
   assert.ok(restoredSystem);
@@ -226,15 +215,6 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
     || !Array.isArray(restoredValue.descriptors)) throw new Error("Restored interaction descriptors are missing.");
   assert.equal(restoredValue.descriptors.length, 1);
   combinedRestored.dispose();
-  const storage = new MemoryCheckpointAdapter();
-  const durable = await hsonLiveMap.locus.resume({ "page": { document: "<main/>", stylesheet: css, access: "shared" } }, { logicalMapId: "styled-durable", persistence: storage });
-  const revision = durable.rev;
-  durable.dispose();
-  const restored = await hsonLiveMap.locus.resume({ "page": { document: "<main/>", stylesheet: css, access: "shared" } }, { logicalMapId: "styled-durable", persistence: storage });
-  assert.equal(restored.rev, revision);
-  assert.equal(restored.doc.must("page").css.snapshot(), css);
-  restored.dispose();
-
   const sheet: string = "main { display: block; } @keyframes pulse { from { opacity: 0; } to { opacity: 1; } }";
   {
     const first = `main { color: red; --tone: red; }
@@ -306,19 +286,17 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
   // @ts-expect-error Data CSS remains invalid at runtime.
   assert.throws(() => hsonLiveMap.locus.create({ "data": { json: 1, stylesheet: sheet, access: "shared" } }), /document/i);
   authored.dispose();
-  const cssDurableStore = new MemoryCheckpointAdapter();
-  const cssDurableDefinition = [{ "page": { document: "<main/>", stylesheet: sheet, access: "shared" } }, { logicalMapId: "css-text-durable", persistence: cssDurableStore }] as const;
-  const cssDurable = await hsonLiveMap.locus.resume(cssDurableDefinition[0], cssDurableDefinition[1]);
-  assert.equal(cssDurable.rev, 0);
-  await cssDurable.admit({ "later": { document: "<main/>", stylesheet: sheet, access: "shared" } });
-  await cssDurable.doc.must("page").css.stylesheet("main { color: blue; }");
-  assert.equal(cssDurable.rev, 2);
-  cssDurable.dispose();
-  const cssResumed = await hsonLiveMap.locus.resume(cssDurableDefinition[0], cssDurableDefinition[1]);
-  assert.equal(cssResumed.rev, 2);
-  assert.equal(cssResumed.doc.must("page").css.snapshot(), "main { color: blue; }");
-  assert.deepEqual(locus_map_internal(cssResumed).capture().libraries.find((entry) => entry.name === "later")?.css, initialSheet);
-  cssResumed.dispose();
+  const pageDefinition = { document: "<main/>", stylesheet: sheet, access: "shared" } as const;
+  const cssSource = hsonLiveMap.locus.create({ page: pageDefinition });
+  await cssSource.admit({ later: pageDefinition });
+  await cssSource.doc.must("page").css.stylesheet("main { color: blue; }");
+  const cssCut = cssSource.cut();
+  cssSource.dispose();
+  const restoredCss = hsonLiveMap.locus.create({ page: pageDefinition, later: pageDefinition }, { restore: cssCut });
+  assert.equal(restoredCss.rev, 0);
+  assert.equal(restoredCss.doc.must("page").css.snapshot(), "main { color: blue; }");
+  assert.deepEqual(locus_map_internal(restoredCss).capture().libraries.find(entry => entry.name === "later")?.css, initialSheet);
+  restoredCss.dispose();
   const localStyled = hsonLiveMap.locus.create({  }, { local: [{ name: "localPage", initializer: { document: "<html <head/> <body/>/>" }, stylesheet: sheet }], defaultProjection: { libraries: ["localPage"] }, authorizeProjection: () => ({ libraries: ["localPage"] }) });
   const localSession = await localStyled.session.create({ libraries: ["localPage"] });
   assert.deepEqual(localSession.now().local.find((entry) => entry.name === "localPage")?.css,

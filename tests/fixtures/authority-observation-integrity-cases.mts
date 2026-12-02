@@ -15,7 +15,7 @@ import { encode_portable_document_stylesheet } from "../../src/internal/css/port
 import { merge_part_stylesheets } from "../../src/internal/css/part-stylesheet.js";
 import { local_initializers } from "../helpers/client-projection.mts";
 import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
-import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
+import type { LiveMapCut } from "../../src/types/livemap.types.js";
 import type { DocumentCssRecord } from "../../src/types/document-css.types.js";
 import type { LocusActionContext } from "../../src/types/locus.core.types.js";
 
@@ -52,6 +52,7 @@ export async function locus_observation_lifetime_cases() {
     const page = loc.doc.page, element = page.at([1, 0]).asElement()!;
     const reads: (() => unknown)[] = [
       () => loc.parts.parts, () => loc.parts("missing"), () => loc.data.data, () => loc.doc.page,
+      () => loc.cut({ data: ["data"] }),
       () => library.p, () => library.at(["p"]), () => library.root(), () => library.rev, () => library.schema.get(),
       () => member.kind(), () => member.path(), () => member.rev, () => member.present(), () => member.asObject(),
       () => member.asArray(), () => member.asScalar(), () => member.at([]), () => member.snap(), () => member.hson(),
@@ -76,7 +77,7 @@ export async function locus_observation_lifetime_cases() {
     for (const read of reads) read();
     const captured = object.toObject(), capturedArray = array.toArray(), capturedRoot = library.root();
     const authority = internal_livemap_aggregate_authority(locus_map_internal(loc));
-    const before = authority.captureSemanticCheckpoint(), issued = authority.identityEpoch().issued();
+    const before = authority.captureSemanticState(), issued = authority.identityEpoch().issued();
     loc.dispose();
     for (const read of reads) assert.throws(read, disposed);
     for (const subscribe of [() => member.watch(() => {}), () => page.watch(() => {}),
@@ -85,7 +86,7 @@ export async function locus_observation_lifetime_cases() {
     assert.equal(Reflect.set(captured, "document", "detached"), true);
     assert.equal(Reflect.set(capturedArray[0]!, "n", 99), true);
     assert.equal(Reflect.set(capturedRoot, "$_content", []), true);
-    assert.deepEqual(authority.captureSemanticCheckpoint(), before);
+    assert.deepEqual(authority.captureSemanticState(), before);
     assert.equal(authority.identityEpoch().issued(), issued);
   } finally { await application.dispose(); loc.dispose(); }
 
@@ -215,21 +216,21 @@ export async function data_watch_preparation_cases() {
           assert.equal(client.rev, revision + accepted + 2, "only accepted writes, withdrawal and regrant advance revision");
           assert.equal(authority.telemetry().acceptedTransitions, before.acceptedTransitions + accepted);
           assert.equal(authority.telemetry().aggregatePublications, before.aggregatePublications + accepted);
-          const checkpoint = authority.captureSemanticCheckpoint();
+          const captured = authority.captureSemanticState();
           // With no reporter or uncaught handler, a spurious queued failure would terminate Node/Worker here.
           await new Promise<void>(resolve => setTimeout(resolve, 0));
           assert.deepEqual(reports, []);
           for (const stop of stops) { stop(); stop(); }
-          assert.deepEqual(authority.captureSemanticCheckpoint(), checkpoint);
+          assert.deepEqual(authority.captureSemanticState(), captured);
         } finally { for (const stop of stops) stop(); }
       }
 
       // Locus revocation and genuine listener failures retain the existing delivery boundary.
       for (const action of [false, true]) {
         let actionWatch: ((listener: (value: unknown) => void) => () => void) | undefined;
-        const persistence = new MemoryCheckpointAdapter(), logicalMapId = "data-watch-preparation";
+        const options = { logicalMapId: "data-watch-preparation" };
         const definitions = { data: { json: { n: 0 } } };
-        const loc = await hsonLiveMap.locus.resume(definitions, { persistence, logicalMapId });
+        const loc = hsonLiveMap.locus.create(definitions, options);
         const application = hsonLiveHost.create({ name: "data-watch-preparation", actions: {
           inspect: { target: "locus", handler(ctx: LocusActionContext) { actionWatch = ctx.data.must("data").at(["n"]).watch; } },
         } });
@@ -240,7 +241,12 @@ export async function data_watch_preparation_cases() {
         const issued = enumerate_livemap_issued_quids(authority.identityEpoch().issued());
         const values: unknown[] = [], unaffected: unknown[] = [], publications: number[] = [];
         const watch = actionWatch ?? loc.data.data.at(["n"]).watch;
-        const stops = [watch(value => { values.push(value); loc.dispose(); }), watch(value => values.push(value)),
+        let saved: LiveMapCut | undefined;
+        const stops = [watch(value => {
+          values.push(value);
+          saved = loc.cut({ data: ["data"] });
+          loc.dispose();
+        }), watch(value => values.push(value)),
           map.data.must("data").at(["n"]).watch(value => unaffected.push(value)),
           map.commits.observe(commit => publications.push(commit.rev))];
         try {
@@ -251,15 +257,14 @@ export async function data_watch_preparation_cases() {
           assert.deepEqual(enumerate_livemap_issued_quids(authority.identityEpoch().issued()), issued);
           assert.equal(authority.telemetry().acceptedTransitions, before.acceptedTransitions + 1);
           assert.equal(authority.telemetry().aggregatePublications, before.aggregatePublications + 1);
-          assert.equal(persistence.appendCalls.length, 1);
-          assert.equal(persistence.appendCalls[0]!.commit.rev, revision + 1);
-          const persisted = persistence.state(logicalMapId);
           await new Promise<void>(resolve => setTimeout(resolve, 0));
           assert.deepEqual(reports, []);
-          const restarted = await hsonLiveMap.locus.resume(definitions, { persistence, logicalMapId });
-          try { assert.equal(restarted.data.data.at(["n"]).snap(), 1); }
-          finally { restarted.dispose(); }
-          assert.deepEqual(persistence.state(logicalMapId), persisted);
+          assert.ok(saved);
+          const restarted = hsonLiveMap.locus.create(definitions, { ...options, restore: saved });
+          try {
+            assert.equal(restarted.data.data.at(["n"]).snap(), 1);
+            assert.equal(restarted.rev, 0);
+          } finally { restarted.dispose(); }
         } finally { for (const stop of stops) stop(); await application.dispose(); loc.dispose(); }
       }
       if (reporter) {

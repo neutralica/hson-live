@@ -6,14 +6,13 @@ import { locus_map_internal } from "../../src/internal/governor-maps.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { create_registry_locus_internal } from "../../src/api/locus/locus.registry.js";
 import { parse_hson_exact_runtime } from "../../src/internal/exact-runtime-hson-codec.js";
-import { MemoryCheckpointAdapter, deferred } from "../helpers/memory-checkpoint-adapter.mts";
 
 const Count = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
 const components = { button: { kind: "document" as const, document: '<button hson:part @:label "Hello"/>', stylesheet: ':scope{color:red}' } };
 const document = '<html <head/> <body <hson-part lib="components" at="button"/>/>/>';
 function capture(locus: Locus) {
   const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
-  return { rev: locus.rev, cut: authority.captureSemanticCheckpoint(), registry: authority.hostedRegistry(), identities: authority.libraries(),
+  return { rev: locus.rev, cut: authority.captureSemanticState(), registry: authority.hostedRegistry(), identities: authority.libraries(),
     epoch: authority.identityEpoch(), issued: authority.identityEpoch().issued() };
 }
 async function rejected(locus: Locus, definitions: unknown) {
@@ -124,37 +123,18 @@ export async function flat_library_definition_cases() {
   assert.throws(() => hsonLiveMap.locus.create({}, { unsupported: true } as never), /unsupported/);
   assert.throws(() => hsonLiveMap.locus.create({}, [] as never), /configuration/);
   assert.throws(() => hsonLiveMap.locus.create({}, null as never), /configuration/);
-  const map = hsonLiveMap.create();
-  const gated = create_registry_locus_internal({ map, libraries: [] }, { prepareGate() { throw Error("publication preparation failed"); } }).locus;
-  try { await rejected(gated, { unpublished: { document: "<main/>" } }); }
-  finally { gated.dispose(); }
-
-  class HeldAppend extends MemoryCheckpointAdapter {
-    readonly entered = deferred(); readonly release = deferred();
-    override async appendCommit(record: Parameters<MemoryCheckpointAdapter["appendCommit"]>[0]) {
-      this.entered.resolve(); await this.release.promise; await super.appendCommit(record);
-    }
-  }
-  const persistence = new HeldAppend();
-  const config = { logicalMapId: "flat-keyed-durable", persistence, authorizeProjection: () => ({ libraries: ["page"] }) };
-  const durable = await hsonLiveMap.locus.resume({}, config);
-  let settled = false, published = 0;
-  const stop = durable.commits.observe(() => published++);
-  const admitting = durable.admit({ page: { document, access: "shared" }, components: { parts: components } }).then(() => { settled = true; });
-  await persistence.entered.promise;
-  assert.equal(settled, false); assert.equal(durable.rev, 0); assert.equal(published, 0);
-  assert.equal(durable.doc("page"), undefined);
-  persistence.release.resolve(); await admitting;
-  assert.equal(settled, true); assert.equal(durable.rev, 1); assert.equal(published, 1);
-  persistence.failAppend = Error("durable append failed");
-  await rejected(durable, { failed: { json: 1 } });
-  stop(); durable.dispose();
-  const replayed = await hsonLiveMap.locus.resume({}, config);
-  assert.equal(replayed.rev, 1); assert.match(replayed.doc.must("page").render(), /Hello/);
-  assert.deepEqual((await replayed.session.create({ libraries: ["page", "components"] })).now().libs.libraries.map(entry => entry.name), ["page"]);
-  await hsonLiveMap.locus.checkpoint(replayed); replayed.dispose();
-  const restored = await hsonLiveMap.locus.resume({}, config);
-  assert.equal(restored.rev, 1); assert.match(restored.doc.must("page").render(), /Hello/); restored.dispose();
+  const definitions = { page: { document, access: "shared" }, components: { parts: components } } as const;
+  const queued = hsonLiveMap.locus.create({});
+  await queued.admit(definitions);
+  const captured = queued.cut();
+  queued.dispose();
+  const restored = hsonLiveMap.locus.create(definitions, { restore: captured,
+    authorizeProjection: () => ({ libraries: ["page"] }) });
+  try {
+    assert.equal(restored.rev, 0);
+    assert.match(restored.doc.must("page").render(), /Hello/);
+    assert.deepEqual((await restored.session.create({ libraries: ["page", "components"] })).now().libs.libraries.map(entry => entry.name), ["page"]);
+  } finally { restored.dispose(); }
 
   const clientLocal = hsonLiveMap.locus.create({}, {
     local: [{ name: "ui", initializer: { document: "<main/>", stylesheet: "main{color:blue}" } }],
@@ -192,13 +172,6 @@ async function explicit_data_channel_cases() {
       assert.equal(session.local[0]!.mode, "data-object");
       assert.ok(session.libs.libraries.every(entry => entry.name !== "local"));
     } finally { locus.dispose(); }
-    const persistence = new MemoryCheckpointAdapter(), config = { logicalMapId: "explicit-data-channels", persistence };
-    const durable = await hsonLiveMap.locus.resume({ state: definition }, config);
-    try { await durable.admit({ added: definition }); await hsonLiveMap.locus.checkpoint(durable); }
-    finally { durable.dispose(); }
-    const restored = await hsonLiveMap.locus.resume({ state: definition }, config);
-    try { assert.equal(restored.data.must("added").hson(), source); }
-    finally { restored.dispose(); }
   }
   const invalid = [{ json: true, hson: undefined }, { json: undefined, hson: "true" }, {}, { data: true },
     { json: undefined }, { hson: undefined }, { hson: '{"count":1}' }, { hson: '<count "wrong">', schema: Count }];
@@ -206,31 +179,13 @@ async function explicit_data_channel_cases() {
   try {
     for (const definition of invalid) {
       await rejected(locus, { first: { json: 1 }, bad: definition });
-      await assert.rejects(hsonLiveMap.locus.resume({ bad: definition } as never, {
-        logicalMapId: "invalid-channel", persistence: new MemoryCheckpointAdapter(),
-      }));
       assert.throws(() => hsonLiveMap.locus.create({}, { local: [{ name: "bad", initializer: definition }] } as never));
     }
   } finally { locus.dispose(); }
-  // Capture the source before a durable load yields to application code.
-  class HeldLoad extends MemoryCheckpointAdapter {
-    readonly entered = deferred(); readonly release = deferred();
-    override async load(id: string) { this.entered.resolve(); await this.release.promise; return super.load(id); }
-  }
-  const persistence = new HeldLoad();
-  let selected = source, reads = 0;
-  const pending = hsonLiveMap.locus.resume({ state: { get hson() { reads++; return selected; }, schema: Count } }, {
-    logicalMapId: "source-capture", persistence,
-  });
-  await persistence.entered.promise;
-  selected = Hson.data`<count 99>`;
-  persistence.release.resolve();
-  const captured = await pending;
-  try { assert.equal(reads, 1); assert.equal(captured.data.must("state").hson(), source); }
-  finally { captured.dispose(); }
+
 }
 
-/** Checkpoint B: the actual construction, topology, local seed and durable receivers. */
+/** Checkpoint B: the actual construction, topology, local seed and direct restore receivers. */
 async function document_stylesheet_cases() {
   const document = '<html @:page <head/> <body <h1 @:title "Title"/>/>/>';
   const makeStyle = () => ({ color: "red", "--Tone": "purple", width: { value: 20, unit: "px" }, marginTop: undefined,
@@ -303,51 +258,20 @@ async function document_stylesheet_cases() {
   assert.equal(sourceReads, baselineSourceReads, "A local stylesheet override preserves ordinary configuration getter capture");
   assert.throws(() => Reflect.apply(hsonLiveMap.locus.create, undefined, [{}, { local: [{ name: "ui", initializer: { document }, stylesheet: null }] }]));
 
-  class HeldCssLoad extends MemoryCheckpointAdapter {
-    readonly entered = deferred(); readonly release = deferred();
-    override async load(logicalMapId: string) {
-      this.entered.resolve(); await this.release.promise; return super.load(logicalMapId);
-    }
-  }
-  for (const outer of [false, true]) {
-    const adapter = new HeldCssLoad(), sheet = Proxy.revocable({ color: "red", "& > body": { margin: 0 } }, {});
-    const pending = hsonLiveMap.locus.resume({}, { logicalMapId: `local-css-capture-${outer}`, persistence: adapter,
-      local: [{ name: "ui", initializer: { document: "<main/>", ...(outer ? {} : { stylesheet: sheet.proxy }) }, ...(outer ? { stylesheet: sheet.proxy } : {}) }],
-      authorizeProjection: () => ({ libraries: ["ui"] }),
-    });
-    await adapter.entered.promise; sheet.revoke(); adapter.release.resolve();
-    const resumed = await pending;
-    try {
-      const now = (await resumed.session.create({ libraries: ["ui"] })).now();
-      const localSheet = now.local.find(entry => entry.name === "ui")!.css!;
-      assert.ok(localSheet.rules.some(rule => rule.selector === ":root" && rule.declarations.some(([name, value]) => name === "color" && value === "red")));
-    } finally { resumed.dispose(); }
-  }
-
   const namedLocal = hsonLiveMap.locus.create({}, { local: [{ name: "ui", initializer: { document, stylesheet: makeStyle() } }] });
   namedLocal.dispose();
 
-  class HeldCssAppend extends MemoryCheckpointAdapter {
-    readonly entered = deferred(); readonly release = deferred();
-    override async appendCommit(record: Parameters<MemoryCheckpointAdapter["appendCommit"]>[0]) {
-      this.entered.resolve(); await this.release.promise; await super.appendCommit(record);
-    }
-  }
-  const persistence = new HeldCssAppend(), config = { logicalMapId: "d4c-css-map", persistence };
-  const durable = await hsonLiveMap.locus.resume({ state: { json: 0 } }, config);
-  try {
-    const blocking = durable.stage(draft => { draft.data.must("state").at([]).set(1); }); await persistence.entered.promise;
-    const style = makeStyle(), proxy = Proxy.revocable(style, {});
-    const pending = durable.admit({ page: { document, stylesheet: proxy.proxy } });
-    style.color = "orange"; style["@:title"].color = "orange"; proxy.revoke();
-    persistence.release.resolve(); await blocking; await pending; assertSheet(locus_map_internal(durable), "page");
-  } finally { persistence.release.resolve(); durable.dispose(); }
-  const resumed = await hsonLiveMap.locus.resume({ state: { json: 0 } }, config);
-  try { assertSheet(locus_map_internal(resumed), "page"); await hsonLiveMap.locus.checkpoint(resumed); }
-  finally { resumed.dispose(); }
-  const checkpointed = await hsonLiveMap.locus.resume({ state: { json: 0 } }, config);
-  try { assertSheet(locus_map_internal(checkpointed), "page"); }
-  finally { checkpointed.dispose(); }
+  const source = hsonLiveMap.locus.create({});
+  const style = makeStyle(), proxy = Proxy.revocable(style, {});
+  const pending = source.admit({ page: { document, stylesheet: proxy.proxy } });
+  style.color = "orange"; style["@:title"].color = "orange"; proxy.revoke();
+  await pending;
+  const saved = source.cut();
+  source.dispose();
+  const restored = hsonLiveMap.locus.create({ page: { document } }, { restore: saved });
+  try { assertSheet(locus_map_internal(restored), "page"); }
+  finally { restored.dispose(); }
+
 }
 
 async function local_correspondence_correction_cases() {

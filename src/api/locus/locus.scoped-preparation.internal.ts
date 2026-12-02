@@ -13,8 +13,7 @@ export type LocusPreparedScopedOperation = import("../livemap/livemap.hosted.js"
 
 /** Prepare from the actual pending transition, never from later Library state.
  * The receiver consumes this complete private evidence under its existing Echo
- * authority position. No checkpoint format or public delivery is enabled.
- * The caller must retain the existing reservation through durable acceptance. @internal */
+ * authority position. The caller publishes the evidence after installing the transition. @internal */
 export function prepare_locus_scoped_commit_internal(map: LiveMap,
   transition: PreparedLiveMapAuthorityTransition, effective?: LocusEffectiveProjection) {
   const aggregate = internal_livemap_aggregate_authority(map);

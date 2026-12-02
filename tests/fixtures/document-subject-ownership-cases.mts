@@ -16,7 +16,7 @@ const first = path([0,0,1,0,0]), second = path([0,0,1,0,1]);
 
 function observe(map: LiveMap) {
   const a = owner(map);
-  return { graph: a.inspect(), checkpoint: a.captureSemanticCheckpoint(), revision: map.rev,
+  return { graph: a.inspect(), checkpoint: a.captureSemanticState(), revision: map.rev,
     registry: a.hostedRegistry(), position: a.hostedPosition(),
     epoch: a.identityEpoch().current(), ledger: a.identityEpoch().issued(),
     libraries: a.inspect().libraries.map(entry => ({ identity: entry.identity, root: a.root(entry.identity),

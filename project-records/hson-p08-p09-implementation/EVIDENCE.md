@@ -6,9 +6,9 @@ Preparation IV reconciled 1,694 exclusive production lines as gross deletion can
 
 ## Public restoration decision
 
-A flat `locus.cut(selection).libs` round trip through JSON and `install_libraries_snapshot` preserved signed zero, authored property order, and flat Document CSS and selection companions. The existing installer returns a standalone LiveMap. It offers no way to restore into a fresh Locus against application-supplied definitions. Public `locus.cut` also rejected the scoped Document probe. The proposed public operation reuses `locus.cut` for selection and adds one optional `restore` field to `locus.create`. The application owns both storage and the selection used to save.
+The owner approved passing the complete result of `locus.cut({ data, documents })` as the optional `restore` field of `locus.create`. Selected state overrides the supplied initial Library values. Omitted Libraries use their ordinary initializers. Current Schema and Library contracts qualify the saved roots, and the fresh authority takes its catalog, access and Action policy from its current configuration.
 
-The baseline graph codec strips generated identity fields, while certain CSS correspondence labels are derived from QUIDs. Semantic capture needs the existing flat and scoped subject canonicalizers to remove that runtime dependency from stored state.
+A direct cut retains detached canonical graphs and companion state for fresh initialization. Its existing portable snapshot view uses the exact HSON value codec. An application may serialize that view as part of the whole cut and reconstruct it later. Portable admission qualifies the envelope, decodes each root and rejects generated identity claims. Initial Library admission owns the graphs and reconstructs scoped CSS against newly issued local identities. Symbolic Event descriptors accompany only the selected Documents. Optional HTML accompanies the cut for presentation.
 
 ## Independent transport review
 
@@ -22,9 +22,16 @@ The baseline graph codec strips generated identity fields, while certain CSS cor
 - An invalid HTTP capability response may follow an expired lease, a lost fence, or revoked access. It leaves the receiver detached with a diagnosis and permits explicit reattachment. Explicit takeover remains fenced.
 - Peer-requested graceful WebSocket detach and goodbye retain their finite acknowledgments. The generic WebSocket binder hands packets to the supplied transport through `send` and cannot inspect that transport's internal buffers. Server-initiated fencing, revocation, and overflow use closure to drop unsent Node host output.
 
+## Independent semantic restoration review
+
+- Direct admission preserved detached state across source and recipient mutations. The reviewer confirmed that fresh scopes established different QUIDs, checked generated-identity rejection at the portable boundary, and exercised restored CSS and symbolic Events through a newly authorized session. The focused fixture now asserts an actual issued occurrence QUID.
+- Ordinary source construction could lose editor Schema diagnostics when an immutable options object proved restoration absent. Source analysis now recognizes bounded empty and statically undefined configuration while treating genuinely unknown configuration as capable of supplying saved state.
+- A disconnected registry test still expected source admission on its preflight roster. The fixture now checks zero work without a live feed, then establishes a qualified feed and checks that connected successors reuse its registry evidence in Node and Worker.
+- The Chrome native rollback matrix passed all modes with instrumentation. Its 15 flat cases took about 17 seconds as one DevTools command. The fixture runs the four startup faults, eight transient DOM faults and three persistent DOM faults as separate bounded evaluations.
+
 ## Application-owned save fixture
 
-A disposable single-writer fixture staged saves as separate files and checked the current generation before atomic rename. Generation 2 published while generation 1 was held and the older save subsequently declined promotion. A child staged generation 3 and received SIGKILL before activation. The parent read generation 2 afterward. These are fixture results for process loss and ordered publication within one application. The graph restoration and Action-outcome controls still need to exercise the approved hosted restore path.
+A disposable single-writer fixture staged saves as separate files and checked the current generation before atomic rename. Generation 2 published while generation 1 was held and the older save subsequently declined promotion. A child staged generation 3 and received SIGKILL before activation. The parent read generation 2 afterward. These are fixture results for process loss and ordered publication within one application. The approved hosted restore path has separate public controls for direct composition, portable serialization and fresh-process restoration.
 
 ## Current-cut transfer sample
 
@@ -44,6 +51,6 @@ The connected visible successor was 1,016 bytes and the hidden progress record w
 
 The current-cut checkpoint retires the baseline's 98 exclusively identified P08 lines and updates mixed transport, publication, and receiving code. The default 4 MiB disconnected history budget and prior-grant archive disappear. The opening successor bound is 4 MiB, with a 68 MiB combined authority output bound at the 64 MiB cut limit. The adapter bounds and the Action receipt retention serve different lifetimes.
 
-Canonical operation admission, interactive system state, native correspondence, the LiveMap local replay facility, and the old journal contract remain for their current consumers. P09 owns durable append and recovery retirement. Release disposition and any external migration requirement remain for the owner before integration. The human-owned README still describes retained canonical history as a Locus responsibility.
+Canonical operation admission, connected successors, interaction system state, native correspondence and explicit local LiveMap replay still have current consumers. Journal append, chunked checkpoints, durable replay and journal recovery are retired in P09. Release disposition and any external migration requirement remain for the owner before integration. The human-owned README still describes retained history and journal persistence.
 
 [Plan](PLAN.md) · [Progress](PROGRESS.md)

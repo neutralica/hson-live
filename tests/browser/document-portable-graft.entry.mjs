@@ -253,11 +253,11 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     const runtimeConnector=hsonTransform.fromHson('<hson-part lib="runtimeParts" at="x"/>').toNode().$_content[0];
     const namespace=runtime_for_tree(continued.tree),foreignRuntimeId='23456789a';
     namespace.issuedQuids.add(foreignRuntimeId);
-    const beforeInsertion=owner(map).captureSemanticCheckpoint(),beforeDom=root.outerHTML;
+    const beforeInsertion=owner(map).captureSemanticState(),beforeDom=root.outerHTML;
     allocator(owner(map).identityEpoch().owner,()=>foreignRuntimeId);
     try { rejects(()=>selected.document.content.insert({kind:'path',path:parent},2,runtimeConnector),'runtime namespace exhaustion rejects before canonical publication'); }
     finally { allocator(owner(map).identityEpoch().owner,undefined); }
-    equal(owner(map).captureSemanticCheckpoint(),beforeInsertion,'runtime collision leaves canonical graph CSS and identity unchanged');
+    equal(owner(map).captureSemanticState(),beforeInsertion,'runtime collision leaves canonical graph CSS and identity unchanged');
     assert(root.outerHTML===beforeDom&&continued.mirror.status==='active','runtime collision leaves retained DOM and Mirror active');
     selected.document.content.insert({kind:'path',path:parent},2,runtimeConnector);
     const runtimeRoot=doc.getElementById('runtime-part');

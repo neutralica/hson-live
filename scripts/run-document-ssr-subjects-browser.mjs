@@ -18,7 +18,7 @@ import { encode_portable_document_stylesheet, decode_portable_document_styleshee
 import { fixture as scoped_fixture, node as scoped_node } from "../tests/fixtures/locus-scoped-ssr-cases.mts";
 import { hosted_flat_subject_fixture } from "../tests/fixtures/hosted-styled-part-ssr-cases.mts";
 import { Hson, hsonLiveMap } from "../src/index.ts";
-import { make_livemap_mirror_from_semantic_checkpoint_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { cut_locus_libraries_internal } from "../src/api/livemap/livemap.libraries.ts";
 import { chromeIsolationArgs } from "./validation-host-flags.mjs";
 
 await test("Native Chrome SSR subjects and portable graft", async () => {
@@ -82,15 +82,17 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
       { kind: 'Heading', id: 'iter-heading', text: 'Heading', labels: ['alpha', 'beta'] }, { kind: 'Text', id: 'iter-text', text: 'Body' },
     ];
     const items = kind === 'array' ? entries : { heading: entries[0], text: entries[1] };
-    const iteration = hsonLiveMap.fromLibraries({ parts: { parts: {
+    const definitions = { parts: { parts: {
       Column: { kind: 'document', document: `<section hson:part data:items="%{items}" <hson-part ${kind === 'array' ? 'for:item:i' : 'per:i:item'}="^{items}" at="^{item.kind}" item:data="^{item}"/> <ul <li for:label="^{items${kind === 'array' ? '[0]' : '.heading'}.labels}" "^{label}"/>/>/>`, css: { '& .content': { paddingLeft: '7px' }, '& li': { marginLeft: '9px' } } },
       Heading: { kind: 'document', document: '<h1 hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'red' } },
       Text: { kind: 'document', document: '<p hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'blue' } },
-    } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="Column" items:data="${Hson.data.from(items).toHson()}"/> <p class="content" id="iter-outside" "Outside"/>/>/>` } });
+    } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="Column" items:data="${Hson.data.from(items).toHson()}"/> <p class="content" id="iter-outside" "Outside"/>/>/>` } };
+    const iteration = hsonLiveMap.fromLibraries(definitions);
     const iterationOwner = internal_livemap_aggregate_authority(iteration);
     iterationPages.set(`/iteration-${kind}`, iteration.doc.page.render());
-    iterationPages.set(`/iteration-${kind}-restored`,
-      make_livemap_mirror_from_semantic_checkpoint_internal(iterationOwner.captureSemanticCheckpoint()).doc.must('page').render());
+    const restored = hsonLiveMap.locus.create(definitions, { restore: cut_locus_libraries_internal(iteration) });
+    try { iterationPages.set(`/iteration-${kind}-restored`, restored.doc.must('page').render()); }
+    finally { restored.dispose(); }
     const iterationManager = {};
     iterationOwner.claimManagement(iterationManager);
     try {

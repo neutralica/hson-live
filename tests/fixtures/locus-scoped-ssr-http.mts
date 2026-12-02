@@ -7,7 +7,7 @@ import { hsonLiveMap } from "hson-live/livemap";
 import { hsonLiveHost } from "hson-live/livehost";
 import { start_node_application_host } from "hson-live/livehost/node";
 import { definition } from "./locus-scoped-ssr-cases.mts";
-import { deferred } from "../helpers/memory-checkpoint-adapter.mts";
+import { deferred } from "../helpers/deferred.mts";
 
 /** Actual package exports and native HTTP/1.1 + HTTP/2, with no WebSocket route. */
 export async function scoped_ssr_http() {

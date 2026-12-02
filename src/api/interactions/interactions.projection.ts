@@ -1,10 +1,9 @@
 import { validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
-import { compiled_hson_schema_of, HsonSchema } from "../schema/hson-schema.js";
+import { HsonSchema } from "../schema/hson-schema.js";
 import type { HsonNode } from "../../core/types.js";
 import { projected_value_from_hson_node, projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
-import { evaluate_canonical_projected_fields } from "../../internal/canonical-schema/evaluate.js";
 import { interaction_descriptors_from_root } from "../../internal/interaction-partitions.js";
 import { validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
 
@@ -24,7 +23,7 @@ function interaction_schema(): HsonSchema {
 const INTERACTION_SCHEMA = interaction_schema();
 const INTERACTION_STATE_SCHEMA = INTERACTION_SCHEMA;
 
-/** Stable reserved system binding used in registry and durability fences. @internal */
+/** Stable reserved system binding used in registry admission. @internal */
 export function interaction_schema_internal(): HsonSchema { return INTERACTION_SCHEMA; }
 
 /** Closed structural admission for the reserved slot, including authored argument plans. @internal */
@@ -39,32 +38,6 @@ export function validate_interaction_state_internal(
   validate_interaction_subjects(ordered_projected_array(descriptors), isDocumentLibrary);
   for (const descriptor of descriptors) validate_descriptor_event_plan(descriptor);
   return descriptors;
-}
-
-/** Validate a complete retained commit boundary without resolving historical document paths. @internal */
-export function validate_interaction_operation_endpoint_internal(
-  path: readonly (string | number)[], value: OrderedProjectedValue | undefined, isDocumentLibrary: (name: string) => boolean,
-): void {
-  const field = path[0];
-  if (path.length === 1 && field !== "descriptors") {
-    if (value !== undefined && (typeof field !== "string" || !evaluate_canonical_projected_fields(
-      compiled_hson_schema_of(INTERACTION_STATE_SCHEMA).graph, ordered_projected_object([[field, value]]),
-    ).ok)) {
-      throw new TypeError(`Canonical interaction root does not declare ${JSON.stringify(field)}.`);
-    }
-    return;
-  }
-  if (value === undefined) {
-    if (path.length < 2) throw new TypeError("Canonical interaction state must retain its descriptors.");
-    return;
-  }
-  if (path.length === 0) {
-    validate_interaction_state_internal(projected_value_to_hson_root(value), isDocumentLibrary);
-  } else if (path[0] === "descriptors" && path.length <= 2) {
-    const descriptors = path.length === 1 ? value : ordered_projected_array([value]);
-    const root = projected_value_to_hson_root(ordered_projected_object([["descriptors", descriptors]]));
-    validate_interaction_state_internal(root, isDocumentLibrary);
-  }
 }
 
 /** Select descriptor state by an already-authorized document set. @internal */

@@ -1,7 +1,7 @@
 /**
  * Normal application and high-level composition API.
  *
- * Advanced protocol, replay, persistence, inspection, and environment-specific
+ * Advanced protocol, replay, inspection, and environment-specific
  * contracts are owned by their explicit package subpaths.
  */
 
@@ -211,7 +211,6 @@ export type {
   LocusDefinitions,
   LocusLocalLibraryDefinition,
   LocusDefinitionOptions,
-  LocusResumeOptions,
   LocusResult,
 } from "./types/locus.types.js";
 

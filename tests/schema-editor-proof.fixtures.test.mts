@@ -363,7 +363,7 @@ with_program(mvpConfig, new Map([[mvpConsumer, [
   'const map = hsonLiveMap.fromLibraries({ literal: { json: "<a 1>" }, ordinary: { json: ordinary }, native: { json: { source } }, array: { json: [source] }, parsed: { hson: source }, exact: { json: Hson.data.parse(source) } });',
   'map.addLibraries({ next: { json: source } });',
   'const locus = hsonLiveMap.locus.create({ wrong: { json: source } }, { local: [{ name: "seed", initializer: { json: source } }] });',
-  'hsonLiveMap.locus.resume({ wrong: { json: source } }, {} as never);',
+  'hsonLiveMap.locus.create({ wrong: { json: source } }, { restore: locus.cut() });',
   'const valid = hsonLiveMap.locus.create({ state: { json: true } }); valid.admit({ next: { json: source } });',
 ].join('\n')]]), (program) => {
   const diagnostics = static_schema_candidate_diagnostics(ts, authoredPrograms.get(program)!).filter(entry => entry.file === mvpConsumer);

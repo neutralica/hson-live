@@ -1,4 +1,3 @@
-import type { PreparedLiveMapSemanticCheckpoint } from "../livemap/livemap.internal.js";
 import type { LocusHostedProjectionPolicy } from "./locus.projection.js";
 import { is_locus_document_action_name } from "./locus.document-actions.js";
 import type { OwnedLibraryDefinition } from "../livemap/livemap.libraries.js";
@@ -32,10 +31,8 @@ import type {
 } from "../../types/locus.types.js";
 import { is_locus_json_value } from "./locus.protocol.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
-import { make_livemap_hosted_mirror_from_snapshot_internal } from "../livemap/livemap.libraries.js";
 import { decode_hosted_root, encode_hosted_root } from "../livemap/livemap.hosted.js";
 import { locus_client_error_message } from "./locus.client-error.js";
-import { LocusPersistenceError } from "./locus.persistence.error.js";
 import { validate_document_path } from "../livemap/livemap.document.path.js";
 import { make_locus_action_dedupe_store } from "./locus.actions.js";
 import { make_locus_action_response, type LocusActionResponse } from "./locus.action-response.js";
@@ -67,7 +64,6 @@ import {
   type LocusHostedAggregate,
   type LocusHostedAggregateDocumentStage,
   type LocusHostedAggregateStageWriter,
-  type LocusHostedAggregateGateInput,
 } from "./locus.aggregate.js";
 import {
   admit_locus_aggregate_external_action,
@@ -109,23 +105,8 @@ const MAX_SYNCHRONIZATION_BUFFER_BYTES = HOSTED_MAX_SNAPSHOT_BYTES + MAX_PENDING
 const MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES = 128;
 const MAX_RECOVERY_REQUEST_ID_BYTES = 1_024;
 
-type HostedRequest =
-  | LocusHostedAggregateSynchronizationRequest
-  | Readonly<{ type: "session-create"; id: string; projection?: LocusRequestedProjection }>
-  | Readonly<{ type: "session-attach"; id: string; credential?: unknown }>
-  | Readonly<{ type: "session-detach"; id: string }>
-  | Readonly<{ type: "session-goodbye"; id: string }>
-  | Readonly<{ type: "action-status"; id: string; clientId: string; requestId: string }>
-  | Readonly<{
-    type: "action";
-    id: string;
-    name: string;
-    payload?: HsonDataInput;
-    requestId?: string;
-    attemptId?: string;
-    clientId?: string;
-    retry?: true;
-  }>;
+type HostedRequest = LocusFiniteOperationRequest | LocusHostedAggregateSynchronizationRequest;
+type CreatedSession = Extract<ReturnType<ReturnType<typeof make_locus_session_manager>["create"]>, { ok: true }>["value"];
 
 type HostedReconcileReason = "no_usable_revision" | "incarnation_mismatch" | "registry_mismatch" | "projection_changed";
 
@@ -236,30 +217,11 @@ function authorization_context_snapshot(context?: LocusConnectionContext): Locus
   });
 }
 
-/** @internal Typed aggregate output before adapter framing. */
-function is_hosted_aggregate_downstream_output(value: unknown): value is Readonly<{ type: string; readonly [field: string]: unknown }> {
-  return typeof value === "object"
-    && value !== null
-    && "type" in value
-    && typeof value.type === "string";
-}
-
-/** Validated startup position for the one Locus that will own the receiving map. @internal */
-export type LocusHostedAggregateRecovery = Readonly<{
-  owner: object;
-  checkpoint: PreparedLiveMapSemanticCheckpoint;
-  projectionPolicy: LocusHostedProjectionPolicy;
-}>;
-
 export type LocusHostedAggregateAuthorityOptions = Readonly<{
   map: LiveMap;
-  /** Durable runtime additions, updated in the accepted install boundary. @internal */
-  runtimeOwnership?: Map<string, "private" | "shared">;
   libraries: readonly LocusLibraryCatalogEntry[];
   defaultProjection?: LocusRequestedProjection;
   authorizeProjection?: LocusProjectionAuthorizer;
-  gate?: (input: LocusHostedAggregateGateInput) => void | Promise<void>;
-  prepareGate?: (input: LocusHostedAggregateGateInput) => void;
   maxWireBytes?: number;
   /** Prepare complete scoped evidence before authority acceptance. @internal */
   scopedDocuments?: true | "auto";
@@ -268,7 +230,6 @@ export type LocusHostedAggregateAuthorityOptions = Readonly<{
   actionDedupe?: LocusActionDedupeOptions;
   /** Internal deterministic interleave seam for pending-live proof coverage. */
   internal?: Readonly<{
-    recovery?: LocusHostedAggregateRecovery;
     afterRecoveryCut?: () => void | Promise<void>;
     beforeRecoveryCaughtUp?: () => void | Promise<void>;
     afterRecoveryCaughtUp?: () => void | Promise<void>;
@@ -303,7 +264,7 @@ export type LocusHostedAggregateSocketServer<
   create_session: (request: LocusRequestedProjection, options?: import("../../types/locus.types.js").LocusSessionCreateOptions) => Promise<LocusSessionId>;
   sessions: Readonly<{ key: ReturnType<typeof make_locus_session_manager>["key"]; binding: ReturnType<typeof make_locus_session_manager>["binding"]; credential: ReturnType<typeof make_locus_session_manager>["credential"]; debug: ReturnType<typeof make_locus_session_manager>["debug"]; onChange: ReturnType<typeof make_locus_session_manager>["onChange"]; revoke: ReturnType<typeof make_locus_session_manager>["revoke"]; projection: ReturnType<typeof make_locus_session_manager>["projection"]; updateProjection: (sessionId: LocusSessionId, request: LocusRequestedProjection, context?: LocusConnectionContext, expectedKey?: object) => Promise<Readonly<{ changed: boolean; sequence: number; digest: string; authorityRev: number }>>; dispose: () => void }>;
   actionRequests: Readonly<{ debug: ReturnType<typeof make_locus_action_dedupe_store>["debug"]; dispose: () => void }>;
-  /** Ordered internal barrier used by persistence checkpointing. */
+  /** Established FIFO barrier for coherent authority work. */
   run_exclusive: LocusHostedAggregate["run_exclusive"];
   debug: () => Readonly<{
     connections: number;
@@ -328,16 +289,11 @@ export function create_locus_hosted_aggregate_authority_internal<
     DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES,
   );
   const aggregate = internal_livemap_aggregate_authority(options.map);
-  const recovery = options.internal?.recovery;
-  const recovered = recovery?.checkpoint;
-  const initial = recovered === undefined ? aggregate.hostedPosition() : {
-    authority: recovered.authority, revision: recovered.revision, registryDigest: recovered.registry.digest,
-  };
-  const registry = recovered?.registry ?? aggregate.hostedRegistry();
-  const projectionPolicy = recovery?.projectionPolicy ?? make_locus_hosted_projection_policy(registry, initial.authority, options.libraries,
+  const authority = aggregate.hostedPosition().authority;
+  const registry = aggregate.hostedRegistry();
+  const projectionPolicy = make_locus_hosted_projection_policy(registry, authority, options.libraries,
     options.defaultProjection, options.authorizeProjection, options.map);
-  const bindings = recovered?.bindings.filter(binding => binding.scope === undefined).map(binding => binding.identity)
-    ?? aggregate.libraries();
+  const bindings = aggregate.libraries();
   const identitiesByName = new Map<string, object>();
   let applicationIndex = 0;
   for (let index = 0; index < registry.libraries.length; index += 1) {
@@ -353,42 +309,24 @@ export function create_locus_hosted_aggregate_authority_internal<
   let disposed = false;
   const connections = new Set<HostedAttachment>();
   const preparedSystemRoots = new WeakMap<object, Readonly<{ before: HsonNode; after: HsonNode }>>();
-  let admissionBarrier: Promise<void> | undefined;
-  let releaseAdmissionBarrier: (() => void) | undefined;
   let releaseOnConstructionFailure: (() => void) | undefined;
   let releaseSessionsOnConstructionFailure: (() => void) | undefined;
   let releaseActionsOnConstructionFailure: (() => void) | undefined;
-  let uncertainAppendCause: LocusPersistenceError | undefined;
   try {
   let sessions!: ReturnType<typeof make_locus_session_manager>;
   const locus = create_locus_hosted_aggregate_internal({
     map: options.map,
     ...(options.scopedDocuments === undefined ? {} : { scopedDocuments: options.scopedDocuments }),
-    ...(options.gate === undefined ? {} : { gate: options.gate }),
-    ...(options.prepareGate === undefined ? {} : { prepareGate: options.prepareGate }),
-    beforeAccept({ transition, commit }) {
+    beforeInstall(transition, commit) {
       // LiveMap can overwrite its installed system root during acceptance.
-      // Keep the prior value through this turn, including for feeds opened during append.
+      // Keep the prior value until the installed transition reaches its connected subscribers.
       const before = aggregate.systemRoot(require_interaction_system_internal(aggregate));
       const after = aggregate.preparedSystemRoot(transition);
       preparedSystemRoots.set(commit, Object.freeze({ before: before === after ? before : clone_live_root(before), after }));
-      admissionBarrier = new Promise<void>((resolve) => { releaseAdmissionBarrier = resolve; });
-      return Object.freeze({
-        release: () => {
-          preparedSystemRoots.delete(commit);
-          releaseAdmissionBarrier?.();
-          releaseAdmissionBarrier = undefined;
-          admissionBarrier = undefined;
-        },
-      });
+      return () => { preparedSystemRoots.delete(commit); };
     },
-    onFault: () => fault_authority(),
-    uncertainGateFailure(cause) {
-      if (!(cause instanceof LocusPersistenceError) || cause.code !== "LOCUS_PERSISTENCE_APPEND_UNCERTAIN") return false;
-      uncertainAppendCause = cause;
-      return true;
-    },
-  }, recovery === undefined ? undefined : { owner: recovery.owner, authority: initial.authority });
+    onFault: () => dispose_authority(new Error("Locus authority faulted.")),
+  });
   releaseOnConstructionFailure = locus.dispose;
   let seq = 0;
   let generatedSessionId = 0;
@@ -448,7 +386,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     if (typeof definitions !== "object" || definitions === null || Array.isArray(definitions)) throw new Error("Hosted Library definitions are malformed.");
     const captured = Object.freeze(Object.fromEntries(Object.entries(definitions)));
     return install_library_ownership(Object.keys(captured), ownership,
-      (installed, entries) => locus.add_libraries_internal(captured, installed, entries, css));
+      installed => locus.add_libraries_internal(captured, installed, css));
   }
 
   async function add_owned_libraries(definitions: readonly OwnedLibraryDefinition[],
@@ -456,11 +394,11 @@ export function create_locus_hosted_aggregate_authority_internal<
     css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>> = {}): Promise<void> {
     if (disposed) throw new Error("Hosted Locus authority is disposed.");
     return install_library_ownership(definitions.map(definition => definition.name), ownership,
-      (installed, entries) => locus.add_owned_libraries_internal(definitions, installed, entries, css));
+      installed => locus.add_owned_libraries_internal(definitions, installed, css));
   }
 
   async function install_library_ownership(names: readonly string[], ownership: Readonly<Record<string, "private" | "shared">> | undefined,
-    submit: (installed: () => void, entries: readonly Readonly<{ name: string; ownership: "private" | "shared" }>[]) => Promise<unknown>): Promise<void> {
+    submit: (installed: () => void) => Promise<unknown>): Promise<void> {
     const entries = runtime_locus_ownership_entries(names, ownership);
     for (const entry of entries) {
       if (projectionPolicy.local.has(entry.name)) {
@@ -470,14 +408,13 @@ export function create_locus_hosted_aggregate_authority_internal<
     await submit(() => {
       const nextRegistry = aggregate.hostedRegistry();
       projectionPolicy.installRuntimeOwnership(entries, nextRegistry);
-      for (const entry of entries) options.runtimeOwnership?.set(entry.name, entry.ownership);
       const bindings = aggregate.libraries();
       for (const entry of entries) {
         const index = nextRegistry.libraries.findIndex((candidate) => candidate.name === entry.name);
         const identity = bindings[index];
         if (identity !== undefined) identitiesByName.set(entry.name, identity);
       }
-    }, entries);
+    });
   }
 
   // Server-created sessions have an attachment fence, but require no transport.
@@ -610,7 +547,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         });
         if (encoded_bytes(event) + MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES > (reconcile ? HOSTED_MAX_SNAPSHOT_BYTES : maxWireBytes)) {
           invalidate_feed(connection, "LOCUS_SYNC_GRANT_CHANGED");
-        } else send(connection, event);
+        } else enqueue_sync(connection, event);
       } catch { invalidate_feed(connection, "LOCUS_SYNC_GRANT_CHANGED"); }
       return Object.freeze({ changed: true, sequence, digest: next.digest, authorityRev: locus.rev });
     });
@@ -681,46 +618,29 @@ export function create_locus_hosted_aggregate_authority_internal<
     drain();
   }
 
-  function fault_authority(): void {
+  function dispose_authority(cause?: Error): void {
     if (disposed) return;
     disposed = true;
     release_application(applicationOwner);
     stopWire();
-    for (const connection of [...connections]) {
-      close_failed_publication(connection);
-      reject_pending(connection, "Locus authority faulted.");
-    }
+    for (const connection of connections) close_attachment(connection, cause);
     actionRequests.dispose();
     sessions.dispose();
-    // Keep LiveMap's management claim. A durable decision may exist beyond
-    // this runtime revision, so the old map must not serve new mutations.
+    // The aggregate retains its management claim after a failed installation.
+    locus.dispose();
   }
 
-  function send(connection: HostedAttachment, message: unknown): void {
-    if (connection.closed) return;
-    if (!is_hosted_aggregate_downstream_output(message)) {
-      throw new Error("Hosted aggregate semantic output is malformed.");
-    }
-    const semantic: Record<string, unknown> = { ...message };
-    if (semantic.type === "commit" || semantic.type === "progress" || semantic.type === "projection-change"
-      || semantic.type === "recovery-plan"
-      || semantic.type === "recovery-snapshot"
-      || semantic.type === "recovery-caught-up") {
-      enqueue_sync(connection, semantic as LocusOrderedSynchronizationOutput);
-      return;
-    }
-    if (semantic.type === "synchronization-failure") {
-      enqueue_sync(connection, semantic as LocusOrderedSynchronizationOutput);
-      return;
-    }
-    const outcome = semantic as LocusFiniteOperationOutcome;
+  type FiniteRejection = Omit<Extract<LocusFiniteOperationOutcome, { type: "session-rejected" }>, "code">
+    & Readonly<{ code: string }>;
+
+  function settle_operation(connection: HostedAttachment, outcome: LocusFiniteOperationOutcome | FiniteRejection): void {
     const id = outcome.id;
-    if (id === undefined) return;
+    if (connection.closed || id === undefined) return;
     const pending = connection.pendingFinite.get(id);
-    if (pending !== undefined) {
-      connection.pendingFinite.delete(id);
-      pending.resolve(outcome);
-    }
+    if (pending === undefined) return;
+    connection.pendingFinite.delete(id);
+    // Projection and status policy also use this existing rejection frame.
+    pending.resolve(outcome as LocusFiniteOperationOutcome);
   }
 
   function attachment_current(connection: HostedAttachment, sessionId: string, epoch: number): boolean {
@@ -743,22 +663,20 @@ export function create_locus_hosted_aggregate_authority_internal<
       && connection.effectiveProjection === recovery.projection;
   }
 
-  function stop_recovery(connection: HostedAttachment): void {
-    connection.subscription.recovering = false;
-    connection.subscription.live = false;
-    connection.subscription.recoveryId = undefined;
-    connection.subscription.cutRevision = undefined;
-    connection.subscription.pendingLive.length = 0;
-    connection.subscription.pendingLiveBytes = 0;
-    connection.subscription.releaseRecoveryActivity?.();
-    connection.subscription.releaseRecoveryActivity = undefined;
+  function release_opening(subscription: HostedSynchronizationSubscription): void {
+    subscription.recovering = false;
+    subscription.pendingLive.length = 0;
+    subscription.pendingLiveBytes = 0;
+    const release = subscription.releaseRecoveryActivity;
+    subscription.releaseRecoveryActivity = undefined;
+    release?.();
   }
 
   function end_subscription(connection: HostedAttachment, subscription = connection.subscription, cause?: unknown): void {
     if (connection.subscription !== subscription || connection.endingSubscription) return;
     connection.endingSubscription = true;
     try {
-      stop_recovery(connection);
+      release_opening(subscription);
       subscription.sink = undefined;
       subscription.queue.length = 0;
       subscription.queuedBytes = 0;
@@ -772,7 +690,7 @@ export function create_locus_hosted_aggregate_authority_internal<
   }
 
   function reject(connection: HostedAttachment, code: string, message: string, id: string): void {
-    send(connection, Object.freeze({
+    enqueue_sync(connection, Object.freeze({
       type: "synchronization-failure",
       id,
       error: Object.freeze({ code, message, cause: Object.freeze({ id }) }),
@@ -794,7 +712,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       reject(connection, "LOCUS_PROJECTION_UNAVAILABLE", "Current graph authorization is unavailable.", request.id);
       return;
     }
-    const binding = bind_session(connection, false);
+    const binding = bind_session(connection);
     if (!(binding instanceof Promise ? await binding : binding)) {
       if (connection.subscription === subscription) {
         reject(connection, "LOCUS_SESSION_NOT_ATTACHED", "Hosted synchronization requires an active Locus session.", request.id);
@@ -885,16 +803,21 @@ export function create_locus_hosted_aggregate_authority_internal<
     const activeRecovery = Object.freeze({ id: request.id, sessionId, epoch, projection: effective, subscription });
     subscription.cutRevision = head;
     subscription.recovering = true;
-    subscription.releaseRecoveryActivity = options.internal?.acquireRecoveryActivity?.();
+    const activity = options.internal?.acquireRecoveryActivity?.();
+    if (!recovery_delivery_current(connection, activeRecovery)) {
+      activity?.();
+      return;
+    }
+    subscription.releaseRecoveryActivity = activity;
     await options.internal?.afterRecoveryCut?.();
     if (!recovery_delivery_current(connection, activeRecovery)) return;
-    send(connection, plan);
+    enqueue_sync(connection, plan);
     if (!recovery_delivery_current(connection, activeRecovery)) return;
-    if (body !== undefined) send(connection, body);
+    if (body !== undefined) enqueue_sync(connection, body);
     if (!recovery_delivery_current(connection, activeRecovery)) return;
     await options.internal?.beforeRecoveryCaughtUp?.();
     if (!recovery_delivery_current(connection, activeRecovery)) return;
-    send(connection, Object.freeze({
+    enqueue_sync(connection, Object.freeze({
       type: "recovery-caught-up",
       id: request.id,
       logicalMapId: locus.logicalMapId,
@@ -913,10 +836,8 @@ export function create_locus_hosted_aggregate_authority_internal<
       enqueue_sync(connection, pending.output, pending.bytes);
       if (!recovery_delivery_current(connection, activeRecovery)) return;
     }
-    subscription.recovering = false;
     subscription.live = true;
-    subscription.releaseRecoveryActivity?.();
-    subscription.releaseRecoveryActivity = undefined;
+    release_opening(subscription);
   }
 
   function reject_pending(connection: HostedAttachment, message: string): void {
@@ -944,123 +865,89 @@ export function create_locus_hosted_aggregate_authority_internal<
     });
   }
 
-  function bind_session(connection: HostedAttachment, resumable: boolean,
-    capturedContext?: LocusConnectionContext, canRequalify = true): boolean | Promise<boolean> {
-    if (connection.sessionId !== undefined) {
-      return !connection.establishing && connection.sessionEpoch !== undefined
-        && !connection.fenced
-        && sessions.is_active(connection.sessionId, connection.sessionEpoch);
-    }
-    if (connection.establishing) return false;
+  /** Implicit endpoint binding and explicit session creation use the same admission. */
+  function create_attached_session(connection: HostedAttachment, resumable: boolean, scope?: LocusRequestedProjection):
+    CreatedSession | "occupied" | "projection" | "unavailable" | Promise<CreatedSession | "projection" | "unavailable"> {
+    if (connection.sessionId !== undefined || connection.establishing) return "occupied";
     connection.establishing = true;
-    const policyRegistry = projectionPolicy.registry;
-    let projection: LocusEffectiveProjection | Promise<LocusEffectiveProjection>;
-    let authorizationContext: LocusConnectionContext | undefined;
-    try {
-      authorizationContext = capturedContext ?? authorization_context_snapshot(connection.context);
-      projection = normalize_locus_effective_projection(projectionPolicy, undefined, authorizationContext);
-    } catch {
-      connection.establishing = false;
-      return false;
-    }
-    const finish = (effectiveProjection: LocusEffectiveProjection): boolean | Promise<boolean> => {
-      if (admissionBarrier !== undefined) return admissionBarrier.then(() => finish(effectiveProjection));
-      if (projectionPolicy.registry !== policyRegistry) {
-        connection.establishing = false;
-        return canRequalify && bind_session(connection, resumable, authorizationContext, false);
-      }
-      if (connection.closed || connection.fenced || connection.sessionId !== undefined) {
-        connection.establishing = false;
-        return false;
-      }
-      const sessionId = next_session_id();
-      const created = sessions.create(
-        sessionId,
-        resumable,
-        session_attachment(connection),
-        () => {},
-        () => 0,
-        authorizationContext,
-        effectiveProjection,
-      );
-      if (!created.ok) {
-        connection.establishing = false;
-        return false;
-      }
-      connection.sessionId = created.value.sessionId;
-      connection.sessionEpoch = created.value.epoch;
-      connection.sessionResumable = created.value.resumable;
-      install_graph_qualification(connection, effectiveProjection, authorizationContext, true);
-      connection.establishing = false;
-      return true;
-    };
-    if (projection instanceof Promise) return projection.then(finish, () => { connection.establishing = false; return false; });
-    return finish(projection);
-  }
-
-  function session_create(connection: HostedAttachment, request: Extract<HostedRequest, { type: "session-create" }>,
-    capturedContext?: LocusConnectionContext, canRequalify = true): void | Promise<void> {
-    if (connection.sessionId !== undefined || connection.establishing) {
-      send(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED", message: "This transport already owns a Locus session." }));
-      return;
-    }
-    connection.establishing = true;
-    const policyRegistry = projectionPolicy.registry;
-    const failProjection = (): void => {
-      connection.establishing = false;
-      if (!connection.closed) send(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_PROJECTION_UNAVAILABLE", message: "Requested client projection is unavailable." }));
-    };
-    let projection: LocusEffectiveProjection | Promise<LocusEffectiveProjection>;
-    let authorizationContext: LocusConnectionContext | undefined;
+    let context: LocusConnectionContext | undefined;
     let requested: LocusRequestedProjection | undefined;
     try {
-      authorizationContext = capturedContext ?? authorization_context_snapshot(connection.context);
-      requested = request.projection === undefined ? undefined : snapshot_locus_requested_projection(request.projection);
-      projection = normalize_locus_effective_projection(projectionPolicy, requested, authorizationContext);
+      context = authorization_context_snapshot(connection.context);
+      requested = scope === undefined ? undefined : snapshot_locus_requested_projection(scope);
     } catch {
-      failProjection();
-      return;
-    }
-    const finish = (effectiveProjection: LocusEffectiveProjection): void | Promise<void> => {
-      if (admissionBarrier !== undefined) return admissionBarrier.then(() => finish(effectiveProjection));
-      if (projectionPolicy.registry !== policyRegistry) {
-        if (!canRequalify) {
-          failProjection();
-          return;
-        }
-        connection.establishing = false;
-        return session_create(connection, Object.freeze({ type: "session-create", id: request.id,
-          ...(requested === undefined ? {} : { projection: requested }) }), authorizationContext, false);
-      }
-      if (connection.closed || connection.fenced || connection.sessionId !== undefined) {
-        connection.establishing = false;
-        return;
-      }
-      const sessionId = next_session_id();
-      const created = sessions.create(sessionId, true, session_attachment(connection), () => {}, () => 0,
-        authorizationContext, effectiveProjection, requested);
-      if (!created.ok || created.value.credential === undefined) {
-        connection.establishing = false;
-        send(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED", message: "Locus could not create a resumable session." }));
-        return;
-      }
-      connection.sessionId = created.value.sessionId;
-      connection.sessionEpoch = created.value.epoch;
-      connection.sessionResumable = true;
-      install_graph_qualification(connection, effectiveProjection, authorizationContext, true);
       connection.establishing = false;
-      send(connection, Object.freeze({
+      return "projection";
+    }
+
+    function authorize(canRequalify: boolean): CreatedSession | "projection" | "unavailable"
+      | Promise<CreatedSession | "projection" | "unavailable"> {
+      const registry = projectionPolicy.registry;
+      const fail = (reason: "projection" | "unavailable") => {
+        connection.establishing = false;
+        return reason;
+      };
+      const finish = (effective: LocusEffectiveProjection): ReturnType<typeof authorize> => {
+        if (connection.closed || connection.fenced || disposed) return fail("unavailable");
+        if (projectionPolicy.registry !== registry) return canRequalify ? authorize(false) : fail("projection");
+        try {
+          const created = sessions.create(next_session_id(), resumable, session_attachment(connection), () => {}, () => 0,
+            context, effective, requested);
+          if (!created.ok) return "unavailable";
+          if (connection.closed || connection.fenced || disposed || created.value.epoch !== 1) {
+            if (created.value.epoch === 1) sessions.revoke(created.value.sessionId);
+            return "unavailable";
+          }
+          connection.sessionId = created.value.sessionId;
+          connection.sessionEpoch = created.value.epoch;
+          connection.sessionResumable = created.value.resumable;
+          install_graph_qualification(connection, effective, context, true);
+          return created.value;
+        } finally {
+          connection.establishing = false;
+        }
+      };
+      let projection: LocusEffectiveProjection | Promise<LocusEffectiveProjection>;
+      try { projection = normalize_locus_effective_projection(projectionPolicy, requested, context); }
+      catch { return fail("projection"); }
+      return projection instanceof Promise ? projection.then(finish, () => fail("projection")) : finish(projection);
+    }
+    return authorize(true);
+  }
+
+  function bind_session(connection: HostedAttachment): boolean | Promise<boolean> {
+    if (connection.sessionId !== undefined) {
+      return !connection.establishing && connection.sessionEpoch !== undefined
+        && attachment_current(connection, connection.sessionId, connection.sessionEpoch);
+    }
+    const created = create_attached_session(connection, false);
+    return created instanceof Promise ? created.then(value => typeof value !== "string") : typeof created !== "string";
+  }
+
+  function session_create(connection: HostedAttachment, request: Extract<HostedRequest, { type: "session-create" }>): void | Promise<void> {
+    const finish = (created: CreatedSession | "occupied" | "projection" | "unavailable"): void => {
+      if (connection.closed || connection.fenced) return;
+      if (typeof created === "string" || created.credential === undefined) {
+        const code = created === "projection" ? "LOCUS_PROJECTION_UNAVAILABLE" : "LOCUS_SESSION_NOT_ATTACHED";
+        const message = created === "occupied" ? "This transport already owns a Locus session."
+          : created === "projection" ? "Requested client projection is unavailable."
+          : "Locus could not create a resumable session.";
+        settle_operation(connection, Object.freeze({ type: "session-rejected", id: request.id, code, message }));
+        return;
+      }
+      settle_operation(connection, Object.freeze({
         type: "session-created",
         id: request.id,
-        sessionId: created.value.sessionId,
-        credential: created.value.credential,
-        epoch: created.value.epoch,
+        sessionId: created.sessionId,
+        credential: created.credential,
+        epoch: created.epoch,
         logicalMapId: locus.logicalMapId,
         incarnationId: locus.incarnationId,
       }));
     };
-    if (projection instanceof Promise) return projection.then(finish, failProjection);
-    finish(projection);
+    const created = create_attached_session(connection, true, request.projection);
+    if (created instanceof Promise) return created.then(finish);
+    finish(created);
   }
 
   /** Commit a graph grant only while the captured session, request and attachment remain current. */
@@ -1158,11 +1045,11 @@ export function create_locus_hosted_aggregate_authority_internal<
   function session_attach(connection: HostedAttachment, request: Extract<HostedRequest, { type: "session-attach" }>): void {
     if (connection.closed || connection.fenced) return;
     if (Object.prototype.hasOwnProperty.call(request, "projection")) {
-      send(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED", message: "A different projection requires a new Locus session." }));
+      settle_operation(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED", message: "A different projection requires a new Locus session." }));
       return;
     }
     if (connection.sessionId !== undefined || connection.establishing) {
-      send(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED", message: "This transport already owns a Locus session." }));
+      settle_operation(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED", message: "This transport already owns a Locus session." }));
       return;
     }
     const reservation: { sessionId?: string; epoch?: number } = {};
@@ -1186,7 +1073,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       connection.establishing = false;
     }
     if (!attached.ok) {
-      if (!connection.closed) send(connection, Object.freeze({ type: "session-rejected", id: request.id,
+      if (!connection.closed) settle_operation(connection, Object.freeze({ type: "session-rejected", id: request.id,
         code: attached.error.code ?? "LOCUS_SESSION_NOT_ATTACHED", message: attached.error.message }));
       return;
     }
@@ -1198,7 +1085,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     connection.sessionEpoch = attached.value.epoch;
     connection.sessionResumable = attached.value.resumable;
     connection.effectiveProjection = attached.value.effectiveProjection;
-    send(connection, Object.freeze({
+    settle_operation(connection, Object.freeze({
       type: "session-attached",
       id: request.id,
       sessionId: attached.value.sessionId,
@@ -1216,24 +1103,24 @@ export function create_locus_hosted_aggregate_authority_internal<
 
   function session_goodbye(connection: HostedAttachment, request: Extract<HostedRequest, { type: "session-goodbye" }>): void {
     if (connection.sessionId === undefined || connection.sessionEpoch === undefined) {
-      send(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED", message: "This transport does not own a Locus session." }));
+      settle_operation(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED", message: "This transport does not own a Locus session." }));
       return;
     }
     const sessionId = connection.sessionId;
     const epoch = connection.sessionEpoch;
     const ended = sessions.goodbye(sessionId, epoch);
     if (!ended.ok) {
-      send(connection, Object.freeze({ type: "session-rejected", id: request.id, code: ended.error.code ?? "LOCUS_SESSION_ALREADY_GONE", message: ended.error.message }));
+      settle_operation(connection, Object.freeze({ type: "session-rejected", id: request.id, code: ended.error.code ?? "LOCUS_SESSION_ALREADY_GONE", message: ended.error.message }));
       return;
     }
-    send(connection, Object.freeze({ type: "session-ended", id: request.id, sessionId, epoch }));
+    settle_operation(connection, Object.freeze({ type: "session-ended", id: request.id, sessionId, epoch }));
     connection.fenced = true;
     end_subscription(connection);
   }
 
   function session_detach(connection: HostedAttachment, request: Extract<HostedRequest, { type: "session-detach" }>): void {
     if (connection.sessionId === undefined || connection.sessionEpoch === undefined || connection.fenced) {
-      send(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED",
+      settle_operation(connection, Object.freeze({ type: "session-rejected", id: request.id, code: "LOCUS_SESSION_NOT_ATTACHED",
         message: "This transport does not own an active Locus session." }));
       return;
     }
@@ -1249,13 +1136,10 @@ export function create_locus_hosted_aggregate_authority_internal<
     connection.graphDecision = undefined;
     connection.graphQualified = false;
     connection.graphContext = undefined;
-    send(connection, Object.freeze({ type: "session-detached", id: request.id, sessionId, epoch }));
+    settle_operation(connection, Object.freeze({ type: "session-detached", id: request.id, sessionId, epoch }));
   }
 
-  async function execute_action(
-    admitted: LocusAggregateAdmittedAction,
-    reportPersistenceFailure = false,
-  ): Promise<LocusActionTerminalOutcome> {
+  async function execute_action(admitted: LocusAggregateAdmittedAction): Promise<LocusActionTerminalOutcome> {
     try {
       const { result, completionRev } = await admitted.run();
       seq += 1;
@@ -1266,9 +1150,6 @@ export function create_locus_hosted_aggregate_authority_internal<
         ...(result === undefined ? {} : { result }),
       });
     } catch (cause) {
-      // Only the durable gate can establish uncertainty. Preserve its safe
-      // error as the cause for a local trigger, with the existing action code.
-      const uncertain = reportPersistenceFailure && cause === uncertainAppendCause ? uncertainAppendCause : undefined;
       const rejection = typeof cause === "object" && cause !== null ? queuedActionRejections.get(cause) : undefined;
       return Object.freeze({
         state: "failed",
@@ -1278,7 +1159,6 @@ export function create_locus_hosted_aggregate_authority_internal<
           code: rejection?.code ?? "LOCUS_ACTION_FAILED",
           message: rejection?.message ?? (admitted.redactExecutionFailure ? "Hosted aggregate action failed."
             : locus_client_error_message(cause, "Hosted aggregate action failed.")),
-          ...(uncertain === undefined ? {} : { cause: new LocusPersistenceError(uncertain.code, uncertain.message) }),
         }),
       });
     }
@@ -1326,7 +1206,7 @@ export function create_locus_hosted_aggregate_authority_internal<
             if (applicationOwner !== owner) reject_queued_action("LOCUS_ACTION_FORBIDDEN", "The owning application is unavailable.");
             return action.run(makeActionContext(writer, directOrigin));
           }),
-        }, true);
+        });
       } finally {
         releaseActivity();
       }
@@ -1374,9 +1254,9 @@ export function create_locus_hosted_aggregate_authority_internal<
   }
 
   async function action(connection: HostedAttachment, request: Extract<HostedRequest, { type: "action" }>): Promise<void> {
-    const binding = bind_session(connection, false);
+    const binding = bind_session(connection);
     if (!(binding instanceof Promise ? await binding : binding) || connection.sessionId === undefined || connection.sessionEpoch === undefined) {
-      if (!connection.closed && !connection.fenced) send(connection, Object.freeze({ type: "session-rejected", id: request.id,
+      if (!connection.closed && !connection.fenced) settle_operation(connection, Object.freeze({ type: "session-rejected", id: request.id,
         code: "LOCUS_SESSION_NOT_ATTACHED", message: "Locus session attachment is unavailable." }));
       return;
     }
@@ -1397,7 +1277,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     }
     const admitted = await admit_external_action(request, origin, connection.context, current, () => connection.graphQualified);
     if (!attachment_current(connection, capturedSessionId, capturedEpoch)) return;
-    send(connection, admitted);
+    settle_operation(connection, admitted);
   }
 
   function validate_action_request(
@@ -1410,9 +1290,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     owner?: ApplicationOwner,
   ): LocusAggregateValidatedAction {
     const origin = remote?.origin ?? directOrigin;
-    if (disposed) return uncertainAppendCause === undefined
-      ? Object.freeze({ ok: false, code: "LOCUS_DISPOSED", message: "Locus is disposed." })
-      : Object.freeze({ ok: false, code: "LOCUS_ACTION_FAILED", message: "Hosted aggregate Locus authority is closed or faulted." });
+    if (disposed) return Object.freeze({ ok: false, code: "LOCUS_DISPOSED", message: "Locus is disposed." });
     try {
       const { payload } = request;
       const admittedPayload = payload === undefined ? undefined : admit_data_input(payload);
@@ -1545,9 +1423,9 @@ export function create_locus_hosted_aggregate_authority_internal<
   }
 
   async function action_status(connection: HostedAttachment, request: Extract<HostedRequest, { type: "action-status" }>): Promise<void> {
-    const binding = bind_session(connection, false);
+    const binding = bind_session(connection);
     if (!(binding instanceof Promise ? await binding : binding) || connection.sessionId === undefined || connection.sessionEpoch === undefined) {
-      if (!connection.closed && !connection.fenced) send(connection, Object.freeze({ type: "session-rejected", id: request.id,
+      if (!connection.closed && !connection.fenced) settle_operation(connection, Object.freeze({ type: "session-rejected", id: request.id,
         code: "LOCUS_SESSION_NOT_ATTACHED", message: "Locus session attachment is unavailable." }));
       return;
     }
@@ -1561,7 +1439,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     });
     if (!attachment_current(connection, capturedSessionId, capturedEpoch)) return;
     if (!status.ok) {
-      send(connection, Object.freeze({
+      settle_operation(connection, Object.freeze({
         type: "session-rejected",
         id: request.id,
         code: status.code,
@@ -1569,7 +1447,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       }));
       return;
     }
-    send(connection, Object.freeze({
+    settle_operation(connection, Object.freeze({
       type: "action-status",
       id: request.id,
       requestId: request.requestId,
@@ -1599,6 +1477,21 @@ export function create_locus_hosted_aggregate_authority_internal<
     return action(connection, request);
   }
 
+  function close_attachment(connection: HostedAttachment, cause?: Error): void {
+    if (connection.closed) return;
+    connection.closed = true;
+    end_subscription(connection, connection.subscription, cause);
+    reject_pending(connection, cause?.message ?? (disposed ? "Locus authority closed." : "Locus attachment closed."));
+    connections.delete(connection);
+    const sessionId = connection.sessionId ?? connection.pendingAttachment?.sessionId;
+    const epoch = connection.sessionEpoch ?? connection.pendingAttachment?.epoch;
+    if (!disposed && sessionId !== undefined && epoch !== undefined) sessions.detach(sessionId, epoch);
+    connection.pendingAttachment = undefined;
+    connection.releaseActivity?.();
+    connection.releaseActivity = undefined;
+    try { connection.onClose?.(); } catch { /* Keep terminal cleanup independent of the transport. */ }
+  }
+
   function attach(
     notice: (event: LocusAttachmentNotice) => void,
     context?: LocusConnectionContext,
@@ -1610,7 +1503,9 @@ export function create_locus_hosted_aggregate_authority_internal<
       ...(context.principalId === undefined ? {} : { principalId: context.principalId }),
       ...(context.attachment === undefined ? {} : { attachment: context.attachment }),
     });
+    const releaseConnectionActivity = disposed ? undefined : options.internal?.acquireConnectionActivity?.();
     if (disposed) {
+      releaseConnectionActivity?.();
       return Object.freeze({
         binding: Object.freeze({
           principalId: attachedContext?.principalId,
@@ -1625,7 +1520,6 @@ export function create_locus_hosted_aggregate_authority_internal<
         close: () => {},
       });
     }
-    const releaseConnectionActivity = options.internal?.acquireConnectionActivity?.();
     const connection: HostedAttachment = {
       notice,
       pendingFinite: new Map(),
@@ -1644,23 +1538,6 @@ export function create_locus_hosted_aggregate_authority_internal<
       ...(attachedContext === undefined ? {} : { context: attachedContext }),
     };
     connections.add(connection);
-    const dispose = (): void => {
-      if (connection.closed) return;
-      connection.closed = true;
-      end_subscription(connection);
-      reject_pending(connection, "Locus attachment closed.");
-      connections.delete(connection);
-      if (connection.sessionId !== undefined && connection.sessionEpoch !== undefined) {
-        sessions.detach(connection.sessionId, connection.sessionEpoch);
-      } else if (connection.pendingAttachment?.sessionId !== undefined
-        && connection.pendingAttachment.epoch !== undefined) {
-        sessions.detach(connection.pendingAttachment.sessionId, connection.pendingAttachment.epoch);
-      }
-      connection.pendingAttachment = undefined;
-      connection.releaseActivity?.();
-      connection.releaseActivity = undefined;
-      connection.onClose?.();
-    };
     const binding = Object.freeze({
       principalId: attachedContext?.principalId,
       logicalMapId: locus.logicalMapId,
@@ -1715,12 +1592,8 @@ export function create_locus_hosted_aggregate_authority_internal<
           connection.subscription = subscription;
           void recover(connection, request, feedContext).catch(() => {
             if (connection.closed || connection.fenced || connection.subscription !== subscription) return;
-            subscription.recovering = false;
             subscription.cutRevision = undefined;
-            subscription.pendingLive.length = 0;
-            subscription.pendingLiveBytes = 0;
-            subscription.releaseRecoveryActivity?.();
-            subscription.releaseRecoveryActivity = undefined;
+            release_opening(subscription);
             reject(connection, "LOCUS_SYNC_FAILED", "Hosted aggregate synchronization failed.", request.id);
           });
           return () => {
@@ -1729,7 +1602,7 @@ export function create_locus_hosted_aggregate_authority_internal<
           };
         },
       }),
-      close: dispose,
+      close: () => close_attachment(connection),
     });
   }
 
@@ -1766,24 +1639,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       effectiveLiveWireBytes: maxWireBytes,
       effectiveSnapshotWireBytes: HOSTED_MAX_SNAPSHOT_BYTES,
     }),
-    dispose: () => {
-      if (disposed) return;
-      disposed = true;
-      release_application(applicationOwner);
-      stopWire();
-      for (const connection of [...connections]) {
-        connection.closed = true;
-        end_subscription(connection);
-        reject_pending(connection, "Locus authority closed.");
-        connection.onClose?.();
-        connection.releaseActivity?.();
-        connection.releaseActivity = undefined;
-      }
-      connections.clear();
-      actionRequests.dispose();
-      sessions.dispose();
-      locus.dispose();
-    },
+    dispose: () => dispose_authority(),
   });
   register_locus_retained_action_status_internal(server, (ingress) => {
     if (disposed) throw new Error("Locus retained action status authority is unavailable.");

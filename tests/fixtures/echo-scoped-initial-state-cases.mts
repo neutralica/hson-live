@@ -55,7 +55,7 @@ async function fixture(flat = false, structural = false) {
     () => ({ libraries: ["page", "data", "zpage"], systemFeatures: ["interactions"] }));
   const effective = await normalize_locus_effective_projection(policy, { libraries: ["parts", "page", "data", "zpage", "hidden"], systemFeatures: ["interactions"] });
   const batches: PrivateScopedAggregateCommit[] = [];
-  const l = locus({ map, ...(flat ? {} : { scopedDocuments: true }), prepareGate: ({ transition }) => { batches.push(prepare_locus_scoped_commit_internal(map, transition, effective)); } });
+  const l = locus({ map, ...(flat ? {} : { scopedDocuments: true }), beforeInstall: (transition) => { batches.push(prepare_locus_scoped_commit_internal(map, transition, effective)); } });
   const state = () => capture(map, effective, true);
   const fresh = (snapshot = state()) => receive(snapshot, local_initializers({ local: { json: { n: 5 } }, localPage: { document: '<nav @:local/>' } }));
   const stage = async (write: (w: LocusHostedAggregateStageWriter) => void) => { await l.stage(write); return batches.at(-1)!; };
@@ -92,7 +92,7 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
       assert.doesNotMatch(JSON.stringify(snapshot), /PRIVATE_PART_SENTINEL|PRIVATE_LIBRARY_SENTINEL|hidden-event|"name":"parts"/);
       assert.equal(snapshot.libraries.find(e => e.name === "page")!.quads, undefined);
       assert.throws(() => admit(snapshot)); assert.throws(() => compose_client_projection_internal(snapshot, []));
-      assert.throws(() => capture(f.map, f.effective)); assert.throws(() => f.map.capture()); assert.ok(f.a.captureSemanticCheckpoint().libraries.some(entry => entry.scopes !== undefined));
+      assert.throws(() => capture(f.map, f.effective)); assert.throws(() => f.map.capture()); assert.ok(f.a.captureSemanticState().libraries.some(entry => entry.scopes !== undefined));
       assert.throws(() => f.a.captureDocumentSsr(f.pageId, []));
       assert.throws(() => Reflect.apply(prepare_echo_replica_internal, undefined, [{ now: {
         format: "hson-locus-session-now", sessionBinding: "a".repeat(32), libs: { ...snapshot, libraries: snapshot.libraries.map(({ scopes: _scopes, ...entry }) => entry) },

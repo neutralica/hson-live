@@ -150,7 +150,7 @@ export function omit_part_css_subjects(input: PortableDocumentStylesheetRecord, 
   }, true);
 }
 
-/** Compare portable checkpoint semantics across disposable payload renaming; no runtime identity is created. @internal */
+/** Rename disposable CSS labels while preserving their portable meaning. @internal */
 export function remap_portable_document_css_identities(input: PortableDocumentStylesheetRecord,
   names: ReadonlyMap<string, string>): PortableDocumentStylesheetRecord {
   if (!document_css_mentions_subject_identity(input)) return input;

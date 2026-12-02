@@ -101,7 +101,7 @@ export function cut8_copy_cases(check: (name: string, run: () => void) => void):
       ] };
       const map = hsonLiveMap.fromLibraries({ data: { json: { nested: [0, -0] } }, page: { document } });
       const authority = internal_livemap_aggregate_authority(map);
-      const checkpoint = authority.captureSemanticCheckpoint();
+      const checkpoint = authority.captureSemanticState();
       const root = map.data.must("data").root();
       assert.ok(canonical_hson_graph_equal(root, checkpoint.libraries[0]!.root));
       const page = map.doc.must("page").root();

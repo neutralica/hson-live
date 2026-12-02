@@ -1,8 +1,12 @@
 import { Hson, type HsonDataValue } from "hson-live/hson";
 import * as hsonLiveMap from "hson-live/livemap";
 
-import type { LocusActionContext, LocusActionTerminalOutcome, LocusPersistenceAdapter } from "hson-live/locus";
+import type { LocusActionContext, LocusActionTerminalOutcome } from "hson-live/locus";
 import type { HsonSchema } from "hson-live";
+// @ts-expect-error The journal adapter is no longer exported.
+import type { LocusPersistenceAdapter } from "hson-live/locus";
+// @ts-expect-error Journal resume options are no longer exported.
+import type { LocusResumeOptions } from "hson-live";
 import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
 
 const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
@@ -13,7 +17,21 @@ const definitions = {
   page: { document: "<main/>", schema: Page },
 } as const;
 const direct = hsonLiveMap.fromLibraries(definitions);
-const locus = hsonLiveMap.locus.create({ "count": { ...definitions.count, access: "shared" }, "page": { ...definitions.page, stylesheet: sheet, access: "private" } }, { local: [{ name: "ui", initializer: { json: { selected: false } } }] });
+const authorityDefinitions = {
+  count: { ...definitions.count, access: "shared" },
+  page: { ...definitions.page, stylesheet: sheet, access: "private" },
+} as const;
+const configuration = { local: [{ name: "ui", initializer: { json: { selected: false } } }] } as const;
+const locus = hsonLiveMap.locus.create(authorityDefinitions, configuration);
+const cut = locus.cut({ data: ["count"], documents: ["page"] });
+const restored = hsonLiveMap.locus.create(authorityDefinitions, { ...configuration, restore: cut });
+const savedCountSchema: typeof Count = restored.data.must("count").schema.get();
+const htmlCut = locus.cut({ documents: ["page"], html: "page" });
+const restoredHtml = hsonLiveMap.locus.create(authorityDefinitions, { ...configuration, restore: htmlCut });
+const savedPageSchema: typeof Page = restoredHtml.doc.must("page").schema.get();
+void [savedCountSchema, savedPageSchema];
+// @ts-expect-error Restoration uses the whole Locus cut.
+void hsonLiveMap.locus.create(authorityDefinitions, { restore: cut.libs });
 const knownName = locus.data.must("count");
 const documentName = locus.doc.must("page");
 const noPublicMap: "map" extends keyof typeof locus ? true : false = false;
@@ -67,19 +85,17 @@ void locus.stage((loc) => { loc.admit({ added: { json: 1 } }); });
 direct.batch((map) => { map.addLibraries({ added: { json: 1 } }); });
 // @ts-expect-error Runtime Locus addition excludes local initializers.
 void locus.admit({ local: { json: 1, access: "local" } });
-// @ts-expect-error A fresh Locus cannot accept persistence.
+// @ts-expect-error Locus construction cannot accept journal configuration.
 void hsonLiveMap.locus.create({ "count": { ...definitions.count, access: "shared" } }, { persistence: {} });
 // @ts-expect-error Literal duplicate names are rejected.
 void hsonLiveMap.locus.create({ "count": { ...definitions.count, access: "shared" } }, { local: [{ name: "count", initializer: { json: 1 } }] });
 
-declare const provider: LocusPersistenceAdapter;
-// @ts-expect-error Durable resume requires a stable logicalMapId.
-void hsonLiveMap.locus.resume({ "count": { ...definitions.count, access: "shared" } }, { persistence: provider });
-const resumed = await hsonLiveMap.locus.resume({ "count": { ...definitions.count, access: "shared" }, "page": { ...definitions.page, stylesheet: sheet, access: "private" } }, { logicalMapId: "locus-construction-entrypoint", persistence: provider });
-const resumedName = resumed.doc.must("page");
-void [resumedName, hsonLiveMap.locus.checkpoint(resumed)];
-// @ts-expect-error Checkpointing is a Locus namespace operation.
-void resumed.checkpoint;
+// @ts-expect-error Journal-based resume is no longer supported.
+void hsonLiveMap.locus.resume;
+// @ts-expect-error Journal checkpointing is no longer supported.
+void hsonLiveMap.locus.checkpoint;
+// @ts-expect-error Activity no longer exposes journal storage work.
+void locus.activity.snapshot().persistenceCount;
 
 declare const ActionArgs: HsonSchema<{ readonly value: number }, "data">;
 const advance: LiveHostActionDefinition<typeof ActionArgs, "locus", true> = {
@@ -99,7 +115,6 @@ const actions: Readonly<{ "count.advance": typeof advance; status: typeof hostSt
 };
 const application = hsonLiveHost.create({ name: "construction", actions });
 application.bind(locus);
-application.bind(resumed);
 const execution: LocusActionTerminalOutcome = await application.actions.invokeOn(locus, "count.advance", { value: 2 });
 const hostResult: string = await application.actions.invoke("status");
 const completion: number = execution.completionRev;
@@ -108,7 +123,7 @@ if (execution.state === "succeeded") {
   const result: HsonDataValue | undefined = execution.result;
   void result;
 }
-void application.actions.invokeOn(resumed, "count.advance", Hson.data.from({ value: 3 }));
+void application.actions.invokeOn(locus, "count.advance", Hson.data.from({ value: 3 }));
 // @ts-expect-error Input is required by the selected definition.
 void application.actions.invokeOn(locus, "count.advance");
 // @ts-expect-error Invocation accepts Data input.
@@ -123,5 +138,3 @@ void locus.actions;
 void locus.dispatchAction({ type: "action", id: "custom", name: "count.advance", payload: { value: 1 } });
 // @ts-expect-error Custom application Actions are no longer Locus startup options.
 void hsonLiveMap.locus.create(definitions, { actions });
-// @ts-expect-error Durable recovery restores graph authority without executable configuration.
-void hsonLiveMap.locus.resume(definitions, { logicalMapId: "recovery", persistence: provider, actions });

@@ -101,7 +101,9 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
       pending.set(id, { resolve, reject, timeout }); socket.send(JSON.stringify({ id, method, params }));
     });
     const evaluate = async expression => {
-      const result = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      const label = /^hosted\w+(?=\()/u.exec(expression)?.[0] ?? 'harness evaluation';
+      const result = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+        .catch(error => { throw new Error(`Chrome failed during ${label}`, { cause: error }); });
       assert.equal(result.exceptionDetails, undefined, JSON.stringify(result.exceptionDetails)); return result.result.value;
     };
     await command('Page.enable');
@@ -148,7 +150,10 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
           w.doc.must('page').at([1]).asElement().insert(4, node('<p id="recovery-extra-two" "Extra two"/>'));
         });
         const revision = page.locus.rev;
-        assert.deepEqual(await evaluate(`hostedFailures(${JSON.stringify({ session: page.sessions[0], endpoint: base + page.endpoint, url: base + page.path, recovered: true, flat: true, nativeFaults: true, revision })})`), { failures: 15, recovered: true }, 'Incomplete hosted failure matrix');
+        for (const [nativeFaults, failures] of [[undefined, 4], ['transient', 8], ['persistent', 3]]) {
+          const inputs = { session: page.sessions[0], endpoint: base + page.endpoint, url: base + page.path, recovered: true, flat: true, nativeFaults, revision };
+          assert.deepEqual(await evaluate(`hostedFailures(${JSON.stringify(inputs)})`), { failures, recovered: true }, 'Incomplete hosted failure matrix');
+        }
         assert.equal(page.locus.rev, revision, 'Failed browser takeover does not roll back accepted Locus revisions');
         continue;
       }

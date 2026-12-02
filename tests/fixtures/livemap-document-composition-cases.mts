@@ -38,7 +38,7 @@ export const element = (source: string): HsonNode => {
 };
 export function atomic(map: LiveMap, run: () => unknown, reason?: RegExp | Readonly<{ code: string }>) {
   const aggregate = owner(map), capture = () => aggregate.libraries().some(id => aggregate.documentScopes(id) !== undefined)
-    ? aggregate.captureSemanticCheckpoint() : map.capture();
+    ? aggregate.captureSemanticState() : map.capture();
   const before = capture(), ledger = aggregate.identityEpoch().issued();
   const registry = aggregate.hostedRegistry(), epoch = aggregate.identityEpoch(), position = aggregate.hostedPosition();
   const ids = aggregate.libraries(), roots = ids.map(id => aggregate.root(id));
@@ -146,10 +146,10 @@ export function document_composition_cases(check: (name: string, run: () => void
       page: { document: '<main/>' } });
     const definition = map.parts.parts.x.snap()!;
     assert.match(definition.document, /hson:part/);
-    const before = owner(map).captureSemanticCheckpoint(), issued = owner(map).identityEpoch().issued();
+    const before = owner(map).captureSemanticState(), issued = owner(map).identityEpoch().issued();
     const connector = map.parts.parts.x.write({ label: 'Save' });
     assert.equal(connector, Hson.document`<hson-part lib="parts" at="x" label="Save"/>`);
-    assert.deepEqual(owner(map).captureSemanticCheckpoint(), before);
+    assert.deepEqual(owner(map).captureSemanticState(), before);
     assert.equal(owner(map).identityEpoch().issued(), issued);
     assert.deepEqual(map.parts.parts.x.snap(), definition);
     map.addLibraries({ final: { document: Hson.document`<html <head/> <body ${connector}/>/>` } });
@@ -230,13 +230,13 @@ export function document_composition_cases(check: (name: string, run: () => void
 
   check("Part Document structure: strict admission, required bindings and atomic recovery", () => {
     const map = hsonLiveMap.fromLibraries({ parts: { parts: { x: part('<main hson:part doc:control="%{control}" <hson-part part:optional ^{control}/>/>' ) } } });
-    const before = owner(map).captureSemanticCheckpoint(), issued = owner(map).identityEpoch().issued();
+    const before = owner(map).captureSemanticState(), issued = owner(map).identityEpoch().issued();
     for (const control of ['', '"text"', '<b/><i/>', '<broken', '<b @000000001/>', '<b @:same <i @:same/>/>', '<hson-part ^{outside}/>', '<hson-part lib="parts" at="missing"/>', '<hson-part at="x"/>', '<b part:optional/>']) {
       const source = map.parts.parts.x.write({ control });
       atomic(map, () => map.addLibraries({ bad: { document: source } }));
     }
     atomic(map, () => map.addLibraries({ bad: { document: map.parts.parts.x.write() } }), /missing Document input/);
-    assert.deepEqual(owner(map).captureSemanticCheckpoint(), before); assert.equal(owner(map).identityEpoch().issued(), issued);
+    assert.deepEqual(owner(map).captureSemanticState(), before); assert.equal(owner(map).identityEpoch().issued(), issued);
     map.addLibraries({ page: { document: map.parts.parts.x.write({ control: '<b "Recovered"/>' }) } });
     assert.equal(doc(map).render(), complete_html('<main><b>Recovered</b></main>'));
     for (const template of ['<main hson:part <hson-part ^{control}/>/>' , '<main hson:part data:c="%{payload}" <hson-part ^{c}/>/>' , '<main hson:part doc:c="%{payload}" "^{c.title}"/>', '<main hson:part data:d="%{payload}" "%{d.title}"/>', '<main hson:part doc:c="%{payload}" data:c="%{other}" <hson-part ^{c}/>/>' ]) {
@@ -884,7 +884,7 @@ export function document_composition_cases(check: (name: string, run: () => void
     assert.deepEqual(leaves(scoped.root), ["one", "two"]);
     assert.equal(scoped.scopes.occurrences.length, 4);
     // Complete initial scopes cannot silently fall back to the flat public cut.
-    assert.throws(() => map.cut({ documents: ["page"], data: [] }), /Echo\/checkpoint/);
+    assert.throws(() => map.cut({ documents: ["page"], data: [] }), /Echo or a Locus cut/);
   });
   check("native template remains an ordinary native template, separate from construction connectors", () => {
     const map = hsonLiveMap.fromLibraries({ page: { document: '<main <template <p "Kept"/>/>/>' } });
@@ -1151,7 +1151,7 @@ function retained_composition_cases(check: (name: string, run: () => void) => vo
         throw error;
       }finally{off();}
       assert.equal(commits,1);assert.equal(map.rev,1);assert.deepEqual(aggregate.root(aggregate.libraries()[0]!),root);
-      assert.equal(JSON.stringify(aggregate.captureSemanticCheckpoint().libraries[0]!.root),JSON.stringify(root));assert.doesNotMatch(doc(map).css.snapshot(),/unvisited/);
+      assert.equal(JSON.stringify(aggregate.captureSemanticState().libraries[0]!.root),JSON.stringify(root));assert.doesNotMatch(doc(map).css.snapshot(),/unvisited/);
       const graph=aggregate.root(aggregate.libraries()[1]!);
       const main=body_root(graph);if(!is_Node(main)||!is_Node(main.$_content[0]))throw Error("main");
       const [a,b]=main.$_content[0].$_content;if(!is_Node(a)||!is_Node(b))throw Error("links");
@@ -1218,14 +1218,14 @@ function retained_composition_cases(check: (name: string, run: () => void) => vo
   });
   check("retained authority coverage: a completed inner styled admission survives outer allocation rejection", () => {
     const map=hsonLiveMap.fromLibraries({parts:{ parts: {x:part('<p hson:part/>','p{color:red}')} }}),aggregate=owner(map);
-    let entered=false,after:ReturnType<typeof aggregate.captureSemanticCheckpoint>|undefined;
+    let entered=false,after:ReturnType<typeof aggregate.captureSemanticState>|undefined;
     allocator(aggregate.identityEpoch().owner,()=>{
-      if(!entered){entered=true;map.addLibraries({inner:{document:'<hson-part lib="parts" at="x"/>'}});after=aggregate.captureSemanticCheckpoint();}
+      if(!entered){entered=true;map.addLibraries({inner:{document:'<hson-part lib="parts" at="x"/>'}});after=aggregate.captureSemanticState();}
       return mint_hson_node_quid();
     });
     try{assert.throws(()=>map.addLibraries({bad:{document:'<hson-part lib="parts" at="x"/>'}}),/changed|stale/);}
     finally{allocator(aggregate.identityEpoch().owner,undefined);}
-    assert.equal(entered,true);assert.deepEqual(aggregate.captureSemanticCheckpoint(),after);assert.equal(map.rev,1);assert.equal(aggregate.identityEpoch().issued().size,1);
+    assert.equal(entered,true);assert.deepEqual(aggregate.captureSemanticState(),after);assert.equal(map.rev,1);assert.equal(aggregate.identityEpoch().issued().size,1);
     assert.match(doc(map,"inner").css.snapshot(),/color:red/);assert.throws(()=>map.doc.must("bad"));
   });
 }

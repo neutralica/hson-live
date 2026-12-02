@@ -1,3 +1,4 @@
+import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { complete_document, assert_complete_document } from "../../src/internal/complete-document.ts";
@@ -5,7 +6,7 @@ import { normalize_document_root } from "../../src/api/livemap/livemap.document.
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
 import { prepare_document_install } from "../../src/api/livemap/livemap.document.install.ts";
-import { make_livemap_mirror_from_semantic_checkpoint_internal as restore, prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.libraries.ts";
+import { prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.libraries.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { encode_hosted_root, encode_scoped_effect_graph_operation, type PortableAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
@@ -88,14 +89,14 @@ export function complete_document_cases(check: (name: string, run: () => void) =
     assert_complete_document(doc(map).root());
     atomic(map, () => map.batch(stage => stage.doc.page.graph({ domain: 'graph', op: 'replace-root', mode: 'document', root: graph('<main/><aside/>') })));
   });
-  check("complete Document: exact snapshots and checkpoints reject historical incomplete roots", () => {
+  check("complete Document: exact snapshots and cuts reject incomplete roots", () => {
     const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
     const incomplete = graph('<main/>');
     atomic(map, () => prepare_document_install({ kind: 'hson-document', mode: 'document', rev: 0, root: incomplete }, 'document'), /complete/);
-    const checkpoint = owner(map).captureSemanticCheckpoint();
-    const invalid = { ...checkpoint, libraries: checkpoint.libraries.map(library => ({ ...library, root: incomplete })) };
-    assert.throws(() => restore(invalid), /complete/);
-    atomic(map, () => owner(map).installSemanticCheckpoint(invalid), /complete/);
+    assert.throws(() => restore_test_semantic_state(map, cut => ({
+      libs: { ...cut.libs, libraries: cut.libs.libraries.map(library => library.name === "page"
+        ? { ...library, root: encode_hosted_root(incomplete) } : library) },
+    })), /complete/);
     const snapshot = map.capture();
     atomic(map, () => map.restore({ ...snapshot, libraries: snapshot.libraries.map(library => ({ ...library, root: encode_hosted_root(incomplete) })) }), /complete/);
     const scoped = owner(map).prepareScopedDocument(owner(map).libraries()[0]!, { root: graph('<main/>') });
@@ -109,8 +110,7 @@ export function complete_document_cases(check: (name: string, run: () => void) =
           target: { kind: 'path', path: validate_document_path([0,0]) }, index: 0 }) }],
     };
     atomic(map, () => owner(map).replayClientHosted(replay), /head|body|complete/);
-    atomic(map, () => owner(map).replayDurableHosted(replay), /head|body|complete/);
-    const valid = restore(checkpoint);
+    const valid = restore_test_semantic_state(map);
     assert_complete_document(valid.doc.must('page').root());
     const captured = doc(map).root(), html = captured.$_content[0];
     assert.ok(is_Node(html)); assert.equal(html.$_tag, 'html');

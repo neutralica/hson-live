@@ -616,13 +616,17 @@ export function static_schema_candidate_diagnostics(typescript: typeof ts, progr
         const admission = library_source_admission(node, checker, mapSymbols, false, typescript, sourceCandidates.eligible);
         if (admission?.eligible) {
           const literal = typescript.isObjectLiteralExpression(admission.definitions);
+          const mayRestore = admission.operation === "create" && sourceCandidates.locusMayRestore(node.arguments[1]);
           const batch = sourceCandidates.libraryInventory(admission.definitions, literal ? "part-record" : "json");
           if (batch.completeness === "complete") for (const [name, definition] of batch.fields) {
-            if (literal && typescript.isObjectLiteralExpression(definition)) validateDefinition(definition, name, node.expression, batch.work.fork(), batch.depth + 2, batch);
+            if (literal && typescript.isObjectLiteralExpression(definition)
+              && !mayRestore) {
+              validateDefinition(definition, name, node.expression, batch.work.fork(), batch.depth + 2, batch);
+            }
             else checkRepresentation(definition, batch.work.fork(), batch.depth + 2);
           }
         }
-        if (admission?.eligible && (admission.operation === "create" || admission.operation === "resume")) {
+        if (admission?.eligible && admission.operation === "create") {
           const work = new PartOwnershipWork();
           const configuration = node.arguments[1];
           const local = configuration !== undefined && typescript.isObjectLiteralExpression(configuration)

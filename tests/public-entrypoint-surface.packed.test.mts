@@ -31,7 +31,7 @@ LiveMapDocumentIdentityRegistrationError LiveMapDocumentInstallError LiveMapDocu
 LiveMapLibraryAddOperation LiveMapLibraryDefinition LiveMapDefinitions LiveMapDynamicLibrary LiveMapKnownNames LiveMapLibraryInput LiveMapLibrarySchemaUseOperation LiveMapDocumentPart LiveMapPartCollection LiveMapPartsLibraryInput LiveMapStagedWriter LiveMapStagedDataLibrary LiveMapStagedDocumentLibrary LiveTree LiveTreeAlreadyAttachedError LiveTreeAttributeError LiveTreeBatchError LiveTreeDisposedError LiveTreeLifecycleResult LiveTreeLinkedIdentityRequiredError
 LiveTreeProtectedRootError LiveTreeQuidReuseError BrowserInteractionDescriptor Locus LocusActionContext LocusActionTerminalOutcome LocusActionName LocusActionPayloads
 LocusActivity LocusActivityKind LocusActivitySnapshot LocusActivityState LocusAuthorityError LocusDisconnectedError LocusHttpBinding
-LocusDuplicateActionIdError LocusLibraryDefinition LocusDefinitions LocusLocalLibraryDefinition LocusDefinitionOptions LocusResumeOptions LocusResult LocusStage LocusWebSocketLike Mirror ReadonlyHsonNode HsonFromSchema JsonFromSchema SsrBootstrapCodecError SsrBootstrapCodecOptions
+LocusDuplicateActionIdError LocusLibraryDefinition LocusDefinitions LocusLocalLibraryDefinition LocusDefinitionOptions LocusResult LocusStage LocusWebSocketLike Mirror ReadonlyHsonNode HsonFromSchema JsonFromSchema SsrBootstrapCodecError SsrBootstrapCodecOptions
 SsrBootstrapKind TransformBinarySerialize TransformError TransformErrorDetails TransformErrorRelated TransformErrorSource TreeSelector activate_interactions
 add_interaction bind_locus_http bind_locus_websocket continue_document continue_hosted_document create_livehost_locus_registry decode_ssr_bootstrap enable_interactions
 encode_ssr_bootstrap hson hsonCalc hsonLiveMap hsonLiveTree hsonMirror hsonLiveHost
@@ -307,7 +307,7 @@ const ownerProofs = Object.freeze({
   "dist/api/livemap/index.d.ts": ["CssMap", "LiveMapGraphCommit", "LiveMapRegistryCommitObserverApi", "LiveMapSnapshot", "snap_live_path"],
   "dist/api/mirror/index.d.ts": ["DocumentMirrorErrorCode", "DOCUMENT_MIRROR_DISPOSED_ERROR_CODE"],
   "dist/api/echo/index.d.ts": ["EchoSync", "EchoSyncStatus", "EchoSyncFailure"],
-  "dist/api/locus/index.d.ts": ["LocusDefinitionOptions", "LocusResumeOptions", "LocusPersistenceAdapter"],
+  "dist/api/locus/index.d.ts": ["LocusDefinitionOptions"],
   "dist/api/locus/node/index.d.ts": ["bind_node_locus_websocket", "NodeLocusWebSocketOptions"],
   "dist/api/ssr/index.d.ts": ["BrowserRealizationHtml", "DocumentSsrError"],
   "dist/api/livehost/index.d.ts": ["create_livehost_locus_registry", "LiveHost", "LiveHostRuntime", "hsonLiveHost"],
@@ -321,9 +321,19 @@ await check("specialist contracts remain available from owning entrypoints", () 
     const actual = new Set(declaration_exports(file));
     for (const name of expected) {
       assert.equal(actual.has(name), true, `${name} must remain exported by ${file}`);
-      if (!["ReadonlyHsonNode", "HsonAuthored", "HsonDocument", "BrowserRealizationHtml", "DocumentSsrError", "create_livehost_locus_registry", "LiveHost", "LiveHostRuntime", "hsonLiveHost", "LocusDefinitionOptions", "LocusResumeOptions"].includes(name)) {
+      if (!["ReadonlyHsonNode", "HsonAuthored", "HsonDocument", "BrowserRealizationHtml", "DocumentSsrError", "create_livehost_locus_registry", "LiveHost", "LiveHostRuntime", "hsonLiveHost", "LocusDefinitionOptions"].includes(name)) {
         assert.equal(root.has(name), false, `${name} must not leak back into the root`);
       }
+    }
+  }
+});
+
+await check("retired journal declarations are absent from the public surface", () => {
+  for (const file of ["dist/index.d.ts", "dist/api/locus/index.d.ts"]) {
+    const exports = declaration_exports(file);
+    for (const journalExport of ["LocusResumeOptions", "LocusPersistenceAdapter", "LocusPersistenceError",
+      "LocusPersistenceErrorCode", "LocusPersistenceAppendUncertainError"]) {
+      assert.equal(exports.includes(journalExport), false, file + ": " + journalExport);
     }
   }
 });
@@ -395,6 +405,10 @@ await check("packed consumer resolves only curated package entrypoints", () => {
           throw new Error("package resolved outside the consumer: " + entrypoint);
         }
         await import(entrypoint);
+      }
+      const { locus } = await import("hson-live/livemap");
+      if (typeof locus.create !== "function" || "resume" in locus || "checkpoint" in locus) {
+        throw new Error("Packed Locus namespace has the wrong construction operations");
       }
     `], { cwd: consumerRoot, encoding: "utf8" });
     assert.equal(accepted.status, 0, accepted.stderr);

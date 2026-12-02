@@ -48,11 +48,11 @@ const at = (c: PreparedDocumentScopedLibrary, p: readonly number[]) => {
   const result = c.scopes.occurrences.find(s => s.rootQuid === c.overlay.quidAtPath(path(p))); assert.ok(result); return result;
 };
 function unchanged(f: ReturnType<typeof receiver> | ReturnType<typeof sender>, run: () => void) {
-  const snapshot = f.map.capture(), hosted = f.a.captureHosted(), checkpoint = f.a.captureSemanticCheckpoint(), issued = f.a.identityEpoch().issued(), rev = f.map.rev;
+  const snapshot = f.map.capture(), hosted = f.a.captureHosted(), checkpoint = f.a.captureSemanticState(), issued = f.a.identityEpoch().issued(), rev = f.map.rev;
   let commits = 0; const off = f.map.commits.observe(() => commits++);
   try { run(); } finally { off(); }
   assert.deepEqual(f.map.capture(), snapshot); assert.deepEqual(f.a.captureHosted(), hosted);
-  assert.deepEqual(f.a.captureSemanticCheckpoint(), checkpoint); assert.equal(f.a.identityEpoch().issued(), issued);
+  assert.deepEqual(f.a.captureSemanticState(), checkpoint); assert.equal(f.a.identityEpoch().issued(), issued);
   assert.equal(f.map.rev, rev); assert.equal(commits, 0);
 }
 function replay(f: ReturnType<typeof sender>, operations: readonly LiveMapGraphOp[]) {

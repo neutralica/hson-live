@@ -73,7 +73,7 @@ export function make_livemap_identity_epoch(
   return controller;
 }
 
-/** Exact deterministic enumeration for aggregate checkpoint persistence. @internal */
+/** Exact deterministic enumeration for same-runtime aggregate identity evidence. @internal */
 export function enumerate_livemap_issued_quids(
   ledger: LiveMapIssuedQuidLedger,
 ): readonly string[] {

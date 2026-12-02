@@ -161,14 +161,14 @@ export type PartLibrarySource = Readonly<{
 }>;
 export type PartSourceBatch = Readonly<{
   call: ts.CallExpression;
-  operation: "fromLibraries" | "create" | "resume" | "admit" | "addLibraries";
+  operation: "fromLibraries" | "create" | "admit" | "addLibraries";
   receiver: ts.Expression;
   location: PartSourceLocation;
   /** The producer and every supported authority dependency are syntactically eligible. */
   eligible: boolean;
   libraries: readonly PartLibrarySource[];
   inventoryCompleteness: Completeness;
-  /** Existing receivers/resume can contain Libraries absent from this batch. */
+  /** Existing receivers and restored state can include evidence beyond this batch. */
   receivingInventory: "candidate-only" | "open";
 }>;
 /** Detached authoring against an exact immutable Part, not a receiving batch. */
@@ -1148,7 +1148,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const incremental = admission.operation === "admit" || admission.operation === "addLibraries";
           const owner = eligible && declarationSite(node) && !node.arguments.some(typescript.isSpreadElement) && (!incremental || sources.declarationSource(admission.receiver) === admission.owner)
             && eventOwnerDomain(admission.owner) ? admission.owner : undefined;
-          const hosted = admission.operation === "create" || admission.operation === "resume" || admission.operation === "admit";
+          const hosted = admission.operation === "create" || admission.operation === "admit";
+          const mayRestore = admission.operation === "create" && sources.locusMayRestore(node.arguments[1]);
           const literalBatch = owner !== undefined && fields?.complete === true && directRecord(admission.definitions) !== undefined;
           const libraries: PartLibrarySource[] = [];
           for (const entry of fields?.fields ?? []) {
@@ -1171,7 +1172,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const directMetadata = literalBatch && directRecord(entry.value) !== undefined;
             const documentShape = own && [...own.keys()].every(key => ["document", "events", "schema", "stylesheet"].includes(key)
               || key === "access" && hosted && accessValues?.every(value => "json" in value && (value.json === "shared" || value.json === "private")));
-            const directEvents = family === "document" && documentShape && directMetadata ? own.get("events") : undefined;
+            const directEvents = family === "document" && !mayRestore && documentShape && directMetadata ? own.get("events") : undefined;
             if (directEvents !== undefined && owner !== undefined) {
               const direct = eventSources(directEvents);
               for (const literal of direct.literals) { noteEventLiteral(literal, "document"); associate(literal, owner, { location: location(directEvents) }); }
@@ -1276,14 +1277,14 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const relate = (related: ReturnType<typeof alternatives>, certain: boolean): void => {
               for (const found of related.documents) relationships.get(found)?.push({ batch: node, library,
                 certainty: certain && related.certain ? "certain" : "possible",
-                ...(family === "document" && shapeCertain && related.lexicalCertain ? { placementCertain: true } : {}) });
+                ...(family === "document" && !mayRestore && shapeCertain && related.lexicalCertain ? { placementCertain: true } : {}) });
             };
-            if (documentEvidence !== undefined) relate(documentEvidence, library.certainty === "certain");
+            if (documentEvidence !== undefined) relate(documentEvidence, !mayRestore && library.certainty === "certain");
             for (const member of observedMembers) relate(member.evidence, library.certainty === "certain" && memberCompleteness === "complete" && member.fresh);
           }
           batches.push({ ...admission, location: location(node), libraries,
             inventoryCompleteness: fields === undefined ? "unknown" : qualifiedBatch && definitions?.fresh && fields.complete ? "complete" : "partial",
-            receivingInventory: admission.operation === "create" || admission.operation === "fromLibraries" ? "candidate-only" : "open" });
+            receivingInventory: incremental || mayRestore ? "open" : "candidate-only" });
         }
       }
       typescript.forEachChild(node, visit);

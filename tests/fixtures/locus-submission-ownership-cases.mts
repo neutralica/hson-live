@@ -20,7 +20,6 @@ import { make_locus_action_response } from "../../src/api/locus/locus.action-res
 import { create_locus_hosted_aggregate_internal } from "../../src/api/locus/locus.aggregate.js";
 import { bind_locus_websocket, type LocusWebSocketLike } from "../../src/api/locus/locus.websocket.js";
 import { test_echo_transport } from "../helpers/echo-websocket-transport.mts";
-import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
 
 type Check = (name: string, run: () => void | Promise<void>) => Promise<void>;
 const create = (withDocument = true) => hsonLiveMap.locus.create({
@@ -109,12 +108,11 @@ async function action_result_admission_cases(check: Check): Promise<void> {
   const exact = Hson.data.parse`<'10' -0 '2' <__proto__ true>>`;
   type ResultFactory = (lateWrite: () => void) => unknown;
   for (const route of ["direct", "Echo"] as const) {
-    await check(`${route} admits action results before any durable append or publication`, async () => {
+    await check(`${route} admits action results before installation and publication`, async () => {
       let respond: ResultFactory = () => undefined;
       let calls = 0, authorized = 0, reflected = 0, getterCalls = 0;
-      const persistence = new MemoryCheckpointAdapter();
-      const locus = await hsonLiveMap.locus.resume({ state: { json: { saved: false }, schema, access: "shared" } }, {
-        logicalMapId: `action-result-${route}`, persistence,
+      const locus = hsonLiveMap.locus.create({ state: { json: { saved: false }, schema, access: "shared" } }, {
+        logicalMapId: `action-result-${route}`,
       });
       const save: LiveHostActionDefinition = {
         target: "locus",
@@ -221,7 +219,6 @@ async function action_result_admission_cases(check: Check): Promise<void> {
           assert.equal(locus.rev, expectedRev);
           assert.equal(locus.data.must("state").snap(["saved"]), expectedRev % 2 === 1);
           assert.equal(publications.length, expectedRev);
-          assert.equal(persistence.appendCalls.length, expectedRev);
         }
         assert.equal(getterCalls, 0);
         assert.equal(reflected, 1);
@@ -507,19 +504,19 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
     } finally { locus.dispose(); }
   });
 
-  await check("Schema failures remain atomic and durable replay retains captured values", async () => {
+  await check("Schema failures remain atomic and a semantic cut retains captured values", async () => {
     const schema = Hson.schema`<hson:schema:data <object <'n' <number>>>>`;
     const definitions = { state: { json: { n: 0 }, schema } };
-    const storage = new MemoryCheckpointAdapter(), options = { logicalMapId: "d4b-ownership", persistence: storage };
-    const locus = await hsonLiveMap.locus.resume(definitions, options);
+    const options = { logicalMapId: "d4b-ownership" };
+    const locus = hsonLiveMap.locus.create(definitions, options);
     const selected = locus.data.must("state").at([]);
     const invalid = { n: "bad" }; const failure = Reflect.apply(selected.replace, selected, [invalid]); invalid.n = "still bad";
     const before = locus_map_internal(locus).capture(); await assert.rejects(failure);
-    assert.deepEqual(locus_map_internal(locus).capture(), before); assert.equal(storage.appendCalls.length, 0);
+    assert.deepEqual(locus_map_internal(locus).capture(), before);
     const value = { n: -0 }; const pending = selected.replace(value); value.n = 7; await pending;
-    assert.equal(locus.rev, 1); assert.equal(storage.appendCalls.length, 1); locus.dispose();
-    const resumed = await hsonLiveMap.locus.resume(definitions, options);
-    try { assert.equal(resumed.rev, 1); assert.ok(Object.is(resumed.data.must("state").snap(["n"]), -0)); }
+    assert.equal(locus.rev, 1); const saved = locus.cut(); locus.dispose();
+    const resumed = hsonLiveMap.locus.create(definitions, { ...options, restore: saved });
+    try { assert.equal(resumed.rev, 0); assert.ok(Object.is(resumed.data.must("state").snap(["n"]), -0)); }
     finally { resumed.dispose(); }
   });
 
@@ -529,7 +526,7 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
     try {
       const value = Proxy.revocable({ n: -0 }, {});
       const css = { page: { rules: [], properties: [], keyframes: [], order: [{ kind: "text" as const, text: "p{color:red}" }] } };
-      const adding = aggregate.add_libraries_internal({ added: { json: value.proxy }, page: { document: "<p/>" } }, undefined, undefined, css);
+      const adding = aggregate.add_libraries_internal({ added: { json: value.proxy }, page: { document: "<p/>" } }, undefined, css);
       value.revoke(); css.page.order[0]!.text = "p{color:blue}"; await adding;
       assert.ok(Object.is(map.data.must("added").snap(["n"]), -0)); assert.equal(map.doc.must("page").css.snapshot(), "p{color:red}");
       const before = map.capture(); await rejected(() => Reflect.apply(aggregate.add_libraries_internal, aggregate, [{ bad: { json: new Date() } }]));

@@ -27,27 +27,21 @@ import type {
   HostedAuthorityFence,
 } from "./livemap.hosted.js";
 
-/** Detached, complete, QUID-free semantic authority at one revision. @internal */
-export type LiveMapSemanticCheckpoint = Readonly<{
-  authority: HostedAuthorityFence;
-  revision: number;
-  registry: HostedRegistry;
-  libraries: readonly Readonly<{
-    name: string;
-    root: HsonNode;
-    quads?: import("../../types/livemap.types.js").PortableDocumentQuads;
-    scopes?: import("./livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord;
-    css?: import("../../types/document-css.types.js").DocumentCssRecord;
-  }>[];
+/** Detached graph and Document companions shared by selected cuts. @internal */
+export type SelectedLibraryState = Readonly<{
+  name: string;
+  root: HsonNode;
+  quads?: import("../../types/livemap.types.js").PortableDocumentQuads;
+  scopes?: import("./livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord;
+  css?: import("../../types/document-css.types.js").DocumentCssRecord;
 }>;
 
-/** Complete detached installation, fenced to the receiving LiveMap. @internal */
-export type PreparedLiveMapSemanticCheckpoint = Readonly<{
+/** Detached, QUID-free observation of an authority at one revision. @internal */
+export type LiveMapSemanticState = Readonly<{
   authority: HostedAuthorityFence;
   revision: number;
   registry: HostedRegistry;
-  bindings: readonly HostedRegistryBinding[];
-  install: (managementOwner?: object) => void;
+  libraries: readonly SelectedLibraryState[];
 }>;
 
 type InternalLiveMapOwner = Readonly<{
@@ -213,7 +207,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   /** Fresh-runtime, source-free reconstruction into an unpublished Library candidate. */
   prepareScopedDocumentRestoration: (library: LiveMapLibraryIdentity, input: unknown
   ) => import("./livemap.document.scoped-library.js").PreparedDocumentScopedLibrary;
-  /** Private initial source-free scope restoration over an already authorized graph; no checkpoint/reconcile path. */
+  /** Install initial scope correspondence over an already authorized graph. */
   initializeClientScopedDocumentsManaged: (owner: object, documents: readonly Readonly<{
     library: string; state: import("./livemap.document.scoped-portable.js").PortableDocumentScopedLibrary;
   }>[]) => void;
@@ -269,6 +263,12 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   /** Set a supplied hosted identity before the first transition without recapturing roots. @internal */
   setInitialHostedAuthority: (authority: import("./livemap.hosted.js").HostedAuthorityFence) => void;
   /** Capture only preselected application names and the requested system root. @internal */
+  captureSelectedLibraries: (names: readonly string[], includeSystem: boolean, scoped?: boolean) => Readonly<{
+    authority: HostedAuthorityFence;
+    revision: number;
+    libraries: readonly SelectedLibraryState[];
+    system: HsonNode | null;
+  }>;
   captureSelectedHosted: (names: readonly string[], includeSystem: boolean, scoped?: boolean) => Readonly<{
     authority: import("./livemap.hosted.js").HostedAuthorityFence;
     revision: number;
@@ -301,10 +301,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   stylesheet: (library: LiveMapLibraryIdentity) => import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
   commitStylesheet: (library: LiveMapLibraryIdentity, operation: import("../../types/livemap.types.js").LiveMapCssOp) => LiveMapAggregateCommit;
   captureHosted: () => HostedLiveMapSnapshot;
-  captureSemanticCheckpoint: () => LiveMapSemanticCheckpoint;
-  installSemanticCheckpoint: (checkpoint: LiveMapSemanticCheckpoint) => void;
-  prepareSemanticCheckpoint: (checkpoint: LiveMapSemanticCheckpoint,
-    afterTopologyInstall?: (bindings: readonly HostedRegistryBinding[]) => void) => PreparedLiveMapSemanticCheckpoint;
+  captureSemanticState: () => LiveMapSemanticState;
   restoreLibraries: (snapshot: LiveMapSnapshot, afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
     currentTopologyOnly?: boolean) => void;
   restorePortableLibraries: (snapshot: LiveMapSnapshot) => void;
@@ -318,12 +315,6 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   restoreHostedManaged: (owner: object, snapshot: HostedLiveMapSnapshot) => void;
   replayHosted: (commit: HostedAggregateCommit) => LiveMapAggregateCommit;
   replayClientHosted: (commit: import("./livemap.hosted.js").PortableAggregateCommit) => LiveMapAggregateCommit;
-  /** Validate one contiguous run of covered records without replaying it into authority. @internal */
-  validateCoveredDurableHosted: (commits: readonly (
-    import("./livemap.hosted.js").PortableAggregateCommit | import("./livemap.hosted.js").PrivateScopedAggregateCommit
-    | Readonly<{ rev: number; topology: import("../../types/livemap.types.js").LiveMapLibraryAddOperation }>
-  )[]) => void;
-  replayDurableHosted: (commit: import("./livemap.hosted.js").PortableAggregateCommit | import("./livemap.hosted.js").PrivateScopedAggregateCommit) => void;
   replayClientHostedManaged: (owner: object, commit: import("./livemap.hosted.js").PortableAggregateCommit | import("./livemap.hosted.js").PrivateScopedAggregateCommit, authorityRev?: number, scoped?: boolean, assertAcceptance?: () => void) => LiveMapAggregateCommit;
   /** Apply a transport commit while this aggregate is client-managed. @internal */
   replayHostedManaged: (owner: object, commit: HostedAggregateCommit) => LiveMapAggregateCommit;

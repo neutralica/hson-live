@@ -24,7 +24,7 @@ export function is_flat_document_effect(value: unknown): value is DocumentFlatEf
   return typeof value === "object" && value !== null && Object.hasOwn(value, "kind") && Reflect.get(value, "kind") === "flat";
 }
 
-/** Stable disposable labels make durable replay independent of either issuer. */
+/** Stable disposable labels make portable effects independent of either issuer. */
 export function canonical_flat_correspondence(root: HsonNode, css: PortableDocumentStylesheetRecord,
   input?: PortableDocumentQuads): Readonly<{ css: PortableDocumentStylesheetRecord; subjects: PortableDocumentQuads }> {
   const subjects = decode_document_quads(input?.length ? input : undefined, root, "document") ?? [];

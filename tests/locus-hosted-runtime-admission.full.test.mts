@@ -1,4 +1,4 @@
-import { create_locus_fixture, resume_locus_fixture } from "./helpers/locus-definition-fixture.mts";
+import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
@@ -9,7 +9,6 @@ import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, ty
 import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggregate-replica.ts";
 import { client_library_source_internal } from "../src/api/livemap/livemap.libraries.ts";
 import { livemap_identity_epoch_accounting } from "../src/api/livemap/livemap.identity-epoch.ts";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { test } from "node:test";
 
 await test("Hosted runtime admission captures immutable inputs before queueing", async () => {
@@ -108,7 +107,6 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   const projected = clientMap.data.must("newPublic");
   if (!("snap" in projected)) throw new Error("Expected projected data Library.");
   assert.equal(projected.snap(["count"]), 3);
-  assert.equal((await echo.recover()).outcome, "current");
   assert.equal(echo.map, clientMap);
 
   const sessionWire = sockets();
@@ -208,7 +206,7 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   assert.equal(client_library_source_internal(projectedShared), "authority-projected");
   if (!("snap" in projectedShared)) throw new Error("Expected projected data Library.");
   assert.equal(projectedShared.snap(["owner"]), "authority");
-  assert.equal((await collisionEcho.recover()).outcome, "current");
+  assert.equal(collisionEcho.map, collisionClientMap);
   collisionEcho.dispose();
   collisionLocus.dispose();
   process.stdout.write("ok - public client topology is fenced before future authority projection\n");
@@ -245,58 +243,32 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   revokeLocus.dispose();
   process.stdout.write("ok - reauthorization uses current context and honors revocation\n");
 
-  const durableMap = hsonLiveMap.create();
-
-  const reservedAdapter = new MemoryCheckpointAdapter();
   const reservedMap = hsonLiveMap.create();
-  const reserved = await resume_locus_fixture({ ...authority_definitions_from_map_fixture(reservedMap, [
+  const reserved = create_locus_fixture({ ...authority_definitions_from_map_fixture(reservedMap, [
       { name: "ui", ownership: "local", initializer: { json: { value: 0 } } },
-    ]), persistence: reservedAdapter, logicalMapId: "local-name-reservation", authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+    ]), logicalMapId: "local-name-reservation", authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   const reservedSession = await reserved.session.create({ libraries: ["ui"] });
   const reservedInitial = reservedSession.now();
   assert.equal("map" in reserved, false);
   for (const ownership of ["private", "shared"] as const) {
     const beforeRev = reserved.rev;
-    const beforeCommits = reservedAdapter.appendCalls.length;
     await assert.rejects(reserved.admit({ ui: { json: { value: 1 }, access: ownership } }), /local initializer|collides/i);
     assert.equal(reserved.rev, beforeRev);
-    assert.equal(reservedAdapter.appendCalls.length, beforeCommits);
     assert.throws(() => reserved.data.must("ui"), /Unknown/i);
     assert.deepEqual(reservedSession.now().local, reservedInitial.local);
     assert.equal(reservedSession.now().initializerDigest, reservedInitial.initializerDigest);
   }
   reserved.dispose();
 
-  const adapter = new MemoryCheckpointAdapter();
-  const durable = await resume_locus_fixture({ ...authority_definitions_from_map_fixture(durableMap, []), persistence: adapter, logicalMapId: "public-hosted-admission" });
-  await durable.admit({ "second": { json: { value: 2 }, access: "private" }, "first": { json: { value: 1 }, access: "shared" } });
-  assert.equal(durable.rev, 1);
-  assert.equal(adapter.state(durable.logicalMapId)?.commits.length, 1);
-  adapter.failAppend = new Error("append failed");
-  await assert.rejects(durable.admit({ "refused": { json: { value: 3 }, access: "shared" } }), /append/i);
-  assert.equal(durable.rev, 1);
-  assert.throws(() => durable.data.must("refused"), /Unknown/);
-  durable.dispose();
-  const resumedMap = hsonLiveMap.create();
-  const resumed = await resume_locus_fixture({ ...authority_definitions_from_map_fixture(resumedMap, []),
-    persistence: adapter, logicalMapId: "public-hosted-admission" });
-  assert.equal(resumed.rev, 1);
-  const resumedFirst = resumed.data.must("first");
-  if (!("snap" in resumedFirst)) throw new Error("Expected restored data Library.");
-  assert.equal(resumedFirst.snap(["value"]), 1);
-  resumed.dispose();
-  const sortedAdapter = new MemoryCheckpointAdapter();
-  const sortedInitial = hsonLiveMap.fromLibraries({ middle: { json: { value: 1 } } });
-  const sortedLocus = await resume_locus_fixture({ ...authority_definitions_from_map_fixture(sortedInitial, [{ name: "middle", ownership: "shared" }]), persistence: sortedAdapter, logicalMapId: "sorted-hosted-admission" });
-  await sortedLocus.admit({ "aardvark": { json: { value: 2 }, access: "shared" } });
-  sortedLocus.dispose();
-  const sortedRestartMap = hsonLiveMap.fromLibraries({ middle: { json: { value: 0 } } });
-  const sortedRestart = await resume_locus_fixture({ ...authority_definitions_from_map_fixture(sortedRestartMap, [
-      { name: "middle", ownership: "shared" },
-    ]), persistence: sortedAdapter, logicalMapId: "sorted-hosted-admission" });
-  assert.equal(sortedRestart.data.must("aardvark").mode, "data-object");
-  sortedRestart.dispose();
-  process.stdout.write("ok - public admission uses the durable authority gate atomically\n");
+  const additions = { second: { json: { value: 2 }, access: "private" }, first: { json: { value: 1 }, access: "shared" } } as const;
+  const dynamic = hsonLiveMap.locus.create({});
+  await dynamic.admit(additions);
+  const selected = dynamic.cut({ data: ["first", "second"] });
+  dynamic.dispose();
+  const restored = hsonLiveMap.locus.create(additions, { restore: selected });
+  assert.equal(restored.data.must("first").snap(["value"]), 1);
+  assert.equal(restored.data.must("second").snap(["value"]), 2);
+  restored.dispose();
 
   const capturedMap = hsonLiveMap.create();
   const capturedLocus = create_locus_fixture({ ...authority_definitions_from_map_fixture(capturedMap, []), authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });

@@ -1,3 +1,4 @@
+import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { legacy_flat_styled_map } from "./livemap-styled-composition-cases.mts";
 import { local_initializers } from "../helpers/client-projection.mts";
 import { create_echo_scoped_replica_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
@@ -26,14 +27,10 @@ import { mint_hson_node_quid, PERSISTED_QUID_ALPHABET } from "../../src/core/hso
 import { capture_selected_authority_projection_snapshot, project_authority_snapshot, admit_authority_projection_snapshot,
   authority_projection_as_client_composition_internal, authority_projection_state_fingerprint_internal } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
-import { create_persistent_locus_hosted_aggregate_internal as host, load_persistent_locus_hosted_aggregate_internal as load,
-  write_semantic_checkpoint, durable_aggregate_commit } from "../../src/api/locus/locus.aggregate.persistence.ts";
-import { encode_checkpoint_chunks } from "../../src/api/locus/locus.checkpoint-chunks.ts";
 import { decode_echo_hosted_aggregate_synchronization_frame_internal as decodeFrame } from "../../src/api/echo/echo.aggregate-semantic-codec.internal.ts";
 import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../../src/api/locus/locus.aggregate.protocol.ts";
 import { locus_local_initializer_digest } from "../../src/api/locus/locus.local-initializer.ts";
 import { client_projection_map } from "../helpers/client-projection.mts";
-import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
 import { acquire_document_identity } from "../helpers/livemap-identity-internal.mts";
 import type { LiveMap, LiveMapDocumentLibrary, LiveMapSnapshot } from "../../src/types/livemap.types.ts";
 import type { HsonNode } from "../../src/core/types.ts";
@@ -93,7 +90,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.throws(() => client.doc.must("hidden")); assert.match(doc(client).css.snapshot(), /rgb\(12,34,56\)/);
     assert.notEqual(subject(client, "slot").quid, subject(map, "slot").quid);
     assert.doesNotMatch(JSON.stringify(doc(client).root()), /hson-part/);
-    assert.throws(() => client.cut({ documents: ["page"], data: [] }), /Echo\/checkpoint/);
+    assert.throws(() => client.cut({ documents: ["page"], data: [] }), /Echo or a Locus cut/);
     assert.equal(doc(client).q("PRIVATE_LOCAL"), undefined);
     receiving.dispose();
     assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: '<hson-part lib="hidden" at="used"/>' } }), /collection/);
@@ -138,31 +135,6 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     const client = create_echo_scoped_replica_internal(capture_selected_authority_projection_snapshot(map, await projection(map, ["page"], ["hidden", "styled"]), true), local_initializers({}));
     try { assert.throws(() => client.map!.doc.must("hidden")); assert.doesNotMatch(JSON.stringify(doc(client.map!).root()), /hson-part/); }
     finally { client.dispose(); }
-  });
-  await check("legacy flat owned CSS survives semantic checkpoints and fresh durable restoration, then retires without stale rules", async () => {
-    // Explicit historical flat fixture; dynamic admission itself now preserves scopes.
-    const full = legacy_flat_styled_map({ parts: { parts: { x: { kind: "document", document: '<section hson:part <button/>/>', stylesheet: 'button{color:red}' } } },
-      page: { document: '<html <head/> <body <hson-part @:slot lib="parts" at="x"/>/>/>' } });
-    const map = install_libraries_snapshot(full.cut({ data: [], documents: ["page"] }).libs).map, aggregate = owner(map);
-    aggregate.setInitialHostedAuthority({ logicalMapId: "owned-part-checkpoint", incarnationId: "run" });
-    const adapter = new MemoryCheckpointAdapter(); await write_semantic_checkpoint(aggregate.captureSemanticCheckpoint(), adapter);
-    const restored = await load("owned-part-checkpoint", { persistence: adapter }); assert.ok(restored);
-    try {
-      assert.match(doc(restored.map).css.snapshot(), /button\{color:red/);
-      assert.notEqual(subject(restored.map, "slot").quid, subject(map, "slot").quid);
-      await restored.checkpoint();
-      const local = install_libraries_snapshot(restored.map.cut({ documents: ["page"], data: [] }).libs).map;
-      doc(local).q("slot")!.delete(); assert.equal(doc(local).css.snapshot(), "");
-      assert.equal(owner(local).documentOverlay(owner(local).libraries()[0]!).size, 0);
-    } finally { restored.dispose(); }
-    doc(map).q("slot")!.delete();
-    // A local subject-CSS edit has no supported durable incremental tail. Keep the
-    // existing covered-history guard, and export the complete checkpoint separately.
-    await assert.rejects(() => write_semantic_checkpoint(aggregate.captureSemanticCheckpoint(), adapter));
-    const finalAdapter = new MemoryCheckpointAdapter(); await write_semantic_checkpoint(aggregate.captureSemanticCheckpoint(), finalAdapter);
-    const retired = await load("owned-part-checkpoint", { persistence: finalAdapter }); assert.ok(retired);
-    try { assert.equal(doc(retired.map).css.snapshot(), ""); assert.equal(owner(retired.map).documentOverlay(owner(retired.map).libraries()[0]!).size, 0); }
-    finally { retired.dispose(); }
   });
   await check("disposable projection preserves the exact QUID alphabet and sparse observational behavior", () => {
     for (const char of PERSISTED_QUID_ALPHABET) {
@@ -593,7 +565,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.deepEqual(Object.keys(snapshot.libraries[1]!), ["name", "mode", "schema", "schemaDigest", "root"]);
     assert.deepEqual(install_libraries_snapshot(snapshot).map.capture(), snapshot);
     assert.deepEqual(map.cut().libs, snapshot);
-    assert.equal(JSON.stringify(owner(map).captureSemanticCheckpoint()).includes("quads"), false);
+    assert.equal(JSON.stringify(owner(map).captureSemanticState()).includes("quads"), false);
   });
   await check("exact binding decoding rejects malformed names shapes paths duplicates and ineligible subjects atomically", () => {
     const map = fixture(), snapshot = map.capture(), path = [0, 0, 1, 0, 0, 0, 0];
@@ -637,10 +609,12 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     const wrongRoot: HsonNode = { $_tag: "_hson_root", $_content: [{ $_tag: "main", $_content: [{ $_tag: "_hson_arr", $_content: [] }] }] };
     atomic(map, () => map.restore({ ...snapshot, libraries: [{ ...entry, root: encode_hosted_root(wrongRoot) }] }));
     const restricted = authored({ page: { document: '<main @:only/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]) } });
-    const checkpoint = owner(restricted).captureSemanticCheckpoint();
     const incompatible = doc(restricted).root(); body_root(incompatible).$_tag = "aside";
-    assert.throws(() => owner(restricted).installSemanticCheckpoint({ ...checkpoint,
-      libraries: [{ ...checkpoint.libraries[0]!, root: incompatible, quads: [{ name: "only", path: validate_document_path([0, 0, 1, 0, 0]) }] }] }));
+    assert.throws(() => restore_test_semantic_state(restricted, cut => ({
+      ...cut, libs: { ...cut.libs, libraries: cut.libs.libraries.map(entry => ({
+        ...entry, root: encode_hosted_root(incompatible),
+      })) },
+    })));
   });
   await check("allocation exhaustion leaves the complete restored registry overlay epoch and ledger untouched", () => {
     const map = fixture(), aggregate = owner(map), snapshot = map.capture(), epoch = aggregate.identityEpoch().current();
@@ -666,7 +640,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
   });
   await check("captures cannot observe a partial non-revisioned identity transaction", () => {
     const map = fixture(), aggregate = owner(map), id = aggregate.libraries()[0]!, before = subject(map), snapshot = map.capture();
-    const captures = [() => map.capture(), () => aggregate.captureHosted(), () => aggregate.captureSemanticCheckpoint(),
+    const captures = [() => map.capture(), () => aggregate.captureHosted(), () => aggregate.captureSemanticState(),
       () => aggregate.captureSelectedHosted(["page"], false), () => map.cut()];
     aggregate.acquireLocalDocumentIdentity(id, validate_document_path([0, 0, 1, 0, 0, 0, 1]), mint_hson_node_quid(), {
       preflight() { for (const capture of captures) assert.throws(capture, /incomplete identity transaction/);
@@ -818,72 +792,5 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.equal(owner(received).projectedOverlay(owner(received).libraries()[0]!).size, 0);
     const final = install_libraries_snapshot(received.cut({ documents: ["result"], data: [] }).libs).map;
     assert.deepEqual(doc(final, "result").root(), result.root());
-  });
-  await check("hosted checkpoint and tail recovery preserve addresses and fresh identity through moves updates and retirement", async () => {
-    const adapter = new MemoryCheckpointAdapter(), map = fixture(), old = subject(map).quid;
-    const locus = await host({ map, persistence: adapter, logicalMapId: "quad-host", incarnationId: "quad-run" });
-    try {
-      assert.ok(adapter.state("quad-host")?.checkpoint.chunks.some(chunk => chunk.part === "quads"));
-      assert.equal(JSON.stringify([...adapter.chunks.values()]).includes(old), false);
-      await locus.stage(draft => { const page = draft.doc.must("page"); if (page.mode !== "document") throw Error("doc");
-        page.graph({ domain: "graph", op: "move-content", target: target(0, 0, 1, 0, 0, 0), from: 0, to: 1 }); });
-      const recovered = await load("quad-host", { persistence: adapter }); assert.ok(recovered);
-      try { assert.deepEqual(subject(recovered.map).path, [0, 0, 1, 0, 0, 0, 1]); assert.notEqual(subject(recovered.map).quid, old); }
-      finally { recovered.dispose(); }
-      await locus.stage(draft => { const page = draft.doc.must("page"); if (page.mode !== "document") throw Error("doc");
-        page.attrs.set(target(0, 0, 1, 0, 0, 0, 1), "title", "continued"); });
-      await locus.checkpoint();
-      const restored = await load("quad-host", { persistence: adapter }); assert.ok(restored);
-      try { assert.deepEqual(subject(restored.map).path, [0, 0, 1, 0, 0, 0, 1]); assert.notEqual(subject(restored.map).quid, old); }
-      finally { restored.dispose(); }
-      await locus.stage(draft => { const page = draft.doc.must("page"); if (page.mode !== "document") throw Error("doc");
-        page.graph({ domain: "graph", op: "remove-content", target: target(0, 0, 1, 0, 0, 0), index: 1 }); });
-      const retired = await load("quad-host", { persistence: adapter }); assert.ok(retired);
-      try { assert.equal(lookup(doc(retired.map), "confirm"), undefined); assert.ok(lookup(doc(retired.map), "root")); }
-      finally { retired.dispose(); }
-    } finally { locus.dispose(); }
-  });
-  await check("durable Library-add tail carries authored associations through the existing verified replay codec", async () => {
-    const source = fixture(), captured = source.capture().libraries[0]!, map = hsonLiveMap.create(), aggregate = owner(map);
-    aggregate.setInitialHostedAuthority({ logicalMapId: "quad-topology-tail", incarnationId: "run" });
-    const adapter = new MemoryCheckpointAdapter(); await write_semantic_checkpoint(aggregate.captureSemanticCheckpoint(), adapter);
-    const manager = {}; aggregate.claimManagement(manager);
-    try {
-      const prepared = aggregate.prepareAddLibrariesManaged(manager, [{ name: "page", family: "document",
-        root: decode_hosted_root(captured.root), hsonSchema: owner(source).librarySchema(owner(source).libraries()[0]!), quads: captured.quads }]);
-      const record = durable_aggregate_commit(prepared.transition.commit.hosted!, [{ name: "page", ownership: "shared" }]);
-      await adapter.appendCommit(record); aggregate.accept(prepared.transition);
-      const received = await load("quad-topology-tail", { persistence: adapter }); assert.ok(received);
-      try {
-        const current = subject(received.map); assert.deepEqual(current.path, [0, 0, 1, 0, 0, 0, 0]);
-        assert.notEqual(current.quid, aggregate.documentQuad(prepared.identities[0]!, "confirm", undefined)?.quid);
-        assert.deepEqual(received.runtimeOwnership, [{ name: "page", ownership: "shared" }]);
-        assert.deepEqual(received.map.capture().libraries[0]?.quads, captured.quads);
-      } finally { received.dispose(); }
-      const state = adapter.state("quad-topology-tail")!, commit = state.commits[0]!;
-      adapter.seed("quad-topology-tail", { ...state, commits: [{ ...commit, commit: { ...commit.commit,
-        topology: { ...commit.commit.topology!, operation: { kind: "library-add", libraries: [{ ...captured, name: "page", quads: [{ name: "bad", path: validate_document_path([99]) }] }] } } } }] });
-      await assert.rejects(() => load("quad-topology-tail", { persistence: adapter }));
-    } finally { aggregate.releaseManagement(manager); }
-  });
-  await check("checkpoint association checksums exact descriptors and decoded binding validity fail closed", async () => {
-    const adapter = new MemoryCheckpointAdapter(), locus = await host({ map: fixture(), persistence: adapter, logicalMapId: "quad-tamper" });
-    locus.dispose();
-    const state = adapter.state("quad-tamper")!, manifest = state.checkpoint;
-    const descriptor = manifest.chunks.find(chunk => chunk.part === "quads")!;
-    const chunk = adapter.chunks.get(descriptor.id)!;
-    adapter.chunks.set(descriptor.id, { ...chunk, payload: `${chunk.payload} ` });
-    await assert.rejects(() => load("quad-tamper", { persistence: adapter }));
-    adapter.chunks.set(descriptor.id, chunk);
-    const replacements = [...encode_checkpoint_chunks(manifest.checkpointId, manifest.rev, "page", "quads", [{ name: "bad", path: [99] }])];
-    for (const replacement of replacements) adapter.chunks.set(replacement.chunk.id, replacement.chunk);
-    adapter.states.set("quad-tamper", { ...state, checkpoint: { ...manifest, chunks: manifest.chunks.map(item => item.part === "quads" ? replacements[0]!.descriptor : item) } });
-    await assert.rejects(() => load("quad-tamper", { persistence: adapter }));
-    const cleanAdapter = new MemoryCheckpointAdapter(), clean = await host({ map: fixture(), persistence: cleanAdapter, logicalMapId: "quad-prefix" });
-    try {
-      const semantic = owner(clean.map).captureSemanticCheckpoint();
-      await assert.rejects(() => write_semantic_checkpoint({ ...semantic, libraries: semantic.libraries.map(entry => entry.quads === undefined ? entry : { ...entry,
-        quads: entry.quads.map(binding => ({ ...binding, name: `renamed_${binding.name}` })) }) }, cleanAdapter));
-    } finally { clean.dispose(); }
   });
 }

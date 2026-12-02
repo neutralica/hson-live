@@ -4,7 +4,7 @@ import type { Locus } from "../types/locus.core.types.js";
 const locusMaps = new WeakMap<object, LiveMap>();
 const echoMaps = new WeakMap<object, LiveMap>();
 
-/** Internal composition access for persistence, projection, and package tests. */
+/** Internal composition access for projection, composition, and package tests. */
 export function register_locus_map_internal(locus: object, map: LiveMap): void { locusMaps.set(locus, map); }
 export function register_echo_map_internal(echo: object, map: LiveMap): void { echoMaps.set(echo, map); }
 export function locus_map_internal<TMap extends LiveMap>(locus: Locus<TMap>): TMap;

@@ -10,7 +10,7 @@
 ## Review checkpoints
 
 1. Establish the authorized current cut and ordered live feed. Retire disconnected graph history, fence obsolete output, qualify exact SSR evidence, preserve the mixed receiving LiveMap, and verify finite settlement across both Echo entry points. Keep the durable acceptance and restore contract operative at this checkpoint.
-2. Retire the journal, checkpoint and restart contracts. Reuse semantic capture and direct graph admission after deciding the smallest public restore entry point. Verify exact state, independently meaningful Documents, application-owned saves, and fresh runtime authorization and receipts.
+2. Retire the journal, checkpoint and restart contracts. Reuse semantic capture and ordinary Library initialization through the owner-approved `locus.create(definitions, { restore: cut })` and scoped `locus.cut`. Verify exact state, independently meaningful Documents, application-owned saves, and fresh runtime authorization and receipts.
 3. Resolve remaining declarations, maintained docs and focused fixtures. Compare retained state and transfer, record the production line census, complete independent review, and certify the exact integration candidate.
 
 Leave integration on main and release disposition for owner approval. Keep the implementation checkout and the three project records available for review.

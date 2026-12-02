@@ -22,12 +22,9 @@ import { is_Node } from "../../src/core/node-guards.js";
 import { encode_authoritative_scoped_commit, encode_scoped_effect_graph_operation } from "../../src/api/livemap/livemap.hosted.js";
 import type { LiveMapAggregateWrite } from "../../src/api/livemap/livemap.library.js";
 import { local_initializers } from "../helpers/client-projection.mts";
-import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
-import { create_persistent_locus_hosted_aggregate_internal, load_persistent_locus_hosted_aggregate_internal } from "../../src/api/locus/locus.aggregate.persistence.js";
-import { LocusPersistenceError } from "../../src/api/locus/locus.persistence.error.js";
 
 type Check = (name: string, run: () => void | Promise<void>) => Promise<void>;
-type Route = "hosted" | "durable" | "echo";
+type Route = "hosted" | "echo";
 type ReplayInput = Omit<PortableAggregateCommit, "operations"> & Pick<PrivateScopedAggregateCommit, "operations">;
 const systemName = "@hson/canonical-interactions";
 const descriptor: BrowserInteractionDescriptor = {
@@ -55,16 +52,10 @@ function receive(snapshot: PortableAggregateSnapshot, route: Route, local = fals
   const cap = route === "echo" ? create_echo_aggregate_replica_capability_internal(map) : undefined;
   return { map, a, id, replay: (commit: ReplayInput) => {
     if (cap) cap.replayHosted(commit, a.clientProjection()!.revision);
-    else if (route === "durable" && commit.operations.some(op => op.domain === "document")) {
-      a.replayDurableHosted({ authority: commit.authority, registryDigest: commit.registryDigest,
-        prevRev: commit.prevRev, rev: commit.rev, operationCount: commit.operations.length, operations: commit.operations });
-    } else {
+    else {
       const operations = commit.operations.filter(op => op.domain !== "document");
-      if (route === "durable") a.replayDurableHosted({ ...commit, operations });
-      else {
-        assert.equal(operations.length, commit.operations.length, "direct hosted uses ordinary portable operations");
-        a.replayClientHosted({ ...commit, operations });
-      }
+      assert.equal(operations.length, commit.operations.length, "direct hosted uses ordinary portable operations");
+      a.replayClientHosted({ ...commit, operations });
     }
   }, dispose: () => cap?.dispose() };
 }
@@ -138,7 +129,7 @@ export async function livemap_replay_evidence_cases(check: Check): Promise<void>
   await composition_provenance_cases(check);
   await final_validation_cases(check);
   await residual_replay_cases(check);
-  for (const route of ["hosted", "durable", "echo"] as const) {
+  for (const route of ["hosted", "echo"] as const) {
     const ordered = object([["10", -0], ["2", 2]]), reordered = object([["2", 2], ["10", -0]]);
     const splice: LiveMapProjectedDataOp = { kind: "splice", path: ["rows"], start: 0, removed: [1], inserted: [3], prev: [1, 2], next: [3, 2] };
     const cases: readonly Readonly<{ name: string; operation: LiveMapProjectedDataOp; library?: string; reason?: string; context?: boolean; ordered?: boolean; containers?: boolean }>[] = [
@@ -371,7 +362,7 @@ async function container_provenance_cases(check: Check): Promise<void> {
     { name: "arrays containing objects", leaf: [0, "value"], wrap: n => [{ value: n }],
       schema: Hson.schema`<hson:schema:data <object <'rows' <array <array <object <'value' <number int min="0">>>>> 'n' <number>>>>` },
   ];
-  for (const route of ["hosted", "durable", "echo"] as const) for (const local of route === "echo" ? [false, true] : [false]) {
+  for (const route of ["hosted", "echo"] as const) for (const local of route === "echo" ? [false, true] : [false]) {
     for (const shape of shapes) {
       const label = `${route}${local ? " with local interactions" : ""} container provenance: ${shape.name}`;
       await check(`${label} requires direct evidence after affected structural edits`, () => {
@@ -473,7 +464,7 @@ async function structural_provenance_cases(check: Check): Promise<void> {
     assert.equal(Reflect.get(error, "opIndex"), index);
     assert.equal(Object.hasOwn(error, "operationIndex"), false); assert.equal(error.cause, undefined); return true;
   };
-  for (const route of ["hosted", "durable", "echo"] as const) for (const local of route === "echo" ? [false, true] : [false]) {
+  for (const route of ["hosted", "echo"] as const) for (const local of route === "echo" ? [false, true] : [false]) {
     const label = `${route}${local ? " with local interactions" : ""} structural provenance`;
     for (const count of [0, 2]) await check(`${label}: exact A/B move-and-remove counterexample with ${count} Document effects`, () => {
       const f = expanded_fixture(count, undefined, true, true, [1]), base = route === "hosted" ? f.commit : f.expanded;
@@ -594,7 +585,7 @@ async function structural_provenance_cases(check: Check): Promise<void> {
 }
 
 async function composition_provenance_cases(check: Check): Promise<void> {
-  for (const route of ["hosted", "durable", "echo"] as const) {
+  for (const route of ["hosted", "echo"] as const) {
     for (const local of route === "echo" ? [false, true] : [false]) {
       const label = `${route}${local ? " with local interactions" : ""} composition provenance`;
       await check(`${label}: field changes retain their source while submitted container replacements remain conservative`, () => {
@@ -739,42 +730,7 @@ async function composition_provenance_cases(check: Check): Promise<void> {
       });
     }
   }
-  await check("durable composition provenance: recovery wrapping preserves the submitted source and valid restart", async () => {
-    const map = fixture(); add_interaction(map, descriptor);
-    const adapter = new MemoryCheckpointAdapter();
-    const host = await create_persistent_locus_hosted_aggregate_internal({ map, persistence: adapter });
-    let valid: ReturnType<MemoryCheckpointAdapter["state"]>;
-    try {
-      await host.stage(writer => writer.data.must("state").at(["n"]).set(1));
-      valid = adapter.state(host.logicalMapId); assert.ok(valid);
-    } finally { host.dispose(); }
-    const record = valid.commits[0]; assert.ok(record);
-    for (const scalar of [false, true]) {
-      const invalid = { ...valid, commits: [{ ...record, commit: { ...record.commit, operationCount: 2, operations: [
-        entry(scalar ? { kind: "set", path: ["descriptors", 0, "subject", "path", 0], prev: 0, next: -1 }
-          : { kind: "set", path: ["descriptors", 0, "subject", "path"], prev: array([0]), next: array([-1]) }, systemName),
-        entry({ kind: "set", path: ["descriptors", 0, "key"], prev: "run", next: "changed" }, systemName),
-      ] } }] };
-      adapter.seed(host.logicalMapId, invalid);
-      const before = adapter.state(host.logicalMapId), appends = adapter.appendCalls.length, checkpoints = adapter.checkpointCalls.length;
-      await assert.rejects(() => load_persistent_locus_hosted_aggregate_internal(host.logicalMapId, { persistence: adapter }), error => {
-        assert.ok(error instanceof LocusPersistenceError); assert.equal(error.code, "LOCUS_PERSISTED_STATE_INVALID");
-        assert.ok(error.cause instanceof LiveMapDocumentPathError);
-        assert.equal(error.cause.code, "INVALID_DOCUMENT_PATH_INDEX");
-        assert.equal(Reflect.get(error.cause, "opIndex"), scalar ? 0 : undefined); assert.equal(error.cause.cause, undefined); return true;
-      });
-      assert.deepEqual(adapter.state(host.logicalMapId), before);
-      assert.equal(adapter.appendCalls.length, appends); assert.equal(adapter.checkpointCalls.length, checkpoints);
-    }
-    adapter.seed(host.logicalMapId, valid);
-    const restored = await load_persistent_locus_hosted_aggregate_internal(host.logicalMapId, { persistence: adapter }); assert.ok(restored);
-    try {
-      const a = authority(restored.map);
-      assert.equal(restored.rev, record.commit.rev); assert.equal(a.snap(a.libraries()[0]!, ["n"]), 1);
-      assert.deepEqual(project_live_path(a.systemRoot(a.systemState(systemName)!), ["descriptors", 0, "subject", "path"]), array([0]));
-      assert.equal(a.identityEpoch().issued().size, 0);
-    } finally { restored.dispose(); }
-  });
+
 }
 
 function array_value(value: OrderedProjectedValue | undefined): readonly OrderedProjectedValue[] {
@@ -785,7 +741,7 @@ async function final_validation_cases(check: Check): Promise<void> {
   const nonnegative: HsonSchema = Hson.schema`<hson:schema:data <object <'rows' <any> 'n' <number int min="0">>>>`;
   const unique: HsonSchema = Hson.schema`<hson:schema:data <object <'rows' <array unique <number>> 'n' <number>>>>`;
   const nonnegativeRows: HsonSchema = Hson.schema`<hson:schema:data <object <'rows' <array <number min="0">> 'n' <number>>>>`;
-  for (const route of ["hosted", "durable", "echo"] as const) {
+  for (const route of ["hosted", "echo"] as const) {
     await check(`${route} final Schema failures retain submitted provenance and permit retry`, () => {
       for (const count of [0, 1, 2, 3]) for (const prefix of [false, true]) {
         const f = expanded_fixture(count, nonnegative), base = route === "hosted" ? f.commit : f.expanded;
@@ -932,7 +888,7 @@ async function final_validation_cases(check: Check): Promise<void> {
 }
 
 async function residual_replay_cases(check: Check): Promise<void> {
-  for (const route of ["hosted", "durable", "echo"] as const) {
+  for (const route of ["hosted", "echo"] as const) {
     await check(`${route} rejects truthful unchanged system moves and other no-ops atomically`, () => {
       for (const local of route === "echo" ? [false, true] : [false]) {
         for (const kind of ["move", "same-index move", "set", "replace", "splice", "rename"] as const) {

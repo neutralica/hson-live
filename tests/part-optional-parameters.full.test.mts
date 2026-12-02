@@ -442,20 +442,20 @@ async function checkAcceptance() {
     const map = hsonLiveMap.fromLibraries({ components: { parts: {
       x: part('<main hson:part @:root part:optional doc:c="%{content?}" <hson-part ^{c?}/>/>' , ':scope{color:red}'),
     } } });
-    const owner = internal_livemap_aggregate_authority(map), before = owner.captureSemanticCheckpoint();
+    const owner = internal_livemap_aggregate_authority(map), before = owner.captureSemanticState();
     const issued = enumerate_livemap_issued_quids(owner.identityEpoch().issued());
     let commits = 0, watches = 0;
     const off = map.commits.observe(() => commits++), unwatch = map.parts.components.x.watch(() => watches++);
     const authored = map.parts.components.x.write();
     assert.equal(commits, 0); assert.equal(watches, 0);
-    assert.deepEqual(owner.captureSemanticCheckpoint(), before);
+    assert.deepEqual(owner.captureSemanticState(), before);
     assert.deepEqual(enumerate_livemap_issued_quids(owner.identityEpoch().issued()), issued);
     const bad = map.parts.components.x.write({ content: '<i @000000001/>' });
     assert.throws(() => map.addLibraries({ bad: { document: bad } }));
-    assert.deepEqual(owner.captureSemanticCheckpoint(), before);
+    assert.deepEqual(owner.captureSemanticState(), before);
     assert.deepEqual(enumerate_livemap_issued_quids(owner.identityEpoch().issued()), issued);
     assert.throws(() => map.addLibraries({ absent: { document: authored } }), /exactly one/);
-    assert.deepEqual(owner.captureSemanticCheckpoint(), before);
+    assert.deepEqual(owner.captureSemanticState(), before);
     assert.equal(commits, 0); assert.equal(watches, 0);
     assert.deepEqual(enumerate_livemap_issued_quids(owner.identityEpoch().issued()), issued);
     map.addLibraries({ present: { document: map.parts.components.x.write({ content: '<b @:inside "Body"/>' }) } });

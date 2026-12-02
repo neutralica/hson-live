@@ -81,6 +81,8 @@ export type LiveMapSnapshot = Readonly<{
     root: Readonly<{ format: "hson-exact-value"; payload: string }>;
     /** Authored occurrences in this captured document; omitted when unaddressed. */
     quads?: PortableDocumentQuads;
+    /** Occurrence and CSS correspondence carried by a scoped Locus Document cut. */
+    scopes?: import("../api/livemap/livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord;
     /** Present exactly for document Libraries; absent for data Libraries. */
     css?: import("./document-css.types.js").DocumentCssRecord;
   }>[];

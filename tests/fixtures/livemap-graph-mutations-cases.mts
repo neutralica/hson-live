@@ -211,42 +211,39 @@ export async function livemap_graph_mutation_cases(check: Check): Promise<void> 
       assert.equal(released,1);
     }
   });
-  await check("reserved acceptance retains candidates through disposal and releases failed durable decisions", async () => {
-    for (const outcome of ["accept", "failed", "uncertain", "dispose"] as const) {
+  await check("reserved acceptance buffers disposal and releases rejected preparation", async () => {
+    for (const outcome of ["accept", "reject", "dispose"] as const) {
       const map = hsonLiveMap.fromLibraries({ state: { json: { n: 0 } } });
       const engine = internal_livemap_aggregate_authority(map);
-      let token: PreparedLiveMapAuthorityTransition | undefined;
-      let enter!: () => void, release!: () => void, reject!: (error: Error) => void;
-      const entered = new Promise<void>(resolve => { enter = resolve; });
-      const decision = new Promise<void>((resolve, fail) => { release = resolve; reject = fail; });
-      const failure = new Error("durable decision failed");
+      let prepared: PreparedLiveMapAuthorityTransition | undefined;
+      let released = 0;
+      const failure = new Error("publication preparation failed");
       const host = create_locus_hosted_aggregate_internal({
         map,
-        gate: ({ transition }) => { token = transition; enter(); return decision; },
-        uncertainGateFailure: error => outcome === "uncertain" && error === failure,
+        beforeInstall(transition) {
+          prepared = transition;
+          assert.equal(map.rev, 0);
+          assert.equal(map.data.state.snap(["n"]), 0);
+          assert.doesNotThrow(() => engine.preparedSystemRoot(transition));
+          if (outcome === "dispose") host.dispose();
+          assert.throws(() => map.data.state.at(["n"]).set(2), /managed|Locus/i);
+          if (outcome === "reject") throw failure;
+          return () => { released++; };
+        },
       });
-      const result = host.stage(draft => draft.data.must("state").at(["n"]).set(1))
+      const result = await host.stage(draft => draft.data.must("state").at(["n"]).set(1))
         .then(() => undefined, error => error);
-      await entered;
-      const prepared = token;
-      assert.ok(prepared);
-      assert.equal(map.rev, 0); assert.equal(map.data.state.snap(["n"]), 0);
-      assert.doesNotThrow(() => engine.preparedSystemRoot(prepared));
-      if (outcome === "dispose") host.dispose();
-      assert.throws(() => map.data.state.at(["n"]).set(2), /managed|Locus/i);
-      if (outcome === "failed" || outcome === "uncertain") reject(failure); else release();
-      assert.equal(await result, outcome === "failed" || outcome === "uncertain" ? failure : undefined);
-      assert.throws(() => engine.preparedSystemRoot(prepared));
-      assert.equal(prepared.commit.operations.length, 1, "terminal evidence remains owned by the token");
-      assert.equal(map.rev, outcome === "failed" || outcome === "uncertain" ? 0 : 1);
+      assert.equal(result, outcome === "reject" ? failure : undefined);
+      const token = prepared;
+      assert.ok(token);
+      assert.throws(() => engine.preparedSystemRoot(token));
+      assert.equal(token.commit.operations.length, 1, "terminal evidence remains owned by the token");
+      assert.equal(released, outcome === "reject" ? 0 : 1);
+      assert.equal(map.rev, outcome === "reject" ? 0 : 1);
       host.dispose();
-      if (outcome === "uncertain") {
-        assert.throws(() => map.data.state.at(["n"]).set(2), /managed|Locus/i);
-        await assert.rejects(host.stage(draft => draft.data.must("state").at(["n"]).set(2)), /closed|faulted/i);
-      } else {
-        map.data.state.at(["n"]).set(2);
-        assert.equal(map.data.state.snap(["n"]), 2);
-      }
+      await assert.rejects(host.stage(draft => draft.data.must("state").at(["n"]).set(2)), /closed/i);
+      map.data.state.at(["n"]).set(2);
+      assert.equal(map.data.state.snap(["n"]), 2);
     }
   });
   await check("close then writes preserves submitted commands and reentrant publication stays ordered", () => {

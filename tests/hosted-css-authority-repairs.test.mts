@@ -1,4 +1,4 @@
-import { hosted_css_subject_revocation_race_cases, hosted_css_subject_durability_cases, hosted_css_dispatched_subject_cases, hosted_css_subject_rejection_cases, hosted_css_subject_ordering_cases, hosted_css_scoped_subject_cases } from "./fixtures/hosted-css-subject-correspondence-cases.mts";
+import { hosted_css_subject_revocation_race_cases, hosted_css_subject_restore_cases, hosted_css_dispatched_subject_cases, hosted_css_subject_rejection_cases, hosted_css_subject_ordering_cases, hosted_css_scoped_subject_cases } from "./fixtures/hosted-css-subject-correspondence-cases.mts";
 import assert from "node:assert/strict";
 import { repository_typescript_worker } from "./helpers/repository-typescript-worker.mts";
 import { hosted_css_queue_revocation_cases } from "./fixtures/hosted-css-queue-revocation-cases.mts";
@@ -16,7 +16,7 @@ await test("Hosted CSS subject correspondence and queue revocation in Node and W
   await hosted_css_subject_ordering_cases();
   await hosted_css_subject_revocation_race_cases();
   await hosted_css_scoped_subject_cases();
-  await hosted_css_subject_durability_cases();
+  await hosted_css_subject_restore_cases();
   await hosted_css_queue_revocation_cases();
   const worker = repository_typescript_worker(new URL("./fixtures/hosted-css-authority-repairs.worker.mts", import.meta.url));
   try {

@@ -298,7 +298,7 @@ export function schema_declaration_views(program: ts.Program, origins: readonly 
         const declaration = signature?.getDeclaration();
         const path = declaration === undefined ? undefined : hson_package_declaration_path(declaration.getSourceFile().fileName);
         if (declaration !== undefined && ts.isFunctionDeclaration(declaration)
-          && (declaration.name?.text === "create" || declaration.name?.text === "resume")
+          && declaration.name?.text === "create"
           && (path === "src/api/locus/locus.public.ts" || path === "dist/api/locus/locus.public.d.ts")) {
           const arguments_ = signature === undefined ? undefined : checker.getTypeArgumentsForResolvedSignature(signature);
           if (arguments_?.length) {

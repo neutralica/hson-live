@@ -49,8 +49,8 @@ export type LiveMapAggregateOperation = Readonly<{
 /**
  * The authoritative internal commit shape for one map-global transition.
  *
- * Its operations carry library coordinates. Portable projections and durable
- * records encode those coordinates explicitly.
+ * Its operations carry Library coordinates. Portable projections encode those
+ * coordinates as Library names and paths.
  * @internal
  */
 export type LiveMapAggregateCommit = Readonly<{

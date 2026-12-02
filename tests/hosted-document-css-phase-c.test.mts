@@ -1,4 +1,4 @@
-import { create_locus_fixture, resume_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
+import { create_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { client_projection_map } from "./helpers/client-projection.mts";
@@ -8,9 +8,6 @@ import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggr
 import { local_initializers } from "./helpers/client-projection.mts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { opaque_document_stylesheet } from "../src/internal/css/opaque-stylesheet.ts";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
-import { create_persistent_locus_hosted_aggregate_internal,
-  restore_persistent_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.persistence.ts";
 import { test } from "node:test";
 
 await test("Hosted document CSS projection and revocation through continuation", async () => {
@@ -182,44 +179,17 @@ word"; font-family:var(--x); } } }
   assert.throws(() => clientPage.css.snapshot());
   echo.dispose(); detach(); locus.dispose();
 
-  const adapter = new MemoryCheckpointAdapter();
-  const durable = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
-  const persistent = await create_persistent_locus_hosted_aggregate_internal({ map: durable, persistence: adapter,
-    logicalMapId: "hosted-css-phase-c" });
-  await persistent.stage((draft) => { const selected = draft.doc.must("page"); if ("graph" in selected) selected.css(append(String.raw`body { color: purple; } @layer { @media screen { .escaped-newline { --x:"review\
-word"; font-family:var(--x); } } } @layer { .x { color: red !important; } .x { color: blue !important; } } @keyframes durable { 0% { opacity: .2; } from { opacity: .8; } }`)); });
-  await persistent.checkpoint();
-  await persistent.stage((draft) => { const selected = draft.doc.must("page"); if ("graph" in selected) selected.css(append("body { background: teal; }", persistent.map.doc.must("page").css.list())); });
-  const durableRecord = persistent.map.capture().libraries.find(entry => entry.name === "page")?.css;
-  assert.ok(durableRecord);
-  assert.ok(JSON.stringify(durableRecord).includes("escaped-newline"));
-  assert.equal(durableRecord.order[0]?.kind, "text");
-  const state = adapter.state("hosted-css-phase-c");
-  if (state === undefined) throw new Error("Missing durable state.");
-  const restored = await restore_persistent_locus_hosted_aggregate_internal("hosted-css-phase-c", state, { persistence: adapter });
-  assert.ok(restored);
-  const restoredPage = restored.map.doc.must("page");
-  if (restoredPage.mode !== "document") throw new Error("Expected restored document.");
-  assert.match(restoredPage.css.snapshot(), /color: purple/);
-  assert.match(restoredPage.css.snapshot(), /background: teal/);
-  assert.deepEqual(restored.map.capture().libraries.find(entry => entry.name === "page")?.css, durableRecord);
-  const durableCss = restoredPage.css.snapshot();
-  const beforeFailureRev = restored.rev;
-  adapter.failAppend = new Error("CSS append rejected");
-  await assert.rejects(() => restored.stage((draft) => { const selected = draft.doc.must("page"); if ("graph" in selected) selected.css(append("body { margin: 9px; }", restoredPage.css.list())); }),
-    { code: "LOCUS_PERSISTENCE_APPEND_FAILED" });
-  assert.equal(restored.rev, beforeFailureRev);
-  assert.equal(restoredPage.css.snapshot(), durableCss);
-  await restored.checkpoint();
-  const checkpointAtS2 = adapter.state("hosted-css-phase-c");
-  if (checkpointAtS2 === undefined) throw new Error("Missing stylesheet S2 checkpoint.");
-  const restoredAtS2 = await restore_persistent_locus_hosted_aggregate_internal("hosted-css-phase-c", checkpointAtS2,
-    { persistence: adapter });
-  assert.ok(restoredAtS2);
-  const checkpointPage = restoredAtS2.map.doc.must("page");
-  if (checkpointPage.mode !== "document") throw new Error("Expected checkpoint stylesheet document.");
-  assert.equal(checkpointPage.css.snapshot(), durableCss);
-  assert.deepEqual(restoredAtS2.map.capture().libraries.find(entry => entry.name === "page")?.css, durableRecord);
+  const definitions = { page: { document: '<html <head/> <body/>/>' } } as const;
+  const source = hsonLiveMap.locus.create(definitions);
+  await source.doc.must("page").css.stylesheet("body { color: purple; } @layer { .x { color: red !important; } .x { color: blue !important; } }");
+  await source.stage(w => w.doc.must("page").css(append("body { background: teal; }", source.doc.must("page").css.list())));
+  const saved = source.cut();
+  source.dispose();
+  const restored = hsonLiveMap.locus.create(definitions, { restore: saved });
+  assert.match(restored.doc.must("page").css.snapshot(), /color: purple/);
+  assert.match(restored.doc.must("page").css.snapshot(), /background: teal/);
+  assert.deepEqual(restored.cut().libs.libraries, saved.libs.libraries);
+  restored.dispose();
 
   const fallbackMap = hsonLiveMap.fromLibraries({
     page: { document: '<html <head/> <body/>/>' },
@@ -259,22 +229,20 @@ word"; font-family:var(--x); } } } @layer { .x { color: red !important; } .x { c
   }
   fallbackEcho.dispose(); stopFallback(); fallbackHost.dispose();
 
-  const restartAdapter = new MemoryCheckpointAdapter();
   const restartInput = () => hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
   const restartMap = restartInput();
   const restartPage = restartMap.doc.must("page");
   if (restartPage.mode !== "document") throw new Error("Expected restart document.");
   const restartOptions = {
-    persistence: restartAdapter, logicalMapId: "hosted-css-restart",
+    logicalMapId: "hosted-css-restart",
     libraries: [{ name: "page", ownership: "shared" as const }],
     defaultProjection: { libraries: ["page"] },
     authorizeProjection: () => ({ libraries: ["page"] }),
   };
-  const firstAuthority = await resume_locus_fixture(authority_definition_from_fixture_options({ map: restartMap, ...restartOptions }));
+  const firstAuthority = create_locus_fixture(authority_definition_from_fixture_options({ map: restartMap, ...restartOptions }));
   const managedRestartPage = firstAuthority.doc.must("page");
   if (managedRestartPage.mode !== "document") throw new Error("Expected managed restart document.");
   await firstAuthority.stage((draft) => { draft.doc.must("page").css(append("body { color: maroon; } @layer { .x { color: red !important; } .x { color: blue !important; } }")); });
-  await hsonLiveMap.locus.checkpoint(firstAuthority);
   const restartWire = pair();
   let stopRestart = bind_locus_websocket(firstAuthority, restartWire.server);
   const restartEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(restartWire.client), logicalMapId: firstAuthority.logicalMapId,
@@ -286,26 +254,14 @@ word"; font-family:var(--x); } } } @layer { .x { color: red !important; } .x { c
   if (restartLocal.mode !== "document") throw new Error("Expected restart local document.");
   restartLocal.css.stylesheet("body { color: lime; }");
   const restartLocalCss = restartLocal.css.snapshot();
-  const beforeRejectedCssRev = firstAuthority.rev;
-  const beforeRejectedClientCss = restartClient.doc.must("page");
-  if (beforeRejectedClientCss.mode !== "document") throw new Error("Expected projected CSS before failure.");
-  const beforeRejectedCss = beforeRejectedClientCss.css.snapshot();
   const restartGroupRecord = restartClient.capture().libraries.find(entry => entry.name === "page")?.css;
   assert.equal(restartGroupRecord?.order[0]?.kind, "text");
-  const beforeRejectedWire = restartWire.sent.length;
-  restartAdapter.failAppend = new Error("CSS durable acceptance rejected");
-  await assert.rejects(() => firstAuthority.stage((draft) => { draft.doc.must("page").css(append("body { margin: 11px; }", managedRestartPage.css.list())); }),
-    { code: "LOCUS_PERSISTENCE_APPEND_FAILED" });
-  assert.equal(firstAuthority.rev, beforeRejectedCssRev);
-  assert.equal(firstAuthority.rev, beforeRejectedCssRev);
-  assert.equal(restartEcho.lastAppliedRev, beforeRejectedCssRev);
-  assert.equal(beforeRejectedClientCss.css.snapshot(), beforeRejectedCss);
-  assert.equal(restartWire.sent.length, beforeRejectedWire);
   restartEcho.disconnect(); stopRestart();
   await firstAuthority.stage((draft) => { draft.doc.must("page").css(append("body { background: silver; }", managedRestartPage.css.list())); });
+  const restartCut = firstAuthority.cut();
   restartEcho.dispose();
   firstAuthority.dispose();
-  const restarted = await resume_locus_fixture(authority_definition_from_fixture_options({ map: restartInput(), ...restartOptions }));
+  const restarted = hsonLiveMap.locus.create({ page: { document: "<html <head/> <body/>/>", access: "shared" } }, { logicalMapId: restartOptions.logicalMapId, defaultProjection: restartOptions.defaultProjection, authorizeProjection: restartOptions.authorizeProjection, restore: restartCut });
   stopRestart = bind_locus_websocket(restarted, restartWire.server);
   const resumedEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(restartWire.client), map: restartClient,
     logicalMapId: restarted.logicalMapId });

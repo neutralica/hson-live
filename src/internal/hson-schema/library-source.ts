@@ -86,14 +86,14 @@ export function library_source_admission(
   expression: ts.Expression, checker: ts.TypeChecker, mapSymbols: ReadonlySet<ts.Symbol>,
   localConstructionOnly = false, ts: typeof defaultTs = defaultTs,
   eligible = hson_source_syntactic_eligibility(ts),
-): Readonly<{ call: ts.CallExpression; operation: "fromLibraries" | "create" | "resume" | "admit" | "addLibraries";
+): Readonly<{ call: ts.CallExpression; operation: "fromLibraries" | "create" | "admit" | "addLibraries";
   receiver: ts.Expression; definitions: ts.Expression; eligible: boolean; owner: ts.CallExpression }> | undefined {
   if (!ts.isCallExpression(expression) || (expression.flags & ts.NodeFlags.OptionalChain) !== 0) return undefined;
   const member = literal_member(expression.expression, ts);
   const definitions = expression.arguments[0];
   if (member === undefined || definitions === undefined) return undefined;
-  if (!["fromLibraries", "create", "resume", "admit", "addLibraries"].includes(member.name)) return undefined;
-  const result = (operation: "fromLibraries" | "create" | "resume" | "admit" | "addLibraries", provenanceEligible: boolean,
+  if (!["fromLibraries", "create", "admit", "addLibraries"].includes(member.name)) return undefined;
+  const result = (operation: "fromLibraries" | "create" | "admit" | "addLibraries", provenanceEligible: boolean,
     owner = expression) => ({ call: expression, operation, receiver: member.owner, definitions,
     eligible: eligible(expression) && provenanceEligible, owner });
   const constructor = official_library_constructor(expression, checker, mapSymbols, ts, eligible);
@@ -154,10 +154,10 @@ function official_map_source(owner: ts.Expression, operation: "locus" | "fromLib
 /** Called declarations and exported values jointly establish constructor ownership. */
 export function official_library_constructor(expression: ts.Expression, checker: ts.TypeChecker, mapSymbols: ReadonlySet<ts.Symbol>, ts: typeof defaultTs,
   eligible: (node: ts.Node) => boolean, eventOwner = false):
-  Readonly<{ operation: "fromLibraries" | "create" | "resume"; family: "locus" | "local"; eligible: boolean }> | undefined {
+  Readonly<{ operation: "fromLibraries" | "create"; family: "locus" | "local"; eligible: boolean }> | undefined {
   if (!ts.isCallExpression(expression) || (expression.flags & ts.NodeFlags.OptionalChain) !== 0) return undefined;
   const member = literal_member(expression.expression, ts);
-  if (member === undefined || !["fromLibraries", "create", "resume"].includes(member.name)) return undefined;
+  if (member === undefined || member.name !== "fromLibraries" && member.name !== "create") return undefined;
   // Do not instantiate generic constructor signatures just to recognize their origin.
   const declaration = checker.getTypeAtLocation(expression.expression).getSymbol()?.valueDeclaration;
   const origin = declaration === undefined ? undefined : hson_package_declaration_path(declaration.getSourceFile().fileName);
@@ -168,7 +168,7 @@ export function official_library_constructor(expression: ts.Expression, checker:
       eligible: source.eligible && eligible(expression) && eligible(declaration!) };
   }
   const locus = literal_member(member.owner, ts);
-  if ((member.name === "create" || member.name === "resume") && expression.arguments.length >= 1 && expression.arguments.length <= 2
+  if (member.name === "create" && expression.arguments.length >= 1 && expression.arguments.length <= 2
     && locus?.name === "locus"
     && (origin === "src/api/locus/locus.public.ts" || origin === "dist/api/locus/locus.public.d.ts")) {
     const source = official_map_source(locus.owner, "locus", checker, mapSymbols, ts, eligible, eventOwner);
@@ -181,23 +181,22 @@ export function official_library_constructor(expression: ts.Expression, checker:
 function official_receiving_value(input: ts.Expression, family: "locus" | "local", checker: ts.TypeChecker, ts: typeof defaultTs,
   eligible: (node: ts.Node) => boolean): Readonly<{ eligible: boolean; call: ts.CallExpression }> | undefined {
   const seen = new Set<ts.Declaration>();
-  const construction = (value: ts.Expression, awaited = false): Readonly<{ eligible: boolean; call: ts.CallExpression }> | undefined => {
+  const construction = (value: ts.Expression): Readonly<{ eligible: boolean; call: ts.CallExpression }> | undefined => {
     const syntaxEligible = eligible(value);
     while (ts.isParenthesizedExpression(value) || ts.isAsExpression(value) || ts.isSatisfiesExpression(value) || ts.isAwaitExpression(value)) {
-      if (ts.isAwaitExpression(value)) awaited = true;
       value = value.expression;
     }
     if (ts.isIdentifier(value)) {
       const found = immutable_source_declaration(ts, checker, value, eligible);
       if (found === undefined || found.declaration.initializer === undefined || seen.has(found.declaration) || seen.size >= 16) return undefined;
       seen.add(found.declaration);
-      const next = construction(found.declaration.initializer, awaited);
+      const next = construction(found.declaration.initializer);
       return next === undefined ? undefined : { call: next.call, eligible: syntaxEligible && found.eligible && next.eligible };
     }
     if (!ts.isCallExpression(value)) return undefined;
     const symbols = read_supported_hson_import_symbols(value.getSourceFile(), checker, [], "hsonLiveMap", ts);
     const found = official_library_constructor(value, checker, symbols, ts, eligible);
-    return found?.family === family && (found.operation !== "resume" || awaited) ? { call: value, eligible: syntaxEligible && found.eligible } : undefined;
+    return found?.family === family ? { call: value, eligible: syntaxEligible && found.eligible } : undefined;
   };
   return construction(input);
 }

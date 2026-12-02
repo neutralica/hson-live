@@ -1,6 +1,7 @@
 import { register_scout_session, register_scout_capture } from "../../internal/scout-delivery-session.js";
 import type {
   LiveMap,
+  LiveMapCutOptions,
   LiveMapStagedWriter,
 } from "../../types/livemap.types.js";
 import type {
@@ -19,11 +20,8 @@ import { live_subscription } from "../../internal/library-observation.js";
 import { alias_locus_retained_action_status_internal } from "./locus.action-status.internal.js";
 import { make_locus_activity_controller } from "./locus.activity.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
-import {
-  create_locus_hosted_aggregate_authority_internal,
-  type LocusHostedAggregateRecovery,
-} from "./locus.aggregate.authority.js";
-import type { LocusHostedAggregateGateInput } from "./locus.aggregate.js";
+import { cut_locus_libraries_internal } from "../livemap/livemap.libraries.js";
+import { create_locus_hosted_aggregate_authority_internal } from "./locus.aggregate.authority.js";
 import { cut_hosted_projection } from "../../internal/document-cut.js";
 import { capture_selected_authority_projection_snapshot } from "./locus.authority-projection-snapshot.js";
 import { LocusProjectionUnavailableError } from "./locus.projection.js";
@@ -63,19 +61,14 @@ export function create_registry_locus<
   return create_registry_locus_internal(options, { scopedDocuments: "auto" }).locus;
 }
 
-/** Shared in-package composition point for the ordinary and durable Locus views. */
+/** Compose a public Locus over a qualified LiveMap. */
 export function create_registry_locus_internal<
   TMap extends LiveMap,
 >(
   options: LocusRegistryOptions<TMap>,
   internal: Readonly<{
-    gate?: (input: LocusHostedAggregateGateInput) => void | Promise<void>;
-    prepareGate?: (input: LocusHostedAggregateGateInput) => void;
-    recovery?: LocusHostedAggregateRecovery;
     scopedDocuments?: true | "auto";
     afterRecoveryCut?: () => void | Promise<void>;
-    runtimeOwnership?: Map<string, "private" | "shared">;
-    onDispose?: (locus: Locus<TMap>) => void;
   }> = {},
 ): Readonly<{
   locus: Locus<TMap>;
@@ -83,10 +76,8 @@ export function create_registry_locus_internal<
 }> {
   const startingAuthority = internal_livemap_aggregate_authority(options.map);
   const startingPosition = startingAuthority.hostedPosition();
-  if (internal.recovery === undefined) {
-    make_locus_hosted_projection_policy(startingAuthority.hostedRegistry(), startingPosition.authority,
-      options.libraries, options.defaultProjection, options.authorizeProjection, options.map);
-  }
+  make_locus_hosted_projection_policy(startingAuthority.hostedRegistry(), startingPosition.authority,
+    options.libraries, options.defaultProjection, options.authorizeProjection, options.map);
   const probe = Object.freeze({});
   startingAuthority.claimManagement(probe);
   startingAuthority.releaseManagement(probe);
@@ -101,17 +92,13 @@ export function create_registry_locus_internal<
   const authority = create_locus_hosted_aggregate_authority_internal({
     map: options.map,
     ...(internal.scopedDocuments === undefined ? {} : { scopedDocuments: internal.scopedDocuments }),
-    ...(internal.runtimeOwnership === undefined ? {} : { runtimeOwnership: internal.runtimeOwnership }),
     libraries: options.libraries,
     ...(options.defaultProjection === undefined ? {} : { defaultProjection: options.defaultProjection }),
     ...(options.authorizeProjection === undefined ? {} : { authorizeProjection: options.authorizeProjection }),
-    ...(internal.gate === undefined ? {} : { gate: internal.gate }),
-    ...(internal.prepareGate === undefined ? {} : { prepareGate: internal.prepareGate }),
     ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
     ...(options.sessions === undefined ? {} : { sessions: options.sessions }),
     ...(options.actionDedupe === undefined ? {} : { actionDedupe: options.actionDedupe }),
     internal: Object.freeze({
-      ...(internal.recovery === undefined ? {} : { recovery: internal.recovery }),
       ...(internal.afterRecoveryCut === undefined ? {} : { afterRecoveryCut: internal.afterRecoveryCut }),
       acquireActionActivity: () => activity.acquire("action"),
       acquireConnectionActivity: () => activity.acquire("connection"),
@@ -250,7 +237,10 @@ export function create_registry_locus_internal<
 
   const locus = Object.freeze({
     doc: governed.doc, data: governed.data, parts: governed.parts,
-    cut: options.map.cut.bind(options.map),
+    cut(cutOptions?: LiveMapCutOptions) {
+      assertReadable();
+      return cut_locus_libraries_internal(options.map, cutOptions);
+    },
     commits: Object.freeze({ observe: live_subscription(options.map.commits.observe, assertReadable) }),
     admit: governed.admit,
     logicalMapId: authority.logicalMapId,
@@ -283,7 +273,6 @@ export function create_registry_locus_internal<
       retainedSessionReleases.clear();
       capabilities.clear();
       activity.dispose();
-      internal.onDispose?.(locus);
     },
   });
   register_locus_map_internal(locus, options.map);
@@ -295,7 +284,7 @@ export function create_registry_locus_internal<
   } catch (cause) {
     authorityForCleanup?.dispose();
     activityForCleanup?.dispose();
-    if (internal.recovery === undefined && startingAuthority.hostedPosition().revision === 0) {
+    if (startingAuthority.hostedPosition().revision === 0) {
       startingAuthority.setInitialHostedAuthority(startingPosition.authority);
     }
     throw cause;

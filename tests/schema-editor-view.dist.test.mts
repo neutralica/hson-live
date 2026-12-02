@@ -411,7 +411,8 @@ const P = Hson.schema\`<hson:schema:document any>\`;
   const cases: readonly (readonly [string, number])[] = [
     ['hsonLiveMap.locus.create({ deck: { json: { name: 42 }, schema: S } });', 1],
     ['hsonLiveMap.locus.create({ page: { document: Hson.document`<aside/>`, schema: P } }, {});', 0],
-    ['hsonLiveMap.locus.resume({ deck: { json: { name: 42 }, schema: S } }, {});', 1],
+    ['hsonLiveMap.locus.create({ deck: { json: { name: 42 }, schema: S } }, {});', 1],
+    ['const cut = hsonLiveMap.locus.create({ deck: { json: { name: "saved" }, schema: S } }).cut(); hsonLiveMap.locus.create({ deck: { json: { name: 42 }, schema: S } }, { restore: cut });', 0],
     ['const loc = hsonLiveMap.locus.create({}); loc.admit({ deck: { json: { name: 42 }, schema: S } });', 1],
     ['const map = hsonLiveMap.create(); map.addLibraries({ deck: { json: { name: 42 }, schema: S } });', 1],
     ['const map = hsonLiveMap.fromLibraries({ deck: { json: { name: 42 } } }); map.data["deck"].schema.use(S);', 0],
@@ -495,7 +496,7 @@ check("constructor ownership uses official called declarations without instantia
     const official = !["lookalike", "typed-replacement", "dynamic"].includes(installation);
     const calls: readonly (readonly [string, boolean])[] = [
       ['api.locus.create({ bad: { json: { name: 42 }, schema: S } })', official],
-      ['api["locus"]["resume"]({ bad: { json: { name: 42 }, schema: S } }, {})', official],
+      ['api["locus"]["create"]({ bad: { json: { name: 42 }, schema: S } }, {})', official],
       ['api.fromLibraries({ bad: { json: { name: 42 }, schema: S } })', official],
       ['namespace.locus.create({ bad: { json: { name: 42 }, schema: S } })', official],
       ['namespace.fromLibraries({ bad: { json: { name: 42 }, schema: S } })', official],
@@ -503,29 +504,27 @@ check("constructor ownership uses official called declarations without instantia
       ['unrelated.locus.create({ bad: { json: { name: 42 }, schema: S } })', false],
       ['unrelated.create({ bad: { json: { name: 42 }, schema: S } })', false],
       ['collision.create({ bad: { json: { name: 42 }, schema: S } })', false],
-      ['collision.resume({ bad: { json: { name: 42 }, schema: S } }, {})', false],
       ['collision.fromLibraries({ bad: { json: { name: 42 }, schema: S } })', false],
       ['typed.locus.create({ bad: { json: { name: 42 }, schema: S } })', false],
       ['api["locus"][key]({ bad: { json: { name: 42 }, schema: S } })', false],
     ];
     const test = project(`constructor-${host.version}-${installation}`, {
       "src/api/locus/locus.public.ts": `export const collision = {
-  create(definitions: unknown) {}, resume(definitions: unknown, options: unknown) {}, fromLibraries(definitions: unknown) {}
+  create(definitions: unknown) {}, fromLibraries(definitions: unknown) {}
 };`,
       "bridge.ts": `import { hsonLiveMap as mapValue, locus as locusValue, fromLibraries as localValue } from ${JSON.stringify(join(root, "dist/api/livemap/index.js"))};
 export { mapValue as hsonLiveMap, locusValue as locus, localValue as fromLibraries };`,
       "replacement.ts": `import { hsonLiveMap as original } from ${JSON.stringify(join(root, "dist/api/livemap/index.js"))};
 const unrelated: typeof original.locus.create = () => { throw new Error("This is not a Hson operation"); };
-const unrelatedResume: typeof original.locus.resume = () => { throw new Error("Not Hson"); };
 const unrelatedLocal: typeof original.fromLibraries = () => { throw new Error("Not Hson"); };
-const replacement = { ...original, locus: { ...original.locus, create: unrelated, resume: unrelatedResume }, fromLibraries: unrelatedLocal };
+const replacement = { ...original, locus: { ...original.locus, create: unrelated }, fromLibraries: unrelatedLocal };
 declare const uncertain: boolean;
 export const hsonLiveMap: typeof original = ${installation === "dynamic" ? "uncertain ? original : replacement" : "replacement"};
 export const locus = ${installation === "dynamic" ? "uncertain ? original.locus : replacement.locus" : "replacement.locus"};
 export const fromLibraries = ${installation === "dynamic" ? "uncertain ? original.fromLibraries : unrelatedLocal" : "unrelatedLocal"};`,
       "node_modules/lookalike/package.json": '{"name":"hson-lookalike","type":"module"}',
       "node_modules/lookalike/dist/api/locus/locus.public.d.ts": `export declare const locus: {
-  create(definitions: unknown): unknown; resume(definitions: unknown, options: unknown): unknown;
+  create(definitions: unknown): unknown;
 };
 export declare function fromLibraries(definitions: unknown): unknown;
 export declare const hsonLiveMap: { locus: typeof locus; fromLibraries: typeof fromLibraries };`,

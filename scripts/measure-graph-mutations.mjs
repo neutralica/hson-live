@@ -65,12 +65,16 @@ export function prepared(size) {
   return {map,tokens,prepare:()=>{const t=engine.prepare([{target:engine.target(identity,['rows',0,'score']),kind:'set',value:9999}]);tokens.push(t);return t;},discard:t=>engine.discard(t)};
 }
 export async function held(size) {
-  const {map}=fixture(size,'leaf');let release,entered,token;
-  const ready=new Promise(r=>entered=r), gate=new Promise(r=>release=r);
-  const host=create_locus_hosted_aggregate_internal({map,gate:input=>{token=input.transition;entered();return gate;}});
-  const pending=host.stage(d=>d.data.must('state').at(['rows',0,'score']).set(9999));
-  await ready;
-  return {map,get token(){return token},release:async()=>{release();await pending;host.dispose();}};
+  const {map}=fixture(size,'leaf');
+  const ready=Promise.withResolvers(), release=Promise.withResolvers();
+  const host=create_locus_hosted_aggregate_internal({map});
+  const pending=host.executeAction(async writer=>{
+    writer.data.must('state').at(['rows',0,'score']).set(9999);
+    ready.resolve();
+    await release.promise;
+  });
+  await ready.promise;
+  return {map,release:async()=>{release.resolve();await pending;host.dispose();}};
 }
 `;
 // Use the fixture authored for the same revision as the compiler under test.
@@ -124,7 +128,7 @@ try {
     p.discard(token);await new Promise(r=>setImmediate(r));gc();const discarded=process.memoryUsage().heapUsed;
     p=undefined;gc();const beforeHeld=process.memoryUsage().heapUsed;let h=await api.held(2048);gc();const held=process.memoryUsage().heapUsed;
     await h.release();await new Promise(r=>setImmediate(r));gc();const settled=process.memoryUsage().heapUsed;
-    memory.push({trial,installedBytes:installed-start,preparedAdditionalBytes:prepared-installed,discardedAdditionalBytesWithTokenHeld:discarded-installed,heldMapAndCandidateBytes:held-beforeHeld,settledMapBytes:settled-beforeHeld});h=undefined;
+    memory.push({trial,installedBytes:installed-start,preparedAdditionalBytes:prepared-installed,discardedAdditionalBytesWithTokenHeld:discarded-installed,heldMapAndStagedWritesBytes:held-beforeHeld,settledMapBytes:settled-beforeHeld});h=undefined;
   }
   const peakTrials=[];
   if(!allocationsOnly && !investigationOnly) for(const operation of ['leaf','root','four-batch','held']) for(let trial=0;trial<3;trial++) {
@@ -142,5 +146,5 @@ try {
     peakTrials.push({operation,trial,...JSON.parse(execFileSync(process.execPath,['--expose-gc','--input-type=module','-e',code],{encoding:'utf8'}))});
   }
   inspector.disconnect();
-  process.stdout.write(JSON.stringify({mode:baseline?'committed':'working-tree',baseline:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),node:process.version,samples:7,allocation:'V8 statistical allocation sampling includes collected objects; estimated bytes, not exact counts',memoryMethod:'Forced GC deltas, five trials. Heap growth is observed between completed operations, a lower bound on peak live heap. Held uses the real Locus asynchronous acceptance gate; persistence I/O excluded.',results,memory,peakTrials,peakProcessRssBytes:process.resourceUsage().maxRSS*1024},null,2)+'\n');
+  process.stdout.write(JSON.stringify({mode:baseline?'committed':'working-tree',baseline:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),node:process.version,samples:7,allocation:'V8 statistical allocation sampling includes collected objects; estimated bytes, not exact counts',memoryMethod:'Forced GC deltas, five trials. Heap growth is observed between completed operations, a lower bound on peak live heap. Held uses an ordinary asynchronous Locus Action paused with staged writes.',results,memory,peakTrials,peakProcessRssBytes:process.resourceUsage().maxRSS*1024},null,2)+'\n');
 } finally {await rm(directory,{recursive:true,force:true});}

@@ -6,7 +6,7 @@ import { assert_canonical_hson_data_value } from "../../core/projected-value-gra
 import type ts from "typescript";
 import { selected_hson_value_declaration, hson_authoring_tag, hson_source_syntactic_eligibility, is_hson_typescript_source_file, is_official_hson_event_binding, is_official_hson_package_binding } from "../embedded-hson/discover-hson-tagged-templates.js";
 import type { StaticSchemaCandidate } from "./candidate-evaluation.js";
-import { is_object_literal_prototype_setter, library_source_fields } from "./library-source.js";
+import { is_object_literal_prototype_setter, library_source_field_candidates, library_source_fields } from "./library-source.js";
 import { immutable_source_declaration, is_source_undefined, source_expression_operand, source_value_symbol } from "./schema-identity.js";
 import { admit_hson_tagged_source, admit_hson_tagged_template, hson_tagged_source } from "../embedded-hson/hson-tagged-source-admission.js";
 import { static_event_parser } from "./static-event-parser.js";
@@ -439,6 +439,36 @@ export function static_source_candidates(typescript: typeof ts, checker: ts.Type
   const libraryFields = (node: ts.ObjectLiteralExpression, work: PartOwnershipWork, depth: number) =>
     work.charge(1, depth) && eligibility(work)(node) && projectable_prototype(node, typescript, eligibility(work), work, depth)
       ? ownFields(node, work, depth) : undefined;
+  // Only own fields are captured by Locus. Follow object aliases when the
+  // existing bounded source proof establishes an unshared record.
+  const locusMayRestore = (input: ts.Expression | undefined): boolean => {
+    if (input === undefined) return false;
+    const work = new PartOwnershipWork();
+    const configuration = alternatives(input, "part-record", { work, recordContents: "coordinate" });
+    const node = configuration.complete && configuration.nodes.length === 1 ? configuration.nodes[0] : undefined;
+    if (node !== undefined && is_source_undefined(typescript, checker, node)) return false;
+    if (node !== undefined && typescript.isObjectLiteralExpression(node)) {
+      const depth = configuration.depth ?? 0;
+      const fields = library_source_field_candidates(node, typescript, { methods: true }, relative => work.charge(1, depth + relative));
+      if (!fields.complete) return true;
+      const restore = fields.fields.find(field => field.name === "restore");
+      if (restore === undefined) return false;
+      if (restore.value === undefined) return true;
+      const values = alternatives(restore.value, "part-record", { work, depth: depth + 2, recordContents: "coordinate" });
+      return !values.complete || values.nodes.some(value => !is_source_undefined(typescript, checker, value));
+    }
+
+    // Structural types can hide additional own keys. Require a declared
+    // restore field whose type explicitly excludes a cut.
+    const checked = eligibility(work);
+    const expression = inspectExpression(input, work, 0)?.node;
+    if (expression === undefined || !checked(input) || !checked(expression)) return true;
+    const restore = checker.getTypeAtLocation(expression).getProperty("restore");
+    if (!restore?.declarations?.length || !restore.declarations.every(declaration => typescript.isPropertySignature(declaration)
+      && declaration.type !== undefined && checked(declaration))) return true;
+    const restoreType = checker.getTypeOfSymbolAtLocation(restore, expression);
+    return (restoreType.flags & (typescript.TypeFlags.Undefined | typescript.TypeFlags.Never)) === 0;
+  };
   const libraryInventory = (input: ts.Expression, family: "part-record" | "json") => {
     const work = new PartOwnershipWork();
     const possible = alternatives(input, family, { work, recordContents: "coordinate" });
@@ -453,7 +483,7 @@ export function static_source_candidates(typescript: typeof ts, checker: ts.Type
     return fields === undefined ? { completeness: "partial" } as const : { completeness: "complete", fields, work, depth } as const;
   };
   return { declaration, declarationSource, unwrap, eligible, eligibility, inspectExpression, alternatives, candidates, eventSource, parseEvent, partStyleLiteral,
-    libraryFields, libraryInventory,
+    libraryFields, libraryInventory, locusMayRestore,
     projectablePrototype: (node: ts.ObjectLiteralExpression, work?: PartOwnershipWork, depth = 0) =>
       projectable_prototype(node, typescript, eligibility(work), work, depth),
     jsonLiteral: (node: ts.Expression, authored?: (node: ts.Expression, depth: number) => string | undefined, work?: PartOwnershipWork, depth = 0, partCollection = false) =>

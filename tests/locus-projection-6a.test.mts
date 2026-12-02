@@ -1,8 +1,7 @@
-import { create_locus_fixture, resume_locus_fixture } from "./helpers/locus-definition-fixture.mts";
+import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import assert from "node:assert/strict";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { Hson, hsonLiveMap, enable_interactions, type HsonSchema } from "../src/index.ts";
 import { decode_locus_message } from "../src/api/locus/locus.protocol.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
@@ -229,20 +228,6 @@ await test("Ownership catalogue and session projection preserve admitted data", 
     reattached.attached.close();
     client.attached.close();
     server.dispose();
-  }
-
-  // The source definition supplies original ownership; checkpoint metadata carries runtime additions only.
-  {
-    const adapter = new MemoryCheckpointAdapter();
-    const first = await resume_locus_fixture({ ...authority_definitions_from_map_fixture(map(), CATALOG), logicalMapId: "projection-persist", persistence: adapter });
-    await hsonLiveMap.locus.checkpoint(first);
-    const checkpoint = adapter.state("projection-persist")?.checkpoint;
-    assert.equal(JSON.stringify(checkpoint).includes("private"), false);
-    assert.equal(JSON.stringify(checkpoint).includes("shared"), false);
-    first.dispose();
-    await assert.rejects(() => hsonLiveMap.locus.resume(Object.fromEntries(Object.entries(authority_definitions_from_map_fixture(map(), CATALOG).definitions).filter(([, definition]) => definition.access === "shared")), { logicalMapId: "projection-persist", persistence: adapter }), /source definition conflicts/i);
-    const restored = await resume_locus_fixture({ ...authority_definitions_from_map_fixture(map(), CATALOG), logicalMapId: "projection-persist", persistence: adapter });
-    restored.dispose();
   }
 
   process.stdout.write("Step 6A ownership catalog and session projection acceptance passed.\n");

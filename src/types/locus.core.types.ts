@@ -117,6 +117,8 @@ export type LocusDefinitionOptions<
 > = LocusConfigurationOptions & Readonly<{
   local?: L;
   interactions?: readonly import("./interaction.descriptor.types.js").InteractionDescriptor[];
+  /** A complete Locus cut whose selected Library state supplies initial values. */
+  restore?: import("./livemap.types.js").LiveMapCut | import("./livemap.types.js").LiveMapHtmlCut;
 }>;
 
 export type LocusActionDedupeSchedule = (
@@ -441,38 +443,12 @@ export type Locus<TMap extends LiveMap = LiveMap> = Readonly<{
   dispose: LocusDisposer;
 }>;
 
-/** Opaque durable-record port for a fixed hosted Library registry. */
-export interface LocusPersistenceAdapter {
-  load(logicalMapId: LocusLogicalMapId): Promise<unknown | undefined>;
-  /** Resolve only after one fenced revision is durable. Ordinary rejection
-   * guarantees no write; signal an uncertain write-then-error outcome with
-   * LocusPersistenceAppendUncertainError to fence the authority until reload. */
-  appendCommit(record: unknown): Promise<void>;
-  /** Staging writes are exact and durable; they do not alter the active checkpoint or tail. */
-  putCheckpointChunk(chunk: unknown): Promise<void>;
-  /** Resolve only when the candidate and all referenced chunks are durable and valid. */
-  putCheckpointManifest(manifest: unknown): Promise<void>;
-  /** Atomic compare-and-swap of one still-valid complete candidate. */
-  activateCheckpoint(logicalMapId: string, expectedCheckpointId: string | undefined, checkpointId: string): Promise<void>;
-  readCheckpointChunk(id: string): Promise<unknown | undefined>;
-  /** The adapter must verify checkpointId is active before pruning revisions through rev. */
-  pruneCommitsThrough(logicalMapId: string, checkpointId: string, rev: number): Promise<void>;
-}
-
-export type LocusResumeOptions<
-  L extends readonly (LocusLocalLibraryDefinition | undefined)[] = readonly (LocusLocalLibraryDefinition | undefined)[],
-> = LocusDefinitionOptions<L> & Readonly<{
-  logicalMapId: LocusLogicalMapId;
-  persistence: LocusPersistenceAdapter;
-}>;
-
 export type LocusActivityKind =
   | "connection"
   | "session"
   | "action"
   | "recovery"
-  | "mutation"
-  | "persistence";
+  | "mutation";
 
 export type LocusActivityState = "active" | "idle" | "disposed";
 
@@ -484,7 +460,6 @@ export type LocusActivitySnapshot = Readonly<{
   actionCount: number;
   recoveryCount: number;
   mutationCount: number;
-  persistenceCount: number;
   blockerCount: number;
   blockers: readonly LocusActivityKind[];
 }>;

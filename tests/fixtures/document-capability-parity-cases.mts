@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { document_recursive_authority_cases, echo_local_quad_owner_cases } from "./document-recursive-authority-cases.mts";
 import { hsonLiveHost, hsonLiveMap, hsonTransform, Hson, type LocusActionContext, type LocusWebSocketLike } from "hson-live";
-import { bind_locus_websocket } from "hson-live/locus";
+import { bind_locus_http, bind_locus_websocket } from "hson-live/locus";
 import { test_echo_transport } from "../helpers/public-echo-websocket-transport.mts";
 // This governing schema describes the admitted page; raw element-schema fixtures
 // continue to test the lower-level structural schema language separately.
@@ -206,8 +206,10 @@ export async function document_read_authority_cases() {
     await assert.rejects(locus.doc.must("dynamic", firstSchema).at([1]).replace(node("<aside/>")));
     assert.equal(locus.rev, rev);
     const session = await locus.session.create({ libraries: ["page", "panel"] });
-    const pair = sockets(), detach = bind_locus_websocket(locus, pair.server);
-    const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
+    const binding = bind_locus_http(locus, { endpoint: "/document" });
+    const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://fixture.test/document",
+      fetch: (input, init) => binding.handle(new Request(input, init), {}) });
+    const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport });
     try {
       const projected = echo.doc.must("page"), local = echo.doc.must("panel");
       if (projected.mode !== "document" || projected.source !== "authority-projected" || local.mode !== "document" || local.source !== "client-local") throw Error("Expected documents");
@@ -229,10 +231,14 @@ export async function document_read_authority_cases() {
       identity.delete(); assert.equal(identity.snap(), undefined);
       assert.throws(() => identity.attrs.clear());
       await session.update({ libraries: ["panel"] });
-      await new Promise(resolve => setTimeout(resolve, 0));
+      for (let turn = 0; turn < 100 && (echo.sync.status !== "caught_up" || echo.doc("page") !== undefined); turn++) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      assert.equal(echo.sync.status, "caught_up");
+      assert.equal(echo.doc("page"), undefined);
       assert.throws(() => read.attrs.must.get("title"), /stale|unknown|revoked|retired|library|authority/i);
       await assert.rejects(read.attrs.clear());
-    } finally { echo.dispose(); detach(); }
+    } finally { echo.dispose(); transport.dispose(); binding.dispose(); }
   } finally { await application.dispose(); locus.dispose(); }
 }
 
@@ -424,7 +430,6 @@ export async function document_scoped_guard_cases() {
 
 export async function retained_document_refinement_cases() {
   const { hsonLiveMap } = await import("../../src/index.ts");
-  const { MemoryCheckpointAdapter } = await import("../helpers/memory-checkpoint-adapter.mts");
   const definition = { document: '<main <p "one"/> <p "two"/>/>' };
   const aside = node('<span/>');
   const textPath = [1, 0, 0, 0];
@@ -506,13 +511,12 @@ export async function retained_document_refinement_cases() {
   assert.equal(queued.rev, 1); assert.equal(queuedLocation.kind(), "element");
   queued.dispose();
 
-  const storage = new MemoryCheckpointAdapter();
-  const config = { logicalMapId: "retained-document-refinement", persistence: storage };
+  const config = { logicalMapId: "retained-document-refinement" };
   const definitions = { page: { ...definition, access: "shared" as const } };
-  const durable = await hsonLiveMap.locus.resume(definitions, config);
+  const durable = hsonLiveMap.locus.create(definitions, config);
   const location = durable.doc.must("page").at(textPath); const text = location.asText()!;
   await location.replace(aside);
-  const count = storage.appendCalls.length, revision = durable.rev;
+  const revision = durable.rev;
   await assert.rejects(text.replace("rejected"));
   await assert.rejects(durable.stage(writer => {
     const slot = writer.doc.must("page").at(textPath);
@@ -520,9 +524,9 @@ export async function retained_document_refinement_cases() {
     slot.replace("temporary");
     element.replace("rejected batch");
   }));
-  assert.equal(storage.appendCalls.length, count); assert.equal(durable.rev, revision);
-  const graph = durable.doc.must("page").root(); durable.dispose();
-  const restored = await hsonLiveMap.locus.resume(definitions, config);
-  assert.equal(restored.rev, revision); assert.deepEqual(restored.doc.must("page").root(), graph);
+  assert.equal(durable.rev, revision);
+  const graph = durable.doc.must("page").root(), saved = durable.cut(); durable.dispose();
+  const restored = hsonLiveMap.locus.create(definitions, { ...config, restore: saved });
+  assert.equal(restored.rev, 0); assert.deepEqual(restored.doc.must("page").root(), graph);
   restored.dispose();
 }

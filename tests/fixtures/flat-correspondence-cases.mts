@@ -1,3 +1,4 @@
+import { make_test_receiving_replica } from "../helpers/semantic-restore.mts";
 import { echo_map_internal, locus_map_internal } from "../../src/internal/governor-maps.ts";
 import { install_fake_document } from "../helpers/fake-document.mts";
 import { replace_structured_fixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
@@ -79,8 +80,7 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
     sourceState.aggregate.restorePortableLibraries({ ...source.capture(), revision: 0 });
     const active = state(source), styled = active.overlay.quidAtPath(path([0,0,0]))!;
     active.aggregate.setInitialHostedAuthority({ logicalMapId: `flat-replay-${named}`, incarnationId: "run" });
-    const receiver = install_libraries_snapshot(source.capture()).map, receiving = state(receiver);
-    receiving.aggregate.setInitialHostedAuthority(active.aggregate.hostedPosition().authority);
+    const client = make_test_receiving_replica(source), receiver = client.map, receiving = state(receiver);
     const retained = receiving.overlay.quidAtPath(path([0,0,0]))!;
     assert.notEqual(retained, styled);
     const replay = (run: () => void, mutate?: (effect: PrivateScopedAggregateCommit) => void) => {
@@ -90,7 +90,7 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
       assert.ok(commit); const effect = encode_authoritative_scoped_commit(commit);
       assert.equal(JSON.stringify(effect).includes(styled), false);
       mutate?.(effect);
-      receiving.aggregate.replayDurableHosted(effect);
+      client.replay(effect);
       assert.equal(receiver.rev, source.rev);
       assert.equal(receiving.aggregate.documentScopes(receiving.id), undefined);
       return effect;
@@ -106,7 +106,7 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
         { ...effect, operations: effect.operations.map(op => ({ ...op, library: "foreign" })) },
         { ...effect, operationCount: effect.operationCount + 1 },
       ];
-      for (const variant of variants) atomic(receiver, () => receiving.aggregate.replayDurableHosted(variant));
+      for (const variant of variants) atomic(receiver, () => client.replay(variant));
       const operation = effect.operations.find(op => op.domain === "document"); assert.ok(operation && operation.domain === "document");
       assert.ok("subjects" in operation.effect);
       for (const patch of [
@@ -116,11 +116,11 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
         { subjects: operation.effect.subjects.map(s => ({ ...s, name: "forged" })) },
       ]) {
         const forged = { ...effect, operations: [{ ...operation, effect: { ...operation.effect, ...patch } }] };
-        atomic(receiver, () => Reflect.apply(receiving.aggregate.replayDurableHosted, undefined, [forged]));
+        atomic(receiver, () => Reflect.apply(client.replay, undefined, [forged]));
       }
     });
     assert.equal(state(receiver).overlay.quidAtPath(path([0,0,0])), retained);
-    atomic(receiver, () => receiving.aggregate.replayDurableHosted(first));
+    atomic(receiver, () => client.replay(first));
     // Runtime-only source acquisition creates no authority revision. First CSS
     // demand must issue a fresh receiver identity in the accepted transaction.
     const rev = source.rev;
@@ -154,13 +154,13 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
     assert.equal(state(receiver).overlay.pathForQuid(fresh), undefined);
     assert.equal(state(receiver).ledger.has(fresh), true);
     assert.deepEqual(document_css_subject_identities(encode_portable_document_stylesheet(receiving.aggregate.stylesheet(receiving.id)), "outbound"), []);
+    client.dispose();
   });
   await check("flat introduced styled fragment uses receiver issuance and existing Mirror identity effects", async () => {
     install_fake_document();
     const source = hsonLiveMap.fromLibraries({ page: { document: '<main <b "Kept"/>/>' } }), a = state(source);
     a.aggregate.setInitialHostedAuthority({ logicalMapId: "flat-introduction", incarnationId: "run" });
-    const receiver = install_libraries_snapshot(source.capture()).map, r = state(receiver);
-    r.aggregate.setInitialHostedAuthority(a.aggregate.hostedPosition().authority);
+    const client = make_test_receiving_replica(source), receiver = client.map, r = state(receiver);
     const mirror = hsonMirror(page(receiver));
     try {
       const incoming = node('<button id="fresh" "Styled"/>'); incoming.$_meta = { quid: "555555555" };
@@ -171,13 +171,13 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
       assert.ok(commit.hosted);
       const effect = encode_authoritative_scoped_commit(commit.hosted);
       assert.equal(JSON.stringify(effect).includes("555555555"), false);
-      r.aggregate.replayDurableHosted(effect);
+      client.replay(effect);
       assert.equal(mirror.status, "active", String(mirror.failure));
       const quid = state(receiver).overlay.quidAtPath(path([0,0,1]))!;
       assert.ok(quid); assert.notEqual(quid, "555555555");
       assert.ok(mirror.tree.find.byQuid(quid));
       assert.equal(state(receiver).ledger.has("555555555"), false);
-    } finally { mirror.dispose(); }
+    } finally { mirror.dispose(); client.dispose(); }
   });
   await check("mixed flat subject CSS and scoped delivery remain atomic and projection-owned", async () => {
     const locus = hsonLiveMap.locus.create({ "parts": { parts: { p: { kind: "document", document: '<b hson:part @:label "Scoped"/>', stylesheet: 'b{color:blue}' } }, access: "private" }, "page": { document: '<main <button @:a "Flat"/>/>', stylesheet: '[hson\\:quad="a"]{color:red}', access: "shared" }, "scoped": { document: '<main <hson-part lib="parts" at="p"/>/>', access: "shared" } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });

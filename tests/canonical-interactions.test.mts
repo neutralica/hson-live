@@ -4,7 +4,6 @@ import { local_behavior_cases } from "./fixtures/local-behavior-cases.mts";
 import { document_listener_cases } from "./fixtures/document-listener-cases.mts";
 import { activate_document_interactions_internal } from "../src/api/interactions/interactions.ts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
 import { invoke_fixture_action, create_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import type { LocusActionContext } from "../src/types/locus.core.types.ts";
@@ -251,24 +250,21 @@ await check("portable restore rejects duplicate descriptor IDs atomically", () =
 
 await check("LiveMap behavior registry owns eventless execution and exact Data admission", local_behavior_cases);
 
-await check("local registration leaves canonical Descriptors and durable records unchanged", async () => {
-  const persistence = new MemoryCheckpointAdapter();
+await check("local registration leaves the cut unchanged and restores no executable handlers", async () => {
   const logicalMapId = "local-behavior-registration";
   const definitions = { page: { document: "<main <button/>/>", access: "shared" } } as const;
-  const options = { logicalMapId, persistence, interactions: [local("durable-intent", "run")] };
-  const locus = await hsonLiveMap.locus.resume(definitions, options);
+  const options = { logicalMapId, interactions: [local("durable-intent", "run")] };
+  const locus = hsonLiveMap.locus.create(definitions, options);
+  const cut = locus.cut();
   try {
     const map = locus_map_internal(locus);
-    const cut = locus.cut(), revision = locus.rev, stored = persistence.state(logicalMapId);
+    const revision = locus.rev;
     map.actions.define("run", () => undefined);
     assert.deepEqual(locus.cut(), cut);
     assert.equal(locus.rev, revision);
-    assert.deepEqual(persistence.state(logicalMapId), stored);
-    assert.equal(persistence.appendCalls.length, 0);
-    assert.equal(persistence.checkpointCalls.length, 1);
   } finally { locus.dispose(); }
 
-  const restored = await hsonLiveMap.locus.resume(definitions, options);
+  const restored = hsonLiveMap.locus.create(definitions, { ...options, restore: cut });
   try {
     const result = await locus_map_internal(restored).actions.trigger("run");
     assert.equal(result.ok, false);

@@ -1,8 +1,7 @@
+import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { replace_structured_fixture, structured_css_fixture as fixture_sheet } from "../helpers/structured-css-fixture.mts";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { hsonLiveMap } from "../../src/index.ts";
+import { bind_locus_http, hsonLiveMap } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.libraries.ts";
@@ -13,15 +12,8 @@ import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import { decode_portable_document_stylesheet, encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { document_css_subject_identities } from "../../src/internal/css/css-identity-translation.ts";
 import { assert_subject_free_portable_css_operation } from "../../src/internal/css/portable-document-operations.ts";
-import { create_persistent_locus_hosted_aggregate_internal as host, load_persistent_locus_hosted_aggregate_internal as load,
-  write_semantic_checkpoint, durable_aggregate_commit,
-  } from "../../src/api/locus/locus.aggregate.persistence.ts";
-import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
-import { create_locus_hosted_aggregate_authority_internal } from "../../src/api/locus/locus.aggregate.authority.ts";
-import { create_echo_aggregate_client_internal } from "../../src/api/echo/echo.aggregate-replica.ts";
-import { bind_locus_websocket } from "../../src/api/locus/locus.websocket.ts";
-import { test_echo_transport } from "../helpers/echo-websocket-transport.mts";
-import type { LocusWebSocketLike } from "../../src/index.ts";
+import { create_registry_locus_internal } from "../../src/api/locus/locus.registry.ts";
+import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { encode_authoritative_scoped_commit, decode_portable_aggregate_commit, decode_hosted_root, make_portable_aggregate_commit, type HostedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
 import type { LiveMap } from "../../src/types/livemap.types.ts";
 
@@ -195,21 +187,15 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     assert.equal(owner(ordinary).identityEpoch().issued().size, 0);
     atomic(ordinary, () => replace_structured_fixture(page(ordinary), `@supports selector(:future(${selector("999999999")})){.x{color:red}}`));
   });
-  await check("ordinary same-topology topology-changing exact and semantic checkpoint restoration rebind before publication", () => {
+  await check("ordinary same-topology topology-changing exact and whole-cut restoration rebind before publication", () => {
     const source = fixture(), snapshot = source.capture();
     for (const map of [fixture(), hsonLiveMap.create()]) {
       const aggregate = owner(map); let publications = 0;
       const stop = aggregate.observeRestore(() => { assertCurrentCss(map); publications++; });
       try { aggregate.restorePortableLibraries(snapshot); } finally { stop(); }
       assert.equal(publications, 1); assertCurrentCss(map);
-      const semantic = aggregate.captureSemanticCheckpoint(); aggregate.installSemanticCheckpoint(semantic); assertCurrentCss(map);
-      let reads = 0;
-      atomic(map, () => aggregate.installSemanticCheckpoint({ ...semantic, libraries: semantic.libraries.map(entry =>
-        Object.defineProperty({ ...entry }, "root", { enumerable: true, get() { reads++; throw Error("checkpoint accessor executed"); } })) }));
-      assert.equal(reads, 0);
-      const exact = aggregate.captureHosted(), quid = assertCurrentCss(map)[0]!;
-      map.batch(draft => { const selected = draft.doc.must("page"); if (selected.mode !== "document") throw Error("document");
-        selected.attrs.set(target(0), "title", "changed"); });
+      assertCurrentCss(restore_test_semantic_state(map));
+      const quid = assertCurrentCss(map)[0], exact = aggregate.captureHosted();
       aggregate.restoreHosted(exact);
       assert.equal(assertCurrentCss(map)[0], quid);
       assert.equal(aggregate.identityEpoch().issued().has("123456789"), false);
@@ -274,99 +260,49 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     assert.equal(mutated, true); assertCurrentCss(install_libraries_snapshot(captured).map);
     assert.equal(page(map).css.snapshot(), ""); assert.equal(map.capture().libraries[0]!.quads, undefined);
   });
-  await check("semantic durable checkpoints recapture disposable CSS and reject incoherent output before storage", async () => {
-    const map = fixture(), aggregate = owner(map), adapter = new MemoryCheckpointAdapter();
-    aggregate.restorePortableLibraries({ ...map.capture(), revision: 0 });
-    aggregate.setInitialHostedAuthority({ logicalMapId: "css-subject-checkpoint", incarnationId: "run" });
-    await write_semantic_checkpoint(aggregate.captureSemanticCheckpoint(), adapter);
-    const restored = await load("css-subject-checkpoint", { persistence: adapter }); assert.ok(restored);
-    try {
-      assertCurrentCss(restored.map); await restored.checkpoint();
-      const again = await load("css-subject-checkpoint", { persistence: adapter }); assert.ok(again);
-      try { assertCurrentCss(again.map); await again.checkpoint(); } finally { again.dispose(); }
-      const semantic = owner(restored.map).captureSemanticCheckpoint(), count = adapter.chunks.size;
-      await assert.rejects(() => write_semantic_checkpoint({ ...semantic, libraries: semantic.libraries.map(({ quads: _quads, ...entry }) => entry) }, adapter));
-      assert.equal(adapter.chunks.size, count);
-    } finally { restored.dispose(); }
-  });
-  await check("hosted flat correspondence survives durable append, tail restoration and fresh receiver issuance", async () => {
-    for (const named of [false, true]) {
-      const map = named ? authored({ page: { document: '<main <button @:authored/> <aside/> <span/>/>' } }) : fixture();
-      if (named) replace_structured_fixture(page(map), `${selector(lookup(page(map), "authored")!.quid)}{color:red}`);
-      owner(map).restorePortableLibraries({ ...map.capture(), revision: 0 });
-      const initial = map.capture(), sender = assertCurrentCss(map)[0]!, adapter = new MemoryCheckpointAdapter();
-      const logicalMapId = `flat-tail-${named}`;
-      const locus = await host({ map, persistence: adapter, logicalMapId, incarnationId: "run" });
-      let hosted: HostedAggregateCommit | undefined;
-      const stop = owner(map).observe(commit => { hosted = commit.hosted; });
-      try {
-        await locus.stage(draft => { const selected = draft.doc.must("page"); if (selected.mode !== "document") throw Error("document"); selected.attrs.set(target(0,0,0), "title", "accepted"); });
-        assert.ok(hosted); assert.equal(locus.rev, 1); assert.equal(adapter.appendCalls.length, 1);
-        const portable = encode_authoritative_scoped_commit(hosted);
-        assert.equal(JSON.stringify(portable).includes(sender), false);
-        const receiver = install_libraries_snapshot(initial).map, receiving = owner(receiver);
-        receiving.setInitialHostedAuthority({ logicalMapId, incarnationId: "run" });
-        const receivingId = assertCurrentCss(receiver)[0]!;
-        assert.notEqual(receivingId, sender);
-        receiving.replayDurableHosted(portable);
-        assert.equal(page(receiver).document.attrs.get(target(0,0,0), "title"), "accepted");
-        assert.equal(assertCurrentCss(receiver)[0], receivingId);
-        atomic(receiver, () => receiving.replayDurableHosted(portable));
-        const child = spawnSync(globalThis.process.execPath, ["--import=tsx", fileURLToPath(new URL("./flat-correspondence-restart.mts", import.meta.url))], {
-          input: JSON.stringify({ logicalMapId, sender, states: [...adapter.states], chunks: [...adapter.chunks], manifests: [...adapter.manifests] }), encoding: "utf8", timeout: 30000,
-        });
-        assert.equal(child.status, 0, child.stderr); assert.equal(child.stdout, "fresh flat tail restored");
-        const restored = await load(logicalMapId, { persistence: adapter }); assert.ok(restored);
-        try {
-          assert.equal(page(restored.map).document.attrs.get(target(0,0,0), "title"), "accepted");
-          assert.notEqual(assertCurrentCss(restored.map)[0], sender);
-          await restored.checkpoint();
-        } finally { restored.dispose(); }
-      } finally { stop(); locus.dispose(); }
-    }
-  });
-  await check("flat subject CSS topology uses complete existing graph correspondence through durable restoration", async () => {
-    const source = fixture(), entry = source.capture().libraries[0]!;
-    const map = hsonLiveMap.create(), aggregate = owner(map), adapter = new MemoryCheckpointAdapter();
-    const logicalMapId = "flat-topology";
-    aggregate.setInitialHostedAuthority({ logicalMapId, incarnationId: "run" });
-    await write_semantic_checkpoint(aggregate.captureSemanticCheckpoint(), adapter);
-    let hosted: HostedAggregateCommit | undefined;
-    const stop = aggregate.observe(commit => { hosted = commit.hosted; });
-    try { map.replay({ kind: "map", changed: true, prevRev: 0, rev: 1, operations: [{ library: "page", operation: {
-      kind: "library-add", libraries: [{ name: "page", mode: "document", schema: entry.schema, root: entry.root, quads: entry.quads, css: entry.css }],
-    } }] }); } finally { stop(); }
-    assert.ok(hosted); await adapter.appendCommit(durable_aggregate_commit(hosted, [{ name: "page", ownership: "shared" }]));
-    const restored = await load(logicalMapId, { persistence: adapter }); assert.ok(restored);
-    try { assertCurrentCss(restored.map); assert.equal(owner(restored.map).documentScopes(owner(restored.map).libraries()[0]!), undefined); }
-    finally { restored.dispose(); }
-  });
   await check("actual Echo full recovery and contraction rebind selected CSS without disclosing private Libraries", async () => {
     const map = fixture(); map.addLibraries({ extra: { document: '<aside/>' }, hidden: { json: { PRIVATE_PART_SENTINEL: true } } });
     owner(map).restorePortableLibraries({ ...map.capture(), revision: 0 });
     const sourceQuid = assertCurrentCss(map)[0]!;
-    const server = create_locus_hosted_aggregate_authority_internal({ map,
+    const { locus } = create_registry_locus_internal({ map,
       libraries: [{ name: "page", ownership: "shared" }, { name: "extra", ownership: "shared" }, { name: "hidden", ownership: "private" }],
       defaultProjection: { libraries: ["page", "extra"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
-    const toServer = new Set<(raw: string) => void>(), toClient = new Set<(raw: string) => void>();
-    const sent: string[] = [];
-    const clientSocket: LocusWebSocketLike = { send(raw) { for (const listener of toServer) listener(raw); }, close() {},
-      onMessage(listener) { toClient.add(listener); return () => { toClient.delete(listener); }; }, onClose() { return () => {}; } };
-    const serverSocket: LocusWebSocketLike = { send(raw) { sent.push(raw); for (const listener of toClient) listener(raw); }, close() {},
-      onMessage(listener) { toServer.add(listener); return () => { toServer.delete(listener); }; }, onClose() { return () => {}; } };
-    const detach = bind_locus_websocket(server, serverSocket), echo = create_echo_aggregate_client_internal({
-      transport: test_echo_transport(clientSocket), logicalMapId: server.logicalMapId });
+    const session = await locus.session.create({ libraries: ["page", "extra"] });
+    const binding = bind_locus_http(locus, { endpoint: "/document" }), sent: string[] = [];
+    const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://fixture.test/document", fetch: async (input, init) => {
+      const response = await binding.handle(new Request(input, init), {});
+      if (response.body === null) return response;
+      const decoder = new TextDecoder();
+      const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) { sent.push(decoder.decode(chunk, { stream: true })); controller.enqueue(chunk); },
+      }));
+      return new Response(body, response);
+    } });
+    const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport });
     try {
-      await echo.connect(); const client = echo.map; assert.ok(client); assert.equal(echo.diagnostics().status, "live");
+      const client = echo_map_internal(echo); assert.equal(echo.sync.status, "caught_up");
       const local = assertCurrentCss(client)[0]!; assert.notEqual(local, sourceQuid);
       assert.equal(owner(client).identityEpoch().issued().has(sourceQuid), false);
       assert.equal(sent.join("").includes("PRIVATE_PART_SENTINEL"), false); assert.throws(() => client.data.must("hidden"));
       assertCurrentCss(install_libraries_snapshot(client.capture()).map);
-      await server.stage(draft => { const selected = draft.doc.must("extra"); if (selected.mode !== "document") throw Error("document");
+      await locus.stage(draft => { const selected = draft.doc.must("extra"); if (selected.mode !== "document") throw Error("document");
         selected.attrs.set(target(0), "title", "unrelated-live-update"); });
-      assert.equal(echo.diagnostics().status, "live"); assert.equal(assertCurrentCss(client)[0], local);
-      await server.sessions.updateProjection(echo.session.sessionId!, { libraries: ["page"] });
-      assert.equal(echo.diagnostics().status, "live"); assert.throws(() => client.doc.must("extra")); assertCurrentCss(client);
+      const settled = async () => {
+        for (let turn = 0; turn < 100 && (echo.sync.status !== "caught_up" || echo.sync.appliedRev !== locus.rev); turn++) {
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.equal(echo.sync.status, "caught_up");
+        assert.equal(echo.sync.appliedRev, locus.rev);
+      };
+      await settled();
+      assert.equal(assertCurrentCss(client)[0], local);
+      await session.update({ libraries: ["page"] });
+      for (let turn = 0; turn < 100 && echo.doc("extra") !== undefined; turn++) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      await settled();
+      assert.throws(() => client.doc.must("extra")); assertCurrentCss(client);
+      assert.equal(sent.join("").includes("PRIVATE_PART_SENTINEL"), false);
       const aggregate = owner(client), registry = aggregate.hostedRegistry();
       const css = { domain: "css" as const, kind: "replace" as const,
         stylesheet: structured_css_fixture(`${selector(sourceQuid)}{color:red}`, []) };
@@ -374,6 +310,6 @@ export async function document_css_subject_cases(check: (name: string, run: () =
         authority: aggregate.hostedPosition().authority, registryDigest: registry.digest,
         prevRev: 0, rev: 1, operations: [{ library: "page", domain: "css", kind: "replace", format: "hson-document-css-op", payload: JSON.stringify(css) }] },
       registry, new Map([["page", { name: "page", identity: aggregate.libraries()[0]!, mode: "document", schema: aggregate.librarySchema(aggregate.libraries()[0]!) }]])), /incremental subject-owned CSS/);
-    } finally { echo.dispose(); detach(); server.dispose(); }
+    } finally { echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); }
   });
 }

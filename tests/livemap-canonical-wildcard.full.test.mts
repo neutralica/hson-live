@@ -24,10 +24,6 @@ const { HsonSchemaError } = await import("../src/api/livemap/livemap.error.ts");
 const { internal_livemap_aggregate_authority: authority } = await import("../src/api/livemap/livemap.internal.ts");
 const { make_portable_aggregate_commit, make_portable_aggregate_snapshot } = await import("../src/api/livemap/livemap.hosted.ts");
 const { encode_livemap_replay_transport } = await import("../src/api/livemap/livemap.transport.ts");
-const { create_persistent_locus_hosted_aggregate_internal, load_persistent_locus_hosted_aggregate_internal } =
-  await import("../src/api/locus/locus.aggregate.persistence.ts");
-const { LocusPersistenceError } = await import("../src/api/locus/locus.persistence.error.ts");
-const { MemoryCheckpointAdapter } = await import("./helpers/memory-checkpoint-adapter.mts");
 
 const schema = Hson.schema`<hson:schema:data
   <defs <'Entry' <object <
@@ -80,7 +76,7 @@ await check("initial admission, insertion, replacement and rename use the destin
   } finally { stop(); }
 });
 
-for (const route of ["hosted", "durable"] as const) {
+for (const route of ["hosted"] as const) {
   await check(`${route} replay attributes independent leaves and leaves composite failures unindexed`, () => {
     const sender = authority(makeMap());
     const snapshot = make_portable_aggregate_snapshot(sender.captureHosted());
@@ -95,8 +91,7 @@ for (const route of ["hosted", "durable"] as const) {
     const state = map.data.must("state");
     const receivedId = receiver.libraries()[0]!;
     const replay = (operations: typeof valid.operations) => {
-      if (route === "hosted") receiver.replayClientHosted({ ...valid, operations });
-      else receiver.replayDurableHosted({ ...valid, operations });
+      receiver.replayClientHosted({ ...valid, operations });
     };
     const before = receiver.root(receivedId), rev = state.rev;
     let published = 0;
@@ -118,33 +113,6 @@ for (const route of ["hosted", "durable"] as const) {
   });
 }
 
-await check("checkpoint recovery validates the authored wildcard reconstructed on replay", async () => {
-  const persistence = new MemoryCheckpointAdapter();
-  const host = await create_persistent_locus_hosted_aggregate_internal({ map: makeMap(), persistence });
-  const logicalId = host.logicalMapId;
-  try { await host.stage(writer => writer.data.must("state").at(["x", "items", 1]).set(7)); }
-  finally { host.dispose(); }
-  const saved = persistence.state(logicalId);
-  assert.ok(saved);
-  const record = saved.commits[0];
-  assert.ok(record);
-  const invalid = { ...saved, commits: [{ ...record, commit: {
-    ...record.commit, operationCount: 2, operations: [validWrite, invalidWrite],
-  } }] };
-  persistence.seed(logicalId, invalid);
-  await assert.rejects(load_persistent_locus_hosted_aggregate_internal(logicalId, { persistence }), error => {
-    assert.ok(error instanceof LocusPersistenceError);
-    assert.equal(error.code, "LOCUS_PERSISTED_STATE_INVALID");
-    return isSchemaFailure(["x", "items", 0], 1)(error.cause);
-  });
-  assert.deepEqual(persistence.state(logicalId), invalid);
-  persistence.seed(logicalId, saved);
-  const restored = await load_persistent_locus_hosted_aggregate_internal(logicalId, { persistence });
-  assert.ok(restored);
-  try {
-    assert.equal(restored.rev, record.commit.rev);
-    assert.deepEqual(restored.map.data.must("state").at(["x", "items"]).snap(), [1, 7]);
-  } finally { restored.dispose(); }
-});
+
 
 events.terminal("pass");

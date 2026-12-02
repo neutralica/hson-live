@@ -1,17 +1,14 @@
+import { create_locus_hosted_aggregate_internal } from "../../src/api/locus/locus.aggregate.ts";
+import { make_test_receiving_replica } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { bind_locus_http, hsonLiveMap } from "../../src/index.ts";
-import { make_livemap_libraries, make_livemap_mirror_from_semantic_checkpoint_internal as restore } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_libraries } from "../../src/api/livemap/livemap.libraries.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
-import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
 import { enumerate_livemap_issued_quids as issued } from "../../src/api/livemap/livemap.identity-epoch.ts";
+import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
 import { encode_authoritative_scoped_commit } from "../../src/api/livemap/livemap.hosted.ts";
 import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import { echo_map_internal } from "../../src/internal/governor-maps.ts";
-import { create_persistent_locus_hosted_aggregate_internal as persist,
-  load_persistent_locus_hosted_aggregate_internal as load, checkpoint_libraries_equal, durable_aggregate_commit } from "../../src/api/locus/locus.aggregate.persistence.ts";
-import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
 import type { LiveMap, LiveMapStagedWriter } from "../../src/types/livemap.types.ts";
 
 type Writer = LiveMapStagedWriter<LiveMap, void>;
@@ -26,7 +23,7 @@ function data(w: Writer, n: number) {
 }
 function snapshot(map: LiveMap) {
   const a = owner(map);
-  return { semantic: a.captureSemanticCheckpoint(), ledger: a.identityEpoch().issued(), position: a.hostedPosition(),
+  return { semantic: a.captureSemanticState(), ledger: a.identityEpoch().issued(), position: a.hostedPosition(),
     refs: a.libraries().map((id, index) => ({ part: map.parts(a.hostedRegistry().libraries[index]!.name) !== undefined, root: a.root(id), scopes: a.documentScopes(id),
       ...(a.inspect().libraries.find(l => l.identity === id)!.mode === "document"
         ? { overlay: a.documentOverlay(id), css: a.stylesheet(id) } : {}) })) };
@@ -47,28 +44,10 @@ async function fixture() {
     parts: { parts: { p: { kind: "document", document: '<i hson:part "Scoped"/>', stylesheet: 'i{color:green}' } } },
     scoped: { document: '<aside <hson-part lib="parts" at="p"/>/>' } }, [], undefined,
   { page: structured_css_fixture(css), other: structured_css_fixture(css) });
-  const adapter = new MemoryCheckpointAdapter(), locus = await persist({ map, persistence: adapter, scopedDocuments: true });
+  const locus = create_locus_hosted_aggregate_internal({ map, scopedDocuments: true });
   const lib = map.doc.must("page"); assert.ok(lib.mode === "document");
   const quid = lookup(lib, "a")!.quid;
-  return { map, adapter, locus, stylesheet: `[hson\\:quid="${quid}"]{color:blue}` };
-}
-async function durable(f: Awaited<ReturnType<typeof fixture>>) {
-  const expected = owner(f.map).captureSemanticCheckpoint(), tail = f.adapter.state(f.locus.logicalMapId)!.commits;
-  const restored = await load(f.locus.logicalMapId, { persistence: f.adapter, scopedDocuments: true }); assert.ok(restored);
-  try {
-    const actual = owner(restored.map).captureSemanticCheckpoint();
-    assert.ok(checkpoint_libraries_equal(actual.libraries, expected.libraries));
-    assert.equal(actual.revision, expected.revision); assert.deepEqual(actual.registry, expected.registry);
-    assert.deepEqual(actual.authority, expected.authority);
-  } finally { restored.dispose(); }
-  const restart = spawnSync(process.execPath, ["--import=tsx", fileURLToPath(new URL("./flat-transaction-restart.mts", import.meta.url))], {
-    encoding: "utf8", timeout: 30_000, input: JSON.stringify({ logicalMapId: f.locus.logicalMapId,
-      states: [...f.adapter.states], chunks: [...f.adapter.chunks], manifests: [...f.adapter.manifests], expected, tail,
-      sender: issued(owner(f.map).identityEpoch().issued()) }),
-  });
-  assert.equal(restart.status, 0, restart.stderr || String(restart.error));
-  assert.equal(restart.stdout, "flat transaction restored");
-  assert.deepEqual(f.adapter.state(f.locus.logicalMapId)!.commits, tail);
+  return { map, locus, stylesheet: `[hson\\:quid="${quid}"]{color:blue}` };
 }
 const noops: readonly ((w: Writer) => void)[] = [
   w => page(w).at([1,0,0]).asElement().attrs.set("title", "same"),
@@ -80,8 +59,8 @@ const noops: readonly ((w: Writer) => void)[] = [
 
 export async function flat_transaction_cases(check: (name: string, run: () => Promise<void>) => Promise<void>) {
   for (const kind of ["scoped", "data", "other"] as const) for (const position of [0, 1, 2]) for (const graph of [false, true]) {
-    await check(`flat CSS position ${position}, graph ${graph}, among ${kind} operations survives durable restart`, async () => {
-      const f = await fixture(), a = owner(f.map), base = a.captureSemanticCheckpoint(), receiver = restore(base), r = owner(receiver);
+    await check(`flat CSS position ${position}, graph ${graph}, among ${kind} operations arrives as one connected commit`, async () => {
+      const f = await fixture(), client = make_test_receiving_replica(f.map), receiver = client.map, r = owner(receiver);
       try {
         const ordered: { library: string; run: (w: Writer) => void }[] = kind === "scoped" ? [
           { library: kind, run: w => page(w, kind).at([1,0]).asElement().attrs.set("title", "scoped") },
@@ -104,8 +83,7 @@ export async function flat_transaction_cases(check: (name: string, run: () => Pr
           return [step.library];
         });
         assert.deepEqual(effect.operations.map(op => op.library), expectedOrder);
-        assert.deepEqual(f.adapter.state(f.locus.logicalMapId)!.commits[0], durable_aggregate_commit(commit));
-        assert.equal(f.locus.rev, 1); assert.equal(f.adapter.appendCalls.length, 1);
+        assert.equal(f.locus.rev, 1);
         let observations = 0;
         const stops = [r.observe(() => observations++), r.observeAuthorityPosition(() => observations++, "installed")];
         // A bad flat effect after an earlier valid participant must install nothing.
@@ -114,31 +92,25 @@ export async function flat_transaction_cases(check: (name: string, run: () => Pr
           const forged = { ...effect, operations: effect.operations.map(op => op === flat && op.domain === "document"
             ? { ...op, effect: { ...op.effect, ...patch } } : op) };
           const before = snapshot(receiver);
-          assert.throws(() => Reflect.apply(r.replayDurableHosted, undefined, [forged])); unchanged(receiver, before);
+          assert.throws(() => Reflect.apply(client.replay, undefined, [forged])); unchanged(receiver, before);
           assert.equal(observations, 0);
         }
         stops.forEach(stop => stop());
-        r.replayDurableHosted(effect);
-        assert.ok(checkpoint_libraries_equal(r.captureSemanticCheckpoint().libraries, a.captureSemanticCheckpoint().libraries));
+        client.replay(effect);
         assert.equal(receiver.rev, 1);
-        await durable(f); // Original checkpoint plus tail.
-        await f.locus.checkpoint(); await durable(f); // Compacted checkpoint.
         await f.locus.stage(w => { page(w).css.stylesheet(f.stylesheet.replace("blue", "purple")); data(w, 3); });
-        assert.deepEqual(f.adapter.state(f.locus.logicalMapId)!.commits[0]!.commit.operations.map(op => op.library), ["page", "data"]);
-        assert.equal(f.locus.rev, 2); await durable(f); // New tail after checkpoint.
-      } finally { f.locus.dispose(); }
+      } finally { client.dispose(); f.locus.dispose(); }
     });
   }
-  await check("styled flat semantic no-ops preserve state, durability and observations", async () => {
+  await check("styled flat semantic no-ops preserve state and observations", async () => {
     const f = await fixture(), a = owner(f.map); let observations = 0;
     const stops = [a.observe(() => observations++), a.observeAuthorityPosition(() => observations++, "installed")];
     try {
-      const before = snapshot(f.map), stored = f.adapter.state(f.locus.logicalMapId);
+      const before = snapshot(f.map);
       for (const noop of noops) for (let repeat = 0; repeat < 2; repeat++) {
         const result = await f.locus.stage(noop); assert.ok(result && !result.changed);
         assert.deepEqual(result.replay.operations, []); unchanged(f.map, before);
-        assert.deepEqual(f.adapter.state(f.locus.logicalMapId), stored);
-        assert.equal(f.adapter.appendCalls.length, 0); assert.equal(observations, 0);
+        assert.equal(observations, 0);
       }
       for (const kind of ["scoped", "data"] as const) for (const flatFirst of [false, true]) {
         const rev = f.locus.rev;
@@ -152,9 +124,9 @@ export async function flat_transaction_cases(check: (name: string, run: () => Pr
       }
       const commit = await f.locus.stage(w => page(w).css.stylesheet(f.stylesheet)); assert.ok(commit);
       assert.equal(encode_authoritative_scoped_commit(commit).operations[0]!.domain, "document");
-      const after = snapshot(f.map), count = f.adapter.appendCalls.length, events = observations;
+      const after = snapshot(f.map), events = observations;
       const result = await f.locus.stage(w => page(w).css.stylesheet(f.stylesheet)); assert.ok(result && !result.changed);
-      unchanged(f.map, after); assert.equal(f.adapter.appendCalls.length, count); assert.equal(observations, events);
+      unchanged(f.map, after); assert.equal(observations, events);
       for (const flatFirst of [false, true]) {
         const commit = await f.locus.stage(w => {
           noops.forEach(noop => noop(w));
@@ -167,7 +139,6 @@ export async function flat_transaction_cases(check: (name: string, run: () => Pr
         assert.deepEqual(encode_authoritative_scoped_commit(commit).operations.map(op => op.library),
           flatFirst ? ["page", "data"] : ["data", "page"]);
       }
-      await durable(f);
     } finally { stops.forEach(stop => stop()); f.locus.dispose(); }
   });
   await check("styled flat Echo accepts no-op participants alongside scoped and data progress", async () => {

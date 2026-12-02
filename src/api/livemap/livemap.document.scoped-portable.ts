@@ -12,7 +12,7 @@ import { encode_document_scoped_quads } from "./livemap.document.scoped-quad.js"
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
 import type { PreparedDocumentScopedComposition } from "./livemap.document.scoped-composition.js";
 
-/** Private portable value, not a public Library snapshot or checkpoint format.
+/** Portable scoped Document material for capture and reconstruction.
  * No runtime owner, ledger, epoch, or occurrence lifetime crosses this boundary. @internal
  */
 export type PortableDocumentScopedLibrary = Readonly<{
@@ -37,8 +37,13 @@ export function decode_document_scoped_library(input: unknown): PortableDocument
     values.set(key, field.value);
   }
   const root = admit_public_livemap_root(values.get("root"), "document", "LiveMap.scoped-restore");
-  const scopes = decode_document_scoped_quads(values.get("scopes"), root);
-  const css = encode_portable_document_stylesheet(decode_portable_document_stylesheet(values.get("css")));
+  return qualify_document_scoped_companions(root, values.get("scopes"), values.get("css"));
+}
+
+/** Qualify correspondence against a canonical root already owned by admission. @internal */
+export function qualify_document_scoped_companions(root: HsonNode, scopeInput: unknown, cssInput: unknown): PortableDocumentScopedLibrary {
+  const scopes = decode_document_scoped_quads(scopeInput, root);
+  const css = encode_portable_document_stylesheet(decode_portable_document_stylesheet(cssInput));
   const demanded = new Set(document_css_subject_identities(css, "inbound"));
   if (demanded.size !== scopes.subjects.length || scopes.subjects.some(subject => !demanded.has(subject.name))) {
     throw new TypeError("Scoped CSS requires exact transport-subject correspondence.");
@@ -58,13 +63,13 @@ export function decode_document_scoped_library(input: unknown): PortableDocument
   return Object.freeze({ root, scopes, css: canonicalCss });
 }
 
-/** Stable path-ordered CSS labels for durable topology, independent of runtime issuance. @internal */
-export function normalize_document_scoped_library_subjects(input: PortableDocumentScopedLibrary): PortableDocumentScopedLibrary {
-  const value = decode_document_scoped_library(input);
-  const names = new Map(value.scopes.subjects.map((subject, index) => [subject.name, scoped_disposable_subject_label(index)]));
-  return decode_document_scoped_library({ root: value.root,
-    scopes: { ...value.scopes, subjects: value.scopes.subjects.map(subject => ({ ...subject, name: names.get(subject.name)! })) },
-    css: remap_portable_document_css_identities(value.css, names) });
+/** Rename already qualified capture subjects independently of runtime issuance. @internal */
+export function normalize_document_scoped_library_subjects(captured: PortableDocumentScopedLibrary): PortableDocumentScopedLibrary {
+  const { root, scopes, css } = captured;
+  const names = new Map(scopes.subjects.map((subject, index) => [subject.name, scoped_disposable_subject_label(index)]));
+  const subjects = Object.freeze(scopes.subjects.map(subject => Object.freeze({ ...subject, name: names.get(subject.name)! })));
+  return Object.freeze({ root, scopes: Object.freeze({ ...scopes, subjects }),
+    css: remap_portable_document_css_identities(css, names) });
 }
 
 /** The Library authority authenticates the candidate before entering this pure capture. @internal */
@@ -99,8 +104,7 @@ export function restore_document_scoped_library_styles(candidate: PreparedDocume
 }
 
 /** Equality of portable meaning after alpha-renaming CSS subject references by
- * path. It neither proves runtime occurrence continuity nor defines checkpoint
- * hashes, hosted replay equality, or general browser CSS equivalence. @internal
+ * path for semantic comparisons of scoped Documents. @internal
  */
 export function document_scoped_libraries_semantically_equal(left: unknown, right: unknown): boolean {
   const a = decode_document_scoped_library(left), b = decode_document_scoped_library(right);

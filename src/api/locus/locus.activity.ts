@@ -11,7 +11,6 @@ const ACTIVITY_KINDS: readonly LocusActivityKind[] = Object.freeze([
   "action",
   "recovery",
   "mutation",
-  "persistence",
 ]);
 
 export type LocusActivityController = Readonly<{
@@ -32,7 +31,6 @@ function make_snapshot(
     actionCount: counts.get("action") ?? 0,
     recoveryCount: counts.get("recovery") ?? 0,
     mutationCount: counts.get("mutation") ?? 0,
-    persistenceCount: counts.get("persistence") ?? 0,
     blockerCount: blockers.reduce((total, kind) => total + (counts.get(kind) ?? 0), 0),
     blockers: Object.freeze(blockers),
   });
@@ -53,7 +51,6 @@ export function make_locus_activity_controller(): LocusActivityController {
       && snapshot.actionCount === previous.actionCount
       && snapshot.recoveryCount === previous.recoveryCount
       && snapshot.mutationCount === previous.mutationCount
-      && snapshot.persistenceCount === previous.persistenceCount
     ) return;
     previous = snapshot;
     for (const listener of [...listeners]) {

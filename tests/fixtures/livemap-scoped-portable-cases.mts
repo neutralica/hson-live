@@ -18,12 +18,12 @@ function receiver() {
   return { map, aggregate, owner, restore: (input: unknown) => aggregate.prepareScopedDocumentRestoration(owner, input) };
 }
 function unchanged(f: { map: Pick<LiveMap, "capture" | "rev" | "commits">; aggregate: ReturnType<typeof authority> }, run: () => void) {
-  const snapshot = f.map.capture(), hosted = f.aggregate.captureHosted(), checkpoint = f.aggregate.captureSemanticCheckpoint();
+  const snapshot = f.map.capture(), hosted = f.aggregate.captureHosted(), checkpoint = f.aggregate.captureSemanticState();
   const ledger = f.aggregate.identityEpoch().issued(), rev = f.map.rev; let commits = 0;
   const off = f.map.commits.observe(() => commits++);
   try { run(); } finally { off(); }
   assert.deepEqual(f.map.capture(), snapshot); assert.deepEqual(f.aggregate.captureHosted(), hosted);
-  assert.deepEqual(f.aggregate.captureSemanticCheckpoint(), checkpoint);
+  assert.deepEqual(f.aggregate.captureSemanticState(), checkpoint);
   assert.equal(f.aggregate.identityEpoch().issued(), ledger); assert.equal(f.map.rev, rev); assert.equal(commits, 0);
 }
 function fixture() {

@@ -2,23 +2,22 @@ import { normalize_css_map } from "../../core/css-map.js";
 import type { LiveMap, LiveMapKnownDefinitions, LiveMapDefinitionsCheck } from "../../types/livemap.types.js";
 import type {
   Locus, LocusDefinitions, LocusDefinitionCandidates, LocusLocalLibraryDefinition, LocusLocalNameCheck,
-  LocusDefinitionOptions, LocusLocalEntriesCheck, LocusRegistryOptions, LocusResumeOptions,
+  LocusDefinitionOptions, LocusLocalEntriesCheck, LocusRegistryOptions,
 } from "../../types/locus.core.types.js";
 import type { LocusLibraryCatalogEntry } from "../../types/locus.projection.types.js";
-import { admit_public_livemap_definitions, make_livemap_from_admitted_libraries_internal } from "../livemap/livemap.libraries.js";
+import { admit_public_livemap_definitions, make_livemap_from_admitted_libraries_internal, make_livemap_from_locus_cut_internal } from "../livemap/livemap.libraries.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { add_interaction } from "../interactions/interactions.js";
 import { create_registry_locus } from "./locus.registry.js";
-import { resume_registry_locus, checkpoint_registry_locus } from "./locus.registry.persistence.js";
 
 type LocalEntries = readonly (LocusLocalLibraryDefinition | undefined)[];
 type ConfigurationCheck<D, L> = LocusLocalNameCheck<D, L> & Readonly<{ local?: LocusLocalEntriesCheck<NoInfer<L>> }>;
 
 /** Preserve owner configuration separately from all possible Library names. */
-function capture_configuration<T extends object>(input: T, durable: boolean): T {
+function capture_configuration<T extends object>(input: T): T {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new TypeError("Locus configuration must be an object.");
   const fields = ["local", "interactions", "defaultProjection", "authorizeProjection", "logicalMapId",
-    "incarnationId", "sessionId", "sessions", "actionDedupe", "schema", ...(durable ? ["persistence"] : [])];
+    "incarnationId", "sessionId", "sessions", "actionDedupe", "schema", "restore"];
   const captured: T = Object.create(null);
   for (const key of Reflect.ownKeys(input)) {
     if (typeof key !== "string" || !fields.includes(key)) throw new TypeError("Locus configuration contains an unsupported field.");
@@ -62,7 +61,10 @@ function construct_locus_definition<D extends LocusDefinitionCandidates>(
       catalog.push({ name: entry.name, ownership: "local", initializer });
     }
   }
-  const map = make_livemap_from_admitted_libraries_internal(captured.definitions, [], undefined, captured.css);
+  const { restore, local: _local, interactions, ...rest } = options;
+  const map = restore === undefined
+    ? make_livemap_from_admitted_libraries_internal(captured.definitions, [], undefined, captured.css)
+    : make_livemap_from_locus_cut_internal(captured.definitions, captured.css, restore, interactions);
   if (options.logicalMapId !== undefined || options.incarnationId !== undefined) {
     const aggregate = internal_livemap_aggregate_authority(map);
     const original = aggregate.hostedPosition().authority;
@@ -71,8 +73,9 @@ function construct_locus_definition<D extends LocusDefinitionCandidates>(
       incarnationId: options.incarnationId ?? original.incarnationId,
     }));
   }
-  for (const descriptor of options.interactions ?? []) add_interaction(map, descriptor);
-  const { local: _local, interactions: _interactions, ...rest } = options;
+  if (restore === undefined) {
+    for (const descriptor of interactions ?? []) add_interaction(map, descriptor);
+  }
   const typedMap = map as unknown as LiveMap<LiveMapKnownDefinitions<D>>;
   const registry: LocusRegistryOptions<LiveMap<LiveMapKnownDefinitions<D>>> = { ...rest, map: typedMap, libraries: catalog };
   return registry;
@@ -94,36 +97,6 @@ export function create<const D extends LocusDefinitionCandidates,
   definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
   configuration?: LocusDefinitionOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
 ): Locus<LiveMap<LiveMapKnownDefinitions<D>>> {
-  const options = capture_configuration<LocusDefinitionOptions<L>>(configuration === undefined ? {} : configuration, false);
+  const options = capture_configuration<LocusDefinitionOptions<L>>(configuration === undefined ? {} : configuration);
   return create_registry_locus(construct_locus_definition<D>(definitions, options));
-}
-
-/** Restore a durable authority or establish the declared initial authority durably. */
-export function resume<const D extends LocusDefinitions,
-  const L extends LocalEntries = readonly []>(
-  definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
-  configuration: LocusResumeOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
-): Promise<Locus<LiveMap<LiveMapKnownDefinitions<D>>>>;
-export function resume<const D extends LocusDefinitionCandidates,
-  const L extends LocalEntries = readonly []>(
-  definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
-  configuration: LocusResumeOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
-): Promise<Locus<LiveMap<LiveMapKnownDefinitions<D>>>>;
-export async function resume<const D extends LocusDefinitionCandidates,
-  const L extends LocalEntries = readonly []>(
-  definitions: D & LiveMapDefinitionsCheck<NoInfer<D>, "access">,
-  configuration: LocusResumeOptions<L> & ConfigurationCheck<NoInfer<D>, L>,
-): Promise<Locus<LiveMap<LiveMapKnownDefinitions<D>>>> {
-  const options = capture_configuration(configuration, true);
-  if (typeof options.logicalMapId !== "string" || options.logicalMapId.trim().length === 0) {
-    throw new TypeError("Locus resume requires a stable logicalMapId.");
-  }
-  if (options.persistence === undefined) throw new TypeError("Locus persistence adapter is required.");
-  const registry = construct_locus_definition<D>(definitions, options);
-  return resume_registry_locus({ ...registry, persistence: options.persistence }, { scopedDocuments: "auto" });
-}
-
-/** Compact a resumed Locus's already durable authority. */
-export function checkpoint(locus: Locus): Promise<void> {
-  return checkpoint_registry_locus(locus);
 }

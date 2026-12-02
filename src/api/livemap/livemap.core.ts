@@ -8,7 +8,6 @@ import { lower_document_css_command } from "../../internal/document-css-commands
 import { plan_collection_command } from "./livemap.collection-command.js";
 import { check_candidate_data_location } from "./livemap.data-refinement.js";
 import { governed_document_element_target, governed_document_slot, governed_document_remove_slot, governed_document_insert_slot, governed_document_move_target } from "../../internal/governed-document.js";
-import { own_semantic_checkpoint } from "./livemap.semantic-checkpoint.js";
 import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { encode_document_scoped_quads, make_document_scoped_quads } from "./livemap.document.scoped-quad.js";
 import { local_scoped_css_operation, prepare_document_scoped_css_operation, encode_document_scoped_effects, replay_document_scoped_effects } from "./livemap.document.scoped-effects.js";
@@ -16,7 +15,7 @@ import { PART_COLLECTION_VALIDATION, own_data_library_validation, validate_data_
 import { allocate_livemap_quid } from "./livemap.quid-allocation.js";
 import { prepare_document_scoped_composition, prepare_document_scoped_operations, prepare_document_scoped_reconstruction } from "./livemap.document.scoped-composition.js";
 import { prepare_document_scoped_library_styles, type PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { normalize_document_scoped_library_subjects, capture_document_scoped_library, decode_document_scoped_library, own_document_scopes, restore_document_scoped_library_styles } from "./livemap.document.scoped-portable.js";
+import { normalize_document_scoped_library_subjects, capture_document_scoped_library, decode_document_scoped_library, own_document_scopes, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { expand_document_composition, document_composition_options, has_part_connector, type DocumentCompositionStyle,
   type DocumentCompositionInteraction } from "./livemap.document.composition.js";
 import { composed_interaction_value } from "../interactions/interactions.descriptor.js";
@@ -36,7 +35,7 @@ import {
   type DocumentQuadBindings,
   type DocumentQuadCorrespondence,
 } from "./livemap.document.quad.js";
-import type { PreparedLiveMapSemanticCheckpoint, PortableQuadRestoration, PortableDocumentHandoff, ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "./livemap.internal.js";
+import type { PortableQuadRestoration, PortableDocumentHandoff, ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "./livemap.internal.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
 import { hson_schema_digest, hson_schema_source_digest } from "../schema/hson-schema.js";
 // Registry LiveMap transition and aggregate authority.
@@ -65,7 +64,7 @@ import type { HsonNode, JsonValue } from "../../core/types.js";
 import { rewrite_interaction_subjects, validate_interaction_descriptor_ids, validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
 import { merge_interaction_descriptors, partition_interaction_descriptors } from "../../internal/interaction-partitions.js";
 import { INTERACTION_RESERVED_LIBRARY_KEY, INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
-import { interaction_schema_internal, interaction_state_schema_internal, validate_interaction_operation_endpoint_internal, validate_interaction_state_internal } from "../interactions/interactions.projection.js";
+import { interaction_schema_internal, interaction_state_schema_internal, validate_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { ANY_DATA, ANY_DOCUMENT, HsonSchema as HsonSchemaHandle, compiled_hson_schema_of } from "../schema/hson-schema.js";
@@ -121,7 +120,6 @@ import {
   decode_hosted_root,
   decode_portable_aggregate_commit,
   decode_private_scoped_aggregate_commit,
-  encode_authoritative_scoped_commit,
   type PrivateScopedAggregateCommit,
   encode_hosted_root,
   HOSTED_MAX_ISSUED_QUIDS,
@@ -150,7 +148,7 @@ import {
   stage_livemap_identity_epoch,
   type LiveMapIssuedQuidLedger
 } from "./livemap.identity-epoch.js";
-import type { LiveMapAggregateRestore, LiveMapSemanticCheckpoint } from "./livemap.internal.js";
+import type { LiveMapAggregateRestore, LiveMapSemanticState, SelectedLibraryState } from "./livemap.internal.js";
 import {
   type InternalLiveMapAggregateAuthority
 } from "./livemap.internal.js";
@@ -255,7 +253,7 @@ export type RegistryRoot = Readonly<{
   compositionScopes?: DocumentScopedQuadRecord;
   /** @internal */
   scopes?: DocumentScopedQuadRecord;
-  css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
+  css?: import("../../types/document-css.types.js").DocumentCssRecord;
 }>;
 
 export type InitialSystemState = Readonly<{
@@ -301,11 +299,10 @@ function build_registry_authority(roots: readonly RegistryRoot[], systems: reado
     if (scopeInput !== undefined && (definition.compositionScopes !== undefined || definition.compositionStyles !== undefined)) {
       throw new TypeError("Initial scoped state cannot also claim authored composition evidence.");
     }
-    const scopes = scopeInput === undefined ? undefined : decode_document_scoped_library({
-      root: graph.root, scopes: scopeInput, css: css === undefined ? undefined : encode_portable_document_stylesheet(css),
-    }).scopes;
+    if (scopeInput !== undefined && graph.mode !== "document") throw new TypeError("Initial scopes require a document Library.");
+    const scoped = scopeInput === undefined ? undefined : qualify_document_scoped_companions(graph.root, scopeInput, css);
     const compositionScopes = definition.compositionScopes === undefined ? undefined : decode_document_scoped_quads(definition.compositionScopes, graph.root);
-    return { graph, hsonSchema, css, validation, scopes, compositionScopes, compositionStyles: definition.compositionStyles, quads: decode_document_quads(quads, graph.root, graph.mode) };
+    return { graph, hsonSchema, css, validation, scoped, compositionScopes, compositionStyles: definition.compositionStyles, quads: decode_document_quads(quads, graph.root, graph.mode) };
   });
   const aggregate = make_livemap_registry_engine(prepared, systems);
   return Object.freeze({ aggregate, identities: aggregate.libraries() });
@@ -322,16 +319,12 @@ function make_livemap_registry_engine(
     quads?: PortableDocumentQuads;
     compositionStyles?: readonly DocumentCompositionStyle[];
     compositionScopes?: DocumentScopedQuadRecord;
-    scopes?: DocumentScopedQuadRecord;
-    css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
+    scoped?: PortableDocumentScopedLibrary;
+    css?: import("../../types/document-css.types.js").DocumentCssRecord;
   }>[],
   systems: readonly InitialSystemState[] = [],
 ): InternalLiveMapAggregateAuthority {
-  const states = registry.map(({ graph, hsonSchema, css, validation }) => {
-    const state = make_livemap_library(graph, hsonSchema, validation);
-    if (css !== undefined) state.stylesheet = css;
-    return state;
-  });
+  const states = registry.map(({ graph, hsonSchema, validation }) => make_livemap_library(graph, hsonSchema, validation));
   const libraryRegistry = make_livemap_library_registry(states);
   // Revision, transition, publication, and QUID identity authority stay on the
   // enclosing LiveMap. A Library owns only graph-local state.
@@ -568,7 +561,7 @@ function make_livemap_registry_engine(
     css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheetRecord;
   }> {
     if (state.mode !== "document") return {};
-    if (state.documentScopes !== undefined) throw new Error("Scoped document capture requires coordinated Echo/checkpoint support.");
+    if (state.documentScopes !== undefined) throw new Error("Scoped Document capture requires Echo or a Locus cut.");
     const assertCurrent = capture_fence();
     const css = encode_portable_document_stylesheet(state.stylesheet ?? empty_portable_document_stylesheet());
     const overlay = require_document_overlay(state.documentOverlay);
@@ -617,13 +610,17 @@ function make_livemap_registry_engine(
     css: unknown, reserved: Set<string>, exactOverlay?: import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay,
     correspondence: DocumentQuadCorrespondence[] = [], foreignPayloads: ReadonlySet<string> = new Set()) {
     const assertCurrent = capture_fence();
-    const portable = prepared.mode === "document" ? encode_portable_document_stylesheet(
-      css === undefined ? empty_portable_document_stylesheet() : decode_portable_document_stylesheet(css)) : undefined;
+    const stylesheet = prepared.mode === "document"
+      ? css === undefined ? empty_portable_document_stylesheet() : decode_portable_document_stylesheet(css)
+      : undefined;
+    const portable = stylesheet === undefined ? undefined : encode_portable_document_stylesheet(stylesheet);
     if (portable !== undefined) assert_portable_document_css_correspondence(prepared.root, prepared.mode, input, portable);
     const addressState = reconstruct_quads(prepared, input, reserved, exactOverlay, correspondence, foreignPayloads);
-    const translated = portable !== undefined && document_css_mentions_subject_identity(portable)
-      ? translate_document_css_identities(portable, "inbound", { associations: correspondence, assertCurrent }, true, exactOverlay !== undefined) : portable;
-    const state = { ...addressState, ...(translated === undefined ? {} : { stylesheet: decode_portable_document_stylesheet(translated) }) };
+    const installedStylesheet = portable !== undefined && document_css_mentions_subject_identity(portable)
+      ? decode_portable_document_stylesheet(translate_document_css_identities(portable, "inbound",
+        { associations: correspondence, assertCurrent }, true, exactOverlay !== undefined))
+      : stylesheet;
+    const state = { ...addressState, ...(installedStylesheet === undefined ? {} : { stylesheet: installedStylesheet }) };
     if (prepared.mode === "document") assert_complete_document(prepared.root, render_portable_document_stylesheet_carriers(state.stylesheet ?? empty_portable_document_stylesheet()));
     assertCurrent();
     return state;
@@ -691,6 +688,13 @@ function make_livemap_registry_engine(
     const prepared = prepare_livemap_root(portable.root, "document");
     if (!canonical_graph_equal(portable.root, prepared.root)) throw new Error("Scoped restoration requires canonical graph coordinates.");
     if (library.hsonSchema !== undefined) must_hson_schema_root(library.hsonSchema, prepared.root);
+    return reconstruct_prepared_scoped_library(library, prepared, portable, authority, issued, foreignPayloads);
+  }
+
+  function reconstruct_prepared_scoped_library(library: LiveMapLibraryState, prepared: ReturnType<typeof prepare_livemap_root>,
+    portable: PortableDocumentScopedLibrary,
+    authority: import("./livemap.document.scoped-composition.js").DocumentScopedIdentityAuthority,
+    issued: ReturnType<typeof make_livemap_issued_quid_ledger>, foreignPayloads: ReadonlySet<string>): PreparedDocumentScopedLibrary {
     authority.assertCurrent();
     const candidate = prepare_document_scoped_reconstruction({ owner: library.identity, root: prepared.root,
       overlay: require_document_overlay(prepared.documentOverlay), issued }, portable.scopes, authority, foreignPayloads);
@@ -2789,7 +2793,7 @@ function make_livemap_registry_engine(
     return snapshot;
   }
 
-  function capture_selected_hosted(names: readonly string[], includeSystem: boolean, scoped = false) {
+  function capture_selected_libraries(names: readonly string[], includeSystem: boolean, scoped = false) {
     const checkCapture = capture_fence();
     const hosted = require_hosted_state();
     const revision = mapRevision;
@@ -2805,21 +2809,28 @@ function make_livemap_registry_engine(
           overlay: require_document_overlay(state.documentOverlay), issued: mapIdentityEpoch.issued(),
           scopes: state.documentScopes, stylesheet: stylesheet(state.identity), identityEffects: [], initialStyles: [], steps: [],
           changed: false, effects: undefined, assertCurrent: checkCapture });
-        return Object.freeze({ name, root: encode_hosted_root(captured.root, HOSTED_MAX_SNAPSHOT_BYTES), scopes: captured.scopes, css: captured.css });
+        return Object.freeze({ name, ...captured });
       }
-      return Object.freeze({ name, root: encode_hosted_root(
-        clone_hson_graph_without_quids(state.root), HOSTED_MAX_SNAPSHOT_BYTES),
+      return Object.freeze({ name, root: clone_hson_graph_without_quids(state.root),
         ...portable_quads(state) });
     });
-    const system = includeSystem ? (() => {
-      return encode_hosted_root(clone_hson_graph_without_quids(systemState.root), HOSTED_MAX_SNAPSHOT_BYTES);
-    })() : null;
+    const system = includeSystem ? clone_hson_graph_without_quids(systemState.root) : null;
     // The synchronous structural capture admits no policy or application callbacks.
     if (mapRevision !== revision || hostedFence !== authority) {
       throw new Error("Selected hosted authority changed during capture.");
     }
     checkCapture();
     return Object.freeze({ authority, revision, libraries: Object.freeze(libraries), system });
+  }
+
+  function capture_selected_hosted(names: readonly string[], includeSystem: boolean, scoped = false) {
+    const { authority, revision, libraries, system } = capture_selected_libraries(names, includeSystem, scoped);
+    return Object.freeze({ authority, revision,
+      libraries: Object.freeze(libraries.map(library => Object.freeze({
+        ...library, root: encode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES),
+      }))),
+      system: system === null ? null : encode_hosted_root(system, HOSTED_MAX_SNAPSHOT_BYTES),
+    });
   }
 
   function capture_hosted_aggregate(): HostedLiveMapSnapshot {
@@ -2869,163 +2880,15 @@ function make_livemap_registry_engine(
     return snapshot;
   }
 
-  function capture_semantic_checkpoint(): LiveMapSemanticCheckpoint {
-    const checkCapture = capture_fence();
-    const hosted = require_hosted_state();
-    const revision = mapRevision;
-    const authority = hosted.fence;
-    const libraries = hosted.registry.libraries.map((entry) => {
-      const binding = hosted.byName.get(entry.name);
-      if (binding === undefined) throw new Error("Checkpoint Library binding is unavailable.");
-      const state = binding.scope === "hson-internal"
-        ? systemState : require_library(binding.identity as LiveMapLibraryIdentity);
-      if ("mode" in state) {
-        if (state.documentScopes !== undefined) {
-          const captured = capture_document_scoped_library({ owner: state.identity, root: state.root,
-            overlay: require_document_overlay(state.documentOverlay), issued: mapIdentityEpoch.issued(),
-            scopes: state.documentScopes, stylesheet: stylesheet(state.identity), identityEffects: [], initialStyles: [], steps: [],
-            changed: false, effects: undefined, assertCurrent: checkCapture });
-          return Object.freeze({ name: entry.name, ...captured });
-        }
-      }
-      return Object.freeze({ name: entry.name, root: clone_hson_graph_without_quids(state.root),
-        ...(binding.scope === "hson-internal" ? {} : portable_quads(require_library(binding.identity as LiveMapLibraryIdentity))) });
-    });
-    if (mapRevision !== revision || hostedFence !== authority) {
-      throw new Error("Authority changed during checkpoint capture.");
-    }
-    checkCapture();
-    return Object.freeze({ authority, revision, registry: hosted.registry, libraries: Object.freeze(libraries) });
-  }
-
-  function prepare_semantic_checkpoint(input: LiveMapSemanticCheckpoint,
-    afterTopologyInstall?: (bindings: readonly HostedRegistryBinding[]) => void): PreparedLiveMapSemanticCheckpoint {
-    const owner = transitionController.managedExecutionOwner();
-    const position = capture_fence(), generation = transitionController.generation;
-    const grant = owner === undefined ? undefined : transitionController.captureManagementFence(owner);
-    const checkRestore = (installOwner?: object) => {
-      grant?.(); position();
-      if (installOwner === undefined) transitionController.assertPublicMutationAllowed();
-      else transitionController.captureManagementFence(installOwner)();
-      transitionController.assertLocalIdentityAllowed();
-      if (transitionController.generation !== generation) throw new Error("Checkpoint restoration authority changed.");
-    };
-    checkRestore();
-    const checkpoint = own_semantic_checkpoint(input);
-    checkRestore();
-    const hosted = require_hosted_state();
-    if (afterTopologyInstall === undefined && checkpoint.registry.digest !== hosted.registry.digest) {
-      throw new Error("Semantic checkpoint is incompatible with this authority.");
-    }
-    // Checkpoints describe the final state after separately admitted transitions.
-    // The manifest bounds the persisted material. A Library-add envelope and its
-    // single-transition byte limit do not apply to the recovered topology.
-    for (const name of hosted.byName.keys()) {
-      if (!checkpoint.registry.libraries.some(entry => entry.name === name)) {
-        throw new Error(name === systemState.transportName ? "Checkpoint lacks the required canonical interaction binding."
-          : "Semantic checkpoint omitted an established Library.");
-      }
-    }
-    const reserved = new Set<string>();
-    const foreignPayloads = new Set([...disposable_document_quad_payloads(checkpoint.libraries.map(item => own_document_quads(item))),
-      ...checkpoint.libraries.flatMap(item => item.scopes?.subjects.map(subject => subject.name.slice(1)) ?? [])]);
-    const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: checkRestore, };
-    const candidates = checkpoint.libraries.map((item, index) => {
-      const entry = checkpoint.registry.libraries[index]!;
-      const prior = hosted.byName.get(entry.name);
-      const validation = own_data_library_validation(entry);
-      if (prior !== undefined && (prior.scope !== entry.scope || prior.mode !== entry.mode
-        || prior.validation !== validation || hson_schema_digest(prior.schema) !== entry.schemaDigest)) {
-        throw new Error("Semantic checkpoint is incompatible with an established Library contract.");
-      }
-      const prepared = prepare_livemap_root(item.root, entry.mode === "document" ? "document" : "data");
-      if (entry.scope === "hson-internal") {
-        if (prior?.identity !== systemState.identity || prepared.mode !== "data-object") {
-          throw new Error("Checkpoint system state is incompatible.");
-        }
-        validate_interaction_subjects(project_live_path(prepared.root, ["descriptors"]),
-          name => checkpoint.registry.libraries.some(entry => entry.name === name
-            && entry.scope === undefined && entry.mode === "document"));
-        encode_hosted_root(prepared.root);
-        return Object.freeze({ kind: "system" as const, prepared, binding: prior });
-      }
-      const schema = prior?.schema ?? HsonSchemaHandle.fromHson(entry.schema);
-      must_hson_schema_family(schema, entry.mode === "document" ? "document" : "data");
-      const state = prior === undefined
-        ? make_livemap_library(prepared, schema, validation)
-        : require_library(prior.identity);
-      if (prior !== undefined) preserve_part_members(state, prepared, "checkpoint installation");
-      const binding: HostedRegistryBinding = prior ?? Object.freeze({
-        name: entry.name, identity: state.identity, mode: state.mode, schema: state.hsonSchema!,
-        ...(validation === undefined ? {} : { validation }),
-      });
-      const scopedCandidate = item.scopes === undefined ? undefined : reconstruct_scoped_library(state,
-        { root: item.root, scopes: item.scopes, css: item.css }, scopedAuthority,
-        make_livemap_issued_quid_ledger([...enumerate_livemap_issued_quids(mapIdentityEpoch.issued()), ...reserved]), foreignPayloads);
-      if (scopedCandidate !== undefined) {
-        for (const quid of livemap_document_identity_quids(scopedCandidate.overlay)) reserved.add(quid);
-      }
-      const addressState = scopedCandidate === undefined
-        ? reconstruct_document(prepared, own_document_quads(item), item.css, reserved, undefined, [], foreignPayloads)
-        : { documentOverlay: scopedCandidate.overlay, documentQuads: scoped_aliases(scopedCandidate), stylesheet: scopedCandidate.stylesheet };
-      return Object.freeze({ kind: "application" as const, state, prepared, binding,
-        root: scopedCandidate?.root ?? prepared.root, addressState, documentScopes: scopedCandidate?.scopes,
-        css: addressState.stylesheet,
-        changed: prior === undefined || scopedCandidate !== undefined || state.documentScopes !== undefined || !canonical_graph_equal(state.root, prepared.root)
-          || (prepared.mode === "document" && !portable_document_stylesheet_equal(stylesheet(state.identity),
-            addressState.stylesheet!)) });
-    });
-    const bindings = Object.freeze(candidates.map(candidate => candidate.binding));
-    const registry = make_hosted_registry(bindings);
-    if (registry.digest !== checkpoint.registry.digest) throw new Error("Semantic checkpoint registry is inconsistent.");
-    const changedLibraries = candidates.flatMap((candidate) =>
-      candidate.kind === "application" && candidate.changed ? [candidate.state.identity] : []);
-    checkRestore();
-    return Object.freeze({
-      authority: checkpoint.authority, revision: checkpoint.revision, registry, bindings,
-      install(managementOwner = owner) {
-        // Authorize installation without running publication in managed execution.
-        // Observers must pass the ordinary write fence even on the same stack.
-        checkRestore(managementOwner);
-        mapIdentityEpoch.replace(reserved);
-        for (const candidate of candidates) {
-          if (candidate.kind === "system") {
-            systemState.root = candidate.prepared.root;
-          } else {
-            Object.assign(candidate.state, {
-              root: candidate.root,
-              documentScopes: candidate.documentScopes,
-              ...candidate.addressState,
-              projectedOverlay: candidate.prepared.projectedOverlay,
-              ...(candidate.css === undefined ? {} : { stylesheet: candidate.css }),
-            });
-          }
-        }
-        libraryRegistry.replace(candidates.flatMap(candidate => candidate.kind === "application" ? [candidate.state] : []));
-        hostedRegistry = registry;
-        hostedBindingsByIdentity = new Map(bindings.map(binding => [binding.identity, binding]));
-        hostedBindingsByName = new Map(bindings.map(binding => [binding.name, binding]));
-        const previousRevision = mapRevision;
-        identityGeneration += 1;
-        mapRevision = checkpoint.revision;
-        hostedFence = Object.freeze({ ...checkpoint.authority });
-        for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
-        transitionController.invalidate();
-        const documentState = capture_restore_documents();
-        const event = Object.freeze({
-          previousRevision,
-          revision: checkpoint.revision,
-          libraries: Object.freeze(libraryRegistry.all().map((library) => library.identity)),
-          changedLibraries: Object.freeze(changedLibraries), documentState,
-          continuity: "new-epoch" as const,
-        });
-        afterTopologyInstall?.(bindings);
-        publishInstalledPosition();
-        enqueuePublication(() => {
-          deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
-          publishAuthorityPosition(event.revision);
-        });
-      },
+  function capture_semantic_state(): LiveMapSemanticState {
+    const { registry } = require_hosted_state();
+    const names = registry.libraries.filter(entry => entry.scope !== "hson-internal").map(entry => entry.name);
+    const { authority, revision, libraries, system } = capture_selected_libraries(names, true, true);
+    if (system === null) throw new Error("Canonical interaction state is unavailable.");
+    const byName = new Map<string, SelectedLibraryState>(libraries.map(entry => [entry.name, entry]));
+    byName.set(systemState.transportName, Object.freeze({ name: systemState.transportName, root: system }));
+    return Object.freeze({ authority, revision, registry,
+      libraries: Object.freeze(registry.libraries.map(entry => byName.get(entry.name)!)),
     });
   }
 
@@ -3656,7 +3519,8 @@ function make_livemap_registry_engine(
     });
   }
 
-  function replay_portable_hosted_aggregate(input: PortableAggregateCommit | PrivateScopedAggregateCommit, durable: boolean, authorityRev?: number, scoped = false, assertAcceptance?: () => void): LiveMapAggregateCommit | undefined {
+  function replay_client_hosted_aggregate(input: PortableAggregateCommit | PrivateScopedAggregateCommit,
+    authorityRev?: number, scoped = false, assertAcceptance?: () => void): LiveMapAggregateCommit {
     // Capture before any input traps, getters, enumeration or serialization.
     const managementOwner = transitionController.managedExecutionOwner();
     const checkManagement = managementOwner === undefined ? undefined
@@ -3665,8 +3529,7 @@ function make_livemap_registry_engine(
     if (clientComposition === undefined) transitionController.assertPublicMutationAllowed();
     const hosted = require_hosted_state();
     const composition = clientComposition;
-    if (durable && composition !== undefined) throw new Error("Durable replay requires full-map authority.");
-    if (scoped && !durable && (composition === undefined || transitionController.managedExecutionOwner() !== clientManagementOwner)) {
+    if (scoped && (composition === undefined || transitionController.managedExecutionOwner() !== clientManagementOwner)) {
       throw new Error("Private scoped receiving requires the managed Echo projection.");
     }
     let decoded: readonly (import("./livemap.hosted.js").DecodedHostedOperation & Readonly<{
@@ -3762,26 +3625,6 @@ function make_livemap_registry_engine(
       composition === undefined ? undefined : input.rev, assertManagementCurrent, receivingFlat, receivingProvenance);
     if (composition !== undefined) return transitionController.acceptAuthority(transition, "isolate").commit;
     const local = transition.commit.hosted;
-    if (durable && scoped) {
-      try {
-        if (local === undefined || !transition.commit.changed
-          || JSON.stringify(encode_authoritative_scoped_commit(local)) !== JSON.stringify(input)) {
-          throw new Error("Durable scoped replay did not reproduce its complete effects.");
-        }
-        assertManagementCurrent();
-      } catch (cause) { transitionController.discardAuthority(transition); throw cause; }
-      return transitionController.acceptAuthority(transition).commit;
-    }
-    if (durable && !transition.commit.changed) {
-      // The old runtime may have distinguished equal-content subjects only
-      // through local identity. The decoded path effect is valid but collapses
-      // in this fresh runtime; retain its authority revision without a claim.
-      transitionController.discardAuthority(transition);
-      mapRevision = input.rev;
-      transitionController.invalidate();
-      publishAuthorityPosition();
-      return undefined;
-    }
     const localClient = local === undefined ? undefined : make_portable_aggregate_commit(local);
     const matchesPortableEffects = localClient !== undefined
       && "format" in input && localClient.format === input.format
@@ -3807,16 +3650,6 @@ function make_livemap_registry_engine(
       throw new Error("Hosted client replay did not reproduce its portable operation semantics.");
     }
     return transitionController.acceptAuthority(transition).commit;
-  }
-
-  function replay_client_hosted_aggregate(input: PortableAggregateCommit | PrivateScopedAggregateCommit, authorityRev?: number, scoped = false, assertAcceptance?: () => void): LiveMapAggregateCommit {
-    const replayed = replay_portable_hosted_aggregate(input, false, authorityRev, scoped, assertAcceptance);
-    if (replayed === undefined) throw new Error("Hosted client replay made no authority progress.");
-    return replayed;
-  }
-
-  function replay_durable_hosted_aggregate(input: PortableAggregateCommit | PrivateScopedAggregateCommit): void {
-    replay_portable_hosted_aggregate(input, true, undefined, !("format" in input));
   }
 
   function replay_hosted_aggregate(input: HostedAggregateCommit): LiveMapAggregateCommit {
@@ -3866,16 +3699,15 @@ function make_livemap_registry_engine(
 
   const initialReserved = new Set<string>();
   const initialPayloads = new Set([...disposable_document_quad_payloads(registry.map(entry => entry.quads)),
-    ...registry.flatMap(entry => entry.scopes?.subjects.map(subject => subject.name.slice(1)) ?? [])]);
+    ...registry.flatMap(entry => entry.scoped?.scopes.subjects.map(subject => subject.name.slice(1)) ?? [])]);
   registry.forEach((entry, index) => {
     const state = states[index];
     if (state === undefined) throw new Error("Incomplete initial Library registry.");
-    if (entry.compositionStyles !== undefined) merge_part_stylesheets([...(entry.css === undefined ? [] : [encode_portable_document_stylesheet(entry.css)]), ...entry.compositionStyles.map(item => item.css)]);
-    if (entry.scopes === undefined) Object.assign(state, reconstruct_document(entry.graph, entry.quads, entry.css === undefined ? undefined : encode_portable_document_stylesheet(entry.css), initialReserved, undefined, [], initialPayloads));
+    if (entry.compositionStyles !== undefined) merge_part_stylesheets([...(entry.css === undefined ? [] : [entry.css]), ...entry.compositionStyles.map(item => item.css)]);
+    if (entry.scoped === undefined) Object.assign(state, reconstruct_document(entry.graph, entry.quads, entry.css, initialReserved, undefined, [], initialPayloads));
     const initialAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: capture_fence(), };
-    if (entry.scopes !== undefined) {
-      const candidate = reconstruct_scoped_library(state, { root: state.root, scopes: entry.scopes,
-        css: encode_portable_document_stylesheet(entry.css!) }, initialAuthority,
+    if (entry.scoped !== undefined) {
+      const candidate = reconstruct_prepared_scoped_library(state, entry.graph, entry.scoped, initialAuthority,
         make_livemap_issued_quid_ledger(initialReserved), initialPayloads);
       for (const quid of enumerate_livemap_issued_quids(candidate.issued)) initialReserved.add(quid);
       Object.assign(state, { root: candidate.root, documentOverlay: candidate.overlay, documentScopes: candidate.scopes,
@@ -4090,6 +3922,7 @@ function make_livemap_registry_engine(
         publishAuthorityPosition(event.revision);
       });
     },
+    captureSelectedLibraries: capture_selected_libraries,
     captureSelectedHosted: capture_selected_hosted,
     captureManagementFence: (owner) => transitionController.captureManagementFence(owner),
     captureManagedRestorationFence: capture_managed_restoration_fence,
@@ -4160,9 +3993,7 @@ function make_livemap_registry_engine(
     stylesheet,
     commitStylesheet: commit_stylesheet,
     captureHosted: capture_hosted_aggregate,
-    captureSemanticCheckpoint: capture_semantic_checkpoint,
-    prepareSemanticCheckpoint: prepare_semantic_checkpoint,
-    installSemanticCheckpoint: (checkpoint) => prepare_semantic_checkpoint(checkpoint).install(),
+    captureSemanticState: capture_semantic_state,
     restoreLibraries: (snapshot, afterTopologyInstall, currentTopologyOnly) => transitionController.runUnmanaged(
       () => restore_libraries_aggregate(snapshot, undefined, afterTopologyInstall, currentTopologyOnly)),
     restorePortableLibraries: (snapshot) => restore_libraries_aggregate(snapshot),
@@ -4253,89 +4084,6 @@ function make_livemap_registry_engine(
     ),
     replayHosted: replay_hosted_aggregate,
     replayClientHosted: replay_client_hosted_aggregate,
-    validateCoveredDurableHosted: (commits) => {
-      // A covering checkpoint retains every Library binding. Its registry
-      // digest can differ after later additions, whose fences are checked by Locus.
-      const bindings = require_hosted_state().byName;
-      const pendingLibraries = new Set(commits.flatMap(commit => "operations" in commit ? [] : commit.topology.operation.libraries.map(library => library.name)));
-      const retainedDocument = (name: string) => !pendingLibraries.has(name) && bindings.get(name)?.mode === "document";
-      const history = commits.map(commit => {
-        if (!("operations" in commit)) {
-          for (const library of commit.topology.operation.libraries) pendingLibraries.delete(library.name);
-          return { operations: [], topology: commit.topology.operation };
-        }
-        const registry = { digest: commit.registryDigest };
-        const operations = "format" in commit ? decode_portable_aggregate_commit(commit, registry, bindings)
-          : decode_private_scoped_aggregate_commit(commit, registry, bindings);
-        const writes = operations.flatMap(({ library, projected, operationIndex }) =>
-          library.scope === "hson-internal" && projected !== undefined ? [{ projected, operationIndex }] : []);
-        validate_covered_interaction_boundaries(writes, retainedDocument);
-        return { operations: writes };
-      });
-      const firstNested = history.findIndex(({ operations }) => operations.some(({ projected }) => projected.path.length > 2));
-      if (firstNested === -1) return;
-      const linkedToCheckpoint = commits.at(-1)?.rev === mapRevision;
-      let root: HsonNode;
-      if (linkedToCheckpoint) {
-        root = clone_live_root(systemState.root);
-      } else {
-        // A partial prune can detach the covered run from the checkpoint. Only
-        // a complete retained endpoint can then supply the scratch state.
-        let anchor: { index: number; position: number; value: OrderedProjectedValue } | undefined;
-        for (const [index, { operations }] of history.entries()) {
-          for (const [position, { projected: { path, next } }] of operations.entries()) {
-            if (next === undefined) continue;
-            if (path.length === 0) anchor = { index, position, value: next };
-            else if (path.length === 1 && path[0] === "descriptors") {
-              anchor = { index, position, value: ordered_projected_object([["descriptors", next]]) };
-            }
-          }
-        }
-        if (anchor === undefined) return;
-        root = projected_value_to_hson_root(anchor.value);
-
-        // Establish the end of this retained run from the exact endpoint and
-        // subsequent retained writes, without crossing into the pruned span.
-        for (const [index, { operations, topology }] of history.slice(anchor.index).entries()) {
-          if (topology?.interactionAdds !== undefined) {
-            const additions = interaction_descriptors_from_graph(decode_hosted_root(topology.interactionAdds));
-            replace_live_path_from_projected(root, ["descriptors"],
-              ordered_projected_array([...interaction_descriptors_from_graph(root), ...additions]));
-          }
-          for (const write of index === 0 ? operations.slice(anchor.position + 1) : operations) {
-            apply_covered_interaction_write(root, write);
-          }
-        }
-      }
-      // The journal carries both endpoints. Rewind only through the earliest
-      // nested write and validate at commit boundaries, as active admission does.
-      let restoredDeletedMember = false;
-      const laterLibraries = new Set<string>();
-      const validate = () => validate_interaction_state_internal(root,
-        name => !laterLibraries.has(name) && bindings.get(name)?.mode === "document");
-      if (!linkedToCheckpoint) validate();
-      for (const { operations, topology } of history.slice(firstNested).reverse()) {
-        const interactionAdds = topology?.interactionAdds;
-        for (const { name } of topology?.libraries ?? []) laterLibraries.add(name);
-        if (interactionAdds !== undefined) {
-          const additions = interaction_descriptors_from_graph(decode_hosted_root(interactionAdds));
-          const current = interaction_descriptors_from_graph(root);
-          const first = current.length - additions.length;
-          if (first < 0 || !additions.every((item, index) =>
-            matches_covered_interaction_value(item, current[first + index], restoredDeletedMember))) {
-            throw new Error("Covered Library interaction additions disagree with the retained history.");
-          }
-          replace_live_path_from_projected(root, ["descriptors"], ordered_projected_array(current.slice(0, first)));
-        }
-        for (const write of operations.reverse()) {
-          restoredDeletedMember = rewind_covered_interaction_write(root, write, restoredDeletedMember);
-        }
-        if (operations.length > 0 || topology !== undefined) {
-          validate();
-        }
-      }
-    },
-    replayDurableHosted: replay_durable_hosted_aggregate,
     replayClientHostedManaged: (owner, commit, authorityRev, scoped, assertAcceptance) => transitionController.runManaged(
       owner,
       () => replay_client_hosted_aggregate(commit, authorityRev, scoped, assertAcceptance),
@@ -4530,114 +4278,6 @@ function require_document_overlay(
 ): import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay {
   if (overlay !== undefined) return overlay;
   throw new Error("LiveMap document mode is missing its identity overlay.");
-}
-
-type CoveredInteractionWrite = Readonly<{ projected: LiveMapProjectedDataOp; operationIndex: number }>;
-
-/** A complete endpoint anchors its subtree inside one atomic commit. Recover
- * both boundaries in operation order, even when the run has no full root. */
-function validate_covered_interaction_boundaries(
-  writes: readonly CoveredInteractionWrite[], isDocumentLibrary: (name: string) => boolean,
-): void {
-  const wholeRoot = writes.some(({ projected }) => projected.path.length === 0);
-  const wholeList = writes.some(({ projected: { path } }) => path.length === 1 && path[0] === "descriptors");
-  const groups = new Map<string, { path: LivePath; writes: CoveredInteractionWrite[] }>();
-  for (const write of writes) {
-    const path = write.projected.path;
-    const depth = wholeRoot ? 0 : wholeList || path[0] !== "descriptors" ? 1 : 2;
-    const endpoint = path.slice(0, depth);
-    const key = JSON.stringify(endpoint);
-    let group = groups.get(key);
-    if (group === undefined) {
-      group = { path: endpoint, writes: [] };
-      groups.set(key, group);
-    }
-    group.writes.push(write);
-  }
-  for (const { path, writes: group } of groups.values()) {
-    const depth = path.length;
-    const anchorIndex = group.findIndex(({ projected }) => projected.path.length === depth);
-    if (anchorIndex === -1) {
-      // A nested write cannot create or remove its root field. Without a
-      // write to that field itself, it must be present at both boundaries.
-      if (depth === 1 && path[0] !== "descriptors") {
-        with_livemap_replay_operation_index(group[0]!.operationIndex, () => {
-          throw new TypeError(`Canonical interaction root does not declare ${JSON.stringify(path[0])}.`);
-        });
-      }
-      continue;
-    }
-    const { projected: anchor, operationIndex } = group[anchorIndex]!;
-    const validate = (value: OrderedProjectedValue | undefined) => with_livemap_replay_operation_index(operationIndex, () =>
-      validate_interaction_operation_endpoint_internal(anchor.path, value, isDocumentLibrary));
-    if (group.length === 1) {
-      validate(anchor.prev);
-      validate(anchor.next);
-      continue;
-    }
-    const scratchPath = ["endpoint"];
-    const scratchWrite = (write: CoveredInteractionWrite): CoveredInteractionWrite => ({
-      ...write, projected: { ...write.projected, path: [...scratchPath, ...write.projected.path.slice(depth)] },
-    });
-    const scratch = (value: OrderedProjectedValue | undefined) => projected_value_to_hson_root(
-      ordered_projected_object(value === undefined ? [] : [["endpoint", value]]));
-    const before = scratch(anchor.prev), after = scratch(anchor.next);
-    let restoredDeletedMember = false;
-    for (const write of group.slice(0, anchorIndex).reverse()) {
-      restoredDeletedMember = rewind_covered_interaction_write(before, scratchWrite(write), restoredDeletedMember);
-    }
-    for (const write of group.slice(anchorIndex + 1)) apply_covered_interaction_write(after, scratchWrite(write));
-    validate(project_live_path(before, scratchPath));
-    validate(project_live_path(after, scratchPath));
-  }
-}
-
-function apply_covered_interaction_write(root: HsonNode, { projected, operationIndex }: CoveredInteractionWrite): void {
-  with_livemap_replay_operation_index(operationIndex, () => {
-    const { path, prev, next } = projected;
-    must_replay_value(path, prev, project_live_path(root, path), operationIndex);
-    const planned = plan_write_ops(root, [projected_write_op_from_transport(projected)]);
-    must_replay_value(path, next, project_live_path(root, path), operationIndex);
-    must_replay_operation(projected, planned.transportOps, operationIndex, true);
-  });
-}
-
-function rewind_covered_interaction_write(
-  root: HsonNode, { projected, operationIndex }: CoveredInteractionWrite, restoredDeletedMember: boolean,
-): boolean {
-  return with_livemap_replay_operation_index(operationIndex, () => {
-    const { path, prev, next, kind } = projected;
-    const current = project_live_path(root, path);
-    if (!matches_covered_interaction_value(next, current, restoredDeletedMember)) {
-      throw new LiveMapReplayError(path, next, current, operationIndex);
-    }
-    if (prev === undefined) delete_live_path(root, path);
-    else if (kind === "delete") {
-      set_live_path_from_projected(root, path, prev);
-      return true;
-    } else replace_live_path_from_projected(root, path, prev);
-    return restoredDeletedMember;
-  });
-}
-
-function matches_covered_interaction_value(
-  expected: OrderedProjectedValue | undefined, actual: OrderedProjectedValue | undefined, restoredDeletedMember: boolean,
-): boolean {
-  return optional_ordered_projected_value_equal(expected, actual)
-    || (restoredDeletedMember && covered_interaction_value_equal(expected, actual));
-}
-
-/** Undoing a deletion restores its value, but its former object entry position
- * is absent from the journal. Scratch validation still requires exact values
- * and array order. The installed checkpoint keeps its original entry order. */
-function covered_interaction_value_equal(left: OrderedProjectedValue | undefined, right: OrderedProjectedValue | undefined): boolean {
-  if (Object.is(left, right)) return true;
-  if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((value, index) => covered_interaction_value_equal(value, right[index]));
-  }
-  if (!is_ordered_projected_object(left) || !is_ordered_projected_object(right) || left.entries.length !== right.entries.length) return false;
-  const rightEntries = new Map(right.entries);
-  return left.entries.every(([name, value]) => covered_interaction_value_equal(value, rightEntries.get(name)));
 }
 
 function must_replay_value(

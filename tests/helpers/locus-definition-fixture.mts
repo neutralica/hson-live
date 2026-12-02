@@ -3,7 +3,7 @@ import { hsonLiveHost } from "../../src/api/livehost/livehost.facade.ts";
 import type { HsonDataInput, HsonDataValue } from "../../src/api/data/hson-data.ts";
 import type { ActionArgsInput, ActionArgsOptions } from "../../src/internal/action-args.ts";
 import type { LiveHostActionAuthorizationContext } from "../../src/types/livehost.types.ts";
-import type { Locus, LocusActionContext, LocusRegistryOptions, LocusDefinitionOptions, LocusDefinitions, LocusLibraryDefinition, LocusPersistenceAdapter, LocusLocalLibraryDefinition } from "../../src/types/locus.core.types.ts";
+import type { Locus, LocusActionContext, LocusRegistryOptions, LocusDefinitionOptions, LocusDefinitions, LocusLibraryDefinition, LocusLocalLibraryDefinition } from "../../src/types/locus.core.types.ts";
 import type { LocusActionTerminalOutcome } from "../../src/types/locus.protocol.types.ts";
 import type { LibraryGroupDefinitions } from "../../src/types/library-evidence.types.ts";
 import type { LiveMap, LiveMapDefinitions, LiveMapLibraryDefinition } from "../../src/types/livemap.types.ts";
@@ -14,7 +14,6 @@ import { node_to_json_value } from "../../src/api/livemap/livemap.editor.ts";
 import { HsonSchema } from "../../src/api/schema/hson-schema.ts";
 import { admit_public_livemap_definitions, make_livemap_from_admitted_libraries_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import { create_registry_locus } from "../../src/api/locus/locus.registry.ts";
-import { resume_registry_locus } from "../../src/api/locus/locus.registry.persistence.ts";
 import { add_interaction, enable_interactions } from "../../src/api/interactions/interactions.ts";
 import type { DocumentCssRecord } from "../../src/types/document-css.types.ts";
 import { opaque_document_stylesheet } from "../../src/internal/css/opaque-stylesheet.ts";
@@ -116,21 +115,6 @@ export function create_locus_fixture<TMap extends LiveMap>(options: FixtureOptio
   return bind_fixture_application(
     hsonLiveMap.locus.create(definitions, configuration as LocusDefinitionOptions) as unknown as Locus<TMap>, application);
 }
-export async function resume_locus_fixture<TMap extends LiveMap>(options: FixtureOptions<TMap> & { logicalMapId: string; persistence: LocusPersistenceAdapter }): Promise<Locus<TMap>> {
-  const { actions, authorizeFixtureAction, ...locusOptions } = options;
-  const application = fixture_application<TMap>({ actions, authorizeFixtureAction });
-  if (locusOptions[fixtureCss] !== undefined) {
-    const { persistence, ...ordinary } = locusOptions;
-    return bind_fixture_application(await resume_registry_locus(
-      { ...registry_options<TMap>(ordinary), persistence }, { scopedDocuments: "auto" }), application);
-  }
-  const { definitions, ...configuration } = locusOptions;
-  const locus = await hsonLiveMap.locus.resume(definitions, configuration as LocusDefinitionOptions & {
-    logicalMapId: string; persistence: LocusPersistenceAdapter;
-  });
-  return bind_fixture_application(locus as unknown as Locus<TMap>, application);
-}
-
 type CatalogMap<T extends readonly LocusLibraryCatalogEntry[]> = LiveMap<LibraryGroupDefinitions<{
   shared: { [K in keyof T]: T[K] extends { name: infer N extends string; definition: infer D extends LiveMapLibraryDefinition } ? { name: N; definition: D } : undefined };
 }>>;
@@ -142,7 +126,7 @@ type FixtureDefinition<TMap extends LiveMap> = FixtureInventory<TMap> & FixtureC
 }>;
 /** Recover flat authority definitions and separate client seeds from a transport fixture. */
 export function authority_definitions_from_map_fixture<TMap extends LiveMap>(map: TMap, catalog: readonly LocusLibraryCatalogEntry[]): FixtureDefinition<TMap> {
-  const checkpoint = internal_livemap_aggregate_authority(map).captureSemanticCheckpoint();
+  const checkpoint = internal_livemap_aggregate_authority(map).captureSemanticState();
   const supplied = new Set(catalog.filter(entry => entry.ownership !== "local").map(entry => entry.name));
   if (checkpoint.registry.libraries.some(entry => entry.scope !== "hson-internal" && !supplied.has(entry.name))) {
     throw new Error("Complete-map fixture catalog omitted a Library.");

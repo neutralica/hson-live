@@ -26,33 +26,12 @@ export type LocusHostedAggregateStageWriter = LiveMapStagedWriter<LiveMap, void>
 export type LocusHostedAggregateDocumentStage = Extract<ReturnType<LocusHostedAggregateStageWriter["doc"]["must"]> | ReturnType<LocusHostedAggregateStageWriter["data"]["must"]>, Readonly<{ mode: "document" }>>;
 export type LocusHostedAggregateDataStage = Exclude<ReturnType<LocusHostedAggregateStageWriter["doc"]["must"]> | ReturnType<LocusHostedAggregateStageWriter["data"]["must"]>, LocusHostedAggregateDocumentStage>;
 
-export type LocusHostedAggregateGateInput = Readonly<{
-  transition: PreparedLiveMapAuthorityTransition;
-  commit: HostedAggregateCommit;
-  baseRevision: number;
-  nextRevision: number;
-  libraryOwnershipAdded?: readonly Readonly<{ name: string; ownership: "private" | "shared" }>[];
-}>;
-
-export type LocusHostedAggregatePreaccept = Readonly<{
-  /** Install required bookkeeping after runtime installation. */
-  install?: () => void;
-  /** Release the session admission fence on either outcome. */
-  release?: () => void;
-}>;
-
 export type LocusHostedAggregateOptions = Readonly<{
   map: LiveMap;
   /** Public delivery selects scoped preparation only when the transaction needs it. @internal */
   scopedDocuments?: true | "auto";
-  /** The existing Locus pre-accept/durability boundary, at aggregate granularity. */
-  gate?: (input: LocusHostedAggregateGateInput) => void | Promise<void>;
-  /** Validate and retain the portable record before the session roster cut. @internal */
-  prepareGate?: (input: LocusHostedAggregateGateInput) => void;
-  /** Synchronous semantic/session/history preflight before the durable gate. @internal */
-  beforeAccept?: (input: LocusHostedAggregateGateInput) => LocusHostedAggregatePreaccept | void;
-  /** Whether a gate failure may mean the durable record was written. @internal */
-  uncertainGateFailure?: (cause: unknown) => boolean;
+  /** Prepare and release the system-state witness used by connected publication. @internal */
+  beforeInstall?: (transition: PreparedLiveMapAuthorityTransition, commit: HostedAggregateCommit) => (() => void) | void;
   /** Notification that this authority can no longer serve safely. @internal */
   onFault?: (cause: unknown) => void;
 }>;
@@ -64,20 +43,18 @@ export type LocusHostedAggregate = Readonly<{
   readonly registryDigest: string;
   readonly rev: number;
   stage: LiveMapSynchronousAuthoring<LocusHostedAggregateStageWriter, Promise<HostedAggregateCommit | undefined>>;
-  /** @internal Stage one ordinary LiveMap library-add batch through this authority's gate. */
+  /** @internal Stage one ordinary LiveMap library-add batch. */
   add_libraries_internal: (definitions: LiveMapDefinitions, afterInstall?: () => void,
-    ownership?: readonly Readonly<{ name: string; ownership: "private" | "shared" }>[],
     css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>) => Promise<HostedAggregateCommit>;
   /** Continue sources already owned by the public admission capture. @internal */
   add_owned_libraries_internal: (definitions: readonly OwnedLibraryDefinition[], afterInstall?: () => void,
-    ownership?: readonly Readonly<{ name: string; ownership: "private" | "shared" }>[],
     css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>) => Promise<HostedAggregateCommit>;
   executeAction: (operation: (writer: LocusHostedAggregateStageWriter) => unknown) => Promise<Readonly<{
     result: HsonDataValue | undefined; completionRev: number;
   }>>;
   /** @internal Ordered non-mutation barrier shared with aggregate mutations. */
   run_exclusive: <TResult>(operation: () => TResult | Promise<TResult>) => Promise<TResult>;
-  /** Internal exact transition publication after installation. */
+  /** Internal feed for connected publication of installed transitions. */
   on_commit: (listener: (commit: HostedAggregateCommit) => void) => () => void;
   dispose: () => void;
 }>;
@@ -88,13 +65,12 @@ export type LocusHostedAggregate = Readonly<{
  */
 export function create_locus_hosted_aggregate_internal(
   options: LocusHostedAggregateOptions,
-  recovery?: Readonly<{ owner: object; authority: HostedAggregateCommit["authority"] }>,
 ): LocusHostedAggregate {
   const aggregate = internal_livemap_aggregate_authority(options.map);
   require_interaction_system_internal(aggregate);
   assert_locus_interaction_binding(aggregate.hostedRegistry());
-  const authority = recovery?.authority ?? aggregate.hostedPosition().authority;
-  const owner = recovery?.owner ?? Object.freeze({});
+  const authority = aggregate.hostedPosition().authority;
+  const owner = Object.freeze({});
   const commitListeners = new Set<(commit: HostedAggregateCommit) => void>();
   let disposed = false;
   let faulted = false;
@@ -103,11 +79,10 @@ export function create_locus_hosted_aggregate_internal(
 
   aggregate.claimManagement(owner);
 
-  const accept_prepared = async (
+  const accept_prepared = (
     transition: PreparedLiveMapAuthorityTransition,
     afterInstall?: () => void,
-    libraryOwnershipAdded?: readonly Readonly<{ name: string; ownership: "private" | "shared" }>[],
-  ): Promise<HostedAggregateCommit> => {
+  ): HostedAggregateCommit => {
     const hosted = transition.commit.hosted;
     if (hosted === undefined) {
       aggregate.discard(transition);
@@ -119,20 +94,16 @@ export function create_locus_hosted_aggregate_internal(
       aggregate.accept(transition);
       return hosted;
     }
-    const gateInput = Object.freeze({ transition, commit: hosted,
-      baseRevision: transition.baseRevision, nextRevision: transition.nextRevision,
-      ...(libraryOwnershipAdded === undefined ? {} : { libraryOwnershipAdded }) });
     let releaseReservation: (() => void) | undefined;
-    let preaccept: LocusHostedAggregatePreaccept | void;
+    let releaseWitness: (() => void) | void;
     try {
       if (hosted.replay.operations.some(entry => entry.scoped !== undefined || entry.flat !== undefined)) {
         if (options.scopedDocuments === undefined && hosted.replay.operations.some(entry => entry.scoped !== undefined)) throw new Error("Scoped document publication requires Echo support.");
         prepare_locus_scoped_commit_internal(options.map, transition);
       }
-      options.prepareGate?.(gateInput);
       releaseReservation = aggregate.reserve(transition);
       reservedDecision = true;
-      preaccept = options.beforeAccept?.(gateInput);
+      releaseWitness = options.beforeInstall?.(transition, hosted);
     } catch (cause) {
       aggregate.discard(transition);
       releaseReservation?.();
@@ -140,23 +111,8 @@ export function create_locus_hosted_aggregate_internal(
       if (disposed && !faulted) aggregate.releaseManagement(owner);
       throw cause;
     }
-    let durableDecision = false;
     try {
-      try {
-        await options.gate?.(gateInput);
-        durableDecision = true;
-      } catch (cause) {
-        if (options.uncertainGateFailure?.(cause)) {
-          faulted = true;
-          try { options.onFault?.(cause); } catch { /* The authority remains fenced. */ }
-        }
-        throw cause;
-      }
-      // The reserved transition is installed only after its durable decision.
-      const accepted = aggregate.accept(transition, "isolate", () => {
-        afterInstall?.();
-        preaccept?.install?.();
-      }).commit;
+      const accepted = aggregate.accept(transition, "isolate", afterInstall).commit;
       const acceptedHosted = accepted.hosted;
       if (acceptedHosted === undefined) throw new Error("Accepted hosted commit is unavailable.");
       for (const listener of [...commitListeners]) {
@@ -164,74 +120,69 @@ export function create_locus_hosted_aggregate_internal(
       }
       return acceptedHosted;
     } catch (cause) {
-      if (durableDecision) {
-        faulted = true;
-        try { options.onFault?.(cause); } catch { /* The authority remains fenced. */ }
-      } else {
-        aggregate.discard(transition);
-      }
+      faulted = true;
+      try { options.onFault?.(cause); } catch { /* A failed installation leaves the authority fenced. */ }
       throw cause;
     } finally {
-      preaccept?.release?.();
+      releaseWitness?.();
       releaseReservation?.();
       reservedDecision = false;
       if (disposed && !faulted) aggregate.releaseManagement(owner);
     }
   };
 
+  function run_exclusive<TResult>(operation: () => TResult | Promise<TResult>): Promise<TResult> {
+    const next = tail.then(() => {
+      if (disposed || faulted) throw new Error("Hosted aggregate Locus authority is closed or faulted.");
+      return operation();
+    });
+    tail = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
   const enqueue = (
     operation: (writer: LocusHostedAggregateStageWriter) => unknown,
     synchronous = false,
-  ) => {
-    const run = async () => {
-      if (disposed || faulted) throw new Error("Hosted aggregate Locus authority is closed or faulted.");
-      const accumulator = make_livemap_staged_writer<LiveMap>(aggregate);
-      let returned: unknown;
-      try {
-        const submitted = operation(accumulator.writer);
-        if (synchronous && is_staged_thenable(submitted)) {
-          void Promise.resolve(submitted).catch(() => {});
-          throw new TypeError("Locus stage callback must be synchronous.");
-        }
-        returned = synchronous ? undefined : await submitted;
-      } catch (cause) {
-        accumulator.discard();
-        throw cause;
-      } finally {
-        accumulator.close();
+  ) => run_exclusive(async () => {
+    const accumulator = make_livemap_staged_writer<LiveMap>(aggregate);
+    let returned: unknown;
+    try {
+      const submitted = operation(accumulator.writer);
+      if (synchronous && is_staged_thenable(submitted)) {
+        void Promise.resolve(submitted).catch(() => {});
+        throw new TypeError("Locus stage callback must be synchronous.");
       }
-      const writes = accumulator.writes();
-      // Result reflection can run caller code. The writer is closed and no managed preparation has started.
-      const result = returned === undefined ? undefined : admit_data_input(returned);
-      if (writes.length === 0) return Object.freeze({ result, commit: undefined, completionRev: options.map.rev });
+      returned = synchronous ? undefined : await submitted;
+    } catch (cause) {
+      accumulator.discard();
+      throw cause;
+    } finally {
+      accumulator.close();
+    }
+    const writes = accumulator.writes();
+    // Result reflection can run caller code. The writer is closed and no managed preparation has started.
+    const result = returned === undefined ? undefined : admit_data_input(returned);
+    if (writes.length === 0) return Object.freeze({ result, commit: undefined, completionRev: options.map.rev });
 
-      const scoped = options.scopedDocuments === true || options.scopedDocuments === "auto" && writes.some(write => {
-        if (write.target.library !== undefined && aggregate.documentScopes(write.target.library) !== undefined) return true;
-        if (write.kind !== "graph") return false;
-        const op = write.operation;
-        const content = op.op === "insert-content" ? op.content : op.op === "replace-content" ? op.replacement
-          : op.op === "replace-root" ? op.root : undefined;
-        return is_Node(content) && has_part_connector(content);
-      });
-      const transition = aggregate.prepareManaged(owner, writes, scoped ? true : undefined);
-      const commit = await accept_prepared(transition);
-      return Object.freeze({ result, commit, completionRev: options.map.rev });
-    };
-    const next = tail.then(run, run);
-    tail = next.then(() => undefined, () => undefined);
-    return next;
-  };
+    const scoped = options.scopedDocuments === true || options.scopedDocuments === "auto" && writes.some(write => {
+      if (write.target.library !== undefined && aggregate.documentScopes(write.target.library) !== undefined) return true;
+      if (write.kind !== "graph") return false;
+      const op = write.operation;
+      const content = op.op === "insert-content" ? op.content : op.op === "replace-content" ? op.replacement
+        : op.op === "replace-root" ? op.root : undefined;
+      return is_Node(content) && has_part_connector(content);
+    });
+    const transition = aggregate.prepareManaged(owner, writes, scoped ? true : undefined);
+    const commit = accept_prepared(transition);
+    return Object.freeze({ result, commit, completionRev: options.map.rev });
+  });
 
   function enqueue_libraries(prepare: () => ReturnType<typeof prepare_hosted_admitted_libraries_internal>,
-    afterInstall?: () => void, ownership?: readonly Readonly<{ name: string; ownership: "private" | "shared" }>[]) {
-    const run = async (): Promise<HostedAggregateCommit> => {
-      if (disposed || faulted) throw new Error("Hosted aggregate Locus authority is closed or faulted.");
+    afterInstall?: () => void) {
+    return run_exclusive(() => {
       const prepared = prepare();
-      return accept_prepared(prepared.transition, () => { prepared.afterInstall(); afterInstall?.(); }, ownership);
-    };
-    const next = tail.then(run, run);
-    tail = next.then(() => undefined, () => undefined);
-    return next;
+      return accept_prepared(prepared.transition, () => { prepared.afterInstall(); afterInstall?.(); });
+    });
   }
 
   return Object.freeze({
@@ -243,25 +194,16 @@ export function create_locus_hosted_aggregate_internal(
     async stage(callback) {
       return (await enqueue(callback, true)).commit;
     },
-    add_libraries_internal: (definitions, afterInstall, ownership, css) => capture_before_submission(() => {
+    add_libraries_internal: (definitions, afterInstall, css) => capture_before_submission(() => {
       const captured = freeze_owned_instruction(capture_hosted_library_sources_internal(definitions));
       const capturedCss = capture_plain_instruction(css);
-      const capturedOwnership = capture_plain_instruction(ownership);
       return enqueue_libraries(() => prepare_hosted_admitted_libraries_internal(options.map, owner, captured, capturedCss),
-        afterInstall, capturedOwnership);
+        afterInstall);
     }),
-    add_owned_libraries_internal: (definitions, afterInstall, ownership, css) => enqueue_libraries(
-      () => prepare_hosted_admitted_libraries_internal(options.map, owner, definitions, css), afterInstall, ownership),
+    add_owned_libraries_internal: (definitions, afterInstall, css) => enqueue_libraries(
+      () => prepare_hosted_admitted_libraries_internal(options.map, owner, definitions, css), afterInstall),
     executeAction: (operation) => enqueue(operation),
-    run_exclusive<TResult>(operation: () => TResult | Promise<TResult>): Promise<TResult> {
-      const run = async (): Promise<TResult> => {
-        if (disposed || faulted) throw new Error("Hosted aggregate Locus authority is closed or faulted.");
-        return operation();
-      };
-      const next = tail.then(run, run);
-      tail = next.then(() => undefined, () => undefined);
-      return next;
-    },
+    run_exclusive,
     on_commit(listener) {
       commitListeners.add(listener);
       return () => { commitListeners.delete(listener); };

@@ -89,11 +89,11 @@ export async function hosted_css_execution_authorization_cases() {
       const settled = subject ? assert.rejects(f.page.css(rule(`[hson\\:quid="${local.quid}"]`)), /unavailable|unauthorized|projection/)
         : f.echo.action("document.css", wire({ library: "page", operation: rule(".ordinary") })).then(result => assert.equal(result.type, "error"));
       await f.waitForAdmission();
-      const before = state(), native = f.native();
+      const before = state(), native = f.native(false);
       release.resolve(); await barrier; await update; await settled;
       await f.run_exclusive(() => {});
       assert.deepEqual(state(), before, `${revoked}: ${subject ? "subject" : "ordinary"}`);
-      assert.deepEqual(f.native(), native, "Serialized rejection changes no native realization");
+      assert.deepEqual(f.native(false), native, "Serialized rejection preserves the borrowed native graph");
     } finally { release.resolve(); stop(); f.close(); }
   }
   // An ordinary action carries no revision fence and may run after an unrelated commit.

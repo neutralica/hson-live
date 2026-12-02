@@ -166,16 +166,14 @@ export async function document_listener_cases(): Promise<void> {
   }
 
   const map = hsonLiveMap.fromLibraries({ page: { document: source }, state: { json: { count: 0 } } });
-  const entered = deferred(), released = deferred();
   const actionEntered = deferred(), actionReleased = deferred();
-  let gate: (() => void | Promise<void>) | undefined = () => { entered.resolve(); return released.promise; };
   let inspected = false;
   const { locus } = create_registry_locus_internal({ map,
     libraries: [{ name: "page", ownership: "shared" }, { name: "state", ownership: "shared" },
       { name: "panel", ownership: "local", initializer: { document: '<main <button @:button "Label"/> <button id="unnamed"/>/>' } },
       { name: "ui", ownership: "local", initializer: { json: { count: 0 } } }],
     authorizeProjection: ({ requested }) => ({ ...requested, writableDocuments: ["page"] }),
-  }, { scopedDocuments: "auto", gate: () => gate?.() });
+  }, { scopedDocuments: "auto" });
   bind_fixture_actions(locus, {
     actions: { inspect(ctx) {
       const page = ctx.doc.must("page");
@@ -192,19 +190,16 @@ export async function document_listener_cases(): Promise<void> {
     fetch: (input, init) => binding.handle(new Request(input, init), {}) });
   try {
     const page = locus.doc.must("page"), coordinate = page.at(first), at = coordinate.asElement()!, quad = page.q("selected")!;
-    let accepted: string | undefined;
-    const pending = coordinate_listener<Promise<string>>(coordinate).local.onClick("panel.toggle")
-      .then(id => { accepted = id; return id; });
-    await Promise.race([entered.promise, pending.then(() => assert.fail("Listener accepted before the gate released"))]);
-    assert.equal(accepted, undefined);
+    const pending = coordinate_listener<Promise<string>>(coordinate).local.onClick("panel.toggle");
     assert.deepEqual(descriptors(map), []);
-    released.resolve();
     const firstId = await pending;
     assert.equal(assert_subjects(map, [firstId], 0)[0]?.has("args"), false);
-    gate = () => { throw new Error("Rejected listener submission"); };
-    await assert.rejects(quad.listen.host.onClick("deck.advance", exact), /Rejected listener submission/);
+    const beforeRejected = locus.rev;
+    await assert.rejects(quad.listen.host.onClick("deck.advance", reflectingInput(() => {
+      throw new Error("Rejected listener input");
+    })));
+    assert.equal(locus.rev, beforeRejected);
     assert_subjects(map, [firstId], 0);
-    gate = undefined;
 
     const moved = page.at([1, 0]).asElement()!.move(0, 1);
     const fromQuad = quad.listen.host.onClick("deck.advance", exact);
@@ -414,5 +409,5 @@ export async function document_listener_cases(): Promise<void> {
       assert.throws(() => panel.q("button")!.listen.local.onClick("panel.toggle", input), /Disposed Echo authority/);
       assert.equal(descriptors(client).length, 6);
     } finally { echo.dispose(); }
-  } finally { released.resolve(); actionReleased.resolve(); transport.dispose(); binding.dispose(); locus.dispose(); }
+  } finally { actionReleased.resolve(); transport.dispose(); binding.dispose(); locus.dispose(); }
 }

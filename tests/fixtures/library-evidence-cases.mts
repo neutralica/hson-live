@@ -5,10 +5,9 @@ import type { JsonValue } from "../../src/core/types.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
 import { locus_map_internal } from "../../src/internal/governor-maps.js";
-import type { LocusHostedAggregatePersistedCommit } from "../../src/api/locus/locus.aggregate.persistence.js";
 import type { ReadDataLocation } from "../../src/types/governor.types.js";
 import type { LiveMapCommit, LiveMapStagedWriter } from "../../src/types/livemap.types.js";
-import { deferred, MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
+import { deferred } from "../helpers/hosted-css-authority-fixture.mts";
 
 function during_capture<T extends object>(value: T, run: () => void): T {
   return new Proxy(value, {
@@ -22,22 +21,19 @@ function during_capture<T extends object>(value: T, run: () => void): T {
 async function retained_data_write_cases() {
   const schema = Hson.schema`<hson:schema:data <object <'value' optional <any> 'required' <number>>>>`;
   const definitions = { state: { json: { value: [{ n: 1 }], required: 1 }, schema } };
-  const logicalMapId = "retained-data-writes";
-  class PausedAppendAdapter extends MemoryCheckpointAdapter {
-    pause: { entered: ReturnType<typeof deferred>; release: ReturnType<typeof deferred> } | undefined;
-    override async appendCommit(record: LocusHostedAggregatePersistedCommit): Promise<void> {
-      const pause = this.pause;
-      this.pause = undefined;
-      if (pause !== undefined) {
-        pause.entered.resolve();
-        await pause.release.promise;
-      }
-      await super.appendCommit(record);
-    }
-  }
-  const persistence = new PausedAppendAdapter();
+  const options = { logicalMapId: "retained-data-writes" };
+  const hosted = { state: { ...definitions.state, access: "shared" as const } };
   const local = hsonLiveMap.fromLibraries(definitions);
-  const locus = await hsonLiveMap.locus.resume({ state: { ...definitions.state, access: "shared" } }, { logicalMapId, persistence });
+  const locus = hsonLiveMap.locus.create(hosted, options);
+  const entered = deferred(), release = deferred();
+  const application = hsonLiveHost.create({ name: "retained-data-writes", actions: {
+    reshape: { target: "locus", async handler(context: LocusActionContext) {
+      context.stage.data.must("state").at(["value"]).replace({ queued: true });
+      entered.resolve();
+      await release.promise;
+    } },
+  } });
+  application.bind(locus);
   const hostedMap = locus_map_internal(locus);
   try {
     for (const authority of [local, locus]) {
@@ -50,7 +46,6 @@ async function retained_data_write_cases() {
       const stopWatch = state.at([]).watch(() => notifications++);
       const snapshot = () => ({
         rev: authority.rev, graph: map.capture(), commits, notifications,
-        appendCount: persistence.appendCalls.length, durable: persistence.state(logicalMapId),
       });
       const rejects_atomically = async (write: () => unknown, reason: RegExp) => {
         const before = snapshot();
@@ -62,8 +57,6 @@ async function retained_data_write_cases() {
         assert.equal(authority.rev, before.rev + 1);
         assert.equal(commits, before.commits + 1);
         assert.equal(notifications, before.notifications + 1);
-        assert.equal(persistence.appendCalls.length, before.appendCount + Number(governed));
-        assert.equal(persistence.state(logicalMapId)?.commits.length, (before.durable?.commits.length ?? 0) + Number(governed));
       };
       try {
         const array = raw.asArray()!;
@@ -102,15 +95,16 @@ async function retained_data_write_cases() {
         await state.at([]).set({ value: [{ n: 1 }] });
 
         if (governed) {
-          const before = snapshot(), entered = deferred(), release = deferred();
-          persistence.pause = { entered, release };
-          const change = raw.replace({ queued: true });
-          await entered.promise;
+          const before = snapshot();
+          const change = application.actions.invokeOn(locus, "reshape");
+          await Promise.race([entered.promise, change.then(outcome => {
+            throw new Error(`Shape Action settled before staging: ${JSON.stringify(outcome)}`);
+          })]);
           const stale = assert.rejects(async () => { await array.set([]); }, /array/);
           try {
-            assert.deepEqual(snapshot(), before, "The pending durable shape change is invisible while the later write queues");
+            assert.deepEqual(snapshot(), before, "The staged shape change is invisible while the later write queues");
           } finally { release.resolve(); }
-          await change;
+          assert.equal((await change).state, "succeeded");
           await stale;
           only_inner_commits(before, { queued: true });
 
@@ -122,7 +116,6 @@ async function retained_data_write_cases() {
           assert.equal(authority.rev, beforeRestore.rev + 2);
           assert.equal(commits, beforeRestore.commits + 2);
           assert.equal(notifications, beforeRestore.notifications + 2);
-          assert.equal(persistence.appendCalls.length, beforeRestore.appendCount + 2);
         }
         for (const collection of [array.array, direct]) {
           await raw.replace([{ n: 1 }]);
@@ -182,12 +175,14 @@ async function retained_data_write_cases() {
         }
       } finally { stopWatch(); stopCommits(); }
     }
-  } finally { locus.dispose(); }
-  const recovered = await hsonLiveMap.locus.resume({ state: { ...definitions.state, access: "shared" } }, { logicalMapId, persistence });
-  try {
-    assert.deepEqual(recovered.data.must("state").snap(), { value: [{ n: 1 }], required: 1 });
-    assert.equal(recovered.rev, persistence.appendCalls.length);
-  } finally { recovered.dispose(); }
+    const saved = locus.cut({ data: ["state"] });
+    const recovered = hsonLiveMap.locus.create(hosted, { ...options, restore: saved });
+    try {
+      assert.deepEqual(recovered.data.must("state").snap(), { value: [{ n: 1 }], required: 1 });
+      assert.equal(recovered.rev, 0);
+      assert.notEqual(recovered.incarnationId, locus.incarnationId);
+    } finally { recovered.dispose(); }
+  } finally { release.resolve(); await application.dispose(); locus.dispose(); }
 
   const live = { json: { value: [1] } };
   const retiredMap = hsonLiveMap.fromLibraries({ ...definitions, live });
@@ -214,10 +209,9 @@ async function reentrant_collection_planning_cases() {
   const one = item(1), two = item(2), three = item(3), four = item(4);
   const definition = { json: { value: [one], numbers: [1] }, schema };
   const hosted = { state: { ...definition, access: "shared" as const } };
-  const persistence = new MemoryCheckpointAdapter();
-  const options = { logicalMapId: "collection-capture", persistence };
+  const options = { logicalMapId: "collection-capture" };
   const local = hsonLiveMap.fromLibraries({ state: definition });
-  const locus = await hsonLiveMap.locus.resume(hosted, options);
+  const locus = hsonLiveMap.locus.create(hosted, options);
   type Operation = readonly [method: string, ...args: unknown[]];
   type Scenario = Readonly<{
     name: string; seed: JsonValue; collection: "array" | "object"; inner: Operation;
@@ -267,7 +261,7 @@ async function reentrant_collection_planning_cases() {
         const { name, seed, collection, inner, outer, capture, final, changes, reject, path = "value" } = scenario;
         await state.at([path]).replace(seed);
         const raw = state.at([path]);
-        const before = { graph: map.capture(), rev: authority.rev, append: persistence.appendCalls.length };
+        const before = { graph: map.capture(), rev: authority.rev };
         const operations: LiveMapCommit["operations"][] = [], watched: unknown[] = [];
         let feeds = 0, reflected = 0, pending: unknown;
         const stopCommit = authority.commits.observe(commit => operations.push(commit.operations));
@@ -295,7 +289,6 @@ async function reentrant_collection_planning_cases() {
           assert.equal(operations.length, expectedTransitions, name);
           assert.equal(watched.length, expectedTransitions, name);
           assert.equal(feeds, expectedTransitions, name);
-          assert.equal(persistence.appendCalls.length, before.append + Number(governed) * expectedTransitions, name);
           if (expectedTransitions === 0) assert.deepEqual(map.capture(), before.graph, name);
           else assert.deepEqual(watched.at(-1), final, name);
           const trace = { canonical: raw.hson(), operations: operations.flat() };
@@ -304,23 +297,21 @@ async function reentrant_collection_planning_cases() {
         } finally { stopWatch(); stopFeed(); stopCommit(); }
       }
     }
+    const recovered = hsonLiveMap.locus.create(hosted, { ...options, restore: locus.cut({ data: ["state"] }) });
+    try {
+      assert.deepEqual(recovered.data.must("state").snap(), { value: { a: 1 }, numbers: [1] });
+      assert.equal(recovered.rev, 0);
+    } finally { recovered.dispose(); }
   } finally { locus.dispose(); }
-  const recovered = await hsonLiveMap.locus.resume(hosted, options);
-  try {
-    assert.deepEqual(recovered.data.must("state").snap(), { value: { a: 1 }, numbers: [1] });
-    assert.equal(recovered.rev, persistence.appendCalls.length);
-    assert.equal(recovered.rev, persistence.state(options.logicalMapId)?.commits.length);
-  } finally { recovered.dispose(); }
 }
 
 async function delete_many_key_list_cases() {
   const initial = { keep: -0, drop: 1, tail: 2 };
   const definition = { json: { value: initial, items: [1, 2] }, schema: Hson.schema`<hson:schema:data <object <'value' <any> 'items' <array <number>>>>>` };
   const hosted = { app: { ...definition, access: "shared" as const } };
-  const persistence = new MemoryCheckpointAdapter();
-  const options = { logicalMapId: "delete-many-key-lists", persistence };
+  const options = { logicalMapId: "delete-many-key-lists" };
   const local = hsonLiveMap.fromLibraries({ app: definition });
-  const locus = await hsonLiveMap.locus.resume(hosted, options);
+  const locus = hsonLiveMap.locus.create(hosted, options);
   const directMap = locus_map_internal(locus);
   type DeleteMany = (keys: readonly string[]) => unknown;
   type Replace = (value: JsonValue) => unknown;
@@ -346,18 +337,16 @@ async function delete_many_key_list_cases() {
       let watches = 0, feeds = 0;
       const stops = [authority.commits.observe(commit => commits.push(commit.operations)),
         raw.watch(() => watches++), map.data.must("app").at(["value"]).feed(() => feeds++)];
-      const measure = () => ({ rev: authority.rev, commits: commits.length, watches, feeds,
-        appends: persistence.appendCalls.length, durable: persistence.state(options.logicalMapId)?.commits.length });
+      const measure = () => ({ rev: authority.rev, commits: commits.length, watches, feeds });
       const check = async (mutate: () => unknown, expected: JsonValue, changes: number, reject?: RegExp) => {
         await raw.replace(initial);
         const before = measure(), graph = map.capture();
         if (reject === undefined) await mutate();
         else await assert.rejects(async () => { await mutate(); }, reject);
         assert.deepEqual(raw.snap(), expected);
-        const durableChanges = governed ? changes : 0;
         assert.deepEqual(measure(), {
           rev: before.rev + changes, commits: before.commits + changes, watches: before.watches + changes,
-          feeds: before.feeds + changes, appends: before.appends + durableChanges, durable: before.durable! + durableChanges,
+          feeds: before.feeds + changes,
         });
         if (changes === 0) assert.deepEqual(map.capture(), graph);
       };
@@ -437,13 +426,12 @@ async function delete_many_key_list_cases() {
         }, initial, 0, /splice.*must be a number/);
       } finally { stops.forEach(stop => stop()); }
     }
+    const recovered = hsonLiveMap.locus.create(hosted, { ...options, restore: locus.cut({ data: ["app"] }) });
+    try {
+      assert.deepEqual(recovered.data.must("app").snap(), { value: initial, items: [1, 2] });
+      assert.equal(recovered.rev, 0);
+    } finally { recovered.dispose(); }
   } finally { locus.dispose(); }
-  const recovered = await hsonLiveMap.locus.resume(hosted, options);
-  try {
-    assert.deepEqual(recovered.data.must("app").snap(), { value: initial, items: [1, 2] });
-    assert.equal(recovered.rev, persistence.appendCalls.length);
-    assert.equal(recovered.rev, persistence.state(options.logicalMapId)?.commits.length);
-  } finally { recovered.dispose(); }
 }
 
 export async function library_evidence_cases() {

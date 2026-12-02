@@ -1,3 +1,4 @@
+import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
 import { immutable_part_cases } from "./immutable-parts-cases.mts";
 import { require_livemap_library_internal } from "../../src/api/livemap/livemap.libraries.js";
@@ -10,7 +11,7 @@ import { ANY_DATA, ANY_DOCUMENT, Hson, enable_interactions, hsonLiveHost, hsonLi
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { add_livemap_part_collection_internal as collect, read_livemap_part_internal as read,
   compose_livemap_document_internal as compose, make_livemap_from_canonical_libraries_internal,
-  make_livemap_mirror_from_semantic_checkpoint_internal, make_livemap_client_composition_from_portable_aggregate_internal,
+  make_livemap_client_composition_from_portable_aggregate_internal,
   reconcile_client_projection_snapshot_internal, install_client_projected_topology_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import { PART_COLLECTION_VALIDATION as validation,
   validate_part_collection } from "../../src/api/livemap/livemap.parts.ts";
@@ -28,11 +29,8 @@ import { decode_portable_document_stylesheet, render_portable_document_styleshee
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot, admit_authority_projection_snapshot,
   authority_projection_as_client_composition_internal } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
-import { write_semantic_checkpoint, load_persistent_locus_hosted_aggregate_internal } from "../../src/api/locus/locus.aggregate.persistence.ts";
-import { encode_checkpoint_chunks } from "../../src/api/locus/locus.checkpoint-chunks.ts";
 import { bind_locus_websocket } from "../../src/api/locus/locus.websocket.ts";
 import { locus_map_internal, echo_map_internal } from "../../src/internal/governor-maps.ts";
-import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
 import { test_echo_transport } from "../helpers/echo-websocket-transport.mts";
 import { acquire_document_identity, acquire_projected_identity } from "../helpers/livemap-identity-internal.mts";
 import type { LiveMapPartCollection, LiveMap, LiveMapDataLibrary, LiveMapCommit, LiveMapSnapshot } from "../../src/types/livemap.types.ts";
@@ -167,8 +165,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
 
   await check("hosted, mirror, and client-local Parts retain the attachment restriction", async () => {
     const map = hsonLiveMap.fromLibraries({ collection: { parts: { p: { kind: "document", document: "<p hson:part/>" } } } });
-    const aggregate = owner(map), checkpoint = aggregate.captureSemanticCheckpoint();
-    const mirror = make_livemap_mirror_from_semantic_checkpoint_internal(checkpoint);
+    const mirror = restore_test_semantic_state(map);
     atomic(mirror, () => data(mirror).schema.use(ANY_DATA), /Part collections/);
     const snapshot = capture_selected_authority_projection_snapshot(map, await projection(map, ["collection"]));
     const client = client_projection_map({ authority: snapshot, local: { local: { parts: { p: { kind: "document", document: "<p hson:part/>" } } } } });
@@ -442,7 +439,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       rollbackRealization() {},
     });
     const ledger = aggregate.identityEpoch().issued(), roots = aggregate.libraries().map(id => aggregate.root(id));
-    map.capture(); map.cut(); aggregate.captureHosted(); aggregate.captureSemanticCheckpoint();
+    map.capture(); map.cut(); aggregate.captureHosted(); aggregate.captureSemanticState();
     read(map, "collection", "firstβ"); data(map).root(); data(map).at([]).hson();
     assert.deepEqual(map.capture(), before); assert.equal(aggregate.identityEpoch().issued(), ledger);
     aggregate.libraries().forEach((id, index) => assert_unchanged_library_root(aggregate, id, roots[index]));
@@ -464,14 +461,14 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       }
       return encode.call(this, input);
     };
-    try { assert.throws(() => { result = map.cut(); }, /changed during capture/); }
+    try { assert.throws(() => { result = map.cut(); }, /changed during cut/); }
     finally { TextEncoder.prototype.encode = encode; }
     assert.equal(result, undefined); assert.equal(detachedBoundReached, false);
     assert.equal(entered, true); assert.equal(map.rev, revision + 1);
     assert.equal(library.snap(["innerCut", "document"]), '<b hson:part/>');
   });
   await check("detached cut bounds and realization preserve captured siblings and completed source edits", () => {
-    for (const phase of ["state-size", "html-size", "html-realization"]) {
+    for (const includeHtml of [false, true]) {
       const map = hsonLiveMap.fromLibraries({ collection: definition(parts()), state: { json: { count: 0 } },
         page: { document: '<html <head/> <body data-cut="before"/>/>' } });
       const library = data(map), page = map.doc.must("page");
@@ -479,8 +476,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       const body = page.at([]).at([1]).asElement(); assert.ok(body);
       page.css.sel("body").set.color("blue");
       const revision = map.rev, capturedParts = library.snap(), capturedHtml = page.render();
-      const expected = phase === "state-size" ? map.cut() : map.cut({ html: "page" });
-      const document = expected.libs.libraries.find(entry => entry.name === "page"); assert.ok(document);
+      const expected = includeHtml ? map.cut({ html: "page" }) : map.cut();
       const encode = TextEncoder.prototype.encode;
       let entered = false, detachedBoundReached = false;
       const mutate = () => {
@@ -495,15 +491,12 @@ export async function part_collection_cases(check: (name: string, run: () => voi
           // Exact equality proves the complete candidate was assembled before reentry.
           assert.deepEqual(JSON.parse(input), expected.libs);
           detachedBoundReached = true;
-          if (phase !== "html-realization") mutate();
-        } else if (!entered && phase === "html-realization" && detachedBoundReached && input === document.root.payload) {
-          // Only HTML realization decodes this detached document after the bound check.
           mutate();
         }
         return encode.call(this, input);
       };
       try {
-        const result = phase === "state-size" ? map.cut() : map.cut({ html: "page" });
+        const result = includeHtml ? map.cut({ html: "page" }) : map.cut();
         assert.equal(detachedBoundReached, true); assert.equal(entered, true);
         assert.deepEqual(result, expected); assert.equal(result.libs.revision, revision);
         if ("html" in result) assert.equal(result.html, capturedHtml);
@@ -548,20 +541,15 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const ordinaryRegistry = make_hosted_registry([{ name: "collection", mode: "data-object", schema: data(map).schema.get(), identity: {} }]);
     assert.notEqual(ordinaryRegistry.digest, capture.registry.digest);
   });
-  await check("malformed portable collections fail at every snapshot checkpoint and receiving owner admission", async () => {
+  await check("malformed portable collections fail at every snapshot cut and receiving owner admission", async () => {
     const map = fixture(), invalid = invalidSnapshot(map.capture()), aggregate = owner(map);
     atomic(map, () => map.restore(invalid)); assert.throws(() => install_libraries_snapshot(invalid));
     const other = hsonLiveMap.fromLibraries({ other: { json: {} } }); atomic(other, () => other.restore(invalid));
-    const checkpoint = aggregate.captureSemanticCheckpoint();
-    const badCheckpoint = { ...checkpoint, libraries: checkpoint.libraries.map(entry => ({ ...entry, root: decode_hosted_root(invalid.libraries[0]!.root) })) };
-    atomic(map, () => aggregate.installSemanticCheckpoint(badCheckpoint));
-    assert.throws(() => make_livemap_mirror_from_semantic_checkpoint_internal(badCheckpoint));
+    assert.throws(() => restore_test_semantic_state(map, cut => ({ ...cut, libs: { ...cut.libs, libraries: invalid.libraries } })));
     const wire = make_portable_aggregate_snapshot(aggregate.captureHosted());
     const badWire = { ...wire, libraries: invalid.libraries };
     assert.throws(() => make_livemap_client_composition_from_portable_aggregate_internal(badWire));
-    const adapter = new MemoryCheckpointAdapter(); await assert.rejects(() => write_semantic_checkpoint(badCheckpoint, adapter));
-    assert.equal(adapter.chunks.size, 0); assert.equal(adapter.manifests.size, 0); assert.equal(adapter.checkpointCalls.length, 0);
-    const fresh = make_livemap_mirror_from_semantic_checkpoint_internal(checkpoint);
+    const fresh = restore_test_semantic_state(map);
     assert.deepEqual(read(fresh, "collection", "二"), read(map, "collection", "二"));
     atomic(fresh, () => data(fresh).at(["二"]).replace({ ...parts()["二"], stylesheet: 42 as never }));
     assert.throws(() => make_livemap_from_canonical_libraries_internal([{ name: "collection", family: "data", validation,
@@ -669,14 +657,13 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       assert.equal(owner(client).libraries().length, 1); assert.equal(read(client, "collection", "二").key, "二");
     } finally { owner(client).releaseManagement(clientManager); }
   });
-  await check("hosted managed actions Echo acceptance durable replay and restart enforce the same collection contract", async () => {
-    const adapter = new MemoryCheckpointAdapter();
-    const options = [{ "collection": { parts: parts(), access: "shared" }, "hidden": { parts: { secret: { kind: "document", document: '<secret-only hson:part/>' } }, access: "private" } }, { logicalMapId: "part-collection-durable", persistence: adapter, authorizeProjection: () => ({ libraries: ["collection", "hidden"] }),
+  await check("hosted managed actions Echo acceptance whole-cut restoration enforce the same collection contract", async () => {
+    const options = [{ "collection": { parts: parts(), access: "shared" }, "hidden": { parts: { secret: { kind: "document", document: '<secret-only hson:part/>' } }, access: "private" } }, { logicalMapId: "part-collection-restore", authorizeProjection: () => ({ libraries: ["collection", "hidden"] }),
     }] as const;
-    const locus = await hsonLiveMap.locus.resume(options[0], options[1]), map = locus_map_internal(locus), pair = sockets();
+    const locus = hsonLiveMap.locus.create(options[0], options[1]), map = locus_map_internal(locus), pair = sockets();
     const app = hsonLiveHost.create({ name: "part-collection", actions: {
       valid: { target: "locus", authorize: () => true, handler(context: LocusActionContext) {
-        context.stage.parts.must("collection").at([]).object.setKey("durableAdded", {kind:"document",document:'<p hson:part @:label/>'});
+        context.stage.parts.must("collection").at([]).object.setKey("added", {kind:"document",document:'<p hson:part @:label/>'});
       } },
       invalid: { target: "locus", authorize: () => true, handler(context: LocusActionContext) {
         context.stage.parts.must("collection").at(["二"]).replace({ ...parts()["二"], stylesheet: 42 as never });
@@ -689,45 +676,41 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     try {
       assert.equal(echo.parts.must("collection").mode, "data-object"); assert.throws(() => echo.data.must("hidden"));
       assert.equal(JSON.stringify(session.now()).includes('secret-only'), false);
-      const before = map.capture(), appended = adapter.appendCalls.length;
+      const before = map.capture();
       const rejected = await echo.action("invalid");
       assert.ok(rejected.type === "error" && !rejected.ok);
       assert.deepEqual(rejected.error, { code: "LOCUS_ACTION_FAILED", message: "Hosted aggregate action failed." });
       assert.equal(rejected.delivery, "executed");
-      assert.deepEqual(map.capture(), before); assert.equal(adapter.appendCalls.length, appended);
+      assert.deepEqual(map.capture(), before);
       const localInvalid = await app.actions.invokeOn(locus, "invalid");
       assert.equal(localInvalid.state, "failed");
       assert.equal(localInvalid.error.code, "LOCUS_ACTION_FAILED");
       assert.match(localInvalid.error.message, /Immutable Part \["collection","二"\] rejects replace/);
-      assert.deepEqual(map.capture(), before); assert.equal(adapter.appendCalls.length, appended);
+      assert.deepEqual(map.capture(), before);
       const accepted = await echo.action("valid"); assert.equal(accepted.type, "ack");
-      assert.equal(adapter.appendCalls.length, appended + 1);
       const receiving = echo.parts.must("collection"); if (String(receiving.mode) === "document") throw Error("Expected data replica");
-      assert.equal(receiving.snap(["durableAdded", "document"]), '<p hson:part @:label/>');
+      assert.equal(receiving.snap(["added", "document"]), '<p hson:part @:label/>');
       assert.equal(pair.wire.some(raw => raw.includes('secret-only')), false);
       assert.equal(owner(map).identityEpoch().issued().size, 0);
-    } finally { echo.dispose(); detach(); locus.dispose(); }
-    const durable = await load_persistent_locus_hosted_aggregate_internal(options[1].logicalMapId, { persistence: adapter });
-    assert.ok(durable); assert.equal(data(durable!.map).snap(["durableAdded", "document"]), '<p hson:part @:label/>'); durable!.dispose();
-    const restarted = await hsonLiveMap.locus.resume(options[0], options[1]);
+    } catch (error) {
+      await app.dispose();
+      locus.dispose();
+      throw error;
+    } finally { echo.dispose(); detach(); }
+    const cut = locus.cut();
+    locus.dispose();
+    const restarted = hsonLiveMap.locus.create(options[0], { ...options[1], restore: cut });
     app.bind(restarted);
     try {
-      assert.equal(data(locus_map_internal(restarted)).snap(["durableAdded", "document"]), '<p hson:part @:label/>');
-      const rev = restarted.rev, appended = adapter.appendCalls.length;
+      assert.equal(data(locus_map_internal(restarted)).snap(["added", "document"]), '<p hson:part @:label/>');
+      const rev = restarted.rev;
       const rejected = await app.actions.invokeOn(restarted, "invalid");
       assert.equal(rejected.state, "failed");
       assert.equal(rejected.error.code, "LOCUS_ACTION_FAILED");
       assert.match(rejected.error.message, /Immutable Part \["collection","二"\] rejects replace/);
-      assert.equal(restarted.rev, rev); assert.equal(adapter.appendCalls.length, appended);
-      await hsonLiveMap.locus.checkpoint(restarted);
-      const manifest = adapter.state(options[1].logicalMapId)!.checkpoint;
-      assert.equal(manifest.format, "hson-locus-durable-aggregate-checkpoint");
-      if (manifest.format !== "hson-locus-durable-aggregate-checkpoint") throw Error("Expected durable manifest");
-      assert.equal(manifest.registry.libraries[0]!.validation, validation);
+      assert.equal(restarted.rev, rev);
+      assert.equal(restarted.cut().libs.registry.libraries[0]!.validation, validation);
     } finally { await app.dispose(); restarted.dispose(); }
-    const reconstructed = await load_persistent_locus_hosted_aggregate_internal(options[1].logicalMapId, { persistence: adapter });
-    assert.ok(reconstructed); atomic(reconstructed!.map, () => data(reconstructed!.map).at(["二", "document"]).set('<p'));
-    reconstructed!.dispose();
   });
   await check("client-local Part initializer and repeated installation preserve validation and reject malformed seeds", async () => {
     const locus = hsonLiveMap.locus.create({ "base": { json: { value: 1 }, access: "shared" } }, { local: [{ name: "collection", initializer: definition(parts()) }], authorizeProjection: () => ({ libraries: ["base", "collection"] }) });
@@ -742,27 +725,29 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       if (String(local.mode) === "document" || local.source !== "client-local") throw Error("Expected local data Library");
       assert.equal(read(map, "collection", "二").key, "二");
       atomic(map, () => data(map).at(["二", "document"]).set('<p'));
-      local.at([]).object.setKey("durableAdded", { kind: "document", document: '<p hson:part @:label/>' });
+      local.at([]).object.setKey("added", { kind: "document", document: '<p hson:part @:label/>' });
       install_client_local_initializers_internal(map, now.local);
-      assert.equal(local.snap(["durableAdded", "document"]), '<p hson:part @:label/>');
+      assert.equal(local.snap(["added", "document"]), '<p hson:part @:label/>');
       assert.equal(owner(map).hostedRegistry().libraries.find(entry => entry.name === "collection")!.validation, validation);
       assert.equal(locus.rev, 0); assert.equal(owner(map).identityEpoch().issued().size, 0);
       assert.equal(session.now().libs.libraries.some(entry => entry.name === "collection"), false);
     } finally { echo.dispose(); detach(); locus.dispose(); }
   });
-  await check("runtime hosted admission projects one data binding and durable reconstruction retains its contract", async () => {
-    const adapter = new MemoryCheckpointAdapter(), options = [{ "base": { json: { value: 1 }, access: "shared" } }, { logicalMapId: "runtime-part-collection", persistence: adapter, authorizeProjection: ({ requested }: { requested: { libraries: readonly string[] } }) => ({ libraries: requested.libraries }) }] as const;
-    const locus = await hsonLiveMap.locus.resume(options[0], options[1]), map = locus_map_internal(locus), pair = sockets();
+  await check("runtime hosted admission projects one data binding and whole-cut reconstruction retains its contract", async () => {
+    const admitted = { collection: { parts: parts(), access: "shared" } } as const;
+    const definitions = { base: { json: { value: 1 }, access: "shared" } } as const;
+    const options = { logicalMapId: "runtime-part-collection", authorizeProjection: ({ requested }: { requested: { libraries: readonly string[] } }) => ({ libraries: requested.libraries }) };
+    const locus = hsonLiveMap.locus.create(definitions, options), map = locus_map_internal(locus), pair = sockets();
+    let cut: ReturnType<typeof locus.cut>;
     const session = await locus.session.create({ libraries: ["base"] }), detach = bind_locus_websocket(locus, pair.server);
     const echo = await hsonLiveMap.echo.create({ now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client) });
     try {
-      const before = map.capture(), appended = adapter.appendCalls.length;
+      const before = map.capture();
       await assert.rejects(locus.admit({ "bad": { parts: { late: { kind: "document", document: '<p' } }, access: "shared" } }));
-      assert.deepEqual(map.capture(), before); assert.equal(adapter.appendCalls.length, appended);
-      await locus.admit({ "collection": { parts: parts(), access: "shared" } });
-      assert.equal(map.rev, before.revision + 1); assert.equal(adapter.appendCalls.length, appended + 1);
-      const topology = adapter.appendCalls.at(-1)!.commit.topology;
-      assert.equal(topology!.operation.libraries.length, 1); assert.equal(topology!.operation.libraries[0]!.validation, validation);
+      assert.deepEqual(map.capture(), before);
+      await locus.admit(admitted);
+      assert.equal(map.rev, before.revision + 1);
+      assert.equal(locus.cut().libs.registry.libraries.find(entry => entry.name === "collection")!.validation, validation);
       await session.update({ libraries: ["base", "collection"] });
       assert.equal(read(echo_map_internal(echo), "collection", "二").key, "二");
       assert.equal(owner(echo_map_internal(echo)).libraries().length, 2);
@@ -770,49 +755,12 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       const revision = map.rev;
       await assert.rejects(locus.admit({ "collection": { json: {}, access: "shared" } }));
       assert.equal(map.rev, revision);
+      cut = locus.cut();
     } finally { echo.dispose(); detach(); locus.dispose(); }
-    const resumed = await hsonLiveMap.locus.resume(options[0], options[1]);
+    const resumed = hsonLiveMap.locus.create({ ...definitions, ...admitted }, { ...options, restore: cut });
     try { assert.equal(read(locus_map_internal(resumed), "collection", "二").key, "二");
       assert.equal(owner(locus_map_internal(resumed)).identityEpoch().issued().size, 0); }
     finally { resumed.dispose(); }
-  });
-  await check("checkpoint export owns detached valid Parts across load and chunk-write callbacks", async () => {
-    for (const boundary of ["load", "chunk"]) {
-      const map = hsonLiveMap.fromLibraries({ first: definition(parts()), second: definition(parts()) });
-      enable_interactions(map);
-      const checkpoint = owner(map).captureSemanticCheckpoint(), original = structuredClone(checkpoint);
-      const adapter = new MemoryCheckpointAdapter();
-      let changed = false;
-      const corrupt = () => { if (!changed) { changed = true;
-        overwrite_hson_node(checkpoint.libraries[1]!.root, graph({ bad: { kind: "document", document: '<p' } })); } };
-      if (boundary === "load") {
-        const load = adapter.load.bind(adapter); adapter.load = async id => { corrupt(); return load(id); };
-      } else {
-        const put = adapter.putCheckpointChunk.bind(adapter); adapter.putCheckpointChunk = async chunk => { corrupt(); await put(chunk); };
-      }
-      await write_semantic_checkpoint(checkpoint, adapter);
-      assert.equal(changed, true);
-      const restored = await load_persistent_locus_hosted_aggregate_internal(original.authority.logicalMapId, { persistence: adapter });
-      assert.ok(restored);
-      try { assert.deepEqual(restored!.map.capture().libraries.map(entry => entry.root),
-        original.libraries.map(entry => encode_hosted_root(entry.root))); }
-      finally { restored!.dispose(); }
-      assert.deepEqual(map.capture().libraries.map(entry => entry.root), original.libraries.map(entry => encode_hosted_root(entry.root)));
-    }
-  });
-  await check("durable malformed checkpoint content rejects even when its exact chunks and hashes are coherent", async () => {
-    const map = fixture(), aggregate = owner(map), adapter = new MemoryCheckpointAdapter();
-    enable_interactions(map);
-    const checkpoint = aggregate.captureSemanticCheckpoint(); await write_semantic_checkpoint(checkpoint, adapter);
-    const state = adapter.state(checkpoint.authority.logicalMapId)!;
-    if (state.checkpoint.format !== "hson-locus-durable-aggregate-checkpoint") throw Error("Expected durable manifest");
-    const manifest = state.checkpoint;
-    const chunks = [...encode_checkpoint_chunks(manifest.checkpointId, manifest.rev, "collection", "root", graph({ bad: { kind: "document", document: '<p' } }))];
-    for (const item of chunks) adapter.chunks.set(item.chunk.id, item.chunk);
-    adapter.seed(checkpoint.authority.logicalMapId, { checkpoint: { ...manifest, chunks: manifest.chunks.flatMap(entry =>
-      entry.owner !== "collection" || entry.part !== "root" ? [entry]
-        : entry.index === 0 ? chunks.map(item => item.descriptor) : []) }, commits: [] });
-    await assert.rejects(() => load_persistent_locus_hosted_aggregate_internal(checkpoint.authority.logicalMapId, { persistence: adapter }));
   });
   await check("own contract evidence cannot be hidden by Proxy property reads in restore or SSR export", () => {
     const ordinary = hsonLiveMap.fromLibraries({ collection: { json: parts() } }).capture();

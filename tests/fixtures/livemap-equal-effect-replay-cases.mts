@@ -15,7 +15,7 @@ import type { PortableAggregateSnapshot } from "../../src/api/livemap/livemap.ho
 import type { LiveMapAggregateCommit } from "../../src/api/livemap/livemap.library.js";
 
 type Check = (name: string, run: () => void | Promise<void>) => Promise<void>;
-type Route = "hosted" | "durable" | "echo";
+type Route = "hosted" | "echo";
 function receive(snapshot: PortableAggregateSnapshot, route: Route) {
   const map = route === "echo" ? compose_client_portable_aggregate_internal(snapshot, [])
     : hsonLiveMap.fromLibraries({ state: { json: {} } });
@@ -25,7 +25,6 @@ function receive(snapshot: PortableAggregateSnapshot, route: Route) {
   const cap = route === "echo" ? create_echo_aggregate_replica_capability_internal(map) : undefined;
   return { map, a, id, replay: (commit: PortableAggregateCommit) => {
     if (cap) cap.replayHosted(commit, a.clientProjection()!.revision);
-    else if (route === "durable") a.replayDurableHosted(commit);
     else a.replayClientHosted(commit);
   }, dispose: () => cap?.dispose() };
 }
@@ -42,7 +41,7 @@ function with_operations(template: PortableAggregateCommit, operations: readonly
 }
 
 export async function livemap_equal_effect_replay_cases(check: Check): Promise<void> {
-  for (const route of ["hosted", "durable", "echo"] as const) {
+  for (const route of ["hosted", "echo"] as const) {
     for (const invalid of ["empty splice", "equal scalar replacement", "equal primitive splice", "equal array scalar replacement"] as const) {
       await check(`${route} rejects ${invalid} with complete replay atomicity`, () => {
         const source = hsonLiveMap.fromLibraries({ state: { json: { rows: [1], n: 0 } } });

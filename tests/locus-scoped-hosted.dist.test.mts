@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hsonLiveMap } from "hson-live/livemap";
-import { FileCheckpointAdapter } from "./helpers/file-checkpoint-adapter.mts";
 import { definition, page, document, receiver, caught } from "./fixtures/locus-scoped-hosted-cases.mts";
 import assert from "node:assert/strict";
 import { hosted_scoped_cases, hosted_scoped_rejection_cases } from "./fixtures/locus-scoped-hosted-cases.mts";
@@ -27,29 +26,29 @@ await test("Scoped hosted behavior agrees in Node, Worker and fresh-process rest
   } finally { await worker.terminate(); }
   const dir = await mkdtemp(join(tmpdir(), "hson-h1-"));
   try {
-    const file = join(dir, "state.json"), persistence = new FileCheckpointAdapter(file);
-    const locus = await hsonLiveMap.locus.resume({ ...definition[0] }, { ...definition[1], logicalMapId: "h1-restart", persistence });
+    const file = join(dir, "state.json");
+    const locus = hsonLiveMap.locus.create({ ...definition[0] }, { ...definition[1], logicalMapId: "h1-restart" });
     const active = await receiver(locus, "websocket");
     let baseline: string;
     try {
       await locus.stage(w => {
-        w.doc.must("page").at([1, 0]).asElement().attrs.set("title", "checkpoint");
-        w.doc.must("flat").at([]).asElement().attrs.set("title", "checkpoint");
+        w.doc.must("page").at([1, 0]).asElement().attrs.set("title", "first-cut");
+        w.doc.must("flat").at([]).asElement().attrs.set("title", "first-cut");
         w.doc.must("flat").css.sel("body").setProp("color", "navy");
         w.doc.must("bare").at([1, 0, 0]).delete();
       });
-      await hsonLiveMap.locus.checkpoint(locus);
       await locus.admit({ "later": { ...page, access: "shared" } });
       await locus.stage(w => {
         w.doc.must("page").at([1, 0, 0]).delete();
-        w.doc.must("page").at([1, 0]).asElement().attrs.set("title", "durable-tail");
+        w.doc.must("page").at([1, 0]).asElement().attrs.set("title", "saved");
         w.doc.must("page").css.sel("main").setProp("color", "teal");
-        w.doc.must("flat").at([]).asElement().attrs.set("title", "durable-tail");
+        w.doc.must("flat").at([]).asElement().attrs.set("title", "saved");
         w.doc.must("flat").css.sel("body").setProp("color", "maroon");
         w.data.must("data").at(["n"]).set(7);
       });
       await caught(active.echo, locus);
       baseline = JSON.stringify({ rev: locus.rev, css: document(active.echo).css.snapshot(), incarnation: locus.incarnationId });
+      await writeFile(file, JSON.stringify(locus.cut()));
       const stored = await readFile(file, "utf8");
       assert.doesNotMatch(stored, /"identityEpoch"|"issued"|"quid"/);
     } finally { active.dispose(); locus.dispose(); }
@@ -59,7 +58,7 @@ await test("Scoped hosted behavior agrees in Node, Worker and fresh-process rest
     child.stdout.on("data", part => { stdout += String(part); }); child.stderr.on("data", part => { stderr += String(part); });
     const code = await new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", resolve); });
     assert.equal(code, 0, stderr); assert.equal(stdout.trim(), "h1-restart-ok");
-    console.log("ok - public fresh-process checkpoint and durable scoped tail restart");
+    console.log("ok - public fresh-process semantic-cut scoped restoration");
   } finally { await rm(dir, { recursive: true, force: true }); }
   clearTimeout(timeout);
   console.log(`H1 passed (${count} Node and ${count} Worker groups).`);

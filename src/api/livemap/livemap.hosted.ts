@@ -498,7 +498,7 @@ export function decode_hosted_commit(
 
 /** Encode immutable authoritative evidence independently of a pending transition.
  * No authorization projection or live Library state participates. Disposable CSS
- * labels are alpha-renamed so runtime QUID values never enter durable storage. @internal */
+ * labels are alpha-renamed before projecting the portable effect. @internal */
 export function encode_authoritative_scoped_commit(authority: HostedAggregateCommit): PrivateScopedAggregateCommit {
   if (authority.topology !== undefined || authority.operations.length !== authority.replay.operations.length
     || !authority.changed || authority.rev !== authority.prevRev + 1) {
@@ -562,7 +562,7 @@ export function encode_authoritative_scoped_commit(authority: HostedAggregateCom
   return result;
 }
 
-/** Complete source-free topology for durable authority, never public transport. @internal */
+/** Canonical topology evidence for projection and portable operation admission. @internal */
 export function encode_authoritative_topology_commit(authority: HostedAggregateCommit): Omit<PortableAggregateCommit, "format"> {
   if (authority.topology === undefined) throw new HostedAggregateRepresentationError("Missing topology evidence.");
   const topology = capture_part_topology(authority.topology);
@@ -701,7 +701,7 @@ export function decode_portable_aggregate_commit(
   }));
 }
 
-/** Decode at the private managed Echo or full-map durable authority boundary.
+/** Decode private scoped effects at the managed Echo receiving boundary.
  * Membership is resolved from the owner's fixed bindings, never effect contents.
  * Shape/semantic validation does not authorize receipt of this position. @internal */
 export function decode_private_scoped_aggregate_commit(input: PrivateScopedAggregateCommit,
@@ -881,12 +881,16 @@ export function assert_libraries_snapshot_bound(snapshot: LiveMapSnapshot): void
 }
 
 export function assert_libraries_snapshot_shape(snapshot: unknown): asserts snapshot is LiveMapSnapshot {
-  const record = exact_record(snapshot, "Hosted aggregate snapshot");
-  exact_keys(record, ["format", "revision", "registry", "registryDigest", "libraries"], "Hosted aggregate snapshot");
-  assert_libraries_snapshot_entries(record);
+  assert_libraries_snapshot(snapshot);
 }
 
-function assert_libraries_snapshot_entries(record: Readonly<Record<string, unknown>>, scoped = false): void {
+function assert_libraries_snapshot(snapshot: unknown, scope = false, checkContent = true): asserts snapshot is LiveMapSnapshot {
+  const record = exact_record(snapshot, "Hosted aggregate snapshot");
+  exact_keys(record, ["format", "revision", "registry", "registryDigest", "libraries"], "Hosted aggregate snapshot");
+  assert_libraries_snapshot_entries(record, scope, checkContent);
+}
+
+function assert_libraries_snapshot_entries(record: Readonly<Record<string, unknown>>, scoped = false, checkContent = true): void {
   const registry = exact_record(record.registry, "Hosted snapshot registry");
   exact_keys(registry, ["format", "libraries", "digest"], "Hosted snapshot registry");
   if (registry.format !== HOSTED_REGISTRY_FORMAT
@@ -912,6 +916,7 @@ function assert_libraries_snapshot_entries(record: Readonly<Record<string, unkno
     exact_keys(item, entry.mode === "document"
       ? ["name", "mode", "schema", "schemaDigest", "root", "css", ...(Object.hasOwn(item, "quads") ? ["quads"] : []), ...(scoped && Object.hasOwn(item, "scopes") ? ["scopes"] : [])]
       : ["name", "mode", "schema", "schemaDigest", "root"], "Hosted snapshot Library");
+    if (!checkContent) continue;
     if (Object.hasOwn(item, "quads")) {
       if (item.quads === undefined) throw new HostedAggregateRepresentationError("Portable QUAD association cannot be undefined.");
       decode_document_quads(item.quads, decode_hosted_root(item.root, HOSTED_MAX_SNAPSHOT_BYTES), String(entry.mode));
@@ -922,6 +927,7 @@ function assert_libraries_snapshot_entries(record: Readonly<Record<string, unkno
       decode_hosted_root(item.root, HOSTED_MAX_SNAPSHOT_BYTES), "document", own_document_quads(item),
       encode_portable_document_stylesheet(decode_portable_document_stylesheet(item.css)));
   }
+  if (!checkContent) return;
   for (let index = 0; index < registry.libraries.length; index++) {
     const entry = exact_record(registry.libraries[index], "Hosted registry entry");
     const validation = own_data_library_validation(entry);
@@ -969,6 +975,30 @@ export function own_libraries_snapshot(input: LiveMapSnapshot | HostedLiveMapSna
   }
   assert_libraries_snapshot_bound(candidate);
   return own_commit_description(candidate);
+}
+
+/** Admit the portable cut envelope. Fresh Library admission qualifies each root once. @internal */
+export function own_locus_cut_snapshot_internal(input: unknown): LiveMapSnapshot {
+  const cut = exact_record(capture_snapshot(input), "Locus cut");
+  const hasHtml = Object.hasOwn(cut, "html");
+  exact_keys(cut, hasHtml ? ["libs", "document", "html"] : ["libs"], "Locus cut");
+  const cutLibraries = cut.libs;
+  assert_libraries_snapshot(cutLibraries, true, false);
+  // The shape check above qualifies the fields needed for the registry and
+  // selected-root admission. No HTML enters graph restoration.
+  if (cutLibraries.format !== "hson-livemap-libraries-snapshot" || !valid_revision(cutLibraries.revision)
+    || cutLibraries.registry.libraries.length !== cutLibraries.libraries.length
+    || registry_from_entries(cutLibraries.registry.libraries).digest !== cutLibraries.registryDigest
+    || cutLibraries.registry.digest !== cutLibraries.registryDigest) {
+    throw new HostedAggregateRepresentationError("Locus cut registry or revision is malformed.");
+  }
+  assert_full_hosted_registry(cutLibraries.registry.libraries);
+  if (hasHtml && (typeof cut.html !== "string" || typeof cut.document !== "string"
+    || !cutLibraries.registry.libraries.some(entry => entry.name === cut.document && entry.mode === "document"))) {
+    throw new HostedAggregateRepresentationError("Locus cut HTML must accompany a selected Document.");
+  }
+  assert_libraries_snapshot_bound(cutLibraries);
+  return cutLibraries;
 }
 
 /** The same descriptor capture for an authorized portable receiving candidate. @internal */

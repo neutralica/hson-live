@@ -12,12 +12,11 @@ import { empty_portable_document_stylesheet, encode_portable_document_stylesheet
 import { document_css_state_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import { deferred, hosted_css_authority_fixture } from "../helpers/hosted-css-authority-fixture.mts";
 import type { LiveMap, LiveMapCssOp } from "../../src/types/livemap.types.ts";
-import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
 import { document_scoped_libraries_semantically_equal, type PortableDocumentScopedLibrary } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { FakeElement, install_fake_document } from "../helpers/fake-document.mts";
 
 async function eventually(check: () => boolean) {
-  for (let i = 0; i < 200; i++) { try { if (check()) return; } catch {} await new Promise(resolve => setTimeout(resolve, 2)); }
+  for (let i = 0; i < 250; i++) { try { if (check()) return; } catch {} await new Promise(resolve => setTimeout(resolve, 10)); }
   throw Error("Replica did not reach expected position");
 }
 async function caught_up(echo: { sync: { appliedRev: number | undefined; status: string } }, revision: number) {
@@ -140,8 +139,8 @@ export async function queued_fixture(scoped = false, subjects = 1, native = fals
       issued: enumerate_livemap_issued_quids(a.identityEpoch().issued()), receivingIssued: enumerate_livemap_issued_quids(b.identityEpoch().issued()) };
   };
   return { ...control, map, receiver, page, echo, session, state,
-    native() {
-      const snapshot = (element: FakeElement): unknown => ({ tag: element.localName, attrs: [...element.attrs],
+    native(includeIdentity = true) {
+      const snapshot = (element: FakeElement): unknown => ({ tag: element.localName, attrs: [...element.attrs].filter(([name]) => includeIdentity || name !== "hson:quid"),
         text: Reflect.get(element, "textContent"), children: element.childNodes.map(child => child instanceof FakeElement ? snapshot(child) : Reflect.get(child, "data")) });
       return root === undefined ? undefined : snapshot(root);
     },
@@ -196,13 +195,15 @@ export async function hosted_css_subject_ordering_cases() {
     assert.equal(retry.type, "ack"); assert.equal(retry.delivery, "cached"); assert.equal(f.locus.rev, before);
     // The same semantic grant can return with a newer sequence and no revision.
     await f.session.update({ libraries: ["state"] });
+    await eventually(() => f.echo.doc("page") === undefined);
+    await caught_up(f.echo, f.locus.rev);
     await f.session.update({ libraries: ["page", "state"] });
+    await caught_up(f.echo, f.locus.rev);
+    await eventually(() => f.echo.doc("page") !== undefined && f.echo.doc("page") !== f.page);
     portable.subjectContext.at.revision = f.locus.rev;
     const state = f.state();
     assert.equal((await f.echo.action("document.css", portable)).type, "error");
     assert.deepEqual(f.state(), state);
-    await caught_up(f.echo, f.locus.rev);
-    await eventually(() => f.echo.doc.must("page") !== f.page);
     const currentPage = f.echo.doc.must("page");
     if (currentPage.mode !== "document" || currentPage.source !== "authority-projected") throw Error("Expected document");
     const current = document_css_subjects_internal(f.receiver.doc.must("page"));
@@ -288,13 +289,12 @@ export async function hosted_css_scoped_subject_cases() {
   console.log("Hosted same-named Part subjects retain occurrence-local coordinate correspondence.");
 }
 
-export async function hosted_css_subject_durability_cases() {
+export async function hosted_css_subject_restore_cases() {
   const definitions = { parts: { parts: { panel: { kind: "document", document: '<section hson:part @:root <span @:label/>/>' } }, access: "private" },
     page: { document: '<html <head/> <body <hson-part lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>/>', access: "shared" } } as const;
-  const persistence = new MemoryCheckpointAdapter();
-  const configuration = { logicalMapId: "css-subject-durability", persistence,
+  const configuration = { logicalMapId: "css-subject-restore",
     authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }) };
-  let locus = await hsonLiveMap.locus.resume(definitions, configuration);
+  let locus = hsonLiveMap.locus.create(definitions, configuration);
   let expected: PortableDocumentScopedLibrary | undefined;
   let previousIssued: readonly string[] = [];
   try {
@@ -318,18 +318,16 @@ export async function hosted_css_subject_durability_cases() {
         if (page.mode !== "document" || page.source !== "authority-projected") throw Error("Expected projected document");
         await page.css(subject_operation(label, restored ? "green" : "red", "durable-subject"));
         if (!restored) {
-          await hsonLiveMap.locus.checkpoint(locus);
           await page.css(subject_operation(label, "blue", "durable-subject"));
           expected = a.scopedDocumentState(owner.owner);
           previousIssued = enumerate_livemap_issued_quids(a.identityEpoch().issued());
-          assert.equal(persistence.state(locus.logicalMapId)!.commits.length, 1, "Restore includes a post-checkpoint action tail");
         }
-        assert.equal(JSON.stringify(persistence.state(locus.logicalMapId)).includes("subjectContext"), false);
+        assert.equal(JSON.stringify(locus.cut()).includes("subjectContext"), false);
         const now = session.now({ html: "page" });
         assert.match(now.html, /hson:quad/); assert.match(now.html, restored ? /color:green/ : /color:blue/);
       } finally { echo.dispose(); transport.dispose(); binding.dispose(); }
-      if (!restored) { locus.dispose(); locus = await hsonLiveMap.locus.resume(definitions, configuration); }
+      if (!restored) { const saved = locus.cut(); locus.dispose(); locus = hsonLiveMap.locus.create(definitions, { ...configuration, restore: saved }); }
     }
   } finally { locus.dispose(); }
-  console.log("Hosted subject actions survive scoped checkpoint/tail restoration and fresh receiving admission without correspondence metadata.");
+  console.log("Hosted subject actions survive scoped semantic restoration and fresh receiving admission without correspondence metadata.");
 }

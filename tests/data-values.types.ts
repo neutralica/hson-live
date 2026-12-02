@@ -32,7 +32,7 @@ hsonLiveMap.fromLibraries({ state: { json: [source] } });
 // @ts-expect-error Hosted construction shares the representation restriction.
 hsonLiveMap.locus.create({ state: { json: source } });
 // @ts-expect-error Durable construction shares the representation restriction.
-hsonLiveMap.locus.resume({ state: { json: source } }, { logicalMapId: "representation", persistence: {} as never });
+hsonLiveMap.locus.create({ state: { json: source } }, { logicalMapId: "representation" });
 // @ts-expect-error Client-local initializers share the representation restriction.
 hsonLiveMap.locus.create({}, { local: [{ name: "seed", initializer: { json: source } }] });
 const brandedLocus = hsonLiveMap.locus.create({ state: { hson: source } });

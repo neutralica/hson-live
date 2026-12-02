@@ -1,3 +1,4 @@
+import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
@@ -6,9 +7,8 @@ import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../
 import { encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { document_css_subject_identities, translate_document_css_identities } from "../../src/internal/css/css-identity-translation.ts";
 import { make_portable_aggregate_commit, type HostedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
-import { durable_aggregate_commit } from "../../src/api/locus/locus.aggregate.persistence.ts";
 import { opaque_document_stylesheet } from "../../src/internal/css/opaque-stylesheet.ts";
-import { read_livemap_part_internal as readPart, make_livemap_mirror_from_semantic_checkpoint_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { read_livemap_part_internal as readPart } from "../../src/api/livemap/livemap.libraries.ts";
 import { parse_authored_document_library, document_quad_disposition } from "../../src/api/livemap/livemap.document.quad.ts";
 import { expand_document_composition, document_composition_options } from "../../src/api/livemap/livemap.document.composition.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
@@ -19,7 +19,7 @@ import type { LiveMap, LiveMapInput, LiveMapDocumentLibrary, LiveMapDocumentComm
 // Dynamic admission now retains scopes; only this fixture discards namespace
 // semantics after projecting complete flat subject correspondence.
 export function legacy_flat_styled_map(input: LiveMapInput): LiveMap {
-  const source = hsonLiveMap.fromLibraries(input), a = owner(source), snapshot = a.captureSemanticCheckpoint();
+  const source = hsonLiveMap.fromLibraries(input), a = owner(source), snapshot = a.captureSemanticState();
   const libraries = snapshot.libraries.map((entry, index) => {
     if (entry.scopes === undefined) return entry;
     const id = a.libraries()[index]!, overlay = a.documentOverlay(id);
@@ -29,7 +29,14 @@ export function legacy_flat_styled_map(input: LiveMapInput): LiveMap {
     return { name: entry.name, root: entry.root, ...(quads === undefined ? {} : { quads }),
       css: translate_document_css_identities(css, "outbound", { associations, assertCurrent() {} }, true) };
   });
-  return make_livemap_mirror_from_semantic_checkpoint_internal({ ...snapshot, libraries });
+  return restore_test_semantic_state(source, cut => ({
+    libs: { ...cut.libs, libraries: cut.libs.libraries.map(entry => {
+      const flat = libraries.find(candidate => candidate.name === entry.name);
+      if (flat === undefined || flat.css === undefined || flat.scopes !== undefined) return entry;
+      const { scopes: _scopes, ...rest } = entry;
+      return { ...rest, css: flat.css, ...(flat.quads === undefined ? {} : { quads: flat.quads }) };
+    }) },
+  }));
 }
 const part = (document: string, css: string) => ({ kind: "document" as const, document, stylesheet: css });
 function page(map: LiveMap): LiveMapDocumentLibrary { const value = map.doc.must("page"); if (value.mode !== "document") throw Error("document"); return value; }

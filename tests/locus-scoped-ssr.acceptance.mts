@@ -4,8 +4,7 @@ import { scoped_ssr_cases, definition, page } from "./fixtures/locus-scoped-ssr-
 import { scoped_ssr_http } from "./fixtures/locus-scoped-ssr-http.mts";
 import { library_render_scoped_cases } from "./fixtures/library-render-scoped-cases.mts";
 import { hsonLiveMap } from "hson-live/livemap";
-import { FileCheckpointAdapter } from "./helpers/file-checkpoint-adapter.mts";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -28,14 +27,14 @@ await test("Public scoped SSR in Node, Worker, HTTP/2 and recovery process", asy
   const dir = await mkdtemp(join(tmpdir(), "hson-h2-"));
   try {
     const file = join(dir, "state.json");
-    const locus = await hsonLiveMap.locus.resume({ ...definition[0] }, { ...definition[1], logicalMapId: "h2-restart", persistence: new FileCheckpointAdapter(file) });
+    const locus = hsonLiveMap.locus.create({ ...definition[0] }, { ...definition[1], logicalMapId: "h2-restart" });
     let revision: number;
     try {
-      await locus.stage(w => { w.doc.must("flat").at([]).asElement().attrs.set("title", "checkpoint"); w.doc.must("bare").at([1, 0, 0]).delete(); });
-      await hsonLiveMap.locus.checkpoint(locus);
+      await locus.stage(w => { w.doc.must("flat").at([]).asElement().attrs.set("title", "first-cut"); w.doc.must("bare").at([1, 0, 0]).delete(); });
       await locus.admit({ "later": { ...page, access: "shared" } });
       await locus.stage(w => { w.doc.must("page").at([1,0]).delete(); w.doc.must("page").at([]).asElement().attrs.set("title", "tail"); w.doc.must("page").css.sel("body").setProp("color", "purple"); });
       revision = locus.rev;
+      await writeFile(file, JSON.stringify(locus.cut()));
     } finally { locus.dispose(); }
     const child = spawn(process.execPath, ["--import=tsx", fileURLToPath(new URL("./fixtures/locus-scoped-ssr.restart.mts", import.meta.url)), file, String(revision)], { stdio: ["ignore", "pipe", "pipe", "ipc"] });
     assert.ok(child.stdout && child.stderr);
@@ -44,7 +43,7 @@ await test("Public scoped SSR in Node, Worker, HTTP/2 and recovery process", asy
     child.on("message", reply => replies.push(reply));
     const code = await new Promise((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
     assert.equal(code, 0, output);
-    assert.deepEqual(replies, [{ revision, runtime: "fresh-process" }]);
-    console.log("H2 checkpoint/tail fresh-process SSR passed.");
+    assert.deepEqual(replies, [{ revision: 0, runtime: "fresh-process" }]);
+    console.log("H2 semantic cut fresh-process SSR passed.");
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

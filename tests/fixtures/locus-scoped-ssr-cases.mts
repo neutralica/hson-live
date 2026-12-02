@@ -5,7 +5,7 @@ import { hsonTransform } from "../../src/api/transform/index.ts";
 import { encode_ssr_bootstrap, decode_ssr_bootstrap } from "../../src/api/ssr/index.ts";
 import { hsonLiveHost } from "../../src/api/livehost/index.ts";
 import type { LocusSessionHtmlNow, LocusProjectionAuthorizer } from "../../src/api/locus/index.ts";
-import { deferred, MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
+import { deferred } from "../helpers/deferred.mts";
 import { locus_map_internal } from "../../src/internal/governor-maps.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { set_livemap_quid_candidate_source_for_tests } from "../../src/api/livemap/livemap.quid-allocation.ts";
@@ -86,7 +86,7 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
     let publications = 0, allocations = 0;
     const stops = [map.commits.observe(() => publications++), aggregate.observe(() => publications++),
       aggregate.observeAuthorityPosition(() => publications++), locus.doc.must("page").commits.observe(() => publications++)];
-    const checkpoint = aggregate.captureSemanticCheckpoint(), ledger = aggregate.identityEpoch().issued();
+    const checkpoint = aggregate.captureSemanticState(), ledger = aggregate.identityEpoch().issued();
     const epoch = aggregate.identityEpoch().current(), revision = locus.rev;
     const installed = aggregate.inspect().libraries.filter(entry => entry.mode === "document").map(({ identity: id }) => ({ id, root: aggregate.root(id),
       overlay: aggregate.documentOverlay(id), css: aggregate.stylesheet(id), scopes: aggregate.documentScopes(id) }));
@@ -94,7 +94,7 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
     try {
       for (let repeat = 0; repeat < 3; repeat++) for (const name of ["page", "flat", "bare"] as const) locus.doc.must(name).render();
       assert.match(locus.doc.must("page").render(), /background-color:orange/);
-      assert.deepEqual(aggregate.captureSemanticCheckpoint(), checkpoint);
+      assert.deepEqual(aggregate.captureSemanticState(), checkpoint);
       assert.equal(aggregate.identityEpoch().issued(), ledger); assert.equal(aggregate.identityEpoch().current(), epoch);
       assert.equal(locus.rev, revision); assert.equal(publications, 0); assert.equal(allocations, 0);
       for (const state of installed) {
@@ -236,30 +236,5 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
       try { assert.throws(() => session.now({ html: "page" }), /unavailable/); assert.ok(revoked); }
       finally { TextEncoder.prototype.encode = encode; }
     } finally { release.resolve(); locus.dispose(); }
-  });
-  await check("pending durable acceptance exposes the prior complete cut; rejected candidates publish nothing", async () => {
-    class PausedAdapter extends MemoryCheckpointAdapter {
-      entered = deferred(); release = deferred(); pause = false;
-      override async appendCommit(record: Parameters<MemoryCheckpointAdapter["appendCommit"]>[0]) {
-        if (this.pause) { this.entered.resolve(); await this.release.promise; }
-        await super.appendCommit(record);
-      }
-    }
-    const persistence = new PausedAdapter();
-    const locus = await hsonLiveMap.locus.resume({ ...definition[0] }, { ...definition[1], logicalMapId: "h2-pending", persistence });
-    try {
-      const session = await locus.session.create({ libraries: ["page", "flat"] });
-      const before = session.now({ html: "page" }); persistence.pause = true;
-      const updating = locus.stage(w => { w.doc.must("page").at([]).asElement().attrs.set("title", "accepted"); w.doc.must("page").css.sel("body").setProp("color", "blue"); });
-      await persistence.entered.promise;
-      assert.deepEqual(session.now({ html: "page" }), before);
-      persistence.release.resolve(); await updating;
-      const after = session.now({ html: "page" }); assert_cut(after, 5); assert.equal(after.libs.revision, before.libs.revision + 1);
-      assert.match(after.html, /title="accepted"/); assert.match(after.html, /color:blue/);
-      assert.match(JSON.stringify(after.libs), /accepted/);
-      persistence.pause = false; persistence.failAppend = Error("reject");
-      await assert.rejects(locus.stage(w => { w.doc.must("page").css.clearAll(); w.doc.must("flat").css.clearAll(); }));
-      assert.deepEqual(session.now({ html: "page" }), after);
-    } finally { persistence.release.resolve(); locus.dispose(); }
   });
 }

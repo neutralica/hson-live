@@ -49,7 +49,7 @@ const nested = Text.document\`<div <hson-part lib="components" at="a.b" mixed-Ca
 const another = maps.fromLibraries({ components: { parts: { different: { kind: "document", document: "<p hson:part/>" } } } });
 const later = deck.admit({ page: { document: Shared } });
 const added = fresh.addLibraries({ next: { document: Shared } });
-const resumed = kit.liveMap.locus.resume({ components: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } }, dynamic);
+const restored = kit.liveMap.locus.create({ components: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } }, { restore: dynamic });
 const sub = submap.locus.create({ components: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });
 const ns = namespace.locus.create({ components: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });
 const subLocal = namespace.fromLibraries({ components: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });
@@ -121,7 +121,7 @@ const slice = (where: PartSourceLocation) => program.getSourceFile(where.file)!.
 
 check("official umbrella, subpath, namespace imports and aliases retain exported value identity", () => {
   for (const name of ["deck", "fresh", "reverse", "sub", "ns", "subLocal", "umbrellaLocal"]) assert.equal(batch(name).inventoryCompleteness, "complete", name);
-  assert.equal(batch("resumed").receivingInventory, "open");
+  assert.equal(batch("restored").receivingInventory, "open");
   assert.equal(batch("later").operation, "admit");
   assert.equal(batch("added").operation, "addLibraries");
   assert.ok(!facts.batches.some(item => item.call.getText().includes("wrong")));
@@ -260,10 +260,43 @@ function evidenceProject(name: string, files: Readonly<Record<string, string>>, 
     const found = facts.documents.find(item => ts.isVariableDeclaration(item.producer.parent) && item.producer.parent.name.getText() === name);
     assert.ok(found, `Missing document ${name}`); return found;
   };
-  const slice = (location: PartSourceLocation) => program.getSourceFile(location.file)!.text.slice(location.start, location.end);
+  const slice = (location: Pick<PartSourceLocation, "file" | "start" | "end">) =>
+    program.getSourceFile(location.file)!.text.slice(location.start, location.end);
   return { program, facts, batch, library, document, slice };
 }
 const imports = 'import { Hson as Text, hson as kit, hsonLiveMap as maps } from "hson-live";\n';
+
+check("only configurations that can restore suppress initial Schema and Part placement evidence", () => {
+  const create = (name: string, configuration: string) =>
+    `const ${name} = maps.locus.create({ state: { json: { count: "${name}" }, schema: S }, page: { document: Text.document\`<aside/>\` } }, ${configuration});`;
+  const text = imports + [
+    "const S = Text.schema`<hson:schema:data <object <'count' <number>>>>`;",
+    'const saved = maps.locus.create({}).cut();',
+    '{ const options = {}; const alias = options; ' + create("aliasWithoutRestore", "alias") + '}',
+    create("explicitUndefined", "{ restore: undefined }"),
+    '{ const restore = undefined; ' + create("undefinedAlias", "{ restore }") + '}',
+    'function excluded(options: { logicalMapId: string; restore?: never }) { ' + create("undefinedType", "options") + '}',
+    'function open(options: { logicalMapId: string }) { ' + create("openType", "options") + '}',
+    'function opaque(options: Parameters<typeof maps.locus.create>[1]) { ' + create("opaqueType", "options") + '}',
+    '{ const options = { restore: undefined }; Object.assign(options, { restore: saved }); ' + create("possiblyMutated", "options") + '}',
+    create("cut", "{ restore: saved }"),
+  ].join("\n");
+  const test = evidenceProject("optional-restore-configuration", { "index.ts": text });
+  const initial = ["aliasWithoutRestore", "explicitUndefined", "undefinedAlias", "undefinedType"];
+  const possible = ["openType", "opaqueType", "possiblyMutated", "cut"];
+  for (const name of [...initial, ...possible]) {
+    const batch = test.batch(name);
+    const fresh = initial.includes(name);
+    assert.equal(batch.receivingInventory, fresh ? "candidate-only" : "open", name);
+    const placements = test.facts.documents.flatMap(document => document.receivers.filter(receiver => receiver.batch === batch.call));
+    assert.equal(placements.length, 1, name);
+    assert.equal(placements[0]!.certainty, fresh ? "certain" : "possible", name);
+    assert.equal(placements[0]!.placementCertain, fresh ? true : undefined, name);
+  }
+  const diagnostics = static_schema_candidate_diagnostics(ts, test.program);
+  assert.deepEqual(diagnostics.map(diagnostic => [diagnostic.code, test.slice(diagnostic)]),
+    initial.map(name => ["TYPE_MISMATCH", `{ count: "${name}" }`]));
+});
 
 check("write evidence follows the selected Library member and its receiving Document", () => {
   const cases = part_write_target_cases.map((sample, i) => ({ ...sample, file: 'case' + i + '.ts' }));
@@ -537,14 +570,14 @@ check("receiving admission provenance rejects Pick impostors and preserves genui
     'const direct = kit.liveMap.locus.create({}).admit({ page: { document: Text.document`<main/>` } });',
     'declare const onlyTyped: typeof real;',
     'const unknownOwner = onlyTyped.admit({ state: { json: { count: "bad" }, schema: S } });',
-    'async function restore(configuration: Parameters<typeof kit.liveMap.locus.resume>[1]) { const restored = await kit.liveMap.locus.resume({}, configuration);',
-    'const resumedAdmission = restored.admit({ page: { document: Text.document`<main/>` } }); }',
+    'function restore(configuration: Parameters<typeof kit.liveMap.locus.create>[1]) { const restored = kit.liveMap.locus.create({}, configuration);',
+    'const restoredAdmission = restored.admit({ page: { document: Text.document`<main/>` } }); }',
     'const actualFailure = alias.admit({ state: { json: { count: "bad" }, schema: S } });',
   ].join("\n");
   const test = evidenceProject("receiver-provenance", { "index.ts": text,
     "owners.ts": 'import { hsonLiveMap as api } from "hson-live/livemap"; export const receiver = api.locus.create({});' });
   for (const name of ["impostor", "localImpostor", "unknownOwner"]) assert.ok(!test.facts.batches.some(batch => ts.isVariableDeclaration(batch.call.parent) && batch.call.parent.name.getText() === name), name);
-  for (const name of ["genuine", "imported", "genuineLocal", "genuineLiteralLocal", "direct", "resumedAdmission"]) {
+  for (const name of ["genuine", "imported", "genuineLocal", "genuineLiteralLocal", "direct", "restoredAdmission"]) {
     const batch = test.batch(name); assert.equal(batch.inventoryCompleteness, "complete", name);
     const related = test.facts.documents.filter(document => document.receivers.some(receiver => receiver.batch === batch.call));
     assert.ok(related.some(document => document.receivers.some(receiver => receiver.batch === batch.call && receiver.certainty === "certain")), name);
@@ -740,27 +773,27 @@ check("imported immutable values validate every provenance hop without rejecting
   assert.deepEqual(static_schema_candidate_diagnostics(ts, test.program), []);
 });
 
-check("awaited resume aliases retain context while unsupported receiving transformations stay unproven", () => {
+check("restored Locus aliases retain context while unsupported receiving transformations stay unproven", () => {
   const text = imports + [
-    'async function restore(configuration: Parameters<typeof maps.locus.resume>[1]) {',
-    '  const directOwner = await maps.locus.resume({}, configuration);',
-    '  const pending = maps.locus.resume({}, configuration); const pendingAlias = pending;',
-    '  const restored = await (pendingAlias); const restoredAlias = restored;',
+    'async function restore(configuration: Parameters<typeof maps.locus.create>[1]) {',
+    '  const directOwner = maps.locus.create({}, configuration);',
+    '  const constructed = maps.locus.create({}, configuration); const stableAlias = constructed;',
+    '  const restored = (stableAlias); const restoredAlias = restored;',
     '  const observed = Text.document`<main <hson-part lib="bits" at="heading"/>/>`;',
     '  const direct = directOwner.admit({ page: { document: observed }, bits: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });',
     '  const aliased = restoredAlias.admit({ page: { document: observed }, bits: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });',
-    '  const awaitedReceiver = (await pendingAlias).admit({ bits: { parts: {} } });',
-    '  let mutablePending = pending; const mutableOwner = await mutablePending;',
+    '  const awaitedReceiver = (await stableAlias).admit({ bits: { parts: {} } });',
+    '  let mutableAlias = constructed; const mutableOwner = mutableAlias;',
     '  const mutable = mutableOwner.admit({ bits: { parts: {} } });',
     '  const fake: Pick<typeof restored, "admit"> = { admit: (...args) => restored.admit(...args) };',
     '  const impostor = fake.admit({ bits: { parts: {} } });',
     '  const typedOwner = null as unknown as typeof restored;',
     '  const typed = typedOwner.admit({ bits: { parts: {} } });',
-    '  const wrapped = await Promise.resolve(pending);',
+    '  const wrapped = await Promise.resolve(constructed);',
     '  const arbitraryPromise = wrapped.admit({ bits: { parts: {} } });',
     '}',
   ].join("\n");
-  const test = evidenceProject("awaited-aliases", { "index.ts": text });
+  const test = evidenceProject("restored-aliases", { "index.ts": text });
   assert.deepEqual(test.program.getSyntacticDiagnostics(), []);
   const observed = test.document("observed"); assert.equal(observed.admission, "qualified");
   for (const name of ["direct", "aliased", "awaitedReceiver"]) {

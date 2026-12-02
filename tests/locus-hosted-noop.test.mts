@@ -1,5 +1,5 @@
 import { locus_map_internal } from "../src/internal/governor-maps.js";
-import { bind_fixture_actions, invoke_fixture_action, create_locus_fixture, resume_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
+import { bind_fixture_actions, invoke_fixture_action, create_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
@@ -14,7 +14,6 @@ import type { LocusActionContext } from "../src/types/locus.core.types.ts";
 
 import { create_locus_hosted_aggregate_internal, type LocusHostedAggregateStageWriter } from "../src/api/locus/locus.aggregate.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { Hson } from "../src/index.ts";
 import { test } from "node:test";
 
@@ -188,18 +187,16 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
     console.log("ok - public no-op silence, second operator, Action, private progress, and current replacement");
   }
 
-  // Existing internal authority hooks expose acceptance gates and commit listeners.
+  // The installation witness and publication listeners run only on changed state.
   {
     const map = make_map();
     const calls: string[] = [];
-    const authority = create_locus_hosted_aggregate_internal({ map,
-      prepareGate: () => { calls.push("prepare"); },
-      beforeAccept: () => { calls.push("before"); return {
-        install: () => { calls.push("install"); }, release: () => { calls.push("release"); },
-      }; },
-      gate: () => { calls.push("gate"); },
-    });
+    const authority = create_locus_hosted_aggregate_internal({ map, beforeInstall() {
+      calls.push("before");
+      return () => { calls.push("release"); };
+    } });
     const stop = authority.on_commit(() => { calls.push("commit"); });
+    const stopMap = map.commits.observe(() => { calls.push("map"); });
     try {
       const set = (value: boolean) => authority.stage(draft => {
         const game = draft.data.must("game");
@@ -212,14 +209,14 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
         unchanged.replay.operations], [false, 0, 0, [], []]);
       assert.deepEqual(calls, []);
       await set(false);
-      assert.deepEqual(calls, ["prepare", "before", "gate", "install", "commit", "release"]);
+      assert.deepEqual(calls, ["before", "map", "commit", "release"]);
       calls.length = 0;
       await set(false);
       assert.deepEqual(calls, []);
       await set(true);
       assert.equal(map.rev, 2, "no-op acceptance leaves no outstanding reservation");
-    } finally { stop(); authority.dispose(); }
-    console.log("ok - unchanged hosted results bypass gates and internal commit notifications");
+    } finally { stopMap(); stop(); authority.dispose(); }
+    console.log("ok - unchanged hosted results bypass installation and publication");
   }
 
   // Establishment without session-create uses a non-resumable projected session.
@@ -250,38 +247,6 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
       assert.equal(pair.messages("commit").length, 1);
     } finally { detach(); host.dispose(); assert.equal(pair.listeners(), 0); }
     console.log("ok - non-resumable projected no-ops add no revision or wire events");
-  }
-
-  {
-    const persistence = new MemoryCheckpointAdapter();
-    const map = make_map();
-    const locus = await resume_locus_fixture(authority_definition_from_fixture_options({ ...options(map),
-      logicalMapId: "hosted-noop-checkpoint", persistence }));
-    const pair = socket_pair();
-    const detach = bind_locus_websocket(locus, pair.server);
-    const echo = hsonLiveMap.echo.create({ transport: test_echo_transport(pair.client) });
-    try {
-      const state = persistence.state(locus.logicalMapId);
-      assert.ok(state);
-      const checkpoints = persistence.checkpointCalls.length;
-      await locus.stage(draft => data_draft(draft, "game").at(["ready"]).set(true));
-      echo.connect(); await echo.session.create();
-      await locus.stage(draft => data_draft(draft, "game").at(["ready"]).set(true));
-      assert.equal(persistence.appendCalls.length, 0);
-      assert.equal(persistence.checkpointCalls.length, checkpoints);
-      assert.deepEqual(persistence.state(locus.logicalMapId), state);
-      await locus.stage(draft => data_draft(draft, "game").at(["ready"]).set(false));
-      assert.equal(persistence.appendCalls.length, 1);
-      const after = persistence.state(locus.logicalMapId);
-      assert.ok(after);
-      assert.equal(after.commits.length, 1);
-      assert.equal(after.commits[0]?.commit.rev, 1);
-      assert.deepEqual(after.checkpoint, state.checkpoint);
-      await locus.stage(draft => data_draft(draft, "game").at(["ready"]).set(false));
-      assert.deepEqual(persistence.state(locus.logicalMapId), after);
-      assert.equal(persistence.appendCalls.length, 1);
-    } finally { echo.dispose(); detach(); locus.dispose(); assert.equal(pair.listeners(), 0); }
-    console.log("ok - public persistent no-ops leave checkpoint and durable tail unchanged");
   }
 
   {
@@ -384,31 +349,6 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
     assert.equal(locus.rev, rev);
     locus.dispose();
     console.log("ok - grouped and async-action graph commands are detached from caller mutation");
-  }
-
-  {
-    const persistence = new MemoryCheckpointAdapter();
-    let map = make_map();
-    const locus = await resume_locus_fixture(authority_definition_from_fixture_options({ ...options(map),
-      logicalMapId: "hosted-noop-durable-stage", persistence }));
-    map = locus_map_internal(locus);
-    try {
-      await locus.data.must("game").at(["ready"]).set(false);
-      assert.equal(persistence.appendCalls.length, 1);
-      persistence.failAppend = new Error("injected durable failure");
-      await assert.rejects(locus.stage(stage => {
-        stage.data.must("game").at(["ready"]).set(true);
-        stage.data.must("private").at(["ready"]).set(false);
-      }), /durably append/);
-      assert.equal(locus.rev, 1);
-      assert.equal(map.data.must("game").at(["ready"]).snap(), false);
-      assert.equal(map.data.must("private").at(["ready"]).snap(), true);
-      persistence.failAppend = new Error("injected direct failure");
-      await assert.rejects(locus.data.must("game").at(["ready"]).set(true), /durably append/);
-      assert.equal(locus.rev, 1);
-      assert.equal(map.data.must("game").at(["ready"]).snap(), false);
-    } finally { locus.dispose(); }
-    console.log("ok - direct and grouped stage share the durable append gate");
   }
 
   {

@@ -6,7 +6,7 @@
 | Managed isolation | Created and attached the implementation checkout from the exact baseline. |
 | Execution preflight | Node 22.20.0, npm 11.7.0, Chrome 158.0.8127.38, VS Code 1.148.0, and the loopback listener were found. Both locked dependency installs and the baseline library build passed in a disposable checkout. |
 | Current-cut delivery | Independently reviewed and repaired. Focused authority, transport, browser and durable controls passed. |
-| Semantic capture and restoration | Format and admission reuse identified. Owner decision pending for the minimal hosted restore option. |
+| Semantic capture and restoration | The owner approved whole-cut restoration through `locus.create`. Checkpoint B covers journal retirement, fresh initialization and the application save fixture. |
 | Integration readiness | Pending. |
 
 ## Focused verification

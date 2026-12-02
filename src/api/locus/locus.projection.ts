@@ -125,7 +125,7 @@ export function make_locus_hosted_projection_policy(
   });
 }
 
-/** Validate a complete per-library hosted classification before durable acceptance. */
+/** Validate a complete per-library hosted classification before admitting topology. */
 export function runtime_locus_ownership_entries(
   names: readonly string[],
   values: Readonly<Record<string, "private" | "shared">> | undefined,

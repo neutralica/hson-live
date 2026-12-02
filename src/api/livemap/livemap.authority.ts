@@ -66,7 +66,7 @@ export type LiveMapAuthorityTransitionPreparation = Readonly<{
   assertManagementCurrent?: () => void;
   install: () => void;
   notify: (commit: LiveMapAggregateCommit) => void;
-  /** Release planning-only state; publication/history evidence has its own owner. */
+  /** Release planning-only state; publication evidence has its own owner. */
   release?: () => void;
 }>;
 
@@ -81,7 +81,7 @@ export type LiveMapTransitionController = Readonly<{
     policy?: LiveMapTransitionNotificationPolicy,
     afterInstall?: () => void,
   ) => LiveMapAuthorityTransitionAcceptance;
-  /** Fence all local identity and competing authority changes across an async durable decision. @internal */
+  /** Fence local identity and competing transitions while installation is reserved. @internal */
   reserveAuthority: (transition: PreparedLiveMapAuthorityTransition) => () => void;
   assertLocalIdentityAllowed: () => void;
   /** Check existing transition provenance and fences without reserving. @internal */
@@ -220,7 +220,7 @@ export function make_livemap_transition_controller(
       throw new LiveMapTransitionError("LIVEMAP_TRANSITION_DISCARDED", `Prepared ${label} transition was discarded.`);
     }
     if (reserved !== undefined && reserved !== transition) {
-      throw new LiveMapTransitionError("LIVEMAP_TRANSITION_STALE", `Prepared ${label} transition is fenced by a durable decision.`);
+      throw new LiveMapTransitionError("LIVEMAP_TRANSITION_STALE", `Prepared ${label} transition is fenced by another installation reservation.`);
     }
     if (record.state === "stale") {
       // A revoked grant can fail inside its reservation. Once the reservation
@@ -233,7 +233,7 @@ export function make_livemap_transition_controller(
     const pending = record.pending!;
     if (reserved !== transition && (record.baseRevision !== getRevision()
       || record.generation !== generation || !pending.baseStillCurrent())) stale(record);
-    // A durable reservation retains the candidate, never its revoked grant.
+    // A reservation retains the prepared candidate. Its management grant can still be revoked.
     // Unchanged acceptance has no installation callback to perform this check.
     try { pending.assertManagementCurrent?.(); } catch (cause) { stale(record, cause); }
     if (record.commit.changed) {
@@ -298,7 +298,7 @@ export function make_livemap_transition_controller(
     discardAuthority,
     invalidate(): void {
       if (reserved !== undefined) throw new LiveMapTransitionError(
-        "LIVEMAP_MANAGED_MUTATION_REJECTED", "LiveMap authority is reserved by a pending durable decision.",
+        "LIVEMAP_MANAGED_MUTATION_REJECTED", "LiveMap authority has a pending installation reservation.",
       );
       generation += 1;
     },

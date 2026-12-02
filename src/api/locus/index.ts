@@ -2,7 +2,6 @@ export { bind_locus_websocket } from "./locus.websocket.js";
 export { bind_locus_http } from "./locus.http.js";
 export type { LocusHttpBinding } from "./locus.http.js";
 export type { LocusWebSocketLike } from "./locus.websocket.js";
-export { LocusPersistenceError, LocusPersistenceAppendUncertainError } from "./locus.persistence.error.js";
 export {
   decode_locus_graph_content,
   encode_locus_graph_content,
@@ -15,7 +14,6 @@ export {
 } from "./locus.error.js";
 export { create_live_trace_collector } from "./locus.trace.collector.js";
 export { create_live_trace_console_sink } from "./locus.trace.console.js";
-export type { LocusPersistenceErrorCode } from "./locus.persistence.error.js";
 export type { LocusGraphContentCodecErrorCode } from "./locus.graph-content-codec.js";
 export {
   LocusAuthorityError,
@@ -39,7 +37,6 @@ export type {
   LocusDefinitions,
   LocusLocalLibraryDefinition,
   LocusDefinitionOptions,
-  LocusResumeOptions,
   LocusActionDedupeSchedule,
   LocusActionDedupeOptions,
   LocusActionDedupeDiagnostics,
@@ -57,7 +54,6 @@ export type {
   LocusSessionHtmlNow,
   Locus,
   LocusStage,
-  LocusPersistenceAdapter,
   LocusActivityKind,
   LocusActivityState,
   LocusActivitySnapshot,

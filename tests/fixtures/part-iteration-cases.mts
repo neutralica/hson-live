@@ -1,9 +1,10 @@
+import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { HsonSchema as SchemaHandle } from "../../src/api/schema/hson-schema.js";
 import { body_root, complete_hson } from "../helpers/document-library.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
-import { read_livemap_part_internal as readPart, make_livemap_mirror_from_semantic_checkpoint_internal as restore,
+import { read_livemap_part_internal as readPart,
   prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.libraries.ts";
 import { document_scoped_libraries_semantically_equal as scopedEqual } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
@@ -276,8 +277,8 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
         assert.equal(row.bindings.find(binding => binding.name === 'row')!.quid, row.rootQuid);
         assert.equal(row.bindings.find(binding => binding.name === 'root')!.quid, row.rootQuid);
       }
-      const checkpoint = owner(map).captureSemanticCheckpoint(), resumed = restore(checkpoint);
-      const left = checkpoint.libraries.find(library => library.name === 'page')!, right = owner(resumed).captureSemanticCheckpoint().libraries.find(library => library.name === 'page')!;
+      const resumed = restore_test_semantic_state(map);
+      const left = owner(map).captureSemanticState().libraries.find(library => library.name === 'page')!, right = owner(resumed).captureSemanticState().libraries.find(library => library.name === 'page')!;
       assert.ok(left.scopes && right.scopes && left.css && right.css);
       assert.ok(scopedEqual({ root: left.root, scopes: left.scopes, css: left.css }, { root: right.root, scopes: right.scopes, css: right.css }));
       atomic(map, () => insert([blocks[0], { kind: 'absent', text: 'late' }]));
@@ -301,7 +302,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       page.document.attrs.set({ kind: 'path', path: [0, 0, 1, 0, 0] }, 'title', 'edited');
       page.document.content.remove(target, 1);
       assert.equal(scopes(map).occurrences.length, 0); assert.equal(page.css.snapshot(), '');
-      assert.ok(owner(map).captureSemanticCheckpoint().libraries.find(library => library.name === 'page')!.scopes);
+      assert.ok(owner(map).captureSemanticState().libraries.find(library => library.name === 'page')!.scopes);
       assert.match(page.hson(), /title="edited"/);
     });
     check('iteration: public writes retain nested ordinary iteration namespaces and leave flat writes flat', () => {
@@ -322,7 +323,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       assert.equal(new Set(labels.map(scope => scope.rootQuid)).size, 3);
       assert.ok(labels.every(scope => rows.some(row => row.lifetime === scope.parent)));
       assert.deepEqual(leaves(page.root()), ['a', 'b', 'c']);
-      assert.doesNotThrow(() => owner(map).captureSemanticCheckpoint());
+      assert.doesNotThrow(() => owner(map).captureSemanticState());
     });
     check('iteration: public preparation discards identities after allocator or final Schema rejection', () => {
       const map = hsonLiveMap.fromLibraries({ parts: { parts: column }, page: { document: '<main <i/>/>' } });
@@ -403,8 +404,8 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       finally { allocator(aggregate.identityEpoch().owner, undefined); }
     });
     check("connector iteration: public write, same-batch hosted admission and portable scoped restoration", () => {
-      const map = columnMap(), checkpoint = owner(map).captureSemanticCheckpoint(), resumed = restore(checkpoint);
-      const left = checkpoint.libraries.find(library => library.name === 'page')!, right = owner(resumed).captureSemanticCheckpoint().libraries.find(library => library.name === 'page')!;
+      const map = columnMap(), resumed = restore_test_semantic_state(map);
+      const left = owner(map).captureSemanticState().libraries.find(library => library.name === 'page')!, right = owner(resumed).captureSemanticState().libraries.find(library => library.name === 'page')!;
       assert.ok(left.scopes && right.scopes && left.css && right.css);
       assert.ok(scopedEqual({ root: left.root, scopes: left.scopes, css: left.css }, { root: right.root, scopes: right.scopes, css: right.css }));
       assert.doesNotMatch(JSON.stringify(left), /for:|per:|hson-part|#\{/);
@@ -414,9 +415,9 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       const hosted = hsonLiveMap.fromLibraries({}), authority = owner(hosted), manager = {};
       authority.claimManagement(manager);
       try {
-        const before = authority.captureSemanticCheckpoint();
+        const before = authority.captureSemanticState();
         const prepared = hostedAdd(hosted, manager, { page: { document: connector }, parts: { parts: column } });
-        assert.deepEqual(authority.captureSemanticCheckpoint(), before);
+        assert.deepEqual(authority.captureSemanticState(), before);
         authority.accept(prepared.transition, 'isolate', prepared.afterInstall);
         assert.deepEqual(leaves(doc(hosted).root()), ['Title', 'Paragraph']);
         assert.equal(scopes(hosted).occurrences.length, 3);

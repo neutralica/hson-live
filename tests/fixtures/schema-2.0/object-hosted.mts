@@ -3,9 +3,8 @@ import test from "node:test";
 import { Hson, bind_locus_http, decode_ssr_bootstrap, encode_ssr_bootstrap, hsonLiveMap } from "../../../src/index.js";
 import { hson_schema_digest, compiled_hson_schema_of } from "../../../src/api/schema/hson-schema.js";
 import { HsonSchemaError } from "../../../src/api/livemap/livemap.error.js";
-import { MemoryCheckpointAdapter } from "../../helpers/memory-checkpoint-adapter.mjs";
 
-test("governed writes, SSR continuation, Echo reconciliation and durable recovery use the authored wildcard", async () => {
+test("governed writes, SSR continuation, Echo current replacement and selected restoration use the authored wildcard", async () => {
   const schema = Hson.schema`<hson:schema:data <object <any <number> 'id' <string>>>>`;
   const digest = "095d5e58ed3ed2cb083fe8a57decbb92485a25fe3f0e6d1f3071bb92bb559821";
   const inputs = { state: { json: { id: "a", x: 2 }, schema, access: "shared" },
@@ -27,10 +26,10 @@ test("governed writes, SSR continuation, Echo reconciliation and durable recover
     }
   } finally { stop(); }
 
-  const persistence = new MemoryCheckpointAdapter();
   const logicalMapId = "schema2-wildcard";
-  const config = { logicalMapId, persistence, authorizeProjection: () => ({ libraries: ["page", "state"] }) };
-  const locus = await hsonLiveMap.locus.resume(inputs, config);
+  const config = { logicalMapId, authorizeProjection: () => ({ libraries: ["page", "state"] }) };
+  const locus = hsonLiveMap.locus.create(inputs, config);
+  let saved = "";
   try {
     const session = await locus.session.create({ libraries: ["page","state"] }, { connection: { principalId: "reader" } });
     const cut = session.now({ html: "page" });
@@ -59,26 +58,22 @@ test("governed writes, SSR continuation, Echo reconciliation and durable recover
         assert.deepEqual(compiled_hson_schema_of(restored).graph, compiled_hson_schema_of(schema).graph);
       } finally { echo.dispose(); }
     } finally { binder.dispose(); }
-    await hsonLiveMap.locus.checkpoint(locus);
     await locus.stage(draft => draft.data.must("state").at(["x"]).set(-0));
+    saved = JSON.stringify(locus.cut({ data: ["state"], documents: [] }));
+    await locus.stage(draft => draft.data.must("state").at(["x"]).set(4));
   } finally { locus.dispose(); }
 
-  const saved = persistence.state(logicalMapId)!;
-  assert.equal(saved.commits.length, 1);
-  const checkpoint = saved.checkpoint;
-  assert.equal(checkpoint.format, "hson-locus-durable-aggregate-checkpoint");
-  assert.equal(checkpoint.registry.libraries.find(entry => entry.name === "state")?.schemaDigest, digest);
-  const registry = { ...checkpoint.registry, libraries: checkpoint.registry.libraries.map(entry =>
+  const save: ReturnType<typeof locus.cut> = JSON.parse(saved);
+  const { libs } = save;
+  assert.equal(libs.registry.libraries.find(entry => entry.name === "state")?.schemaDigest, digest);
+  const registry = { ...libs.registry, libraries: libs.registry.libraries.map(entry =>
     entry.name === "state" ? { ...entry, schemaDigest: "0".repeat(64) } : entry) };
-  const schemaChunk = checkpoint.chunks.find(chunk => chunk.owner === "state" && chunk.part === "schema");
-  assert.ok(schemaChunk);
-  const chunks = checkpoint.chunks.map(chunk => chunk === schemaChunk ? { ...chunk, sha256: "0".repeat(64) } : chunk);
-  for (const corrupt of [{ ...checkpoint, registry }, { ...checkpoint, registryDigest: "0".repeat(64) }, { ...checkpoint, chunks }]) {
-    persistence.seed(logicalMapId, { ...saved, checkpoint: corrupt });
-    await assert.rejects(hsonLiveMap.locus.resume(inputs, config), { code: "LOCUS_PERSISTED_STATE_INVALID" });
+  const libraries = libs.libraries.map(entry =>
+    entry.name === "state" ? { ...entry, schemaDigest: "0".repeat(64) } : entry);
+  for (const corrupt of [{ ...libs, registry }, { ...libs, registryDigest: "0".repeat(64) }, { ...libs, libraries }]) {
+    assert.throws(() => hsonLiveMap.locus.create(inputs, { ...config, restore: { libs: corrupt } }));
   }
-  persistence.seed(logicalMapId, saved);
-  const recovered = await hsonLiveMap.locus.resume(inputs, config);
+  const recovered = hsonLiveMap.locus.create(inputs, { ...config, restore: save });
   try {
     const state = recovered.data.must("state");
     assert.ok(Object.is(state.snap(["x"]), -0));
@@ -91,6 +86,6 @@ test("governed writes, SSR continuation, Echo reconciliation and durable recover
     }));
     assert.equal(recovered.rev, rev);
     assert.ok(Object.is(state.snap(["x"]), -0));
-    assert.equal(persistence.state(logicalMapId)?.commits.length, 1);
+    assert.equal(recovered.doc.must("page").render().includes("Ready"), true);
   } finally { recovered.dispose(); }
 });

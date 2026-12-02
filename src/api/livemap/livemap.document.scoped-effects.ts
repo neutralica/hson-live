@@ -391,8 +391,8 @@ export function prepare_document_scoped_css_operation(before: PreparedDocumentSc
   return Object.freeze({ ...next, effects: Object.freeze([effect]) });
 }
 
-/** Compare immutable effect evidence with its semantic operation before durable
- * encoding. CSS reference translation uses evidence only, never current state. */
+/** Compare immutable effect evidence with its semantic operation before encoding.
+ * CSS reference translation uses evidence only, never current state. */
 export function scoped_effect_matches_operation(effect: DocumentScopedEffect, operation: DocumentGraphOp | LiveMapCssOp): boolean {
   if (operation.domain === "graph") return effect.graph === encode_scoped_effect_graph_operation(operation);
   let index = 0;

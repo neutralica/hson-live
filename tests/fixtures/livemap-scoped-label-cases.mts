@@ -34,13 +34,13 @@ function receiver(input: PortableDocumentScopedLibrary) {
 }
 function unchanged(f: ReturnType<typeof receiver>, run: () => void) {
   const graph = f.a.root(f.owner), css = f.a.stylesheet(f.owner), scopes = f.a.documentScopes(f.owner);
-  const overlay = f.a.documentOverlay(f.owner), checkpoint = f.a.captureSemanticCheckpoint();
+  const overlay = f.a.documentOverlay(f.owner), checkpoint = f.a.captureSemanticState();
   const revision = f.map.rev, ledger = f.a.identityEpoch().issued(), epoch = f.a.identityEpoch().current();
   let commits = 0; const off = f.map.commits.observe(() => commits++);
   try { run(); } finally { off(); }
   assert.equal(f.a.root(f.owner), graph); assert.equal(f.a.stylesheet(f.owner), css);
   assert.equal(f.a.documentScopes(f.owner), scopes); assert.equal(f.a.documentOverlay(f.owner), overlay);
-  assert.deepEqual(f.a.captureSemanticCheckpoint(), checkpoint); assert.equal(f.map.rev, revision);
+  assert.deepEqual(f.a.captureSemanticState(), checkpoint); assert.equal(f.map.rev, revision);
   assert.equal(f.a.identityEpoch().issued(), ledger); assert.equal(f.a.identityEpoch().current(), epoch);
   assert.equal(commits, 0);
 }

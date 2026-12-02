@@ -1,9 +1,8 @@
-import { resume_locus_fixture, authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
+import { create_locus_fixture, authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { client_projection_map } from "./helpers/client-projection.mts";
 import assert from "node:assert/strict";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { Hson, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { create_registry_locus_internal } from "../src/api/locus/locus.registry.ts";
@@ -15,7 +14,7 @@ import { make_locus_hosted_projection_policy, normalize_locus_effective_projecti
 import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { test } from "node:test";
 
-await test("Selected capture excludes unselected state and remains checkpointable", async () => {
+await test("Selected capture excludes unselected state and can be saved without private state", async () => {
   const Data: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
   const Page: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const privateValue = `PRIVATE_ROOT_SENTINEL${"x".repeat(65 * 1024 * 1024)}`;
@@ -143,17 +142,16 @@ await test("Selected capture excludes unselected state and remains checkpointabl
   const oversizedEffective = await normalize_locus_effective_projection(oversizedPolicy, { libraries: ["selected"] });
   assert.throws(() => capture_selected_authority_projection_snapshot(oversized, oversizedEffective), /malformed/i);
 
-  const persistence = new MemoryCheckpointAdapter();
   const persistentMap = hsonLiveMap.fromLibraries({
     page: { document: '<main <p "PERSISTENT_PUBLIC"/>/>', schema: Page },
     privateSignal: { json: { value: "small" }, schema: Data },
   });
-  const persistent = await resume_locus_fixture({ ...authority_definitions_from_map_fixture(persistentMap, [{ name: "page", ownership: "shared" }, { name: "privateSignal", ownership: "private" }]),
-    logicalMapId: "selected-capture-z3a", persistence, defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }) });
+  const persistent = create_locus_fixture({ ...authority_definitions_from_map_fixture(persistentMap, [{ name: "page", ownership: "shared" }, { name: "privateSignal", ownership: "private" }]),
+    logicalMapId: "selected-capture-z3a", defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }) });
   await persistent.stage((draft) => { const privateLib = draft.data.must("privateSignal");
     privateLib.at(["value"]).set("p".repeat(5 * 1024 * 1024)); });
-  assert.equal(persistence.appendCalls.length, 1);
-  await hsonLiveMap.locus.checkpoint(persistent);
+  const saved = persistent.cut({ documents: ["page"] });
+  assert.doesNotMatch(JSON.stringify(saved), /privateSignal/);
   persistent.dispose();
   process.stdout.write("Z3A selected capture acceptance passed.\n");
 });

@@ -18,12 +18,13 @@ function inventory(root) {
 }
 const errors = error => [error, ...(error instanceof AggregateError ? error.errors.flatMap(errors) : []),
   ...(error?.cause instanceof Error ? errors(error.cause) : [])];
-export async function hostedFailures({ session, endpoint, url, recovered = false, flat = false, nativeFaults = false, revision }) {
-  const modes = recovered ? ['recovered', 'publish', 'cleanup', 'carrier-cleanup'] :
-    ['missing', 'duplicate', 'misplaced', 'forged', 'foreign', 'css', 'preflight', 'stale', 'carrier', 'native', 'mirror', 'transport'];
+export async function hostedFailures({ session, endpoint, url, recovered = false, flat = false, nativeFaults, revision }) {
   const nativeModes = ['remove-after', 'remove-before', 'insert-after', 'insert-before', 'sibling-remove', 'sibling-insert',
     'parent-fault', 'native-and-cleanup', 'persistent-remove', 'persistent-insert', 'persistent-silent-insert'];
-  if (nativeFaults) modes.push(...nativeModes);
+  const modes = nativeFaults !== undefined
+    ? nativeModes.filter(mode => mode.startsWith('persistent-') === (nativeFaults === 'persistent'))
+    : recovered ? ['recovered', 'publish', 'cleanup', 'carrier-cleanup'] :
+      ['missing', 'duplicate', 'misplaced', 'forged', 'foreign', 'css', 'preflight', 'stale', 'carrier', 'native', 'mirror', 'transport'];
   for (const mode of modes) {
     const frame = document.createElement('iframe');
     const loaded = new Promise(resolve => { frame.onload = resolve; });
@@ -95,7 +96,7 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
         replaySeen = true;
         recoveredNodes = inventory(root);
         receivingDocument = echo_map_internal(echo).doc.must('page').document;
-        if (nativeFaults) {
+        if (flat) {
           assert(echo.sync.appliedRev === revision && revision - session.cut.libs.revision >= 3, 'Multiple accepted revisions recovered before failure');
           assert(['p','q'].map(id => doc.getElementById(`rollback-${id}`))
             .every(parent => parent.children.length === 3 && parent.firstChild.id.startsWith('recovery-')), 'Both nested parents require restoration');

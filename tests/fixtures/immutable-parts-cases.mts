@@ -7,10 +7,8 @@ import { projected_value_to_hson_root } from "../../src/core/projected-value-gra
 import { admit_projected_value } from "../../src/core/projected-value-admission.js";
 import { mint_hson_node_quid } from "../../src/core/hson-node-quid.js";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.js";
-import { resume_registry_locus } from "../../src/api/locus/locus.registry.persistence.js";
 import { enable_interactions } from "../../src/api/interactions/interactions.js";
 import { locus_map_internal } from "../../src/internal/governor-maps.js";
-import { MemoryCheckpointAdapter } from "../helpers/memory-checkpoint-adapter.mts";
 import { admit_part_library, PART_COLLECTION_VALIDATION } from "../../src/api/livemap/livemap.parts.js";
 import { make_livemap_registry_authority } from "../../src/api/livemap/livemap.core.js";
 import type { LiveMapAggregateWrite } from "../../src/api/livemap/livemap.library.js";
@@ -27,7 +25,7 @@ const fixture = () => hsonLiveMap.fromLibraries({ parts: { parts: { p: part } },
 /** Include identity, history, occurrence and notification effects in every rejection probe. */
 function rejection(map: ReturnType<typeof fixture> | ReturnType<typeof snapshotFixture>, run: () => unknown,
   pattern: RegExp | ((error: unknown) => boolean) = /Immutable Part.*parts.*p/) {
-  const authority = owner(map), before = authority.captureSemanticCheckpoint(), ledger = authority.identityEpoch().issued();
+  const authority = owner(map), before = authority.captureSemanticState(), ledger = authority.identityEpoch().issued();
   const epoch = authority.identityEpoch().current(), stats = authority.telemetry();
   const occurrence = map.doc.page.root(), css = map.doc.page.css.snapshot();
   const identity = authority.libraries()[0]!, overlay = authority.projectedOverlay(identity);
@@ -36,7 +34,7 @@ function rejection(map: ReturnType<typeof fixture> | ReturnType<typeof snapshotF
     authority.observeRestore(() => publications++), authority.observeAuthorityPosition(() => publications++),
     map.parts.parts.at([]).watch(() => publications++), map.parts.parts.p.feed(() => publications++)];
   try { assert.throws(run, pattern); } finally { stops.forEach(stop => stop()); }
-  assert.deepEqual(authority.captureSemanticCheckpoint(), before); assert.equal(authority.identityEpoch().issued(), ledger);
+  assert.deepEqual(authority.captureSemanticState(), before); assert.equal(authority.identityEpoch().issued(), ledger);
   assert.equal(authority.identityEpoch().current(), epoch); assert.equal(authority.projectedOverlay(identity), overlay);
   assert.equal(authority.telemetry().acceptedTransitions, stats.acceptedTransitions);
   assert.equal(authority.telemetry().aggregatePublications, stats.aggregatePublications);
@@ -237,9 +235,9 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       writer.parts.parts.at(["constructed", "document"]).set('<strong hson:part "Final"/>');
       collection.setKey("parent", { kind: "document", document: '<section hson:part <hson-part lib="parts" at="later"/>/>' });
     });
-    const before = owner(map).captureSemanticCheckpoint();
+    const before = owner(map).captureSemanticState();
     assert.throws(() => map.addLibraries({ unavailable: { document: root.at(["parent"]).write() } }), /Unknown Part member/);
-    assert.deepEqual(owner(map).captureSemanticCheckpoint(), before);
+    assert.deepEqual(owner(map).captureSemanticState(), before);
     // The receiving Document precedes dependency admission within this transaction.
     map.batch(writer => {
       writer.doc.page.graph({ domain: "graph", op: "insert-content", target: { kind: "path", path: validate_document_path([0, 0, 1, 0]) }, index: 1,
@@ -258,11 +256,9 @@ export async function immutable_part_cases(check: (name: string, run: () => void
   });
 
   await check("Part snapshot checkpoint and topology installation preserve existing baselines and reject rollback", () => {
-    const map = snapshotFixture(), authority = owner(map), capture = map.capture(), checkpoint = authority.captureSemanticCheckpoint();
+    const map = snapshotFixture(), authority = owner(map), capture = map.capture();
     const changed = capture.libraries.map(item => item.name === "parts" ? { ...item, root: encode_hosted_root(graph({ p: other })) } : item);
     rejection(map, () => map.restore({ ...capture, libraries: changed }));
-    rejection(map, () => authority.installSemanticCheckpoint({ ...checkpoint, libraries: checkpoint.libraries.map(item =>
-      item.name === "parts" ? { ...item, root: graph({ p: other }) } : item) }));
     const missing = hsonLiveMap.fromLibraries({ state: { json: {} } }).capture();
     rejection(map, () => authority.restoreLibraries(missing));
     const changedFamily = hsonLiveMap.fromLibraries({ parts: { document: "<main/>" } }).capture();
@@ -273,7 +269,6 @@ export async function immutable_part_cases(check: (name: string, run: () => void
     map.restore(expanded);
     assert.deepEqual(map.parts.parts.at(["expansion"]).snap(), other);
     rejection(map, () => map.restore(capture), /Immutable Part.*expansion/);
-    rejection(map, () => authority.installSemanticCheckpoint(checkpoint), /Immutable Part.*expansion/);
     const exactMap = snapshotFixture(), exactAuthority = owner(exactMap), exact = exactAuthority.captureHosted();
     exactMap.parts.parts.at([]).object.setKey("hostedNew", other);
     rejection(exactMap, () => exactAuthority.restoreHosted(exact), /Immutable Part.*hostedNew/);
@@ -300,33 +295,25 @@ export async function immutable_part_cases(check: (name: string, run: () => void
     } finally { authority.releaseManagement(manager); }
   });
 
-  await check("Locus immutable Part rejection preserves history, durable records and Document occurrences", async () => {
-    const persistence = new MemoryCheckpointAdapter(), definitions = { parts: { parts: { p: part }, access: "shared" },
+  await check("Locus immutable Part rejection preserves Documents and restored baselines", async () => {
+    const definitions = { parts: { parts: { p: part }, access: "shared" },
       page: { document: '<html <head/> <body <main <hson-part lib="parts" at="p" text="Existing"/>/>/>/>', access: "shared" } } as const;
-    const options = { logicalMapId: "immutable-parts", persistence };
-    const locus = await hsonLiveMap.locus.resume(definitions, options), map = locus_map_internal(locus);
+    const locus = hsonLiveMap.locus.create(definitions);
+    let cut: ReturnType<typeof locus.cut>;
     try {
-      const before = owner(map).captureSemanticCheckpoint(), ledger = owner(map).identityEpoch().issued(), records = persistence.appendCalls.length;
-      let notifications = 0; const stop = map.commits.observe(() => notifications++);
+      const before = locus.cut();
       await assert.rejects(locus.parts.parts.p.replace(part), /Immutable Part/);
       await assert.rejects(locus.stage(writer => { writer.parts.parts.p.delete(); writer.parts.parts.at([]).object.setKey("p", part); }), /Immutable Part/);
-      assert.deepEqual(owner(map).captureSemanticCheckpoint(), before); assert.equal(owner(map).identityEpoch().issued(), ledger);
-      assert.equal(persistence.appendCalls.length, records); assert.equal(notifications, 0); stop();
+      assert.deepEqual(locus.cut(), before);
       await locus.parts.parts.at([]).object.setKey("new", other);
-      await locus.admit({ runtime: { json: { count: 1 }, access: "shared" } });
-      await hsonLiveMap.locus.checkpoint(locus);
+      cut = locus.cut();
     } finally { locus.dispose(); }
-    const restarted = await hsonLiveMap.locus.resume(definitions, options);
-    try { assert.deepEqual(restarted.parts.parts.at(["new"]).snap(), other);
-      await assert.rejects(restarted.parts.parts.p.delete(), /Immutable Part/);
-    } finally { restarted.dispose(); }
-    const deployment = hsonLiveMap.fromLibraries({ parts: { parts: { p: other } }, page: { document: "<main/>" } });
-    enable_interactions(deployment);
-    const before = deployment.capture(), ledger = owner(deployment).identityEpoch().issued(), persisted = persistence.state(options.logicalMapId);
-    await assert.rejects(resume_registry_locus({ ...options, map: deployment,
-      libraries: [{ name: "parts", ownership: "shared" }, { name: "page", ownership: "shared" }] }), /Immutable Part.*durable resume/);
-    assert.deepEqual(deployment.capture(), before); assert.equal(owner(deployment).identityEpoch().issued(), ledger);
-    assert.deepEqual(persistence.state(options.logicalMapId), persisted);
-    assert.equal(deployment.data("runtime"), undefined);
+    const restored = hsonLiveMap.locus.create(definitions, { restore: cut });
+    try {
+      assert.deepEqual(restored.parts.parts.at(["new"]).snap(), other);
+      await assert.rejects(restored.parts.parts.p.delete(), /Immutable Part/);
+    } finally { restored.dispose(); }
+    assert.throws(() => hsonLiveMap.locus.create({ ...definitions, parts: { parts: { p: other } } }, { restore: cut }), /Immutable Part/);
   });
+
 }

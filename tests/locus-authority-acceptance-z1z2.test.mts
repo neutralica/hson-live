@@ -1,19 +1,14 @@
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, type HsonSchema } from "../src/index.ts";
-import { resume_registry_locus } from "../src/api/locus/locus.registry.persistence.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
-import type { LocusHostedAggregateStageWriter } from "../src/api/locus/locus.aggregate.ts";
-import { create_persistent_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.persistence.ts";
-import { LocusPersistenceAppendUncertainError } from "../src/api/locus/locus.persistence.error.ts";
+import { create_locus_hosted_aggregate_internal, type LocusHostedAggregateStageWriter } from "../src/api/locus/locus.aggregate.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { encode_locus_client_message } from "../src/api/locus/locus.protocol.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { LocusSynchronizationInvalidation } from "../src/api/locus/locus.transport.internal.ts";
 import type { LocusOrderedSynchronizationOutput } from "../src/api/locus/locus.transport.internal.ts";
 import type { LocusHostedAggregateRecoveryCursor } from "../src/api/locus/locus.aggregate.transport.internal.ts";
-import type { LocusHostedAggregatePersistedCommit } from "../src/api/locus/locus.aggregate.persistence.ts";
 import { test } from "node:test";
 
 await test("Locus authority installs commands independently of current-cut recipients", async () => {
@@ -37,33 +32,6 @@ await test("Locus authority installs commands independently of current-cut recip
     let resolve!: () => void;
     const promise = new Promise<void>((done) => { resolve = done; });
     return { promise, resolve };
-  }
-  class MemoryPersistence extends MemoryCheckpointAdapter {
-    mode: "normal" | "clean" | "uncertain" = "normal";
-    pendingAppend: ReturnType<typeof deferred> | undefined;
-    enteredAppend: ReturnType<typeof deferred> | undefined;
-
-    deferNextAppend() {
-      const entered = deferred();
-      const release = deferred();
-      this.enteredAppend = entered;
-      this.pendingAppend = release;
-      return { entered: entered.promise, release: release.resolve };
-    }
-    override async appendCommit(record: LocusHostedAggregatePersistedCommit): Promise<void> {
-      this.enteredAppend?.resolve();
-      const pending = this.pendingAppend;
-      this.pendingAppend = undefined;
-      this.enteredAppend = undefined;
-      if (pending) await pending.promise;
-      if (this.mode === "clean") { this.mode = "normal"; throw new Error("clean append rejection"); }
-      await super.appendCommit(record);
-      if (this.mode === "uncertain") {
-        this.mode = "normal";
-        throw new LocusPersistenceAppendUncertainError();
-      }
-    }
-    get commits(): readonly unknown[] { return this.states.values().next().value?.commits ?? []; }
   }
   function pair() {
     const toServer = new Set<(raw: string) => void>();
@@ -100,14 +68,12 @@ await test("Locus authority installs commands independently of current-cut recip
     return { ...connection, close, credential: created.credential };
   }
 
-  // A representation too large for one feed leaves durable acceptance and an
-  // unrelated customer's ordered feed intact.
+  // A representation too large for one feed leaves the authority and
+  // another recipient's ordered feed intact.
   {
-    const persistence = new MemoryPersistence();
     const map = make_map();
-    const host = await resume_registry_locus({ map, libraries,
-      defaultProjection: { libraries: ["A"] }, authorizeProjection: ({ requested }) => requested,
-      logicalMapId: "z1z2-recipient-overflow", persistence });
+    const host = create_locus_hosted_aggregate_authority_internal({ map, libraries,
+      defaultProjection: { libraries: ["A"] }, authorizeProjection: ({ requested }) => requested });
     let installed = 0;
     internal_livemap_aggregate_authority(map).observe(() => { installed += 1; });
     const a = await session(host, "A");
@@ -117,58 +83,16 @@ await test("Locus authority installs commands independently of current-cut recip
       draft.data.must("A").at(["value"]).set(huge);
       draft.data.must("B").at(["value"]).set("B-small");
     });
-    assert.deepEqual([map.rev, installed, persistence.appendCalls.length, persistence.commits.length], [1, 1, 1, 1]);
+    assert.deepEqual([map.rev, installed], [1, 1]);
     assert.equal(messages(a, "commit").length, 0);
     assert.equal(messages(b, "commit").length, 1);
     await host.stage((draft) => draft.data.must("A").at(["value"]).set("A-small"));
-    assert.deepEqual([map.rev, installed, persistence.appendCalls.length, persistence.commits.length], [2, 2, 2, 2]);
+    assert.deepEqual([map.rev, installed], [2, 2]);
     assert.equal(messages(a, "commit").length, 0);
     assert.equal(messages(b, "progress").length, 1);
+    assert.equal(map.data.must("A").snap(["value"]), "A-small");
+    assert.equal(map.data.must("B").snap(["value"]), "B-small");
     host.dispose();
-    const restoredMap = make_map();
-    const restored = await resume_registry_locus({ map: restoredMap, libraries,
-      logicalMapId: "z1z2-recipient-overflow", persistence });
-    assert.equal(restored.rev, 2);
-    assert.equal(restoredMap.data.must("A").snap(["value"]), "A-small");
-    assert.equal(restoredMap.data.must("B").snap(["value"]), "B-small");
-    restored.dispose();
-  }
-
-  // Clean rejection leaves no durable/runtime effect and permits a later append.
-  {
-    const persistence = new MemoryPersistence();
-    const map = make_map();
-    const host = await resume_registry_locus({ map, libraries,
-      logicalMapId: "z1z2-clean-append", persistence });
-    persistence.mode = "clean";
-    await assert.rejects(host.stage((draft) => draft.data.must("A").at(["value"]).set("A1")), /durably append/i);
-    assert.equal(map.rev, 0);
-    assert.equal(persistence.commits.length, 0);
-    await host.stage((draft) => draft.data.must("A").at(["value"]).set("A2"));
-    assert.equal(map.rev, 1);
-    assert.equal(persistence.commits.length, 1);
-    host.dispose();
-  }
-
-  // A write-then-uncertain error fences the old runtime; restoration observes
-  // the single durable revision and no blind retry duplicates its record.
-  {
-    const persistence = new MemoryPersistence();
-    const map = make_map();
-    const host = await resume_registry_locus({ map, libraries,
-      logicalMapId: "z1z2-uncertain-append", persistence });
-    persistence.mode = "uncertain";
-    await assert.rejects(host.stage((draft) => draft.data.must("A").at(["value"]).set("A1")), /durably append/i);
-    assert.equal(map.rev, 0);
-    assert.equal(persistence.commits.length, 1);
-    await assert.rejects(host.stage((draft) => draft.data.must("A").at(["value"]).set("A2")), /faulted/i);
-    assert.equal(persistence.appendCalls.length, 1);
-    host.dispose();
-    const restored = await resume_registry_locus({ map: make_map(), libraries,
-      logicalMapId: "z1z2-uncertain-append", persistence });
-    assert.equal(restored.rev, 1);
-    assert.equal(restored.data.must("A").snap(["value"]), "A1");
-    restored.dispose();
   }
 
   // A disconnected credential carries no publication obligation. The new
@@ -355,6 +279,30 @@ await test("Locus authority installs commands independently of current-cut recip
     release.resolve();
   }
 
+  // Synchronous activity observers can displace a feed while it opens.
+  // A displaced opening releases its activity and sends no graph frames.
+  {
+    let activity = 0;
+    let close = () => {};
+    const server = create_locus_hosted_aggregate_authority_internal({ map: make_map(), libraries,
+      internal: { acquireRecoveryActivity() {
+        activity += 1;
+        close();
+        return () => { activity -= 1; };
+      } } });
+    const attachment = server.attach(() => {});
+    close = attachment.close;
+    await attachment.operations.submit({ type: "session-create", id: "create-interrupted" });
+    const outputs: LocusOrderedSynchronizationOutput[] = [];
+    attachment.synchronization.open({ type: "recover", id: "interrupted", logicalMapId: server.logicalMapId },
+      output => { outputs.push(output); });
+    await settle();
+    assert.equal(activity, 0);
+    assert.equal(server.debug().connections, 0);
+    assert.deepEqual(outputs, []);
+    server.dispose();
+  }
+
   // A feed opened from an installation observer already includes that
   // installed revision in its cut. Its first successor must be the next turn.
   {
@@ -378,57 +326,47 @@ await test("Locus authority installs commands independently of current-cut recip
     server.dispose();
   }
 
-  // A held durable decision reserves local identity and session admission.
+  // A failed preparation leaves the installed state and management reservation usable.
   {
-    const persistence = new MemoryPersistence();
     const map = make_map();
-    const authorization = deferred();
-    const host = await resume_registry_locus({ map, libraries,
-      logicalMapId: "z1z2-reservation", persistence,
-      authorizeProjection: async ({ requested }) => { await authorization.promise; return requested; } });
-    const pending = persistence.deferNextAppend();
-    const mutation = host.stage((draft) => draft.data.must("A").at(["value"]).set("A1"));
-    await pending.entered;
-    const aggregate = internal_livemap_aggregate_authority(map);
-    const library = aggregate.libraries()[0]!;
-    assert.throws(() => aggregate.acquireLocalProjectedIdentity(library, [], "00004b001"), /reserved/i);
-    const connection = pair();
-    bind_locus_websocket(host, connection.socket);
-    connection.client.send(encode_locus_client_message({ type: "session-create", id: "racing-create", projection: { libraries: ["A"] } }));
-    authorization.resolve();
-    await settle();
-    assert.equal(messages(connection, "session-created").length, 0);
-    pending.release();
-    await mutation;
-    await settle();
-    assert.equal(messages(connection, "session-created").length, 1);
-    connection.client.send(JSON.stringify({ type: "recover", id: "racing-recover", logicalMapId: host.logicalMapId }));
-    await settle();
-    const snapshot = messages(connection, "recovery-snapshot")[0]?.snapshot as { revision: number } | undefined;
-    assert.equal(snapshot?.revision, 1);
-    aggregate.acquireLocalProjectedIdentity(library, [], "00004b001");
+    const engine = internal_livemap_aggregate_authority(map);
+    let fail = true;
+    const host = create_locus_hosted_aggregate_internal({ map, beforeInstall(transition) {
+      const library = engine.libraries()[0]!;
+      assert.throws(() => engine.acquireLocalProjectedIdentity(library, [], "00004b001"), /reserved/i);
+      assert.doesNotThrow(() => engine.preparedSystemRoot(transition));
+      if (fail) throw new Error("injected publication preparation failure");
+    } });
+    await assert.rejects(host.stage(draft => set_value(draft, "A", "A1")), /preparation failure/i);
+    assert.equal(map.rev, 0);
+    assert.equal(map.data.must("A").snap(["value"]), "A0");
+    fail = false;
+    await host.stage(draft => set_value(draft, "A", "A2"));
     assert.equal(map.rev, 1);
-    assert.deepEqual(aggregate.resolveQuid("00004b001")?.path, []);
+    assert.equal(map.data.must("A").snap(["value"]), "A2");
+    engine.acquireLocalProjectedIdentity(engine.libraries()[0]!, [], "00004b001");
+    assert.deepEqual(engine.resolveQuid("00004b001")?.path, []);
     host.dispose();
   }
 
-  // Failure in mandatory postinstall bookkeeping is fatal after append. The
-  // existing internal preaccept installer supplies the fault injection seam.
+  // Fault in mandatory topology bookkeeping after installation fences publication
+  // and leaves the map's management claim in place.
   {
-    const persistence = new MemoryCheckpointAdapter();
     const map = make_map();
-    const host = await create_persistent_locus_hosted_aggregate_internal({ map, persistence,
-      logicalMapId: "z1z2-postinstall-fault",
-      beforeAccept: () => ({ install: () => { throw new Error("injected postinstall fault"); } }),
-    });
-    await assert.rejects(host.stage((draft) => set_value(draft, "A", "A1")), /injected postinstall fault/i);
-    assert.equal(persistence.state("z1z2-postinstall-fault")?.commits.length, 1);
-    await assert.rejects(host.stage((draft) => set_value(draft, "A", "A2")), /faulted/i);
+    let fault: unknown;
+    let published = 0;
+    const host = create_locus_hosted_aggregate_internal({ map, onFault: cause => { fault = cause; } });
+    host.on_commit(() => { published += 1; });
+    const failure = new Error("injected postinstall fault");
+    await assert.rejects(host.add_libraries_internal({ added: { json: { count: 1 } } },
+      () => { throw failure; }), error => error === failure);
+    assert.equal(fault, failure);
+    assert.equal(map.rev, 1);
+    assert.equal(published, 0);
+    assert.equal(map.data.must("added").snap(["count"]), 1);
+    await assert.rejects(host.stage(draft => set_value(draft, "A", "A2")), /faulted/i);
     host.dispose();
-    const restored = await resume_registry_locus({ map: make_map(), libraries,
-      logicalMapId: "z1z2-postinstall-fault", persistence });
-    assert.equal(restored.rev, 1);
-    restored.dispose();
+    assert.throws(() => map.data.must("A").at(["value"]).set("standalone"), /managed|Locus/i);
   }
 
   process.stdout.write("Z1/Z2 authority acceptance and current-cut delivery passed.\n");

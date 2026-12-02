@@ -1,4 +1,4 @@
-import { create_locus_fixture, resume_locus_fixture } from "./helpers/locus-definition-fixture.mts";
+import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, type LocusWebSocketLike } from "../src/index.ts";
 import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggregate-replica.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { local_initializers } from "./helpers/client-projection.mts";
 import { test } from "node:test";
 
@@ -139,9 +138,10 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   mirror.dispose();
   server.dispose();
 
-  const adapter = new MemoryCheckpointAdapter();
-  const persistentAuthority = hsonLiveMap.fromLibraries({ anchor: { json: { value: 1 } } });
-  const persistent = await resume_locus_fixture({ ...authority_definitions_from_map_fixture(persistentAuthority, [{ name: "anchor", ownership: "shared" }]), persistence: adapter, logicalMapId: "runtime-fallback-restart", defaultProjection: { libraries: ["anchor"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+  const configuration = { logicalMapId: "runtime-fallback-restart",
+    authorizeProjection: ({ requested }: Parameters<NonNullable<import("../src/types/locus.core.types.ts").LocusDefinitionOptions["authorizeProjection"]>>[0]) => ({ libraries: requested.libraries }) };
+  const anchor = { anchor: { json: { value: 1 }, access: "shared" } } as const;
+  const persistent = hsonLiveMap.locus.create(anchor, { ...configuration, defaultProjection: { libraries: ["anchor"] } });
   const restartWire = pair();
   const detachBeforeRestart = bind_locus_websocket(persistent, restartWire.server, { principalId: "alice" });
   const beforeRestartEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(restartWire.client),
@@ -153,16 +153,20 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   const continuedLocal = continuedMap.data.must("preferences");
   beforeRestartEcho.disconnect();
   detachBeforeRestart();
-  await persistent.admit({ "durablePublic": { json: { value: 4 }, access: "shared" }, "durableHidden": { json: { secret: `DURABLE_HIDDEN_FALLBACK_SENTINEL${"x".repeat(1024 * 1024)}` }, access: "private" } });
+  const addedDefinitions = { visible: { json: { value: 4 }, access: "shared" },
+    hidden: { json: { secret: `SAVED_HIDDEN_FALLBACK_SENTINEL${"x".repeat(1024 * 1024)}` }, access: "private" } } as const;
+  await persistent.admit(addedDefinitions);
   await persistent.stage((draft) => {
-    const publicLibrary = draft.data.must("durablePublic");
+    const publicLibrary = draft.data.must("visible");
     if (String(publicLibrary.mode) === "document") throw new Error("Expected durable public data Library.");
     publicLibrary.at(["value"]).set(5);
   });
-  await hsonLiveMap.locus.checkpoint(persistent);
+  const saved = persistent.cut();
   beforeRestartEcho.dispose();
   persistent.dispose();
-  const resumed = await hsonLiveMap.locus.resume({ "anchor": { json: { value: 1 }, access: "shared" } }, { persistence: adapter, logicalMapId: "runtime-fallback-restart", defaultProjection: { libraries: ["anchor", "durablePublic"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+  const resumed = hsonLiveMap.locus.create({ ...anchor, ...addedDefinitions }, {
+    ...configuration, defaultProjection: { libraries: ["anchor", "visible"] }, restore: saved,
+  });
   const resumedWire = pair();
   const detachResumed = bind_locus_websocket(resumed, resumedWire.server, { principalId: "alice" });
   const resumedEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(resumedWire.client),
@@ -172,18 +176,18 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.equal(continuedMap.data.must("preferences"), continuedLocal);
   if (!("snap" in continuedLocal)) throw new Error("Expected local data Library.");
   assert.equal(continuedLocal.snap(["theme"]), "light");
-  const durablePublic = continuedMap.data.must("durablePublic");
+  const durablePublic = continuedMap.data.must("visible");
   if (!("snap" in durablePublic)) throw new Error("Expected restored public data Library.");
   assert.equal(durablePublic.snap(["value"]), 5);
-  assert.throws(() => continuedMap.data.must("durableHidden"), /Unknown/);
-  assert.equal(resumedWire.serverSent.some((raw) => raw.includes("DURABLE_HIDDEN_FALLBACK_SENTINEL")), false);
+  assert.throws(() => continuedMap.data.must("hidden"), /Unknown/);
+  assert.equal(resumedWire.serverSent.some((raw) => raw.includes("SAVED_HIDDEN_FALLBACK_SENTINEL")), false);
   const restartFallback = resumedWire.serverSent.find((raw) => JSON.parse(raw).type === "recovery-snapshot");
   assert.ok(restartFallback);
   assert.ok(restartFallback.length < 20_000);
   resumedEcho.dispose();
   detachResumed();
   resumed.dispose();
-  process.stdout.write("ok - durable restart fallback preserves the composed client map and local state\n");
+  process.stdout.write("ok - direct restoration fallback preserves the composed client map and local state\n");
 
   const detachedAuthority = hsonLiveMap.fromLibraries({ alpha: { json: { value: 1 } },
     beta: { json: { value: 2 } } });

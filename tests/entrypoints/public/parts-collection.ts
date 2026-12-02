@@ -490,8 +490,3 @@ hsonLiveMap.fromLibraries({ parts: { parts: { header: maybeUndefinedMember } } }
 // @ts-expect-error Member updater inference retains required forbidden keys.
 map.parts.must("parts").at(["header"]).update(() => undefinedMemberSchema);
 map.parts.must("parts").at(["header"]).update(() => ({ kind: "document", document: "<p hson:part/>", stylesheet: "p{color:blue}" }));
-declare const persistence: import("hson-live/locus").LocusPersistenceAdapter;
-// @ts-expect-error Durable construction uses the same Library key checks.
-void hsonLiveMap.locus.resume({ "parts": { ...undefinedLibrarySchema, access: "private" } }, { logicalMapId: "parts-types", persistence });
-// @ts-expect-error Durable construction uses the same member key checks.
-void hsonLiveMap.locus.resume({ "parts": { ...undefinedDefinition, access: "shared" } }, { logicalMapId: "parts-types", persistence });

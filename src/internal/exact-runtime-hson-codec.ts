@@ -1,8 +1,6 @@
 /**
- * Identity-bearing Hson compatibility codec for exact authority history and
- * persistence until Phase 5. Current client replication projects QUID-free
- * content before crossing the Locus/Echo boundary. Ordinary Transform never
- * admits generated runtime identity from this format.
+ * Internal exact Hson codec for inspecting runtime identity. Portable
+ * Transform and Locus/Echo admission reject generated runtime identity.
  * @internal
  */
 export {

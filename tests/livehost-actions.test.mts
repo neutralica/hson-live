@@ -1,11 +1,10 @@
+import { deferred } from "./helpers/deferred.mts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { ANY_DATA, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type LiveHostActionAuthorizationContext,
   type LiveHostActionDefinition, type LocusActionContext, type LocusActionTerminalOutcome, type LocusInteractionDescriptor } from "../src/index.ts";
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
-import { LocusPersistenceAppendUncertainError, LocusPersistenceError } from "../src/api/locus/index.ts";
-import { deferred, MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 
 const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
 const definitions = {
@@ -343,79 +342,4 @@ await test("standalone Document writes recheck their grants once an earlier auth
     assert.equal(direct.type, "ack");
     assert.match(locus.doc.must("page").render(), /title="direct"/);
   } finally { complete.resolve(); attached.close(); locus.dispose(); }
-});
-
-await test("durable Action acceptance holds the FIFO and rolls back handler and result failures", async () => {
-  const append = deferred(), accept = deferred();
-  const persistence = new class extends MemoryCheckpointAdapter {
-    async appendCommit(record: Parameters<MemoryCheckpointAdapter["appendCommit"]>[0]) {
-      append.resolve();
-      await accept.promise;
-      await super.appendCommit(record);
-    }
-  }();
-  const configuration = { logicalMapId: "app-actions-durable", persistence };
-  const locus = await hsonLiveMap.locus.resume(definitions, configuration);
-  let following = false;
-  const app = hsonLiveHost.create({ name: "durable", actions: {
-    write: { target: "locus", handler({ stage }: LocusActionContext) { stage.data.must("state").at(["value"]).set(1); } },
-    follow: { target: "locus", handler() { following = true; } },
-    invalid: { target: "locus", handler({ stage }: LocusActionContext) {
-      stage.data.must("state").at(["value"]).set(2);
-      return Infinity;
-    } },
-    throwing: { target: "locus", handler({ stage }: LocusActionContext) {
-      stage.data.must("state").at(["value"]).set(3);
-      stage.data.must("tally").at(["value"]).set(3);
-      throw new Error("failed staged work");
-    } },
-  } });
-  app.bind(locus);
-  try {
-    const write = app.actions.invokeOn(locus, "write");
-    const follow = app.actions.invokeOn(locus, "follow");
-    await append.promise;
-    assert.equal(following, false);
-    assert.equal(locus.rev, 0);
-    accept.resolve();
-    assert.equal((await write).completionRev, 1);
-    assert.equal((await follow).completionRev, 1);
-    failure(await app.actions.invokeOn(locus, "invalid"), "LOCUS_ACTION_FAILED");
-    assert.match(failure(await app.actions.invokeOn(locus, "throwing"), "LOCUS_ACTION_FAILED").message, /failed staged work/);
-    assert.equal(locus.rev, 1);
-    assert.equal(locus.data.must("state").snap(["value"]), 1);
-    assert.equal(locus.data.must("tally").snap(["value"]), 0);
-    assert.equal(persistence.appendCalls.length, 1);
-  } finally { accept.resolve(); await app.dispose(); locus.dispose(); }
-  const restored = await hsonLiveMap.locus.resume(definitions, configuration);
-  try { assert.equal(restored.data.must("state").snap(["value"]), 1); }
-  finally { restored.dispose(); }
-});
-
-await test("an uncertain durable append fences the instance, keeps an accepted write, and does not trust handler errors as persistence evidence", async () => {
-  const persistence = new class extends MemoryCheckpointAdapter {
-    async appendCommit(record: Parameters<MemoryCheckpointAdapter["appendCommit"]>[0]) {
-      await super.appendCommit(record);
-      throw new LocusPersistenceAppendUncertainError();
-    }
-  }();
-  const configuration = { logicalMapId: "app-actions-uncertain", persistence };
-  const locus = await hsonLiveMap.locus.resume(definitions, configuration);
-  const app = hsonLiveHost.create({ name: "uncertain", actions: {
-    fake: { target: "locus", handler() { throw new LocusPersistenceError("LOCUS_PERSISTENCE_APPEND_UNCERTAIN", "Handler error"); } },
-    write: { target: "locus", handler({ stage }: LocusActionContext) { stage.data.must("state").at(["value"]).set(5); } },
-  } });
-  app.bind(locus);
-  try {
-    assert.equal(failure(await app.actions.invokeOn(locus, "fake"), "LOCUS_ACTION_FAILED").cause, undefined);
-    const real = await app.actions.invokeOn(locus, "write");
-    const cause = failure(real, "LOCUS_ACTION_FAILED").cause;
-    assert.ok(cause instanceof LocusPersistenceError);
-    assert.equal(cause.code, "LOCUS_PERSISTENCE_APPEND_UNCERTAIN");
-    assert.equal(real.completionRev, 0);
-    assert.equal(persistence.appendCalls.length, 1);
-  } finally { await app.dispose(); locus.dispose(); }
-  const restored = await hsonLiveMap.locus.resume(definitions, configuration);
-  try { assert.equal(restored.rev, 1); assert.equal(restored.data.must("state").snap(["value"]), 5); }
-  finally { restored.dispose(); }
 });

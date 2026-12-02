@@ -3,7 +3,7 @@ import type { DocumentGraphReplaceContentOp } from "../src/api/livemap/livemap.d
 import { retained_subject, retained_historic_root } from "./helpers/retained-livetree-subject.mts";
 import { echo_map_internal } from "../src/internal/governor-maps.js";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
-import { invoke_fixture_action, create_locus_fixture, resume_locus_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
+import { invoke_fixture_action, create_locus_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
@@ -24,8 +24,6 @@ import { encode_locus_portable_graph_content } from "../src/api/locus/locus.grap
 import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
-import type { LocusHostedAggregatePersistedCommit } from "../src/api/locus/locus.aggregate.persistence.ts";
 
 const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'count' <number int min="0">>>>`;
 const ColorsSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'accent' <string>>>>`;
@@ -136,21 +134,7 @@ function wait_for_aggregate_revision(map: ReturnType<typeof make_map>, revision:
   });
 }
 
-class MemoryPersistence extends MemoryCheckpointAdapter {
-  failAppends = false;
 
-  snapshot(): unknown { return this.states.values().next().value; }
-
-  override async appendCommit(record: LocusHostedAggregatePersistedCommit): Promise<void> {
-    if (this.failAppends) throw new Error("append rejected");
-    await super.appendCommit(record);
-  }
-
-  corrupt(): void {
-    const key = this.states.keys().next().value;
-    if (key !== undefined) this.states.set(key, Object.freeze({ checkpoint: Object.freeze({}) as never, commits: Object.freeze([]) }));
-  }
-}
 
 function insert_item(_quid = QUID) {
   return {
@@ -558,164 +542,6 @@ await check("the public socket confirms a qualified current cut and rejects an a
     assert.match(rejection?.message ?? "", /ahead/i);
     assert.equal(locus.rev, 0);
   } finally { locus.dispose(); }
-});
-
-await check("the public persistence path checkpoints, reloads, recovers, and continues one global aggregate stream", async () => {
-  install_fake_document();
-  const persistence = new MemoryPersistence();
-  let serverMap = make_map();
-  const host = await resume_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(serverMap), map: serverMap, logicalMapId: "h5-persisted-map", persistence }),
-    authorizeFixtureAction: ({ action }) => action === "state.page" || action === "page.retire", actions: {
-      "state.page": async (context) => {
-        await (() => { const draft = context.stage; draft.data.must("state").at(["count"]).set(2);
-draft.doc.must("page").graph(insert_item()); })();
-      },
-      "page.retire": async (context) => {
-        await (() => { const draft = context.stage; draft.doc.must("page").graph(remove_item()); })();
-      },
-    } });
-  serverMap = locus_map_internal(host);
-  const first = socket_pair();
-  bind_locus_websocket(host, first.server);
-  const clientMap = make_client_map(serverMap);
-  const fallbackMap = make_client_map(serverMap);
-  const client = create_recovery_test_driver({ transport: test_echo_transport(first.client), map: clientMap });
-  client.connect();
-  await client.session.create();
-  await client.completeRecovery();
-  const reflection = hsonMirror(clientMap.doc.must("page"));
-  const echoMainQuid = reflected_document_element(reflection).quid;
-  const retainedAction = client.action("state.page");
-  await retainedAction;
-  const retainedStatus = read_locus_retained_action_status_internal(host, {
-    clientId: client.clientId,
-    requestId: retainedAction.request.requestId,
-  });
-  assert.equal(retainedStatus.ok && retainedStatus.state, "succeeded");
-  assert.equal(clientMap.rev, 1);
-  await client.action("page.retire");
-  assert.equal(clientMap.rev, 2);
-  assert.equal(clientMap.doc.must("page").document.byQuid(PERSISTED_QUID), undefined);
-  const locusA = internal_livemap_aggregate_authority(serverMap);
-  const locusPageA = locusA.libraries()[2];
-  if (locusPageA === undefined) throw new Error("Expected page Library.");
-  locusA.acquireLocalDocumentIdentity(locusPageA, validate_document_path([0, 0, 1, 0, 0]), LOCUS_RESTART_A_QUID);
-  assert.equal(serverMap.rev, 2);
-  assert.equal(clientMap.doc.must("page").document.byQuid(LOCUS_RESTART_A_QUID), undefined);
-  const checkpointStarted = performance.now();
-  await hsonLiveMap.locus.checkpoint(host);
-  assert.equal(JSON.stringify(persistence.snapshot()).includes(LOCUS_RESTART_A_QUID), false);
-  const checkpointMs = performance.now() - checkpointStarted;
-  host.dispose();
-  assert.throws(() => read_locus_retained_action_status_internal(host, {
-    clientId: client.clientId,
-    requestId: retainedAction.request.requestId,
-  }), /authority is unavailable/i);
-  client.dispose();
-
-  let restoredMap = make_map();
-  const restartStarted = performance.now();
-  const restored = await resume_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(restoredMap), map: restoredMap, logicalMapId: "h5-persisted-map", persistence }),
-    authorizeFixtureAction: ({ action }) => action === "state.page", actions: {
-      "state.page": async (context) => {
-        await (() => { const draft = context.stage; draft.data.must("state").at(["count"]).set(3);
-draft.doc.must("page").graph(insert_item()); })();
-      },
-    } });
-  restoredMap = locus_map_internal(restored);
-  const restartLoadMs = performance.now() - restartStarted;
-  assert.ok(restored);
-  assert.equal(locus_map_internal(restored), restoredMap);
-  assert.equal(restoredMap.rev, 2);
-  const locusB = internal_livemap_aggregate_authority(restoredMap);
-  const locusPageB = locusB.libraries()[2];
-  if (locusPageB === undefined) throw new Error("Expected restored page Library.");
-  assert.equal(locusB.resolveQuid(LOCUS_RESTART_A_QUID), undefined);
-  locusB.acquireLocalDocumentIdentity(locusPageB, validate_document_path([0, 0, 1, 0, 0]), LOCUS_RESTART_B_QUID);
-  assert.equal(restoredMap.rev, 2);
-  assert.equal(clientMap.doc.must("page").document.byQuid(LOCUS_RESTART_B_QUID), undefined);
-  const restoredRetainedStatus = read_locus_retained_action_status_internal(restored, {
-    clientId: client.clientId,
-    requestId: retainedAction.request.requestId,
-  });
-  assert.equal(restoredRetainedStatus.ok && restoredRetainedStatus.state, "unknown");
-  const second = socket_pair();
-  bind_locus_websocket(restored, second.server);
-  const recovered = create_recovery_test_driver({ transport: test_echo_transport(second.client), map: clientMap });
-  const reconnectStarted = performance.now();
-  recovered.connect();
-  await recovered.session.create();
-  await recovered.completeRecovery();
-  assert.equal(recovered.sync.status, "caught_up");
-  assert.equal(second.serverSent.some(raw => JSON.parse(raw).type === "recovery-snapshot"), true);
-  assert.equal(reflected_document_element(reflection).quid, echoMainQuid);
-  assert.equal(second.serverSent.join("\n").includes(LOCUS_RESTART_A_QUID), false);
-  assert.equal(second.serverSent.join("\n").includes(LOCUS_RESTART_B_QUID), false);
-  const fallbackPair = socket_pair();
-  bind_locus_websocket(restored, fallbackPair.server);
-  const fallback = create_recovery_test_driver({
-    transport: test_echo_transport(fallbackPair.client), map: fallbackMap,
-  });
-  fallback.connect();
-  await fallback.session.create();
-  await fallback.completeRecovery();
-  assert.equal(fallback.sync.status, "caught_up");
-  assert.equal(fallbackPair.serverSent.some(raw => JSON.parse(raw).type === "recovery-snapshot"), true);
-  assert.equal(fallbackMap.rev, 1);
-  assert.equal(fallbackMap.data.must("state").snap(["count"]), 2);
-  assert.equal(fallbackMap.doc.must("page").document.byQuid(LOCUS_RESTART_A_QUID), undefined);
-  assert.equal(fallbackMap.doc.must("page").document.byQuid(LOCUS_RESTART_B_QUID), undefined);
-  assert.equal(fallbackPair.serverSent.join("\n").includes(LOCUS_RESTART_A_QUID), false);
-  assert.equal(fallbackPair.serverSent.join("\n").includes(LOCUS_RESTART_B_QUID), false);
-  fallback.dispose();
-  const reconnectMs = performance.now() - reconnectStarted;
-  assert.equal(clientMap.doc.must("page").document.byQuid(PERSISTED_QUID), undefined);
-  assert.equal(reflection.sourceRevision, 2);
-  assert.equal(internal_livemap_aggregate_authority(restoredMap).captureHosted().identity.issuedQuids.includes(PERSISTED_QUID), false);
-  assert.equal(clientMap.rev, 2);
-  const continuedStatePageStarted = performance.now();
-  await recovered.action("state.page");
-  const continuedStatePageMs = performance.now() - continuedStatePageStarted;
-  assert.deepEqual([restored.rev, clientMap.rev, clientMap.data.must("state").snap(["count"])], [3, 3, 3]);
-  assert.equal(clientMap.doc.must("page").document.byQuid(PERSISTED_NEXT_QUID), undefined);
-  assert.equal(page_item(clientMap)?.$_tag, "item");
-  assert.equal(reflection.sourceRevision, 3);
-  process.stdout.write(`# telemetry ${JSON.stringify({ checkpointMs, restartLoadMs, reconnectMs, continuedStatePageMs })}\n`);
-  recovered.dispose();
-  reflection.dispose();
-  restored.dispose();
-
-  await assert.rejects(
-    () => resume_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.fromLibraries({
-        state: { json: { theme: "light", count: 0 }, schema: StateSchema },
-      }), test_application_catalog(hsonLiveMap.fromLibraries({
-        state: { json: { theme: "light", count: 0 }, schema: StateSchema },
-      }))), logicalMapId: "h5-persisted-map", persistence }),
-    /registry.*topology/i,
-  );
-
-  persistence.corrupt();
-  await assert.rejects(
-    () => resume_locus_fixture(authority_definition_from_fixture_options({
-    ...test_public_projection(make_map()), map: make_map(), logicalMapId: "h5-persisted-map", persistence })),
-    /persisted state is invalid/i,
-  );
-});
-
-await check("public hosted failures reject before acceptance and leave the aggregate unchanged", async () => {
-  const persistence = new MemoryPersistence();
-  const map = make_map();
-  const host = await resume_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(map), map,
-    logicalMapId: "h5-failed-append", persistence }), actions: {
-      increment: async (context) => {
-        await (() => { const draft = context.stage; draft.data.must("state").at(["count"]).set(1); })();
-      },
-    } });
-  persistence.failAppends = true;
-  const result = await invoke_fixture_action(host, "increment");
-  assert.equal(result.state, "failed");
-  assert.equal(map.rev, 0);
-  host.dispose();
 });
 
 process.stdout.write(`1..${checks}\n`);

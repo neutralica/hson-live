@@ -1,15 +1,36 @@
 import assert from "node:assert/strict";
 import { isMainThread, parentPort } from "node:worker_threads";
-import { ANY_DATA, Hson, hsonLiveMap, enable_interactions } from "../src/index.ts";
+import { ANY_DATA, Hson, hsonLiveMap, enable_interactions, type Locus, type LocusSession } from "../src/index.ts";
+import type { LiveMapCut } from "../src/types/livemap.types.ts";
 import { HsonSchema } from "../src/api/schema/hson-schema.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { registry_from_entries, type HostedAggregateCommit, type HostedRegistry } from "../src/api/livemap/livemap.hosted.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection, type LocusEffectiveProjection } from "../src/api/locus/locus.projection.ts";
 import { projected_registry_digest, project_locus_live_transition_internal } from "../src/api/locus/locus.live-projection.ts";
+import { attach_locus_semantic_transport_internal, type LocusOrderedSynchronizationOutput } from "../src/api/locus/locus.transport.internal.ts";
 import { locus_map_internal } from "../src/internal/governor-maps.ts";
-import { MemoryCheckpointAdapter } from "./helpers/memory-checkpoint-adapter.mts";
 import { repository_typescript_worker } from "./helpers/repository-typescript-worker.mts";
 import { test } from "node:test";
+
+async function connect_feed(locus: Locus, session: LocusSession) {
+  const attachment = attach_locus_semantic_transport_internal(locus, { notice: () => {} });
+  const outputs: LocusOrderedSynchronizationOutput[] = [];
+  const ready = Promise.withResolvers<void>();
+  try {
+    const attached = await attachment.operations.submit({ type: "session-attach", id: "attach", credential: session.credential });
+    assert.equal(attached.type, "session-attached");
+    attachment.synchronization.open({ type: "recover", id: "feed", logicalMapId: locus.logicalMapId }, output => {
+      outputs.push(output);
+      if (output.type === "recovery-caught-up") ready.resolve();
+      if (output.type === "synchronization-failure") ready.reject(new Error(output.error.message));
+    }, ready.reject);
+    await ready.promise;
+    return { outputs, close: attachment.close };
+  } catch (error) {
+    attachment.close();
+    throw error;
+  }
+}
 
 async function checkAcceptance() {
   const Count = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
@@ -142,10 +163,7 @@ async function checkAcceptance() {
       const session = await host.session.create({ libraries: ["a", "b"] });
       calls = 0;
       await host.data.must("a").at(["count"]).set(1);
-      assert.equal(calls, 4);
-      calls = 0;
-      for (let n = 2; n < 6; n++) await host.data.must("a").at(["count"]).set(n);
-      assert.equal(calls, 0, "ordinary accepted mutations reuse the established projection");
+      assert.equal(calls, 0, "a session without a live feed incurs no publication preflight");
       const rev = host.rev;
       await assert.rejects(host.stage(draft => { draft.data.must("a").at(["count"]).set("invalid"); }), /schema/i);
       assert.equal(host.rev, rev, "cached evidence cannot certify new Data");
@@ -155,10 +173,18 @@ async function checkAcceptance() {
         assert.equal((await session.update({ libraries })).changed, true);
         calls = 0;
         await host.data.must("a").at(["count"]).set(host.rev + 10);
-        assert.equal(calls, libraries.length * 2);
+        assert.equal(calls, 0);
+        assert.deepEqual(session.now().libs.libraries.map(entry => entry.name), libraries);
       }
       assert.equal(authorizations, 3);
+      const feed = await connect_feed(host, session);
+      calls = 0;
+      for (let n = 2; n < 6; n++) await host.data.must("a").at(["count"]).set(n);
+      assert.equal(feed.outputs.filter(output => output.type === "commit").length, 4);
+      assert.equal(calls, 0, "connected successors reuse the qualified projection");
+      assert.equal(authorizations, 4);
       assert.equal(session.revoke(), true);
+      feed.close();
       assert.throws(() => session.now(), { code: "LOCUS_PROJECTION_UNAVAILABLE" });
       await assert.rejects(session.update({ libraries: ["a"] }), { code: "LOCUS_PROJECTION_UNAVAILABLE" });
       calls = 0;
@@ -167,26 +193,32 @@ async function checkAcceptance() {
       const replacement = await host.session.create({ libraries: ["a", "b"] });
       calls = 0;
       await host.data.must("a").at(["count"]).set(host.rev + 30);
-      assert.equal(calls, 4, "a fresh session does not inherit foreign projection evidence");
+      assert.equal(calls, 0, "a fresh session without a live feed incurs no publication preflight");
+      assert.equal(replacement.now().libs.revision, host.rev);
       host.dispose();
       assert.throws(() => replacement.now(), { code: "LOCUS_PROJECTION_UNAVAILABLE" });
     } finally { host.dispose(); }
     checks++;
 
-    const storage = new MemoryCheckpointAdapter();
     const definitions = { a: { json: { count: 0 }, schema: Count, access: "shared" } } as const;
-    const configuration = { logicalMapId: "r1-restoration", persistence: storage,
+    const configuration = { logicalMapId: "r1-restoration",
       authorizeProjection: () => ({ libraries: ["a"] }) };
+    let saved: LiveMapCut | undefined;
     for (let runtime = 0; runtime < 2; runtime++) {
-      const host = await hsonLiveMap.locus.resume(definitions, configuration);
+      const host = hsonLiveMap.locus.create(definitions, saved === undefined ? configuration : { ...configuration, restore: saved });
       try {
-        await host.session.create({ libraries: ["a"] });
+        const session = await host.session.create({ libraries: ["a"] });
+        const feed = await connect_feed(host, session);
+        const snapshot = feed.outputs.find(output => output.type === "recovery-snapshot");
+        assert.equal(snapshot?.snapshot.authority.incarnationId, host.incarnationId);
+        assert.equal(snapshot.snapshot.revision, 0);
         calls = 0;
-        await host.data.must("a").at(["count"]).set(host.rev + 1);
-        assert.equal(calls, 2, "restored runtime has a new projection owner");
-        calls = 0;
-        await host.data.must("a").at(["count"]).set(host.rev + 1);
+        await host.data.must("a").at(["count"]).set(runtime * 10 + 1);
+        await host.data.must("a").at(["count"]).set(runtime * 10 + 2);
+        assert.equal(feed.outputs.filter(output => output.type === "commit").length, 2);
         assert.equal(calls, 0);
+        saved = host.cut();
+        feed.close();
       } finally { host.dispose(); }
     }
     checks++;
