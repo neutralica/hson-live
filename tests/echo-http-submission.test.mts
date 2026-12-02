@@ -57,7 +57,7 @@ try {
   assert.equal((await transport.operations.submit(statusRequest)).kind, "uncertain");
   mode = "capability-denied";
   assert.equal((await transport.operations.submit(statusRequest)).kind, "uncertain");
-  assert.deepEqual(eventsSeen.slice(0, 3), ["available", "fenced", "observation-interrupted"]);
+  assert.deepEqual(eventsSeen, ["available", "observation-interrupted"], "an invalid capability does not prove takeover");
   assert.equal((await transport.operations.submit(statusRequest)).kind, "not-submitted");
   stop();
 } finally { transport.dispose(); }
