@@ -1733,6 +1733,17 @@ export function create_locus_hosted_aggregate_authority_internal<
     });
   }
 
+  function qualified_session_projection(sessionId: LocusSessionId): LocusEffectiveProjection | undefined {
+    const epoch = sessions.epoch(sessionId);
+    if (epoch !== undefined && sessions.is_active(sessionId, epoch)) {
+      const qualifying = [...connections].some(connection => !connection.closed && !connection.fenced
+        && !connection.graphQualified && ((connection.sessionId === sessionId && connection.sessionEpoch === epoch)
+          || (connection.pendingAttachment?.sessionId === sessionId && connection.pendingAttachment.epoch === epoch)));
+      if (qualifying) return undefined;
+    }
+    return sessions.projection(sessionId);
+  }
+
   const server = Object.freeze({
     map: options.map,
     logicalMapId: locus.logicalMapId,
@@ -1747,7 +1758,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     dispatch_message,
     create_session,
     sessions: Object.freeze({ key: sessions.key, binding: sessions.binding, credential: sessions.credential, debug: sessions.debug, onChange: sessions.onChange, revoke: sessions.revoke,
-      projection: sessions.projection, updateProjection: update_projection, dispose: sessions.dispose }),
+      projection: qualified_session_projection, updateProjection: update_projection, dispose: sessions.dispose }),
     actionRequests: Object.freeze({ debug: actionRequests.debug, dispose: actionRequests.dispose }),
     run_exclusive: locus.run_exclusive,
     debug: () => Object.freeze({

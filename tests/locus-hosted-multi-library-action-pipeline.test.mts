@@ -456,7 +456,8 @@ await check("finite receipt settlement remains available during retained graph a
     endpoint.connect();
     const attaching = endpoint.session.reattach();
     await enteredGraphPolicy.promise;
-    await attaching;
+    const attachment = await attaching;
+    assert.throws(() => locus.session.get(attachment.sessionId)!.now(), /unavailable/i);
 
     const document = endpoint.action("document.attrs.set", {
       library: "page", target: { kind: "path", path: [0] }, name: "title", value: "must not execute",
