@@ -42,17 +42,27 @@ await test("Live socket wire preserves projected state and authority", async () 
     const toServer = new Set<(raw: string) => void>();
     const toClient = new Set<(raw: string) => void>();
     const received: string[] = [];
+    const closures: Array<{ code?: number; reason?: string }> = [];
+    const closeListeners = new Set<(code?: number, reason?: string) => void>();
+    const close = (code?: number, reason?: string) => {
+      closures.push({ code, reason });
+      for (const listener of [...closeListeners]) listener(code, reason);
+    };
+    const onClose = (listener: (code?: number, reason?: string) => void) => {
+      closeListeners.add(listener);
+      return () => { closeListeners.delete(listener); };
+    };
     const client: LocusWebSocketLike = {
-      send(raw) { for (const listener of toServer) listener(raw); }, close() {},
+      send(raw) { for (const listener of toServer) listener(raw); }, close,
       onMessage(listener) { toClient.add(listener); return () => { toClient.delete(listener); }; },
-      onClose() { return () => {}; },
+      onClose,
     };
     const socket: LocusWebSocketLike = {
-      send(raw) { received.push(raw); for (const listener of toClient) listener(transform(raw)); }, close() {},
+      send(raw) { received.push(raw); for (const listener of toClient) listener(transform(raw)); }, close,
       onMessage(listener) { toServer.add(listener); return () => { toServer.delete(listener); }; },
-      onClose() { return () => {}; },
+      onClose,
     };
-    return { client, socket, received };
+    return { client, socket, received, closures };
   }
   async function settle() { await new Promise<void>((resolve) => setTimeout(resolve, 0)); }
   async function session(selection: string) {
@@ -175,37 +185,49 @@ await test("Live socket wire preserves projected state and authority", async () 
   assert.equal(echoA.snap(["value"]), "SMALL_A_MIXED_SENTINEL");
 
   const oversizedVisible = `VISIBLE_OVERSIZE_WIRE_SENTINEL_${"y".repeat(4_500_000)}`;
-  const beforeRejected = live(a).length;
-  const beforeRejectedB = live(b).length;
-  const beforeRejectedEcho = live(echoPair).length;
-  await assert.rejects(() => server.stage((draft) => {
+  const beforeOverflow = live(a).length;
+  const beforeOverflowB = live(b).length;
+  const beforeOverflowEcho = live(echoPair).length;
+  const accepted = await server.stage((draft) => {
     data(draft, "A").at(["value"]).set(oversizedVisible);
-    data(draft, "B").at(["value"]).set("SMALL_B_REJECTED_SENTINEL");
-  }), /Hosted aggregate publication exceeds its configured byte limit/);
-  assert.equal(server.rev, 4);
-  assert.equal(map.rev, 4);
+    data(draft, "B").at(["value"]).set("SMALL_B_WITH_OVERSIZE_A");
+  });
+  assert.ok(accepted);
+  assert.equal(accepted.rev, 5);
+  assert.equal(server.rev, 5);
+  assert.equal(map.rev, 5);
   assert.equal(echo.lastAppliedRev, 4);
   assert.equal(echo.map.rev, 1);
   assert.equal(echoA.snap(["value"]), "SMALL_A_MIXED_SENTINEL");
-  assert.equal(live(a).length, beforeRejected);
-  assert.equal(live(b).length, beforeRejectedB);
-  assert.equal(live(echoPair).length, beforeRejectedEcho);
+  assert.equal(live(a).length, beforeOverflow);
+  assert.equal(live(echoPair).length, beforeOverflowEcho);
+  const overflow = { code: 1013, reason: "LOCUS_SYNC_FEED_OVERFLOW" };
+  assert.deepEqual(a.closures, [overflow]);
+  assert.deepEqual(echoPair.closures, [overflow]);
+  assert.deepEqual(b.closures, []);
+  const unaffected = JSON.parse(live(b)[beforeOverflowB]!);
+  assert.equal(unaffected.type, "commit");
+  assert.equal(unaffected.commit.commit.rev, 5);
+  assert.match(JSON.stringify(unaffected), /SMALL_B_WITH_OVERSIZE_A/);
   const authorityB = map.data.must("B");
   if (!("snap" in authorityB)) throw new Error("Expected B data library.");
-  assert.equal(authorityB.snap(["value"]), "SMALL_B_MIXED_SENTINEL");
+  assert.equal(authorityB.snap(["value"]), "SMALL_B_WITH_OVERSIZE_A");
 
-  const ordinary = await server.stage((draft) => data(draft, "A").at(["value"]).set("SMALL_A_AFTER_REJECTION"));
-  assert.equal(ordinary?.prevRev, 4);
-  assert.equal(ordinary.rev, 5);
-  assert.equal(JSON.parse(live(a)[4]!).commit.commit.rev, 5);
-  assert.equal(JSON.parse(live(b)[4]!).progress.rev, 5);
-  assert.equal(echo.lastAppliedRev, 5);
-  assert.equal(echo.map.rev, 2);
-  assert.equal(echoA.snap(["value"]), "SMALL_A_AFTER_REJECTION");
+  const ordinary = await server.stage((draft) => data(draft, "A").at(["value"]).set("SMALL_A_AFTER_OVERFLOW"));
+  assert.ok(ordinary);
+  assert.equal(ordinary.prevRev, 5);
+  assert.equal(ordinary.rev, 6);
+  assert.equal(JSON.parse(live(b)[beforeOverflowB + 1]!).progress.rev, 6);
+  assert.equal(live(a).length, beforeOverflow);
+  assert.equal(echo.lastAppliedRev, 4);
+  const replacement = await session("A");
+  const opening = replacement.received.map(raw => JSON.parse(raw));
+  assert.equal(opening.find(message => message.type === "recovery-snapshot")?.snapshot.revision, 6);
+  assert.match(JSON.stringify(opening), /SMALL_A_AFTER_OVERFLOW/);
   echo.dispose();
   server.dispose();
 
-  // A projected frame is checked before accepting the authority write.
+  // An envelope that only exceeds the recipient's frame limit invalidates that feed.
   const probeMap = hsonLiveMap.fromLibraries({ A: { json: { value: "A0" }, schema: Schema } });
   const probe = internal_livemap_aggregate_authority(probeMap);
   const probeInitial = probe.captureHosted();
@@ -234,12 +256,13 @@ await test("Live socket wire preserves projected state and authority", async () 
   tightConnection.client.send(JSON.stringify({ type: "recover", id: "tight-recover", logicalMapId: tightServer.logicalMapId }));
   await settle();
   assert.ok(tightConnection.received.some((raw) => JSON.parse(raw).type === "recovery-caught-up"));
-  await assert.rejects(() => tightServer.stage((draft) => {
+  await tightServer.stage((draft) => {
     const library = draft.data.must("A");
     if (String(library.mode) === "document") throw new Error("Expected data library.");
     library.at(["value"]).set("A1");
-  }));
-  assert.equal(tightMap.rev, 0);
+  });
+  assert.equal(tightMap.rev, 1);
+  assert.deepEqual(tightConnection.closures, [overflow]);
   assert.equal(tightConnection.received.filter((raw) => ["commit", "progress"].includes(JSON.parse(raw).type)).length, 0);
   tightServer.dispose();
 

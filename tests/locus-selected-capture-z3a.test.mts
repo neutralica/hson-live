@@ -150,7 +150,7 @@ await test("Selected capture excludes unselected state and can be saved without 
     logicalMapId: "selected-capture-z3a", defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }) });
   await persistent.stage((draft) => { const privateLib = draft.data.must("privateSignal");
     privateLib.at(["value"]).set("p".repeat(5 * 1024 * 1024)); });
-  const saved = persistent.cut({ documents: ["page"] });
+  const saved = persistent.cut({ data: [], documents: ["page"] });
   assert.doesNotMatch(JSON.stringify(saved), /privateSignal/);
   persistent.dispose();
   process.stdout.write("Z3A selected capture acceptance passed.\n");

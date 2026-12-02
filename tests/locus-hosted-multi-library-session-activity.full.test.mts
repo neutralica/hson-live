@@ -77,11 +77,18 @@ function socket_fixture(): Readonly<{
   message: (message: Record<string, unknown>) => void;
   close: () => void;
   sent: readonly Record<string, unknown>[];
+  serverCloses: readonly Readonly<{ code: number | undefined; reason: string | undefined }>[];
 }> {
   const messages = new Set<(raw: string) => void>();
   const closes = new Set<() => void>();
   const sent: Record<string, unknown>[] = [];
+  const serverCloses: { code: number | undefined; reason: string | undefined }[] = [];
   let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    for (const listener of [...closes]) listener();
+  };
   return Object.freeze({
     socket: Object.freeze({
       send(raw: string) {
@@ -89,7 +96,10 @@ function socket_fixture(): Readonly<{
         if (!is_record(parsed)) throw new Error("Expected an object response.");
         sent.push(parsed);
       },
-      close() {},
+      close(code?: number, reason?: string) {
+        serverCloses.push({ code, reason });
+        close();
+      },
       onMessage(listener: (raw: string) => void) { messages.add(listener); return () => messages.delete(listener); },
       onClose(listener: () => void) { closes.add(listener); return () => closes.delete(listener); },
     }),
@@ -97,12 +107,9 @@ function socket_fixture(): Readonly<{
       const raw = JSON.stringify(message);
       for (const listener of [...messages]) listener(raw);
     },
-    close() {
-      if (closed) return;
-      closed = true;
-      for (const listener of [...closes]) listener();
-    },
+    close,
     sent,
+    serverCloses,
   });
 }
 
@@ -145,7 +152,7 @@ await check("aggregate recovery activity releases on success", async () => {
   await entered.promise;
   assert.deepEqual(activity.public.snapshot(), {
     state: "active", connectionCount: 0, retainedSessionCount: 0, actionCount: 0,
-    recoveryCount: 1, mutationCount: 0, persistenceCount: 0, blockerCount: 1, blockers: ["recovery"],
+    recoveryCount: 1, mutationCount: 0, blockerCount: 1, blockers: ["recovery"],
   });
   release.resolve();
   await next_turn();
@@ -175,7 +182,8 @@ await check("aggregate recovery activity releases on failure", async () => {
   release.resolve();
   await next_turn();
   assert.equal(activity.public.snapshot().recoveryCount, 0);
-  assert.equal(socket.sent.some((message) => message.type === "error" && message.id === "recover-failure"), true);
+  assert.equal(socket.sent.some(message => message.type === "error" && message.id === "recover-failure"
+    && message.code === "LOCUS_SYNC_FAILED"), true);
   server.dispose();
   activity.dispose();
 });
@@ -230,7 +238,9 @@ await check("aggregate recovery activity releases when the session attachment is
   bind_locus_websocket(server, replacement.socket);
   replacement.message({ type: "session-attach", id: "attach-replacement", credential });
   assert.equal(activity.public.snapshot().recoveryCount, 0);
-  assert.equal(first.sent.some((message) => message.type === "session-fenced"), true);
+  await next_turn();
+  assert.deepEqual(first.serverCloses, [{ code: 1012, reason: "LOCUS_SESSION_FENCED" }]);
+  assert.equal(replacement.sent.some(message => message.type === "session-attached"), true);
   release.resolve();
   await next_turn();
   assert.equal(activity.public.snapshot().recoveryCount, 0);

@@ -222,7 +222,11 @@ export async function hosted_scoped_cases(check: (name: string, run: () => Promi
         assert.match(a.session.now({ html: "page" }).html, /^<!doctype html><html><head><style/);
         assert.match(a.session.now({ html: "bare" }).html, /Bare/);
         assert.match(document(a.echo).render(), /^<!doctype html><html><head><style/);
-        assert.throws(() => locus.cut({ html: "page" }), /scoped|Echo/i);
+        const saved = locus.cut({ data: [], documents: ["page"], html: "page" });
+        assert.match(saved.html, /^<!doctype html><html><head><style/);
+        const savedDocument = saved.libs.libraries.find(entry => entry.name === "page");
+        assert.equal(savedDocument?.scopes?.occurrences.length, scopes.occurrences.length);
+        privateAbsent(JSON.stringify(saved));
         const opaque = '/* opaque Part text */ .native-label { border: 0; }';
         assert.ok(document(a.echo).css.snapshot().includes(opaque));
         assert.ok(document(b.echo).css.snapshot().includes(opaque));
