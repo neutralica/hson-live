@@ -20,6 +20,11 @@ const DEFAULT_MAX_TERMINAL_BYTES = 4 * 1_024 * 1_024;
 const DEFAULT_TERMINAL_RETENTION_MS = 5 * 60_000;
 const DEFAULT_MAX_EXPIRED_TOMBSTONES = 1_024;
 const textEncoder = new TextEncoder();
+const storeUnavailable = Object.freeze({
+  ok: false,
+  code: "LOCUS_ACTION_DEDUPE_STORE_UNAVAILABLE",
+  message: "Locus action dedupe store is unavailable.",
+} as const);
 const ownershipMismatch: Readonly<{
   ok: false;
   code: "LOCUS_SESSION_CREDENTIAL_UNKNOWN";
@@ -48,6 +53,7 @@ type TerminalRecord = {
   readonly outcome: LocusActionTerminalOutcome;
   readonly charge: number;
   readonly completedAt: number;
+  readonly expiresAt: number;
   stopExpiry: LocusDisposer;
 };
 
@@ -174,7 +180,10 @@ export function make_locus_action_dedupe_store(
   const maxTerminalBytes = bound(options.maxTerminalBytes, DEFAULT_MAX_TERMINAL_BYTES, "maxTerminalBytes");
   const terminalRetentionMs = bound(options.terminalRetentionMs, DEFAULT_TERMINAL_RETENTION_MS, "terminalRetentionMs");
   const maxExpiredTombstones = bound(options.maxExpiredTombstones, DEFAULT_MAX_EXPIRED_TOMBSTONES, "maxExpiredTombstones");
-  const now = options.now ?? Date.now;
+  const configuredClock = options.now;
+  const now = configuredClock ?? Date.now;
+  // Report wall-clock completion times and enforce age with elapsed time.
+  const retentionClock = configuredClock ?? (() => performance.now());
   const schedule = options.schedule ?? default_schedule;
   const records = new Map<string, ActionRecord>();
   const terminalOrder: string[] = [];
@@ -205,11 +214,15 @@ export function make_locus_action_dedupe_store(
   function remove_terminal(record: TerminalRecord): void {
     if (records.get(record.key) !== record) return;
     records.delete(record.key);
-    record.stopExpiry();
     terminalBytes -= record.charge;
     const index = terminalOrder.indexOf(record.key);
     if (index >= 0) terminalOrder.splice(index, 1);
     record_expiration(record);
+    cancel_expiry(record.stopExpiry);
+  }
+
+  function cancel_expiry(stop: LocusDisposer): void {
+    try { stop(); } catch { /* Timer cleanup cannot undo receipt removal. */ }
   }
 
   function record_expiration(record: ActionRecord): void {
@@ -218,14 +231,14 @@ export function make_locus_action_dedupe_store(
   }
 
   function expire_if_due(record: TerminalRecord, at: number): boolean {
-    if (at - record.completedAt < terminalRetentionMs) return false;
+    if (at < record.expiresAt) return false;
     remove_terminal(record);
     return true;
   }
 
   function lookup(key: string): ActionRecord | undefined {
     const record = records.get(key);
-    if (record !== undefined && record.state !== "pending" && expire_if_due(record, now())) return undefined;
+    if (record !== undefined && record.state !== "pending" && expire_if_due(record, retentionClock())) return records.get(key);
     return record;
   }
 
@@ -236,13 +249,15 @@ export function make_locus_action_dedupe_store(
     }
   }
 
-  function schedule_expiry(record: TerminalRecord, remaining: number): void {
+  function schedule_expiry(record: TerminalRecord): void {
+    const at = retentionClock();
+    if (expire_if_due(record, at)) return;
     try {
-      record.stopExpiry = schedule(remaining, () => {
-        if (records.get(record.key) !== record) return;
-        const at = now();
-        if (!expire_if_due(record, at)) schedule_expiry(record, terminalRetentionMs - (at - record.completedAt));
+      const stop = schedule(record.expiresAt - at, () => {
+        if (records.get(record.key) === record) schedule_expiry(record);
       });
+      if (records.get(record.key) === record) record.stopExpiry = stop;
+      else cancel_expiry(stop);
     } catch {
       remove_terminal(record);
     }
@@ -275,6 +290,7 @@ export function make_locus_action_dedupe_store(
   function settle(pending: PendingRecord, candidate: LocusActionTerminalOutcome): void {
     if (records.get(pending.key) !== pending) return;
     const completedAt = now();
+    const retentionStartedAt = configuredClock === undefined ? retentionClock() : completedAt;
     let outcome: LocusActionTerminalOutcome;
     let charge: number;
     try {
@@ -293,7 +309,8 @@ export function make_locus_action_dedupe_store(
       records.delete(pending.key);
       record_expiration(pending);
     } else {
-      expire_due(completedAt);
+      expire_due(retentionStartedAt);
+      if (records.get(pending.key) !== pending) return;
       const terminal: TerminalRecord = {
         state: outcome.state,
         key: pending.key,
@@ -302,27 +319,26 @@ export function make_locus_action_dedupe_store(
         outcome,
         charge,
         completedAt,
+        expiresAt: retentionStartedAt + terminalRetentionMs,
         stopExpiry: () => {},
       };
       records.set(pending.key, terminal);
       terminalOrder.push(pending.key);
       terminalBytes += terminal.charge;
-      const at = now();
-      if (!expire_if_due(terminal, at)) schedule_expiry(terminal, terminalRetentionMs - (at - completedAt));
+      schedule_expiry(terminal);
       trim_terminals();
     }
     pending.resolve(outcome);
   }
 
   async function execute(request: LocusActionExecuteRequest): Promise<LocusActionExecuteResult> {
-    if (disposed) {
-      return { ok: false, code: "LOCUS_ACTION_DEDUPE_STORE_UNAVAILABLE", message: "Locus action dedupe store is unavailable." };
-    }
+    if (disposed) return storeUnavailable;
     if (!valid_identity(request.clientId) || !valid_identity(request.requestId)) {
       return { ok: false, code: "LOCUS_ACTION_REQUEST_ID_MALFORMED", message: "Locus action request identity is malformed." };
     }
     const key = client_request_key(request.clientId, request.requestId);
     const existing = lookup(key);
+    if (disposed) return storeUnavailable;
     if (existing) {
       // Ownership precedes fingerprint and state so mismatched attempts cannot
       // distinguish conflict, pending, or terminal lineage details.
@@ -413,7 +429,7 @@ export function make_locus_action_dedupe_store(
   }
 
   function debug(): LocusActionDedupeDiagnostics {
-    expire_due(now());
+    expire_due(retentionClock());
     const pending = [...records.values()].filter((record): record is PendingRecord => record.state === "pending");
     const terminals = terminalOrder.map((key) => records.get(key)).filter((record): record is TerminalRecord => record !== undefined && record.state !== "pending");
     const oldest = terminals[0];
@@ -440,15 +456,16 @@ export function make_locus_action_dedupe_store(
   function dispose(): void {
     if (disposed) return;
     disposed = true;
-    for (const record of records.values()) {
-      if (record.state === "pending") record.resolve(undefined);
-      else record.stopExpiry();
-    }
+    const active = [...records.values()];
     records.clear();
     terminalOrder.length = 0;
     terminalBytes = 0;
     tombstones.clear();
     tombstoneOrder.length = 0;
+    for (const record of active) {
+      if (record.state === "pending") record.resolve(undefined);
+      else cancel_expiry(record.stopExpiry);
+    }
   }
 
   return Object.freeze({ execute, status, debug, dispose });

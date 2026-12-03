@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { Hson, hsonLiveHost, hsonLiveMap, type HsonDataValue, type LocusActionContext } from "../src/index.ts";
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import type { LocusActionDedupeOptions } from "../src/types/locus.core.types.ts";
@@ -228,5 +229,41 @@ test("terminal age starts at completion and ends at the deadline even if timer d
     assert.equal(result.expiredRecordCount, 3);
     assert.equal(timers.size, 0);
     assert.equal(fixture.runs(), 3);
+  } finally { await fixture.dispose(); }
+});
+
+test("the default elapsed retention still expires receipts after a wall-clock correction", async t => {
+  let wall = Date.now();
+  t.mock.method(Date, "now", () => wall);
+  const fixture = await receipts({ terminalRetentionMs: 75 });
+  const { client } = fixture;
+  try {
+    expectSuccess(await client.submit("clock"), "executed", 1);
+    wall -= 60_000;
+    await delay(120);
+    await expectState(client, "clock", "expired");
+    expectRejected(await client.submit("clock", undefined, true), "LOCUS_ACTION_REQUEST_EXPIRED");
+    assert.equal(fixture.runs(), 1);
+  } finally { await fixture.dispose(); }
+});
+
+test("disposing from an expiry cancellation leaves no terminal or bytes behind", async () => {
+  let now = 0;
+  let onCancel = () => {};
+  const fixture = await receipts({ terminalRetentionMs: 100, now: () => now, schedule: () => () => onCancel() });
+  const { client, locus } = fixture;
+  try {
+    expectSuccess(await client.submit("first"), "executed", 1);
+    onCancel = () => locus.actionRequests.dispose();
+    now = 100;
+    expectRejected(await client.submit("later"), "LOCUS_ACTION_DEDUPE_STORE_UNAVAILABLE");
+    await expectState(client, "later", "unknown");
+    const result = locus.actionRequests.debug();
+    assert.equal(result.disposed, true);
+    assert.equal(result.pendingRequestCount, 0);
+    assert.equal(result.retainedTerminalCount, 0);
+    assert.equal(result.retainedTerminalBytes, 0);
+    assert.equal(result.expiredTombstoneCount, 0);
+    assert.equal(fixture.runs(), 2);
   } finally { await fixture.dispose(); }
 });

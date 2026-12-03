@@ -142,7 +142,8 @@ export async function exerciseScoutHostedActions({
     const path = location.pathname;
     if (path === '/action-authorized' || path === '/action-fatal') {
       const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener;
-      const inputListeners = new Set(), lifecycle = new Set(), order = [];
+      const inputListeners = new Map(), lifecycle = new Set(), order = [];
+      const capture = options => typeof options === 'boolean' ? options : options?.capture === true;
       globalThis.scoutFailureFixture = { input: undefined, inputListeners, lifecycle, order };
       EventTarget.prototype.addEventListener = function(type, listener, options) {
         if (path === '/action-authorized' && this.id === 'scout-invalid' && type === 'click') {
@@ -152,7 +153,7 @@ export async function exerciseScoutHostedActions({
         const result = add.call(this, type, listener, options);
         if (this.id === 'scout-input' && type === 'input') {
           scoutFailureFixture.input = this;
-          inputListeners.add(listener);
+          inputListeners.set(listener, capture(options));
           order.push('registered');
         }
         if (this === window && (type === 'pagehide' || type === 'pageshow')) lifecycle.add(listener);
@@ -160,7 +161,9 @@ export async function exerciseScoutHostedActions({
       };
       EventTarget.prototype.removeEventListener = function(type, listener, options) {
         const result = remove.call(this, type, listener, options);
-        if (this === scoutFailureFixture.input && type === 'input') inputListeners.delete(listener);
+        if (this === scoutFailureFixture.input && type === 'input' && inputListeners.get(listener) === capture(options)) {
+          inputListeners.delete(listener);
+        }
         if (this === window && (type === 'pagehide' || type === 'pageshow')) lifecycle.delete(listener);
         return result;
       };
@@ -206,8 +209,8 @@ export async function exerciseScoutHostedActions({
     assert.deepEqual(requests, [...invoked, action]);
     assert.deepEqual(executions, [...baseline, 'survived-descriptor-failure']);
 
-    const fatal = await expectDiagnostic('continuation', () => command('Page.navigate', { url: base + '/action-fatal' }));
-    assert.equal(fatal, '[HSON Scout] [continuation] Could not adopt or attach the hosted Document.');
+    const fatal = await expectDiagnostic('activation', () => command('Page.navigate', { url: base + '/action-fatal' }));
+    assert.equal(fatal, '[HSON Scout] [activation] Could not activate the hosted Event bindings.');
     assert.deepEqual(await evaluate("scoutFailureFixture.order"), ['registered', 'fatal-after-registration']);
     assert.deepEqual(await evaluate("[scoutFailureFixture.inputListeners.size, scoutFailureFixture.lifecycle.size]"), [0, 0]);
     await nativeInput('after-fatal-rollback');

@@ -130,7 +130,7 @@ the separate composed-state revision.
 
 Configured Actions preserve exact Data in both directions. For a registered Action, supply an ordinary Data object or an exact object carrier to `Echo.action(name, payload)`. The authority validates present arguments against the registered contract and authorizes the request. An explicit empty object remains distinct from omission. Use `Hson.data.fromSource(source)` to admit serialized JSON/Hson. Action results can be any supported Data value.
 
-Echo retains an immutable carrier in `call.request.payload`, so caller mutation cannot affect retries. Handlers, validators, and authorizers receive carriers; `payload.materialize()` provides a detached JavaScript view. Successful acknowledgments, retained status, and cached retries carry `HsonDataValue` results. Handlers may return ordinary supported values or genuine carriers; void remains no result.
+Echo retains an immutable carrier in `call.request.payload`, so caller mutation cannot affect retries. Handlers and authorizers receive carriers. `payload.materialize()` provides a detached JavaScript view. Successful acknowledgments, retained status, and cached retries carry `HsonDataValue` results. Handlers may return ordinary supported values or genuine carriers. A void return has no result.
 
 Keep `call.request` and the same client identity when delivery is uncertain.
 `echo.actionStatus(requestId)` retrieves eligible outcomes independently of the graph feed.

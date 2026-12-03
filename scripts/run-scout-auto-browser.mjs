@@ -27,10 +27,8 @@ export async function runScoutAutoBrowser() {
   const faultDeployment = '/scout-startup-fault';
   const faultRuntime = await build({ stdin: { contents: `
 export * from './dist/api/scout/scout-hosted.js';
-import { set_hosted_startup_fault_hook_for_tests } from './dist/api/continuation/continue-hosted-document.js';
-set_hosted_startup_fault_hook_for_tests(point => {
-  if (point === 'publish') globalThis.abortScoutStartup();
-});
+import { set_interaction_activation_initialization_materialization_hook_for_tests } from './dist/api/interactions/interactions.js';
+set_interaction_activation_initialization_materialization_hook_for_tests(() => globalThis.abortScoutStartup());
 `, resolveDir: process.cwd(), sourcefile: 'scout-fatal-startup.mjs' },
     bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, write: false });
   const manual = await build({ stdin: { contents: `

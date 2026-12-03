@@ -98,6 +98,7 @@ test("an application-selected cut restores exact Data and independent scoped Doc
     await t.test("restores the direct cut without serialization", () => verify(direct));
     await t.test("restores a serialized HTML-bearing cut", () => verify(JSON.parse(bytes)));
     await t.test("rejects malformed final scoped Document companions and preserves the selected source", async () => {
+      const sourceBytes = JSON.stringify(source.cut(scope));
       const portable: LiveMapCut = JSON.parse(JSON.stringify(direct));
       const libraries = portable.libs.libraries;
       assert.deepEqual(libraries.slice(0, -1).map(entry => entry.name), ["notes", "page"]);
@@ -107,11 +108,13 @@ test("an application-selected cut restores exact Data and independent scoped Doc
       const missingSubject = { ...page, scopes: { ...page.scopes, subjects: [] } };
       const brokenCss = { libs: { ...portable.libs, libraries: [libraries[0]!, missingSubject, system] } };
       assert.throws(() => hsonLiveMap.locus.create(replacement, { restore: brokenCss }), /scoped CSS requires exact transport-subject correspondence/i);
+      assert.equal(JSON.stringify(source.cut(scope)), sourceBytes);
 
       assert.equal([...system.root.payload.matchAll(/"page"/g)].length, 1);
       const absentDocument = { ...system, root: { ...system.root, payload: system.root.payload.replace('"page"', '"absent"') } };
       const brokenEvent = { libs: { ...portable.libs, libraries: [libraries[0]!, page, absentDocument] } };
       assert.throws(() => hsonLiveMap.locus.create(replacement, { restore: brokenEvent }), /interaction subject must name a document Library/i);
+      assert.equal(JSON.stringify(source.cut(scope)), sourceBytes);
       assert.equal(source.data.must("notes").snap(["10"]), 9);
       assert.equal(source.doc.must("page").at([1, 0]).asElement()!.attrs.get("title"), "Saved independently");
       assert.equal(occurrenceQuid(source), sourceOccurrence);
