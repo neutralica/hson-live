@@ -14,7 +14,7 @@ export async function hosted_cut_fixture() {
     private: { json: { value: "WORKER_PRIVATE_SENTINEL" }, schema: Data },
   });
   const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "page", ownership: "shared" }, { name: "data", ownership: "shared" },
-      { name: "private", ownership: "private" }]), logicalMapId: "worker-projection-map", incarnationId: "worker-projection-incarnation", authorizeProjection: () => ({ libraries: ["page", "data"] }) });
+      { name: "private", ownership: "private" }]), logicalMapId: "worker-projection-map", authorizeProjection: () => ({ libraries: ["page", "data"] }) });
   const session = await locus.session.create({ libraries: ["data", "page"] });
   const cut = session.now({ html: "page" });
   const encoded = encode_ssr_bootstrap(cut);

@@ -20,12 +20,10 @@ import type {
   LocusClientId,
   LocusIncarnationId,
   LocusLogicalMapId,
-  LocusSchemaDecoder,
   LocusSessionCredential,
   LocusSessionId,
   LocusSessionRequestId,
   LocusSeq,
-  LocusValidator,
 } from "./locus.shared.types.js";
 
 /** Wire-safe representation of a data value that may be absent. */
@@ -140,10 +138,6 @@ export type LocusActionOrigin =
 export type LocusConnectionContext = Readonly<{
   principalId?: string;
   attachment?: unknown;
-}>;
-
-export type LocusSchema<TState = JsonValue | undefined> = Readonly<{
-  state?: LocusValidator<TState> | LocusSchemaDecoder<TState>;
 }>;
 
 export type LocusClientActionMessageFor<

@@ -45,7 +45,7 @@ export async function topology_repair_cases(check: (name: string, run: () => Pro
           if (activity === "same-owner") a.claimManagement(owner);
           if (activity === "replacement" || activity === "replacement-work") a.claimManagement(other);
           if (activity === "replacement-work") {
-            const inner = prepare(map, other, { inner: { json: 7 } }); a.accept(inner.transition, "isolate", inner.afterInstall);
+            const inner = prepare(map, other, { inner: { json: 7 } }); a.accept(inner.transition, inner.afterInstall);
           }
           verify = unchanged(map);
         };
@@ -66,7 +66,7 @@ export async function topology_repair_cases(check: (name: string, run: () => Pro
           assert.equal(map.rev, activity === "replacement-work" ? 1 : 0);
           if (activity === "replacement-work") { const inner = map.data.must("inner"); assert.ok("snap" in inner); assert.equal(inner.snap(), 7); }
           a.releaseManagement(owner); a.releaseManagement(other); a.claimManagement(owner);
-          const healthy = prepare(map, owner, { later: page }); a.accept(healthy.transition, "isolate", healthy.afterInstall);
+          const healthy = prepare(map, owner, { later: page }); a.accept(healthy.transition, healthy.afterInstall);
           assert.equal(map.rev, activity === "replacement-work" ? 2 : 1); assert.equal(scopes(map, "later")?.occurrences.length, 4);
         } finally { a.releaseManagement(owner); a.releaseManagement(other); }
       }
@@ -76,7 +76,7 @@ export async function topology_repair_cases(check: (name: string, run: () => Pro
       const map = initial(), a = authority(map), owner = {}; a.claimManagement(owner);
       const p = prepare(map, owner, { earlier: { json: 1 }, page }), release = reserved ? a.reserve(p.transition) : () => {};
       a.releaseManagement(owner); if (reacquire) a.claimManagement(owner); const verify = unchanged(map);
-      try { assert.throws(() => a.accept(p.transition, "isolate", p.afterInstall), /management authority changed/); verify(); }
+      try { assert.throws(() => a.accept(p.transition, p.afterInstall), /management authority changed/); verify(); }
       finally { release(); a.discard(p.transition); a.releaseManagement(owner); }
     }
   });

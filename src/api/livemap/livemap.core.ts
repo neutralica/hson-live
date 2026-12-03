@@ -537,25 +537,6 @@ function make_livemap_registry_engine(
     return libraryRegistry.require(identity);
   }
 
-  function install_initial_document_quads(identity: LiveMapLibraryIdentity, entries: readonly Readonly<{ name: string; quid: string }>[]): void {
-    transitionController.assertPublicMutationAllowed();
-    transitionController.assertLocalIdentityAllowed();
-    if (mapRevision !== 0 || transitionController.managedExecutionOwner() !== undefined) throw new Error("Authored QUAD admission requires private initial construction.");
-    const state = require_library(identity);
-    if (state.mode !== "document" || state.documentQuads !== undefined) throw new Error("Initial QUAD admission requires an unbound document Library.");
-    const bindings = make_document_quad_bindings(entries);
-    const overlay = require_document_overlay(state.documentOverlay);
-    for (const { name, quid } of entries) {
-      if (!mapIdentityEpoch.issued().has(quid) || resolve_document_quad(state.root, overlay, bindings, name, quid) === undefined) {
-        throw new Error("Authored QUAD binding requires an active owner-issued subject QUID.");
-      }
-    }
-    transitionController.invalidate();
-    identityGeneration += 1;
-    state.documentQuads = bindings;
-    mark_quad_document_root(state.root, bindings);
-  }
-
   function portable_quads(state: LiveMapLibraryState, issued: LiveMapIssuedQuidLedger = mapIdentityEpoch.issued(), includeCss = true): Readonly<{
     quads?: PortableDocumentQuads;
     css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheetRecord;
@@ -2656,7 +2637,7 @@ function make_livemap_registry_engine(
     beforeInstall?.();
     // Serialization may acquire exclusive management after the initial admission permission check.
     assert_uncomposed_mutation_allowed();
-    return transitionController.acceptAuthority(prepared.transition, "isolate", () =>
+    return transitionController.acceptAuthority(prepared.transition, () =>
       afterInstall?.(prepared.identities)).commit;
   }
 
@@ -2665,7 +2646,7 @@ function make_livemap_registry_engine(
     const prepared = prepare_add_libraries(definitions, true, undefined, [], interactionAdds);
     try { assertAcceptance?.(); }
     catch (cause) { transitionController.discardAuthority(prepared.transition); throw cause; }
-    return transitionController.acceptAuthority(prepared.transition, "isolate", () =>
+    return transitionController.acceptAuthority(prepared.transition, () =>
       afterInstall?.(prepared.identities)).commit;
   }
 
@@ -3611,7 +3592,7 @@ function make_livemap_registry_engine(
     if (composition !== clientComposition) throw new Error("Echo receiving projection changed during decoding.");
     const transition = prepare_authority_transition(writes, [], true, false, receivingEffects,
       composition === undefined ? undefined : input.rev, assertManagementCurrent, receivingFlat, receivingProvenance);
-    if (composition !== undefined) return transitionController.acceptAuthority(transition, "isolate").commit;
+    if (composition !== undefined) return transitionController.acceptAuthority(transition).commit;
     const local = transition.commit.hosted;
     const localClient = local === undefined ? undefined : make_portable_aggregate_commit(local);
     const matchesPortableEffects = localClient !== undefined
@@ -3847,7 +3828,6 @@ function make_livemap_registry_engine(
       return Object.freeze({ revision: mapRevision, root, css,
         ...(quads === undefined ? {} : { quads }), correspondence: Object.freeze(correspondence) });
     },
-    installInitialDocumentQuads: install_initial_document_quads,
     documentQuad: (identity: LiveMapLibraryIdentity, name: string | undefined, quid: string | undefined) => {
       const state = require_library(identity);
       return resolve_document_quad(state.root, require_document_overlay(state.documentOverlay), state.documentQuads, name, quid);
@@ -4065,19 +4045,11 @@ function make_livemap_registry_engine(
       () => clientComposition === undefined ? restore_client_hosted_aggregate(snapshot)
         : restore_client_projection(snapshot, afterTopologyInstall, scoped, assertAcceptance),
     ),
-    restoreHostedManaged: (owner, snapshot) => transitionController.runManaged(
-      owner,
-      () => restore_hosted_aggregate(snapshot),
-    ),
     replayHosted: replay_hosted_aggregate,
     replayClientHosted: replay_client_hosted_aggregate,
     replayClientHostedManaged: (owner, commit, authorityRev, scoped, assertAcceptance) => transitionController.runManaged(
       owner,
       () => replay_client_hosted_aggregate(commit, authorityRev, scoped, assertAcceptance),
-    ),
-    replayHostedManaged: (owner, commit) => transitionController.runManaged(
-      owner,
-      () => replay_hosted_aggregate(commit),
     ),
     advanceHostedProgressManaged: (owner, input) => transitionController.runManaged(owner, () => {
       // Retain the exact grant and installed cut before caller-controlled reads.

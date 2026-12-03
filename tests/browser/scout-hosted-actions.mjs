@@ -139,17 +139,85 @@ export async function exerciseScoutHostedActions({
   }
 
   const { identifier } = await command('Page.addScriptToEvaluateOnNewDocument', { source: `
-    if (location.pathname === '/action-authorized') {
-      const add = EventTarget.prototype.addEventListener;
+    const path = location.pathname;
+    if (path === '/action-authorized' || path === '/action-fatal') {
+      const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener;
+      const inputListeners = new Set(), lifecycle = new Set(), order = [];
+      globalThis.scoutFailureFixture = { input: undefined, inputListeners, lifecycle, order };
       EventTarget.prototype.addEventListener = function(type, listener, options) {
-        if (this.id === 'scout-invalid' && type === 'click') throw new Error('${privateFailure}');
-        return add.call(this, type, listener, options);
+        if (path === '/action-authorized' && this.id === 'scout-invalid' && type === 'click') {
+          order.push('descriptor-failure');
+          throw new Error('${privateFailure}');
+        }
+        const result = add.call(this, type, listener, options);
+        if (this.id === 'scout-input' && type === 'input') {
+          scoutFailureFixture.input = this;
+          inputListeners.add(listener);
+          order.push('registered');
+        }
+        if (this === window && (type === 'pagehide' || type === 'pageshow')) lifecycle.add(listener);
+        return result;
+      };
+      EventTarget.prototype.removeEventListener = function(type, listener, options) {
+        const result = remove.call(this, type, listener, options);
+        if (this === scoutFailureFixture.input && type === 'input') inputListeners.delete(listener);
+        if (this === window && (type === 'pagehide' || type === 'pageshow')) lifecycle.delete(listener);
+        return result;
+      };
+      globalThis.abortScoutStartup = () => {
+        if (inputListeners.size === 1) order.push('fatal-after-registration');
+        throw new Error('${privateFailure}');
       };
     }` });
-  await expectDiagnostic('activation', () => command('Page.navigate', { url: base + '/action-authorized' }));
-  await command('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-  await evaluate("document.getElementById('scout-invalid').click(); true");
-  assert.deepEqual(requests, invoked);
+  async function nativeInput(text) {
+    assert.equal(await evaluate(`(() => {
+      const fixture = scoutFailureFixture;
+      const node = document.getElementById('scout-input');
+      document.addEventListener('input', event => {
+        fixture.nativeInput = [event.target === fixture.input, event.isTrusted, event.defaultPrevented];
+      }, { once: true });
+      node.focus(); node.select();
+      return node === fixture.input;
+    })()`), true, 'Dispatch on the same node that received the earlier binding');
+    await command('Input.insertText', { text });
+    assert.deepEqual(await evaluate("scoutFailureFixture.nativeInput"), [true, true, false]);
+    assert.equal(await evaluate("scoutFailureFixture.input.value"), text);
+  }
+  try {
+    const baseline = executions.slice();
+    const isolated = await expectDiagnostic('activation', () => command('Page.navigate', { url: base + '/action-authorized' }));
+    assert.match(isolated, /^\[HSON hosted Action\] "SCOUT_NEEDS_ARGS"/);
+    assert.deepEqual(await evaluate("scoutFailureFixture.order"), ['registered', 'descriptor-failure']);
+    assert.equal(await evaluate("scoutFailureFixture.inputListeners.size"), 1);
+    await evaluate(`document.addEventListener('click', event => {
+      scoutFailureFixture.nativeClick = [event.target.id, event.defaultPrevented];
+    }, { once: true }); document.getElementById('scout-invalid').click(); true`);
+    assert.deepEqual(await evaluate("scoutFailureFixture.nativeClick"), ['scout-invalid', false]);
+    await nativeInput('survived-descriptor-failure');
+    await until("document.documentElement.getAttribute('data-form-value') === 'survived-descriptor-failure'",
+      'Earlier Scout binding survived descriptor failure');
+    assert.deepEqual(requests, [...invoked, action]);
+    assert.deepEqual(executions, [...baseline, 'survived-descriptor-failure']);
+
+    await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); true");
+    assert.deepEqual(await evaluate("[scoutFailureFixture.inputListeners.size, scoutFailureFixture.lifecycle.size]"), [0, 0]);
+    await nativeInput('after-isolated-disposal');
+    await delay(100);
+    assert.deepEqual(requests, [...invoked, action]);
+    assert.deepEqual(executions, [...baseline, 'survived-descriptor-failure']);
+
+    const fatal = await expectDiagnostic('continuation', () => command('Page.navigate', { url: base + '/action-fatal' }));
+    assert.equal(fatal, '[HSON Scout] [continuation] Could not adopt or attach the hosted Document.');
+    assert.deepEqual(await evaluate("scoutFailureFixture.order"), ['registered', 'fatal-after-registration']);
+    assert.deepEqual(await evaluate("[scoutFailureFixture.inputListeners.size, scoutFailureFixture.lifecycle.size]"), [0, 0]);
+    await nativeInput('after-fatal-rollback');
+    await delay(100);
+    assert.deepEqual(requests, [...invoked, action]);
+    assert.deepEqual(executions, [...baseline, 'survived-descriptor-failure']);
+    assert.equal(await evaluate("document.documentElement.getAttribute('data-form-value')"), 'survived-descriptor-failure');
+  } finally {
+    await command('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
   console.log('Scout authored Action: trusted input and publication, denied descriptors, and safe, staged failure diagnostics passed.');
   console.log('Scout transport: one Action executed and published after its acknowledgment was deliberately lost.');
 }

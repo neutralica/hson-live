@@ -20,7 +20,7 @@ export function review_admission_management() {
         if (replacementWork) {
           a.claimManagement(replacement);
           const inner = prepare(map, replacement, { inner: { json: 7 } });
-          a.accept(inner.transition, 'isolate', inner.afterInstall);
+          a.accept(inner.transition, inner.afterInstall);
           a.releaseManagement(replacement);
         }
         a.claimManagement(owner);
@@ -30,7 +30,7 @@ export function review_admission_management() {
     let rejected = false;
     try {
       const outer = prepare(map, owner, inputs);
-      a.accept(outer.transition, 'isolate', outer.afterInstall);
+      a.accept(outer.transition, outer.afterInstall);
     } catch { rejected = true; }
     finally { a.releaseManagement(owner); }
     console.log({ replacementWork, rejected, revision: map.rev,

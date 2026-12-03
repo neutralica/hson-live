@@ -419,7 +419,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
         const before = capture_semantic_state(authority);
         const prepared = hostedAdd(hosted, manager, { page: { document: connector }, parts: { parts: column } });
         assert.deepEqual(capture_semantic_state(authority), before);
-        authority.accept(prepared.transition, 'isolate', prepared.afterInstall);
+        authority.accept(prepared.transition, prepared.afterInstall);
         assert.deepEqual(leaves(doc(hosted).root()), ['Title', 'Paragraph']);
         assert.equal(scopes(hosted).occurrences.length, 3);
         atomic(hosted, () => hostedAdd(hosted, manager, { bad: { document: invocation([blocks[0], { kind: 'absent' }]) } }));

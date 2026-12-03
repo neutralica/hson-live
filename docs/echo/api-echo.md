@@ -137,6 +137,11 @@ Keep `call.request` and the same client identity when delivery is uncertain.
 A marked `echo.retryAction(call.request)` can join the pending execution or retrieve its
 cached outcome, subject to invocation authorization. Status uses the receipt owner's
 eligibility. Receipts are bounded by retention and the lifetime of the executing authority.
+The terminal retention clock starts at completion. The byte limit counts the framed
+UTF-8 lookup key, owner presence and identity, exact request, and normalized outcome.
+It measures logical retained data. An individual terminal receipt over the budget
+expires without evicting existing receipts, and callers already awaiting it receive
+its outcome.
 A marked retry whose receipt expired or is unknown returns a failure for that request.
 Application saves can restore the Action's graph effects, while the restored authority
 begins with a new receipt lifetime. Applications own idempotency for external side effects.
@@ -149,10 +154,10 @@ reject instead of being normalized by JSON serialization. The outer protocol
 remains JSON-framed, but action data is carried as canonical structural text;
 the semantic contract is transport-neutral and does not depend on WebSocket.
 
-Custom schema decoders inspect the exact admitted value. Their successful output
-is strictly re-admitted, and that transformed `HsonDataValue` is the single value
-seen by authorization and execution. Hson Schema action validators evaluate the
-underlying exact data carrier directly.
+An Action argument Schema is a compiled Hson Data Schema. Locus checks it against
+the underlying exact Data carrier after admission. Authorization and the handler
+receive the same admitted `HsonDataValue`. When the Action allows omission, both
+receive `undefined` for an omitted argument.
 
 `echo.data`, `echo.doc`, and `echo.parts` select source-discriminated Library handles.
 For example, `echo.doc.must("page")` requires a document Library;

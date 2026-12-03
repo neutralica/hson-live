@@ -61,7 +61,7 @@ export function complete_document_cases(check: (name: string, run: () => void) =
     authority.claimManagement(manager);
     try {
       const prepared = hostedAdd(map, manager, { hosted: { document: '<head <title "Hosted"/>/>' } });
-      authority.accept(prepared.transition, 'isolate', prepared.afterInstall);
+      authority.accept(prepared.transition, prepared.afterInstall);
       assert_complete_document(doc(map, 'hosted').root());
     } finally { authority.releaseManagement(manager); }
   });

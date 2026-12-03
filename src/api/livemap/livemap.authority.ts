@@ -2,9 +2,6 @@ import type { LiveMapAnyOp, LiveMapCoreCommit, LiveMapRootMode } from "../../typ
 import type { LiveMapAggregateCommit } from "./livemap.library.js";
 import { report_livemap_observer_failure } from "./livemap.observer-delivery.js";
 
-/** Compatibility parameter; accepted notifications are always isolated. */
-export type LiveMapTransitionNotificationPolicy = "propagate" | "isolate";
-
 /** Opaque prepared map-authority transition. @internal */
 export type PreparedLiveMapAuthorityTransition = Readonly<{
   readonly kind: "authority";
@@ -78,7 +75,6 @@ export type LiveMapTransitionController = Readonly<{
   /** @internal */
   acceptAuthority: (
     transition: PreparedLiveMapAuthorityTransition,
-    policy?: LiveMapTransitionNotificationPolicy,
     afterInstall?: () => void,
   ) => LiveMapAuthorityTransitionAcceptance;
   /** Fence local identity and competing transitions while installation is reserved. @internal */
@@ -169,7 +165,6 @@ export function make_livemap_transition_controller(
 
   function acceptAuthority(
     transition: PreparedLiveMapAuthorityTransition,
-    _policy: LiveMapTransitionNotificationPolicy = "isolate",
     afterInstall?: () => void,
   ): LiveMapAuthorityTransitionAcceptance {
     const record = authority_record_for(transition);

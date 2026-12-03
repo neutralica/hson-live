@@ -35,7 +35,6 @@ type PendingRecord = {
   readonly key: string;
   readonly ownerPrincipalId: string | undefined;
   readonly fingerprint: string;
-  readonly sourceTraceId?: string;
   readonly promise: Promise<LocusActionTerminalOutcome | undefined>;
   readonly resolve: (outcome: LocusActionTerminalOutcome | undefined) => void;
   waiterCount: number;
@@ -46,9 +45,8 @@ type TerminalRecord = {
   readonly key: string;
   readonly ownerPrincipalId: string | undefined;
   readonly fingerprint: string;
-  readonly sourceTraceId?: string;
   readonly outcome: LocusActionTerminalOutcome;
-  readonly encodedBytes: number;
+  readonly charge: number;
   readonly completedAt: number;
   stopExpiry: LocusDisposer;
 };
@@ -62,7 +60,6 @@ export type LocusActionExecuteRequest = Readonly<{
   actionName: string;
   payload: HsonDataValue | undefined;
   retry: boolean;
-  sourceTraceId?: string;
   acquireExecutionActivity?: () => LocusDisposer;
   run: () => Promise<LocusActionTerminalOutcome>;
 }>;
@@ -72,7 +69,6 @@ export type LocusActionExecuteResult =
     ok: true;
     outcome: LocusActionTerminalOutcome;
     delivery: Exclude<LocusActionDelivery, "rejected">;
-    sourceTraceId?: string;
   }>
   | Readonly<{
     ok: false;
@@ -106,7 +102,7 @@ function bound(value: number | undefined, fallback: number, name: string): numbe
 }
 
 function default_schedule(delayMs: number, callback: () => void): LocusDisposer {
-  const timer = setTimeout(callback, delayMs);
+  const timer = setTimeout(callback, Math.min(delayMs, 2_147_483_647));
   const scheduled = timer as unknown as {
     unref?: () => void;
   };
@@ -137,8 +133,8 @@ function clone_outcome(outcome: LocusActionTerminalOutcome): LocusActionTerminal
   });
 }
 
-function fingerprint(namespace: string, actionName: string, payload: HsonDataValue | undefined): string {
-  return `${JSON.stringify(namespace)}|${JSON.stringify(actionName)}|${payload === undefined ? "absent" : `present:${encode_hson_data_internal(payload)}`}`;
+function fingerprint(actionName: string, payload: HsonDataValue | undefined): string {
+  return `${JSON.stringify(actionName)}|${payload === undefined ? "absent" : `present:${encode_hson_data_internal(payload)}`}`;
 }
 
 function client_request_key(clientId: ClientIdentity, requestId: LocusActionRequestId): string {
@@ -149,10 +145,12 @@ function valid_identity(value: string): boolean {
   return value.length > 0 && value.length <= 256;
 }
 
-function encoded_bytes(outcome: LocusActionTerminalOutcome, ownerPrincipalId: string | undefined): number {
-  const ownerBytes = ownerPrincipalId === undefined
-    ? 0
-    : textEncoder.encode(JSON.stringify(ownerPrincipalId)).byteLength;
+function framed_bytes(value: string): number {
+  const length = textEncoder.encode(value).byteLength;
+  return String(length).length + 1 + length; // ASCII byte length, a colon, then UTF-8 contents.
+}
+
+function receipt_charge(request: PendingRecord, outcome: LocusActionTerminalOutcome): number {
   const accountableOutcome = outcome.state === "succeeded" && outcome.result !== undefined
     ? {
         state: outcome.state,
@@ -161,8 +159,10 @@ function encoded_bytes(outcome: LocusActionTerminalOutcome, ownerPrincipalId: st
         resultData: encode_hson_data_internal(outcome.result),
       }
     : outcome;
-  const outcomeBytes = textEncoder.encode(JSON.stringify(accountableOutcome)).byteLength;
-  return outcomeBytes + ownerBytes;
+  return framed_bytes(JSON.stringify(request.key))
+    + framed_bytes(JSON.stringify(request.ownerPrincipalId ?? null))
+    + framed_bytes(request.fingerprint)
+    + framed_bytes(JSON.stringify(accountableOutcome));
 }
 
 export function make_locus_action_dedupe_store(
@@ -170,7 +170,6 @@ export function make_locus_action_dedupe_store(
   currentSeq: () => number,
   options: LocusActionDedupeOptions = {},
 ): LocusActionDedupeStore {
-  const namespace = options.namespace ?? "locus-action";
   const maxTerminalRecords = bound(options.maxTerminalRecords, DEFAULT_MAX_TERMINAL_RECORDS, "maxTerminalRecords");
   const maxTerminalBytes = bound(options.maxTerminalBytes, DEFAULT_MAX_TERMINAL_BYTES, "maxTerminalBytes");
   const terminalRetentionMs = bound(options.terminalRetentionMs, DEFAULT_TERMINAL_RETENTION_MS, "terminalRetentionMs");
@@ -207,11 +206,46 @@ export function make_locus_action_dedupe_store(
     if (records.get(record.key) !== record) return;
     records.delete(record.key);
     record.stopExpiry();
-    terminalBytes -= record.encodedBytes;
+    terminalBytes -= record.charge;
     const index = terminalOrder.indexOf(record.key);
     if (index >= 0) terminalOrder.splice(index, 1);
+    record_expiration(record);
+  }
+
+  function record_expiration(record: ActionRecord): void {
     add_tombstone(record.key, record.ownerPrincipalId);
     expiredRecordCount += 1;
+  }
+
+  function expire_if_due(record: TerminalRecord, at: number): boolean {
+    if (at - record.completedAt < terminalRetentionMs) return false;
+    remove_terminal(record);
+    return true;
+  }
+
+  function lookup(key: string): ActionRecord | undefined {
+    const record = records.get(key);
+    if (record !== undefined && record.state !== "pending" && expire_if_due(record, now())) return undefined;
+    return record;
+  }
+
+  function expire_due(at: number): void {
+    for (const key of [...terminalOrder]) {
+      const record = records.get(key);
+      if (record !== undefined && record.state !== "pending") expire_if_due(record, at);
+    }
+  }
+
+  function schedule_expiry(record: TerminalRecord, remaining: number): void {
+    try {
+      record.stopExpiry = schedule(remaining, () => {
+        if (records.get(record.key) !== record) return;
+        const at = now();
+        if (!expire_if_due(record, at)) schedule_expiry(record, terminalRetentionMs - (at - record.completedAt));
+      });
+    } catch {
+      remove_terminal(record);
+    }
   }
 
   function trim_terminals(): void {
@@ -240,35 +274,43 @@ export function make_locus_action_dedupe_store(
 
   function settle(pending: PendingRecord, candidate: LocusActionTerminalOutcome): void {
     if (records.get(pending.key) !== pending) return;
+    const completedAt = now();
     let outcome: LocusActionTerminalOutcome;
+    let charge: number;
     try {
       outcome = clone_outcome(candidate);
-      encoded_bytes(outcome, pending.ownerPrincipalId);
+      charge = receipt_charge(pending, outcome);
     } catch {
       outcome = infrastructure_outcome();
+      charge = receipt_charge(pending, outcome);
     }
-    const completedAt = now();
     if (outcome.state === "failed" && outcome.error.code === "LOCUS_ACTION_OUTCOME_NORMALIZATION_FAILED") {
       outcomeNormalizationFailureCount += 1;
     }
-    const terminal: TerminalRecord = {
-      state: outcome.state,
-      key: pending.key,
-      ownerPrincipalId: pending.ownerPrincipalId,
-      fingerprint: pending.fingerprint,
-      ...(pending.sourceTraceId !== undefined ? { sourceTraceId: pending.sourceTraceId } : {}),
-      outcome,
-      encodedBytes: encoded_bytes(outcome, pending.ownerPrincipalId),
-      completedAt,
-      stopExpiry: () => {},
-    };
-    records.set(pending.key, terminal);
-    terminalOrder.push(pending.key);
-    terminalBytes += terminal.encodedBytes;
-    terminal.stopExpiry = schedule(terminalRetentionMs, () => remove_terminal(terminal));
     if (outcome.state === "succeeded") executionsSucceeded += 1;
     else executionsFailed += 1;
-    trim_terminals();
+    if (maxTerminalRecords === 0 || charge > maxTerminalBytes || terminalRetentionMs === 0) {
+      records.delete(pending.key);
+      record_expiration(pending);
+    } else {
+      expire_due(completedAt);
+      const terminal: TerminalRecord = {
+        state: outcome.state,
+        key: pending.key,
+        ownerPrincipalId: pending.ownerPrincipalId,
+        fingerprint: pending.fingerprint,
+        outcome,
+        charge,
+        completedAt,
+        stopExpiry: () => {},
+      };
+      records.set(pending.key, terminal);
+      terminalOrder.push(pending.key);
+      terminalBytes += terminal.charge;
+      const at = now();
+      if (!expire_if_due(terminal, at)) schedule_expiry(terminal, terminalRetentionMs - (at - completedAt));
+      trim_terminals();
+    }
     pending.resolve(outcome);
   }
 
@@ -280,15 +322,14 @@ export function make_locus_action_dedupe_store(
       return { ok: false, code: "LOCUS_ACTION_REQUEST_ID_MALFORMED", message: "Locus action request identity is malformed." };
     }
     const key = client_request_key(request.clientId, request.requestId);
-    const requestFingerprint = fingerprint(namespace, request.actionName, request.payload);
-    const existing = records.get(key);
+    const existing = lookup(key);
     if (existing) {
       // Ownership precedes fingerprint and state so mismatched attempts cannot
       // distinguish conflict, pending, or terminal lineage details.
       if (existing.ownerPrincipalId !== request.ownerPrincipalId) {
         return ownershipMismatch;
       }
-      if (existing.fingerprint !== requestFingerprint) {
+      if (existing.fingerprint !== fingerprint(request.actionName, request.payload)) {
         requestIdConflictCount += 1;
         return { ok: false, code: "LOCUS_ACTION_REQUEST_ID_CONFLICT", message: "Locus action request ID was reused with different content." };
       }
@@ -301,7 +342,6 @@ export function make_locus_action_dedupe_store(
           ok: true,
           outcome,
           delivery: "joined",
-          ...(existing.sourceTraceId !== undefined ? { sourceTraceId: existing.sourceTraceId } : {}),
         };
       }
       cachedOutcomeResponseCount += 1;
@@ -309,7 +349,6 @@ export function make_locus_action_dedupe_store(
         ok: true,
         outcome: existing.outcome,
         delivery: "cached",
-        ...(existing.sourceTraceId !== undefined ? { sourceTraceId: existing.sourceTraceId } : {}),
       };
     }
     if (tombstones.has(key)) {
@@ -328,8 +367,7 @@ export function make_locus_action_dedupe_store(
       state: "pending",
       key,
       ownerPrincipalId: request.ownerPrincipalId,
-      fingerprint: requestFingerprint,
-      ...(request.sourceTraceId !== undefined ? { sourceTraceId: request.sourceTraceId } : {}),
+      fingerprint: fingerprint(request.actionName, request.payload),
       promise,
       resolve: resolveOutcome,
       waiterCount: 1,
@@ -352,14 +390,13 @@ export function make_locus_action_dedupe_store(
       ok: true,
       outcome,
       delivery: "executed",
-      ...(pending.sourceTraceId !== undefined ? { sourceTraceId: pending.sourceTraceId } : {}),
     };
   }
 
   function status(clientId: ClientIdentity, requestId: LocusActionRequestId, ownerPrincipalId: string | undefined): LocusActionStatusResult {
     if (!valid_identity(clientId) || !valid_identity(requestId)) return Object.freeze({ ok: true, state: "unknown" });
     const key = client_request_key(clientId, requestId);
-    const record = records.get(key);
+    const record = lookup(key);
     if (record && record.ownerPrincipalId !== ownerPrincipalId) {
       return ownershipMismatch;
     }
@@ -376,6 +413,7 @@ export function make_locus_action_dedupe_store(
   }
 
   function debug(): LocusActionDedupeDiagnostics {
+    expire_due(now());
     const pending = [...records.values()].filter((record): record is PendingRecord => record.state === "pending");
     const terminals = terminalOrder.map((key) => records.get(key)).filter((record): record is TerminalRecord => record !== undefined && record.state !== "pending");
     const oldest = terminals[0];

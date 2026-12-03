@@ -82,12 +82,12 @@ function registry_options<TMap extends LiveMap>(options: Omit<FixtureOptions<TMa
   const admitted = admit_public_livemap_definitions(definitions, true);
   const css = Object.freeze({ ...admitted.css, ...options[fixtureCss] });
   const map = make_livemap_from_admitted_libraries_internal(admitted.definitions, [], undefined, css);
-  if (configuration.logicalMapId !== undefined || configuration.incarnationId !== undefined) {
+  if (configuration.logicalMapId !== undefined) {
     const aggregate = internal_livemap_aggregate_authority(map);
     const original = aggregate.hostedPosition().authority;
     aggregate.setInitialHostedAuthority(Object.freeze({
-      logicalMapId: configuration.logicalMapId ?? original.logicalMapId,
-      incarnationId: configuration.incarnationId ?? original.incarnationId,
+      logicalMapId: configuration.logicalMapId,
+      incarnationId: original.incarnationId,
     }));
   }
   if (interactions !== undefined) enable_interactions(map);

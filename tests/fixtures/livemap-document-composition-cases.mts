@@ -1115,11 +1115,11 @@ function retained_composition_cases(check: (name: string, run: () => void) => vo
     try {
       atomic(map,()=>map.addLibraries({bad:{document:'<hson-part lib="parts" at="x"/>'}}).commit,/exclusive/);
       const discarded=hostedAdd(map,manager,{discarded:{document:'<aside/>'}});aggregate.discard(discarded.transition);
-      atomic(map,()=>aggregate.accept(discarded.transition,"isolate",discarded.afterInstall),/discarded/);
+      atomic(map,()=>aggregate.accept(discarded.transition,discarded.afterInstall),/discarded/);
       const stale=hostedAdd(map,manager,{stale:{document:'<i/>'}}),accepted=hostedAdd(map,manager,{accepted:{document:'<footer/>'}});
-      aggregate.accept(accepted.transition,"isolate",accepted.afterInstall);
-      atomic(map,()=>aggregate.accept(accepted.transition,"isolate",accepted.afterInstall),/already accepted/);
-      atomic(map,()=>aggregate.accept(stale.transition,"isolate",stale.afterInstall),/stale/);
+      aggregate.accept(accepted.transition,accepted.afterInstall);
+      atomic(map,()=>aggregate.accept(accepted.transition,accepted.afterInstall),/already accepted/);
+      atomic(map,()=>aggregate.accept(stale.transition,stale.afterInstall),/stale/);
     } finally {aggregate.releaseManagement(manager);}
     for(const phase of ["preflight","realize"]) {
       let entered=false;const attempt=()=>{entered=true;map.addLibraries({bad:{document:'<hson-part lib="parts" at="x"/>'}});};

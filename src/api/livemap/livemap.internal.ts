@@ -206,7 +206,6 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   /** Explicit bounded SSR subject demand; never reads LiveTree CSS or acquires identity. */
   captureDocumentSsr: (library: LiveMapLibraryIdentity, demanded: readonly string[]) => DocumentSsrCandidate;
   /** Private initial receiver installation after owner-proven sparse acquisition. @internal */
-  installInitialDocumentQuads: (library: LiveMapLibraryIdentity, entries: readonly Readonly<{ name: string; quid: string }>[]) => void;
   /** Current Library-local authored correspondence; no graph capture. @internal */
   documentQuad: (library: LiveMapLibraryIdentity, name: string | undefined, quid: string | undefined) => import("./livemap.document.quad.js").DocumentQuadSubject | undefined;
   /** Observational projection using the current owning overlay; includes unchanged authored bindings. */
@@ -303,12 +302,10 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     afterTopologyInstall?: (projected: readonly Readonly<{ name: string; identity: LiveMapLibraryIdentity }>[],
       retired: readonly LiveMapLibraryIdentity[]) => void, scoped?: boolean, assertAcceptance?: () => void) => void;
   /** Apply a transport snapshot while this aggregate is client-managed. @internal */
-  restoreHostedManaged: (owner: object, snapshot: HostedLiveMapSnapshot) => void;
   replayHosted: (commit: HostedAggregateCommit) => LiveMapAggregateCommit;
   replayClientHosted: (commit: import("./livemap.hosted.js").PortableAggregateCommit) => LiveMapAggregateCommit;
   replayClientHostedManaged: (owner: object, commit: import("./livemap.hosted.js").PortableAggregateCommit | import("./livemap.hosted.js").PrivateScopedAggregateCommit, authorityRev?: number, scoped?: boolean, assertAcceptance?: () => void) => LiveMapAggregateCommit;
   /** Apply a transport commit while this aggregate is client-managed. @internal */
-  replayHostedManaged: (owner: object, commit: HostedAggregateCommit) => LiveMapAggregateCommit;
   /** Advance a managed replica through one effect-free authority revision. @internal */
   advanceHostedProgressManaged: (owner: object, progress: Readonly<{
     logicalMapId: string;

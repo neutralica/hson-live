@@ -112,7 +112,7 @@ export function create_locus_hosted_aggregate_internal(
       throw cause;
     }
     try {
-      const accepted = aggregate.accept(transition, "isolate", afterInstall).commit;
+      const accepted = aggregate.accept(transition, afterInstall).commit;
       const acceptedHosted = accepted.hosted;
       if (acceptedHosted === undefined) throw new Error("Accepted hosted commit is unavailable.");
       for (const listener of [...commitListeners]) {

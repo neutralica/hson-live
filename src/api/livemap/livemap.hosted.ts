@@ -1335,12 +1335,14 @@ function incompatible_graph(): HostedAggregateRepresentationError {
 }
 
 function hosted_identity(label: string): string {
-  const uuid = globalThis.crypto?.randomUUID?.();
-  if (uuid !== undefined) return `${label}-${uuid}`;
-  const bytes = new Uint8Array(16);
-  globalThis.crypto?.getRandomValues?.(bytes);
+  const crypto = globalThis.crypto;
+  if (typeof crypto?.randomUUID === "function") return `${label}-${crypto.randomUUID()}`;
+  if (typeof crypto?.getRandomValues !== "function") {
+    throw new Error("Hosted authority identity requires Web Crypto randomness.");
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
   const random = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${label}-${Date.now().toString(36)}-${random}`;
+  return `${label}-${random}`;
 }
 
 /** Existing portable graph codec shared by private scoped effects. This does not

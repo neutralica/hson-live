@@ -344,19 +344,12 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
     try { unchanged(map, () => acquire_document_identity(page.document, target(0,0,1,0,0, 0, 0)), /secure attempts/); }
     finally { set_livemap_document_quid_candidate_source_for_tests(page.document, undefined); }
   });
-  check("raw foreign identity and bindings cannot bypass authority checks", () => {
-    const map = fixture(), aggregate = internal_livemap_aggregate_authority(map), id = aggregate.libraries()[0]!;
-    unchanged(map, () => aggregate.installInitialDocumentQuads(id, [{ name: "foreign", quid: "000009001" }]));
+  check("raw foreign identity cannot bypass authority checks", () => {
+    const map = fixture();
     unchanged(map, () => map.batch(batch => {
       const page = batch.doc.must("page"); if (page.mode !== "document") throw Error("Expected document");
       page.graph({ domain: "graph", op: "ensure-quid", target: target(0,0,1,0,0), quid: "000009001" } as never);
     }), /identity|QUID/i);
-    const manager = {}; aggregate.claimManagement(manager); aggregate.releaseManagement(manager);
-    const plain = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
-    const owner = {}, ordinary = internal_livemap_aggregate_authority(plain), identity = ordinary.libraries()[0]!;
-    ordinary.claimManagement(owner);
-    try { unchanged(plain, () => ordinary.installInitialDocumentQuads(identity, []), /exclusive|controlled/i); }
-    finally { ordinary.releaseManagement(owner); }
   });
   check("Library envelopes carry addresses and detached view-state captures retain an explicit fence", () => {
     const map = fixture(), aggregate = internal_livemap_aggregate_authority(map);

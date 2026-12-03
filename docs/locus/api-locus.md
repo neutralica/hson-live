@@ -68,7 +68,7 @@ loss or replacement retires them terminally. Lookup remains unique-only and
 returns `undefined` for absence or ambiguity. See the
 [QUAD navigation contract](../contracts/document-q-location.md).
 
-The first argument to `locus.create(definitions, configuration?)` is the keyed Library inventory. Supply initial canonical interactions as `{ interactions: [descriptor, ...] }` in the second argument. Locus enables the interaction system before applying those descriptors and claiming the map.
+The first argument to `locus.create(definitions, configuration?)` is the keyed Library inventory. Set graph constraints with each named Library's `schema` field. Supply initial canonical interactions as `{ interactions: [descriptor, ...] }` in the second argument. Locus enables the interaction system before applying those descriptors and claiming the map.
 
 `await session.update({ libraries: ["page", "newPage"] })` reauthorizes a retained scope against current topology with the ordinary `authorizeProjection` callback. A connected session uses its attachment's current trusted context. A server-created session can use its creation context; an ordinary disconnected connection-created session requires current trusted context as the second argument, for example `{ principalId: "alice" }`. Principal continuity is enforced. Requests select libraries and system features; read and write grants come from the authorizer. Successful changes advance the session contract sequence and digest without creating an authority revision. Removed library handles become stale; a later grant produces new handles.
 
@@ -126,7 +126,7 @@ The Data and Document selections are independent. Omit a family to include all o
 
 Supply compatible definitions for each selected Library, including any selected runtime additions. The constructor validates the saved state against the supplied root mode, Schema, and applicable Part contracts before publishing the new authority. Saved roots and symbolic Events take precedence for selected Libraries. Omitted Libraries and their Events start from the supplied definitions and configuration. The current configuration determines private/shared ownership, local initializers, and authorization. Application code still provides the executable Action and Event handlers.
 
-Restoration creates a fresh runtime with its own generated identities, sessions, grants, and Action receipt lifetime. The saved revision describes the source cut. Acceptance means installation in the running authority. A process exit can lose accepted changes made after the last successful application save.
+Each Locus generates a fresh `incarnationId` using Web Crypto. Construction fails if secure randomness is unavailable. Applications can supply `logicalMapId` to identify the same logical resource across authorities. Restoration creates its own incarnation, generated graph identities, sessions, grants, and Action receipt lifetime. The saved revision describes the source cut. Acceptance means installation in the running authority. A process exit can lose accepted changes made after the last successful application save.
 
 The application chooses what to save, when to save it, the storage destination, and how to publish it atomically. It also owns save concurrency, crash-loss policy, and migration. For concurrent writes to one destination, serialize publication or promote by capture order so a slower older save cannot replace a newer one. Locus runs with its normal configuration whether or not the application saves any state.
 

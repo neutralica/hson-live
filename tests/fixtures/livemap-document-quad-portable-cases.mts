@@ -121,12 +121,12 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     const aggregate = owner(map), manager = {}; aggregate.claimManagement(manager);
     try {
       const prepared = hostedAdd(map, manager, { page: { document: '<main <hson-part @:slot lib="hidden" at="plain"/>/>' } });
-      aggregate.accept(prepared.transition, "isolate", prepared.afterInstall);
+      aggregate.accept(prepared.transition, prepared.afterInstall);
       assert.ok(doc(map).q("slot")); assert.equal(doc(map).q("private"), undefined);
       assert.doesNotMatch(JSON.stringify(doc(map).root()), /hson-part/);
       const styled = hostedAdd(map, manager, { styled: { document: '<hson-part lib="hidden" at="styled"/>' } });
       assert.ok(styled.transition.commit.topology!.operation.libraries[0]!.scopes);
-      aggregate.accept(styled.transition, "isolate", styled.afterInstall);
+      aggregate.accept(styled.transition, styled.afterInstall);
       assert.match(doc(map, "styled").css.snapshot(), /color:red/);
       assert.throws(() => hostedAdd(map, {}, { bad: { document: '<hson-part lib="hidden" at="plain"/>' } }));
     } finally { aggregate.releaseManagement(manager); }

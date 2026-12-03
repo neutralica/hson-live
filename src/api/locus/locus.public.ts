@@ -17,15 +17,11 @@ type ConfigurationCheck<D, L> = LocusLocalNameCheck<D, L> & Readonly<{ local?: L
 function capture_configuration<T extends object>(input: T): T {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new TypeError("Locus configuration must be an object.");
   const fields = ["local", "interactions", "defaultProjection", "authorizeProjection", "logicalMapId",
-    "incarnationId", "sessionId", "sessions", "actionDedupe", "schema", "restore"];
+    "sessionId", "sessions", "actionDedupe", "restore"];
   const captured: T = Object.create(null);
   for (const key of Reflect.ownKeys(input)) {
     if (typeof key !== "string" || !fields.includes(key)) throw new TypeError("Locus configuration contains an unsupported field.");
     const value = Reflect.get(input, key);
-    if (key === "schema" && value !== undefined && (typeof value !== "object" || value === null
-      || Array.isArray(value) || Reflect.ownKeys(value).some(field => field !== "state"))) {
-      throw new TypeError("Locus schema options may contain only state. Configure Action arguments in LiveHost.");
-    }
     Object.defineProperty(captured, key, { value, enumerable: true });
   }
   return Object.freeze(captured);
@@ -65,12 +61,12 @@ function construct_locus_definition<D extends LocusDefinitionCandidates>(
   const map = restore === undefined
     ? make_livemap_from_admitted_libraries_internal(captured.definitions, [], undefined, captured.css)
     : make_livemap_from_locus_cut_internal(captured.definitions, captured.css, restore, interactions);
-  if (options.logicalMapId !== undefined || options.incarnationId !== undefined) {
+  if (options.logicalMapId !== undefined) {
     const aggregate = internal_livemap_aggregate_authority(map);
     const original = aggregate.hostedPosition().authority;
     aggregate.setInitialHostedAuthority(Object.freeze({
-      logicalMapId: options.logicalMapId ?? original.logicalMapId,
-      incarnationId: options.incarnationId ?? original.incarnationId,
+      logicalMapId: options.logicalMapId,
+      incarnationId: original.incarnationId,
     }));
   }
   if (restore === undefined) {

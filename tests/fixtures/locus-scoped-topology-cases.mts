@@ -153,7 +153,7 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
     try {
       const prepared = prepare_hosted_livemap_library_add_internal(map, manager, { page });
       a.releaseManagement(manager); a.claimManagement(manager); const verify = preserved(map);
-      assert.throws(() => a.accept(prepared.transition, "isolate", prepared.afterInstall), /management authority changed/); verify();
+      assert.throws(() => a.accept(prepared.transition, prepared.afterInstall), /management authority changed/); verify();
     } finally { a.releaseManagement(manager); }
   });
   await check("H0b independently accepted reentrant topology survives rejection of the outer candidate", async () => {

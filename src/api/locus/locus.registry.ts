@@ -33,19 +33,17 @@ import { register_locus_map_internal } from "../../internal/governor-maps.js";
 function establish_authority_identity(
   map: LiveMap,
   logicalMapId: string | undefined,
-  incarnationId: string | undefined,
 ): void {
-  if (logicalMapId === undefined && incarnationId === undefined) return;
+  if (logicalMapId === undefined) return;
   const aggregate = internal_livemap_aggregate_authority(map);
   const position = aggregate.hostedPosition();
-  if ((logicalMapId === undefined || logicalMapId === position.authority.logicalMapId)
-    && (incarnationId === undefined || incarnationId === position.authority.incarnationId)) return;
+  if (logicalMapId === position.authority.logicalMapId) return;
   if (position.revision !== 0) {
     throw new Error("A hosted registry Locus identity may be set only before its first transition.");
   }
   aggregate.setInitialHostedAuthority(Object.freeze({
-    logicalMapId: logicalMapId ?? position.authority.logicalMapId,
-    incarnationId: incarnationId ?? position.authority.incarnationId,
+    logicalMapId,
+    incarnationId: position.authority.incarnationId,
   }));
 }
 
@@ -84,7 +82,7 @@ export function create_registry_locus_internal<
   let authorityForCleanup: Readonly<{ dispose: () => void }> | undefined;
   let activityForCleanup: Readonly<{ dispose: () => void }> | undefined;
   try {
-  establish_authority_identity(options.map, options.logicalMapId, options.incarnationId);
+  establish_authority_identity(options.map, options.logicalMapId);
   const activity = make_locus_activity_controller();
   activityForCleanup = activity;
   let disposed = false;

@@ -20,10 +20,19 @@ import { chromeIsolationArgs } from './validation-host-flags.mjs';
 import { captured, exerciseScoutHostedActions, privateFailure, scoutActionPage, scoutActionPart } from '../tests/browser/scout-hosted-actions.mjs';
 
 export async function runScoutAutoBrowser() {
-  // Exercise the published bytes unchanged. CDP only observes and drives navigation.
+  // Ordinary journeys use the published bytes unchanged.
   const asset = await readFile(new URL('../dist/scout-auto.js', import.meta.url));
   const runtimeAsset = await readFile(new URL('../dist/scout-hosted.js', import.meta.url));
   const deployment = '/releases/v3.5.0';
+  const faultDeployment = '/scout-startup-fault';
+  const faultRuntime = await build({ stdin: { contents: `
+export * from './dist/api/scout/scout-hosted.js';
+import { set_hosted_startup_fault_hook_for_tests } from './dist/api/continuation/continue-hosted-document.js';
+set_hosted_startup_fault_hook_for_tests(point => {
+  if (point === 'publish') globalThis.abortScoutStartup();
+});
+`, resolveDir: process.cwd(), sourcefile: 'scout-fatal-startup.mjs' },
+    bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, write: false });
   const manual = await build({ stdin: { contents: `
 import { continue_hosted_document } from 'hson-live';
 import { create_echo_http_transport } from './dist/api/echo/echo.http.js';
@@ -113,17 +122,24 @@ export async function start(root, gate) {
         if (req.url === deployment + '/scout-hosted.js') { runtimeRequests++; await gate; res.writeHead(runtimeFailure ? 503 : 200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }); res.end(runtimeFailure ? '' : runtimeAsset); return; }
         if (req.url === deployment + '/scout-auto.js') { assets++; res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'public, max-age=3600' }); res.end(asset); return; }
         if (req.url.startsWith('/manual.js')) {res.writeHead(200,{'content-type':'text/javascript'});res.end(manual.outputFiles[0].text);return;}
-        if (['/action-authorized', '/action-no-grant', '/action-no-request'].includes(req.url)) {
+        if (req.url === faultDeployment + '/scout-auto.js' || req.url === faultDeployment + '/scout-hosted.js') {
+          res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
+          res.end(req.url.endsWith('/scout-auto.js') ? asset : faultRuntime.outputFiles[0].text);
+          return;
+        }
+        if (['/action-authorized', '/action-no-grant', '/action-no-request', '/action-fatal'].includes(req.url)) {
           const doc = req.url === '/action-no-grant' ? 'actionDenied' : 'action';
           const features = req.url === '/action-no-request' ? [] : ['interactions'];
           const session = await locus.session.create({ libraries: [doc], systemFeatures: features });
           const now = session.now({ html: doc });
-          const response = deliver_scout(session, now, { endpoint: '/_hson', module: deployment + '/scout-auto.js' });
+          const fatal = req.url === '/action-fatal';
+          const response = deliver_scout(session, now, { endpoint: '/_hson', module: (fatal ? faultDeployment : deployment) + '/scout-auto.js' });
           const html = await response.text();
           const payload = html.match(/<hson-scout hidden="hidden">([^<]+)/)[1];
           const { now: { libs } } = decode_ignition(payload);
-          assert.deepEqual(libs.systemFeatures, req.url === '/action-authorized' ? ['interactions'] : []);
-          if (req.url === '/action-authorized') assert.ok(libs.system?.interactions, 'Authorized capture contains Event descriptors');
+          const authorized = req.url === '/action-authorized' || fatal;
+          assert.deepEqual(libs.systemFeatures, authorized ? ['interactions'] : []);
+          if (authorized) assert.ok(libs.system?.interactions, 'Authorized capture contains Event descriptors');
           else assert.equal(libs.system, null, 'Unadmitted descriptors are absent from the browser ignition');
           assert.ok(!html.includes(captured));
           res.writeHead(response.status, Object.fromEntries(response.headers));

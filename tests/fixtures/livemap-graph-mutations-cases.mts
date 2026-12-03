@@ -200,7 +200,7 @@ export async function livemap_graph_mutation_cases(check: Check): Promise<void> 
       if(outcome==="discard") controller.discardAuthority(t);
       else if(outcome==="stale") {rev=2;assert.throws(()=>controller.acceptAuthority(t),{code:"LIVEMAP_TRANSITION_STALE"});}
       else if(outcome==="invalid") assert.throws(()=>controller.acceptAuthority(t),{code:"LIVEMAP_TRANSITION_INVALID"});
-      else if(outcome==="afterInstall") assert.throws(()=>controller.acceptAuthority(t,"isolate",()=>{throw new Error("after install")}));
+      else if(outcome==="afterInstall") assert.throws(()=>controller.acceptAuthority(t,()=>{throw new Error("after install")}));
       else controller.acceptAuthority(t);
       assert.equal(released,1);assert.equal(t.commit,commit);
       assert.equal(notified,outcome==="accept"?1:0);

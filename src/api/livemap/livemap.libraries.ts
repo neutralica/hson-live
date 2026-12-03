@@ -519,7 +519,7 @@ export function install_client_projected_topology_internal(
     aggregate.discard(prepared.transition);
     throw cause;
   }
-  aggregate.accept(prepared.transition, "isolate", () => {
+  aggregate.accept(prepared.transition, () => {
     prepared.afterInstall();
     installSystem?.();
     aggregate.extendClientProjectionManaged(owner, operation.operation.libraries.map((entry) => entry.name), expectedDigest);

@@ -25,7 +25,6 @@ import type {
   LocusConnectionContext,
   LocusDocumentActionFn,
   LocusDocumentRetryActionFn,
-  LocusSchema,
   LocusServerEventMessage,
   LocusSessionRejectCode,
 } from "./locus.protocol.types.js";
@@ -68,11 +67,9 @@ type LocusConfigurationOptions = Readonly<{
   authorizeProjection?: LocusProjectionAuthorizer;
   state?: never;
   logicalMapId?: LocusLogicalMapId;
-  incarnationId?: LocusIncarnationId;
   sessionId?: LocusSessionId | (() => LocusSessionId);
   sessions?: LocusSessionOptions;
   actionDedupe?: LocusActionDedupeOptions;
-  schema?: LocusSchema;
 }>;
 
 /** Internal composition record after Locus has constructed its authoritative map. */
@@ -127,9 +124,10 @@ export type LocusActionDedupeSchedule = (
 ) => LocusDisposer;
 
 export type LocusActionDedupeOptions = Readonly<{
-  namespace?: string;
   maxTerminalRecords?: number;
+  /** Maximum framed UTF-8 bytes of retained terminal keys, owners, exact requests and outcomes. */
   maxTerminalBytes?: number;
+  /** Maximum age from completion at which a terminal receipt can still be served. */
   terminalRetentionMs?: number;
   maxExpiredTombstones?: number;
   now?: () => number;
@@ -140,6 +138,7 @@ export type LocusActionDedupeDiagnostics = Readonly<{
   pendingRequestCount: number;
   pendingWaiterCount: number;
   retainedTerminalCount: number;
+  /** Logical terminal receipt bytes measured against maxTerminalBytes. */
   retainedTerminalBytes: number;
   expiredTombstoneCount: number;
   joinedPendingDuplicateCount: number;
