@@ -74,9 +74,10 @@ Locus children submit managed writes, Echo-local children write synchronously,
 and action-context or projected Echo children remain read-only. Hosted continuation
 inherits projected navigation through `.map`. Each `.q()` child has independent
 selection disposal; `.at()` aliases share their anchor's family and namespace.
-Echo owner disposal fences every dependent local or projected selection. Replay
-may preserve authenticated occurrences; full reconciliation and fresh
-reconstruction retire occurrence evidence they cannot preserve, even with equal content.
+Echo owner disposal fences every dependent local or projected selection.
+Connected, authenticated updates can preserve surviving occurrences. Current-cut
+replacement and fresh reconstruction can retire projected occurrence evidence
+even when the realized content is equal.
 
 ## Whole definitions and deferred invocation
 

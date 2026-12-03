@@ -15,4 +15,11 @@
 
 Leave integration on main and release disposition for owner approval. Keep the implementation checkout and the three project records available for review.
 
+## Closure
+
+P08/P09 is complete. The owner approved local integration and waived compatibility
+work for the retired persistence and recovery APIs. Main fast-forwarded to the
+exact certified implementation. The subsequent documentation-only commit closes
+the README and maintained-documentation corrections. See the [integration evidence](EVIDENCE.md#local-integration-and-documentation-closure).
+
 [Progress](PROGRESS.md) · [Evidence](EVIDENCE.md)

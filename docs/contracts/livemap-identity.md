@@ -83,9 +83,9 @@ same-epoch graph can remain QUID-free. Projected/data capture already uses an
 out-of-band identity overlay. A detached exact view may expose QUID metadata,
 but ordinary portable capture and Transform output do not establish identity.
 
-Portable capture and authority persistence transfer application state without
-generated identity. Explicit same-epoch capture alone can restore local exact
-identity after owner and epoch provenance is verified.
+Portable capture and application-owned Locus saves transfer application state
+without generated identity. Explicit same-epoch capture alone can restore local
+exact identity after owner and epoch provenance is verified.
 
 ### Disposable portable subject correspondence
 
@@ -128,15 +128,19 @@ it. Standard public restoration also reconstructs fresh subjects but does not
 retain or expose disposable addresses. Same-runtime exact capture continues to
 use its existing private overlay provenance.
 
-This synchronous translator is only one part of hosted correspondence. Current
-flat/scoped hosted effects and continuation add authenticated receiver evidence,
-ordering, and invalidation across replay, reconcile, topology changes, retirement,
-and new incarnations. They never use sender QUID bytes as receiver authority.
-See [CSS correspondence](css-identity-translation.md) and
-[continuation](../document-continuation.md). Public local capture/cut still reject
-scoped Part documents; the public hosted route is authorized `session.now()`.
+Connected flat and scoped hosted effects use authenticated receiver evidence
+to order changes and preserve surviving subject correspondence. A replacement
+current cut can reconstruct the shared projection with fresh receiving
+identities. The receiving runtime owns every identity it issues. See
+[CSS correspondence](css-identity-translation.md) and
+[continuation](../document-continuation.md).
 
-Legacy history and snapshots may contain `ensure-quid`, `$_meta.quid`, identity
+Public local capture and cut support flat Documents. Scoped Part Documents can
+travel in an authorized `session.now()` cut for Echo or a server-side
+[Locus save](../locus/api-locus.md#application-saves-and-restoration) for fresh
+authority creation.
+
+Legacy internal same-runtime history and snapshots may contain `ensure-quid`, `$_meta.quid`, identity
 epochs, issued ledgers, and QUID witnesses. Replay validates those exact
 claims internally, but an ordinary new runtime identity demand produces no
 `ensure-quid` graph or authority operation. Client snapshots contain no Locus

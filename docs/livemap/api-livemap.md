@@ -136,7 +136,7 @@ and explicit `window` supported. Entries need no element `event:name` attachment
 and have no Part lexical scope. Admission is atomic with the Library; persisted
 state carries canonical contributions, not the authored source record. Root edits
 and restoration do not regenerate declarations. See [canonical interactions](../canonical-interactions.md)
-for subject validation, Action context, activation, and persistence contracts.
+for subject validation, Action context, activation, and restoration.
 
 `page.q(name)` returns an identity-following `LiveMapDocumentQuadLocation`, or `undefined` for an unknown or retired authored QUAD. Lookup issues no identity and publishes nothing. Movement and valid replacement lineage retain the target; retirement, disposal, epoch replacement and changes to its owning hosted authority identity terminate the handle. Portable restoration requires fresh handles. Part selections support `page.q("nav")?.q("buttonOne")` with independent child disposal. Direct bindings take precedence; otherwise only unnamed occurrence boundaries are transparent, and ambiguous matches return `undefined`. Element bindings supply no child namespace. Relative `.at()` retains the anchor’s namespace. Data Libraries have no `.q`; see the [document QUAD location contract](../contracts/document-q-location.md) for the exact lifetime and relative-path rules.
 

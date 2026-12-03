@@ -7,7 +7,8 @@
 | Execution preflight | Node 22.20.0, npm 11.7.0, Chrome 158.0.8127.38, VS Code 1.148.0, and the loopback listener were found. Both locked dependency installs and the baseline library build passed in a disposable checkout. |
 | A · Current-cut delivery | `3ff4bde3d9b8a6a05555127a3d664e887b674688`. Independently reviewed and repaired. Focused authority, transport, browser and then-operative durable controls passed. |
 | B · Semantic capture and restoration | `cd2b13959c3a2d088f13e127a3dab068249a2448`. Independently reviewed. Focused direct and portable restoration, process loss, native browser, editor, and Action controls passed. |
-| C · Contract closure | The final Git candidate records the documentation, deletion census and final fixtures. Integration readiness requires a passing full certification receipt for that exact commit and tree. |
+| C · Contract closure | Independently reviewed and certified at `4a0bfbf30d8ecdf26704e17421cf3cbfd8c2d391` with 72 of 72 phases passing. |
+| Local integration and documentation | Complete. Main fast-forwarded to the certified implementation. The separate documentation commit updates the README, aligns maintained references, and records closure. |
 
 ## Focused verification
 

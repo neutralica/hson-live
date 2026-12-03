@@ -108,10 +108,10 @@ absent-endpoint error. Ordinary Library `.at(path)` keeps its fixed-coordinate s
 Owner disposal fences facade observations before these raw selection results.
 
 Disconnect alone does not retire a selection: `active` describes its lifetime,
-separately from connection readiness. Authenticated replay can preserve surviving
-occurrences. Full projected reconciliation can retain the composed map epoch and
-local state while retiring old projected occurrence evidence, even for equal
-content. Fresh receiving or hosted reconstruction establishes fresh occurrence
+separately from connection readiness. Connected, authenticated updates can
+preserve surviving occurrences. Installing a replacement current cut can retain
+the composed map and local state while retiring old projected occurrence
+evidence, even for equal content. Fresh receiving or hosted reconstruction establishes fresh occurrence
 identity and requires newly acquired selections. Disposing a hosted continuation
 does not dispose its returned Echo; disposing that Echo separately fences its selections.
 

@@ -11,6 +11,10 @@
 - `part.write(args?)` authors a deferred receiver-relative invocation; `Hson.document` returns `HsonAuthored`. Quoted interpolation supports prefixes, suffixes, and multiple scalar slots.
 - Locus application cuts and authorized hosted SSR and continuation support scoped Part Documents. Public local LiveMap capture and cut support flat Documents.
 
+## Earlier development notes
+
+These entries record earlier changes. The entries above describe the current hosted synchronization and save contracts.
+
 - Reworked Hson interpolation around grammar context: whole quoted "${value}" interpolation became string substitution, while unquoted ${value} became structural document content or exactly one HsonData value. The temporary #${...} syntax was removed.
 - Tightened HsonDocument special-tag rules: <style> is empty or exactly one nonempty string leaf; <script> requires src and does not permit an inline body.
 - Removed older transform transport markers such as _hson_str / _hson_elem from ordinary Hson-facing structure, keeping transport evidence reserved to the transform layer.

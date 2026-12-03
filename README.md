@@ -90,10 +90,10 @@ Invalid content is rejected rather than repaired. After admission and normalizat
 
 - `hson.transform` - creates `Hson` graphs from JSON, HTML, XML, and SVG. Its transformer circuit is stable: normalized user data performs repeated round-trips across formats without drift or distortion.
 - `hson.liveTree` - DOM rendering and interaction management. LiveTree projects a `Hson` document to the browser and provides an API surface for event listeners and styling. Mutations to its canonical `Hson` graph are reflected to the DOM in realtime. 
-- `hson.liveMap` - a state machine that holds application data and documents in `Hson`. LiveMap controls `Hson` graph mutation, validates changes against TypeScript-compatible schema, and tracks revision history, streaming changes to subscribers.
+- `hson.liveMap` - a state machine that holds application data and documents in `Hson`. LiveMap controls `Hson` graph mutation, validates changes against TypeScript-compatible schema, and advances a revision as it publishes changes to subscribers.
  - `hson.liveHost` - application/runtime boundary: LiveHost provides the hosting contract, registers applications, and dispatches request and connection routes. LiveHost is responsible for HTTP/WebSocket ingress, security/resource policy, transport adaptation, and process lifecycle.
-- `hson.locus` - governs one authoritative server-side LiveMap and synchronizes replicas across client sessions. Locus decides and sequences graph mutation, coordinates persistence and authorization, retains accepted cacnonical history, and synchronizes client replicas (-> Echo).
-- `hson.echo` - client-side endpoint; Echo is an unopinionated coordinator of commits from Locus to a client-side LiveMap replica. It tracks authoritative server-side state, sends client mutation intent, and receives state changes back in the form of commits, keeping its replica synchronized.
+- `hson.locus` - governs one authoritative server-side LiveMap. It authorizes and orders changes, establishes current authorized cuts for Echo, and captures selected state for application-owned saves.
+- `hson.echo` - submits client Actions to Locus. A replica-bearing Echo combines authorized shared state with client-owned Libraries and follows ordered live updates.
 
 `hson-live` is flexible by design; its subsystems can be fully deployed, or composed modularly to fit various use cases.
 
@@ -127,8 +127,7 @@ The transformation system handles cases that are commonly awkward at format boun
 - HTML void elements
 - SVG and XML namespaces
 - ordered document content
-- canonical metadata;
-- persisted node identity.
+- canonical metadata and authored identifiers.
 
 `hson-live`'s transformation layer provides the node graphs used by its other subsystems.
 
@@ -182,7 +181,7 @@ LiveTree's CSS remains recognizably CSS, with a few extra benefits. Properties c
 
 ## LiveMap
 
-LiveMap is a state machine that governs and edits Hson data and document graphs. It controls observation, mutation, Schema validation, snapshot/recovery, and revision history.
+LiveMap is a state machine that governs and edits Hson data and document graphs. It manages observation, mutation, Schema validation, capture, and revisioned publication.
 
 For data maps, ordinary state can be created from JSON and addressed directly:
 
@@ -222,7 +221,7 @@ LiveMap validates changes against TypeScript-compatible HsonSchema before commit
 
 Validated changes are applied atomically. Individual or batched mutations advance the map by one revision and publish one canonical commit.
 
-State can be captured, restored, replayed, and recovered through revision-aware primitives used by both local and hosted compositions.
+A local LiveMap can capture and restore a snapshot or explicitly apply a compatible local commit at its base revision. Hosted synchronization starts from the current authorized cut and follows ordered live updates.
 
 LiveMap coordinates logical path addressing with QUID registration to preserve identity continuity across structural graph changes.
 
@@ -273,7 +272,7 @@ ordinary application:  request -> LiveHost -> application -> Response
 hosted authority:      request/connection -> LiveHost -> application -> Locus
 ```
 
-Applications remain responsible for their own routes, domain topology, authority selection, actions, authorization policy, persistence, SSR, and response content. LiveHost supplies the common runtime machinery around those choices rather than defining application semantics itself.
+Applications remain responsible for their own routes, domain topology, authority selection, actions, authorization policy, application storage and durability, SSR, and response content. LiveHost supplies the common runtime machinery around those choices rather than defining application semantics itself.
 
 The  **LiveHost Node runtime** provides HTTP and WebSocket ingress, Web `Request`/`Response` adaptation, origin and proxy policy, resource limits, heartbeat and backpressure handling, health reporting, graceful shutdown, and optional bounded Locus residency.
 
@@ -287,7 +286,7 @@ Hson's live subsystems are connected and mediated by three focused components: `
 
 Mirror keeps LiveMap document state and LiveTree realization in sync. 
 Locus governs an authoritative server-side LiveMap. 
-Echo connects remote clients to that authority and maintains an exact replica LiveMap on the client.
+Echo connects remote clients to that authority. A replica-bearing Echo keeps authorized shared state and independently owned local Libraries in one client LiveMap.
 
 These systems connect local runtime state, hosted authority, and browser realization within `hson-live`.
 
@@ -296,24 +295,38 @@ These systems connect local runtime state, hosted authority, and browser realiza
 
 ## Locus
 
-A server-side Locus manages the authoritative LiveMap for a hosted application's state, validating and ordering accepted changes into a single canonical commit history.
+A server-side Locus validates and orders changes to the authoritative LiveMap. An accepted operation has been installed in the running authority's memory. Changed operations advance its revision and publish to connected feeds.
 
-Locus provides:
+A connection or reconnect qualifies current authorization. Locus can confirm a client cut that still qualifies, or Echo can install a current replacement. A connected feed follows the cut with ordered projected changes and progress for revisions with no visible effect.
 
-- action authorization and validation
-- canonical commit history
-- resumable client sessions
-- duplicate action-request reconciliation
-- snapshots, replay and revision-gap detection
-- recovery and persistence contracts
-- bootstrap and continuation 
-- activity and quiescence observation
+Locus provides Action authorization and validation, resumable client sessions, bounded Action settlement, bootstrap and continuation, and activity and quiescence observation. Its authority is transport-independent. HTTP and WebSocket adapters connect it to the network.
 
-The authority itself remains transport-independent. Locus communicates through a transport-agnostic interface and does not depend directly on Node, Cloudflare, or browser networking APIs. Platform-specific adapters connect Locus to transports including browser WebSockets and Node infrastructure.
+Applications define domain Actions, authorization policy, event meaning, authority topology, and save policy. They own storage, durable publication, and the handling of changes made after the last completed save.
 
-Applications define domain actions, authorization policy, event meaning, authority topology, retention policy, and Locus workflows. Locus supplies common authority, mutation ordering, session, history, and recovery machinery within application-defined boundaries.
+### Capture and restore
 
-Remote clients with JavaScript enabled participate through Echo, the corresponding browser endpoint.
+```ts
+import { hsonLiveMap } from "hson-live/livemap";
+
+const definitions = {
+  notes: { json: { text: "Draft" } },
+  page: { document: '<main "Notes"/>' },
+};
+const configuration = { logicalMapId: "notes-app" };
+const locus = hsonLiveMap.locus.create(definitions, configuration);
+
+await locus.data.must("notes").at(["text"]).set("Saved draft");
+
+const cut = locus.cut({ data: ["notes"], documents: ["page"] });
+const restored = hsonLiveMap.locus.create(definitions, {
+  ...configuration,
+  restore: cut,
+});
+```
+
+The cut detaches selected Data and Documents at one installed revision. It preserves exact values and ordering, and includes scoped Document CSS, occurrence correspondence, and symbolic Events. Supply compatible definitions to restore into a fresh authority. Omitted Libraries take their initial state from the supplied definitions. The restored authority establishes its own runtime identities, grants, sessions, and Action receipts.
+
+Pass the whole cut directly as `restore` during in-process creation. For storage, the application can serialize the cut with `JSON.stringify(cut)`, then parse the saved value and supply it as `restore` in a later process. See [Application saves and restoration](docs/locus/api-locus.md#application-saves-and-restoration).
 
 ---
 
@@ -322,7 +335,9 @@ Remote clients with JavaScript enabled participate through Echo, the correspondi
 
 Echo LiveMap is the hosted client counterpart to Locus.
 
-It connects a remote endpoint to a Locus authority, manages its sessions and recovery, and maintains an exact browser LiveMap replica that tracks the Locus commit stream. Echo does not compete for authority; it follows the canonical Locus commit history.
+Echo manages attachment to Locus and submits Action requests. A replica-bearing Echo installs or confirms the current authorized cut, then follows its ordered live feed. When a replacement updates the shared projection, Echo preserves independently owned local Libraries and their evolved state in the same client map.
+
+Action settlement is separate from graph synchronization. An eligible status lookup can retrieve a retained result, and an authorized retry with the same request can join pending execution or retrieve a retained result. Receipts are bounded by retention and the authority runtime's lifetime. A marked retry with an expired or unknown outcome fails.
 
 Browser transports are supplied separately, allowing Echo to remain focused on hosted participation rather than network implementation.
 
@@ -390,9 +405,8 @@ import { hsonTransform } from "hson-live/transform";
 import { hsonLiveMap } from "hson-live/livemap";
 import { hsonLiveTree } from "hson-live/livetree";
 import { hsonMirror } from "hson-live/mirror";
-import { create_locus } from "hson-live/locus";
-import { create_echo } from "hson-live/echo";
-import { render_document } from "hson-live/ssr";
+import { bind_locus_http, bind_locus_websocket } from "hson-live/locus";
+import { encode_ssr_bootstrap, decode_ssr_bootstrap } from "hson-live/ssr";
 import { start_node_application_host } from "hson-live/livehost/node";
 ```
 
@@ -432,7 +446,7 @@ Current documentation includes:
 - the [LiveMap API](docs/livemap/api-livemap.md);
 - the [LiveTree API](docs/livetree/api-livetree.md);
 - Mirror and document continuation;
-- the [Locus API](docs/locus/api-locus.md) and [authority overview](docs/locus/overview.md);
+- the [Locus API](docs/locus/api-locus.md), [authority overview](docs/locus/overview.md), and [Echo API](docs/echo/api-echo.md);
 - [SSR composition](docs/ssr-composition.md); and
 - the [LiveHost / LiveHost Node runtime overview](docs/livehost/overview.md).
 

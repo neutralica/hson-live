@@ -83,4 +83,24 @@ The owner-maintained README is unchanged. Its overview of Locus at line 95, the 
 
 The full certification receipt must identify the exact final commit and tree and record cleanup of the certification checkout. Integration and publication remain owner decisions.
 
+## Local integration and documentation closure
+
+The owner approved local integration, the scoped README corrections, and retirement
+of the previous persistence and recovery APIs without a compatibility reader,
+deprecation period, or migration. The README findings above describe the
+implementation handoff before those corrections.
+
+Main was clean at `7f0bdeec5dc552ff2c7d8c37b84b126848c3627c` before a guarded
+fast-forward to `4a0bfbf30d8ecdf26704e17421cf3cbfd8c2d391` and tree
+`a1c9591bed5c462e14c0c9048c37586d34b3e0dc`. The ancestry, index, and working tree
+checks passed. The full receipt at
+`validation-reports/2026-12-02T23-29-45.796Z-2JHwH4/certification.json` in the
+Git common directory records all 72 passing phases and removal of its isolated
+checkout. The receipt was independently matched to the implementation SHA and
+tree with the repository's promotion eligibility check.
+
+The commit containing this closure note changes documentation only. The full
+certificate covers the implementation identity above. There was no remote push.
+P08/P09 is complete.
+
 [Plan](PLAN.md) · [Progress](PROGRESS.md)
