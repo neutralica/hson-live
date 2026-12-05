@@ -28,7 +28,9 @@ export function scoped_candidate_fixture(graph: InternalLiveMapAggregateAuthorit
     return candidate;
   }
   function context(library: LiveMapLibraryIdentity, root: DocumentCompositionSource["root"]) {
-    if (graph.libraryBinding(library)?.mode !== "document") throw new Error("Expected installed document Library.");
+    const binding = graph.libraryBinding(library);
+    if (binding === undefined) throw new Error("Scoped fixture belongs to another map authority.");
+    if (binding.mode !== "document") throw new Error("Expected installed document Library.");
     const prepared = prepare_livemap_root(root, "document");
     if (!canonical_hson_graph_equal(root, prepared.root)) throw new Error("Expected canonical graph coordinates.");
     return { owner: library, root: prepared.root, overlay: prepared.documentOverlay!, issued: graph.identityEpoch().issued() };

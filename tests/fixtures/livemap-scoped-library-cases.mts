@@ -71,7 +71,7 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
       const candidate = f.aggregate.prepare([{ target: library, kind: "graph", operation }]);
       try {
         const accepted = candidate.commit.operations[0]!.operation;
-        assert.ok("domain" in accepted && accepted.op === "move-content" && accepted.target.kind === "path");
+        assert.ok("op" in accepted && accepted.op === "move-content" && accepted.target.kind === "path");
         assert.throws(() => Object.assign(accepted.target, { path: [] }), TypeError);
         assert.throws(() => Object.assign(candidate.commit, { rev: 99 }), TypeError);
         assert.throws(() => f.aggregate.accept({ ...candidate, commit: { ...candidate.commit, rev: 99 } }), /another authority|foreign/i);

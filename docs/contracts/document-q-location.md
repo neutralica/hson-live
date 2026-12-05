@@ -46,12 +46,9 @@ also remain live; a surviving root QUID alone does not prove occurrence survival
 Ordinary portable restoration issues fresh QUIDs and requires fresh handles, even
 when Library and QUAD spellings repeat.
 
-Retirement is terminal for this public capability, including when a privileged
-owner-proven local Document operation later reinstates the original QUID. A newly acquired
-`.q(name)` capability may address that restored subject. Identity-preserving exact
-restoration does not retire a handle when the subject has remained continuously
-present. Generic internal identity handles retain their existing exact-restoration
-semantics.
+Retirement is terminal for this public capability. A fresh `.q(name)` lookup
+addresses the current subject if the name resolves. Identity-preserving edits
+keep the handle while its subject remains continuously present.
 
 Each `.q` family is guarded by the existing owner's private installed-position
 phase. Weak subscription bookkeeping permits discarded intermediate handles to

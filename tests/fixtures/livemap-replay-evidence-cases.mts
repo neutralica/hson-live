@@ -1052,10 +1052,10 @@ async function residual_replay_cases(check: Check): Promise<void> {
       const snapshot = capture_current_test_snapshot(a);
       const root = structuredClone(a.root(page)), element = root.$_content[0]; assert.ok(is_Node(element));
       element.$_attrs = { title: "scoped replacement" };
-      const { commit: accepted, hosted } = publish_test_writes(a, [
+      const { hosted } = publish_test_writes(a, [
         { target: a.target(page, []), kind: "graph", operation: { domain: "graph", op: "replace-root", mode: "document", root } },
         { target: a.target(state, ["n"]), kind: "set", value: 1 },
-      ]);
+      ], true);
       const scoped = encode_authoritative_scoped_commit(hosted);
       const input: ReplayInput = { format: "hson-portable-aggregate-commit", authority: scoped.authority,
         registryDigest: scoped.registryDigest, prevRev: scoped.prevRev, rev: scoped.rev, operations: scoped.operations };
