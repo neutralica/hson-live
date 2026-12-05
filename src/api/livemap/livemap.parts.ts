@@ -1,3 +1,4 @@
+import type { HsonSchema } from "../transform/transform.types.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
 import { analyze_part_definition, validate_part_definition_flags } from "../../internal/part-definition.js";
@@ -65,12 +66,13 @@ export function own_data_library_validation(input: object): DataLibraryValidatio
 }
 
 /** Contracts belong only to ordinary object data Libraries. @internal */
-export function assert_data_library_validation(validation: DataLibraryValidation | undefined, mode: string, scope?: string, schema?: string): void {
+export function assert_data_library_validation(validation: DataLibraryValidation | undefined, mode: string, scope?: string, schema?: string | HsonSchema): void {
   if (validation !== undefined && (validation !== PART_COLLECTION_VALIDATION || mode !== "data-object" || scope !== undefined)) {
     throw new TypeError("Part collection validation requires an ordinary object data Library.");
   }
-  if (validation !== undefined && schema !== undefined && hson_schema_source_digest(schema) !== hson_schema_digest(ANY_DATA)) {
-    throw new TypeError("Part collections do not support supplemental Schema attachment.");
+  if (validation !== undefined && schema !== undefined) {
+    const digest = typeof schema === "string" ? hson_schema_source_digest(schema) : hson_schema_digest(schema);
+    if (digest !== hson_schema_digest(ANY_DATA)) throw new TypeError("Part collections do not support supplemental Schema attachment.");
   }
 }
 

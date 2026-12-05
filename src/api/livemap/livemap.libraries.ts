@@ -175,8 +175,12 @@ export type OwnedLibraryDefinition = CanonicalLibraryDefinition & Readonly<{ par
   compositionInteractions?: ReturnType<typeof expand_document_composition>["interactions"];
   documentInteractions?: readonly import("../../core/ordered-projected-value.js").OrderedProjectedObject[] }>;
 
+function is_owned_part_input(input: ReturnType<typeof must_library_input>): input is OwnedPartInput {
+  return Object.hasOwn(input, "part");
+}
+
 function capture_library_source(name: string, input: ReturnType<typeof must_library_input>, publicInput = true): OwnedLibraryDefinition {
-  if ("part" in input) return Object.freeze({ name, root: input.part.graph.root, schema: input.schema,
+  if (is_owned_part_input(input)) return Object.freeze({ name, root: input.part.graph.root, schema: input.schema,
     family: "data", validation: PART_COLLECTION_VALIDATION, part: input.part });
   const source = "data" in input ? library_data_root(input.data) : input.document;
   const authored = typeof source === "string" ? parse_authored_document_library(source) : undefined;
@@ -799,7 +803,8 @@ function make_livemap_library_receiver(
       ...(quads === undefined ? {} : { quads }),
       ...(css === undefined ? {} : { css }),
     };
-    return { kind: "definition" as const, definition: material, ...(definition.part === undefined ? {} : { part: definition.part }) };
+    const part = Object.hasOwn(definition, "part") ? definition.part : undefined;
+    return { kind: "definition" as const, definition: material, ...(part === undefined ? {} : { part }) };
   }), systems);
   const aggregate = built.aggregate;
   const namesByIdentity = new Map<LiveMapLibraryIdentity, string>();

@@ -9,7 +9,7 @@ import { clone_node } from "../../core/clone-node.js";
 import { own_commit_description } from "./livemap.commit-description.js";
 import { own_data_library_validation, assert_data_library_validation, validate_data_library } from "./livemap.parts.js";
 import { assert_portable_document_css_correspondence, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
-import { ANY_DATA, hson_schema_source_digest } from "../schema/hson-schema.js";
+import { hson_schema_source_digest } from "../schema/hson-schema.js";
 import { hson_schema_state, hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
@@ -222,7 +222,7 @@ export function make_hosted_registry(bindings: readonly HostedRegistryBinding[])
   const libraries = bindings.map((binding): HostedRegistryEntry => {
     const { name, scope, mode, schema } = binding;
     const validation = own_data_library_validation(binding);
-    assert_data_library_validation(validation, mode, scope);
+    assert_data_library_validation(validation, mode, scope, schema);
     must_library_name(name, scope);
     if (names.has(name)) throw new HostedAggregateRepresentationError(`Hosted Library name ${JSON.stringify(name)} is duplicated.`);
     names.add(name);
@@ -233,9 +233,6 @@ export function make_hosted_registry(bindings: readonly HostedRegistryBinding[])
       throw new HostedAggregateRepresentationError("Hosted registry contains an unsupported root mode.");
     }
     const { source, digest } = hson_schema_state(schema);
-    if (validation !== undefined && digest !== hson_schema_digest(ANY_DATA)) {
-      throw new TypeError("Part collections do not support supplemental Schema attachment.");
-    }
     return Object.freeze({
       name,
       ...(scope === undefined ? {} : { scope }),
