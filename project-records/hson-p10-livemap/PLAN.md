@@ -29,3 +29,13 @@ The Data qualification and Schema-state extractions can proceed independently. T
 4. **Measure and certify.** Use the R01 installed-package method for native Data, standalone Data, editable Document, assembled receiver and hosted continuation. Run focused Node, browser, Worker, public entrypoint and integration checks. Review independently, then certify the exact complete candidate.
 
 Owner review follows the Data checkpoint. Keep main and the remote at their existing positions.
+
+## Sequence after the Data checkpoint
+
+Start Milestone 2 with one completed, already assembled Document, then use Preparation II’s two-occurrence case to test the whole acceptance boundary. Deletion must retire only the first occurrence and its CSS, preserve the second subject and Event ID, and move the surviving subject and Event path from `[1,0,1]` to `[1,0,0]`. A later failing Data operation must preserve the original roots, handles, occurrence lifetimes, ordered stylesheet, descriptors, identity ledger, revision and observer count. Exercise both editable and receiving installation through one ownership mechanism. Keep fresh restoration and in-place replacement distinct.
+
+In Milestone 3, capture semantic path and identity effects while each operation’s candidate coordinates are available. Add Locus publication preflight at its reserved acceptance boundary. Keep Echo’s independent effect checks, attachment and projection fences, visible successor versus progress behavior, and same-runtime native reservations. Verify FIFO across awaited Actions, observer reentry, and connected recovery before retiring any transitional adapter.
+
+In Milestone 4, remove exact aggregate rewind, replay and provenance together with their fixture dependencies. Keep semantic capture, fresh restoration, current authorized cuts and connected successors, local identity, and receiving verification. Compile untrusted portable Schema definitions at admission and carry the qualified handle through installation. Keep the source-only and packed cases covering genuine Schema identity, hostile shape, and generated-QUID rejection.
+
+The public synchronous mixed-family `fromLibraries` / `addLibraries` surface still reaches Document authoring and hosted implementation. The Data operation and installation modules have separate value-import closures today. After the Document and authority split, measure the same public workloads again. Any change to the public capability shape needed for further bundle isolation belongs in owner review. No new public API or product semantics are needed to begin the private Document handoff.
