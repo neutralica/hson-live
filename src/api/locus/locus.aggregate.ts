@@ -1,7 +1,7 @@
 import { require_interaction_system_internal } from "../../internal/interaction-storage.js";
 import { assert_locus_interaction_binding } from "./locus.projection.js";
 import { is_Node } from "../../core/node-guards.js";
-import { has_part_connector } from "../livemap/livemap.document.composition.js";
+import { has_part_connector } from "../livemap/livemap.document.construction-markers.js";
 import { prepare_locus_scoped_commit_internal } from "./locus.scoped-preparation.internal.js";
 import type { JsonValue } from "../../core/types.js";
 import { type HsonDataValue, admit_data_input } from "../data/hson-data.js";

@@ -5,7 +5,7 @@ import test from "node:test";
 import { Hson, HsonDataValue, hsonLiveMap } from "../src/index.js";
 import { interaction_schema_internal } from "../src/api/interactions/interactions.projection.js";
 import { make_livemap_registry_authority } from "../src/api/livemap/livemap.core.js";
-import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.js";
 import { admit_public_livemap_definitions } from "../src/api/livemap/livemap.libraries.js";
 import { HsonSchemaError } from "../src/api/livemap/livemap.error.js";
 import {

@@ -1,6 +1,8 @@
+import { qualify_document_material, qualify_flat_document_companions, take_qualified_document_material, type FlatDocumentCompanions, type QualifiedDocument,
+  type QualifiedDocumentMaterial } from "./livemap.document-material.js";
 import type { LiveMapLibraryBinding } from "./livemap.library.js";
 import { classify_data_root_mode, qualify_data_material, take_qualified_data_material, type QualifiedDataMaterial } from "./livemap.data-installation.js";
-import { assert_complete_document, complete_document_source } from "../../internal/complete-document.js";
+import { assert_complete_document } from "../../internal/complete-document-validation.js";
 import { selector_for_quid } from "../livetree/managers/css-render.js";
 import { canonical_flat_correspondence, flat_document_fingerprint, type DocumentFlatEffect } from "./livemap.document.flat-effects.js";
 import { own_commit_description } from "./livemap.commit-description.js";
@@ -13,13 +15,14 @@ import { encode_document_scoped_quads, make_document_scoped_quads } from "./live
 import { local_scoped_css_operation, prepare_document_scoped_css_operation, encode_document_scoped_effects, replay_document_scoped_effects } from "./livemap.document.scoped-effects.js";
 import { PART_COLLECTION_VALIDATION, assert_data_library_validation, own_data_library_validation, own_part_candidate, validate_data_library, read_admitted_part, read_admitted_part_member, validate_part_additions, assert_part_members_preserved, immutable_part_error, type DataLibraryValidation, type PartLibraryCandidate } from "./livemap.parts.js";
 import { allocate_livemap_quid } from "./livemap.quid-allocation.js";
-import { prepare_document_scoped_composition, prepare_document_scoped_operations, prepare_document_scoped_reconstruction } from "./livemap.document.scoped-composition.js";
+import { prepare_document_scoped_composition, prepare_document_scoped_operations, prepare_document_scoped_reconstruction, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import { prepare_document_scoped_library_styles, type PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { normalize_document_scoped_library_subjects, capture_document_scoped_library, decode_document_scoped_library, own_document_scopes, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
-import { expand_document_composition, document_composition_options, has_part_connector, type DocumentCompositionStyle,
-  type DocumentCompositionInteraction } from "./livemap.document.composition.js";
+import { normalize_document_scoped_library_subjects, capture_document_scoped_library, decode_document_scoped_library, own_document_scopes, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import type { DocumentCompositionStyle, DocumentCompositionInteraction } from "./livemap.document.composition.js";
+import type { DocumentAuthoring } from "./livemap.document.authoring.js";
+import { has_part_connector } from "./livemap.document.construction-markers.js";
 import { composed_interaction_value } from "../interactions/interactions.descriptor.js";
-import { merge_part_stylesheets, retire_part_styles } from "../../internal/css/part-stylesheet.js";
+import { retire_part_styles } from "../../internal/css/part-stylesheet.js";
 import { registry_from_entries } from "./livemap.hosted.js";
 import {
   make_document_quad_bindings,
@@ -79,7 +82,7 @@ import {
 } from "./livemap.document.capture.js";
 import { clone_livemap_document_exact_view, livemap_document_identity_overlay_equal, livemap_document_identity_quids, register_livemap_document_identity_at_path, register_livemap_document_identity_effects, type LiveMapDocumentIdentityEffect } from "./livemap.document.identity.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
-import { classify_live_root_mode, normalize_document_root, prepare_livemap_root } from "./livemap.document.js";
+import { classify_live_root_mode, prepare_captured_livemap_root, prepare_livemap_root } from "./livemap.document.js";
 import { admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data } from "./livemap.node-admission.js";
 import {
   admit_public_document_graph_operation,
@@ -221,7 +224,8 @@ export type InitialSystemState = Readonly<{
 }>;
 
 type RegistryMaterial = Readonly<{ kind: "definition"; definition: RegistryRoot; part?: PartLibraryCandidate }>
-  | Readonly<{ kind: "data"; dataMaterial: QualifiedDataMaterial }>;
+  | Readonly<{ kind: "data"; dataMaterial: QualifiedDataMaterial }>
+  | Readonly<{ kind: "document"; documentMaterial: QualifiedDocumentMaterial }>;
 
 /** Admit raw registry definitions without accepting extra fields as ownership evidence. @internal */
 export function make_livemap_registry_authority(roots: readonly RegistryRoot[], systems: readonly InitialSystemState[] = []) {
@@ -232,20 +236,29 @@ export function make_livemap_registry_authority(roots: readonly RegistryRoot[], 
 export function install_livemap_registry(
   roots: readonly RegistryMaterial[],
   systems: readonly InitialSystemState[] = [],
+  options: Readonly<{ names?: readonly string[]; authoring?: DocumentAuthoring }> = {},
 ): Readonly<{
   aggregate: InternalLiveMapAggregateAuthority;
   identities: readonly LiveMapLibraryIdentity[];
 }> {
-  const prepared = roots.map(material => {
+  const prepared = roots.map((material): InitialLibrary => {
     if (material.kind === "data") {
       const graph = take_qualified_data_material(material.dataMaterial);
       return { graph, hsonSchema: graph.schema };
     }
+    if (material.kind === "document") {
+      const document = take_qualified_document_material(material.documentMaterial);
+      return { graph: document.graph, hsonSchema: document.schema, document };
+    }
     const { definition } = material;
     const part = own_part_candidate(material);
     const { root, hsonSchema, family, css } = definition;
-    const quads = own_document_quads(definition);
     const validation = own_data_library_validation(definition);
+    if (family === "document") {
+      assert_data_library_validation(validation, "document", undefined, hsonSchema);
+      const document = take_qualified_document_material(qualify_document_material(definition, "prepare_livemap_root", "owned"));
+      return { graph: document.graph, hsonSchema, document };
+    }
     const graph = part?.graph ?? prepare_livemap_root(root, family);
     if (hsonSchema !== undefined) {
       must_hson_schema_family(hsonSchema, family);
@@ -253,35 +266,29 @@ export function install_livemap_registry(
     }
     if (part === undefined) validate_data_library(graph.root, graph.mode, validation);
     assert_data_library_validation(validation, graph.mode, undefined, hsonSchema);
-    if (css !== undefined && family !== "document") throw new TypeError("Initial CSS requires a document Library.");
-    const scopeInput = own_document_scopes(definition);
-    if (scopeInput !== undefined && (definition.compositionScopes !== undefined || definition.compositionStyles !== undefined)) {
-      throw new TypeError("Initial scoped state cannot also claim authored composition evidence.");
-    }
-    if (scopeInput !== undefined && graph.mode !== "document") throw new TypeError("Initial scopes require a document Library.");
-    const scoped = scopeInput === undefined ? undefined : qualify_document_scoped_companions(graph.root, scopeInput, css);
-    const compositionScopes = definition.compositionScopes === undefined ? undefined : decode_document_scoped_quads(definition.compositionScopes, graph.root);
-    return { graph, hsonSchema, css, validation, scoped, compositionScopes, compositionStyles: definition.compositionStyles, quads: decode_document_quads(quads, graph.root, graph.mode) };
+    if (css !== undefined) throw new TypeError("Initial CSS requires a document Library.");
+    if (own_document_scopes(definition) !== undefined) throw new TypeError("Initial scopes require a document Library.");
+    decode_document_quads(own_document_quads(definition), graph.root, graph.mode);
+    return { graph, hsonSchema, validation };
   });
-  const aggregate = make_livemap_registry_engine(prepared, systems);
+  const aggregate = make_livemap_registry_engine(prepared, systems, options);
   return Object.freeze({ aggregate, identities: aggregate.libraries() });
 }
 
 
 
+type InitialLibrary = Readonly<{
+  graph: ReturnType<typeof prepare_livemap_root>;
+  hsonSchema?: HsonSchema;
+  validation?: DataLibraryValidation;
+  document?: QualifiedDocument;
+}>;
+
 /** Build one map authority around the admitted named library roots. */
 function make_livemap_registry_engine(
-  registry: readonly Readonly<{
-    graph: ReturnType<typeof prepare_livemap_root>;
-    hsonSchema?: HsonSchema;
-    validation?: DataLibraryValidation;
-    quads?: PortableDocumentQuads;
-    compositionStyles?: readonly DocumentCompositionStyle[];
-    compositionScopes?: DocumentScopedQuadRecord;
-    scoped?: PortableDocumentScopedLibrary;
-    css?: import("../../types/document-css.types.js").DocumentCssRecord;
-  }>[],
+  registry: readonly InitialLibrary[],
   systems: readonly InitialSystemState[] = [],
+  { names, authoring }: Readonly<{ names?: readonly string[]; authoring?: DocumentAuthoring }>,
 ): InternalLiveMapAggregateAuthority {
   const states = registry.map(({ graph, hsonSchema, validation }) => make_livemap_library(graph, hsonSchema, validation));
   const libraryRegistry = make_livemap_library_registry(states);
@@ -543,13 +550,12 @@ function make_livemap_registry_engine(
   }
 
   /** Only unpublished candidate overlays receive fresh identities; the ledger is installed atomically later. */
-  function reconstruct_quads(prepared: ReturnType<typeof prepare_livemap_root>, input: unknown, reserved: Set<string>,
+  function reconstruct_quads(prepared: ReturnType<typeof prepare_livemap_root>, entries: PortableDocumentQuads | undefined, reserved: Set<string>,
     exactOverlay?: import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay,
     correspondence?: DocumentQuadCorrespondence[], foreignPayloads: ReadonlySet<string> = new Set()): Readonly<{
       documentOverlay?: import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay;
       documentQuads?: DocumentQuadBindings;
     }> {
-    const entries = decode_document_quads(input, prepared.root, prepared.mode);
     let overlay = exactOverlay ?? prepared.documentOverlay;
     if (entries === undefined) return { documentOverlay: overlay, documentQuads: undefined };
     if (overlay === undefined) throw new Error("Portable QUAD requires a document overlay.");
@@ -573,21 +579,27 @@ function make_livemap_registry_engine(
   function reconstruct_document(prepared: ReturnType<typeof prepare_livemap_root>, input: unknown,
     css: unknown, reserved: Set<string>, exactOverlay?: import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay,
     correspondence: DocumentQuadCorrespondence[] = [], foreignPayloads: ReadonlySet<string> = new Set()) {
+    if (prepared.mode !== "document") {
+      return { ...reconstruct_quads(prepared, decode_document_quads(input, prepared.root, prepared.mode), reserved, exactOverlay, correspondence, foreignPayloads),
+        stylesheet: undefined };
+    }
+    const flat = qualify_flat_document_companions(prepared.root, input, css);
+    return bind_flat_document(prepared, flat, reserved, exactOverlay, correspondence, foreignPayloads);
+  }
+
+  function bind_flat_document(prepared: ReturnType<typeof prepare_livemap_root>, flat: FlatDocumentCompanions, reserved: Set<string>,
+    exactOverlay?: import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay,
+    correspondence: DocumentQuadCorrespondence[] = [], foreignPayloads: ReadonlySet<string> = new Set()) {
     const assertCurrent = capture_fence();
-    const stylesheet = prepared.mode === "document"
-      ? css === undefined ? empty_portable_document_stylesheet() : decode_portable_document_stylesheet(css)
-      : undefined;
-    const portable = stylesheet === undefined ? undefined : encode_portable_document_stylesheet(stylesheet);
-    if (portable !== undefined) assert_portable_document_css_correspondence(prepared.root, prepared.mode, input, portable);
-    const addressState = reconstruct_quads(prepared, input, reserved, exactOverlay, correspondence, foreignPayloads);
-    const installedStylesheet = portable !== undefined && document_css_mentions_subject_identity(portable)
-      ? decode_portable_document_stylesheet(translate_document_css_identities(portable, "inbound",
-        { associations: correspondence, assertCurrent }, true, exactOverlay !== undefined))
-      : stylesheet;
-    const state = { ...addressState, ...(installedStylesheet === undefined ? {} : { stylesheet: installedStylesheet }) };
-    if (prepared.mode === "document") assert_complete_document(prepared.root, render_portable_document_stylesheet_carriers(state.stylesheet ?? empty_portable_document_stylesheet()));
+    const addressState = reconstruct_quads(prepared, flat.quads, reserved, exactOverlay, correspondence, foreignPayloads);
+    const portable = flat.css;
+    const stylesheet = portable === undefined ? empty_portable_document_stylesheet()
+      : decode_portable_document_stylesheet(document_css_mentions_subject_identity(portable)
+        ? translate_document_css_identities(portable, "inbound", { associations: correspondence, assertCurrent }, true, exactOverlay !== undefined)
+        : portable);
+    assert_complete_document(prepared.root, render_portable_document_stylesheet_carriers(stylesheet));
     assertCurrent();
-    return state;
+    return { ...addressState, stylesheet };
   }
 
   // Detached candidate provenance only. Installed scope ownership remains on
@@ -608,6 +620,7 @@ function make_livemap_registry_engine(
         transitionController.assertLocalIdentityAllowed();
         if (generation !== transitionController.generation) throw new Error("Scoped preparation authority changed.");
       },
+      lowerAuthored: authoring?.lower,
       readPart: (collection: string, member: string) => {
         const binding = libraryRegistry.namedBinding(collection);
         if (binding === undefined) throw new Error(`Unknown Part collection ${JSON.stringify(collection)}.`);
@@ -649,7 +662,7 @@ function make_livemap_registry_engine(
     issued = mapIdentityEpoch.issued(), foreignPayloads: ReadonlySet<string> = new Set()): PreparedDocumentScopedLibrary {
     if (library.mode !== "document") throw new Error("Scoped restoration requires a document Library.");
     const portable = decode_document_scoped_library(input);
-    const prepared = prepare_livemap_root(portable.root, "document");
+    const prepared = prepare_captured_livemap_root(portable.root, "document");
     if (!canonical_graph_equal(portable.root, prepared.root)) throw new Error("Scoped restoration requires canonical graph coordinates.");
     if (library.hsonSchema !== undefined) must_hson_schema_root(library.hsonSchema, prepared.root);
     return reconstruct_prepared_scoped_library(library, prepared, portable, authority, issued, foreignPayloads);
@@ -665,6 +678,31 @@ function make_livemap_registry_engine(
     const restored = restore_document_scoped_library_styles(candidate, portable);
     assert_complete_document(restored.root, render_portable_document_stylesheet_carriers(restored.stylesheet));
     return restored;
+  }
+
+  function bind_initial_document(state: LiveMapLibraryState, document: QualifiedDocument,
+    reserved: Set<string>, authority: DocumentScopedIdentityAuthority, foreignPayloads: ReadonlySet<string>) {
+    authority.assertCurrent();
+    const { graph, companions } = document;
+    if (companions.kind !== "portable-scoped") {
+      Object.assign(state, bind_flat_document(graph, companions.flat, reserved, undefined, [], foreignPayloads));
+      if (companions.kind === "flat") return companions.flat.css === undefined ? undefined : state.stylesheet;
+    }
+    const baseIssued = mapIdentityEpoch.issued();
+    const issued = make_livemap_issued_quid_ledger([...enumerate_livemap_issued_quids(baseIssued), ...reserved]);
+    const candidate = companions.kind === "portable-scoped"
+      ? reconstruct_prepared_scoped_library(state, graph, companions.portable, authority, issued, foreignPayloads)
+      : prepare_document_scoped_library_styles(prepare_document_scoped_composition({ owner: state.identity,
+        root: state.root, overlay: require_document_overlay(state.documentOverlay), issued }, {
+        root: graph.root, scoped: companions.scopes, styles: companions.styles,
+        identityDemands: companions.styles.flatMap(style => style.subjects.map(subject => subject.path)),
+      }, authority), state.stylesheet!);
+    for (const quid of enumerate_livemap_issued_quids(candidate.issued)) if (!baseIssued.has(quid)) reserved.add(quid);
+    Object.assign(state, { root: candidate.root, documentOverlay: candidate.overlay, documentScopes: candidate.scopes,
+      documentQuads: scoped_aliases(candidate), stylesheet: candidate.stylesheet });
+    assert_complete_document(state.root, render_portable_document_stylesheet_carriers(candidate.stylesheet));
+    authority.assertCurrent();
+    return candidate.stylesheet;
   }
 
   function scoped_aliases(candidate: PreparedDocumentScopedLibrary): DocumentQuadBindings {
@@ -1387,7 +1425,8 @@ function make_livemap_registry_engine(
             changed: false, assertCurrent: assertScopedCurrent,
           } : { ...previous, issued: stagedIssuedLedger };
           const receiving = receivingScoped?.get(write);
-          const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent, readPart: readPartCandidate };
+          const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent,
+            readPart: readPartCandidate, lowerAuthored: authoring?.lower };
           const ordinal = scopedOrdinals.get(library.identity) ?? 0;
           const next = receiving === undefined
             ? write.kind === "css" ? prepare_document_scoped_css_operation(before, canonical_portable_document_css_op(write.operation), ordinal)
@@ -2356,31 +2395,35 @@ function make_livemap_registry_engine(
     };
     definitions = definitions.map(definition => {
       if (definition.authored !== true || definition.family !== "document") return definition;
-      if (!has_part_connector(definition.root)) return { ...definition, ...complete_document_source({
-        root: normalize_document_root(definition.root), quads: own_document_quads(definition),
-      }) };
-      const result = expand_document_composition(definition.name, () => ({ root: definition.root, ...(definition.quads === undefined ? {} : { quads: definition.quads }) }), document_composition_options(undefined), readPart, "document");
-      const { quads: sourceQuads, ...ordinary } = definition;
-      return { ...ordinary, root: result.root, ...(result.quads === undefined ? {} : { quads: result.quads }),
-        compositionStyles: result.styles, compositionScopes: result.scoped, compositionInteractions: result.interactions };
+      if (authoring === undefined) throw new Error("Document source authoring is unavailable for this Library.");
+      const quads = own_document_quads(definition);
+      const { quads: _quads, ...ordinary } = definition;
+      return { ...ordinary, ...authoring.realize(definition.name, { root: definition.root, quads }, readPart) };
     });
     assertSourcesCurrent();
-    const foreignPayloads = new Set([...disposable_document_quad_payloads(definitions.map(definition => own_document_quads(definition))),
-      ...definitions.flatMap(definition => definition.scopes?.subjects.map(subject => subject.name.slice(1)) ?? [])]);
     const candidateAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: () => {
       assertManagementCurrent?.();
       assertSourcesCurrent();
       if (transitionController.generation !== managementGeneration) throw new Error("Library admission management changed.");
     } };
+    const qualifiedDocuments = definitions.map(definition => definition.family !== "document" ? undefined
+      : take_qualified_document_material(qualify_document_material(definition, `LiveMap Library ${JSON.stringify(definition.name)}`,
+        "portable", { css: definition.css === undefined ? undefined : encode_portable_document_stylesheet(definition.css) })));
+    const foreignPayloads = document_material_payloads(qualifiedDocuments.filter(document => document !== undefined));
     const prepared = definitions.map((definition, index) => {
-      const { name, root, hsonSchema, family, compositionStyles, compositionScopes } = definition;
-      const part = parts[index];
-      const scopes = own_document_scopes(definition);
-      let css = definition.css;
-      const quads = own_document_quads(definition);
+      const { name, root, hsonSchema, family } = definition;
       const validation = own_data_library_validation(definition);
+      const document = qualifiedDocuments[index];
+      if (document !== undefined) {
+        assert_data_library_validation(validation, "document", undefined, hsonSchema);
+        const state = make_livemap_library(document.graph, hsonSchema);
+        const css = bind_initial_document(state, document, reserved, candidateAuthority, foreignPayloads);
+        candidateAuthority.assertCurrent();
+        return Object.freeze({ name, state, hsonSchema, css });
+      }
+      const part = parts[index];
       const operation = `LiveMap Library ${JSON.stringify(name)}`;
-      const qualifiedData = family === "data" && validation === undefined
+      const qualifiedData = validation === undefined
         ? take_qualified_data_material(qualify_data_material(root, hsonSchema, operation, true)) : undefined;
       const graph = qualifiedData ?? part?.graph ?? prepare_livemap_root(admit_public_livemap_root(root, family, operation), family);
       if (qualifiedData === undefined) {
@@ -2390,41 +2433,14 @@ function make_livemap_registry_engine(
       if (part === undefined) validate_data_library(graph.root, graph.mode, validation);
       assert_data_library_validation(validation, graph.mode, undefined, hsonSchema);
       if (has_part_connector(graph.root)) throw new Error("Canonical Library admission cannot contain construction connectors.");
-      if (compositionStyles !== undefined && family !== "document") throw new Error("Part styles require a document candidate.");
-      if (compositionStyles !== undefined) {
-        merge_part_stylesheets([...(css === undefined ? [] : [encode_portable_document_stylesheet(css)]), ...compositionStyles.map(item => item.css)]);
+      if (definition.compositionStyles !== undefined || definition.compositionScopes !== undefined) {
+        throw new Error("Part styles require a document candidate.");
       }
-      const state = make_livemap_library(graph, hsonSchema, validation);
-      if (scopes !== undefined && (compositionScopes !== undefined || compositionStyles !== undefined || quads !== undefined)) {
-        throw new Error("Scoped topology cannot mix receiving and authored evidence.");
-      }
-      if (scopes === undefined && (graph.mode === "document" || quads !== undefined)) Object.assign(state, reconstruct_document(graph, quads,
-        css === undefined ? undefined : encode_portable_document_stylesheet(css), reserved, undefined, [], foreignPayloads));
-      const issued = () => make_livemap_issued_quid_ledger([...enumerate_livemap_issued_quids(mapIdentityEpoch.issued()), ...reserved]);
-      let candidate: PreparedDocumentScopedLibrary | undefined;
-      if (scopes !== undefined) {
-        candidate = reconstruct_scoped_library(state, { root: graph.root, scopes,
-          css: css === undefined ? undefined : encode_portable_document_stylesheet(css) }, candidateAuthority, issued(), foreignPayloads);
-      } else if (compositionScopes !== undefined) {
-        const composition = { root: graph.root, scoped: compositionScopes, styles: compositionStyles ?? [],
-          identityDemands: (compositionStyles ?? []).flatMap(style => style.subjects.map(subject => subject.path)) };
-        candidate = prepare_document_scoped_library_styles(prepare_document_scoped_composition({ owner: state.identity,
-          root: state.root, overlay: require_document_overlay(state.documentOverlay), issued: issued() }, composition, candidateAuthority), state.stylesheet!);
-      } else if (compositionStyles !== undefined) {
-        throw new Error("Part styles require complete scoped topology evidence.");
-      }
-      if (candidate !== undefined) {
-        for (const quid of enumerate_livemap_issued_quids(candidate.issued)) reserved.add(quid);
-        Object.assign(state, { root: candidate.root, documentOverlay: candidate.overlay, documentScopes: candidate.scopes,
-          documentQuads: scoped_aliases(candidate), stylesheet: candidate.stylesheet });
-        css = state.stylesheet;
-      }
-      if (css !== undefined) {
-        if (family !== "document") throw new TypeError("Initial CSS requires a document Library.");
-      }
-      if (state.mode === "document") assert_complete_document(state.root, render_portable_document_stylesheet_carriers(state.stylesheet!));
+      if (own_document_scopes(definition) !== undefined) throw new TypeError("Initial scopes require a document Library.");
+      if (definition.css !== undefined) throw new TypeError("Initial CSS requires a document Library.");
+      decode_document_quads(own_document_quads(definition), graph.root, graph.mode);
       candidateAuthority.assertCurrent();
-      return Object.freeze({ name, state, hsonSchema, css });
+      return Object.freeze({ name, state: make_livemap_library(graph, hsonSchema, validation), hsonSchema, css: undefined });
     });
     const existingBindings = libraryRegistry.all().map((state) => {
       const binding = libraryRegistry.binding(state.identity);
@@ -3601,34 +3617,14 @@ function make_livemap_registry_engine(
     return transitionController.acceptAuthority(transition).commit;
   }
 
+  if (names !== undefined) configure_libraries(names);
   const initialReserved = new Set<string>();
-  const initialPayloads = new Set([...disposable_document_quad_payloads(registry.map(entry => entry.quads)),
-    ...registry.flatMap(entry => entry.scoped?.scopes.subjects.map(subject => subject.name.slice(1)) ?? [])]);
+  const initialPayloads = document_material_payloads(registry.flatMap(entry => entry.document === undefined ? [] : [entry.document]));
   registry.forEach((entry, index) => {
     const state = states[index];
     if (state === undefined) throw new Error("Incomplete initial Library registry.");
-    if (state.mode !== "document") return;
-    if (entry.compositionStyles !== undefined) merge_part_stylesheets([...(entry.css === undefined ? [] : [entry.css]), ...entry.compositionStyles.map(item => item.css)]);
-    if (entry.scoped === undefined) Object.assign(state, reconstruct_document(entry.graph, entry.quads, entry.css, initialReserved, undefined, [], initialPayloads));
-    const initialAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: capture_fence(), };
-    if (entry.scoped !== undefined) {
-      const candidate = reconstruct_prepared_scoped_library(state, entry.graph, entry.scoped, initialAuthority,
-        make_livemap_issued_quid_ledger(initialReserved), initialPayloads);
-      for (const quid of enumerate_livemap_issued_quids(candidate.issued)) initialReserved.add(quid);
-      Object.assign(state, { root: candidate.root, documentOverlay: candidate.overlay, documentScopes: candidate.scopes,
-        documentQuads: scoped_aliases(candidate), stylesheet: candidate.stylesheet });
-    } else if (entry.compositionScopes !== undefined) {
-      const composition = { root: state.root, scoped: entry.compositionScopes, styles: entry.compositionStyles ?? [],
-        identityDemands: (entry.compositionStyles ?? []).flatMap(style => style.subjects.map(subject => subject.path)) };
-      const candidate = prepare_document_scoped_library_styles(prepare_document_scoped_composition({ owner: state.identity,
-        root: state.root, overlay: require_document_overlay(state.documentOverlay),
-        issued: make_livemap_issued_quid_ledger(initialReserved) }, composition, initialAuthority), state.stylesheet!);
-      for (const quid of enumerate_livemap_issued_quids(candidate.issued)) initialReserved.add(quid);
-      Object.assign(state, { documentOverlay: candidate.overlay, documentScopes: candidate.scopes, stylesheet: candidate.stylesheet });
-    } else if (entry.compositionStyles !== undefined) {
-      throw new Error("Part styles require complete scoped topology evidence.");
-    }
-    if (state.mode === "document") assert_complete_document(state.root, render_portable_document_stylesheet_carriers(state.stylesheet!));
+    if (entry.document === undefined) return;
+    bind_initial_document(state, entry.document, initialReserved, { identityOwner: mapIdentityEpoch.owner, assertCurrent: capture_fence() }, initialPayloads);
     mark_quad_document_root(state.root, state.documentQuads);
   });
   if (initialReserved.size) {
@@ -3659,8 +3655,8 @@ function make_livemap_registry_engine(
     prepareScopedDocument: (identity, source) => {
       const authority = scoped_preparation_authority(), library = require_library(identity);
       if (library.mode !== "document") throw new Error("Scoped preparation requires a document Library.");
-      const composition = expand_document_composition("candidate", () => source,
-        document_composition_options(undefined), authority.readPart, "document");
+      if (authoring === undefined) throw new Error("Document source authoring is unavailable for this Library.");
+      const composition = authoring.compose("candidate", source, authority.readPart);
       authority.assertCurrent();
       if (composition.interactions.length) throw new Error("Detached scoped preparation cannot carry authored interactions.");
       const prepared = prepare_livemap_root(composition.root, "document");
@@ -4169,6 +4165,13 @@ function make_livemap_registry_engine(
   });
 
   return aggregateAuthority;
+}
+
+function document_material_payloads(documents: readonly QualifiedDocument[]): ReadonlySet<string> {
+  const flat = documents.flatMap(({ companions }) => companions.kind === "portable-scoped" ? [] : [companions.flat.quads]);
+  const scoped = documents.flatMap(({ companions }) => companions.kind === "portable-scoped"
+    ? companions.portable.scopes.subjects.map(subject => subject.name.slice(1)) : []);
+  return new Set([...disposable_document_quad_payloads(flat), ...scoped]);
 }
 
 function require_projected_overlay(

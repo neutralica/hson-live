@@ -9,7 +9,7 @@ import { decode_locus_message, encode_locus_client_message } from "../../src/api
 import { attach_locus_semantic_transport_internal } from "../../src/api/locus/locus.transport.internal.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { document_composition_options } from "../../src/api/livemap/livemap.document.composition.js";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.js";
 import { decode_projected_value_payload } from "../../src/api/livemap/livemap.transport.js";
 import { decode_hosted_root } from "../../src/api/livemap/livemap.hosted.js";
 import { add_interaction, enable_interactions } from "../../src/api/interactions/interactions.js";

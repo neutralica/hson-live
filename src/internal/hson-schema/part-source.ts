@@ -21,7 +21,7 @@ import { tokenize_authored_document_library, scan_hson_template_segments, hson_g
 import { split_attrs_meta } from "../../api/transform/utils/hson-utils/split-attrs-meta.js";
 import { qualify_authored_document_source } from "../../api/document/hson-authored.js";
 import { read_part_member_source, validate_part_collection } from "../../api/livemap/livemap.parts.js";
-import { parse_authored_document_library } from "../../api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../api/livemap/livemap.document.quad-authoring.js";
 import { is_locus_document_action_name } from "../../api/locus/locus.document-actions.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";

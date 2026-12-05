@@ -10,7 +10,8 @@ import { document_css_subject_identities, translate_document_css_identities } fr
 import { make_portable_aggregate_commit, type HostedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
 import { opaque_document_stylesheet } from "../../src/internal/css/opaque-stylesheet.ts";
 import { read_livemap_part_internal as readPart } from "../../src/api/livemap/livemap.libraries.ts";
-import { parse_authored_document_library, document_quad_disposition } from "../../src/api/livemap/livemap.document.quad.ts";
+import { document_quad_disposition } from "../../src/api/livemap/livemap.document.quad.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { expand_document_composition, document_composition_options } from "../../src/api/livemap/livemap.document.composition.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { is_Node } from "../../src/core/node-guards.ts";

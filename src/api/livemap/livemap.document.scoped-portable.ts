@@ -4,7 +4,7 @@ import { document_css_subject_identities, remap_portable_document_css_identities
 import { decode_portable_document_stylesheet, encode_portable_document_stylesheet,
   portable_document_stylesheet_equal, type PortableDocumentStylesheetRecord } from "../../internal/css/portable-document-stylesheet.js";
 import { clone_hson_graph_without_quids } from "./livemap.document.capture.js";
-import { canonical_graph_equal } from "./livemap.document.install.js";
+import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { admit_public_livemap_root } from "./livemap.node-admission.js";
 import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, scoped_disposable_subject_label,
   type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
@@ -51,16 +51,22 @@ export function qualify_document_scoped_companions(root: HsonNode, scopeInput: u
   // Normalize only subject references through the existing CSS parser. Authored
   // scope names never participate, even when they textually equal these labels.
   const canonicalCss = remap_portable_document_css_identities(css, new Map(scopes.subjects.map(subject => [subject.name, subject.name])));
-  const roots = new Set(scopes.occurrences.map(scope => JSON.stringify(scope.root)));
-  const owners = new Set(scopes.subjects.filter(subject => roots.has(JSON.stringify(subject.path)))
+  assert_scoped_stylesheet_owners(scopes.occurrences, scopes.subjects, canonicalCss);
+  return Object.freeze({ root, scopes, css: canonicalCss });
+}
+
+/** Check explicit stylesheet owners against declared occurrence roots. @internal */
+export function assert_scoped_stylesheet_owners(occurrences: DocumentScopedQuadRecord["occurrences"],
+  subjects: readonly Readonly<{ path: readonly number[]; name: string }>[], css: PortableDocumentStylesheetRecord): void {
+  const roots = new Set(occurrences.map(scope => JSON.stringify(scope.root)));
+  const owners = new Set(subjects.filter(subject => roots.has(JSON.stringify(subject.path)))
     .map(subject => `[hson\\:quad="${subject.name}"]`));
-  const pending = [...canonicalCss.order];
+  const pending = [...css.order];
   while (pending.length) {
     const entry = pending.pop()!;
     if (entry.owner !== undefined && !owners.has(entry.owner)) throw new TypeError("Part CSS owner must be a declared occurrence root.");
     if (entry.kind === "group") pending.push(...entry.entries);
   }
-  return Object.freeze({ root, scopes, css: canonicalCss });
 }
 
 /** Rename already qualified capture subjects independently of runtime issuance. @internal */
@@ -115,6 +121,8 @@ export function document_scoped_libraries_semantically_equal(left: unknown, righ
 }
 
 /** Exact optional scoped content field; never authorizes a Library. @internal */
+export function own_document_scopes(input: Readonly<{ scopes?: DocumentScopedQuadRecord }>): DocumentScopedQuadRecord | undefined;
+export function own_document_scopes(input: object): unknown | undefined;
 export function own_document_scopes(input: object): unknown | undefined {
   const field = Object.getOwnPropertyDescriptor(input, "scopes");
   if (field === undefined) return undefined;

@@ -1,5 +1,5 @@
 import { hsonLiveMap } from "hson-live/livemap";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.js";
 import { document_markup } from "../../src/internal/document-representation.js";
 
 /** Run unchanged in Node, actual Workers, and Chromium. */

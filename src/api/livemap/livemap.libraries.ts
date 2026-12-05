@@ -1,3 +1,4 @@
+import { qualify_document_material } from "./livemap.document-material.js";
 import { qualify_data_material } from "./livemap.data-installation.js";
 import { register_document_location_refinements, type DocumentLocationRefinement } from "./livemap.document-refinement.js";
 import { canonical_flat_correspondence } from "./livemap.document.flat-effects.js";
@@ -6,7 +7,7 @@ import { document_scoped_quad_selection_is_live, resolve_document_scoped_quad, t
 import { normalize_css_map, type NormalizedCssMap } from "../../core/css-map.js";
 import { structured_part_stylesheet } from "../../internal/css/structured-css.js";
 import { live_subscription } from "../../internal/library-observation.js";
-import { complete_document_source } from "../../internal/complete-document.js";
+import { document_authoring } from "./livemap.document.authoring.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { selector_for_quid } from "../livetree/managers/css-render.js";
 import { assert_part_public_path } from "../../core/part-css-access.js";
@@ -143,8 +144,9 @@ import type { InteractionLocalBehaviors } from "../../types/local-behavior.types
 import type { LiveMapAggregateWrite } from "./livemap.library.js";
 import { decode_document_scoped_quads, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { normalize_document_scoped_library_subjects, own_document_scopes, own_topology_document_scopes } from "./livemap.document.scoped-portable.js";
-import { expand_document_composition, document_composition_options, has_part_connector, type DocumentCompositionOptions } from "./livemap.document.composition.js";
-import { parse_authored_document_library, register_document_quad_lookup, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
+import { expand_document_composition, document_composition_options, type DocumentCompositionOptions } from "./livemap.document.composition.js";
+import { register_document_quad_lookup, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
+import { parse_authored_document_library } from "./livemap.document.quad-authoring.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
 import { PART_COLLECTION_VALIDATION, admit_part_library, type PartLibraryCandidate, own_data_library_validation, own_part_candidate,
   validate_data_library, read_admitted_part, read_admitted_part_member, assert_part_members_preserved, type DataLibraryValidation, type ValidatedPart } from "./livemap.parts.js";
@@ -213,15 +215,18 @@ function capture_library_definitions(definitions: readonly CanonicalLibraryDefin
       throw new TypeError("Canonical Library family or Schema is invalid.");
     }
     names.add(name);
+    if (family === "document") {
+      if (validation !== undefined) throw new TypeError("Part collection validation requires an ordinary object data Library.");
+      const scopes = own_document_scopes(definition);
+      return Object.freeze({ name, family, schema, root,
+        ...(quads === undefined ? {} : { quads }),
+        ...(scopes === undefined ? {} : { scopes }) });
+    }
     const admitted = admit_public_livemap_root(root, family, `LiveMap.reconstruct(${name})`);
     validate_data_library(admitted, classify_live_root_mode(admitted, family), validation);
-    if (family === "document" && has_part_connector(admitted)) throw new Error("Canonical document state cannot contain construction connectors.");
-    const scopeInput = own_document_scopes(definition);
-    const scopes = scopeInput === undefined ? undefined : decode_document_scoped_quads(scopeInput, admitted);
-    if (scopes !== undefined && family !== "document") throw new Error("Scoped state requires a document.");
+    if (own_document_scopes(definition) !== undefined) throw new Error("Scoped state requires a document.");
     const associations = decode_document_quads(quads, admitted, family);
     return Object.freeze({ name, family, schema, root: admitted,
-      ...(scopes === undefined ? {} : { scopes }),
       ...(validation === undefined ? {} : { validation }),
       ...(associations === undefined ? {} : { quads: associations }) });
   });
@@ -251,14 +256,9 @@ function realize_authored_definitions(definitions: readonly OwnedLibraryDefiniti
   };
   return definitions.map(definition => {
     if (definition.family !== "document" || restored?.has(definition.name)) return definition;
-    if (!has_part_connector(definition.root)) return { ...definition, ...complete_document_source({
-      root: normalize_document_root(definition.root), quads: own_document_quads(definition),
-    }) };
-    const candidate = expand_document_composition(definition.name, () => ({ ...definition, root: normalize_document_root(definition.root) }),
-      document_composition_options(undefined), readPart, "document");
-    const { quads: sourceQuads, ...ordinary } = definition;
-    return { ...ordinary, root: candidate.root, ...(candidate.quads === undefined ? {} : { quads: candidate.quads }),
-      compositionStyles: candidate.styles, compositionScopes: candidate.scoped, compositionInteractions: candidate.interactions };
+    const { quads, ...ordinary } = definition;
+    return { ...ordinary,
+      ...document_authoring.realize(definition.name, { root: definition.root, quads }, readPart) };
   });
 }
 
@@ -748,7 +748,7 @@ export function make_livemap_from_canonical_libraries_internal(
   initialCss: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>> = {},
   scoped = false,
 ): LiveMap {
-  return make_livemap_library_receiver(capture_library_definitions(definitions), systems, clientSnapshot, initialCss, scoped);
+  return make_livemap_library_receiver(capture_library_definitions(definitions), systems, clientSnapshot, initialCss, scoped, undefined, "portable");
 }
 
 /**
@@ -767,6 +767,7 @@ function make_livemap_library_receiver(
   initialCss: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>,
   scoped = false,
   restoredDescriptors?: Readonly<{ saved: readonly OrderedProjectedValue[]; configured: readonly OrderedProjectedValue[] }>,
+  documentAdmission: "portable" | "owned" = "owned",
 ): LiveMap {
   const authoredDescriptors = definitions.flatMap(definition =>
     [...(definition.documentInteractions ?? []), ...(definition.compositionInteractions ?? []).map(item => composed_interaction_value(definition.name, item))]);
@@ -791,7 +792,14 @@ function make_livemap_library_receiver(
     const quads = own_document_quads(definition);
     const css = Object.hasOwn(initialCss, name) ? initialCss[name]
       : clientSnapshot?.libraries.find(entry => entry.name === name)?.css;
-    if (family === "data" && definition.validation === undefined && css === undefined && quads === undefined
+    if (family === "document") {
+      const { validation } = definition;
+      if (validation !== undefined) throw new TypeError("Part collection validation requires an ordinary object data Library.");
+      return { kind: "document" as const, documentMaterial: qualify_document_material({
+        ...definition, hsonSchema: schema, ...(css === undefined ? {} : { css }),
+      }, `Library ${name}`, documentAdmission) };
+    }
+    if (definition.validation === undefined && css === undefined && quads === undefined
       && definition.scopes === undefined && definition.compositionScopes === undefined && definition.compositionStyles === undefined) {
       return { kind: "data" as const, dataMaterial: qualify_data_material(root, schema, `Library ${name}`, false) };
     }
@@ -808,7 +816,7 @@ function make_livemap_library_receiver(
     };
     const part = own_part_candidate(definition);
     return { kind: "definition" as const, definition: material, ...(part === undefined ? {} : { part }) };
-  }), systems);
+  }), systems, { names: definitions.map(definition => definition.name), authoring: document_authoring });
   const aggregate = built.aggregate;
   const namesByIdentity = new Map<LiveMapLibraryIdentity, string>();
   const named = new Map<string, NamedLibrary>();
@@ -828,7 +836,6 @@ function make_livemap_library_receiver(
     add(definition, identity);
   }
 
-  aggregate.configureLibraries(definitions.map(definition => definition.name));
   if (clientSnapshot !== undefined) aggregate.configureClientComposition(clientSnapshot, scoped);
   // Admission has transferred graph ownership. This receiver's long-lived
   // closures must not retain complete Part admission values through the initial

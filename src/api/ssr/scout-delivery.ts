@@ -5,7 +5,7 @@ import type { HsonAuthored } from "../transform/transform.types.js";
 import { scout_delivery_session } from "../../internal/scout-delivery-session.js";
 import { write_scout_part_internal } from "../../internal/part-write.js";
 import { read_livemap_part_internal } from "../livemap/livemap.libraries.js";
-import { parse_authored_document_library } from "../livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../livemap/livemap.document.quad-authoring.js";
 import { expand_document_composition, document_composition_options } from "../livemap/livemap.document.composition.js";
 import { realize_document } from "../../internal/document-cut.js";
 import { encode_ignition, ignition_path, SCOUT_LOADER_ATTRIBUTE } from "../scout/scout.ignition.js";

@@ -2,7 +2,7 @@ import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { capture_document_scoped_library as capture, decode_document_scoped_library,
   normalize_document_scoped_library_subjects as normalize, document_scoped_libraries_semantically_equal as equal,
   type PortableDocumentScopedLibrary } from "../../src/api/livemap/livemap.document.scoped-portable.ts";

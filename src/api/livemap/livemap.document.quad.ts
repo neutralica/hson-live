@@ -1,13 +1,7 @@
 import { own_enumerable_data_property } from "../../core/node-storage.js";
 import type { HsonNode, Primitive } from "../../core/types.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
-import { _throw_transform_err } from "../../core/errors.js";
-import type { AuthoredQuadDeclaration } from "../transform/token.types.js";
-import { parse_hson_source } from "../transform/parsers/parse-hson-source.js";
-import { split_attrs_meta } from "../transform/utils/hson-utils/split-attrs-meta.js";
-import { HsonSourceProvenanceBuilder } from "../../internal/hson-source-provenance/hson-source-provenance.js";
 import { qualify_livemap_document } from "./livemap.node-admission.js";
-import { normalize_document_root } from "./livemap.document.js";
 import { resolve_document_path, validate_document_path } from "./livemap.document.path.js";
 import type { LiveMapDocumentPath, PortableDocumentQuads } from "../../types/livemap.types.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
@@ -57,50 +51,6 @@ export function disposable_document_quad_payloads(inputs: readonly (PortableDocu
 
 const addressedRoots = new WeakSet<HsonNode>();
 const lookups = new WeakMap<object, (name: string | undefined, quid: string | undefined) => DocumentQuadSubject | undefined>();
-
-const fail_quad_declaration = (message: string, declaration: AuthoredQuadDeclaration, code: string, first?: AuthoredQuadDeclaration): never =>
-    _throw_transform_err(message, "LiveMap.authored-document", undefined, undefined, {
-      code, stage: "library-admission",
-      source: { index: declaration.start.index, line: declaration.start.line, column: declaration.start.col },
-      ...(first === undefined ? {} : { related: [{ role: "first-declaration", source: {
-        index: first.start.index, line: first.start.line, column: first.start.col,
-      } }] }),
-    });
-
-/** Share declaration uniqueness and source evidence with diagnostic-only scanner observers. @internal */
-export function register_document_quad_declaration(names: Map<string, AuthoredQuadDeclaration>, declaration: AuthoredQuadDeclaration): void {
-  const first = names.get(declaration.value);
-  if (first !== undefined) fail_quad_declaration(`duplicate authored QUAD ${JSON.stringify(declaration.value)}`, declaration, "HSON_LIBRARY_QUAD_DUPLICATE", first);
-  names.set(declaration.value, declaration);
-}
-
-/** Private authored source admission, preserving scanner diagnostics and occurrence evidence. @internal */
-export function parse_authored_document_library(
-  source: string,
-  provenance = new HsonSourceProvenanceBuilder(),
-): Readonly<{ root: HsonNode; declarations: readonly DocumentQuadAdmission[] }> {
-  const names = new Map<string, AuthoredQuadDeclaration>();
-  const subjects = new WeakMap<HsonNode, string>();
-  const root = normalize_document_root(parse_hson_source(source, split_attrs_meta,
-    { allowTopLevelDocumentText: true }, provenance, false, (node, declaration) => {
-      if (!is_ordinary_element_node(node)) fail_quad_declaration("QUAD subject must be an ordinary document element", declaration, "HSON_LIBRARY_QUAD_INELIGIBLE");
-      register_document_quad_declaration(names, declaration);
-      subjects.set(node, declaration.value);
-    }));
-  const declarations: DocumentQuadAdmission[] = [];
-  const stack: { node: HsonNode; path: readonly number[] }[] = [{ node: root, path: [] }];
-  while (stack.length) {
-    const entry = stack.pop()!;
-    const name = subjects.get(entry.node);
-    if (name !== undefined) declarations.push(Object.freeze({ name, path: validate_document_path(entry.path) }));
-    for (let index = entry.node.$_content.length - 1; index >= 0; index--) {
-      const child = entry.node.$_content[index];
-      if (is_Node(child)) stack.push({ node: child, path: [...entry.path, index] });
-    }
-  }
-  if (declarations.length !== names.size) throw new Error("Authored QUAD occurrence was lost during document admission.");
-  return Object.freeze({ root, declarations: Object.freeze(declarations) });
-}
 
 /** Build reversible local address state; the owning aggregate proves each QUID. @internal */
 export function make_document_quad_bindings(entries: readonly Readonly<{ name: string; quid: string }>[]): DocumentQuadBindings {
@@ -226,7 +176,11 @@ export function decode_document_quad_records(input: readonly unknown[]): Portabl
 /** Portable CSS references are valid only with this complete graph's exact associations. @internal */
 export function assert_portable_document_css_correspondence(root: HsonNode, mode: string, input: unknown,
   css: PortableDocumentStylesheetRecord): void {
-  const entries = decode_document_quads(input, root, mode);
+  assert_document_css_subjects(decode_document_quads(input, root, mode), css);
+}
+
+/** Check CSS against already qualified flat Document associations. @internal */
+export function assert_document_css_subjects(entries: PortableDocumentQuads | undefined, css: PortableDocumentStylesheetRecord): void {
   const names = new Set(entries?.map(entry => entry.name));
   for (const name of document_css_subject_identities(css, "inbound")) {
     if (!names.has(name)) throw new Error("Portable CSS requires a corresponding ordinary Library subject.");

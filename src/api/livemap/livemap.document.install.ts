@@ -1,4 +1,4 @@
-import { assert_complete_document } from "../../internal/complete-document.js";
+import { assert_complete_document } from "../../internal/complete-document-validation.js";
 import type { LiveMapDocumentCapture } from "./livemap.document.capture.js";
 import { collect_hson_node_quid_claims } from "../../core/hson-node-quid.js";
 import type { HsonNode } from "../../core/types.js";

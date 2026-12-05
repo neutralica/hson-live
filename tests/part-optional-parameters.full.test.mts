@@ -8,7 +8,7 @@ import { Hson, hsonLiveMap } from "../src/index.js";
 import { document_composition_options, expand_document_composition } from "../src/api/livemap/livemap.document.composition.js";
 import { parse_part_event } from "../src/internal/part-events.js";
 import { analyze_part_definition } from "../src/internal/part-definition.js";
-import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.js";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.js";
 import { enumerate_livemap_issued_quids } from "../src/api/livemap/livemap.identity-epoch.js";
 import { repository_typescript_worker } from "./helpers/repository-typescript-worker.mts";

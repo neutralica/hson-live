@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ANY_DATA, ANY_DOCUMENT, Hson, HsonDataValue, hsonLiveMap, type HsonSchema } from "../../src/index.js";
 import { HsonSchemaError } from "../../src/api/livemap/livemap.error.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.js";
 import { ProjectedValueAdmissionError } from "../../src/core/projected-value-admission.js";
 
 function rejects_unsupported(admit: (value: unknown) => unknown): void {

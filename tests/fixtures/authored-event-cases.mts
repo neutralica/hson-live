@@ -10,7 +10,7 @@ import { locus_map_internal } from "../../src/internal/governor-maps.ts";
 import { hson_data_from_value, hson_data_value } from "../../src/api/data/hson-data.ts";
 import { projected_value_from_hson_node, projected_value_to_hson_root } from "../../src/core/projected-value-graph.ts";
 import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../../src/core/ordered-projected-value.ts";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { read_transform_error_details } from "../../src/core/errors.ts";
 import { hson_schema_digest, HsonSchema as SchemaHandle } from "../../src/api/schema/hson-schema.ts";
 import { interaction_schema_internal } from "../../src/api/interactions/interactions.projection.ts";

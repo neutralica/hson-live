@@ -19,7 +19,8 @@ import type { DocumentCssRecord } from "../../types/document-css.types.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
 import { admit_authored_livemap_document, admit_public_livemap_root } from "./livemap.node-admission.js";
 import { prepare_livemap_root } from "./livemap.document.js";
-import { decode_document_quads, parse_authored_document_library } from "./livemap.document.quad.js";
+import { decode_document_quads } from "./livemap.document.quad.js";
+import { parse_authored_document_library } from "./livemap.document.quad-authoring.js";
 
 /** Portable owner contract, independent of application names and Schema. @internal */
 export type DataLibraryValidation = "hson-part-collection-v1";

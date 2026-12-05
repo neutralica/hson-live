@@ -4,7 +4,6 @@ import { copy_part_literal_sigils, part_literal_sigils } from "../../internal/pa
 import { complete_document, completed_document_paths, single_document_element } from "../../internal/complete-document.js";
 import { part_coordinates } from "../../internal/part-coordinates.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
-import { classify_ordinary_hson_structure } from "../../core/hson-structural-mode.js";
 import { AUTHORED_EVENT_TAG, copy_event_attachments, event_attachment_position } from "../../core/authored-event-names.js";
 import { fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference, type PartEvents } from "../../internal/part-events.js";
 import { analyze_part_definition, transform_part_parameter_strings, type PartDefinitionAnalysis } from "../../internal/part-definition.js";
@@ -19,7 +18,8 @@ import type { HsonNode, NodeContent, Primitive } from "../../core/types.js";
 import { ANY_DOCUMENT, HsonSchema } from "../schema/hson-schema.js";
 import { materialize_owned_occurrences } from "../livetree/runtime/materialize-occurrences.js";
 import { clone_hson_graph_without_quids } from "./livemap.document.capture.js";
-import { is_document_quad_name, type DocumentQuadAdmission, parse_authored_document_library } from "./livemap.document.quad.js";
+import { is_document_quad_name, type DocumentQuadAdmission } from "./livemap.document.quad.js";
+import { parse_authored_document_library } from "./livemap.document.quad-authoring.js";
 import { lower_internal_document_content_remove } from "./livemap.document.logical.js";
 import { resolve_document_path, validate_document_path } from "./livemap.document.path.js";
 import type { PortableDocumentQuads, LiveMapGraphOp, LiveMapDocumentPath } from "../../types/livemap.types.js";
@@ -29,7 +29,7 @@ import { ordered_projected_value_at } from "../../core/ordered-projected-value-m
 import { admit_hson_data_source } from "../data/hson-data.js";
 import { materialize_projected_value } from "../../core/projected-value-materialization.js";
 import { document_css_subject_identities, omit_part_css_subjects } from "../../internal/css/css-identity-translation.js";
-import { scope_part_stylesheet } from "../../internal/css/part-stylesheet.js";
+import { scope_part_stylesheet } from "../../internal/css/part-stylesheet-authoring.js";
 import { DOCUMENT_SCOPED_QUAD_LIMITS, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import type { DocumentCssRecord } from "../../types/document-css.types.js";
 
@@ -1110,24 +1110,6 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     return result + value.slice(at);
   }, undefined, undefined, { enter: node => !omitted(node) });
   return copy;
-}
-
-/** Construction marker check (connectors and optional flags), without source reads or identity issuance. @internal */
-export function has_part_connector(root: HsonNode): boolean {
-  const stack = [root];
-  while (stack.length) {
-    const node = stack.pop()!;
-    const tag = node.$_tag.toLowerCase();
-    if (tag === AUTHORED_EVENT_TAG) {
-      const { kind } = classify_ordinary_hson_structure(node);
-      if (kind === "empty-element" || kind === "element" || kind === "legacy-empty-element-wrapper") return true;
-    }
-    if (tag === "hson-part" || Object.hasOwn(node.$_attrs ?? {}, PART_OPTIONAL)
-      || Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION)
-      || Object.keys(node.$_attrs ?? {}).some(name => is_part_iterator_attribute(name) || event_attachment_position(node, name) !== undefined)) return true;
-    for (const child of node.$_content) if (is_Node(child)) stack.push(child);
-  }
-  return false;
 }
 
 /** Lower zero-or-one Part content through existing graph operations. Undefined is

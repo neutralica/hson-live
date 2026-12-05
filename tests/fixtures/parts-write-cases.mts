@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Hson, hsonLiveHost, hsonLiveMap, type HsonAuthored, type LocusActionContext } from "../../src/index.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.js";
 import { direct_data_part_cases } from "./direct-data-admission-cases.mts";
 
 const heading = { kind: "document", document: '<h1 hson:part "%{content}"/>' } as const;

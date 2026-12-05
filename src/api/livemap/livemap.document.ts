@@ -1,9 +1,10 @@
-import { assert_complete_document } from "../../internal/complete-document.js";
+import { assert_complete_document } from "../../internal/complete-document-validation.js";
 import { ELEM_TAG, ROOT_TAG, STR_TAG } from "../../core/constants.js";
 import { assert_invariants } from "../../core/assert-invariants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
 import type { DataLiveMapMode, LiveMapRootMode } from "../../types/livemap.types.js";
+import { has_part_connector } from "./livemap.document.construction-markers.js";
 import { build_livemap_document_identity_overlay, type LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { admit_owned_livemap_root } from "./livemap.node-admission.js";
 import { build_livemap_projected_identity_overlay, type LiveMapProjectedIdentityOverlay } from "./livemap.projected.identity.js";
@@ -19,7 +20,11 @@ export type PreparedLiveMapRoot = Readonly<{
 
 /** Exactly capture/qualify raw storage before owner projection or identity. */
 export function prepare_livemap_root(input: HsonNode, family?: "data" | "document"): PreparedLiveMapRoot {
-  const captured = admit_owned_livemap_root(input, family, "prepare_livemap_root");
+  return prepare_captured_livemap_root(admit_owned_livemap_root(input, family, "prepare_livemap_root"), family);
+}
+
+/** Derive installed graph shape and overlays after exact storage admission. @internal */
+export function prepare_captured_livemap_root(captured: HsonNode, family?: "data" | "document"): PreparedLiveMapRoot {
   // This established owner projection is applied only to a qualified carrier.
   const root = normalize_document_root(captured);
   let mode: LiveMapRootMode;
@@ -33,12 +38,7 @@ export function prepare_livemap_root(input: HsonNode, family?: "data" | "documen
 
   if (mode === "document") {
     assert_complete_document(root);
-    const pending = [root];
-    while (pending.length) {
-      const node = pending.pop()!;
-      if (node.$_tag.toLowerCase() === "hson-part") throw new Error("Canonical document state cannot contain construction connectors.");
-      for (const child of node.$_content) if (is_Node(child)) pending.push(child);
-    }
+    if (has_part_connector(root)) throw new Error("Canonical document state cannot contain construction connectors.");
     const documentOverlay = build_livemap_document_identity_overlay(root, mode);
     classify_live_root_mode(root, family);
     return {

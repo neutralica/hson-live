@@ -2,7 +2,7 @@ import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { encode_document_scoped_quads as encode, make_document_scoped_quads as make,
   new_document_quad_occurrence } from "../../src/api/livemap/livemap.document.scoped-quad.ts";

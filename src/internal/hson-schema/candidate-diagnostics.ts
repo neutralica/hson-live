@@ -18,7 +18,7 @@ import { is_ordered_projected_object, ordered_projected_object, type OrderedProj
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { is_part_argument_attribute, is_part_scalar_qualifier, part_argument_name, part_argument_issue, part_direction_issue, whole_part_reference } from "../part-placeholder.js";
 import { qualify_hson_document_root } from "../../api/document/hson-document.js";
-import { parse_authored_document_library } from "../../api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../api/livemap/livemap.document.quad-authoring.js";
 import { is_ordinary_element_node } from "../../core/node-guards.js";
 import { admit_data_source } from "../../core/data-source-admission.js";
 import { certain_part_invocations, part_data_contexts, part_data_projection } from "../editor-introspection/part-data-evidence.js";

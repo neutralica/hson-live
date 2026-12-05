@@ -1,4 +1,4 @@
-import { assert_complete_document } from "../../internal/complete-document.js";
+import { assert_complete_document } from "../../internal/complete-document-validation.js";
 import type { LiveMapDocumentCapture } from "./livemap.document.capture.js";
 import { assert_invariants } from "../../core/assert-invariants.js";
 import { capture_exact_hson_graph, qualify_exact_hson_graph_content } from "../../internal/exact-node-qualification.js";

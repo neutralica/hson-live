@@ -1,10 +1,9 @@
-import { normalize_document_root } from "./livemap.document.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
-import { ROOT_TAG } from "../../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
-import { expand_document_composition, document_composition_options, has_part_connector, lower_part_content_operation,
-  type DocumentCompositionSource, type DocumentCompositionStyle, type DocumentCompositionInteraction } from "./livemap.document.composition.js";
+import type { AuthoredDocumentComposition, DocumentAuthoring, ReadDocumentPart } from "./livemap.document.authoring.js";
+import type { DocumentCompositionStyle, DocumentCompositionInteraction } from "./livemap.document.composition.js";
+import { has_part_connector } from "./livemap.document.construction-markers.js";
 import { decode_document_scoped_quads, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord } from "./livemap.document.scoped-quad-codec.js";
 import { make_document_scoped_quads, encode_document_scoped_quads, new_document_quad_occurrence,
   retire_document_quad_occurrences, type DocumentScopedQuadContext, type DocumentScopedQuads,
@@ -18,12 +17,13 @@ import { document_path_is_prefix, compare_document_paths, resolve_document_path,
 import { admit_public_document_graph_operation, prepare_document_graph_operation } from "./livemap.document.mutation.js";
 import { canonical_graph_equal, prepare_document_install } from "./livemap.document.install.js";
 
-type Composition = ReturnType<typeof expand_document_composition>;
+type Composition = AuthoredDocumentComposition;
 /** Borrowed transaction authority. The fence covers source reads and allocation callbacks. @internal */
 export type DocumentScopedIdentityAuthority = Readonly<{ identityOwner: object; assertCurrent: () => void }>;
 /** Source interpretation is needed only while expanding authored operations. @internal */
 export type DocumentScopedCompositionAuthority = DocumentScopedIdentityAuthority & Readonly<{
-  readPart: (collection: string, member: string) => DocumentCompositionSource;
+  readPart: ReadDocumentPart;
+  lowerAuthored?: DocumentAuthoring["lower"];
 }>;
 /**
  * One detached Library candidate, never a second installed registry. Publication
@@ -210,22 +210,17 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
     let operation = admit_public_document_graph_operation(input);
     const content = operation.op === "insert-content" ? operation.content : operation.op === "replace-content" ? operation.replacement : undefined;
     let composition: Composition | undefined;
-    if (operation.op === "replace-root") {
-      const root = normalize_document_root(operation.root);
-      composition = expand_document_composition("ingress", () => ({ root }),
-        document_composition_options(undefined), authority.readPart, "document");
+    const authoredContent = is_Node(content) && has_part_connector(content);
+    if (authoredContent || operation.op === "replace-root" && authority.lowerAuthored !== undefined) {
+      if (authority.lowerAuthored === undefined) throw new Error("Document source authoring is unavailable for this operation.");
+      const lowered = authority.lowerAuthored(operation, context.root, authority.readPart);
       authority.assertCurrent();
-      operation = { ...operation, root: composition.root };
-    } else if (is_Node(content) && has_part_connector(content)) {
-      composition = expand_document_composition("ingress", () => ({ root: { $_tag: ROOT_TAG, $_content: [content] } }),
-        document_composition_options(undefined), authority.readPart);
-      authority.assertCurrent();
-      const lowered = lower_part_content_operation(operation, composition.root, context.root);
-      if (lowered === undefined) {
+      if (lowered.operation === undefined) {
         prepare_document_graph_operation(context.root, "document", operation, context.overlay);
         continue;
       }
-      operation = lowered;
+      operation = lowered.operation;
+      composition = lowered.composition;
     }
     const parent = operation.op === "replace-root" ? null : insertion_owner(context, state, operation.target.path);
     const planned = prepare_scoped_graph_operation(context, operation);

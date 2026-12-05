@@ -11,7 +11,8 @@ import { read_livemap_part_internal as readPart, compose_livemap_document_intern
   prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.libraries.ts";
 const collection = <const T extends Record<string, unknown>>(parts: T) => ({ parts });
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
-import { lookup_document_quad_internal as lookup, parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.ts";
+import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { expand_document_composition, document_composition_options, type DocumentCompositionOptions } from "../../src/api/livemap/livemap.document.composition.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../src/api/livemap/livemap.quid-allocation.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";

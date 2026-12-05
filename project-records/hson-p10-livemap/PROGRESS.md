@@ -12,3 +12,9 @@ Milestone 1 is at the owner review boundary on `codex/hson-p10-livemap`. The exi
 | `72cd32c9` | Passing authored Event fixture and final Milestone 1 implementation checkpoint. |
 
 Evidence, candidate identity and measurement detail are in [EVIDENCE.md](EVIDENCE.md). The next implementation step after owner review is the Document installation handoff and two-occurrence deletion and rollback fixture in [PLAN.md](PLAN.md). Full 72-phase certification is reserved for an independently reviewed integration candidate.
+
+## Milestone 2
+
+Verified the managed branch at `eabd30c1`, tree `892a5927e06ea93b1894542211fdbc898db05c44`, with a clean index and working tree. The reported Milestone 1 candidate is its parent. Confirmed the recorded independent follow-up on the lazy-initialization fixes and the last production checkpoint. Main was clean at `df771cc4`.
+
+Next, separate the canonical Document handoff and authored operation adapter, then verify the shared installation and editing paths.

@@ -4,7 +4,7 @@ import { canonical_graph_equal } from "../../src/api/livemap/livemap.document.in
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { document_scoped_libraries_semantically_equal as equal, type PortableDocumentScopedLibrary } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { capture_document_scoped_effect, encode_document_scoped_effects } from "../../src/api/livemap/livemap.document.scoped-effects.ts";
 import { prepare_document_graph_operation } from "../../src/api/livemap/livemap.document.mutation.ts";

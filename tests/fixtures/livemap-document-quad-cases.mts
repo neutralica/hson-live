@@ -4,8 +4,8 @@ import { document_q_cases } from "./livemap-document-q-cases.mts";
 import assert from "node:assert/strict";
 import { ANY_DOCUMENT, Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { make_livemap_from_authored_libraries_internal as authored, compose_livemap_document_internal } from "../../src/api/livemap/livemap.libraries.ts";
-import { lookup_document_quad_internal as lookup, authored_quad_for_quid_internal as reverse,
-  parse_authored_document_library, resolve_document_quad, make_document_quad_bindings } from "../../src/api/livemap/livemap.document.quad.ts";
+import { lookup_document_quad_internal as lookup, authored_quad_for_quid_internal as reverse, resolve_document_quad, make_document_quad_bindings } from "../../src/api/livemap/livemap.document.quad.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { is_persisted_quid } from "../../src/core/hson-node-quid.ts";

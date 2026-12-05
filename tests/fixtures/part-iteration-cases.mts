@@ -10,7 +10,7 @@ import { read_livemap_part_internal as readPart,
 import { document_scoped_libraries_semantically_equal as scopedEqual } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { expand_document_composition, document_composition_options } from "../../src/api/livemap/livemap.document.composition.ts";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../src/api/livemap/livemap.quid-allocation.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 import { STR_TAG } from "../../src/core/constants.ts";

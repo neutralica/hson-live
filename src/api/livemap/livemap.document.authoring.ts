@@ -1,0 +1,43 @@
+import { ROOT_TAG } from "../../core/constants.js";
+import { is_Node } from "../../core/node-guards.js";
+import type { HsonNode } from "../../core/types.js";
+import { complete_document_source } from "../../internal/complete-document.js";
+import type { LiveMapGraphOp } from "../../types/livemap.types.js";
+import { expand_document_composition, document_composition_options, lower_part_content_operation,
+  type DocumentCompositionSource } from "./livemap.document.composition.js";
+import { has_part_connector } from "./livemap.document.construction-markers.js";
+import { normalize_document_root } from "./livemap.document.js";
+
+export type ReadDocumentPart = (collection: string, member: string) => DocumentCompositionSource;
+export type AuthoredDocumentComposition = ReturnType<typeof expand_document_composition>;
+
+function compose(name: string, source: DocumentCompositionSource, readPart: ReadDocumentPart): AuthoredDocumentComposition {
+  return expand_document_composition(name, () => source, document_composition_options(undefined), readPart, "document");
+}
+
+/** Realize a complete authored definition while its source associations still exist. */
+function realize(name: string, source: DocumentCompositionSource, readPart: ReadDocumentPart) {
+  const normalized = { ...source, root: normalize_document_root(source.root) };
+  if (!has_part_connector(normalized.root)) return complete_document_source(normalized);
+  const { root, quads, scoped, styles, interactions } = compose(name, normalized, readPart);
+  return { root, ...(quads === undefined ? {} : { quads }),
+    compositionScopes: scoped, compositionStyles: styles, compositionInteractions: interactions };
+}
+
+/** Lower only authored operands. The graph planner still interprets and applies the ordered edit. */
+function lower(operation: LiveMapGraphOp, receivingRoot: HsonNode, readPart: ReadDocumentPart):
+  Readonly<{ operation: LiveMapGraphOp | undefined; composition: AuthoredDocumentComposition }> {
+  if (operation.op === "replace-root") {
+    const composition = compose("ingress", { root: normalize_document_root(operation.root) }, readPart);
+    return { operation: { ...operation, root: composition.root }, composition };
+  }
+  const content = operation.op === "insert-content" ? operation.content
+    : operation.op === "replace-content" ? operation.replacement : undefined;
+  if (!is_Node(content)) throw new Error("Authored Document content requires a graph operand.");
+  const composition = expand_document_composition("ingress", () => ({ root: { $_tag: ROOT_TAG, $_content: [content] } }),
+    document_composition_options(undefined), readPart);
+  return { operation: lower_part_content_operation(operation, composition.root, receivingRoot), composition };
+}
+
+export const document_authoring = Object.freeze({ compose, realize, lower });
+export type DocumentAuthoring = typeof document_authoring;

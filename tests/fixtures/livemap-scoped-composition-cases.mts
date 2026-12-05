@@ -1,8 +1,9 @@
+import { document_authoring } from "../../src/api/livemap/livemap.document.authoring.ts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform, Hson } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { read_livemap_part_internal as readPart } from "../../src/api/livemap/livemap.libraries.ts";
-import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { expand_document_composition, document_composition_options } from "../../src/api/livemap/livemap.document.composition.ts";
 import { prepare_document_scoped_composition as initial, prepare_document_scoped_operations as prepare,
   type DocumentScopedCompositionAuthority, type PreparedDocumentScopedComposition } from "../../src/api/livemap/livemap.document.scoped-composition.ts";
@@ -49,7 +50,7 @@ function fixture(text = shell) {
   const data = map.data.must("state"), definitions = map.parts.must("parts");
   const aggregate = internal_livemap_aggregate_authority(map), owner = aggregate.libraries()[2]!;
   const authority = (): DocumentScopedCompositionAuthority => ({ identityOwner: aggregate.identityEpoch().owner,
-    assertCurrent: aggregate.captureFence(), readPart: (lib, at) => readPart(map, lib, at) });
+    assertCurrent: aggregate.captureFence(), lowerAuthored: document_authoring.lower, readPart: (lib, at) => readPart(map, lib, at) });
   const constructionAuthority = authority();
   const composed = expand_document_composition("shell", () => source(text), document_composition_options(undefined), constructionAuthority.readPart);
   const context = { owner, root: composed.root, overlay: build_livemap_document_identity_overlay(composed.root, "document"), issued: aggregate.identityEpoch().issued() };
