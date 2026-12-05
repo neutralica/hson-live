@@ -80,6 +80,8 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
     sourceState.aggregate.restorePortableLibraries({ ...source.capture(), revision: 0 });
     const active = state(source), styled = active.overlay.quidAtPath(path([0,0,0]))!;
     active.aggregate.setInitialHostedAuthority({ logicalMapId: `flat-replay-${named}`, incarnationId: "run" });
+    // This fixture supplies exact sender graph operations for the flat compatibility path.
+    active.aggregate.captureHosted();
     const client = make_test_receiving_replica(source), receiver = client.map, receiving = state(receiver);
     const retained = receiving.overlay.quidAtPath(path([0,0,0]))!;
     assert.notEqual(retained, styled);
@@ -160,6 +162,7 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
     install_fake_document();
     const source = hsonLiveMap.fromLibraries({ page: { document: '<main <b "Kept"/>/>' } }), a = state(source);
     a.aggregate.setInitialHostedAuthority({ logicalMapId: "flat-introduction", incarnationId: "run" });
+    a.aggregate.captureHosted();
     const client = make_test_receiving_replica(source), receiver = client.map, r = state(receiver);
     const mirror = hsonMirror(page(receiver));
     try {
