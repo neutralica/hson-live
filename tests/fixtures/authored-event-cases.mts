@@ -825,9 +825,10 @@ const runtimeLibraries = {
 
 function local_library_cases() {
   const map = hsonLiveMap.create(), aggregate = authority(map);
+  assert.equal(aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY), undefined);
+  const ordinary = map.addLibraries({ anchor: { document: "<aside/>" }, state: { json: { value: 0 } } });
   const initialSystem = aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY);
   assert.ok(initialSystem);
-  const ordinary = map.addLibraries({ anchor: { document: "<aside/>" }, state: { json: { value: 0 } } });
   assert.match(ordinary.libraries.anchor.render(), /<aside/);
   ordinary.libraries.state.at(["value"]).set(1);
   const parts = map.addLibraries({ runtimeParts: { parts: runtimeLibraries.runtimeParts.parts } });
@@ -876,6 +877,7 @@ async function live_library_projection_cases() {
         subject: { library: "localDoc", path: [99] }, listener: { event: "click", target: "element", capture: false,
           once: false, passive: false, missingTarget: "ignore", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false } });
     }
+    aggregate.captureHosted();
     let hosted: HostedAggregateCommit | undefined;
     const off = aggregate.observe(commit => { hosted = commit.hosted; });
     const system = aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
