@@ -786,7 +786,7 @@ function make_livemap_library_receiver(
       : clientSnapshot?.libraries.find(entry => entry.name === name)?.css;
     if (family === "data" && definition.validation === undefined && css === undefined && quads === undefined
       && definition.scopes === undefined && definition.compositionScopes === undefined && definition.compositionStyles === undefined) {
-      return { dataMaterial: qualify_data_material(root, schema, `Library ${name}`, false) };
+      return { kind: "data" as const, dataMaterial: qualify_data_material(root, schema, `Library ${name}`, false) };
     }
     const material = {
       root,
@@ -799,7 +799,7 @@ function make_livemap_library_receiver(
       ...(quads === undefined ? {} : { quads }),
       ...(css === undefined ? {} : { css }),
     };
-    return { definition: material, ...(definition.part === undefined ? {} : { part: definition.part }) };
+    return { kind: "definition" as const, definition: material, ...(definition.part === undefined ? {} : { part: definition.part }) };
   }), systems);
   const aggregate = built.aggregate;
   const namesByIdentity = new Map<LiveMapLibraryIdentity, string>();

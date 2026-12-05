@@ -180,6 +180,13 @@ export async function immutable_part_cases(check: (name: string, run: () => void
     const raw = { root: graph({ invalid: { kind: "document", document: "<broken" } }), family: "data" as const,
       validation: PART_COLLECTION_VALIDATION, part: borrowed };
     assert.throws(() => make_livemap_registry_authority([raw]));
+    const inherited = Object.getOwnPropertyDescriptor(Object.prototype, "part");
+    Object.defineProperty(Object.prototype, "part", { configurable: true, value: borrowed });
+    try { assert.throws(() => make_livemap_registry_authority([raw])); }
+    finally {
+      if (inherited === undefined) Reflect.deleteProperty(Object.prototype, "part");
+      else Object.defineProperty(Object.prototype, "part", inherited);
+    }
     const map = snapshotFixture(), authority = owner(map);
     rejection(map, () => authority.addLibraries([{ ...raw, name: "external", hsonSchema: map.parts.parts.schema.get() }]), /./);
   });

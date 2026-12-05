@@ -220,12 +220,12 @@ export type InitialSystemState = Readonly<{
   hsonSchema: HsonSchema;
 }>;
 
-type RegistryMaterial = Readonly<{ definition: RegistryRoot; part?: PartLibraryCandidate }>
-  | Readonly<{ dataMaterial: QualifiedDataMaterial }>;
+type RegistryMaterial = Readonly<{ kind: "definition"; definition: RegistryRoot; part?: PartLibraryCandidate }>
+  | Readonly<{ kind: "data"; dataMaterial: QualifiedDataMaterial }>;
 
 /** Admit raw registry definitions without accepting extra fields as ownership evidence. @internal */
 export function make_livemap_registry_authority(roots: readonly RegistryRoot[], systems: readonly InitialSystemState[] = []) {
-  return install_livemap_registry(roots.map(definition => ({ definition })), systems);
+  return install_livemap_registry(roots.map(definition => ({ kind: "definition", definition })), systems);
 }
 
 /** Install privately admitted Data and the existing family-specific material in one graph owner. @internal */
@@ -237,11 +237,12 @@ export function install_livemap_registry(
   identities: readonly LiveMapLibraryIdentity[];
 }> {
   const prepared = roots.map(material => {
-    if ("dataMaterial" in material) {
+    if (material.kind === "data") {
       const graph = take_qualified_data_material(material.dataMaterial);
       return { graph, hsonSchema: graph.schema };
     }
-    const { definition, part } = material;
+    const { definition } = material;
+    const part = Object.hasOwn(material, "part") ? material.part : undefined;
     const { root, hsonSchema, family, css } = definition;
     const quads = own_document_quads(definition);
     const validation = own_data_library_validation(definition);
