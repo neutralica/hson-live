@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Hson, hsonLiveMap } from "../src/index.ts";
+import { Hson, add_interaction, hsonLiveMap } from "../src/index.ts";
 import { HsonSchema } from "../src/api/schema/hson-schema.ts";
 import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
@@ -69,6 +69,31 @@ test("public Data construction and editing need neither hosted randomness nor th
   }
 });
 
+test("lazy system admission retains descriptors installed through reentry", () => {
+  const map = hsonLiveMap.fromLibraries({ state: { json: 0 } });
+  const compile = HsonSchema.fromHson;
+  let reentered = false;
+  HsonSchema.fromHson = source => {
+    if (!reentered && source.includes("descriptors")) {
+      reentered = true;
+      map.addLibraries({ page: { document: "<main/>" } });
+      add_interaction(map, {
+        id: "kept", subject: { library: "page", path: [0] }, kind: "browser", key: "run",
+        listener: {
+          event: "click", target: "element", capture: false, once: false, passive: false,
+          missingTarget: "warn", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false,
+        },
+      });
+    }
+    return compile(source);
+  };
+  try { assert.throws(() => map.capture(), /changed during capture/); }
+  finally { HsonSchema.fromHson = compile; }
+  assert.equal(reentered, true);
+  assert.equal(map.rev, 2);
+  assert.match(map.capture().libraries.at(-1)!.root.payload, /kept/);
+});
+
 test("portable Data capture and restore require no authority incarnation", () => {
   const crypto = Object.getOwnPropertyDescriptor(globalThis, "crypto")!;
   Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
@@ -106,4 +131,42 @@ test("the hosted byte bound applies before Locus acceptance and standalone accep
     assert.equal(authoritative.rev, 1);
     assert.equal(observations, 1);
   } finally { host.dispose(); }
+});
+
+test("rejected portable registry capture retains topology installed through reentry", () => {
+  const map = hsonLiveMap.fromLibraries({ first: { json: 0 } });
+  const readDescriptor = Object.getOwnPropertyDescriptor;
+  const descriptor = readDescriptor(Object, "getOwnPropertyDescriptor")!;
+  let reentered = false;
+  Object.defineProperty(Object, "getOwnPropertyDescriptor", { ...descriptor, value(input: object, key: PropertyKey) {
+    if (!reentered && key === "validation" && Reflect.get(input, "name") === "first") {
+      reentered = true;
+      map.addLibraries({ second: { json: 1 } });
+    }
+    return readDescriptor(input, key);
+  } });
+  try { assert.throws(() => map.capture(), /changed during capture/); }
+  finally { Object.defineProperty(Object, "getOwnPropertyDescriptor", descriptor); }
+  assert.equal(reentered, true);
+  assert.equal(map.rev, 1);
+  assert.equal(map.data.must("second").snap(), 1);
+  assert.deepEqual(map.capture().registry.libraries.map(entry => entry.name),
+    ["first", "second", INTERACTION_RESERVED_LIBRARY_KEY]);
+});
+
+
+test("portable registry digests are stable under inherited serialization hooks", () => {
+  const map = hsonLiveMap.fromLibraries({ state: { json: 0 } });
+  const descriptor = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
+  Object.defineProperty(Object.prototype, "toJSON", { configurable: true, value(this: object) {
+    return Reflect.get(this, "format") === "hson-hosted-registry" ? null : this;
+  } });
+  let snapshot: ReturnType<typeof map.capture>;
+  try { snapshot = map.capture(); }
+  finally {
+    if (descriptor === undefined) Reflect.deleteProperty(Object.prototype, "toJSON");
+    else Object.defineProperty(Object.prototype, "toJSON", descriptor);
+  }
+  map.restore(snapshot);
+  assert.equal(map.data.state.snap(), 0);
 });

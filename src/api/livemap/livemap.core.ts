@@ -1,5 +1,5 @@
 import type { LiveMapLibraryBinding } from "./livemap.library.js";
-import { classify_data_root_mode, take_qualified_data_material, type QualifiedDataMaterial } from "./livemap.data-installation.js";
+import { classify_data_root_mode, qualify_data_material, take_qualified_data_material, type QualifiedDataMaterial } from "./livemap.data-installation.js";
 import { assert_complete_document, complete_document_source } from "../../internal/complete-document.js";
 import { selector_for_quid } from "../livetree/managers/css-render.js";
 import { canonical_flat_correspondence, flat_document_fingerprint, type DocumentFlatEffect } from "./livemap.document.flat-effects.js";
@@ -220,36 +220,25 @@ export type InitialSystemState = Readonly<{
   hsonSchema: HsonSchema;
 }>;
 
-/** Construct all named graphs before opening their shared transition authority. @internal */
+type RegistryMaterial = (RegistryRoot & Readonly<{ part?: PartLibraryCandidate }>)
+  | Readonly<{ dataMaterial: QualifiedDataMaterial }>;
+
+/** Install privately admitted Data and the existing family-specific material in one graph owner. @internal */
 export function make_livemap_registry_authority(
-  roots: readonly RegistryRoot[],
+  roots: readonly RegistryMaterial[],
   systems: readonly InitialSystemState[] = [],
 ): Readonly<{
   aggregate: InternalLiveMapAggregateAuthority;
   identities: readonly LiveMapLibraryIdentity[];
 }> {
-  return build_registry_authority(roots, systems);
-}
-
-/** Same-admission continuation. Candidates originate in admit_part_library, never caller fields. @internal */
-export function make_livemap_owned_registry_authority(
-  roots: readonly (RegistryRoot & Readonly<{ part?: PartLibraryCandidate; dataMaterial?: QualifiedDataMaterial }>)[], systems: readonly InitialSystemState[] = [],
-) {
-  return build_registry_authority(roots, systems, roots);
-}
-
-function build_registry_authority(roots: readonly RegistryRoot[], systems: readonly InitialSystemState[],
-  owned: readonly Readonly<{ part?: PartLibraryCandidate; dataMaterial?: QualifiedDataMaterial }>[] = []) {
-  const prepared = roots.map((definition, index) => {
-    const { root, hsonSchema, family, css } = definition;
-    const material = owned[index]?.dataMaterial;
-    if (material !== undefined) {
-      const graph = take_qualified_data_material(material);
+  const prepared = roots.map(definition => {
+    if ("dataMaterial" in definition) {
+      const graph = take_qualified_data_material(definition.dataMaterial);
       return { graph, hsonSchema: graph.schema };
     }
+    const { root, hsonSchema, family, css, part } = definition;
     const quads = own_document_quads(definition);
     const validation = own_data_library_validation(definition);
-    const part = owned[index]?.part;
     const graph = part?.graph ?? prepare_livemap_root(root, family);
     if (hsonSchema !== undefined) {
       must_hson_schema_family(hsonSchema, family);
@@ -459,7 +448,9 @@ function make_livemap_registry_engine(
   }
 
   function interaction_state(): LiveMapSystemState {
-    return systemState ??= new_system_state(initialSystem);
+    if (systemState !== undefined) return systemState;
+    const candidate = new_system_state(initialSystem);
+    return systemState ??= candidate;
   }
 
   function system_binding(state: LiveMapSystemState): HostedRegistryBinding {
@@ -468,9 +459,12 @@ function make_livemap_registry_engine(
   }
 
   function portable_registry_state() {
+    const assertCurrent = capture_fence();
     const system = system_binding(interaction_state());
-    const bindings = [...libraryRegistry.bindings(), system];
-    const registry = hostedRegistry ??= make_hosted_registry(bindings);
+    const bindings: readonly HostedRegistryBinding[] = [...libraryRegistry.bindings(), system];
+    const registry = hostedRegistry ?? make_hosted_registry(bindings);
+    assertCurrent();
+    hostedRegistry ??= registry;
     return {
       registry,
       byIdentity: new Map(bindings.map(binding => [binding.identity, binding])),
@@ -479,8 +473,11 @@ function make_livemap_registry_engine(
   }
 
   function require_hosted_state() {
+    const assertCurrent = capture_fence();
     const portable = portable_registry_state();
-    const fence = hostedFence ??= make_hosted_authority_fence();
+    const candidate = hostedFence ?? make_hosted_authority_fence();
+    assertCurrent();
+    const fence = hostedFence ??= candidate;
     return { ...portable, fence };
   }
 
@@ -2375,9 +2372,14 @@ function make_livemap_registry_engine(
       let css = definition.css;
       const quads = own_document_quads(definition);
       const validation = own_data_library_validation(definition);
-      const graph = part?.graph ?? prepare_livemap_root(admit_public_livemap_root(root, family, `LiveMap Library ${JSON.stringify(name)}`), family);
-      must_hson_schema_family(hsonSchema, family);
-      must_hson_schema_root(hsonSchema, graph.root);
+      const operation = `LiveMap Library ${JSON.stringify(name)}`;
+      const qualifiedData = family === "data" && validation === undefined
+        ? take_qualified_data_material(qualify_data_material(root, hsonSchema, operation, true)) : undefined;
+      const graph = qualifiedData ?? part?.graph ?? prepare_livemap_root(admit_public_livemap_root(root, family, operation), family);
+      if (qualifiedData === undefined) {
+        must_hson_schema_family(hsonSchema, family);
+        must_hson_schema_root(hsonSchema, graph.root);
+      }
       if (part === undefined) validate_data_library(graph.root, graph.mode, validation);
       if (has_part_connector(graph.root)) throw new Error("Canonical Library admission cannot contain construction connectors.");
       if (compositionStyles !== undefined && family !== "document") throw new Error("Part styles require a document candidate.");
@@ -2388,7 +2390,7 @@ function make_livemap_registry_engine(
       if (scopes !== undefined && (compositionScopes !== undefined || compositionStyles !== undefined || quads !== undefined)) {
         throw new Error("Scoped topology cannot mix receiving and authored evidence.");
       }
-      if (scopes === undefined) Object.assign(state, reconstruct_document(graph, quads,
+      if (scopes === undefined && (graph.mode === "document" || quads !== undefined)) Object.assign(state, reconstruct_document(graph, quads,
         css === undefined ? undefined : encode_portable_document_stylesheet(css), reserved, undefined, [], foreignPayloads));
       const issued = () => make_livemap_issued_quid_ledger([...enumerate_livemap_issued_quids(mapIdentityEpoch.issued()), ...reserved]);
       let candidate: PreparedDocumentScopedLibrary | undefined;
@@ -3320,7 +3322,7 @@ function make_livemap_registry_engine(
       .map((binding) => binding.name));
     const currentClassify = (name: string): "shared" | "local" | undefined => {
       const binding = hosted.byName.get(name);
-      if (binding?.mode !== "document" || binding.scope !== undefined) return undefined;
+      if (binding?.mode !== "document") return undefined;
       return composition.bindings.has(name) ? "shared" : "local";
     };
     const localDescriptors = partition_interaction_descriptors(
@@ -3335,7 +3337,7 @@ function make_livemap_registry_engine(
     encode_hosted_root(composedRoot);
     // Only the authority cursor omits the binding when the session lacks the
     // feature. The composed map always owns its local canonical store.
-    const nextBindings = [...localBindings, ...projectedBindings, system_binding(systemState)];
+    const nextBindings: readonly HostedRegistryBinding[] = [...localBindings, ...projectedBindings, system_binding(systemState)];
     const nextRegistry = make_hosted_registry(nextBindings);
     const nextProjectedRegistry = make_hosted_registry([...projectedBindings,
       ...(systemBinding === undefined ? [] : [systemBinding])]);

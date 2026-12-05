@@ -56,14 +56,14 @@ async function checkAcceptance() {
     const both = await normalize_locus_effective_projection(policy(), { libraries: ["a", "b"] });
     calls = 0;
     const digest = projected_registry_digest(both);
-    assert.equal(calls, 4, "first use admits each Schema in bindings and registry construction");
+    assert.equal(calls, 2, "first use compiles each portable binding once");
     calls = 0;
     for (let n = 0; n < 5; n++) assert.equal(projected_registry_digest(both), digest);
     assert.equal(calls, 0);
     const clone = Object.freeze({ ...both });
     assert.equal(projected_registry_digest(clone), digest);
     assert.equal(projected_registry_digest(clone), digest);
-    assert.equal(calls, 8, "frozen callers never acquire cache authority");
+    assert.equal(calls, 4, "frozen callers never acquire cache authority");
     checks++;
 
     const retry = await normalize_locus_effective_projection(policy(), { libraries: ["b"] });
@@ -73,14 +73,14 @@ async function checkAcceptance() {
     HsonSchema.fromHson = function (source) { calls++; return sourceAdmission.call(this, source); };
     calls = 0;
     assert.equal(projected_registry_digest(retry), uncached(retry));
-    assert.equal(calls, 4, "failed first use does not cache a result");
+    assert.equal(calls, 2, "failed first use does not cache a result");
     checks++;
 
     for (const libraries of [["a"], ["a", "b"], ["b"], []]) {
       const next = await normalize_locus_effective_projection(policy(), { libraries });
       calls = 0;
       const current = projected_registry_digest(next);
-      assert.equal(calls, libraries.length * 2, "each new selection owns its first computation");
+      assert.equal(calls, libraries.length, "each new selection owns its first computation");
       assert.equal(current, uncached(next));
       assert.equal(current === digest, libraries.length === 2);
     }
@@ -90,7 +90,7 @@ async function checkAcceptance() {
     projected_registry_digest(readOnly);
     calls = 0;
     assert.equal(projected_registry_digest(writable), uncached(writable));
-    assert.equal(calls, 4, "equal registry content with different rights is independently prepared");
+    assert.equal(calls, 2, "equal registry content with different rights is independently prepared");
     const plain = await normalize_locus_effective_projection(policy(), { libraries: ["a"] });
     const system = await normalize_locus_effective_projection(policy(), { libraries: ["a"], systemFeatures: ["interactions"] });
     assert.notEqual(projected_registry_digest(plain), projected_registry_digest(system));
@@ -127,6 +127,7 @@ async function checkAcceptance() {
     assert.throws(() => registry_from_entries([{ ...first, validation: "hson-part-collection-v1" }]), /Part|part/);
     checks++;
 
+    engine.captureHosted();
     let topology: HostedAggregateCommit | undefined;
     const stop = engine.observe(commit => { topology = commit.hosted; });
     map.addLibraries({ extra: { json: { count: 1 }, schema: Count } });
@@ -141,7 +142,7 @@ async function checkAcceptance() {
     assert.equal(event.commit.previousRegistryDigest, projected_registry_digest(plain));
     calls = 0;
     assert.deepEqual(project_locus_live_transition_internal(acceptedTopology, expanded), event);
-    assert.equal(calls, 2, "derived previous-registry subset computes its own evidence");
+    assert.equal(calls, 1, "derived previous-registry subset computes its own evidence");
     const hidden = project_locus_live_transition_internal(acceptedTopology, plain);
     assert.equal(hidden.kind, "progress");
     assert.equal(hidden.kind === "progress" && hidden.progress.registryDigest, projected_registry_digest(plain));

@@ -1252,17 +1252,21 @@ function must_projected_object(value: JsonValue): OrderedProjectedObject {
 
 /** Hash the canonical immutable bindings of a validated registry. @internal */
 export function hosted_registry_digest(entries: readonly Omit<HostedRegistryEntry, "schema">[]): string {
-  return sha256_sync(JSON.stringify({
-    format: HOSTED_REGISTRY_FORMAT,
-    libraries: entries.map((entry) => ({
+  // Keep the established compact JSON bytes while serializing only owned fields.
+  // A prototype hook must not supply an alternate registry digest.
+  const libraries = entries.map(entry => {
+    const validation = own_data_library_validation(entry);
+    return Object.assign(Object.create(null), {
       name: entry.name,
       ...(entry.scope === undefined ? {} : { scope: entry.scope }),
       mode: entry.mode,
       schemaDigest: entry.schemaDigest,
-      ...(own_data_library_validation(entry) === undefined ? {} : { validation: own_data_library_validation(entry) }),
+      ...(validation === undefined ? {} : { validation }),
       rootCodec: entry.rootCodec,
-    })),
-  }));
+    });
+  });
+  Object.defineProperty(libraries, "toJSON", { value: undefined });
+  return sha256_sync(JSON.stringify(Object.assign(Object.create(null), { format: HOSTED_REGISTRY_FORMAT, libraries })));
 }
 
 function assert_library_identifier(name: string, scope: unknown): void {

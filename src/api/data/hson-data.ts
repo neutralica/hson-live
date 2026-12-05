@@ -1,4 +1,5 @@
 import { is_hson_data_value, hson_data_value, register_hson_data_value } from "./hson-data-state.js";
+/** @internal */
 export { is_hson_data_value, hson_data_value } from "./hson-data-state.js";
 import type { Primitive } from "../../core/types.js";
 import type { DataValueInput } from "../../core/data-value.types.js";

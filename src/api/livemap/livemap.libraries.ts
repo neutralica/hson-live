@@ -93,7 +93,7 @@ import {
   register_internal_livemap_aggregate_owner,
 } from "./livemap.internal.js";
 import type { LiveMapAggregateCommit, LiveMapLibraryIdentity } from "./livemap.library.js";
-import { make_livemap_owned_registry_authority, type InitialSystemState } from "./livemap.core.js";
+import { make_livemap_registry_authority, type InitialSystemState } from "./livemap.core.js";
 import { classify_live_root_mode, is_data_livemap_mode, normalize_document_root } from "./livemap.document.js";
 import { realize_document, realize_captured_document } from "../../internal/document-cut.js";
 import { make_livemap_document_css } from "./livemap.css.js";
@@ -779,17 +779,17 @@ function make_livemap_library_receiver(
   )) {
     throw new Error("LiveMap requires the fixed canonical interaction binding.");
   }
-  const built = make_livemap_owned_registry_authority(definitions.map((definition) => {
+  const built = make_livemap_registry_authority(definitions.map((definition) => {
     const { name, root, schema, family } = definition;
     const quads = own_document_quads(definition);
     const css = Object.hasOwn(initialCss, name) ? initialCss[name]
       : clientSnapshot?.libraries.find(entry => entry.name === name)?.css;
-    const dataMaterial = family === "data" && definition.validation === undefined && css === undefined && quads === undefined
-      && definition.scopes === undefined && definition.compositionScopes === undefined && definition.compositionStyles === undefined
-      ? qualify_data_material(root, schema, `Library ${name}`, false) : undefined;
+    if (family === "data" && definition.validation === undefined && css === undefined && quads === undefined
+      && definition.scopes === undefined && definition.compositionScopes === undefined && definition.compositionStyles === undefined) {
+      return { dataMaterial: qualify_data_material(root, schema, `Library ${name}`, false) };
+    }
     return {
       root,
-      ...(dataMaterial === undefined ? {} : { dataMaterial }),
       ...(definition.part === undefined ? {} : { part: definition.part }),
       hsonSchema: schema,
       family,
