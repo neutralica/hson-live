@@ -138,6 +138,17 @@ export function document_css_subject_identities(input: PortableDocumentStyleshee
   return Object.freeze([...values]);
 }
 
+/** Canonical selector spelling for an operation that keeps its runtime subjects. @internal */
+export function normalize_runtime_document_css_subjects(input: PortableDocumentStylesheetRecord): PortableDocumentStylesheetRecord {
+  if (!document_css_mentions_subject_identity(input)) return input;
+  return visit_document_css_identities(input, node => {
+    const value = identity_value(node, RUNTIME_ATTRIBUTE);
+    if (!is_persisted_quid(value)) throw new TypeError("Invalid CSS subject identity reference.");
+    node.name.name = ident.encode(RUNTIME_ATTRIBUTE);
+    node.value = { type: "String", value };
+  }, true);
+}
+
 /** Replace an omitted identity attribute with a false atom of equal (0,1,0)
  * specificity. Functional selector wrappers retain their matching/cascade rules. */
 export function omit_part_css_subjects(input: PortableDocumentStylesheetRecord, absent: ReadonlySet<string>): PortableDocumentStylesheetRecord {

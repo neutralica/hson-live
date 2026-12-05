@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hsonLiveMap } from "../src/index.ts";
 import type { PreparedLiveMapAuthorityTransition } from "../src/api/livemap/livemap.authority.ts";
+import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
 import { livemap_document_observation_evidence } from "../src/api/livemap/livemap.document.capture.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.ts";
@@ -75,4 +76,44 @@ test("Locus requests the bounded publication while the candidate is pending", as
     stop();
     locus.dispose();
   }
+});
+
+test("standalone scoped CSS publishes the owned operation it admitted", () => {
+  const map = hsonLiveMap.fromLibraries({
+    parts: { parts: { item: { kind: "document", document: '<button hson:part/>', stylesheet: ':scope{color:red}' } } },
+    page: { document: '<main <hson-part @:part lib="parts" at="item"/>/>' },
+  });
+  const aggregate = internal_livemap_aggregate_authority(map);
+  const id = aggregate.libraryBindings().find(entry => entry.name === "page")!.identity;
+  const page = map.doc.must("page");
+  const css = { rules: [], properties: [], keyframes: [], order: [{ kind: "text" as const, text: "button { color: blue; }" }] };
+  const supplied = new Proxy({ domain: "css" as const, kind: "replace" as const, stylesheet: css }, {});
+  const commit = aggregate.commit([{ target: aggregate.target(id, []), kind: "css", operation: supplied }]);
+  css.order[0]!.text = "changed by caller";
+  assert.equal(commit.rev, 1);
+  assert.equal(commit.hosted, undefined);
+  assert.deepEqual(commit.operations[0]?.operation, { domain: "css", kind: "replace", stylesheet: {
+    rules: [], properties: [], keyframes: [], order: [{ kind: "text", text: "button { color: blue; }" }],
+  } });
+  assert.match(page.css.snapshot(), /button \{ color: blue; \}/);
+});
+
+test("authored Part insertion qualifies the original operand in its candidate slot", () => {
+  const map = hsonLiveMap.fromLibraries({
+    parts: { parts: { item: { kind: "document", document: '<button hson:part "Ok"/>' } } },
+    page: { document: "<main <i/>/>" },
+  });
+  const page = map.doc.must("page");
+  const { root } = parse_authored_document_library('<hson-part lib="parts" at="item"/>');
+  const carrier = root.$_content[0];
+  assert.ok(is_Node(carrier));
+  const connector = carrier.$_tag === "hson-part" ? carrier : carrier.$_content[0];
+  assert.ok(is_Node(connector) && connector.$_tag === "hson-part");
+  connector.$_meta = { index: "0" };
+  const target = { kind: "path" as const, path: [0, 0, 1, 0, 0, 0] };
+  const before = page.root();
+  assert.throws(() => page.document.content.insert(target, 1, connector), /invalid in its receiving context/);
+  assert.throws(() => map.batch(stage => stage.doc.must("page").content.insert(target, 1, connector)), /invalid in its receiving context/);
+  assert.equal(map.rev, 0);
+  assert.deepEqual(page.root(), before);
 });

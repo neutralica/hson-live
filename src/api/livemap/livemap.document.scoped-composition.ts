@@ -14,7 +14,7 @@ import { livemap_document_identity_quid_unavailable } from "./livemap.document.r
 import { livemap_document_identity_quids, register_livemap_document_identity_at_path,
   livemap_document_identity_overlay_equal, type LiveMapDocumentIdentityEffect } from "./livemap.document.identity.js";
 import { document_path_is_prefix, compare_document_paths, resolve_document_path, validate_document_path } from "./livemap.document.path.js";
-import { admit_public_document_graph_operation, prepare_document_graph_operation } from "./livemap.document.mutation.js";
+import { admit_public_document_graph_operation, prepare_document_graph_operation, qualify_document_composition_operand } from "./livemap.document.mutation.js";
 import { canonical_graph_equal, prepare_document_install } from "./livemap.document.install.js";
 
 type Composition = AuthoredDocumentComposition;
@@ -213,12 +213,12 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
     const authoredContent = is_Node(content) && has_part_connector(content);
     if (authoredContent || operation.op === "replace-root" && authority.lowerAuthored !== undefined) {
       if (authority.lowerAuthored === undefined) throw new Error("Document source authoring is unavailable for this operation.");
+      if (authoredContent && (operation.op === "insert-content" || operation.op === "replace-content")) {
+        qualify_document_composition_operand(context.root, context.overlay, operation);
+      }
       const lowered = authority.lowerAuthored(operation, context.root, authority.readPart);
       authority.assertCurrent();
-      if (lowered.operation === undefined) {
-        prepare_document_graph_operation(context.root, "document", operation, context.overlay);
-        continue;
-      }
+      if (lowered.operation === undefined) continue;
       operation = lowered.operation;
       composition = lowered.composition;
     }

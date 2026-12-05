@@ -445,14 +445,7 @@ function prepare_replace_document_content(
   const root = clone_live_root(inputRoot);
   const preparedTarget = prepare_target(root, mode, overlay, targetInput, operationName, targetAuthority);
   const endpoint = require_content_endpoint(preparedTarget.endpoint, operationName);
-  if (index >= endpoint.$_content.length) {
-    throw mutation_error(
-      "INVALID_DOCUMENT_CONTENT_INDEX",
-      operationName,
-      `content index ${index} is outside the existing ${endpoint.$_content.length} slot(s)`,
-    );
-  }
-  qualify_content_slot(endpoint, replacement, operationName, endpoint.$_content.length === 1);
+  qualify_content_operand(endpoint, replacement, operationName, index);
   const canonicalReplacement = insertion_content(endpoint, replacement);
   const before = endpoint.$_content[index];
   if (before === undefined) {
@@ -513,14 +506,7 @@ function prepare_insert_document_content(
   const root = clone_live_root(inputRoot);
   const preparedTarget = prepare_target(root, mode, overlay, targetInput, operationName, targetAuthority);
   const endpoint = require_content_endpoint(preparedTarget.endpoint, operationName);
-  if (index > endpoint.$_content.length) {
-    throw mutation_error(
-      "INVALID_DOCUMENT_CONTENT_INDEX",
-      operationName,
-      `content index ${index} is outside the insertion range 0 through ${endpoint.$_content.length}`,
-    );
-  }
-  qualify_content_slot(endpoint, content, operationName, endpoint.$_content.length === 0);
+  qualify_content_operand(endpoint, content, operationName, index);
   endpoint.$_content.splice(index, 0, insertion_content(endpoint, content));
 
   const operation: LiveMapGraphInsertContentOp = Object.freeze({
@@ -995,6 +981,30 @@ export function capture_document_content(
   operation: LiveMapGraphInsertContentOp["op"] | DocumentGraphReplaceContentOp["op"],
 ): LiveMapDocumentContent {
   return freeze_owned_instruction(clone_content(input, operation, true));
+}
+
+/** Qualify a raw authored operand in its actual candidate before source expansion can consume it. @internal */
+export function qualify_document_composition_operand(
+  root: HsonNode,
+  overlay: LiveMapDocumentIdentityOverlay,
+  operation: LiveMapGraphInsertContentOp | DocumentGraphReplaceContentOp,
+): void {
+  const { endpoint } = resolve_document_commit_target(root, "document", overlay, operation.target, operation.op);
+  qualify_content_operand(require_content_endpoint(endpoint, operation.op),
+    operation.op === "insert-content" ? operation.content : operation.replacement,
+    operation.op, normalize_content_index(operation.index, operation.op));
+}
+
+function qualify_content_operand(endpoint: HsonNode, content: LiveMapDocumentContent,
+  operation: "insert-content" | "replace-content", index: number): void {
+  const length = endpoint.$_content.length;
+  const insert = operation === "insert-content";
+  if (index >= length + Number(insert)) {
+    const message = insert ? `content index ${index} is outside the insertion range 0 through ${length}`
+      : `content index ${index} is outside the existing ${length} slot(s)`;
+    throw mutation_error("INVALID_DOCUMENT_CONTENT_INDEX", operation, message);
+  }
+  qualify_content_slot(endpoint, content, operation, length === (insert ? 0 : 1));
 }
 
 function qualify_content_slot(endpoint: HsonNode, content: LiveMapDocumentContent, operation: DocumentOperation, rootCarrier: boolean): void {

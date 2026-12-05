@@ -2,7 +2,7 @@ import { map_scoped_css_operation } from "./livemap.document.scoped-css.js";
 import { apply_portable_document_css_op, canonical_portable_document_css_op } from "../../internal/css/portable-document-operations.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import { is_document_quad_name } from "../../internal/document-quad-name.js";
-import { document_css_subject_identities, remap_portable_document_css_identities, translate_document_css_identities } from "../../internal/css/css-identity-translation.js";
+import { document_css_subject_identities, normalize_runtime_document_css_subjects, remap_portable_document_css_identities, translate_document_css_identities } from "../../internal/css/css-identity-translation.js";
 import { merge_part_stylesheets, retire_part_styles_by_owner } from "../../internal/css/part-stylesheet.js";
 import { decode_portable_document_stylesheet, encode_portable_document_stylesheet, portable_document_stylesheet_equal, type PortableDocumentStylesheetRecord } from "../../internal/css/portable-document-stylesheet.js";
 import type { LiveMapCssOp, LiveMapDocumentPath } from "../../types/livemap.types.js";
@@ -380,14 +380,18 @@ function applyPortableCss(before: PortableDocumentScopedLibrary, effect: Documen
     subjects: subjects.filter(subject => demanded.has(subject.name)) }, css });
 }
 
+/** Own local CSS observation semantics and verify subject references without a transport effect. @internal */
+export function describe_local_scoped_css_operation(before: PreparedDocumentScopedLibrary, operation: LiveMapCssOp): LiveMapCssOp {
+  return map_scoped_css_operation(operation, css => {
+    assert_runtime_scoped_stylesheet(before, css);
+    return normalize_runtime_document_css_subjects(css);
+  });
+}
+
 /** @internal */
 export function prepare_document_scoped_css_operation(before: PreparedDocumentScopedLibrary, operation: LiveMapCssOp,
   ordinal: number, captureEffect = true): PreparedDocumentScopedLibrary {
   before.assertCurrent();
-  if (!captureEffect) map_scoped_css_operation(operation, css => {
-    assert_runtime_scoped_stylesheet(before, css);
-    return css;
-  });
   const stylesheet = apply_portable_document_css_op(before.stylesheet, operation);
   const next = { ...before, stylesheet, steps: [], identityEffects: [], initialStyles: [],
     changed: !portable_document_stylesheet_equal(before.stylesheet, stylesheet) };

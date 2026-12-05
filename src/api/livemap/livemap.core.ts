@@ -12,7 +12,7 @@ import { lower_document_css_command } from "../../internal/document-css-commands
 import { governed_document_element_target, governed_document_slot, governed_document_remove_slot, governed_document_insert_slot, governed_document_move_target } from "../../internal/governed-document.js";
 import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { encode_document_scoped_quads, make_document_scoped_quads } from "./livemap.document.scoped-quad.js";
-import { capture_document_scoped_css_effect, local_scoped_css_operation, prepare_document_scoped_css_operation, encode_document_scoped_effects, replay_document_scoped_effects } from "./livemap.document.scoped-effects.js";
+import { capture_document_scoped_css_effect, describe_local_scoped_css_operation, local_scoped_css_operation, prepare_document_scoped_css_operation, encode_document_scoped_effects, replay_document_scoped_effects } from "./livemap.document.scoped-effects.js";
 import { PART_COLLECTION_VALIDATION, assert_data_library_validation, own_data_library_validation, own_part_candidate, validate_data_library, read_admitted_part, read_admitted_part_member, validate_part_additions, assert_part_members_preserved, immutable_part_error, type DataLibraryValidation, type PartLibraryCandidate } from "./livemap.parts.js";
 import { allocate_livemap_quid } from "./livemap.quid-allocation.js";
 import { prepare_document_scoped_composition, prepare_document_scoped_operations, prepare_document_scoped_reconstruction, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
@@ -1358,12 +1358,19 @@ function make_livemap_registry_engine(
           const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent,
             readPart: readPartCandidate, lowerAuthored: authoring?.lower };
           const ordinal = scopedOrdinals?.get(library.identity) ?? 0;
-          const next = receiving === undefined
-            ? write.kind === "css" ? prepare_document_scoped_css_operation(before, canonical_portable_document_css_op(write.operation), ordinal, capturePublication)
-            : prepare_document_scoped_library_styles(prepare_document_scoped_operations(before, before.scopes, [write.operation],
-              scopedAuthority), before.stylesheet, before, capturePublication)
-            : replay_document_scoped_effects(before, encode_document_scoped_effects([receiving]), scopedAuthority,
-              () => {}, ordinal); // Schema validates the complete transaction below.
+          let localCss: LiveMapCssOp | undefined;
+          let next: PreparedDocumentScopedLibrary;
+          if (receiving !== undefined) {
+            // Schema validates the complete transaction below.
+            next = replay_document_scoped_effects(before, encode_document_scoped_effects([receiving]), scopedAuthority, () => {}, ordinal);
+          } else if (write.kind === "css") {
+            const cssOperation = canonical_portable_document_css_op(write.operation);
+            if (!capturePublication) localCss = describe_local_scoped_css_operation(before, cssOperation);
+            next = prepare_document_scoped_css_operation(before, cssOperation, ordinal, capturePublication);
+          } else {
+            next = prepare_document_scoped_library_styles(prepare_document_scoped_operations(before, before.scopes, [write.operation],
+              scopedAuthority), before.stylesheet, before, capturePublication);
+          }
           if (!next.changed && receiving === undefined) {
             // An omitted insertion must not promote a flat document merely because
             // another Library changes in the same aggregate operation.
@@ -1377,7 +1384,7 @@ function make_livemap_registry_engine(
           }
           // A receiver recaptures CSS references in its own runtime coordinates.
           const operation = write.kind === "graph" ? step!.operation
-            : effect === undefined ? write.operation : local_scoped_css_operation(effect);
+            : effect === undefined ? localCss! : local_scoped_css_operation(effect);
           append(Object.freeze({
             target: aggregate_target(library.identity, write.kind === "css" ? [] : document_operation_path(step!.operation)),
             operation,

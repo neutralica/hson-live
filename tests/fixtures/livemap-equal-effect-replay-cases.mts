@@ -103,7 +103,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
               assert.deepEqual(r.map.data.must("state").snap(), { rows: [1], n: 1 });
               assert.equal(accepted.length, 1);
               assert.deepEqual(accepted[0]!.operations.map(op => op.operation), [{ kind: "set", path: ["n"], prev: 0, next: 1 }]);
-              if (route !== "echo") assert.deepEqual(portable(accepted[0]!), valid);
+              assert.deepEqual(accepted[0]!.operations[0]?.projected, { kind: "set", path: ["n"], prev: 0, next: 1 });
               assert.deepEqual([published, installed], [[1], [1]]);
               assert.deepEqual([observations, restores, watched], [1, 0, 1]);
               assert.deepEqual(r.a.projectedOverlay(r.id).pathForQuid("000008802"), ["rows"]);
@@ -168,7 +168,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
             assert.deepEqual(enumerate_livemap_issued_quids(epoch.issued()), beforeLedger);
             assert.equal(seen.length, 1); assert.equal(seen[0]!.changed, true);
             assert.deepEqual(seen[0]!.operations.map(op => op.operation), accepted.operations.map(op => op.operation));
-            if (route !== "echo") assert.deepEqual(portable(seen[0]!), effect);
+            assert.deepEqual(seen[0]!.operations.map(op => op.projected), accepted.operations.map(op => op.projected));
             assert.equal(JSON.stringify(effect), bytes);
             assert.deepEqual([published, installed], [[1], [1]]);
             for (const [index, path] of paths.entries()) {
@@ -182,7 +182,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
             const next = portable(a.accept(a.prepare([{ target: a.target(id, ["n"]), kind: "set", value: 1 }])).commit);
             r.replay(next); assert.equal(r.map.rev, 2); assert.equal(seen.length, 2);
             assert.deepEqual(seen[1]!.operations.map(op => op.operation), [{ kind: "set", path: ["n"], prev: 0, next: 1 }]);
-            if (route !== "echo") assert.deepEqual(portable(seen[1]!), next);
+            assert.deepEqual(seen[1]!.operations[0]?.projected, { kind: "set", path: ["n"], prev: 0, next: 1 });
             assert.deepEqual([published, installed], [[1, 2], [1, 2]]);
           } finally { off.forEach(stop => stop()); }
         } finally { r.dispose(); }

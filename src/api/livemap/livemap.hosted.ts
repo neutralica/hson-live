@@ -366,7 +366,7 @@ export function make_hosted_commit(
     operations: Object.freeze(semantic),
     replay: Object.freeze({ operations: Object.freeze(replay) }),
   });
-  assert_encoded_bound(commit, HOSTED_MAX_COMMIT_BYTES, "Hosted commit");
+  assert_encoded_bound(commit, HOSTED_MAX_COMMIT_BYTES, "Hosted commit", true);
   return commit;
 }
 
@@ -549,17 +549,12 @@ export function encode_authoritative_scoped_commit(authority: HostedAggregateCom
   for (const batch of batches.values()) {
     validate_document_scoped_effects(encode_document_scoped_effects(batch));
   }
-  // Own and recursively freeze the portable representation, not the source's
-  // runtime evidence. This encoder also works after preparation has ended.
-  const result: PrivateScopedAggregateCommit = JSON.parse(JSON.stringify({ authority: authority.authority,
+  // Keep the prepared operation sequence as owned data. Byte measurement
+  // must not transform the representation that will be reused for delivery.
+  const result = own_commit_description<PrivateScopedAggregateCommit>({ authority: authority.authority,
     registryDigest: authority.registryDigest, prevRev: authority.prevRev, rev: authority.rev,
-    operationCount: operations.length, operations }));
-  const freeze = (value: unknown): void => {
-    if (value === null || typeof value !== "object" || Object.isFrozen(value)) return;
-    Object.values(value).forEach(freeze); Object.freeze(value);
-  };
-  freeze(result);
-  assert_encoded_bound(result, HOSTED_MAX_COMMIT_BYTES, "Authoritative scoped commit");
+    operationCount: operations.length, operations });
+  assert_encoded_bound(result, HOSTED_MAX_COMMIT_BYTES, "Authoritative scoped commit", true);
   return result;
 }
 
@@ -579,7 +574,7 @@ export function encode_authoritative_topology_commit(authority: HostedAggregateC
   }
   const commit = Object.freeze({ authority: authority.authority, previousRegistryDigest: authority.previousRegistryDigest,
     registryDigest: authority.registryDigest, topology, prevRev: authority.prevRev, rev: authority.rev, operations: Object.freeze([]) });
-  assert_encoded_bound(commit, HOSTED_MAX_COMMIT_BYTES, "Authoritative topology commit");
+  assert_encoded_bound(commit, HOSTED_MAX_COMMIT_BYTES, "Authoritative topology commit", true);
   return commit;
 }
 
@@ -638,7 +633,7 @@ export function make_portable_aggregate_commit(authority: HostedAggregateCommit)
     rev: authority.rev,
     operations: Object.freeze(operations),
   });
-  assert_encoded_bound(commit, HOSTED_MAX_COMMIT_BYTES, "Hosted client commit");
+  assert_encoded_bound(commit, HOSTED_MAX_COMMIT_BYTES, "Hosted client commit", true);
   return commit;
 }
 
@@ -1278,9 +1273,25 @@ function must_library_name(name: string, scope: unknown): void {
   }
 }
 
-function assert_encoded_bound(value: unknown, maximum: number, label: string): void {
+/** Copy a checked description only when its ordinary prototypes supply a JSON hook. */
+function own_json_for_measurement(value: unknown): unknown {
+  if (!Object.hasOwn(Object.prototype, "toJSON") && !Object.hasOwn(Array.prototype, "toJSON")) return value;
+  const copy = clone_node(value);
+  const pending = [copy];
+  const seen = new WeakSet<object>();
+  while (pending.length > 0) {
+    const item = pending.pop();
+    if (item === null || typeof item !== "object" || seen.has(item)) continue;
+    seen.add(item);
+    if (!Object.hasOwn(item, "toJSON")) Object.defineProperty(item, "toJSON", { value: undefined });
+    for (const child of Object.values(item)) pending.push(child);
+  }
+  return copy;
+}
+
+function assert_encoded_bound(value: unknown, maximum: number, label: string, owned = false): void {
   let encoded: string;
-  try { encoded = JSON.stringify(value); } catch (cause) {
+  try { encoded = JSON.stringify(owned ? own_json_for_measurement(value) : value); } catch (cause) {
     throw new HostedAggregateRepresentationError(`${label} is not serializable.`, undefined, { cause });
   }
   if (encoder.encode(encoded).byteLength > maximum) {
