@@ -11,7 +11,7 @@ import { governed_document_element_target, governed_document_slot, governed_docu
 import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { encode_document_scoped_quads, make_document_scoped_quads } from "./livemap.document.scoped-quad.js";
 import { local_scoped_css_operation, prepare_document_scoped_css_operation, encode_document_scoped_effects, replay_document_scoped_effects } from "./livemap.document.scoped-effects.js";
-import { PART_COLLECTION_VALIDATION, assert_data_library_validation, own_data_library_validation, validate_data_library, read_admitted_part, read_admitted_part_member, validate_part_additions, assert_part_members_preserved, immutable_part_error, type DataLibraryValidation, type PartLibraryCandidate } from "./livemap.parts.js";
+import { PART_COLLECTION_VALIDATION, assert_data_library_validation, own_data_library_validation, own_part_candidate, validate_data_library, read_admitted_part, read_admitted_part_member, validate_part_additions, assert_part_members_preserved, immutable_part_error, type DataLibraryValidation, type PartLibraryCandidate } from "./livemap.parts.js";
 import { allocate_livemap_quid } from "./livemap.quid-allocation.js";
 import { prepare_document_scoped_composition, prepare_document_scoped_operations, prepare_document_scoped_reconstruction } from "./livemap.document.scoped-composition.js";
 import { prepare_document_scoped_library_styles, type PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
@@ -242,7 +242,7 @@ export function install_livemap_registry(
       return { graph, hsonSchema: graph.schema };
     }
     const { definition } = material;
-    const part = Object.hasOwn(material, "part") ? material.part : undefined;
+    const part = own_part_candidate(material);
     const { root, hsonSchema, family, css } = definition;
     const quads = own_document_quads(definition);
     const validation = own_data_library_validation(definition);
@@ -3652,7 +3652,7 @@ function make_livemap_registry_engine(
     configureLibraries: configure_libraries,
     addLibraries: add_libraries,
     addOwnedLibraries: (definitions, afterInstall, beforeInstall, interactionAdds) =>
-      add_libraries(definitions, afterInstall, beforeInstall, definitions.map(definition => definition.part), interactionAdds),
+      add_libraries(definitions, afterInstall, beforeInstall, definitions.map(own_part_candidate), interactionAdds),
     addClientLocalLibraries: add_client_local_libraries,
     assertPublicMutationAllowed: () => transitionController.runUnmanaged(assert_uncomposed_mutation_allowed),
     captureFence: capture_fence,
@@ -3789,7 +3789,7 @@ function make_livemap_registry_engine(
       const assertCurrent = () => { assertEntryCurrent?.(); assertManagedEntryCurrent(); };
       assertCurrent();
       return transitionController.runManaged(owner, () => prepare_add_libraries(definitions, false, assertCurrent,
-        definitions.map(definition => definition.part), interactionAdds));
+        definitions.map(own_part_candidate), interactionAdds));
     },
     prepareAddLibrariesManaged: (owner, definitions, assertEntryCurrent) => {
       const assertManagedEntryCurrent = capture_managed_restoration_fence(owner);

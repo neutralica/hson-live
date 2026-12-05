@@ -181,7 +181,12 @@ export type PartLibraryCandidate = Readonly<{
   graph: ReturnType<typeof prepare_livemap_root>;
 }>;
 
-/** Capture once; the same immutable value supplies composition and installation. @internal */
+/** Read the witness placed by source admission. @internal */
+export function own_part_candidate(input: Readonly<{ part?: PartLibraryCandidate }>): PartLibraryCandidate | undefined {
+  return Object.hasOwn(input, "part") ? input.part : undefined;
+}
+
+/** Capture once for composition and installation. @internal */
 export function admit_part_library(input: unknown): PartLibraryCandidate {
   const value = admit_projected_value(normalize_part_css_authoring(input));
   validate_part_collection(value);

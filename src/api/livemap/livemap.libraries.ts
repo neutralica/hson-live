@@ -146,7 +146,7 @@ import { normalize_document_scoped_library_subjects, own_document_scopes, own_to
 import { expand_document_composition, document_composition_options, has_part_connector, type DocumentCompositionOptions } from "./livemap.document.composition.js";
 import { parse_authored_document_library, register_document_quad_lookup, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
-import { PART_COLLECTION_VALIDATION, admit_part_library, type PartLibraryCandidate, own_data_library_validation,
+import { PART_COLLECTION_VALIDATION, admit_part_library, type PartLibraryCandidate, own_data_library_validation, own_part_candidate,
   validate_data_library, read_admitted_part, read_admitted_part_member, assert_part_members_preserved, type DataLibraryValidation, type ValidatedPart } from "./livemap.parts.js";
 
 type NamedLibrary = Readonly<{
@@ -242,9 +242,10 @@ function realize_authored_definitions(definitions: readonly OwnedLibraryDefiniti
     if (definition.family !== "data" || definition.validation !== PART_COLLECTION_VALIDATION) {
       throw new Error(`Library ${JSON.stringify(collection)} is not a governed Part collection; register it with definition: { parts }.`);
     }
-    const part = definition.part === undefined
+    const candidate = own_part_candidate(definition);
+    const part = candidate === undefined
       ? validate_data_library(definition.root, classify_live_root_mode(definition.root, "data"), definition.validation)?.find(part => part.key === member)
-      : read_admitted_part(definition.part.value, member);
+      : read_admitted_part(candidate.value, member);
     if (part === undefined) throw new Error(`Unknown Part member ${JSON.stringify(`${collection}/${member}`)}.`);
     return part;
   };
@@ -704,9 +705,11 @@ export function make_livemap_from_locus_cut_internal(
       selectedDocuments.add(definition.name);
       if (library.css === undefined) throw new Error("Locus cut Document requires its stylesheet record.");
       initialCss[definition.name] = library.css;
-    } else if (definition.part !== undefined) {
-      assert_part_members_preserved(definition.name, definition.part.value,
-        projected_value_from_hson_node(library.root), "restore");
+    } else {
+      const part = own_part_candidate(definition);
+      if (part !== undefined) {
+        assert_part_members_preserved(definition.name, part.value, projected_value_from_hson_node(library.root), "restore");
+      }
     }
     restored.set(contract.name, library);
   }
@@ -803,7 +806,7 @@ function make_livemap_library_receiver(
       ...(quads === undefined ? {} : { quads }),
       ...(css === undefined ? {} : { css }),
     };
-    const part = Object.hasOwn(definition, "part") ? definition.part : undefined;
+    const part = own_part_candidate(definition);
     return { kind: "definition" as const, definition: material, ...(part === undefined ? {} : { part }) };
   }), systems);
   const aggregate = built.aggregate;
@@ -960,9 +963,10 @@ function make_livemap_library_receiver(
     const definitions = additions.map((definition) => {
       const { name, root, schema, family } = definition;
       const quads = own_document_quads(definition);
+      const part = own_part_candidate(definition);
       return Object.freeze({
         name, root, family,
-        ...(definition.part === undefined ? {} : { part: definition.part }),
+        ...(part === undefined ? {} : { part }),
         ...(quads === undefined ? {} : { quads }),
         ...(definition.scopes === undefined ? {} : { scopes: definition.scopes }),
         ...(definition.compositionScopes === undefined ? {} : { compositionScopes: definition.compositionScopes }),
@@ -1199,9 +1203,10 @@ function make_livemap_library_receiver(
     const prepared = aggregate.prepareAddOwnedLibrariesManaged(owner, additions.map((definition) => {
       const { name, root, schema, family } = definition;
       const quads = own_document_quads(definition);
+      const part = own_part_candidate(definition);
       return Object.freeze({
         name, root, family,
-        ...(definition.part === undefined ? {} : { part: definition.part }),
+        ...(part === undefined ? {} : { part }),
         ...(quads === undefined ? {} : { quads }),
         ...(definition.scopes === undefined ? {} : { scopes: definition.scopes }),
         ...(definition.compositionScopes === undefined ? {} : { compositionScopes: definition.compositionScopes }),
