@@ -1,0 +1,31 @@
+# P10 LiveMap responsibility refactor
+
+## Baseline and contract
+
+Main starts at `df771cc469106a01ff5012b6a872b577d301d5b4`, tree `4d406e9f2647cdb97e41b8c7e527fb6c22a05406`. The index and working tree matched. The only production-independent changes since Preparation I and II were the locked-console test and validation repair. Work is isolated on `codex/hson-p10-livemap`. The Preparation II report is in the Codex thread “Define P10 Canonical Graph Boundary,” `01a2437f-36bc-7d73-bd00-1885a3a004e7`.
+
+Keep one canonical registry, candidate planner and acceptance controller. Private installation of qualified material establishes an owning graph. Ordered edits retain candidate-relative interpretation and make one atomic acceptance decision. A graph revision belongs to the graph. Locus owns its authoritative turn and representation obligations. Echo authenticates and reproduces effects against its own graph. Document subject, occurrence, stylesheet and Event relationships participate in the same acceptance as their roots.
+
+## Milestone 1 · Data foundation
+
+| Source edge | First-slice change |
+| --- | --- |
+| `livemap.facade → livemap.libraries → livemap.core` | Keep the existing public Data construction and facade. Admit exact Data and its authentic Schema before installation. Install Data through a private qualified-material token feeding the same registry used by Documents and authorities. |
+| `livemap.libraries / livemap.staged → hostedRegistry / hostedPosition` | Read name, mode, Parts constraint and revision directly from installed graph bindings. Keep public and staged paths on the existing planner and acceptance controller. |
+| `livemap.core → hosted registry / incarnation / commit codec` | Derive transport registry only when required. Establish wire identity on an explicit hosted or historical operation. Request commit envelopes for enrolled authority, or the temporary explicit exact-history path. Keep managed preflight and receiving behavior. |
+| `livemap.core → prepare_livemap_root / complete_document` | Qualify Data in a Data-specific module with exact canonical capture, mode and Schema enforcement. Share runtime Data mode and validation with existing installation and editing. Document qualification remains family-specific. |
+| `validate-canonical-hson → hson-schema → authored compiler / Document authoring` | Bind compiled Schemas to the existing nominal handles at issuance. Runtime validation reads that state in a compiler-free module. Building a trusted transport contract reuses its authentic compiled identity. Keep portable source verification at untrusted ingress. |
+| `livemap.core → empty interaction graph` | Install the interaction domain when a Document or explicit system contribution requires it. Provide the existing portable empty representation at capture or activation as needed. |
+
+Acceptance combines existing graph reads and mutations in Node and Workers, exact setter and ordered-collection cases, governing Schema constraints, Data ownership, projected identity and QUID non-reuse, observer reentry, topology, authority and receiver controls. Add targeted witnesses for public construction and ordered editing with Web Crypto unavailable, absence of a system domain and hosted evidence, genuine Schema reuse, stable qualified ownership, and an operation exceeding the hosted envelope limit. Inspect emitted value imports for the qualified Data and Schema evaluator paths. Record broader public closure dependencies that still enter through mixed-family compatibility.
+
+The Data qualification and Schema-state extractions can proceed independently. The registry and hosted activation changes must land together with staged lookup and existing capture, restoration and topology consumers. Replacing the remaining Document authoring paths, removing exact aggregate history, and redesigning the authority publication consumer follow the milestones below. No new public API is needed for this slice.
+
+## Remaining milestones
+
+1. **Qualified Documents and atomic companions.** Route completed Documents through the qualified installation boundary and keep source completion, Part expansion, CSS authoring and Event lowering at ingress. Reproduce Preparation II’s two-occurrence deletion and late-failure rollback in one durable fixture. Exercise flat and scoped restoration and subject reservation.
+2. **Consolidated transitions.** Converge direct and staged operations on shared owned instructions and one acceptance controller. Preserve local synchronous writes, Locus FIFO across awaited execution and governed reads, authoritative preflight, independent Echo verification, observation order and retirement under reentry.
+3. **Retire historical machinery.** Remove aggregate exact rewind/replay, provenance and compatibility-only adapters. Move assertions to current authority cuts, Echo receiving, semantic restore and local identity. Reuse Schema admission through portable receiver boundaries.
+4. **Measure and certify.** Use the R01 installed-package method for native Data, standalone Data, editable Document, assembled receiver and hosted continuation. Run focused Node, browser, Worker, public entrypoint and integration checks. Review independently, then certify the exact complete candidate.
+
+Owner review follows the Data checkpoint. Keep main and the remote at their existing positions.
