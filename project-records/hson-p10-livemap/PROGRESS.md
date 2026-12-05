@@ -45,3 +45,12 @@ Milestone 3 is at the owner review boundary. The reviewed production source and 
 ## Milestone 4
 
 The clean managed tip `d72694b3` is a records-only child of the reviewed `0b7f9b64`, tree `275317accd1899c653a8447a571af70e5d306ac6`. Main is clean at `df771cc4`. The updated caller map is in [PLAN.md](PLAN.md).
+
+| Checkpoint | Result |
+| --- | --- |
+| `9d8dbffc` | Removed exact aggregate history, provenance, full before/after projection and detached receiving entrypoints. |
+| `99d22414` | Migrated controls to current authorized cuts and connected effects, reused admitted Schema handles at two portable installation sites, and removed the test-only scoped recovery and detached progress branches. |
+| `3f3ea11c` | Real scoped pending-transition evidence, current installed/public observer assertions, and deletion of unused cut string codecs. |
+| `e16f10f4` | Final fixture qualification and scoped mixed-effect corrections. Production source matches `3f3ea11c`. |
+
+The public Data route still links the mixed-family factory. The proposed additive Data-only entrypoint requires owner approval. The exact candidate, test results and measurements are in [EVIDENCE.md](EVIDENCE.md). [PLAN.md](PLAN.md) gives the remaining integration and certification steps.
