@@ -405,6 +405,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   await check("late serialization and identity reentrancy fence Part admission and preserve independent effects", () => {
     for (const mode of ["throw", "management"]) {
       const map = fixture(), aggregate = owner(map), manager = {}, descriptor = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
+      aggregate.captureHosted();
       let reached = false;
       try {
         atomic(map, () => {

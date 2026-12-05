@@ -889,6 +889,7 @@ function make_livemap_library_receiver(
         ...(quads === undefined ? {} : { quads }), ...(css === undefined ? {} : { css }),
         ...(scopes === undefined ? {} : { scopes }) });
     });
+    if (captured.revision !== aggregate.revision()) throw new Error("LiveMap state changed during cut.");
     checkCapture();
     const snapshot: LiveMapSnapshot = Object.freeze({ format: "hson-livemap-libraries-snapshot", revision: captured.revision,
       registry, registryDigest: registry.digest, libraries: Object.freeze(libraryRoots) });
