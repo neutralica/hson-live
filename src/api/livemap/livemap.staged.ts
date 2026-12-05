@@ -99,16 +99,10 @@ export function make_livemap_staged_writer<TMap extends LiveMap>(
   close: () => void;
   discard: () => void;
 }> {
-  const registry = aggregate.hostedRegistry();
-  const identities = aggregate.libraries();
-  const byName = new Map<string, Readonly<{ identity: LiveMapLibraryIdentity; mode: import("../../types/livemap.types.js").LiveMapRootMode }>>();
-  let applicationIndex = 0;
-  for (const library of registry.libraries) {
-    if (library.scope === "hson-internal") continue;
-    const identity = identities[applicationIndex++];
-    if (identity === undefined) throw new Error("Staged LiveMap library identity binding is unavailable.");
-    byName.set(library.name, Object.freeze({ identity, mode: library.mode }));
-  }
+  const bindings = aggregate.libraryBindings();
+  const byName = new Map(bindings.map(binding => [binding.name, binding]));
+  const partIdentities = new Set(bindings.filter(binding => binding.validation === PART_COLLECTION_VALIDATION)
+    .map(binding => binding.identity));
   const writes: LiveMapAggregateWrite[] = [];
   let open = true;
   let consumed = false;
@@ -117,7 +111,7 @@ export function make_livemap_staged_writer<TMap extends LiveMap>(
   };
   const data_path = (identity: LiveMapLibraryIdentity, path: LivePath, checks: readonly LiveMapAggregateWrite[] = []): StagedDataPath => {
     const stablePath = must_live_path(path);
-    const isParts = registry.libraries.some(entry => entry.validation === PART_COLLECTION_VALIDATION && byName.get(entry.name)?.identity === identity);
+    const isParts = partIdentities.has(identity);
     if (isParts) assert_part_public_path(stablePath);
     const normalize = (value: unknown) => isParts ? normalize_part_css_authoring(value, stablePath) : value;
     const target = aggregate.target(identity, stablePath);
@@ -296,8 +290,7 @@ export function make_livemap_staged_writer<TMap extends LiveMap>(
     const facade = binding.mode === "document"
       ? document_library(binding.identity)
       : Object.freeze({ mode: binding.mode, at: (path: LivePath) => { assert_open(); return data_path(binding.identity, path); } });
-    const contract = registry.libraries.find(entry => entry.name === name && entry.scope === undefined);
-    const handle = facade.mode !== "document" && contract?.validation === PART_COLLECTION_VALIDATION
+    const handle = facade.mode !== "document" && binding.validation === PART_COLLECTION_VALIDATION
       ? make_parts_facade(facade, key => {
         assert_open();
         // Stages collect commands; membership reads the current committed binding.
@@ -310,14 +303,12 @@ export function make_livemap_staged_writer<TMap extends LiveMap>(
     assert_open();
     const binding = byName.get(name);
     if (binding === undefined) return undefined;
-    const contract = registry.libraries.find(entry => entry.name === name && entry.scope === undefined);
-    if (contract === undefined) throw new Error("Staged Library contract is unavailable.");
-    return { family: binding.mode === "document" ? "doc" : contract.validation === PART_COLLECTION_VALIDATION ? "parts" : "data",
+    return { family: binding.mode === "document" ? "doc" : binding.validation === PART_COLLECTION_VALIDATION ? "parts" : "data",
       schema: aggregate.librarySchema(binding.identity), handle: selected(name) };
   }));
-  const interactionSystem = require_interaction_system_internal(aggregate);
-  register_interaction_draft_internal(writer, interactionSystem, (edit) => {
+  register_interaction_draft_internal(writer, () => require_interaction_system_internal(aggregate), (edit) => {
     assert_open();
+    const interactionSystem = require_interaction_system_internal(aggregate);
     writes.push(Object.freeze({ target: aggregate.systemTarget(interactionSystem, ["descriptors"]), kind: "interaction", edit }));
   });
   const close = (): void => {

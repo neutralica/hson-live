@@ -1,3 +1,4 @@
+import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import type { HsonNode } from "../../core/types.js";
 import type { HsonSchema } from "../transform/transform.types.js";
 import type { LiveMapAnyOp, LiveMapRootMode, LivePath } from "../../types/livemap.types.js";
@@ -6,9 +7,9 @@ import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity
 import type { LiveMapProjectedIdentityOverlay } from "./livemap.projected.identity.js";
 import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { HostedAggregateCommit } from "./livemap.hosted.js";
-import type { LiveMapProjectedDataOp } from "./livemap.transport.js";
+import type { LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import type { LiveMapSystemIdentity } from "./livemap.system.js";
-import { empty_portable_document_stylesheet, type PortableDocumentStylesheet } from "../../internal/css/portable-document-stylesheet.js";
+import type { PortableDocumentStylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import type { LiveMapCssOp } from "../../types/livemap.types.js";
 
 /**
@@ -16,6 +17,16 @@ import type { LiveMapCssOp } from "../../types/livemap.types.js";
  * public paths stay local to their canonical graph and never encode a library.
  */
 export type LiveMapLibraryIdentity = object;
+
+/** Application Library contract installed with the local graph. @internal */
+export type LiveMapLibraryBinding = Readonly<{
+  name: string;
+  identity: LiveMapLibraryIdentity;
+  mode: LiveMapRootMode;
+  schema: HsonSchema;
+  validation?: import("./livemap.parts.js").DataLibraryValidation;
+}>;
+
 
 /** A graph-local coordinate; QUID resolution may later lower to this shape. */
 export type LiveMapStructuralTarget = Readonly<{
@@ -169,9 +180,8 @@ export type LiveMapLibraryState = {
 /**
  * Deterministic, map-owned registry for graph-local repositories.
  *
- * The registry deliberately has no names, public ids, or construction policy.
- * It is only the authority layer that keeps an opaque library identity bound to
- * one canonical graph for the lifetime of its enclosing LiveMap.
+ * Names and opaque identities select the same owned records for the lifetime
+ * of the enclosing LiveMap.
  * @internal
  */
 export type LiveMapLibraryRegistry = Readonly<{
@@ -181,7 +191,25 @@ export type LiveMapLibraryRegistry = Readonly<{
   require: (identity: LiveMapLibraryIdentity) => LiveMapLibraryState;
   all: () => readonly LiveMapLibraryState[];
   size: () => number;
+  installBindings: (bindings: readonly LiveMapLibraryBinding[]) => void;
+  binding: (identity: LiveMapLibraryIdentity) => LiveMapLibraryBinding | undefined;
+  namedBinding: (name: string) => LiveMapLibraryBinding | undefined;
+  bindings: () => readonly LiveMapLibraryBinding[];
 }>;
+
+const libraryNameEncoder = new TextEncoder();
+
+export function assert_livemap_library_name(name: string): void {
+  assert_hson_identifier_name(name, "Library");
+  if (name.length === 0 || libraryNameEncoder.encode(name).byteLength > 1_024) {
+    throw new TypeError("LiveMap Library name is empty or exceeds its UTF-8 byte bound.");
+  }
+}
+
+/** Keep the established application Library count bound at local admission. */
+export function assert_livemap_library_count(count: number): void {
+  if (count > 1_023) throw new RangeError("LiveMap registry library count is outside its supported bound.");
+}
 
 /** Create one opaque graph-local library record. @internal */
 export function make_livemap_library(
@@ -193,7 +221,6 @@ export function make_livemap_library(
     identity: Object.freeze(Object.create(null)),
     mode: prepared.mode,
     root: prepared.root,
-    ...(prepared.mode === "document" ? { stylesheet: empty_portable_document_stylesheet() } : {}),
     ...(prepared.documentOverlay === undefined ? {} : { documentOverlay: prepared.documentOverlay }),
     ...(prepared.projectedOverlay === undefined ? {} : { projectedOverlay: prepared.projectedOverlay }),
     ...(hsonSchema === undefined ? {} : { hsonSchema }),
@@ -210,8 +237,11 @@ export function make_livemap_library(
 export function make_livemap_library_registry(
   initialLibraries: readonly LiveMapLibraryState[],
 ): LiveMapLibraryRegistry {
+  assert_livemap_library_count(initialLibraries.length);
   const entries = new Map<LiveMapLibraryIdentity, LiveMapLibraryState>();
   const ordered: LiveMapLibraryState[] = [];
+  let byName = new Map<string, LiveMapLibraryBinding>();
+  let byIdentity = new Map<LiveMapLibraryIdentity, LiveMapLibraryBinding>();
 
   const add = (library: LiveMapLibraryState): void => {
     if (entries.has(library.identity)) {
@@ -234,6 +264,7 @@ export function make_livemap_library_registry(
       for (const library of libraries) add(library);
     },
     replace: (libraries) => {
+      assert_livemap_library_count(libraries.length);
       const identities = new Set(libraries.map((library) => library.identity));
       if (identities.size !== libraries.length) {
         throw new Error("LiveMap replacement registry contains duplicate identities.");
@@ -248,6 +279,15 @@ export function make_livemap_library_registry(
       if (library !== undefined) return library;
       throw new Error("LiveMap aggregate target belongs to another map authority.");
     },
+    installBindings: (bindings) => {
+      const names = new Map(bindings.map(binding => [binding.name, binding]));
+      if (names.size !== bindings.length) throw new Error("LiveMap registry contains a duplicate Library.");
+      byName = names;
+      byIdentity = new Map(bindings.map(binding => [binding.identity, binding]));
+    },
+    binding: identity => byIdentity.get(identity),
+    namedBinding: name => byName.get(name),
+    bindings: () => Object.freeze([...byName.values()]),
     all: () => Object.freeze([...ordered]),
     size: () => ordered.length,
   });

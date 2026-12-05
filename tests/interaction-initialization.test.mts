@@ -9,7 +9,7 @@ import { registry_from_entries } from "../src/api/livemap/livemap.hosted.ts";
 import { make_locus_hosted_projection_policy } from "../src/api/locus/locus.projection.ts";
 import { test } from "node:test";
 
-await test("Universal interaction storage, registry limit and ownership", async () => {
+await test("Interaction provisioning, registry limit and ownership", async () => {
   const descriptor: InteractionDescriptor = {
     id: "initialization", subject: { library: "page", path: [0] }, kind: "browser", key: "run", args: {},
     listener: { event: "click", target: "element", capture: false, once: false, passive: false,
@@ -75,7 +75,7 @@ await test("Universal interaction storage, registry limit and ownership", async 
   assert.throws(() => make_locus_hosted_projection_policy(slotless, position.authority, [],
     { libraries: [], systemFeatures: ["interactions"] }, ({ requested }) => requested),
     /required canonical interaction binding/);
-  register_internal_livemap_aggregate_owner(invalid, { ...invalidOwner, systemState: () => undefined });
+  register_internal_livemap_aggregate_owner(invalid, { ...invalidOwner, interactionSystem: () => { throw new Error("Missing required canonical interaction binding."); } });
   assert.throws(() => create_locus_hosted_aggregate_internal({ map: invalid }), /required canonical interaction binding/);
 
   const locus = hsonLiveMap.locus.create({ page: { document: "<main/>" } });

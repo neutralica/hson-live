@@ -216,6 +216,7 @@ function socket_pair(): Readonly<{
 function live_committed_value(source: LiveMap, value: number) {
   const aggregate = internal_livemap_aggregate_authority(source);
   const library = aggregate.libraries()[0]!;
+  aggregate.captureHosted();
   const commit = aggregate.commit([{ target: aggregate.target(library, ["value"]), kind: "set", value }]).hosted;
   if (commit === undefined) throw new Error("Expected hosted graph commit.");
   const system = aggregate.systemRoot(aggregate.systemState("@hson/canonical-interactions")!);

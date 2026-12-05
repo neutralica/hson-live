@@ -1,4 +1,4 @@
-import { is_hson_data_value, hson_data_value } from "../data/hson-data.js";
+import { is_hson_data_value, hson_data_value } from "../data/hson-data-state.js";
 // guard.ts
 
 import type { LiveMapFeedListener, LivePath } from "../../types/livemap.types.js";

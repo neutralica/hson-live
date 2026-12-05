@@ -1,4 +1,5 @@
-import type { JsonValue } from "../../core/types.js";
+import type { LiveMapProjectedDataOp } from "./livemap.data-operation.js";
+export { materialize_livemap_projected_op, type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import {
   is_ordered_projected_object,
   ordered_projected_array,
@@ -7,12 +8,7 @@ import {
   type OrderedProjectedObject,
   type OrderedProjectedValue,
 } from "../../core/ordered-projected-value.js";
-import { materialize_projected_value } from "../../core/projected-value-materialization.js";
 import type {
-  LiveMapDataOp,
-  LiveMapMoveOp,
-  LiveMapRenameOp,
-  LiveMapSpliceOp,
   LiveMapStructuralJsonEnvelope,
   LivePath,
 } from "../../types/livemap.types.js";
@@ -22,55 +18,6 @@ import {
 } from "../transform/utils/json-utils/ordered-json.js";
 
 export const LIVEMAP_STRUCTURAL_JSON_FORMAT = "structural-json" as const;
-
-type ProjectedSetOrReplaceOp = Readonly<{
-  kind: "set" | "replace";
-  path: LivePath;
-  prev: OrderedProjectedValue | undefined;
-  next: OrderedProjectedValue;
-}>;
-
-type ProjectedDeleteOp = Readonly<{
-  kind: "delete";
-  path: LivePath;
-  prev: OrderedProjectedValue | undefined;
-  next: undefined;
-}>;
-
-type ProjectedSpliceOp = Readonly<{
-  kind: "splice";
-  path: LivePath;
-  start: number;
-  removed: readonly OrderedProjectedValue[];
-  inserted: readonly OrderedProjectedValue[];
-  prev: readonly OrderedProjectedValue[];
-  next: readonly OrderedProjectedValue[];
-}>;
-
-type ProjectedRenameOp = Readonly<{
-  kind: "rename";
-  path: LivePath;
-  from: string;
-  to: string;
-  prev: OrderedProjectedObject;
-  next: OrderedProjectedObject;
-}>;
-
-type ProjectedMoveOp = Readonly<{
-  kind: "move";
-  path: LivePath;
-  from: number;
-  to: number;
-  prev: readonly OrderedProjectedValue[];
-  next: readonly OrderedProjectedValue[];
-}>;
-
-export type LiveMapProjectedDataOp =
-  | ProjectedSetOrReplaceOp
-  | ProjectedDeleteOp
-  | ProjectedSpliceOp
-  | ProjectedRenameOp
-  | ProjectedMoveOp;
 
 export class LiveMapTransportCodecError extends Error {
   readonly reason: string;
@@ -125,57 +72,6 @@ export function decode_livemap_replay_payload(payload: string): readonly LiveMap
 }
 
 /** Materialize one public semantic operation from its exact carrier witness. */
-export function materialize_livemap_projected_op(op: LiveMapProjectedDataOp): LiveMapDataOp {
-  if (op.kind === "delete") {
-    return Object.freeze({
-      kind: op.kind,
-      path: Object.freeze([...op.path]),
-      prev: materialize_optional(op.prev),
-      next: undefined,
-    });
-  }
-  if (op.kind === "splice") {
-    const splice: LiveMapSpliceOp = Object.freeze({
-      kind: op.kind,
-      path: Object.freeze([...op.path]),
-      start: op.start,
-      removed: Object.freeze(op.removed.map(materialize_projected_value)),
-      inserted: Object.freeze(op.inserted.map(materialize_projected_value)),
-      prev: materialize_projected_value(op.prev),
-      next: materialize_projected_value(op.next),
-    });
-    return splice;
-  }
-  if (op.kind === "rename") {
-    const rename: LiveMapRenameOp = Object.freeze({
-      kind: op.kind,
-      path: Object.freeze([...op.path]),
-      from: op.from,
-      to: op.to,
-      prev: materialize_projected_value(op.prev),
-      next: materialize_projected_value(op.next),
-    });
-    return rename;
-  }
-  if (op.kind === "move") {
-    const move: LiveMapMoveOp = Object.freeze({
-      kind: op.kind,
-      path: Object.freeze([...op.path]),
-      from: op.from,
-      to: op.to,
-      prev: materialize_projected_value(op.prev),
-      next: materialize_projected_value(op.next),
-    });
-    return move;
-  }
-  return Object.freeze({
-    kind: op.kind,
-    path: Object.freeze([...op.path]),
-    prev: materialize_optional(op.prev),
-    next: materialize_projected_value(op.next),
-  });
-}
-
 function projected_op_to_carrier(op: LiveMapProjectedDataOp): OrderedProjectedObject {
   if (op.kind === "splice") {
     return ordered_projected_object([
@@ -364,8 +260,4 @@ function record_value(
   key: string,
 ): OrderedProjectedValue | undefined {
   return value.entries.find(([entryKey]) => entryKey === key)?.[1];
-}
-
-function materialize_optional(value: OrderedProjectedValue | undefined): JsonValue | undefined {
-  return value === undefined ? undefined : materialize_projected_value(value);
 }

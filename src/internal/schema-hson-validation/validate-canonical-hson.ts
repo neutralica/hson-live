@@ -1,6 +1,6 @@
 import type { HsonSchema } from "../../api/transform/transform.types.js";
 import { HsonSchemaError } from "../../api/livemap/livemap.error.js";
-import { compiled_hson_schema_of } from "../../api/schema/hson-schema.js";
+import { compiled_hson_schema_of } from "../hson-schema/compiled-handle.js";
 import { assert_canonical_hson_data_value, projected_value_from_hson_node } from "../../core/projected-value-graph.js";
 import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { evaluate_canonical_document_schema, evaluate_canonical_projected_schema } from "../canonical-schema/evaluate.js";

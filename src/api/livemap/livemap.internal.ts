@@ -140,8 +140,11 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   systemState: (key: string) => LiveMapSystemIdentity | undefined;
   systemRoot: (system: LiveMapSystemIdentity) => HsonNode;
   systemTarget: (system: LiveMapSystemIdentity, path: LivePath) => import("./livemap.library.js").LiveMapSystemTarget;
-  /** Fix public names and exact Schema sources before hosted capture/replay. @internal */
-  configureHostedRegistry: (bindings: readonly HostedRegistryBinding[]) => HostedRegistry;
+  revision: () => number;
+  libraryBindings: () => readonly import("./livemap.library.js").LiveMapLibraryBinding[];
+  libraryBinding: (identity: LiveMapLibraryIdentity) => import("./livemap.library.js").LiveMapLibraryBinding | undefined;
+  interactionSystem: () => LiveMapSystemIdentity;
+  configureLibraries: (names: readonly string[]) => void;
   /** Accept one locally prepared, portable batch as one topology transition. @internal */
   addLibraries: (definitions: readonly Readonly<{
     name: string;
@@ -255,7 +258,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   setInitialHostedAuthority: (authority: import("./livemap.hosted.js").HostedAuthorityFence) => void;
   /** Capture only preselected application names and the requested system root. @internal */
   captureSelectedLibraries: (names: readonly string[], includeSystem: boolean, scoped?: boolean) => Readonly<{
-    authority: HostedAuthorityFence;
+    authority: HostedAuthorityFence | undefined;
     revision: number;
     libraries: readonly SelectedLibraryState[];
     system: HsonNode | null;

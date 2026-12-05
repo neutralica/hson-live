@@ -9,7 +9,8 @@ import { clone_node } from "../../core/clone-node.js";
 import { own_commit_description } from "./livemap.commit-description.js";
 import { own_data_library_validation, assert_data_library_validation, validate_data_library } from "./livemap.parts.js";
 import { assert_portable_document_css_correspondence, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
-import { hson_schema_digest, hson_schema_source_digest } from "../schema/hson-schema.js";
+import { ANY_DATA, hson_schema_source_digest } from "../schema/hson-schema.js";
+import { hson_schema_state, hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
@@ -231,19 +232,21 @@ export function make_hosted_registry(bindings: readonly HostedRegistryBinding[])
     if (mode !== "data-object" && mode !== "data-array" && mode !== "data-string" && mode !== "data-number" && mode !== "data-boolean" && mode !== "data-null" && mode !== "document") {
       throw new HostedAggregateRepresentationError("Hosted registry contains an unsupported root mode.");
     }
-    if (typeof schema !== "object" || schema === null) throw new HostedAggregateRepresentationError("Hosted registry Schema source is malformed.");
-    const source = schema.toHson();
+    const { source, digest } = hson_schema_state(schema);
+    if (validation !== undefined && digest !== hson_schema_digest(ANY_DATA)) {
+      throw new TypeError("Part collections do not support supplemental Schema attachment.");
+    }
     return Object.freeze({
       name,
       ...(scope === undefined ? {} : { scope }),
       mode,
       schema: source,
-      schemaDigest: hson_schema_digest(schema),
+      schemaDigest: digest,
       ...(validation === undefined ? {} : { validation }),
       rootCodec: HOSTED_ROOT_FORMAT,
     });
   });
-  return registry_from_entries(libraries);
+  return seal_hosted_registry(libraries);
 }
 
 /** Full-map transport orders application Libraries first and the single fixed system binding last. @internal */
@@ -270,11 +273,12 @@ export function registry_from_entries(entries: readonly HostedRegistryEntry[]): 
     const validation = own_data_library_validation(entry);
     return Object.freeze({ ...entry, ...(validation === undefined ? {} : { validation }) });
   }));
-  return Object.freeze({
-    format: HOSTED_REGISTRY_FORMAT,
-    libraries,
-    digest: hosted_registry_digest(libraries),
-  });
+  return seal_hosted_registry(libraries);
+}
+
+function seal_hosted_registry(entries: readonly HostedRegistryEntry[]): HostedRegistry {
+  const libraries = Object.freeze(entries);
+  return Object.freeze({ format: HOSTED_REGISTRY_FORMAT, libraries, digest: hosted_registry_digest(libraries) });
 }
 
 export function make_hosted_authority_fence(): HostedAuthorityFence {

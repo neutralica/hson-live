@@ -1,3 +1,5 @@
+import { is_hson_data_value, hson_data_value, register_hson_data_value } from "./hson-data-state.js";
+export { is_hson_data_value, hson_data_value } from "./hson-data-state.js";
 import type { Primitive } from "../../core/types.js";
 import type { DataValueInput } from "../../core/data-value.types.js";
 import {
@@ -17,13 +19,7 @@ import {
 } from "./hson-data-hson.js";
 
 let wrap_hson_data: (value: OrderedProjectedValue) => HsonDataValue;
-const hson_data_values = new WeakMap<object, OrderedProjectedValue>();
 const hson_data_construction_authority = Object.freeze({});
-
-/** @internal Authenticate before ordinary-object classification. */
-export function is_hson_data_value(value: unknown): value is HsonDataValue {
-  return typeof value === "object" && value !== null && hson_data_values.has(value);
-}
 
 /** Supported ordinary values. Nested carriers require explicit materialization. */
 export type HsonDataInput = DataValueInput | HsonDataValue;
@@ -44,7 +40,7 @@ export class HsonDataValue<TSchema extends HsonSchema<unknown, "data"> = HsonSch
     if (authority !== hson_data_construction_authority) {
       throw new TypeError("HsonDataValue construction is controlled by HsonDataValue.from or HsonDataValue.fromSource.");
     }
-    hson_data_values.set(this, value);
+    register_hson_data_value(this, value);
     Object.freeze(this);
   }
 
@@ -137,13 +133,6 @@ export function hson_data_text_from_value(value: OrderedProjectedValue): PublicH
 /** @internal One value ingress; authenticate before ordinary-object reflection. */
 export function admit_data_input(value: unknown): HsonDataValue {
   return is_hson_data_value(value) ? value : hson_data_from_value(admit_projected_value(value));
-}
-
-/** @internal Read the private carrier after runtime nominal validation. */
-export function hson_data_value(value: HsonDataValue): OrderedProjectedValue {
-  const carrier = hson_data_values.get(value);
-  if (carrier === undefined) throw new TypeError("Expected an exact HsonDataValue value.");
-  return carrier;
 }
 
 /** @internal Deterministic transport/fingerprint encoding for exact action data. */

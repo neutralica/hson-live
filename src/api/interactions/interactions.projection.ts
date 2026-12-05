@@ -20,20 +20,19 @@ function interaction_schema(): HsonSchema {
 }
 
 // The registry digest fences the complete current canonical representation.
-const INTERACTION_SCHEMA = interaction_schema();
-const INTERACTION_STATE_SCHEMA = INTERACTION_SCHEMA;
+let interactionSchema: HsonSchema | undefined;
 
 /** Stable reserved system binding used in registry admission. @internal */
-export function interaction_schema_internal(): HsonSchema { return INTERACTION_SCHEMA; }
+export function interaction_schema_internal(): HsonSchema { return interactionSchema ??= interaction_schema(); }
 
 /** Closed structural admission for the reserved slot, including authored argument plans. @internal */
-export function interaction_state_schema_internal(): HsonSchema { return INTERACTION_STATE_SCHEMA; }
+export function interaction_state_schema_internal(): HsonSchema { return interaction_schema_internal(); }
 
 /** Admit exact state and validate plan semantics that depend on other Descriptor fields. @internal */
 export function validate_interaction_state_internal(
   root: HsonNode, isDocumentLibrary: (name: string) => boolean = () => true,
 ): readonly OrderedProjectedValue[] {
-  validate_hson_schema_graph(INTERACTION_STATE_SCHEMA, root);
+  validate_hson_schema_graph(interaction_schema_internal(), root);
   const descriptors = interaction_descriptors_from_root(projected_value_from_hson_node(root));
   validate_interaction_subjects(ordered_projected_array(descriptors), isDocumentLibrary);
   for (const descriptor of descriptors) validate_descriptor_event_plan(descriptor);

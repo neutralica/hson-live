@@ -1,3 +1,5 @@
+import type { LiveMapLibraryBinding } from "./livemap.library.js";
+import { classify_data_root_mode, take_qualified_data_material, type QualifiedDataMaterial } from "./livemap.data-installation.js";
 import { assert_complete_document, complete_document_source } from "../../internal/complete-document.js";
 import { selector_for_quid } from "../livetree/managers/css-render.js";
 import { canonical_flat_correspondence, flat_document_fingerprint, type DocumentFlatEffect } from "./livemap.document.flat-effects.js";
@@ -5,8 +7,6 @@ import { own_commit_description } from "./livemap.commit-description.js";
 import { encode_scoped_effect_graph_operation } from "./livemap.hosted.js";
 import { read_livemap_document_logical_location } from "./livemap.document.location.js";
 import { lower_document_css_command } from "../../internal/document-css-commands.js";
-import { plan_collection_command } from "./livemap.collection-command.js";
-import { check_candidate_data_location } from "./livemap.data-refinement.js";
 import { governed_document_element_target, governed_document_slot, governed_document_remove_slot, governed_document_insert_slot, governed_document_move_target } from "../../internal/governed-document.js";
 import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { encode_document_scoped_quads, make_document_scoped_quads } from "./livemap.document.scoped-quad.js";
@@ -37,7 +37,8 @@ import {
 } from "./livemap.document.quad.js";
 import type { PortableQuadRestoration, PortableDocumentHandoff, ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "./livemap.internal.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
-import { hson_schema_digest, hson_schema_source_digest } from "../schema/hson-schema.js";
+import { hson_schema_source_digest } from "../schema/hson-schema.js";
+import { hson_schema_digest, compiled_hson_schema_of } from "../../internal/hson-schema/compiled-handle.js";
 // Registry LiveMap transition and aggregate authority.
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 
@@ -45,11 +46,6 @@ import { ARR_TAG, OBJ_TAG, ROOT_TAG } from "../../core/constants.js";
 import { qualify_exact_hson_graph } from "../../internal/exact-node-qualification.js";
 import { is_persisted_quid } from "../../core/hson-node-quid.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
-import {
-  ordered_projected_array_move,
-  ordered_projected_array_splice,
-  ordered_projected_object_rename,
-} from "../../core/ordered-projected-value-mutation.js";
 import {
   is_ordered_projected_object,
   optional_ordered_projected_value_equal,
@@ -67,8 +63,8 @@ import { INTERACTION_RESERVED_LIBRARY_KEY, INTERACTION_RESERVED_LIBRARY_TRANSPOR
 import { interaction_schema_internal, interaction_state_schema_internal, validate_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
-import { ANY_DATA, ANY_DOCUMENT, HsonSchema as HsonSchemaHandle, compiled_hson_schema_of } from "../schema/hson-schema.js";
-import type { HostedLiveMapSnapshot, LiveMapCssOp, LiveMapDataOp, LiveMapDocumentPath, LiveMapGraphCommit, LiveMapGraphOp, LiveMapLibraryAddOperation, LiveMapSnapshot, LivePath } from "../../types/livemap.types.js";
+import { ANY_DATA, ANY_DOCUMENT, HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
+import type { HostedLiveMapSnapshot, LiveMapCssOp, LiveMapDocumentPath, LiveMapGraphCommit, LiveMapGraphOp, LiveMapLibraryAddOperation, LiveMapSnapshot, LivePath } from "../../types/livemap.types.js";
 import { apply_portable_document_css_op, canonical_portable_document_css_op } from "../../internal/css/portable-document-operations.js";
 import { decode_portable_document_stylesheet, empty_portable_document_stylesheet, encode_portable_document_stylesheet, portable_document_stylesheet_equal, render_portable_document_stylesheet_carriers } from "../../internal/css/portable-document-stylesheet.js";
 import { document_css_mentions_subject_identity, document_css_subject_identities, translate_document_css_identities } from "../../internal/css/css-identity-translation.js";
@@ -82,7 +78,7 @@ import {
   clone_hson_graph_without_quids,
 } from "./livemap.document.capture.js";
 import { clone_livemap_document_exact_view, livemap_document_identity_overlay_equal, livemap_document_identity_quids, register_livemap_document_identity_at_path, register_livemap_document_identity_effects, type LiveMapDocumentIdentityEffect } from "./livemap.document.identity.js";
-import { canonical_graph_equal } from "./livemap.document.install.js";
+import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { classify_live_root_mode, normalize_document_root, prepare_livemap_root } from "./livemap.document.js";
 import { admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data } from "./livemap.node-admission.js";
 import {
@@ -95,9 +91,6 @@ import { LiveMapDocumentPathError, document_path_equal, resolve_document_path, v
 import { preflight_livemap_document_identity_replay, livemap_document_identity_quid_unavailable, register_livemap_document_identity_candidate_commit } from "./livemap.document.registration.js";
 import {
   clone_live_root,
-  set_live_path_from_projected,
-  replace_live_path_from_projected,
-  delete_live_path,
   overwrite_hson_node,
   project_live_path,
   snap_live_path,
@@ -107,9 +100,9 @@ import {
   length_live_path,
   resolve_value_node
 } from "./livemap.editor.js";
-import { HsonSchemaError, LiveMapDocumentMutationError, LiveMapProjectedMutationError, LiveMapReplayError, LiveMapReplayInputError, LiveMapRevError, with_livemap_replay_operation_index } from "./livemap.error.js";
+import { HsonSchemaError, LiveMapDocumentMutationError, LiveMapReplayError, LiveMapReplayInputError, LiveMapRevError, with_livemap_replay_operation_index } from "./livemap.error.js";
 import { deliver_livemap_observers, report_livemap_observer_failure } from "./livemap.observer-delivery.js";
-import { must_live_path, must_ordered_projected_value, path_kind_error } from "./livemap.guard.js";
+import { must_live_path, must_ordered_projected_value } from "./livemap.guard.js";
 import {
   assert_full_hosted_registry,
   assert_hosted_libraries_snapshot_shape,
@@ -153,6 +146,8 @@ import {
   type InternalLiveMapAggregateAuthority
 } from "./livemap.internal.js";
 import {
+  assert_livemap_library_count,
+  assert_livemap_library_name,
   livemap_library_target,
   livemap_system_target,
   make_livemap_library,
@@ -164,19 +159,10 @@ import {
   type LiveMapLibraryState,
   type LiveMapStructuralTarget,
 } from "./livemap.library.js";
-import { append_live_path, clone_live_path, format_live_path, live_path_key, path_is_prefix, paths_overlap } from "./livemap.path.js";
-import {
-  type LiveMapProjectedDeleteWrite,
-  type LiveMapProjectedMoveWrite,
-  type LiveMapProjectedRenameWrite,
-  type LiveMapProjectedReplaceWrite,
-  type LiveMapProjectedSetWrite,
-  type LiveMapProjectedSpliceWrite
-} from "./livemap.projected-propagation.js";
+import { clone_live_path, live_path_key, path_is_prefix, paths_overlap } from "./livemap.path.js";
 import {
   apply_livemap_projected_identity_overlay,
   is_livemap_projected_identity_target,
-  livemap_projected_identity_has_at_or_below,
   livemap_projected_identity_quids,
   reconcile_livemap_projected_identity_overlay,
   register_livemap_projected_identity_at_path,
@@ -189,10 +175,10 @@ import {
   type LiveMapSystemState,
 } from "./livemap.system.js";
 import {
-  materialize_livemap_projected_op,
   livemap_projected_operation_equal,
-  type LiveMapProjectedDataOp
 } from "./livemap.transport.js";
+import { materialize_livemap_projected_op, type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
+import { aggregate_write_ops, plan_write_ops, write_op_from_projected_effect, must_core_array_value, type LiveMapCoreWriteOp, type LiveMapPlannedOps } from "./livemap.data-planner.js";
 
 const hostedSnapshotProvenance = new WeakMap<object, Readonly<{
   owner: object;
@@ -204,35 +190,6 @@ const hostedSnapshotProvenance = new WeakMap<object, Readonly<{
   }>>;
 }>>();
 const hostedCommitProvenance = new WeakMap<object, Readonly<{ owner: object; epoch: number; bytes: string }>>();
-
-type LiveMapConstructiveSetWriteOp = Readonly<{
-  kind: "constructive-set";
-  path: LivePath;
-  value: OrderedProjectedObject;
-}>;
-
-type LiveMapProjectedSetWriteOp = LiveMapProjectedSetWrite;
-/** Exact root assignment that retains the living map's identity epoch. */
-type LiveMapRootAssignmentWriteOp = Readonly<{
-  kind: "root-assignment";
-  path: readonly [];
-  value: OrderedProjectedValue;
-}>;
-type LiveMapProjectedReplaceWriteOp = LiveMapProjectedReplaceWrite;
-type LiveMapProjectedDeleteWriteOp = LiveMapProjectedDeleteWrite;
-type LiveMapProjectedSpliceWriteOp = LiveMapProjectedSpliceWrite;
-type LiveMapProjectedRenameWriteOp = LiveMapProjectedRenameWrite;
-type LiveMapProjectedMoveWriteOp = LiveMapProjectedMoveWrite;
-
-type LiveMapCoreWriteOp =
-  | LiveMapProjectedSetWriteOp
-  | LiveMapRootAssignmentWriteOp
-  | LiveMapProjectedReplaceWriteOp
-  | LiveMapProjectedDeleteWriteOp
-  | LiveMapProjectedSpliceWriteOp
-  | LiveMapProjectedRenameWriteOp
-  | LiveMapProjectedMoveWriteOp
-  | LiveMapConstructiveSetWriteOp;
 
 /** Receiving-only evidence; never installed, published, or persisted. */
 type ReceivingReplayProvenance = Readonly<{
@@ -276,18 +233,23 @@ export function make_livemap_registry_authority(
 
 /** Same-admission continuation. Candidates originate in admit_part_library, never caller fields. @internal */
 export function make_livemap_owned_registry_authority(
-  roots: readonly (RegistryRoot & Readonly<{ part?: PartLibraryCandidate }>)[], systems: readonly InitialSystemState[] = [],
+  roots: readonly (RegistryRoot & Readonly<{ part?: PartLibraryCandidate; dataMaterial?: QualifiedDataMaterial }>)[], systems: readonly InitialSystemState[] = [],
 ) {
-  return build_registry_authority(roots, systems, roots.map(definition => definition.part));
+  return build_registry_authority(roots, systems, roots);
 }
 
 function build_registry_authority(roots: readonly RegistryRoot[], systems: readonly InitialSystemState[],
-  parts: readonly (PartLibraryCandidate | undefined)[] = []) {
+  owned: readonly Readonly<{ part?: PartLibraryCandidate; dataMaterial?: QualifiedDataMaterial }>[] = []) {
   const prepared = roots.map((definition, index) => {
     const { root, hsonSchema, family, css } = definition;
+    const material = owned[index]?.dataMaterial;
+    if (material !== undefined) {
+      const graph = take_qualified_data_material(material);
+      return { graph, hsonSchema: graph.schema };
+    }
     const quads = own_document_quads(definition);
     const validation = own_data_library_validation(definition);
-    const part = parts[index];
+    const part = owned[index]?.part;
     const graph = part?.graph ?? prepare_livemap_root(root, family);
     if (hsonSchema !== undefined) {
       must_hson_schema_family(hsonSchema, family);
@@ -457,8 +419,10 @@ function make_livemap_registry_engine(
   const aggregateByDocumentCommit = new WeakMap<LiveMapGraphCommit, LiveMapAggregateCommit>();
   let hostedRegistry: HostedRegistry | undefined;
   let hostedFence: HostedAuthorityFence | undefined;
-  let hostedBindingsByIdentity: ReadonlyMap<object, HostedRegistryBinding> | undefined;
-  let hostedBindingsByName: ReadonlyMap<string, HostedRegistryBinding> | undefined;
+  // An explicit authority replacement fences retained graph capabilities.
+  let documentAuthorityFence: HostedAuthorityFence | undefined;
+  let authorityInstallation = 0;
+  let exactHistoryEnabled = false;
   let clientComposition: Readonly<{
     authority: HostedAuthorityFence;
     registry: HostedRegistry;
@@ -468,48 +432,61 @@ function make_livemap_registry_engine(
   }> | undefined;
   let clientManagementOwner: object | undefined;
   const projectedCaptureContinuity = new Map<LiveMapLibraryIdentity, object>();
-  const systemIdentity = make_livemap_system_identity();
   if (systems.length > 1) throw new Error("LiveMap supports one transactional Hson system-state domain.");
   const initialSystem = systems[0];
-  const systemSchema = initialSystem?.hsonSchema ?? interaction_schema_internal();
-  const initialSystemRoot = prepare_livemap_root(initialSystem?.root
-    ?? projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array([])]])));
-  if (initialSystemRoot.mode === "document" || (initialSystemRoot.projectedOverlay?.size ?? 0) !== 0) {
-    throw new Error("Transactional Hson system state must be Data without runtime identity.");
-  }
-  const systemState: LiveMapSystemState = {
-    identity: systemIdentity,
-    key: initialSystem?.key ?? INTERACTION_RESERVED_LIBRARY_KEY,
-    transportName: initialSystem?.transportName ?? INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME,
-    root: initialSystemRoot.root,
-    hsonSchema: systemSchema,
-  };
-  if (systemState.key === INTERACTION_RESERVED_LIBRARY_KEY) {
-    validate_interaction_state_internal(systemState.root);
-    if (initialSystem !== undefined) encode_hosted_root(systemState.root);
-  } else must_hson_schema_root(systemSchema, initialSystemRoot.root);
+  let systemState: LiveMapSystemState | undefined;
+  if (initialSystem !== undefined || states.some(state => state.mode === "document")) interaction_state();
 
-  const canonicalSystemBinding: HostedRegistryBinding = Object.freeze({
-    name: systemState.transportName, scope: "hson-internal", identity: systemState.identity,
-    mode: "data-object", schema: systemState.hsonSchema,
-  });
-
-  function require_hosted_state(): Readonly<{
-    registry: HostedRegistry;
-    fence: HostedAuthorityFence;
-    byIdentity: ReadonlyMap<object, HostedRegistryBinding>;
-    byName: ReadonlyMap<string, HostedRegistryBinding>;
-  }> {
-    if (hostedRegistry === undefined || hostedFence === undefined
-      || hostedBindingsByIdentity === undefined || hostedBindingsByName === undefined) {
-      throw new Error("LiveMap hosted aggregate registry is unavailable.");
+  function new_system_state(input?: InitialSystemState): LiveMapSystemState {
+    const hsonSchema = input?.hsonSchema ?? interaction_schema_internal();
+    const graph = prepare_livemap_root(input?.root
+      ?? projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array([])]])));
+    if (graph.mode === "document" || (graph.projectedOverlay?.size ?? 0) !== 0) {
+      throw new Error("Transactional Hson system state must be Data without runtime identity.");
     }
-    return Object.freeze({
-      registry: hostedRegistry,
-      fence: hostedFence,
-      byIdentity: hostedBindingsByIdentity,
-      byName: hostedBindingsByName,
-    });
+    const state = {
+      identity: make_livemap_system_identity(),
+      key: input?.key ?? INTERACTION_RESERVED_LIBRARY_KEY,
+      transportName: input?.transportName ?? INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME,
+      root: graph.root,
+      hsonSchema,
+    };
+    if (state.key === INTERACTION_RESERVED_LIBRARY_KEY) {
+      validate_interaction_state_internal(state.root);
+      if (input !== undefined) encode_hosted_root(state.root);
+    } else must_hson_schema_root(hsonSchema, state.root);
+    return state;
+  }
+
+  function interaction_state(): LiveMapSystemState {
+    return systemState ??= new_system_state(initialSystem);
+  }
+
+  function system_binding(state: LiveMapSystemState): HostedRegistryBinding {
+    return Object.freeze({ name: state.transportName, scope: "hson-internal", identity: state.identity,
+      mode: "data-object", schema: state.hsonSchema });
+  }
+
+  function portable_registry_state() {
+    const system = system_binding(interaction_state());
+    const bindings = [...libraryRegistry.bindings(), system];
+    const registry = hostedRegistry ??= make_hosted_registry(bindings);
+    return {
+      registry,
+      byIdentity: new Map(bindings.map(binding => [binding.identity, binding])),
+      byName: new Map(bindings.map(binding => [binding.name, binding])),
+    };
+  }
+
+  function require_hosted_state() {
+    const portable = portable_registry_state();
+    const fence = hostedFence ??= make_hosted_authority_fence();
+    return { ...portable, fence };
+  }
+
+  function needs_hosted_commit(): boolean {
+    return clientComposition === undefined
+      && (exactHistoryEnabled || transitionController.managedExecutionOwner() !== undefined);
   }
 
   function hosted_commit_fields(
@@ -517,15 +494,17 @@ function make_livemap_registry_engine(
     prevRev: number,
     rev: number,
     operations: readonly LiveMapAggregateOperation[],
+    hostedIncremental: boolean,
   ): Readonly<{ hosted?: HostedAggregateCommit }> {
-    if (clientComposition !== undefined || hostedRegistry === undefined || hostedFence === undefined || hostedBindingsByIdentity === undefined) return {};
-    const hosted = make_hosted_commit(hostedFence, hostedRegistry, hostedBindingsByIdentity, {
+    if (!needs_hosted_commit() && !(hostedIncremental && clientComposition === undefined)) return {};
+    const position = require_hosted_state();
+    const hosted = make_hosted_commit(position.fence, position.registry, position.byIdentity, {
       changed,
       prevRev,
       rev,
       operations,
     });
-    hostedCommitProvenance.set(hosted, Object.freeze({
+    if (exactHistoryEnabled) hostedCommitProvenance.set(hosted, Object.freeze({
       owner: mapIdentityEpoch.owner,
       epoch: mapIdentityEpoch.current(),
       bytes: JSON.stringify(hosted),
@@ -626,7 +605,7 @@ function make_livemap_registry_engine(
         if (generation !== transitionController.generation) throw new Error("Scoped preparation authority changed.");
       },
       readPart: (collection: string, member: string) => {
-        const binding = hostedBindingsByName?.get(collection);
+        const binding = libraryRegistry.namedBinding(collection);
         if (binding === undefined) throw new Error(`Unknown Part collection ${JSON.stringify(collection)}.`);
         if (binding.mode !== "data-object" || binding.validation === undefined) {
           throw new Error(`Library ${JSON.stringify(collection)} is not a governed Part collection; register it with definition: { parts }.`);
@@ -689,11 +668,11 @@ function make_livemap_registry_engine(
   }
 
   function capture_fence(): () => void {
-    const revision = mapRevision, generation = identityGeneration, registry = hostedRegistry, authority = hostedFence;
+    const revision = mapRevision, generation = identityGeneration, authority = authorityInstallation;
     if (localIdentityTransactionActive) throw new Error("Capture cannot observe an incomplete identity transaction.");
     return () => {
       if (localIdentityTransactionActive || revision !== mapRevision || generation !== identityGeneration
-        || registry !== hostedRegistry || authority !== hostedFence) throw new Error("LiveMap identity or authority changed during capture.");
+        || authority !== authorityInstallation) throw new Error("LiveMap identity or authority changed during capture.");
     };
   }
 
@@ -728,7 +707,7 @@ function make_livemap_registry_engine(
   }
 
   function part_library_name(library: LiveMapLibraryState): string {
-    return hostedBindingsByIdentity?.get(library.identity)?.name ?? "<unregistered>";
+    return libraryRegistry.binding(library.identity)?.name ?? "<unregistered>";
   }
 
   function preserve_part_members(library: LiveMapLibraryState, prepared: ReturnType<typeof prepare_livemap_root>, operation: string): void {
@@ -773,7 +752,7 @@ function make_livemap_registry_engine(
   }
 
   function require_system(identity: LiveMapSystemIdentity): LiveMapSystemState {
-    if (systemState.identity === identity) return systemState;
+    if (systemState?.identity === identity) return systemState;
     throw new Error("Transactional Hson system target belongs to another map authority.");
   }
 
@@ -943,52 +922,6 @@ function make_livemap_registry_engine(
     return "operations" in candidate;
   }
 
-  function aggregate_write_ops(
-    write: Extract<LiveMapAggregateWrite, { kind: "set" | "set-key" | "replace" | "delete" | "splice" | "rename" | "move" | "collection" | "assert-data-location" }>,
-    root: HsonNode,
-  ): readonly LiveMapCoreWriteOp[] {
-    const path = clone_live_path(must_live_path(write.target.path));
-    if (write.kind === "assert-data-location") {
-      check_candidate_data_location({ path, expected: write.expected }, kind_live_path(root, path));
-      return [];
-    }
-    if (write.kind === "collection") {
-      return plan_collection_command(root, path, write.command).flatMap(op => aggregate_write_ops({
-        ...op, target: { ...write.target, path: op.path },
-      }, root));
-    }
-    if (write.kind === "set-key") {
-      if (kind_live_path(root, path) !== "object") throw new Error(`LiveMap set-key path is not an object: ${format_live_path(path)}`);
-      return [Object.freeze({ kind: "set" as const, path: [...path, write.key], value: write.value })];
-    }
-    if (write.kind === "set") {
-      return write_ops_from_set(path, write.value, root);
-    }
-    if (write.kind === "replace") {
-      return [Object.freeze({
-        kind: "replace" as const,
-        path,
-        value: must_ordered_projected_value(write.value, path),
-      })];
-    }
-    if (write.kind === "splice") {
-      return [Object.freeze({
-        kind: "splice" as const,
-        path,
-        start: write.start,
-        deleteCount: write.deleteCount,
-        items: write.items,
-      })];
-    }
-    if (write.kind === "rename") {
-      return [Object.freeze({ kind: "rename" as const, path, from: write.from, to: write.to })];
-    }
-    if (write.kind === "move") {
-      return [Object.freeze({ kind: "move" as const, path, from: write.from, to: write.to })];
-    }
-    return [Object.freeze({ kind: "delete" as const, path })];
-  }
-
   function prepare_authority_transition(
     writes: readonly LiveMapAggregateWrite[],
     preparedDocuments: readonly Readonly<{
@@ -1097,7 +1030,7 @@ function make_livemap_registry_engine(
     const partCandidates = new Map<LiveMapLibraryIdentity, AggregateDataCandidate>();
     const pendingPartAdmissions = new Set<LiveMapLibraryIdentity>();
     const partPlans = new Map<number, Readonly<{
-      candidate: AggregateDataCandidate; ops: LiveMapPlannedOps["ops"]; transportOps: LiveMapPlannedOps["transportOps"];
+      candidate: AggregateDataCandidate; ops: LiveMapPlannedOps["ops"]; effects: LiveMapPlannedOps["effects"];
       replay?: Readonly<{ before: OrderedProjectedValue | undefined; after: OrderedProjectedValue | undefined }>;
     }>>();
     for (const [index, write] of writes.entries()) {
@@ -1123,7 +1056,7 @@ function make_livemap_registry_engine(
           pendingPartAdmissions.add(library.identity);
         }
         const before = write.kind === "replay-data" ? project_live_path(candidate.root, write.operation.path) : undefined;
-        const localWrites = write.kind === "replay-data" ? [projected_write_op_from_transport(write.operation)]
+        const localWrites = write.kind === "replay-data" ? [write_op_from_projected_effect(write.operation)]
           : aggregate_write_ops(write, candidate.root);
         for (const local of localWrites) {
           if (local.kind === "constructive-set") {
@@ -1133,7 +1066,7 @@ function make_livemap_registry_engine(
         // Governed Parts cannot own runtime identities; the same graph planner
         // produces their exact installation and transport evidence.
         const planned = plan_write_ops(candidate.root, localWrites);
-        partPlans.set(index, { candidate, ops: planned.ops, transportOps: planned.transportOps,
+        partPlans.set(index, { candidate, ops: planned.ops, effects: planned.effects,
           ...(write.kind === "replay-data" ? { replay: { before, after: project_live_path(candidate.root, write.operation.path) } } : {}) });
       } catch (cause) {
         with_livemap_replay_operation_index(receivingProvenance?.get(write)?.operationIndex, () => { throw cause; });
@@ -1146,7 +1079,7 @@ function make_livemap_registry_engine(
       pendingPartAdmissions.delete(identity);
     };
     const readPartCandidate = (collection: string, member: string) => {
-      const binding = hostedBindingsByName?.get(collection);
+      const binding = libraryRegistry.namedBinding(collection);
       if (binding === undefined) throw new Error(`Unknown Part collection ${JSON.stringify(collection)}.`);
       if (binding.mode !== "data-object" || binding.validation === undefined) {
         throw new Error(`Library ${JSON.stringify(collection)} is not a governed Part collection; register it with definition: { parts }.`);
@@ -1161,10 +1094,11 @@ function make_livemap_registry_engine(
       return selected;
     };
     const system_candidate = (): AggregateSystemCandidate => {
+      const system = interaction_state();
       systemCandidate ??= {
-        system: systemState,
-        baseRoot: clone_live_root(systemState.root),
-        root: clone_live_root(systemState.root),
+        system,
+        baseRoot: clone_live_root(system.root),
+        root: clone_live_root(system.root),
       };
       return systemCandidate;
     };
@@ -1176,15 +1110,16 @@ function make_livemap_registry_engine(
       operation: LiveMapGraphOp,
       attachments: readonly DocumentCompositionInteraction[] = [],
     ): void => {
-      if (systemState.key !== INTERACTION_RESERVED_LIBRARY_KEY) {
+      const system = interaction_state();
+      if (system.key !== INTERACTION_RESERVED_LIBRARY_KEY) {
         if (attachments.length > 0) throw new Error("Authored events require the canonical interaction binding.");
         return;
       }
       if (replayingSystem) return;
-      const descriptors = project_live_path(systemCandidate?.root ?? systemState.root, ["descriptors"]);
+      const descriptors = project_live_path(systemCandidate?.root ?? system.root, ["descriptors"]);
       if (descriptors === undefined) throw new Error("Canonical interaction descriptors are unavailable.");
       if (Array.isArray(descriptors) && descriptors.length === 0 && attachments.length === 0) return;
-      const name = hostedBindingsByIdentity?.get(library.identity)?.name;
+      const name = libraryRegistry.binding(library.identity)?.name;
       if (name === undefined) throw new Error("Interaction document Library name is unavailable.");
       const rewritten = rewrite_interaction_subjects(
         descriptors, name, beforeRoot, beforeOverlay, afterOverlay, operation,
@@ -1198,7 +1133,7 @@ function make_livemap_registry_engine(
       const localWrite: LiveMapCoreWriteOp = { kind: "replace", path: ["descriptors"], value };
       const planned = plan_write_ops(candidate.root, [localWrite]);
       for (let index = 0; index < planned.ops.length; index += 1) {
-        const projected = planned.transportOps[index];
+        const projected = planned.effects[index];
         const operation = planned.ops[index];
         if (projected === undefined || operation === undefined) throw new Error("Interaction path rewrite evidence is incomplete.");
         operations.push(Object.freeze({
@@ -1308,11 +1243,11 @@ function make_livemap_registry_engine(
           if (write.kind === "replay-data") {
             const currentValue = project_live_path(candidate.root, write.operation.path);
             must_replay_value(write.operation.path, write.operation.prev, currentValue, operationIndex);
-            const localWrite = projected_write_op_from_transport(write.operation);
+            const localWrite = write_op_from_projected_effect(write.operation);
             const planned = plan_write_ops(candidate.root, [localWrite]);
             const nextValue = project_live_path(candidate.root, write.operation.path);
             must_replay_value(write.operation.path, write.operation.next, nextValue, operationIndex);
-            must_replay_operation(write.operation, planned.transportOps, operationIndex, true);
+            must_replay_operation(write.operation, planned.effects, operationIndex, true);
 
             operations.push(Object.freeze({
               target,
@@ -1332,7 +1267,7 @@ function make_livemap_registry_engine(
           const planned = plan_write_ops(candidate.root, localWrites);
           for (let index = 0; index < planned.ops.length; index += 1) {
             const operation = planned.ops[index];
-            const projected = planned.transportOps[index];
+            const projected = planned.effects[index];
             if (operation === undefined || projected === undefined) {
               throw new Error("System-state operation evidence is incomplete.");
             }
@@ -1348,17 +1283,17 @@ function make_livemap_registry_engine(
         const library = require_library(write.target.library);
         const partPlan = partPlans.get(expandedWriteIndex);
         if (partPlan !== undefined) {
-          const { candidate, ops, transportOps, replay } = partPlan;
+          const { candidate, ops, effects, replay } = partPlan;
           candidates.set(library.identity, candidate);
           if (write.kind === "replay-data") {
             if (replay === undefined) throw new Error("Part replay evidence is incomplete.");
             must_replay_value(write.operation.path, write.operation.prev, replay.before, operationIndex);
             must_replay_value(write.operation.path, write.operation.next, replay.after, operationIndex);
-            must_replay_operation(write.operation, transportOps, operationIndex);
+            must_replay_operation(write.operation, effects, operationIndex);
             operations.push(Object.freeze({ target: aggregate_target(library.identity, write.target.path),
               operation: materialize_livemap_projected_op(write.operation), projected: write.operation }));
           } else for (let index = 0; index < ops.length; index++) {
-            const operation = ops[index]!, projected = transportOps[index]!;
+            const operation = ops[index]!, projected = effects[index]!;
             operations.push(Object.freeze({ target: aggregate_target(library.identity, operation.path), operation, projected }));
           }
           continue;
@@ -1596,14 +1531,14 @@ function make_livemap_registry_engine(
         if (write.kind === "replay-data") {
           const currentValue = project_live_path(candidate.root, write.operation.path);
           must_replay_value(write.operation.path, write.operation.prev, currentValue, operationIndex);
-          const localWrite = projected_write_op_from_transport(write.operation);
+          const localWrite = write_op_from_projected_effect(write.operation);
           // Accepted identity retirement remains a semantic operation in a fresh receiver,
           // even when that runtime has never issued the source subtree's identities.
           const planned = plan_write_ops(candidate.root, [localWrite], candidate.overlay, true);
           const nextValue = project_live_path(candidate.root, write.operation.path);
           must_replay_value(write.operation.path, write.operation.next, nextValue, operationIndex);
-          must_replay_operation(write.operation, planned.transportOps, operationIndex);
-          const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.transportOps);
+          must_replay_operation(write.operation, planned.effects, operationIndex);
+          const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
           if (!(localWrite.kind === "replace" && localWrite.path.length === 0)) {
             stage_candidate_identity(
               livemap_projected_identity_quids(candidate.overlay),
@@ -1621,7 +1556,7 @@ function make_livemap_registry_engine(
         }
         const localWrites = aggregate_write_ops(write, candidate.root);
         const planned = plan_write_ops(candidate.root, localWrites, candidate.overlay);
-        const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.transportOps);
+        const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
         if (!localWrites.some((operation) => operation.kind === "replace" && operation.path.length === 0)) {
           stage_candidate_identity(
             livemap_projected_identity_quids(candidate.overlay),
@@ -1632,7 +1567,7 @@ function make_livemap_registry_engine(
         candidate.overlay = nextOverlay;
         for (let index = 0; index < planned.ops.length; index += 1) {
           const operation = planned.ops[index];
-          const projected = planned.transportOps[index];
+          const projected = planned.effects[index];
           if (operation === undefined || projected === undefined) {
             throw new Error("Aggregate projected operation evidence is incomplete.");
           }
@@ -1767,7 +1702,7 @@ function make_livemap_registry_engine(
         const root = candidate.root;
         qualify_livemap_data(root, "LiveMap Data candidate");
         validate_final_schema(candidate.library.hsonSchema ?? ANY_DATA, root, aggregate_target(candidate.library.identity, []));
-        const nextMode = classify_live_root_mode(root, "data");
+        const nextMode = classify_data_root_mode(root);
         if (nextMode !== candidate.library.mode) {
           throw new Error(`LiveMap data root mode is fixed at construction: expected ${candidate.library.mode}; observed ${nextMode}.`);
         }
@@ -1786,7 +1721,7 @@ function make_livemap_registry_engine(
           let dependency: LivePath = ["descriptors", index, "subject"];
           try {
             validate_interaction_subjects(ordered_projected_array([descriptor]), name => {
-              const valid = hostedBindingsByName?.get(name)?.mode === "document";
+              const valid = libraryRegistry.namedBinding(name)?.mode === "document";
               if (!valid) dependency = [...dependency, "library"];
               return valid;
             });
@@ -1803,8 +1738,8 @@ function make_livemap_registry_engine(
         if (descriptors === undefined) throw new Error("Canonical interaction descriptors are unavailable.");
         if (clientComposition !== undefined) {
           const classify = (name: string): "shared" | "local" | undefined => {
-            const binding = hostedBindingsByName?.get(name);
-            if (binding?.mode !== "document" || binding.scope !== undefined) return undefined;
+            const binding = libraryRegistry.namedBinding(name);
+            if (binding?.mode !== "document") return undefined;
             return clientComposition?.bindings.has(name) ? "shared" : "local";
           };
           const before = partition_interaction_descriptors(
@@ -1961,7 +1896,7 @@ function make_livemap_registry_engine(
       prevRev,
       rev,
       operations: publishedOperations,
-      ...hosted_commit_fields(changed, prevRev, rev, publishedOperations),
+      ...hosted_commit_fields(changed, prevRev, rev, publishedOperations, hostedIncremental),
     });
     const documentCommits = new Map<LiveMapLibraryIdentity, LiveMapGraphCommit<LiveMapGraphOp>>();
     for (const candidate of candidates.values()) {
@@ -2093,7 +2028,8 @@ function make_livemap_registry_engine(
         });
       },
     });
-    preparedSystemRoots.set(prepared, systemCandidate?.root ?? systemState.root);
+    const nextSystemRoot = systemCandidate?.root ?? systemState?.root;
+    if (nextSystemRoot !== undefined) preparedSystemRoots.set(prepared, nextSystemRoot);
     assertPreparationCurrent();
     return prepared;
   }
@@ -2184,26 +2120,27 @@ function make_livemap_registry_engine(
     return authority;
   }
 
-  function configure_hosted_registry(bindingsInput: readonly HostedRegistryBinding[]): HostedRegistry {
+  function configure_libraries(names: readonly string[]): void {
     transitionController.assertPublicMutationAllowed();
-    if (hostedRegistry !== undefined) throw new Error("LiveMap hosted registry is already fixed.");
-    if (mapRevision !== 0) throw new Error("LiveMap hosted registry must be fixed before the first transition.");
-    const states = libraryRegistry.all();
-    if (bindingsInput.length !== states.length) {
-      throw new Error("LiveMap hosted registry must name every static Library exactly once.");
+    if (libraryRegistry.bindings().length !== 0 || hostedRegistry !== undefined || mapRevision !== 0) {
+      throw new Error("LiveMap Library names must be installed before the first transition.");
     }
-    const bindings = bindingsInput.map((raw, index): HostedRegistryBinding => {
-      const state = states[index];
-      if (state === undefined || raw.identity !== state.identity || raw.mode !== state.mode || raw.validation !== state.validation
-        || (state.hsonSchema === undefined || hson_schema_digest(raw.schema) !== hson_schema_digest(state.hsonSchema))) {
-        throw new Error("LiveMap hosted registry order, mode, or Schema disagrees with aggregate authority.");
+    const states = libraryRegistry.all();
+    if (names.length !== states.length) throw new Error("LiveMap registry must name each Library.");
+    const bindings = states.map((state, index): LiveMapLibraryBinding => {
+      const name = names[index];
+      if (name === undefined || name === INTERACTION_RESERVED_LIBRARY_KEY || state.hsonSchema === undefined) {
+        throw new Error("LiveMap Library registry binding is invalid.");
       }
-      return Object.freeze({ ...raw });
+      assert_livemap_library_name(name);
+      return Object.freeze({ name, identity: state.identity, mode: state.mode, schema: state.hsonSchema,
+        ...(state.validation === undefined ? {} : { validation: state.validation }) });
     });
-    validate_interaction_subjects(project_live_path(systemState.root, ["descriptors"]),
-      (name) => bindingsInput.some((binding) => binding.name === name && binding.mode === "document"
-        && binding.scope === undefined));
-    return install_hosted_registry([...bindings, canonicalSystemBinding]);
+    if (systemState !== undefined) {
+      validate_interaction_subjects(project_live_path(systemState.root, ["descriptors"]),
+        name => bindings.some(binding => binding.name === name && binding.mode === "document"));
+    }
+    libraryRegistry.installBindings(bindings);
   }
 
   function configure_client_composition(snapshot: PortableAggregateSnapshot, scoped = false): void {
@@ -2211,7 +2148,8 @@ function make_livemap_registry_engine(
       throw new Error("Client LiveMap ownership must be fixed before its first transition.");
     }
     assert_portable_aggregate_snapshot_shape(snapshot, scoped);
-    const hosted = require_hosted_state();
+    const hosted = portable_registry_state();
+    const systemState = interaction_state();
     const projected = new Set<LiveMapLibraryIdentity>();
     const bindings = new Map<string, HostedRegistryBinding>();
     for (let index = 0; index < snapshot.registry.libraries.length; index += 1) {
@@ -2248,7 +2186,7 @@ function make_livemap_registry_engine(
       projected,
       bindings,
     });
-    hostedFence = clientComposition.authority;
+    hostedFence = documentAuthorityFence = clientComposition.authority;
     retain_initial_document_handoff(snapshot);
   }
 
@@ -2357,26 +2295,6 @@ function make_livemap_registry_engine(
     };
   }
 
-  function install_hosted_registry(bindingsInput: readonly HostedRegistryBinding[]): HostedRegistry {
-    const byIdentity = new Map<object, HostedRegistryBinding>();
-    const byName = new Map<string, HostedRegistryBinding>();
-    const bindings = bindingsInput.map((raw): HostedRegistryBinding => {
-      const binding = Object.freeze({ ...raw });
-      if (byIdentity.has(binding.identity) || byName.has(binding.name)) {
-        throw new Error("LiveMap hosted registry contains a duplicate Library.");
-      }
-      byIdentity.set(binding.identity, binding);
-      byName.set(binding.name, binding);
-      return binding;
-    });
-    const registry = make_hosted_registry(bindings);
-    hostedRegistry = registry;
-    hostedFence ??= make_hosted_authority_fence();
-    hostedBindingsByIdentity = byIdentity;
-    hostedBindingsByName = byName;
-    return registry;
-  }
-
   type LibraryAddition = Readonly<{
     name: string;
     authored?: boolean;
@@ -2408,7 +2326,9 @@ function make_livemap_registry_engine(
     const managementGeneration = transitionController.generation;
     const prevRev = mapRevision;
     if (definitions.length === 0) throw new Error("LiveMap topology batch is empty.");
-    const hosted = require_hosted_state();
+    assert_livemap_library_count(libraryRegistry.size() + definitions.length);
+    for (const { name } of definitions) assert_livemap_library_name(name);
+    const hosted = needs_hosted_commit() ? require_hosted_state() : undefined;
     const generation = identityGeneration;
     const reserved = new Set<string>();
     // The managed source-definition entry marks authored ingress. Canonical
@@ -2417,7 +2337,7 @@ function make_livemap_registry_engine(
     const defined = new Map(definitions.map((definition, index) => [definition.name, { definition, part: parts[index] }]));
     const readPart = (collection: string, member: string) => {
       const pending = defined.get(collection), definition = pending?.definition;
-      const binding = hosted.byName.get(collection);
+      const binding = libraryRegistry.namedBinding(collection);
       const source = definition === undefined ? binding === undefined ? undefined : require_library(binding.identity) : definition;
       const mode = definition === undefined ? binding?.mode : classify_live_root_mode(definition.root, definition.family);
       if (source === undefined) throw new Error(`Unknown Part collection ${JSON.stringify(collection)}.`);
@@ -2497,22 +2417,24 @@ function make_livemap_registry_engine(
       return Object.freeze({ name, state, hsonSchema, css });
     });
     const existingBindings = libraryRegistry.all().map((state) => {
-      const binding = hosted.byIdentity.get(state.identity);
+      const binding = libraryRegistry.binding(state.identity);
       if (binding === undefined) throw new Error("LiveMap Library binding is unavailable.");
       return binding;
     });
-    const newBindings = prepared.map(({ name, state, hsonSchema }): HostedRegistryBinding => Object.freeze({
+    const newBindings = prepared.map(({ name, state, hsonSchema }): LiveMapLibraryBinding => Object.freeze({
       name, identity: state.identity, mode: state.mode, schema: hsonSchema,
       ...(state.validation === undefined ? {} : { validation: state.validation }),
     }));
-    if (newBindings.some((binding) => binding.name === INTERACTION_RESERVED_LIBRARY_KEY)) {
-      throw new Error("LiveMap system Library name is reserved.");
-    }
     const application = [...existingBindings, ...newBindings];
+    const names = new Set(application.map(binding => binding.name));
+    if (names.size !== application.length || names.has(INTERACTION_RESERVED_LIBRARY_KEY)) {
+      throw new Error("LiveMap Library name is duplicated or reserved.");
+    }
     const attachments = definitions.flatMap(definition => (definition.compositionInteractions ?? [])
       .map(attachment => ({ library: definition.name, attachment })));
     const documentInteractions = definitions.flatMap(definition => definition.documentInteractions ?? []);
-    let nextSystemRoot = systemState.root;
+    const nextSystem = systemState ?? (prepared.some(({ state }) => state.mode === "document") ? new_system_state() : undefined);
+    let nextSystemRoot = nextSystem?.root;
     let interactionAdds: LiveMapLibraryAddOperation["operation"]["interactionAdds"];
     if (attachments.length > 0 || documentInteractions.length > 0 || replayedInteractions !== undefined) {
       if (replayedInteractions !== undefined && !clientLocal && clientComposition !== undefined
@@ -2537,7 +2459,7 @@ function make_livemap_registry_engine(
           throw new Error("Library interaction subject must resolve to an admitted Document element.");
         }
       });
-      const current = ordered_projected_array(interaction_descriptors_from_graph(systemState.root));
+      const current = ordered_projected_array(interaction_descriptors_from_graph(nextSystemRoot!));
       const { shared, local } = partition_interaction_descriptors(current, name =>
         clientComposition === undefined || clientComposition.bindings.has(name) ? "shared" : "local");
       const combined = clientLocal ? merge_interaction_descriptors(shared, [...local, ...additions])
@@ -2551,10 +2473,7 @@ function make_livemap_registry_engine(
       encode_hosted_root(nextSystemRoot);
       interactionAdds = encode_hosted_root(projected_value_to_hson_root(ordered_projected_object([["descriptors", appended]])));
     }
-    const nextBindings = [...application, canonicalSystemBinding];
-    const nextRegistry = make_hosted_registry(nextBindings);
-    const nextByIdentity = new Map(nextBindings.map((binding) => [binding.identity, binding]));
-    const nextByName = new Map(nextBindings.map((binding) => [binding.name, binding]));
+    const nextRegistry = hosted === undefined ? undefined : make_hosted_registry([...application, system_binding(nextSystem!)]);
     const beforeActive = aggregate_quid_locations(libraryRegistry.all());
     const afterActive = aggregate_quid_locations([...libraryRegistry.all(), ...prepared.map((item) => item.state)]);
     const nextLedger = stage_livemap_identity_epoch(mapIdentityEpoch.issued(), beforeActive.keys(), afterActive.keys());
@@ -2590,7 +2509,8 @@ function make_livemap_registry_engine(
     const commit: LiveMapAggregateCommit = Object.freeze({
       kind: "aggregate", changed: true, prevRev, rev: prevRev + 1,
       operations: Object.freeze([]), topology,
-      hosted: make_hosted_topology_commit(hosted.fence, hosted.registry, nextRegistry, topology, prevRev),
+      ...(hosted === undefined || nextRegistry === undefined ? {}
+        : { hosted: make_hosted_topology_commit(hosted.fence, hosted.registry, nextRegistry, topology, prevRev) }),
     });
     const documentRoots = new Map(libraryRegistry.all().filter(state => state.mode === "document").map(state => [state.identity, state.root]));
     documentRootByAggregate.set(commit, documentRoots);
@@ -2599,15 +2519,17 @@ function make_livemap_registry_engine(
       assertManagementCurrent,
       libraryModes: Object.freeze(prepared.map(({ state }) => state.mode)),
       release: () => { preparedSystemRoots.delete(transition); },
-      baseStillCurrent: () => mapRevision === prevRev && hostedRegistry === hosted.registry && identityGeneration === generation,
+      baseStillCurrent: () => mapRevision === prevRev && identityGeneration === generation,
       install: () => {
         mapIdentityEpoch.install(nextLedger);
         identityGeneration += 1;
         libraryRegistry.add(prepared.map(({ state }) => { mark_quad_document_root(state.root, state.documentQuads); return state; }));
         hostedRegistry = nextRegistry;
-        hostedBindingsByIdentity = nextByIdentity;
-        hostedBindingsByName = nextByName;
-        systemState.root = nextSystemRoot;
+        libraryRegistry.installBindings(application);
+        if (nextSystem !== undefined && nextSystemRoot !== undefined) {
+          systemState = nextSystem;
+          systemState.root = nextSystemRoot;
+        }
         mapRevision = commit.rev;
       },
       notify: (acceptedCommit) => enqueuePublication(() => {
@@ -2621,7 +2543,7 @@ function make_livemap_registry_engine(
     // capture and management freshness checks.
     try { candidateAuthority.assertCurrent(); }
     catch (cause) { transitionController.discardAuthority(transition); throw cause; }
-    preparedSystemRoots.set(transition, nextSystemRoot);
+    if (nextSystemRoot !== undefined) preparedSystemRoots.set(transition, nextSystemRoot);
     return Object.freeze({ transition, identities: Object.freeze(prepared.map(({ state }) => state.identity)) });
   }
 
@@ -2672,17 +2594,10 @@ function make_livemap_registry_engine(
     must_hson_schema_family(schema, family);
     const current = state.hsonSchema;
     if (current === undefined) throw new Error("LiveMap Library governing Schema is unavailable.");
-    const hosted = require_hosted_state();
-    const currentBinding = hosted.byIdentity.get(libraryIdentity);
-    if (currentBinding === undefined || currentBinding.scope !== undefined) {
-      throw new Error("LiveMap Library registry binding is unavailable.");
-    }
-    const currentEntry = hosted.registry.libraries.find((entry) => entry.name === currentBinding.name);
-    if (currentEntry === undefined) throw new Error("LiveMap Library registry contract is unavailable.");
-    if (expectedPreviousSchemaDigest !== undefined && expectedPreviousSchemaDigest !== currentEntry.schemaDigest) {
+    const currentDigest = hson_schema_digest(current);
+    if (expectedPreviousSchemaDigest !== undefined && expectedPreviousSchemaDigest !== currentDigest) {
       throw new Error("LiveMap Library Schema replay prior-contract digest is incompatible.");
     }
-    const currentDigest = hson_schema_digest(current);
     const prevRev = mapRevision;
     if (currentDigest === hson_schema_digest(schema)) {
       return Object.freeze({ kind: "aggregate", changed: false, prevRev, rev: prevRev,
@@ -2741,7 +2656,8 @@ function make_livemap_registry_engine(
 
   function capture_libraries_aggregate(): LiveMapSnapshot {
     const checkCapture = capture_fence();
-    const hosted = require_hosted_state();
+    const hosted = portable_registry_state();
+    const systemState = interaction_state();
     const libraries = hosted.registry.libraries.map((entry) => {
       const binding = hosted.byName.get(entry.name);
       if (binding === undefined) throw new Error("Hosted registry binding is unavailable during aggregate capture.");
@@ -2776,12 +2692,11 @@ function make_livemap_registry_engine(
 
   function capture_selected_libraries(names: readonly string[], includeSystem: boolean, scoped = false) {
     const checkCapture = capture_fence();
-    const hosted = require_hosted_state();
     const revision = mapRevision;
-    const authority = hosted.fence;
+    const authority = hostedFence;
     const libraries = names.map((name) => {
-      const binding = hosted.byName.get(name);
-      if (binding === undefined || binding.scope === "hson-internal") {
+      const binding = libraryRegistry.namedBinding(name);
+      if (binding === undefined) {
         throw new Error("Selected hosted Library is unavailable.");
       }
       const state = require_library(binding.identity as LiveMapLibraryIdentity);
@@ -2795,7 +2710,7 @@ function make_livemap_registry_engine(
       return Object.freeze({ name, root: clone_hson_graph_without_quids(state.root),
         ...portable_quads(state) });
     });
-    const system = includeSystem ? clone_hson_graph_without_quids(systemState.root) : null;
+    const system = includeSystem ? clone_hson_graph_without_quids(interaction_state().root) : null;
     // The synchronous structural capture admits no policy or application callbacks.
     if (mapRevision !== revision || hostedFence !== authority) {
       throw new Error("Selected hosted authority changed during capture.");
@@ -2805,7 +2720,8 @@ function make_livemap_registry_engine(
   }
 
   function capture_selected_hosted(names: readonly string[], includeSystem: boolean, scoped = false) {
-    const { authority, revision, libraries, system } = capture_selected_libraries(names, includeSystem, scoped);
+    const { fence: authority } = require_hosted_state();
+    const { revision, libraries, system } = capture_selected_libraries(names, includeSystem, scoped);
     return Object.freeze({ authority, revision,
       libraries: Object.freeze(libraries.map(library => Object.freeze({
         ...library, root: encode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES),
@@ -2815,8 +2731,9 @@ function make_livemap_registry_engine(
   }
 
   function capture_hosted_aggregate(): HostedLiveMapSnapshot {
-    const checkCapture = capture_fence();
     const hosted = require_hosted_state();
+    const systemState = interaction_state();
+    const checkCapture = capture_fence();
     const portable = capture_libraries_aggregate();
     const issuedQuids = enumerate_livemap_issued_quids(mapIdentityEpoch.issued());
     if (issuedQuids.length > HOSTED_MAX_ISSUED_QUIDS) {
@@ -2858,6 +2775,7 @@ function make_livemap_registry_engine(
       bytes,
       overlays,
     }));
+    exactHistoryEnabled = true;
     return snapshot;
   }
 
@@ -2874,7 +2792,8 @@ function make_livemap_registry_engine(
       || snapshot.libraries.length !== snapshot.registry.libraries.length) {
       throw new Error("LiveMap topology snapshot envelope is malformed.");
     }
-    const hosted = require_hosted_state();
+    const hosted = portable_registry_state();
+    const systemState = interaction_state();
     for (const binding of hosted.byName.values()) {
       if (binding.validation !== PART_COLLECTION_VALIDATION) continue;
       if (!snapshot.registry.libraries.some(entry => entry.name === binding.name)) {
@@ -2956,7 +2875,7 @@ function make_livemap_registry_engine(
       name, identity: state.identity, mode: state.mode, schema,
       ...(state.validation === undefined ? {} : { validation: state.validation }),
     }));
-    bindings.push(canonicalSystemBinding);
+    bindings.push(system_binding(systemState));
     const registry = make_hosted_registry(bindings);
     if (registry.digest !== snapshot.registry.digest
       || registry.digest !== registry_from_entries(snapshot.registry.libraries).digest) {
@@ -2983,8 +2902,7 @@ function make_livemap_registry_engine(
     libraryRegistry.replace(candidates.map(({ state }) => state));
     systemState.root = systemRoot;
     hostedRegistry = registry;
-    hostedBindingsByIdentity = new Map(bindings.map((binding) => [binding.identity, binding]));
-    hostedBindingsByName = new Map(bindings.map((binding) => [binding.name, binding]));
+    libraryRegistry.installBindings(bindings.filter(binding => binding.scope === undefined));
     mapRevision = snapshot.revision;
     for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
     transitionController.invalidate();
@@ -3020,7 +2938,8 @@ function make_livemap_registry_engine(
       if (generation !== transitionController.generation) throw new Error("Restoration authority changed during preparation.");
     };
     checkRestore();
-    const hosted = require_hosted_state();
+    const hosted = portable_registry_state();
+    const systemState = interaction_state();
     // Exact identity provenance belongs to the original living capture, never a transported clone.
     const proof = hostedSnapshotProvenance.get(snapshot);
     snapshot = own_libraries_snapshot(snapshot);
@@ -3166,8 +3085,8 @@ function make_livemap_registry_engine(
     // are complete before this single installation section begins.
     const previousRevision = mapRevision;
     const continuity = authority !== undefined && identity !== undefined && issuedLedger !== undefined
-      && hosted.fence.logicalMapId === authority.logicalMapId
-      && hosted.fence.incarnationId === authority.incarnationId
+      && hostedFence?.logicalMapId === authority.logicalMapId
+      && hostedFence?.incarnationId === authority.incarnationId
       && mapIdentityEpoch.current() === identity.epoch
       && enumerate_livemap_issued_quids(mapIdentityEpoch.issued()).every((quid) => issuedLedger.has(quid))
       ? "same-epoch" as const
@@ -3200,7 +3119,12 @@ function make_livemap_registry_engine(
     ]));
     identityGeneration += 1;
     mapRevision = snapshot.revision;
-    if (authority !== undefined) hostedFence = Object.freeze({ ...authority });
+    if (authority !== undefined) {
+      if (hostedFence?.logicalMapId !== authority.logicalMapId || hostedFence?.incarnationId !== authority.incarnationId) {
+        documentAuthorityFence = Object.freeze({ ...authority });
+      }
+      hostedFence = Object.freeze({ ...authority });
+    }
     transitionController.invalidate();
     for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
     const documentState = capture_restore_documents();
@@ -3281,6 +3205,7 @@ function make_livemap_registry_engine(
       throw new Error("Client projection snapshot authority is incompatible.");
     }
     const hosted = require_hosted_state();
+    const systemState = interaction_state();
     const localStates = libraryRegistry.all().filter((state) => !composition.projected.has(state.identity));
     const localBindings = localStates.map((state) => {
       const binding = hosted.byIdentity.get(state.identity);
@@ -3348,7 +3273,7 @@ function make_livemap_registry_engine(
           throw new Error("Client projection has an incompatible canonical interaction binding.");
         }
         nextSystemRoot = prepared.root;
-        systemBinding = canonicalSystemBinding;
+        systemBinding = system_binding(systemState);
       } else {
         const retained = oldBinding !== undefined && oldBinding.scope === undefined
           && oldBinding.mode === entry.mode && oldBinding.validation === own_data_library_validation(entry) && hson_schema_digest(oldBinding.schema) === hson_schema_source_digest(entry.schema);
@@ -3410,7 +3335,7 @@ function make_livemap_registry_engine(
     encode_hosted_root(composedRoot);
     // Only the authority cursor omits the binding when the session lacks the
     // feature. The composed map always owns its local canonical store.
-    const nextBindings = [...localBindings, ...projectedBindings, canonicalSystemBinding];
+    const nextBindings = [...localBindings, ...projectedBindings, system_binding(systemState)];
     const nextRegistry = make_hosted_registry(nextBindings);
     const nextProjectedRegistry = make_hosted_registry([...projectedBindings,
       ...(systemBinding === undefined ? [] : [systemBinding])]);
@@ -3457,10 +3382,9 @@ function make_livemap_registry_engine(
     libraryRegistry.replace([...localStates, ...candidates.map((candidate) => candidate.state)]);
     systemState.root = composedRoot;
     hostedRegistry = nextRegistry;
-    hostedBindingsByIdentity = new Map(nextBindings.map((binding) => [binding.identity, binding]));
-    hostedBindingsByName = new Map(nextBindings.map((binding) => [binding.name, binding]));
+    libraryRegistry.installBindings(nextBindings.filter(binding => binding.scope === undefined));
     if (semanticChanged) mapRevision += 1;
-    hostedFence = Object.freeze({ ...snapshot.authority });
+    hostedFence = documentAuthorityFence = Object.freeze({ ...snapshot.authority });
     clientComposition = Object.freeze({ authority: hostedFence, revision: snapshot.revision,
       registry: snapshot.registry, projected,
       bindings: new Map([...projectedBindings, ...(systemBinding === undefined ? [] : [systemBinding])]
@@ -3497,6 +3421,7 @@ function make_livemap_registry_engine(
     const assertManagementCurrent = () => { checkManagement?.(); assertAcceptance?.(); };
     if (clientComposition === undefined) transitionController.assertPublicMutationAllowed();
     const hosted = require_hosted_state();
+    const systemState = interaction_state();
     const composition = clientComposition;
     if (scoped && (composition === undefined || transitionController.managedExecutionOwner() !== clientManagementOwner)) {
       throw new Error("Private scoped receiving requires the managed Echo projection.");
@@ -3558,11 +3483,11 @@ function make_livemap_registry_engine(
           replaySharedRoot ??= projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(partitions.shared)]]));
           const sharedValue = project_live_path(replaySharedRoot, entry.projected.path);
           must_replay_value(entry.projected.path, entry.projected.prev, sharedValue, operationIndex);
-          const planned = plan_write_ops(replaySharedRoot, [projected_write_op_from_transport(entry.projected)]);
+          const planned = plan_write_ops(replaySharedRoot, [write_op_from_projected_effect(entry.projected)]);
           must_replay_value(entry.projected.path, entry.projected.next,
             project_live_path(replaySharedRoot, entry.projected.path), operationIndex);
           // Authenticate the authority's shared operation before composing local descriptors.
-          must_replay_operation(entry.projected, planned.transportOps, operationIndex, true);
+          must_replay_operation(entry.projected, planned.effects, operationIndex, true);
           const incoming = project_live_path(replaySharedRoot, ["descriptors"]);
           if (incoming === undefined) throw new Error("Authority interaction descriptors are unavailable.");
           const incomingPartition = partition_interaction_descriptors(incoming, classify);
@@ -3672,6 +3597,7 @@ function make_livemap_registry_engine(
   registry.forEach((entry, index) => {
     const state = states[index];
     if (state === undefined) throw new Error("Incomplete initial Library registry.");
+    if (state.mode !== "document") return;
     if (entry.compositionStyles !== undefined) merge_part_stylesheets([...(entry.css === undefined ? [] : [entry.css]), ...entry.compositionStyles.map(item => item.css)]);
     if (entry.scoped === undefined) Object.assign(state, reconstruct_document(entry.graph, entry.quads, entry.css, initialReserved, undefined, [], initialPayloads));
     const initialAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: capture_fence(), };
@@ -3702,10 +3628,18 @@ function make_livemap_registry_engine(
 
   const aggregateAuthority: InternalLiveMapAggregateAuthority = Object.freeze({
     libraries: () => Object.freeze(libraryRegistry.all().map((library) => library.identity)),
-    systemState: (key) => systemState.key === key ? systemState.identity : undefined,
+    revision: () => mapRevision,
+    libraryBindings: libraryRegistry.bindings,
+    libraryBinding: libraryRegistry.binding,
+    systemState: (key) => systemState?.key === key ? systemState.identity : undefined,
+    interactionSystem: () => {
+      const state = interaction_state();
+      if (state.key !== INTERACTION_RESERVED_LIBRARY_KEY) throw new Error("LiveMap lacks the required canonical interaction binding.");
+      return state.identity;
+    },
     systemRoot: (system) => require_system(system).root,
     systemTarget: aggregate_system_target,
-    configureHostedRegistry: configure_hosted_registry,
+    configureLibraries: configure_libraries,
     addLibraries: add_libraries,
     addOwnedLibraries: (definitions, afterInstall, beforeInstall, interactionAdds) =>
       add_libraries(definitions, afterInstall, beforeInstall, definitions.map(definition => definition.part), interactionAdds),
@@ -3859,14 +3793,14 @@ function make_livemap_registry_engine(
       if (schema === undefined) throw new Error("LiveMap Library governing Schema is unavailable.");
       return schema;
     },
-    hostedRegistry: () => require_hosted_state().registry,
+    hostedRegistry: () => portable_registry_state().registry,
     hostedPosition: () => {
       const hosted = require_hosted_state();
       return Object.freeze({ authority: hosted.fence, revision: mapRevision, registryDigest: hosted.registry.digest });
     },
     documentAuthority: (identity) => {
       if (require_library(identity).mode !== "document") throw new Error("Document authority requires a document Library.");
-      return clientComposition !== undefined && !clientComposition.projected.has(identity) ? undefined : hostedFence;
+      return clientComposition !== undefined && !clientComposition.projected.has(identity) ? undefined : documentAuthorityFence;
     },
     setInitialHostedAuthority: (authority) => {
 
@@ -3876,11 +3810,13 @@ function make_livemap_registry_engine(
         || typeof authority.incarnationId !== "string" || !authority.incarnationId) {
         throw new Error("A hosted authority identity may be set only before its first transition.");
       }
+      const sameAuthority = hosted.fence.logicalMapId === authority.logicalMapId && hosted.fence.incarnationId === authority.incarnationId;
+      if (!sameAuthority) documentAuthorityFence = Object.freeze({ ...authority });
       hostedFence = Object.freeze({ ...authority });
+      authorityInstallation += 1;
       transitionController.invalidate();
       const documentState = capture_restore_documents();
-      const continuity = hosted.fence.logicalMapId === authority.logicalMapId
-        && hosted.fence.incarnationId === authority.incarnationId ? "same-epoch" as const : "new-epoch" as const;
+      const continuity = sameAuthority ? "same-epoch" as const : "new-epoch" as const;
       const event = Object.freeze({ previousRevision: mapRevision, revision: mapRevision,
         libraries: Object.freeze(libraryRegistry.all().map((library) => library.identity)),
         changedLibraries: Object.freeze([]), documentState, continuity });
@@ -3944,7 +3880,7 @@ function make_livemap_registry_engine(
         return clientComposition?.bindings.has(name) ? "shared" : "local";
       };
       const local = partition_interaction_descriptors(
-        interaction_descriptors_from_graph(systemState.root), classify).local;
+        interaction_descriptors_from_graph(interaction_state().root), classify).local;
       const projectedDocuments = new Set([...clientComposition.bindings.values()]
         .filter((binding) => binding.mode === "document").map((binding) => binding.name));
       for (const name of newSharedDocuments) projectedDocuments.add(name);
@@ -3955,7 +3891,7 @@ function make_livemap_registry_engine(
       const composedRoot = projected_value_to_hson_root(composedValue);
       validate_interaction_state_internal(composedRoot);
       encode_hosted_root(composedRoot);
-      return () => { systemState.root = composedRoot; };
+      return () => { interaction_state().root = composedRoot; };
     }),
     captureLibraries: capture_libraries_aggregate,
     stylesheet,
@@ -3982,8 +3918,8 @@ function make_livemap_registry_engine(
       restoration.assertCurrent();
       transitionController.assertPublicMutationAllowed();
       if (clientComposition !== undefined) throw new Error("Portable document handoff requires an ordinary local Library.");
-      const state = require_library(identity), binding = require_hosted_state().byIdentity.get(identity);
-      if (state.mode !== "document" || binding === undefined || binding.scope !== undefined) throw new Error("Portable handoff requires the selected document Library.");
+      const state = require_library(identity), binding = libraryRegistry.binding(identity);
+      if (state.mode !== "document" || binding === undefined) throw new Error("Portable handoff requires the selected document Library.");
       const overlay = require_document_overlay(state.documentOverlay);
       const associations = restoration.associations.filter(entry => entry.library === identity);
       const entries = associations.map((entry): PortableDocumentQuads[number] => {
@@ -4274,32 +4210,6 @@ function must_replay_operation(
   }
 }
 
-function must_core_array_value(value: OrderedProjectedValue | undefined, path: LivePath): readonly OrderedProjectedValue[] {
-  if (!Array.isArray(value)) throw path_kind_error(path, "array");
-  return value;
-}
-
-function must_core_object_value(value: OrderedProjectedValue | undefined, path: LivePath): OrderedProjectedObject {
-  if (!is_ordered_projected_object(value)) throw path_kind_error(path, "object");
-  return value;
-}
-
-function must_core_move_index(
-  value: readonly OrderedProjectedValue[],
-  path: LivePath,
-  index: number,
-  role: "source" | "destination",
-): void {
-  if (Number.isSafeInteger(index) && index >= 0 && index < value.length) return;
-  throw new LiveMapProjectedMutationError(
-    role === "source" ? "INVALID_ARRAY_MOVE_SOURCE" : "INVALID_ARRAY_MOVE_DESTINATION",
-    "move",
-    path,
-    `${role} index ${String(index)} does not resolve in the staged array`,
-  );
-}
-
-
 /** Enforce the sole public Schema authority against one complete canonical root. */
 function must_hson_schema_family(schema: HsonSchema, family: "data" | "document"): void {
   const kind = compiled_hson_schema_of(schema).semantic.kind;
@@ -4349,189 +4259,4 @@ function must_projected_root_value(root: HsonNode): OrderedProjectedValue {
   const value = project_live_path(root, []);
   if (value !== undefined) return value;
   throw new Error("LiveMap data root does not resolve.");
-}
-
-/**
- * Normalize public `set` into internal write intents.
- *
- * Plain object values at an existing object endpoint become constructive child
- * writes, including at the root. Other values stay as direct endpoint writes:
- * root assignments use a same-epoch intent, while child assignments use `set`.
- */
-function write_ops_from_set(path: LivePath, value: unknown, root: HsonNode): readonly LiveMapCoreWriteOp[] {
-  const projectedValue = must_ordered_projected_value(value, path);
-  const kind = kind_live_path(root, path);
-  if (kind === "missing") throw new Error(`LiveMap set path does not resolve: ${format_live_path(path)}`);
-  if (is_ordered_projected_object(projectedValue) && kind === "object") {
-    return [{ kind: "constructive-set", path, value: projectedValue }];
-  }
-  // Equal ordinary assignment is an identity no-op; explicit replace retains its intent.
-  if (optional_ordered_projected_value_equal(project_live_path(root, path), projectedValue)) return [];
-  return path.length === 0 ? [{ kind: "root-assignment", path: [], value: projectedValue }]
-    : [{ kind: "set", path, value: projectedValue }];
-}
-
-type LiveMapPlannedOps = Readonly<{
-  changed: boolean;
-  ops: readonly LiveMapDataOp[];
-  transportOps: readonly LiveMapProjectedDataOp[];
-}>;
-
-/**
- * The existing aggregate planner edits its caller-owned private graph in place.
- * Only selected endpoints/containers become ordered scratch or immutable evidence.
- * Physical container replacement never changes the authored semantic operation.
- */
-function plan_write_ops(
-  candidate: HsonNode,
-  writeOps: readonly LiveMapCoreWriteOp[],
-  overlay?: LiveMapProjectedIdentityOverlay,
-  retainAcceptedIdentityIntent = false,
-): LiveMapPlannedOps {
-  const transportOps: LiveMapProjectedDataOp[] = [];
-  for (const op of writeOps) {
-    if (op.kind === "constructive-set") {
-      transportOps.push(...plan_constructive_set_write_op(candidate, op));
-      continue;
-    }
-    if (op.kind === "splice") {
-      const current = must_resolved_projected_value("set", op.path, project_live_path(candidate, op.path));
-      const result = ordered_projected_array_splice(current, [], op.start, op.deleteCount, op.items);
-      const next = must_core_array_value(result.value, op.path);
-      // Splice retains its array identity; only removed eligible children can retire.
-      const acceptedIdentityIntent = retainAcceptedIdentityIntent && result.removed.some((_item, index) => {
-        const endpoint = resolve_value_node(candidate, [...op.path, op.start + index]);
-        return endpoint !== undefined && is_livemap_projected_identity_target(endpoint);
-      });
-      replace_live_path_from_projected(candidate, op.path, next, true, current);
-      if (ordered_projected_value_equal(current, next)
-        && !acceptedIdentityIntent
-        && !(op.deleteCount > 0 && overlay !== undefined
-          && result.removed.some((_item, index) => livemap_projected_identity_has_at_or_below(overlay, [...op.path, op.start + index])))) continue;
-      transportOps.push(Object.freeze({ kind: "splice", path: clone_live_path(op.path),
-        start: op.start, removed: result.removed, inserted: op.items,
-        prev: must_core_array_value(current, op.path), next }));
-      continue;
-    }
-    if (op.kind === "rename") {
-      const current = must_core_object_value(project_live_path(candidate, op.path), op.path);
-      if (!current.entries.some(([key]) => key === op.from)) {
-        throw new LiveMapProjectedMutationError("OBJECT_RENAME_SOURCE_NOT_FOUND", "rename", op.path,
-          `source key ${JSON.stringify(op.from)} is not an own entry`);
-      }
-      if (op.from === op.to) continue;
-      const next = must_core_object_value(ordered_projected_object_rename(current, [], op.from, op.to), op.path);
-      replace_live_path_from_projected(candidate, op.path, next, true, current);
-      transportOps.push(Object.freeze({ kind: "rename", path: clone_live_path(op.path),
-        from: op.from, to: op.to, prev: current, next }));
-      continue;
-    }
-    if (op.kind === "move") {
-      const current = must_core_array_value(project_live_path(candidate, op.path), op.path);
-      must_core_move_index(current, op.path, op.from, "source");
-      must_core_move_index(current, op.path, op.to, "destination");
-      if (op.from === op.to) continue;
-      const next = must_core_array_value(ordered_projected_array_move(current, [], op.from, op.to), op.path);
-      replace_live_path_from_projected(candidate, op.path, next, true, current);
-      transportOps.push(Object.freeze({ kind: "move", path: clone_live_path(op.path),
-        from: op.from, to: op.to, prev: current, next }));
-      continue;
-    }
-    if (op.kind === "root-assignment" || op.kind === "replace") {
-      const endpoint = retainAcceptedIdentityIntent && op.kind === "replace"
-        ? resolve_value_node(candidate, op.path) : undefined;
-      const acceptedIdentityIntent = endpoint !== undefined && is_livemap_projected_identity_target(endpoint);
-      const edit = replace_live_path_from_projected(candidate, op.path, op.value);
-      const current = must_resolved_projected_value(op.kind === "replace" ? "replace" : "set", op.path, edit.prev);
-      if (ordered_projected_value_equal(current, op.value)
-        && !acceptedIdentityIntent
-        && !(op.kind === "replace" && overlay !== undefined
-          && livemap_projected_identity_has_at_or_below(overlay, op.path))) continue;
-      transportOps.push(Object.freeze({ kind: op.kind === "root-assignment" ? "set" : "replace",
-        path: clone_live_path(op.path), prev: current, next: op.value }));
-      continue;
-    }
-    if (op.kind === "set") {
-      const edit = set_live_path_from_projected(candidate, op.path, op.value);
-      if (!edit.changed) continue;
-      transportOps.push(Object.freeze({ kind: "set", path: clone_live_path(op.path), prev: edit.prev, next: op.value }));
-      continue;
-    }
-    const current = must_resolved_projected_value("delete", op.path, project_live_path(candidate, op.path));
-    delete_live_path(candidate, op.path);
-    transportOps.push(Object.freeze({ kind: "delete", path: clone_live_path(op.path), prev: current, next: undefined }));
-  }
-  const frozenTransportOps = Object.freeze(transportOps);
-  return Object.freeze({ changed: frozenTransportOps.length > 0,
-    ops: Object.freeze(frozenTransportOps.map(materialize_livemap_projected_op)), transportOps: frozenTransportOps });
-}
-
-function plan_constructive_set_write_op(
-  root: HsonNode,
-  op: LiveMapConstructiveSetWriteOp,
-): readonly LiveMapProjectedDataOp[] {
-  if (kind_live_path(root, op.path) !== "object") {
-    throw new Error(`LiveMap set path is not an object: ${format_live_path(op.path)}`);
-  }
-  const ops: LiveMapProjectedDataOp[] = [];
-  // Shallow assignment, in submitted order; nested objects are endpoints.
-  for (const [key, value] of op.value.entries) {
-    const childPath = append_live_path(op.path, key);
-    const edit = set_live_path_from_projected(root, childPath, value);
-    if (!edit.changed) continue;
-    ops.push(Object.freeze({ kind: "set", path: childPath, prev: edit.prev, next: value }));
-  }
-  return Object.freeze(ops);
-}
-
-function must_resolved_projected_value(
-  action: "delete" | "replace" | "set",
-  path: LivePath,
-  value: OrderedProjectedValue | undefined,
-): OrderedProjectedValue {
-  if (value !== undefined) return value;
-  throw new Error(`LiveMap ${action} path does not resolve: ${format_live_path(path)}`);
-}
-
-/** Compile one already-admitted replay operation into carrier-native planning. */
-function projected_write_op_from_transport(op: LiveMapProjectedDataOp): Exclude<LiveMapCoreWriteOp, LiveMapConstructiveSetWriteOp> {
-  if (op.kind === "set" && op.path.length === 0) {
-    const assignment: LiveMapRootAssignmentWriteOp = {
-      kind: "root-assignment", path: [], value: op.next,
-    };
-    return Object.freeze(assignment);
-  }
-  if (op.kind === "delete") {
-    return Object.freeze({ kind: "delete", path: clone_live_path(op.path) });
-  }
-  if (op.kind === "splice") {
-    return Object.freeze({
-      kind: "splice",
-      path: clone_live_path(op.path),
-      start: op.start,
-      deleteCount: op.removed.length,
-      items: op.inserted,
-    });
-  }
-  if (op.kind === "rename") {
-    return Object.freeze({
-      kind: op.kind,
-      path: clone_live_path(op.path),
-      from: op.from,
-      to: op.to,
-    });
-  }
-  if (op.kind === "move") {
-    return Object.freeze({
-      kind: op.kind,
-      path: clone_live_path(op.path),
-      from: op.from,
-      to: op.to,
-    });
-  }
-  return Object.freeze({
-    kind: op.kind,
-    path: clone_live_path(op.path),
-    value: op.next,
-  });
 }

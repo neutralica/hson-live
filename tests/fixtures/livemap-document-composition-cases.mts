@@ -1205,6 +1205,8 @@ function retained_composition_cases(check: (name: string, run: () => void) => vo
     assert.equal(entered,true);assert.equal(map.rev,2);
     for(const management of [true,false]) {
       const m=hsonLiveMap.fromLibraries({parts:{ parts: {x:part('<p hson:part/>')} }}),aggregate=owner(m),manager={};
+      // This witness exercises reentrancy during the explicitly requested legacy hosted envelope.
+      aggregate.captureHosted();
       const descriptor=Object.getOwnPropertyDescriptor(Object.prototype,"toJSON");let entered=false;
       Object.defineProperty(Object.prototype,"toJSON",{configurable:true,value(this:unknown){
         if(!entered&&typeof this==="object"&&this!==null&&Reflect.get(this,"kind")==="library-add"){

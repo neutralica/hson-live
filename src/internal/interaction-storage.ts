@@ -11,11 +11,9 @@ type InteractionDraftCapability = Readonly<{
 }>;
 
 const DRAFTS = new WeakMap<object, InteractionDraftCapability>();
-/** Every constructed LiveMap owns this binding, including featureless Echo clients. */
+/** Provision the canonical domain when an interaction consumer needs it. */
 export function require_interaction_system_internal(aggregate: InternalLiveMapAggregateAuthority): LiveMapSystemIdentity {
-  const identity = aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY);
-  if (identity === undefined) throw new Error("LiveMap lacks the required canonical interaction binding.");
-  return identity;
+  return aggregate.interactionSystem();
 }
 
 export function commit_interaction_edit_internal(aggregate: InternalLiveMapAggregateAuthority,
@@ -26,10 +24,10 @@ export function commit_interaction_edit_internal(aggregate: InternalLiveMapAggre
 
 export function register_interaction_draft_internal(
   draft: object,
-  system: LiveMapSystemIdentity,
+  system: () => LiveMapSystemIdentity,
   update: (edit: (current: OrderedProjectedValue) => OrderedProjectedValue) => void,
 ): void {
-  DRAFTS.set(draft, Object.freeze({ system, update }));
+  DRAFTS.set(draft, Object.freeze({ get system() { return system(); }, update }));
 }
 
 export function interaction_draft_capability_internal(

@@ -1,3 +1,4 @@
+import { qualify_data_material } from "./livemap.data-installation.js";
 import { register_document_location_refinements, type DocumentLocationRefinement } from "./livemap.document-refinement.js";
 import { canonical_flat_correspondence } from "./livemap.document.flat-effects.js";
 import { document_event_contributions } from "../../internal/document-events.js";
@@ -39,7 +40,7 @@ import { apply_portable_document_css_op, canonical_portable_document_css_op } fr
 import { portable_document_stylesheet_equal } from "../../internal/css/portable-document-stylesheet.js";
 import { register_echo_map_capability_internal } from "../../internal/echo-map-capability.js";
 import { mark_browser_html_producer } from "../../internal/browser-html-producer.js";
-import { commit_interaction_edit_internal, INTERACTION_RESERVED_LIBRARY_KEY, INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME, require_interaction_system_internal } from "../../internal/interaction-storage.js";
+import { commit_interaction_edit_internal, INTERACTION_RESERVED_LIBRARY_KEY, INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { is_persisted_quid } from "../../core/persisted-quid.js";
 import type { HsonNode, JsonValue, Primitive } from "../../core/types.js";
@@ -783,8 +784,12 @@ function make_livemap_library_receiver(
     const quads = own_document_quads(definition);
     const css = Object.hasOwn(initialCss, name) ? initialCss[name]
       : clientSnapshot?.libraries.find(entry => entry.name === name)?.css;
+    const dataMaterial = family === "data" && definition.validation === undefined && css === undefined && quads === undefined
+      && definition.scopes === undefined && definition.compositionScopes === undefined && definition.compositionStyles === undefined
+      ? qualify_data_material(root, schema, `Library ${name}`, false) : undefined;
     return {
       root,
+      ...(dataMaterial === undefined ? {} : { dataMaterial }),
       ...(definition.part === undefined ? {} : { part: definition.part }),
       hsonSchema: schema,
       family,
@@ -815,17 +820,7 @@ function make_livemap_library_receiver(
     add(definition, identity);
   }
 
-  aggregate.configureHostedRegistry([...named.values()].map((entry) => {
-    const definition = definitions.find(definition => definition.name === entry.name)!;
-    const validation = definition.validation;
-    return Object.freeze({
-      name: entry.name,
-      identity: entry.identity,
-      mode: classify_live_root_mode(definition.root, definition.family),
-      schema: entry.schema,
-      ...(validation === undefined ? {} : { validation }),
-    });
-  }));
+  aggregate.configureLibraries(definitions.map(definition => definition.name));
   if (clientSnapshot !== undefined) aggregate.configureClientComposition(clientSnapshot, scoped);
   // Admission has transferred graph ownership. This receiver's long-lived
   // closures must not retain complete Part admission values through the initial
@@ -861,12 +856,11 @@ function make_livemap_library_receiver(
     const included = new Set([...data, ...documents]);
     // Source registry order makes equivalent selections deterministic.
     const entries = applications.filter(entry => included.has(entry.name));
-    const captured = aggregate.captureSelectedLibraries(entries.map(entry => entry.name), false, forLocus);
+    const captured = aggregate.captureSelectedLibraries(entries.map(entry => entry.name), true, forLocus);
     const selectedEntry = html === undefined ? undefined : named.get(html);
     if (demanded !== undefined && selectedEntry === undefined) throw new Error("SSR subject cut requires a selected HTML Library.");
     const ssr = demanded === undefined || selectedEntry === undefined ? undefined
       : aggregate.captureDocumentSsr(selectedEntry.identity, demanded);
-    const system = require_interaction_system_internal(aggregate);
     const registry = registry_from_entries(source.libraries.filter(entry =>
       included.has(entry.name) || entry.scope === "hson-internal"));
     const material: SelectedLibraryState[] = captured.libraries.map(library => {
@@ -880,17 +874,14 @@ function make_livemap_library_receiver(
     });
     const entry = registry.libraries[registry.libraries.length - 1];
     if (entry === undefined) throw new Error("Interaction system registry is unavailable.");
-    material.push({ name: entry.name, root: project_interaction_state_internal(aggregate.systemRoot(system), new Set(documents)) });
+    material.push({ name: entry.name, root: project_interaction_state_internal(captured.system!, new Set(documents)) });
     const libraryRoots = material.map(({ name, root, css, quads, scopes }, index) => {
       const { mode, schema, schemaDigest } = registry.libraries[index]!;
       return Object.freeze({ name, mode, schema, schemaDigest, root: encode_hosted_root(root, HOSTED_MAX_SNAPSHOT_BYTES),
         ...(quads === undefined ? {} : { quads }), ...(css === undefined ? {} : { css }),
         ...(scopes === undefined ? {} : { scopes }) });
     });
-    const after = aggregate.hostedPosition();
-    if (captured.revision !== after.revision || captured.authority !== after.authority || source.digest !== after.registryDigest) {
-      throw new Error("LiveMap state changed during cut.");
-    }
+    checkCapture();
     const snapshot: LiveMapSnapshot = Object.freeze({ format: "hson-livemap-libraries-snapshot", revision: captured.revision,
       registry, registryDigest: registry.digest, libraries: Object.freeze(libraryRoots) });
     // A produced cut can be restored from its detached graphs. Only the
@@ -1008,7 +999,7 @@ function make_livemap_library_receiver(
     const binding = named.get(name);
     if (binding === undefined) return undefined;
     const schema = aggregate.librarySchema(binding.identity);
-    const contract = aggregate.hostedRegistry().libraries.find(entry => entry.name === name && entry.scope === undefined);
+    const contract = aggregate.libraryBinding(binding.identity);
     if (contract === undefined) throw new Error("Library registry binding is unavailable.");
     return { family: binding.family === "document" ? "doc" : contract.validation === PART_COLLECTION_VALIDATION ? "parts" : "data",
       schema, handle: selected(name) };
@@ -1042,12 +1033,12 @@ function make_livemap_library_receiver(
   let actions: InteractionLocalBehaviors | undefined;
   const libraries = Object.freeze({
     get actions(): InteractionLocalBehaviors { return actions ??= make_livemap_actions(map); },
-    get rev() { return aggregate.hostedPosition().revision; },
+    get rev() { return aggregate.revision(); },
     ...make_family_selectors(resolve),
     batch,
     addLibraries,
     replay: (commit: LiveMapCommit): LiveMapCommit => {
-      if (commit.kind !== "map" || !commit.changed || commit.prevRev !== aggregate.hostedPosition().revision
+      if (commit.kind !== "map" || !commit.changed || commit.prevRev !== aggregate.revision()
         || commit.rev !== commit.prevRev + 1 || commit.operations.length !== 1) {
         throw new Error("LiveMap replay requires the next canonical supported commit.");
       }
@@ -1115,7 +1106,7 @@ function make_livemap_library_receiver(
     assert_hson_identifier_name(collection, "Library");
     assert_hson_identifier_name(member, "Part");
     const entry = named.get(collection);
-    const contract = aggregate.hostedRegistry().libraries.find(candidate => candidate.name === collection);
+    const contract = entry === undefined ? undefined : aggregate.libraryBinding(entry.identity);
     if (entry === undefined) throw new Error(`Unknown Part collection ${JSON.stringify(collection)} while selecting ${JSON.stringify(`${collection}/${member}`)}.`);
     if (entry.family !== "data" || contract?.validation !== PART_COLLECTION_VALIDATION) {
       throw new Error(`Library ${JSON.stringify(collection)} is not a governed Part collection; register it with definition: { parts }.`);
@@ -1169,7 +1160,7 @@ function make_livemap_library_receiver(
   if (clientSnapshot !== undefined) CLIENT_LOCAL_LIBRARY_ADMISSION.set(libraries,
     (definitions, css, installed, assertAcceptance, interactionAdds) => addLibrariesInternal(definitions, css, true, assertAcceptance, installed, undefined, interactionAdds));
   register_echo_map_capability_internal(libraries, Object.freeze({
-    revision: () => aggregate.hostedPosition().revision,
+    revision: () => aggregate.revision(),
     documentMaps: () => Object.freeze([...named.values()]
       .filter((entry) => entry.family === "document"
         && (clientSnapshot === undefined || clientSnapshot.registry.libraries.some((projected) => projected.name === entry.name)))
@@ -1393,8 +1384,8 @@ function make_data_library(
   aggregate: ReturnType<typeof internal_livemap_aggregate_authority>,
   public_commit: (commit: LiveMapAggregateCommit) => LiveMapCommit,
 ): LiveMapDataLibrary {
-  const contract = aggregate.hostedRegistry().libraries.find((entry) => entry.name === library.name);
-  if (contract === undefined || contract.scope !== undefined || !is_data_livemap_mode(contract.mode)) {
+  const contract = aggregate.libraryBinding(library.identity);
+  if (contract === undefined || !is_data_livemap_mode(contract.mode)) {
     throw new Error(`LiveMap Library ${JSON.stringify(library.name)} is not a data Library.`);
   }
   const snap = (path: LivePath = []): JsonValue | undefined => aggregate.snap(library.identity, path);
@@ -1479,7 +1470,7 @@ function make_data_library(
       }]);
     };
     const facade = {
-      get rev() { aggregate.librarySchema(library.identity); return aggregate.hostedPosition().revision; },
+      get rev() { aggregate.librarySchema(library.identity); return aggregate.revision(); },
       path: () => { aggregate.librarySchema(library.identity); return clone_live_path(stablePath); },
       snap: () => read() as TValue,
       hson,
@@ -1554,7 +1545,7 @@ function make_data_library(
   }
   const facade: LiveMapDataLibrary = {
     mode: contract.mode,
-    get rev() { aggregate.librarySchema(library.identity); return aggregate.hostedPosition().revision; },
+    get rev() { aggregate.librarySchema(library.identity); return aggregate.revision(); },
     root: () => contract.validation === PART_COLLECTION_VALIDATION ? aggregate.root(library.identity) : clone_node(aggregate.root(library.identity)),
     snap: library_snap,
     hson: () => canonical(),
@@ -1605,8 +1596,8 @@ function make_document_library(
   aggregate: ReturnType<typeof internal_livemap_aggregate_authority>,
   public_commit: (commit: LiveMapAggregateCommit) => LiveMapCommit,
 ): LiveMapDocumentLibrary {
-  const contract = aggregate.hostedRegistry().libraries.find((entry) => entry.name === library.name);
-  if (contract === undefined || contract.scope !== undefined || contract.mode !== "document") {
+  const contract = aggregate.libraryBinding(library.identity);
+  if (contract === undefined || contract.mode !== "document") {
     throw new Error(`LiveMap Library ${JSON.stringify(library.name)} is not a document Library.`);
   }
 
@@ -1692,7 +1683,7 @@ function make_document_library(
 
   const controller = Object.freeze({
     mode: "document" as const,
-    rev: () => aggregate.hostedPosition().revision,
+    rev: () => aggregate.revision(),
     captureFence: () => aggregate.captureFence(),
     root,
     overlay: () => aggregate.documentOverlay(library.identity),
@@ -1747,7 +1738,7 @@ function make_document_library(
 
   const raw_at = make_livemap_document_location_factory(
     Object.freeze({
-      get rev() { aggregate.librarySchema(library.identity); return aggregate.hostedPosition().revision; },
+      get rev() { aggregate.librarySchema(library.identity); return aggregate.revision(); },
       root,
     }),
     "document",
@@ -2022,7 +2013,7 @@ function make_document_library(
     stopLifetime = observe_quad(guard);
     return make_livemap_document_quad_location(
       () => guard.path(),
-      retire, quad_at, multi_commit, () => aggregate.hostedPosition().revision, quad_edit,
+      retire, quad_at, multi_commit, () => aggregate.revision(), quad_edit,
       listenAt,
       path => ({ snap: () => document_markup(root(), path), hson: () => document_hson(quad_at(path).snap()) }),
       name => selected.enter === undefined ? undefined : select_quad(name, selected.enter),
@@ -2033,7 +2024,7 @@ function make_document_library(
     mode: "document" as const,
     snap, hson, must: required_reads(snap, hson),
     watch: listener => raw_at([]).watch(() => listener(snap())),
-    get rev() { aggregate.librarySchema(library.identity); return aggregate.hostedPosition().revision; },
+    get rev() { aggregate.librarySchema(library.identity); return aggregate.revision(); },
     css: make_livemap_document_css(
       () => { reconcile_document_css(facade); return aggregate.stylesheet(library.identity); },
       commitCss,

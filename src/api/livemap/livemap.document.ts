@@ -1,5 +1,5 @@
 import { assert_complete_document } from "../../internal/complete-document.js";
-import { ARR_TAG, ELEM_TAG, OBJ_TAG, ROOT_TAG, STR_TAG, VAL_TAG } from "../../core/constants.js";
+import { ELEM_TAG, ROOT_TAG, STR_TAG } from "../../core/constants.js";
 import { assert_invariants } from "../../core/assert-invariants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
@@ -8,6 +8,7 @@ import { build_livemap_document_identity_overlay, type LiveMapDocumentIdentityOv
 import { admit_owned_livemap_root } from "./livemap.node-admission.js";
 import { build_livemap_projected_identity_overlay, type LiveMapProjectedIdentityOverlay } from "./livemap.projected.identity.js";
 import { assert_document_special_tags } from "../../core/document-special-tags.js";
+import { data_root_shape } from "./livemap.data-installation.js";
 
 export type PreparedLiveMapRoot = Readonly<{
   root: HsonNode;
@@ -70,9 +71,8 @@ export function classify_live_root_mode(root: HsonNode, family?: "data" | "docum
 
 function classify_live_root_shape(root: HsonNode, family?: "data" | "document"): LiveMapRootMode {
 
-  if (root.$_tag === OBJ_TAG) return "data-object";
-  if (root.$_tag === ARR_TAG) return "data-array";
-  if (family === "data" && (root.$_tag === STR_TAG || root.$_tag === VAL_TAG)) return primitive_data_mode(root);
+  const data = data_root_shape(root, family === "data");
+  if (data !== undefined) return data;
   if (root.$_tag !== ROOT_TAG) {
     throw new Error(
       `LiveMap canonical root must be <${ROOT_TAG}>; observed <${root.$_tag}> with ${root.$_content.length} top-level content item(s).`,
@@ -88,23 +88,11 @@ function classify_live_root_shape(root: HsonNode, family?: "data" | "document"):
     );
   }
 
-  if (cluster.$_tag === OBJ_TAG) return "data-object";
-  if (cluster.$_tag === ARR_TAG) return "data-array";
-  if (family === "data" && (cluster.$_tag === STR_TAG || cluster.$_tag === VAL_TAG)) return primitive_data_mode(cluster);
   if (cluster.$_tag === ELEM_TAG) return "document";
   if (cluster.$_tag === STR_TAG || is_ordinary_element_node(cluster)) return "document";
   throw new Error(
     "LiveMap canonical root has unsupported top-level content; expected data cluster or document content.",
   );
-}
-
-function primitive_data_mode(node: HsonNode): DataLiveMapMode {
-  if (node.$_tag === STR_TAG) return "data-string";
-  const value = node.$_content[0];
-  if (value === null) return "data-null";
-  if (typeof value === "boolean") return "data-boolean";
-  if (typeof value === "number") return "data-number";
-  throw new Error("LiveMap primitive data root is malformed.");
 }
 
 /** Convert parser/detached element carriers into the one retained document root shape. @internal */

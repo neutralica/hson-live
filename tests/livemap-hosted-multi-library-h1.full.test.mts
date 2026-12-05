@@ -102,6 +102,7 @@ check("one hosted commit carries ordered qualified semantics plus one exact witn
   const aggregate = internal_livemap_aggregate_authority(map);
   const [alpha, beta, page] = aggregate.libraries();
   if (alpha === undefined || beta === undefined || page === undefined) throw new Error("Expected four hosted Libraries");
+  aggregate.captureHosted();
   const commit = aggregate.commit([
     { target: aggregate.target(alpha, ["negativeZero"]), kind: "set", value: -0 },
     { target: aggregate.target(beta, ["enabled"]), kind: "set", value: false },
