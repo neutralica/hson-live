@@ -17,4 +17,13 @@ Evidence, candidate identity and measurement detail are in [EVIDENCE.md](EVIDENC
 
 Verified the managed branch at `eabd30c1`, tree `892a5927e06ea93b1894542211fdbc898db05c44`, with a clean index and working tree. The reported Milestone 1 candidate is its parent. Confirmed the recorded independent follow-up on the lazy-initialization fixes and the last production checkpoint. Main was clean at `df771cc4`.
 
-Next, separate the canonical Document handoff and authored operation adapter, then verify the shared installation and editing paths.
+The first implementation slice separated the canonical Document handoff from the authored operation adapter.
+
+| Checkpoint | Result |
+| --- | --- |
+| `c48bcb09` | Qualified Document material, shared destination binding, source authoring capability and Node/Worker atomicity fixture. |
+| `77331e69` | Preserved per-definition ownership and exact portable coordinates, reused prepared scoped current-cut state and corrected moved Editor imports. Independently re-reviewed. |
+
+Milestone 2 is at the owner review boundary. Completed flat and scoped Documents can be installed and edited through the existing graph owner with no supplied authoring capability. The two-occurrence fixture verifies one coherent accepted deletion and complete rollback of a cross-Library batch. The exact candidate and validation are recorded in [EVIDENCE.md](EVIDENCE.md).
+
+The next implementation slice starts with the ordered semantic transition handoff and pre-acceptance Locus publication preparation described in [PLAN.md](PLAN.md). The public mixed-family dependency remains open. Keep all Milestone 3 changes outside this checkpoint.
