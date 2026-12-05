@@ -1,12 +1,10 @@
-import { compose_client_projection_internal } from "./echo.projection.js";
 import { admit_authority_projection_snapshot, authority_projection_as_client_composition_internal, client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
-import type { AuthorityProjectionSnapshot, LocusLocalInitializer } from "../../types/locus.projection.types.js";
+import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
 import type { PortableAggregateSnapshot } from "../livemap/livemap.hosted.internal.types.js";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusDisposer } from "../../types/locus.types.js";
 import type { EchoMapManagementLease } from "../../internal/echo-map-capability.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
-import type { HostedLiveMapSnapshot } from "../../types/livemap.types.js";
 import type { PortableAggregateCommit, PrivateScopedAggregateCommit } from "../livemap/livemap.hosted.js";
 import type { LiveMapLibraryAddOperation } from "../../types/livemap.types.js";
 import { install_client_projected_topology_internal, reconcile_client_projection_snapshot_internal } from "../livemap/livemap.libraries.js";
@@ -16,20 +14,14 @@ import type { EchoReplicaCapability } from "./echo.replica.js";
 /** @internal Aggregate exact-replica management and terminal lifetime. */
 export type EchoAggregateReplicaCapability = EchoReplicaCapability<LiveMap | undefined> & Readonly<{
   attachMap: (map: LiveMap) => void;
-  captureHosted: () => HostedLiveMapSnapshot;
   hostedPosition: () => Readonly<{ authority: HostedAuthorityFence; revision: number; registryDigest: string }>;
   clientProjection: () => Readonly<{ authority: HostedAuthorityFence; registry: HostedRegistry; revision: number; libraries: readonly string[] }> | undefined;
   restoreHosted: (snapshot: PortableAggregateSnapshot, assertAcceptance?: () => void) => void;
   captureRestorationFence: () => () => void;
   captureManagementFence: () => () => void;
   replayHosted: (commit: Omit<PortableAggregateCommit, "operations"> & Pick<PrivateScopedAggregateCommit, "operations">, authorityRev?: number, assertAcceptance?: () => void) => number;
-  /** Replay complete scoped evidence under the containing hosted position. */
-  replayScopedHosted: (commit: PrivateScopedAggregateCommit) => number;
   /** Complete private restoration under the existing projected contract. */
   restoreScopedProjection: (snapshot: AuthorityProjectionSnapshot, assertAcceptance?: () => void) => void;
-  initializeScopedDocuments: (documents: readonly Readonly<{
-    library: string; state: import("../livemap/livemap.document.scoped-portable.js").PortableDocumentScopedLibrary;
-  }>[]) => void;
   installProjectedTopology: (operation: LiveMapLibraryAddOperation, expectedRegistryDigest: string,
     system?: Readonly<{ format: "hson-exact-value"; payload: string }>, assertAcceptance?: () => void) => void;
   advanceHostedProgress: (progress: Readonly<{
@@ -76,10 +68,6 @@ export function create_echo_aggregate_replica_capability_internal(
       attachedManagementFence = aggregate.captureManagementFence(owner);
       map = next;
     },
-    captureHosted(): HostedLiveMapSnapshot {
-      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
-      return internal_livemap_aggregate_authority(map).captureHosted();
-    },
     hostedPosition() {
       if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
       return internal_livemap_aggregate_authority(map).hostedPosition();
@@ -99,9 +87,7 @@ export function create_echo_aggregate_replica_capability_internal(
     },
     restoreHosted(snapshot, assertAcceptance): void {
       if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
-      if (internal_livemap_aggregate_authority(map).clientProjection() === undefined) {
-        internal_livemap_aggregate_authority(map).restoreClientHostedManaged(owner, snapshot);
-      } else reconcile_client_projection_snapshot_internal(map, owner, snapshot, true, assertAcceptance);
+      reconcile_client_projection_snapshot_internal(map, owner, snapshot, true, assertAcceptance);
     },
     replayHosted(commit, authorityRev, assertAcceptance): number {
       if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
@@ -119,12 +105,6 @@ export function create_echo_aggregate_replica_capability_internal(
         prevRev: commit.prevRev, rev: commit.rev, operationCount: commit.operations.length, operations: commit.operations,
       }, authorityRev, true, check).rev;
     },
-    replayScopedHosted(commit): number {
-      if (disposed) throw terminalError();
-      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
-      const aggregate = internal_livemap_aggregate_authority(map);
-      return aggregate.replayClientHostedManaged(owner, commit, aggregate.clientProjection()?.revision, true).rev;
-    },
     restoreScopedProjection(snapshot, assertAcceptance): void {
       if (disposed || map === undefined) throw terminalError();
       const aggregate = internal_livemap_aggregate_authority(map);
@@ -135,11 +115,6 @@ export function create_echo_aggregate_replica_capability_internal(
       if (admitted.projectionDigest !== expectedDigest) throw new Error("Scoped restoration projection is unauthorized.");
       assertCurrent();
       reconcile_client_projection_snapshot_internal(map, owner, composition, true, () => { assertCurrent(); assertAcceptance?.(); });
-    },
-    initializeScopedDocuments(documents): void {
-      if (disposed) throw terminalError();
-      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
-      internal_livemap_aggregate_authority(map).initializeClientScopedDocumentsManaged(owner, documents);
     },
     installProjectedTopology(operation, expectedRegistryDigest, system, assertAcceptance): void {
       if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
@@ -235,12 +210,4 @@ export function create_echo_aggregate_replica_capability_internal(
       for (const listener of changing) listener();
     },
   });
-}
-
-/** Complete private Locus state -> fresh Echo composition. No endpoint, public
- * constructor, recovery orchestration, or flat-then-scoped enrichment. @internal */
-export function create_echo_scoped_replica_internal(snapshot: AuthorityProjectionSnapshot,
-  local: readonly LocusLocalInitializer[] = []): EchoAggregateReplicaCapability {
-  const map = compose_client_projection_internal(snapshot, local, true);
-  return create_echo_aggregate_replica_capability_internal(map);
 }

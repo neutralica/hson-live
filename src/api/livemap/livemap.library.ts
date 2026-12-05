@@ -6,7 +6,6 @@ import type { PreparedLiveMapRoot } from "./livemap.document.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import type { LiveMapProjectedIdentityOverlay } from "./livemap.projected.identity.js";
 import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
-import type { HostedAggregateCommit } from "./livemap.hosted.js";
 import type { LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import type { LiveMapSystemIdentity } from "./livemap.system.js";
 import type { PortableDocumentStylesheet } from "../../internal/css/portable-document-stylesheet.js";
@@ -71,8 +70,7 @@ export type LiveMapAggregateCommit = Readonly<{
   operations: readonly LiveMapAggregateOperation[];
   /** The shared portable topology effect for local and hosted admission. */
   topology?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation;
-  /** Exact named replay envelope when this aggregate has a configured hosted registry. @internal */
-  hosted?: HostedAggregateCommit;
+
 }>;
 
 /** Narrow internal write request used only by aggregate-library tests. @internal */

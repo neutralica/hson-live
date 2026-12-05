@@ -5,13 +5,12 @@ import { assert_portable_document_css_correspondence, decode_document_quads } fr
 import { sha256_sync } from "../../core/sha256-sync.js";
 import { hson_schema_digest, hson_schema_source_digest } from "../schema/hson-schema.js";
 import type { PortableAggregateSnapshot } from "../livemap/livemap.hosted.internal.types.js";
-import type { HostedLiveMapSnapshot } from "../../types/livemap.types.js";
 import type { HsonSchemaData } from "../transform/transform.types.js";
 import type { AuthorityProjectionSnapshot, LocusProjectionSystemFeature } from "../../types/locus.projection.types.js";
 import type { HostedRegistryEntry } from "../livemap/livemap.hosted.js";
 import type { LocusEffectiveProjection } from "./locus.projection.js";
 import { locus_projection_contract_digest } from "./locus.projection.js";
-import { assert_hosted_libraries_snapshot_shape, decode_hosted_root, encode_hosted_root, registry_from_entries, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
+import { decode_hosted_root, encode_hosted_root, registry_from_entries, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
 import { HsonSchema } from "../schema/hson-schema.js";
 import { classify_live_root_mode } from "../livemap/livemap.document.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
@@ -257,43 +256,6 @@ export function decode_authority_projection_snapshot(encoded: string): Authority
     const parsed: unknown = JSON.parse(encoded);
     if (JSON.stringify(parsed) !== encoded) return fail();
     return admit_authority_projection_snapshot(parsed);
-  } catch { return fail(); }
-}
-
-/** Pure projection of one atomic authority cut under an already-normalized session scope. */
-export function project_authority_snapshot(
-  complete: HostedLiveMapSnapshot,
-  effective: LocusEffectiveProjection,
-): AuthorityProjectionSnapshot {
-  try {
-    assert_hosted_libraries_snapshot_shape(complete);
-    assert_locus_interaction_binding(complete.registry);
-    if (complete.authority.logicalMapId !== effective.authority.logicalMapId
-      || complete.authority.incarnationId !== effective.authority.incarnationId) return fail();
-    const byName = new Map(complete.libraries.map((entry) => [entry.name, entry]));
-    const byContract = new Map(complete.registry.libraries.map((entry) => [entry.name, entry]));
-    const libraries = effective.libraries.map((contract): AuthorityProjectionLibrary => {
-      const captured = byName.get(contract.name);
-      const current = byContract.get(contract.name);
-      if (captured === undefined || current === undefined || current.scope !== undefined
-        || current.mode !== contract.mode || hson_schema_source_digest(current.schema) !== hson_schema_source_digest(contract.schema) || current.schemaDigest !== contract.schemaDigest
-        || current.rootCodec !== contract.rootCodec || current.validation !== contract.validation) return fail();
-      return Object.freeze({ ...contract, root: captured.root,
-        ...(own_document_quads(captured) === undefined ? {} : { quads: own_document_quads(captured) }),
-        ...(contract.mode === "document" ? { css: captured.css } : {}) });
-    });
-    const includedDocuments = new Set(libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
-    let system: AuthorityProjectionSnapshot["system"] = null;
-    if (effective.hasSystemFeature("interactions")) {
-      const captured = byName.get(INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME);
-      if (captured === undefined) return fail();
-      system = Object.freeze({ interactions: encode_hosted_root(project_interaction_state_internal(decode_hosted_root(captured.root), includedDocuments)) });
-    }
-    return admit_authority_projection_snapshot(Object.freeze({ format: AUTHORITY_PROJECTION_SNAPSHOT_FORMAT,
-      authority: effective.authority, revision: complete.revision, projectionDigest: effective.digest,
-      libraries, systemFeatures: effective.systemFeatures,
-      writableDocuments: effective.writableDocuments, system,
-    }));
   } catch { return fail(); }
 }
 

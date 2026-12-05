@@ -56,7 +56,6 @@ export type {
   LiveMapCutOptions,
   LiveMapCut,
   LiveMapHtmlCut,
-  HostedLiveMapSnapshot,
   LiveMapPathValue,
   LiveMapWriteValue,
   LiveMapSetValue,

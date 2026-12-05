@@ -1,13 +1,11 @@
 import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
-import type { HostedLiveMapSnapshot } from "../../types/livemap.types.js";
 import type { HsonNode } from "../../core/types.js";
 import { projected_value_from_hson_node } from "../../core/projected-value-graph.js";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
 import { interaction_descriptors_from_root } from "../../internal/interaction-partitions.js";
 import { decode_hosted_root, encode_hosted_root, make_portable_aggregate_commit, encode_authoritative_scoped_commit, encode_authoritative_topology_commit, make_hosted_registry, type HostedAggregateCommit, type PortableAggregateCommit, type PrivateScopedAggregateOperation, type HostedRegistryBinding } from "../livemap/livemap.hosted.js";
 import { encode_livemap_replay_transport } from "../livemap/livemap.transport.js";
-import { project_authority_snapshot } from "./locus.authority-projection-snapshot.js";
 import { HsonSchema } from "../schema/hson-schema.js";
 import { interaction_schema_internal, project_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { is_locus_effective_projection_internal, type LocusEffectiveProjection } from "./locus.projection.js";
@@ -82,32 +80,6 @@ export function decode_locus_live_projected_envelope_internal(
   return Object.freeze({ ...commit, format: "hson-portable-aggregate-commit" }) as Omit<PortableAggregateCommit, "operations"> & Readonly<{ operations: readonly PrivateScopedAggregateOperation[] }>;
 }
 
-/** Project one qualified transition between two exact cuts. */
-export function project_locus_live_revision_internal(
-  authority: HostedAggregateCommit,
-  before: HostedLiveMapSnapshot,
-  after: HostedLiveMapSnapshot,
-  effective: LocusEffectiveProjection,
-): LocusLiveProjectedEvent {
-  if (before.revision !== authority.prevRev || after.revision !== authority.rev
-    || authority.rev !== authority.prevRev + 1
-    || authority.authority.logicalMapId !== effective.authority.logicalMapId
-    || authority.authority.incarnationId !== effective.authority.incarnationId
-    || before.authority.logicalMapId !== effective.authority.logicalMapId
-    || after.authority.logicalMapId !== effective.authority.logicalMapId
-    || before.authority.incarnationId !== effective.authority.incarnationId
-    || after.authority.incarnationId !== effective.authority.incarnationId) {
-    throw new Error("Live projection authority transition is incompatible.");
-  }
-  // Snapshot validation stays with the Step 6B codec; the semantic boundary
-  // below also accepts detached prepared roots before authority acceptance.
-  const beforeVisible = project_authority_snapshot(before, effective);
-  const afterVisible = project_authority_snapshot(after, effective);
-  return project_locus_live_transition_internal(authority, effective,
-    beforeVisible.system === null ? undefined : decode_hosted_root(beforeVisible.system.interactions),
-    afterVisible.system === null ? undefined : decode_hosted_root(afterVisible.system.interactions));
-}
-
 const projected_registry_digests = new WeakMap<LocusEffectiveProjection, string>();
 
 export function projected_registry_digest(effective: LocusEffectiveProjection): string {
@@ -144,17 +116,6 @@ export function prepare_locus_live_representation(authority: HostedAggregateComm
 }
 
 type LocusLiveRepresentation = ReturnType<typeof prepare_locus_live_representation>;
-
-/** Project one installed transition for a receiving session. */
-export function project_locus_live_transition_internal(
-  authority: HostedAggregateCommit,
-  effective: LocusEffectiveProjection,
-  beforeSystemRoot?: HsonNode,
-  afterSystemRoot?: HsonNode,
-): LocusLiveProjectedEvent {
-  return project_prepared_locus_live_transition(authority, prepare_locus_live_representation(authority),
-    effective, beforeSystemRoot, afterSystemRoot);
-}
 
 /** Project a previously prepared representation while publishing the accepted turn. @internal */
 export function project_prepared_locus_live_transition(

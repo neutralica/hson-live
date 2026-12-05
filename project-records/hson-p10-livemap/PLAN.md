@@ -84,3 +84,17 @@ Keep the pending semantic transition and shared acceptance controller. Remove th
 Migrate legacy exact sender fixtures to genuine authoritative preparation where a wire assertion remains relevant. Exercise flat/scoped CSS correspondence, ordered Data effects, cross-Library restoration and negative receiver controls on supported ingress. Converge the remaining detached fixture-only replay comparison and obsolete projectors where the production Echo path covers the same guarantees. Keep existing wire contracts.
 
 The mixed public factory still activates source authoring and hosted codecs. The measured standalone Data closure at this checkpoint is 278,486 gzip bytes. Defer the family-specific public factory decision until installed-package measurements show whether internal capability separation is sufficient. A changed public factory or subpath requires owner approval. Full independent exact-commit certification follows the completed P10 integration candidate.
+
+## Milestone 4 deletion map
+
+Reconciled Preparation I's historical consumer inventory and the recorded Preparation II installation/transition decisions against the reviewed Milestone 3 tip.
+
+| Historical surface | Supported path that remains |
+| --- | --- |
+| Exact aggregate capture, rewind, replay, issued-epoch packet and owner proof strings in `livemap.core` and `livemap.hosted` | Public portable Library capture and restore, fresh Locus cuts, the runtime identity epoch, and native Document adoption |
+| `HostedLiveMapSnapshot` in the type layer and LiveMap subpath | `LiveMapSnapshot` and authorized projection contracts |
+| Full before/after projection in `locus.live-projection` and `locus.authority-projection-snapshot` | Selected current cuts and prepared transition projection with only the necessary interaction roots |
+| Detached scoped preparation, flat-to-scoped enrichment and Echo forwarding | Qualified initial Document installation, current-cut reconciliation and the common connected successor receiver |
+| Tests and graph profiling that requested exact capture to force evidence | Explicit pending authority publication or semantic observation, together with direct codec tests where the codec is still used |
+
+Preserve supported flat and scoped receiving, cut admission, issued identity state, exact Data and companion checks, public local restore and native realization. Retire fixtures whose assertion is original-object rewind or replay. Transfer stale and forged input, collision, identity retirement, atomic rejection and observation assertions to current operations. Re-measure the public mixed-family Data route with the same source workload after deletion.

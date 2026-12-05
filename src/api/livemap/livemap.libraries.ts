@@ -51,7 +51,6 @@ import type {
   LiveMapDocumentLibrary,
   LiveMapDocumentBindingSource,
   LiveMap,
-  HostedLiveMapSnapshot,
   LiveMapSnapshot,
   LiveMapInput,
   LiveMapDefinitions,
@@ -119,13 +118,10 @@ import { make_livemap_projected_identity_api, register_livemap_projected_identit
 import {
   assert_libraries_snapshot_bound,
   assert_libraries_snapshot_shape,
-  assert_hosted_libraries_snapshot_shape,
   assert_portable_aggregate_snapshot_shape,
-  portable_aggregate_snapshot_as_local,
   own_libraries_snapshot,
   own_locus_cut_snapshot_internal,
   own_portable_aggregate_snapshot,
-  make_portable_aggregate_snapshot,
   make_hosted_registry,
   registry_from_entries,
   decode_hosted_root,
@@ -1272,28 +1268,6 @@ function make_livemap_library_receiver(
     }, scoped, assertAcceptance);
   });
   return map;
-}
-
-/**
- * Construct an internal, fixed-registry client mirror from an exact aggregate
- * snapshot. The Locus client owns synchronization/current-state protocol handling.
- */
-export function make_livemap_hosted_mirror_from_snapshot_internal(
-  snapshot: HostedLiveMapSnapshot,
-): LiveMap {
-  assert_hosted_libraries_snapshot_shape(snapshot);
-  assert_libraries_snapshot_bound(snapshot);
-  return make_livemap_mirror_from_portable_aggregate_internal(make_portable_aggregate_snapshot(snapshot));
-}
-
-/** Construct an Echo replica from QUID-free client state and its protocol fence. */
-export function make_livemap_mirror_from_portable_aggregate_internal(
-  snapshot: PortableAggregateSnapshot,
-): LiveMap {
-  const local = portable_aggregate_snapshot_as_local(snapshot);
-  const mirror = make_livemap_mirror_from_snapshot_internal(local);
-  internal_livemap_aggregate_authority(mirror).restoreClientHosted(snapshot);
-  return mirror;
 }
 
 /** Construct the authority-owned partition of one composed Echo LiveMap. @internal */

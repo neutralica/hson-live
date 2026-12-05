@@ -88,12 +88,6 @@ export type LiveMapSnapshot = Readonly<{
   }>[];
 }>;
 
-/** Internal owner-local exact cut plus its hosted authority fence. */
-export type HostedLiveMapSnapshot = LiveMapSnapshot & Readonly<{
-  identity: Readonly<{ epoch: number; issuedQuids: readonly string[] }>;
-  authority: Readonly<{ logicalMapId: string; incarnationId: string }>;
-}>;
-
 /**
  * Runtime Proxy surface for ergonomic projected-path access.
  *

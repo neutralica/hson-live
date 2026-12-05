@@ -41,3 +41,7 @@ Verified the clean managed tip `0a31f4c2`, tree `75121f93aef49951d24df1786f85324
 The shared controller now publishes commit-positioned Document roots through the notification wave while Data watches and feeds retain delivery-time reads. Locus explicitly requests its bounded authority-wide representation before acceptance, and connected feeds consume that same representation. Echo still independently plans and verifies received effects. Exact-history removal and public dependency decisions are listed in [PLAN.md](PLAN.md).
 
 Milestone 3 is at the owner review boundary. The reviewed production source and fixture checkpoint passed focused Node, Worker, native Chrome, package and build checks. [EVIDENCE.md](EVIDENCE.md) records the candidate identities, review repairs and measurements. Work on Milestone 4 awaits its assignment.
+
+## Milestone 4
+
+The clean managed tip `d72694b3` is a records-only child of the reviewed `0b7f9b64`, tree `275317accd1899c653a8447a571af70e5d306ac6`. Main is clean at `df771cc4`. The updated caller map is in [PLAN.md](PLAN.md).

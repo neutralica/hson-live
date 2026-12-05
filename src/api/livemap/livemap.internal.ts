@@ -1,7 +1,7 @@
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 import type { HsonNode, JsonValue } from "../../core/types.js";
 import type { HsonSchema } from "../transform/transform.types.js";
-import type { HostedLiveMapSnapshot, LiveMapGraphCommit, LiveMapGraphOp, LiveMapSnapshot, LivePath } from "../../types/livemap.types.js";
+import type { LiveMapGraphCommit, LiveMapGraphOp, LiveMapSnapshot, LivePath } from "../../types/livemap.types.js";
 import type { LiveMapIdentityEpochController } from "./livemap.identity-epoch.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import type { LiveMapProjectedIdentityOverlay } from "./livemap.projected.identity.js";
@@ -181,30 +181,6 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   assertPublicMutationAllowed: () => void;
   /** Existing aggregate capture fence, also covering non-revisioned identity state. @internal */
   captureFence: () => () => void;
-  /** Private Library preparation only. Not an accepted transition or portable state. */
-  prepareScopedDocument: (library: LiveMapLibraryIdentity,
-    source: import("./livemap.document.composition.js").DocumentCompositionSource,
-  ) => import("./livemap.document.scoped-library.js").PreparedDocumentScopedLibrary;
-  /** Continue only a candidate prepared by this authority under its original fence. */
-  prepareScopedDocumentOperations: (
-    before: import("./livemap.document.scoped-library.js").PreparedDocumentScopedLibrary,
-    operations: readonly LiveMapGraphOp[],
-  ) => import("./livemap.document.scoped-library.js").PreparedDocumentScopedLibrary;
-  /** Operation-local incremental evidence; no public hosted/capture integration. */
-  captureScopedDocumentEffects: (candidate: import("./livemap.document.scoped-library.js").PreparedDocumentScopedLibrary) => string;
-  /** Preflight a complete ordered batch before staging receiving identities. */
-  prepareScopedDocumentEffectReplay: (before: import("./livemap.document.scoped-library.js").PreparedDocumentScopedLibrary,
-    input: unknown) => import("./livemap.document.scoped-library.js").PreparedDocumentScopedLibrary;
-  /** Observational capture of one authenticated private candidate; no public transport integration. */
-  captureScopedDocument: (candidate: import("./livemap.document.scoped-library.js").PreparedDocumentScopedLibrary
-  ) => import("./livemap.document.scoped-portable.js").PortableDocumentScopedLibrary;
-  /** Fresh-runtime, source-free reconstruction into an unpublished Library candidate. */
-  prepareScopedDocumentRestoration: (library: LiveMapLibraryIdentity, input: unknown
-  ) => import("./livemap.document.scoped-library.js").PreparedDocumentScopedLibrary;
-  /** Install initial scope correspondence over an already authorized graph. */
-  initializeClientScopedDocumentsManaged: (owner: object, documents: readonly Readonly<{
-    library: string; state: import("./livemap.document.scoped-portable.js").PortableDocumentScopedLibrary;
-  }>[]) => void;
   /** Explicit bounded SSR subject demand; never reads LiveTree CSS or acquires identity. */
   captureDocumentSsr: (library: LiveMapLibraryIdentity, demanded: readonly string[]) => DocumentSsrCandidate;
   /** Private initial receiver installation after owner-proven sparse acquisition. @internal */
@@ -293,19 +269,14 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   captureLibraries: () => LiveMapSnapshot;
   stylesheet: (library: LiveMapLibraryIdentity) => import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
   commitStylesheet: (library: LiveMapLibraryIdentity, operation: import("../../types/livemap.types.js").LiveMapCssOp) => LiveMapAggregateCommit;
-  captureHosted: () => HostedLiveMapSnapshot;
   restoreLibraries: (snapshot: LiveMapSnapshot, afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
     currentTopologyOnly?: boolean) => void;
   restorePortableLibraries: (snapshot: LiveMapSnapshot) => void;
-  restoreHosted: (snapshot: HostedLiveMapSnapshot, authorityOverride?: import("./livemap.hosted.js").HostedAuthorityFence) => void;
   /** QUID-free network snapshot; installs a fresh local identity epoch. @internal */
-  restoreClientHosted: (snapshot: import("./livemap.hosted.internal.types.js").PortableAggregateSnapshot) => void;
   restoreClientHostedManaged: (owner: object, snapshot: import("./livemap.hosted.internal.types.js").PortableAggregateSnapshot,
     afterTopologyInstall?: (projected: readonly Readonly<{ name: string; identity: LiveMapLibraryIdentity }>[],
       retired: readonly LiveMapLibraryIdentity[]) => void, scoped?: boolean, assertAcceptance?: () => void) => void;
   /** Apply a transport snapshot while this aggregate is client-managed. @internal */
-  replayHosted: (commit: HostedAggregateCommit) => LiveMapAggregateCommit;
-  replayClientHosted: (commit: import("./livemap.hosted.js").PortableAggregateCommit) => LiveMapAggregateCommit;
   replayClientHostedManaged: (owner: object, commit: import("./livemap.hosted.js").PortableAggregateCommit | import("./livemap.hosted.js").PrivateScopedAggregateCommit, authorityRev?: number, scoped?: boolean, assertAcceptance?: () => void) => LiveMapAggregateCommit;
   /** Apply a transport commit while this aggregate is client-managed. @internal */
   /** Advance a managed replica through one effect-free authority revision. @internal */

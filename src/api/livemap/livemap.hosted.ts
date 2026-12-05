@@ -35,7 +35,6 @@ import type {
   LiveMapGraphOp,
   LiveMapLibraryAddOperation,
   LiveMapRootMode,
-  HostedLiveMapSnapshot,
   LiveMapSnapshot,
   LivePath,
 } from "../../types/livemap.types.js";
@@ -79,7 +78,6 @@ export const HOSTED_MAX_LIBRARIES = 1_024;
 export const HOSTED_MAX_LIBRARY_NAME_BYTES = 1_024;
 export const HOSTED_MAX_OPERATIONS = 100_000;
 export const HOSTED_MAX_COMMIT_BYTES = 16 * 1_024 * 1_024;
-export const HOSTED_MAX_ISSUED_QUIDS = 1_000_000;
 
 const encoder = new TextEncoder();
 
@@ -424,79 +422,6 @@ export function make_hosted_topology_commit(
   return commit;
 }
 
-export function decode_hosted_commit(
-  input: HostedAggregateCommit,
-  registry: HostedRegistry,
-  bindingsByName: ReadonlyMap<string, HostedRegistryBinding>,
-): readonly DecodedHostedOperation[] {
-  const record = exact_record(input, "Hosted commit");
-  exact_keys(record, ["format", "authority", "registryDigest", "changed", "prevRev", "rev", "operations", "replay"], "Hosted commit");
-  if (record.format !== HOSTED_COMMIT_FORMAT || record.registryDigest !== registry.digest) {
-    throw new HostedAggregateRepresentationError("Hosted commit format or registry digest is incompatible.");
-  }
-  const authority = exact_record(record.authority, "Hosted commit authority");
-  exact_keys(authority, ["logicalMapId", "incarnationId"], "Hosted commit authority");
-  if (typeof authority.logicalMapId !== "string" || authority.logicalMapId.length === 0
-    || typeof authority.incarnationId !== "string" || authority.incarnationId.length === 0) {
-    throw new HostedAggregateRepresentationError("Hosted commit authority fence is malformed.");
-  }
-  if (typeof record.changed !== "boolean" || !valid_revision(record.prevRev) || !valid_revision(record.rev)) {
-    throw new HostedAggregateRepresentationError("Hosted commit revision envelope is malformed.");
-  }
-  const expectedRev = record.changed ? (record.prevRev as number) + 1 : record.prevRev;
-  if (record.rev !== expectedRev) throw new HostedAggregateRepresentationError("Hosted commit revisions are inconsistent.");
-  if (!Array.isArray(record.operations) || record.operations.length > HOSTED_MAX_OPERATIONS) {
-    throw new HostedAggregateRepresentationError("Hosted commit semantic operation sequence is malformed.");
-  }
-  const replayRecord = exact_record(record.replay, "Hosted commit replay payload");
-  exact_keys(replayRecord, ["operations"], "Hosted commit replay payload");
-  if (!Array.isArray(replayRecord.operations) || replayRecord.operations.length !== record.operations.length) {
-    throw new HostedAggregateRepresentationError("Hosted commit semantic and replay operation counts disagree.");
-  }
-  if ((record.changed as boolean) !== (record.operations.length > 0)) {
-    throw new HostedAggregateRepresentationError("Hosted commit changed flag disagrees with its operation sequence.");
-  }
-  assert_encoded_bound(input, HOSTED_MAX_COMMIT_BYTES, "Hosted commit");
-  return Object.freeze(record.operations.map((rawSemantic, index): DecodedHostedOperation => {
-    const semantic = exact_record(rawSemantic, "Hosted semantic operation", index);
-    exact_keys(semantic, ["library", "operation"], "Hosted semantic operation", index);
-    const evidence = exact_record((replayRecord.operations as readonly unknown[])[index], "Hosted replay operation", index);
-    exact_keys(evidence, ["library", "domain", "kind", "format", "payload"], "Hosted replay operation", index);
-    if (typeof semantic.library !== "string" || evidence.library !== semantic.library) {
-      throw new HostedAggregateRepresentationError("Hosted semantic and replay Library names disagree.", index);
-    }
-    const binding = bindingsByName.get(semantic.library);
-    if (binding === undefined) throw new HostedAggregateRepresentationError("Hosted commit references an unknown Library.", index);
-    const operation = semantic.operation as LiveMapAnyOp | import("../../types/livemap.types.js").LiveMapCssOp;
-    if (evidence.domain === "css") {
-      const css = decode_hosted_css_operation(String(evidence.payload), binding.mode);
-      const expected = encode_hosted_operation(binding.name, binding.mode, css);
-      if (evidence.kind !== css.kind || evidence.format !== expected.format
-        || evidence.payload !== expected.payload || !hosted_semantic_equal(operation, css)) {
-        throw new HostedAggregateRepresentationError("Hosted CSS operation and evidence disagree.", index);
-      }
-      return Object.freeze({ operationIndex: index, library: binding, semantic: css, css });
-    }
-    if (evidence.domain === "data") {
-      if (binding.mode === "document" || evidence.format !== LIVEMAP_STRUCTURAL_JSON_FORMAT) {
-        throw new HostedAggregateRepresentationError("Hosted data replay evidence is incompatible.", index);
-      }
-      const projected = require_single_projected_operation(String(evidence.payload), index);
-      if (evidence.kind !== projected.kind
-        || !hosted_semantic_equal(operation, materialize_livemap_projected_op(projected))) {
-        throw new HostedAggregateRepresentationError("Hosted semantic operation and exact replay evidence disagree.", index);
-      }
-      return Object.freeze({ operationIndex: index, library: binding, semantic: operation, projected });
-    }
-    const expected = encode_hosted_operation(binding.name, binding.mode, operation);
-    if (evidence.domain !== expected.domain || evidence.kind !== expected.kind
-      || evidence.format !== expected.format || evidence.payload !== expected.payload) {
-      throw new HostedAggregateRepresentationError("Hosted semantic operation and exact replay evidence disagree.", index);
-    }
-    return Object.freeze({ operationIndex: index, library: binding, semantic: operation, graph: decode_hosted_graph_operation(expected.payload, binding.mode) });
-  }));
-}
-
 /** Encode immutable authoritative evidence independently of a pending transition.
  * No authorization projection or live Library state participates. Disposable CSS
  * labels are alpha-renamed before projecting the portable effect. @internal */
@@ -777,24 +702,6 @@ export function decode_private_scoped_aggregate_commit(input: PrivateScopedAggre
   }));
 }
 
-/** Project exact authority capture into the full, QUID-free Echo snapshot format. */
-export function make_portable_aggregate_snapshot(authority: HostedLiveMapSnapshot): PortableAggregateSnapshot {
-  assert_hosted_libraries_snapshot_shape(authority);
-  const snapshot: PortableAggregateSnapshot = Object.freeze({
-    format: PORTABLE_AGGREGATE_SNAPSHOT_FORMAT,
-    revision: authority.revision,
-    registry: authority.registry,
-    registryDigest: authority.registryDigest,
-    libraries: Object.freeze(authority.libraries.map((entry) => Object.freeze({
-      ...entry,
-      root: encode_hosted_root(clone_hson_graph_without_quids(decode_hosted_root(entry.root))),
-    }))),
-    authority: authority.authority,
-  });
-  assert_portable_aggregate_snapshot_shape(snapshot);
-  return snapshot;
-}
-
 /** Reject all identity claims in a remote client snapshot before runtime installation. */
 export function assert_portable_aggregate_snapshot_shape(snapshot: unknown, scoped = false): asserts snapshot is PortableAggregateSnapshot {
   const record = exact_record(snapshot, "Hosted client snapshot");
@@ -816,34 +723,6 @@ export function assert_portable_aggregate_snapshot_shape(snapshot: unknown, scop
   for (const entry of record.libraries) admit_portable_hson_node(
     decode_hosted_root(entry.root, HOSTED_MAX_SNAPSHOT_BYTES), "hosted client snapshot");
   assert_encoded_bound(snapshot, HOSTED_MAX_SNAPSHOT_BYTES, "Hosted client snapshot");
-}
-
-/** Reuse the portable local installer while retaining a distinct client wire format. */
-export function portable_aggregate_snapshot_as_local(snapshot: PortableAggregateSnapshot): LiveMapSnapshot {
-  assert_portable_aggregate_snapshot_shape(snapshot);
-  return Object.freeze({
-    format: LIVEMAP_LIBRARIES_SNAPSHOT_FORMAT,
-    revision: snapshot.revision,
-    registry: snapshot.registry,
-    registryDigest: snapshot.registryDigest,
-    libraries: snapshot.libraries,
-  });
-}
-
-function hosted_semantic_equal(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) return false;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
-    return left.every((value, index) => hosted_semantic_equal(value, right[index]));
-  }
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
-  if (leftKeys.length !== rightKeys.length || leftKeys.some((key, index) => key !== rightKeys[index])) return false;
-  return leftKeys.every((key) => hosted_semantic_equal(
-    (left as Record<string, unknown>)[key],
-    (right as Record<string, unknown>)[key],
-  ));
 }
 
 function require_single_projected_operation(payload: string, operationIndex?: number): LiveMapProjectedDataOp {
@@ -935,23 +814,6 @@ function assert_libraries_snapshot_entries(record: Readonly<Record<string, unkno
 
 }
 
-export function assert_hosted_libraries_snapshot_shape(snapshot: unknown): asserts snapshot is HostedLiveMapSnapshot {
-  const record = exact_record(snapshot, "Hosted aggregate snapshot");
-  exact_keys(record, ["format", "revision", "registry", "registryDigest", "libraries", "identity", "authority"], "Hosted aggregate snapshot");
-  const authority = exact_record(record.authority, "Hosted snapshot authority");
-  exact_keys(authority, ["logicalMapId", "incarnationId"], "Hosted snapshot authority");
-  const identity = exact_record(record.identity, "Hosted snapshot identity");
-  exact_keys(identity, ["epoch", "issuedQuids"], "Hosted snapshot identity");
-  const semantic = Object.freeze({
-    format: record.format,
-    revision: record.revision,
-    registry: record.registry,
-    registryDigest: record.registryDigest,
-    libraries: record.libraries,
-  });
-  assert_libraries_snapshot_shape(semantic);
-}
-
 /** Capture every own Data field once, without invoking getters or retaining caller storage. */
 function capture_snapshot(input: unknown): unknown {
   try {
@@ -962,13 +824,9 @@ function capture_snapshot(input: unknown): unknown {
 }
 
 /** Qualify one detached restoration candidate before any compatibility decision. @internal */
-export function own_libraries_snapshot(input: LiveMapSnapshot | HostedLiveMapSnapshot): LiveMapSnapshot | HostedLiveMapSnapshot {
+export function own_libraries_snapshot(input: LiveMapSnapshot): LiveMapSnapshot {
   const candidate = capture_snapshot(input);
-  if (typeof candidate === "object" && candidate !== null && "identity" in candidate) {
-    assert_hosted_libraries_snapshot_shape(candidate);
-  } else {
-    assert_libraries_snapshot_shape(candidate);
-  }
+  assert_libraries_snapshot_shape(candidate);
   assert_libraries_snapshot_bound(candidate);
   return own_commit_description(candidate);
 }
