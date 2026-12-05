@@ -31,3 +31,13 @@ The next implementation slice starts with the ordered semantic transition handof
 ## Milestone 3
 
 Verified the clean managed tip `0a31f4c2`, tree `75121f93aef49951d24df1786f853244a1a70e47`, its records-only delta and the implementation parent `77331e69`. Main is clean at `df771cc4`. The scoped source map and implementation sequence are in [PLAN.md](PLAN.md).
+
+| Checkpoint | Result |
+| --- | --- |
+| `7dd1088e` | Consolidated direct Document and CSS planning, ordered semantic evidence, pending hosted preparation, and publication reuse. |
+| `550faeeb` | Closed the independent findings for local CSS ownership and normalization, authored operand qualification, and owned scoped publication. Both independent reviews closed this production source. |
+| `0b7f9b64` | Migrated detached receiver assertions to accepted semantics and corrected the pre-existing H3B fixture opt-in. Production source matches `550faeeb`. |
+
+The shared controller now publishes commit-positioned Document roots through the notification wave while Data watches and feeds retain delivery-time reads. Locus explicitly requests its bounded authority-wide representation before acceptance, and connected feeds consume that same representation. Echo still independently plans and verifies received effects. Exact-history removal and public dependency decisions are listed in [PLAN.md](PLAN.md).
+
+Milestone 3 is at the owner review boundary. The reviewed production source and fixture checkpoint passed focused Node, Worker, native Chrome, package and build checks. [EVIDENCE.md](EVIDENCE.md) records the candidate identities, review repairs and measurements. Work on Milestone 4 awaits its assignment.
