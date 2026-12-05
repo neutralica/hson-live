@@ -56,7 +56,7 @@ function receive(snapshot: PortableAggregateSnapshot, route: Route, local = fals
     if (cap) cap.replayHosted(commit, a.clientProjection()!.revision);
     else {
       const operations = commit.operations.filter(op => op.domain !== "document");
-      assert.equal(operations.length, commit.operations.length, "direct hosted uses ordinary portable operations");
+      assert.equal(operations.length, commit.operations.length, "managed ordinary replay uses ordinary portable operations");
       ordinary!.replay({ ...commit, operations });
     }
   }, dispose: () => { cap?.dispose(); ordinary?.dispose(); } };
@@ -71,22 +71,26 @@ function exact_evidence(commit: LiveMapAggregateCommit) {
   });
 }
 type Receiver = ReturnType<typeof receive>;
-function assert_detached_effects(r: Receiver, commit: LiveMapAggregateCommit, input: ReplayInput): void {
+function assert_current_effects(r: Receiver, commit: LiveMapAggregateCommit, input: ReplayInput): void {
   const operations = input.operations.filter(op => op.domain !== "document");
   assert.equal(operations.length, input.operations.length);
   const bindings = new Map<string, HostedRegistryBinding>(r.a.libraryBindings().map(binding => [binding.name, binding]));
   bindings.set(systemName, { identity: r.a.systemState(systemName)!, name: systemName,
     scope: "hson-internal", mode: "data-object", schema: interaction_schema_internal() });
   const expected = decode_portable_aggregate_commit({ ...input, operations }, r.a.hostedRegistry(), bindings);
-  const position = r.a.hostedPosition();
-  assert.deepEqual([position.authority, position.registryDigest, position.revision],
+  const position = r.a.clientProjection()!;
+  assert.deepEqual([position.authority, position.registry.digest, position.revision],
     [input.authority, input.registryDigest, input.rev]);
   assert.equal(commit.rev, commit.prevRev + 1);
   assert.equal(commit.operations.length, expected.length);
   commit.operations.forEach((entry, index) => {
     const received = expected[index]!;
     assert.equal(entry.target.library ?? entry.target.system, received.library.identity);
-    assert.deepEqual([entry.operation, entry.projected], [received.semantic, received.projected]);
+    if (entry.target.domain === "system") {
+      // Shared effects are independently verified before composing the receiving descriptor partition.
+      assert.equal(entry.projected?.kind, "replace");
+      assert.deepEqual(entry.projected?.path, ["descriptors"]);
+    } else assert.deepEqual([entry.operation, entry.projected], [received.semantic, received.projected]);
   });
 }
 
@@ -132,11 +136,11 @@ function rejects_atomically(r: Receiver, input: ReplayInput, expected: object | 
     assert.deepEqual([accepted, published, installed], [[], [], []]);
     assert.deepEqual([commits, restores, watches], [0, 0, 0]);
     r.replay(valid);
-    assert.equal(r.map.rev, revision + 1); assert.equal(r.a.hostedPosition().revision, r.map.rev);
+    assert.equal(r.map.rev, revision + 1); assert.equal(r.a.clientProjection()?.revision, valid.rev);
     assert.equal(r.a.clientProjection()?.revision ?? valid.rev, valid.rev);
     assert.equal(r.a.snap(r.id, ["n"]), 1); assert.equal(accepted.length, 1);
     assert.deepEqual(exact_evidence(accepted[0]!), valid.operations.map(({ format, payload }) => ({ format, payload })));
-    if (!projection) assert_detached_effects(r, accepted[0]!, valid);
+    if (!projection) assert_current_effects(r, accepted[0]!, valid);
     assert.deepEqual([published, installed], [[r.map.rev], [valid.rev]]);
     assert.deepEqual([commits, restores, watches], [1, 0, 1]);
     assert.equal(epoch.current(), epochNumber); assert.deepEqual(enumerate_livemap_issued_quids(epoch.issued()), issued);
@@ -243,7 +247,7 @@ export async function livemap_replay_evidence_cases(check: Check): Promise<void>
           assert.deepEqual(seen[0]!.operations.map(op => op.operation), accepted.operations.map(op => op.operation));
           assert.deepEqual(exact_evidence(seen[0]!), commit.operations.map(({ format, payload }) => ({ format, payload })));
           assert.ok(Object.is(r.a.snap(r.id, ["count"]), -0));
-          if (route !== "echo") assert_detached_effects(r, seen[0]!, commit);
+          if (route !== "echo") assert_current_effects(r, seen[0]!, commit);
           assert.equal(JSON.stringify(commit), bytes);
           assert.ok(Object.isFrozen(seen[0]!.operations[0]!.projected));
           assert.throws(() => r.replay(commit), { code: "STALE_REV" });
@@ -471,7 +475,7 @@ async function container_provenance_cases(check: Check): Promise<void> {
             r.replay(input); assert.equal(r.map.rev, revision + 1); assert.equal(accepted.length, 1);
             assert.deepEqual(r.a.snap(r.id, ["rows"]), repair ? [shape.wrap(2), shape.wrap(3)] : [shape.wrap(2)]);
             assert.equal(JSON.stringify(input), bytes);
-            if (route === "hosted") assert_detached_effects(r, accepted[0]!, input);
+            if (route === "hosted") assert_current_effects(r, accepted[0]!, input);
           } finally { stop(); r.dispose(); }
         }
       });
@@ -600,7 +604,7 @@ async function structural_provenance_cases(check: Check): Promise<void> {
           assert.deepEqual(project_live_path(r.a.systemRoot(system), ["descriptors"]),
             array([...array_value(h.read(["descriptors"])), ...(localBefore ? [localBefore] : [])]));
           assert.equal(JSON.stringify(input), bytes);
-          if (route === "hosted") assert_detached_effects(r, accepted[0]!, input);
+          if (route === "hosted") assert_current_effects(r, accepted[0]!, input);
         } finally { stop(); r.dispose(); }
       }
     });
@@ -700,11 +704,10 @@ async function composition_provenance_cases(check: Check): Promise<void> {
                   assert.ok(op.projected); return entry(op.projected, systemName);
                 });
                 const locals = localBefore ? [localBefore] : [];
-                const expected = route === "echo" ? steps.map(step => entry({ kind: "replace", path: ["descriptors"],
-                  prev: array([...step.prev, ...locals]), next: array([...step.next, ...locals]) }, systemName))
-                  : operations.slice(-steps.length);
+                const expected = steps.map(step => entry({ kind: "replace", path: ["descriptors"],
+                  prev: array([...step.prev, ...locals]), next: array([...step.next, ...locals]) }, systemName));
                 assert.equal(JSON.stringify(actual), JSON.stringify(expected), "accepted portable system evidence retains its exact bytes");
-                if (route === "hosted") assert_detached_effects(r, accepted[0]!, input);
+                if (route === "hosted") assert_current_effects(r, accepted[0]!, input);
               } finally { stop(); }
             }
           } finally { r.dispose(); }
@@ -834,7 +837,7 @@ async function final_validation_cases(check: Check): Promise<void> {
           const revision = next.map.rev; next.replay(input);
           assert.equal(next.map.rev, revision + 1); assert.deepEqual(next.a.snap(next.id, ["rows"]), [transient, 4]);
           assert.equal(accepted.length, 1);
-          if (route === "hosted") assert_detached_effects(next, accepted[0]!, input);
+          if (route === "hosted") assert_current_effects(next, accepted[0]!, input);
         } finally { stop(); next.dispose(); }
       }
     });
@@ -961,7 +964,7 @@ async function residual_replay_cases(check: Check): Promise<void> {
           assert.ok(Array.isArray(shared)); assert.ok(Array.isArray(composed));
           assert.deepEqual(composed.slice(0, shared.length), shared);
           assert.equal(composed.length, shared.length + (route === "echo" ? 1 : 0));
-          if (route !== "echo") assert_detached_effects(r, seen.at(-1)!, commit);
+          if (route !== "echo") assert_current_effects(r, seen.at(-1)!, commit);
         }
         assert.equal(seen.length, 3); assert.equal(positions.length, 3);
       } finally { off.forEach(stop => stop()); r.dispose(); }

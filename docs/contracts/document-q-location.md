@@ -47,7 +47,7 @@ Ordinary portable restoration issues fresh QUIDs and requires fresh handles, eve
 when Library and QUAD spellings repeat.
 
 Retirement is terminal for this public capability, including when a privileged
-same-runtime exact snapshot later reinstates the original QUID. A newly acquired
+owner-proven local Document operation later reinstates the original QUID. A newly acquired
 `.q(name)` capability may address that restored subject. Identity-preserving exact
 restoration does not retire a handle when the subject has remained continuously
 present. Generic internal identity handles retain their existing exact-restoration
@@ -61,8 +61,7 @@ topology callbacks can reenter, latches absence permanently, and unsubscribes on
 retirement or disposal. No caller must poll `active` during a retirement gap.
 The family also captures the canonical owning hosted `logicalMapId` and
 `incarnationId`. A successfully installed change to that pair retires it in this
-same pre-publication phase, even if exact restoration retains its QUID, epoch,
-overlay and path. Equal identity values preserve the family when a restore
+same pre-publication phase, even when its identity and path otherwise survive. Equal identity values preserve the family when a restore
 replaces only the fence object. Client-local Libraries are excluded using the
 owner's projected-Library identity set: replacing a remote authority does not
 retire their otherwise surviving local families. Reading this owner identity
@@ -85,8 +84,8 @@ after owner disposal. Independent child families still share that Echo owner lif
 Edit admission also checks the subject again before the existing controller
 accepts a candidate, using the existing aggregate `captureFence()` to cover
 revision, identity generation, registry, authority and incomplete identity
-transactions. Same-revision exact restoration therefore invalidates a planned
-outer edit even when the epoch and overlay object are unchanged. Input
+transactions. An installation at the same revision can still invalidate a
+planned outer edit. Input
 reentrancy cannot redirect the outer edit; independently accepted inner work
 remains published.
 

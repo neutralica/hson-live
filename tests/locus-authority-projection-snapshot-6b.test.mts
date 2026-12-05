@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { Hson, add_interaction, enable_interactions, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
-import { admit_authority_projection_snapshot, capture_locus_session_authority_projection_snapshot, decode_authority_projection_snapshot, encode_authority_projection_snapshot, capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { admit_authority_projection_snapshot, capture_locus_session_authority_projection_snapshot, capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { make_locus_session_manager } from "../src/api/locus/locus.session.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
@@ -58,13 +58,13 @@ await test("Authority projection snapshots round trip session state", async () =
   assert.equal(created.ok, true);
   const projected = capture_locus_session_authority_projection_snapshot(map, sessions, "projection-session");
   assert.deepEqual(projected, capture_selected_authority_projection_snapshot(map, effective));
-  const encoded = encode_authority_projection_snapshot(projected);
-  const decoded = decode_authority_projection_snapshot(encoded);
+  const encoded = JSON.stringify(projected);
+  const decoded = admit_authority_projection_snapshot(JSON.parse(encoded));
   for (const kind of ["empty metadata", "nested empty metadata"] as const) {
     const malformed = { ...decoded, libraries: decoded.libraries.map(entry => ({ ...entry,
       root: { ...entry.root, payload: corrupt_tagged_payload(entry.root.payload, kind) } })) };
     assert.throws(() => admit_authority_projection_snapshot(malformed));
-    assert.throws(() => decode_authority_projection_snapshot(JSON.stringify(malformed)));
+    assert.throws(() => admit_authority_projection_snapshot(JSON.parse(JSON.stringify(malformed))));
     assert.throws(() => client_projection_map({ authority: malformed,
       local: { localData: { json: { value: "safe" }, schema: DataSchema } } }));
   }
@@ -135,7 +135,7 @@ await test("Authority projection snapshots round trip session state", async () =
   const zeroSnapshot = capture_selected_authority_projection_snapshot(map, zero);
   assert.deepEqual(zeroSnapshot.libraries, []);
   assert.ok(zeroSnapshot.system);
-  assert.equal(encode_authority_projection_snapshot(zeroSnapshot).includes("ALLOWED_INTERACTION_SENTINEL"), false);
+  assert.equal(JSON.stringify(zeroSnapshot).includes("ALLOWED_INTERACTION_SENTINEL"), false);
   const localOnly = client_projection_map({ authority: zeroSnapshot,
     local: { localData: { json: { value: "only" }, schema: DataSchema } } });
   assert.equal(localOnly.rev, 0);
@@ -161,7 +161,7 @@ await test("Authority projection snapshots round trip session state", async () =
   }), /malformed/i);
   assert.throws(() => client_projection_map({ authority: { ...decoded, projectionDigest: "0".repeat(64) },
     local: { localData: { json: { value: "safe" }, schema: DataSchema } } }), /malformed/i);
-  assert.throws(() => decode_authority_projection_snapshot(encoded.replace('"format":"hson-exact-value"', '"format":"invalid"')), /malformed/i);
+  assert.throws(() => admit_authority_projection_snapshot(JSON.parse(encoded.replace('"format":"hson-exact-value"', '"format":"invalid"'))), /malformed/i);
   const quidRoot = encode_hosted_root(parse_hson_exact_runtime("<main @000000001/>", { allowTopLevelDocumentText: true }));
   assert.throws(() => admit_authority_projection_snapshot({ ...decoded,
     libraries: decoded.libraries.map((entry) => entry.name === "allowedPage" ? { ...entry, root: quidRoot } : entry),
@@ -171,7 +171,7 @@ await test("Authority projection snapshots round trip session state", async () =
   map.data.must("allowedData").at(["value"]).set("after-capture");
   const older = projected;
   assert.equal(older.revision, complete.revision);
-  assert.equal(encode_authority_projection_snapshot(older).includes("after-capture"), false);
+  assert.equal(JSON.stringify(older).includes("after-capture"), false);
   assert.equal(capture_selected_authority_projection_snapshot(map, effective).revision, map.rev);
   sessions.dispose();
 

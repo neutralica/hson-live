@@ -42,8 +42,8 @@ const css = (c: PreparedDocumentScopedLibrary) => JSON.stringify(encode_portable
 const at = (c: PreparedDocumentScopedLibrary, p: readonly number[]) => {
   const scope = c.scopes.occurrences.find(scope => scope.rootQuid === c.overlay.quidAtPath(path(p))); assert.ok(scope); return scope;
 };
-function fixture(initialParts = definitions) {
-  const map = hsonLiveMap.fromLibraries({ parts: { parts: initialParts }, page: { document: '<main/>' }, other: { json: { n: 0 } } });
+function fixture(initialParts = definitions, document = '<main/>') {
+  const map = hsonLiveMap.fromLibraries({ parts: { parts: initialParts }, page: { document }, other: { json: { n: 0 } } });
   const page = map.doc.must("page"); assert.equal(page.mode, "document"); if (page.mode !== "document") throw Error();
   page.css.stylesheet('main{padding:3px}');
   const aggregate = internal_livemap_aggregate_authority(map), owner = aggregate.libraries()[1]!;
@@ -62,24 +62,31 @@ function unpublished(f: ReturnType<typeof fixture>, run: () => void) {
 
 export function scoped_library_cases(check: (name: string, run: () => void) => void) {
   check("the current graph controller rejects attempts to alter or substitute a pending scoped transition", () => {
-    const f = fixture(); unpublished(f, () => {
-      const target = f.aggregate.target(f.owner, []);
-      const operation: LiveMapGraphOp = { domain: "graph", op: "set-attr", target: target([0, 0, 1, 0, 0]), name: "title", value: "pending" };
-      const candidate = f.aggregate.prepare([{ target, kind: "graph", operation }]);
+    const f = fixture(definitions, shell);
+    assert.equal(f.aggregate.documentScopes(f.owner)?.occurrences.length, 4);
+    const before = capture_semantic_state(f.aggregate);
+    {
+      const library = f.aggregate.target(f.owner, []);
+      const operation = move([0, 0, 1, 0, 0, 0], 0, 1);
+      const candidate = f.aggregate.prepare([{ target: library, kind: "graph", operation }]);
       try {
+        const accepted = candidate.commit.operations[0]!.operation;
+        assert.ok("domain" in accepted && accepted.op === "move-content" && accepted.target.kind === "path");
+        assert.throws(() => Object.assign(accepted.target, { path: [] }), TypeError);
         assert.throws(() => Object.assign(candidate.commit, { rev: 99 }), TypeError);
         assert.throws(() => f.aggregate.accept({ ...candidate, commit: { ...candidate.commit, rev: 99 } }), /another authority|foreign/i);
         f.aggregate.assertPrepared(candidate);
       } finally { f.aggregate.discard(candidate); }
-    });
+    }
+    assert.deepEqual(capture_semantic_state(f.aggregate), before);
   });
   check("durable reservations fence scoped allocation and continuation", () => {
     const f = fixture(), c = f.initial(), pending = f.aggregate.prepare([]);
     const release = f.aggregate.reserve(pending); let calls = 0;
     allocator(f.aggregate.identityEpoch().owner, () => { calls++; return "d00000001"; });
     try { unpublished(f, () => {
-      assert.throws(() => f.initial(), /reserved/);
-      assert.throws(() => f.next(c, [insert([0, 0, 1, 0, 0, 0], 0, "blank")]), /reserved/);
+      assert.throws(() => f.initial(), { code: "LIVEMAP_TRANSITION_STALE" });
+      assert.throws(() => f.next(c, [insert([0, 0, 1, 0, 0, 0], 0, "blank")]), { code: "LIVEMAP_TRANSITION_STALE" });
     }); } finally { allocator(f.aggregate.identityEpoch().owner, undefined); release(); f.aggregate.discard(pending); }
     assert.equal(calls, 0); assert.equal(f.next(c, []).changed, false);
   });

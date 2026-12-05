@@ -246,19 +246,6 @@ export function authority_projection_state_fingerprint_internal(input: Authority
   }));
 }
 
-export function encode_authority_projection_snapshot(snapshot: AuthorityProjectionSnapshot): string {
-  return JSON.stringify(admit_authority_projection_snapshot(snapshot));
-}
-
-export function decode_authority_projection_snapshot(encoded: string): AuthorityProjectionSnapshot {
-  if (typeof encoded !== "string" || new TextEncoder().encode(encoded).byteLength > HOSTED_MAX_SNAPSHOT_BYTES) return fail();
-  try {
-    const parsed: unknown = JSON.parse(encoded);
-    if (JSON.stringify(parsed) !== encoded) return fail();
-    return admit_authority_projection_snapshot(parsed);
-  } catch { return fail(); }
-}
-
 /** Capture the already-authorized subset directly from one synchronous map revision. @internal */
 export function capture_selected_authority_projection_snapshot(
   map: LiveMap,

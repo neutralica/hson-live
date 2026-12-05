@@ -240,7 +240,7 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
       try { assert.throws(() => f.restore(input), /exclusive Locus/); }
       finally { f.aggregate.releaseManagement(manager); }
       const pending = f.aggregate.prepare([]), release = f.aggregate.reserve(pending);
-      try { assert.throws(() => f.restore(input), /reserved/); }
+      try { assert.throws(() => f.restore(input), { code: "LIVEMAP_TRANSITION_STALE" }); }
       finally { release(); f.aggregate.discard(pending); }
       assert.throws(() => scoped_candidate_fixture(f.aggregate).restore(receiver().owner, input), /another map authority/);
       assert.throws(() => scoped_candidate_fixture(f.aggregate).restore(f.aggregate.libraries()[1]!, input), /document Library/);

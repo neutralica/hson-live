@@ -74,7 +74,6 @@ export type EchoAggregateClientOptions<TActions extends LocusActionPayloads = Lo
   initialInitializerDigest?: string;
   initialSessionBinding?: string;
   transferredInitializers?: readonly LocusLocalInitializer[];
-  /** Internal direct-replay harness publishes installed progress synchronously. */
   /** @internal Already-admitted session-authorized initializer definitions. */
   initializers?: readonly LocusLocalInitializer[];
 }>;

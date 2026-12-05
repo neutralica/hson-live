@@ -146,8 +146,13 @@ export async function scoped_reconciliation_repair_cases(check: (name: string, r
         if (replacement) { h.a.releaseManagement(h.management.owner); next = replica(h.echo.map); }
         receive_test_scoped_successor((next ?? h.echo.replica), one);
       });
-      feed.send(feed.recoveryPlan); feed.send(feed.snapshot); off();
-      assert.equal(hit, true); assert.deepEqual(positions, [cut, one.rev]);
+      const installed: number[] = [];
+      const stopInstalled = h.a.observeAuthorityPosition(revision => installed.push(revision), "installed");
+      try { feed.send(feed.recoveryPlan); feed.send(feed.snapshot); }
+      finally { off(); stopInstalled(); }
+      assert.equal(hit, true);
+      assert.deepEqual(positions, [cut]);
+      assert.deepEqual(installed, [cut, one.rev]);
       assert_position(h, one.rev, false, "failed");
       assert.equal((await feed.result).ok, false); same(f, next ?? h.echo.replica);
       const two = await f.stage(w => page(w).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "subsequent-next"));

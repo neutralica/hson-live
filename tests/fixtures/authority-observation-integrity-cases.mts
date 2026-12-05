@@ -11,8 +11,7 @@ import { make_livemap_client_composition_from_portable_aggregate_internal, recon
 import { read_document_quad } from "../../src/internal/governed-document.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
 import { live_subscription, read_data_location } from "../../src/internal/library-observation.js";
-import { admit_authority_projection_snapshot as admit, encode_authority_projection_snapshot as encode,
-  decode_authority_projection_snapshot as decode } from "../../src/api/locus/locus.authority-projection-snapshot.js";
+import { admit_authority_projection_snapshot as admit } from "../../src/api/locus/locus.authority-projection-snapshot.js";
 import { install_client_local_initializers_internal } from "../../src/api/locus/locus.local-initializer.js";
 import { encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.js";
 import { merge_part_stylesheets } from "../../src/internal/css/part-stylesheet.js";
@@ -335,16 +334,14 @@ export async function projection_snapshot_integrity_cases() {
       const owned = admit(supplied, scoped), css = owned.libraries[0]!.css!, encoded = JSON.stringify(owned);
       assert.equal(admit(owned, scoped), owned);
       assert.deepEqual(admit(structuredClone(owned), scoped), owned);
-      if (!scoped) assert.deepEqual(decode(encode(owned)), owned);
+      assert.deepEqual(admit(JSON.parse(encoded), scoped), owned);
       for (const [name, mutate] of mutations) {
         assert.equal(mutate(css), false, name);
         assert.equal(JSON.stringify(admit(owned, scoped)), encoded, name);
-        if (!scoped) assert.equal(encode(owned), encoded, name);
         const invalid = structuredClone(owned);
         assert.equal(mutate(invalid.libraries[0]!.css!), true, name);
         assert.throws(() => admit(invalid, scoped), /Authority projection snapshot is malformed/, name);
         assert.throws(() => JSON.stringify(admit(invalid, scoped)), /malformed/, name);
-        if (!scoped) assert.throws(() => encode(invalid), /malformed/, name);
       }
       // Callers can still edit their detached inputs; admission owns a fresh copy.
       assert.equal(Reflect.set(entry.css!.rules[0]!.declarations[0]!, 1, "blue"), true);
