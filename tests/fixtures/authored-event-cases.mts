@@ -1028,10 +1028,10 @@ async function accumulated_root_cases() {
   const bytes = (root: { payload: string }) => new TextEncoder().encode(root.payload).byteLength;
   const local = hsonLiveMap.fromLibraries(startup);
   const localAuthority = authority(local);
-  const localSystem = localAuthority.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
+  const localSystem = localAuthority.interactionSystem();
   let lastDeltaBytes = 0;
   const stop = localAuthority.observe(commit => {
-    const delta = commit.hosted?.topology?.operation.interactionAdds;
+    const delta = commit.topology?.operation.interactionAdds;
     if (delta !== undefined) lastDeltaBytes = bytes(delta);
   });
   try {

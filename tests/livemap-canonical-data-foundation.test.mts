@@ -22,7 +22,9 @@ test("public Data construction and editing need neither hosted randomness nor th
     const graph = internal_livemap_aggregate_authority(map);
     assert.equal(graph.systemState(INTERACTION_RESERVED_LIBRARY_KEY), undefined);
     assert.equal(state.schema.get(), governing);
-    assert.deepEqual(Object.keys(state.snap()), ["rows", "count"]);
+    const initial = state.snap();
+    assert.ok(initial !== null && typeof initial === "object");
+    assert.deepEqual(Object.keys(initial), ["rows", "count"]);
     assert.ok(Object.is(state.snap(["count"]), -0));
 
     set_livemap_projected_quid_candidate_source_for_tests(state, () => "0000089ab");
@@ -116,7 +118,9 @@ test("the hosted byte bound applies before Locus acceptance and standalone accep
   const value = "x".repeat(9 * 1024 * 1024);
   const local = make();
   assert.equal(local.data.state.at(["text"]).set(value).rev, 1);
-  assert.equal(local.data.state.snap(["text"]).length, value.length);
+  const written = local.data.state.snap(["text"]);
+  assert.ok(typeof written === "string");
+  assert.equal(written.length, value.length);
 
   const authoritative = make();
   let observations = 0;

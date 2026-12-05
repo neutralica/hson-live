@@ -220,23 +220,29 @@ export type InitialSystemState = Readonly<{
   hsonSchema: HsonSchema;
 }>;
 
-type RegistryMaterial = (RegistryRoot & Readonly<{ part?: PartLibraryCandidate }>)
+type RegistryMaterial = Readonly<{ definition: RegistryRoot; part?: PartLibraryCandidate }>
   | Readonly<{ dataMaterial: QualifiedDataMaterial }>;
 
+/** Admit raw registry definitions without accepting extra fields as ownership evidence. @internal */
+export function make_livemap_registry_authority(roots: readonly RegistryRoot[], systems: readonly InitialSystemState[] = []) {
+  return install_livemap_registry(roots.map(definition => ({ definition })), systems);
+}
+
 /** Install privately admitted Data and the existing family-specific material in one graph owner. @internal */
-export function make_livemap_registry_authority(
+export function install_livemap_registry(
   roots: readonly RegistryMaterial[],
   systems: readonly InitialSystemState[] = [],
 ): Readonly<{
   aggregate: InternalLiveMapAggregateAuthority;
   identities: readonly LiveMapLibraryIdentity[];
 }> {
-  const prepared = roots.map(definition => {
-    if ("dataMaterial" in definition) {
-      const graph = take_qualified_data_material(definition.dataMaterial);
+  const prepared = roots.map(material => {
+    if ("dataMaterial" in material) {
+      const graph = take_qualified_data_material(material.dataMaterial);
       return { graph, hsonSchema: graph.schema };
     }
-    const { root, hsonSchema, family, css, part } = definition;
+    const { definition, part } = material;
+    const { root, hsonSchema, family, css } = definition;
     const quads = own_document_quads(definition);
     const validation = own_data_library_validation(definition);
     const graph = part?.graph ?? prepare_livemap_root(root, family);
@@ -464,9 +470,8 @@ function make_livemap_registry_engine(
     const bindings: readonly HostedRegistryBinding[] = [...libraryRegistry.bindings(), system];
     const registry = hostedRegistry ?? make_hosted_registry(bindings);
     assertCurrent();
-    hostedRegistry ??= registry;
     return {
-      registry,
+      registry: hostedRegistry ??= registry,
       byIdentity: new Map(bindings.map(binding => [binding.identity, binding])),
       byName: new Map(bindings.map(binding => [binding.name, binding])),
     };

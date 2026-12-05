@@ -234,7 +234,7 @@ async function checkAcceptance() {
       });
       assert.equal(count, checks);
     } finally { await worker.terminate(); }
-    console.log(`Projected registry reuse passed (${checks} Node and ${checks} Worker groups; first use 4 admissions, steady state 0).`);
+    console.log(`Projected registry reuse passed (${checks} Node and ${checks} Worker groups; first use 2 admissions, steady state 0).`);
   } else parentPort!.postMessage(checks);
 }
 

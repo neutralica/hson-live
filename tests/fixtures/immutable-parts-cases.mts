@@ -286,6 +286,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
         item.name === "parts" ? { ...item, root: encode_hosted_root(graph({ p: other })) } : item) }), /Immutable Part/);
       const forgery = hsonLiveMap.fromLibraries({ parts: { json: { p: part } } }), sender = owner(forgery);
       sender.setInitialHostedAuthority(snapshot.authority);
+      sender.captureHosted();
       const target = sender.target(sender.libraries()[0]!, ["p", "document"]);
       const transient = sender.commit([{ target, kind: "set", value: other.document }, { target, kind: "set", value: part.document }]);
       const replay = make_portable_aggregate_commit(transient.hosted!)!;
