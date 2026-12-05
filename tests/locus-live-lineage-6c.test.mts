@@ -1,3 +1,4 @@
+import { project_test_transition, publish_test_writes, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { assign_hson_node_quid } from "../src/core/hson-node-quid.ts";
 import { client_projection_map } from "./helpers/client-projection.mts";
 import assert from "node:assert/strict";
@@ -5,8 +6,8 @@ import { Hson, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
-import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
-import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_locus_live_revision_internal } from "../src/api/locus/locus.live-projection.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT } from "../src/api/locus/locus.live-projection.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { test } from "node:test";
 
@@ -21,12 +22,12 @@ await test("Replacement lineage is preserved across live projection", async () =
   const pageId = engine.libraries()[0]!;
   const quid = "000009c01";
   engine.acquireLocalDocumentIdentity(pageId, validate_document_path([0, 0, 1, 0, 0, 0, 0]), quid);
-  const before = engine.captureHosted();
+  const before = capture_current_test_snapshot(engine);
   const policy = make_locus_hosted_projection_policy(before.registry, before.authority, [
     { name: "page", ownership: "shared" }, { name: "privateData", ownership: "private" },
   ], undefined, () => ({ libraries: ["page"] }));
   const effective = await normalize_locus_effective_projection(policy, { libraries: ["page"] });
-  const projected = project_authority_snapshot(before, effective);
+  const projected = capture_selected_authority_projection_snapshot(authority, effective);
   const client = client_projection_map({ authority: projected, local: {} });
   const replica = create_echo_aggregate_replica_capability_internal(client);
   const clientEngine = internal_livemap_aggregate_authority(client);
@@ -38,10 +39,9 @@ await test("Replacement lineage is preserved across live projection", async () =
       { $_tag: "_hson_str", $_content: ["VISIBLE_LINEAGE_SENTINEL"] },
     ] }] } };
   assign_hson_node_quid(graph.replacement, quid);
-  const hosted = engine.commit([{ target: engine.target(pageId, target.path), kind: "graph", operation: graph }]).hosted;
+  const hosted = publish_test_writes(engine, [{ target: engine.target(pageId, target.path), kind: "graph", operation: graph }]).hosted;
   assert.ok(hosted);
-  const after = engine.captureHosted();
-  const event = project_locus_live_revision_internal(hosted, before, after, effective);
+  const event = project_test_transition(hosted, effective);
   assert.equal(event.kind, "commit");
   if (event.kind !== "commit") throw new Error("Expected visible replacement.");
   assert.equal(event.commit.operations.length, 1);

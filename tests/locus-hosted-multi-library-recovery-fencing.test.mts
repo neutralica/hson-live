@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { locus_local_initializer_digest } from "../src/api/locus/locus.local-initializer.ts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
@@ -9,7 +10,7 @@ import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggr
 import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../src/api/locus/locus.aggregate.protocol.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import type { LocusHostedAggregateDataStage, LocusHostedAggregateStageWriter } from "../src/api/locus/locus.aggregate.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
@@ -108,13 +109,13 @@ function make_map() {
 
 function make_projected_map() {
   const source = make_map();
-  const complete = internal_livemap_aggregate_authority(source).captureHosted();
+  const complete = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
   const requested = { libraries: ["state"] };
   const policy = make_locus_hosted_projection_policy(complete.registry, complete.authority,
     test_application_catalog(source), requested, () => requested);
   const effective = normalize_locus_effective_projection(policy, requested);
   if (effective instanceof Promise) throw new Error("Expected synchronous test projection.");
-  const snapshot = project_authority_snapshot(complete, effective);
+  const snapshot = capture_selected_authority_projection_snapshot(source, effective);
   return { map: client_projection_map({ authority: snapshot, local: {} }),
     projectionDigest: snapshot.projectionDigest, snapshot };
 }

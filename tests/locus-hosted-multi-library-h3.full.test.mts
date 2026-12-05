@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { authority_definition_from_fixture_options, create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { body_root } from "./helpers/document-library.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
@@ -12,7 +13,8 @@ import type { HsonNode } from "../src/core/types.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import type { LiveMap } from "../src/types/livemap.types.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { encode_hosted_root, make_portable_aggregate_snapshot } from "../src/api/livemap/livemap.hosted.ts";
+import { encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
+
 import { encode_locus_graph_content, encode_locus_portable_graph_content } from "../src/api/locus/locus.graph-content-codec.ts";
 import {
   create_echo_aggregate_client_internal,
@@ -30,7 +32,7 @@ import { acquire_document_identity } from "./helpers/livemap-identity-internal.m
 import { set_livemap_document_quid_candidate_source_for_tests } from "../src/api/livemap/livemap.document.registration.ts";
 import { livemap_identity_epoch_accounting } from "../src/api/livemap/livemap.identity-epoch.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
-import { admit_authority_projection_snapshot, project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { admit_authority_projection_snapshot, capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 
 const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'count' <number int min="0"> 'box' <object <'id' <number>>>>>>`;
@@ -130,13 +132,13 @@ function make_map(libraries = 3) {
 }
 
 function projected_client_map(authority: LiveMap): LiveMap {
-  const captured = internal_livemap_aggregate_authority(authority).captureHosted();
+  const captured = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
   const configured = test_public_projection(authority);
   const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,
     configured.libraries, configured.defaultProjection, configured.authorizeProjection);
   const effective = normalize_locus_effective_projection(policy, configured.defaultProjection);
   if (effective instanceof Promise) throw new Error("Expected synchronous test projection.");
-  return client_projection_map({ authority: project_authority_snapshot(captured, effective), local: {} });
+  return client_projection_map({ authority: capture_selected_authority_projection_snapshot(authority, effective), local: {} });
 }
 
 function data(draft: LocusHostedAggregateStageWriter, name: string): LocusHostedAggregateDataStage {
@@ -233,13 +235,13 @@ await check("a commit or wire discriminator cannot identify a hosted socket mess
 
 await check("projected bootstrap admission rejects generated authority QUID claims", () => {
   const map = make_map();
-  const captured = internal_livemap_aggregate_authority(map).captureHosted();
+  const captured = capture_current_test_snapshot(internal_livemap_aggregate_authority(map));
   const configured = test_public_projection(map);
   const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,
     configured.libraries, configured.defaultProjection, configured.authorizeProjection);
   const effective = normalize_locus_effective_projection(policy, configured.defaultProjection);
   if (effective instanceof Promise) throw new Error("Expected synchronous test projection.");
-  const snapshot = project_authority_snapshot(captured, effective);
+  const snapshot = capture_selected_authority_projection_snapshot(map, effective);
   const poisoned = Object.freeze({
     ...snapshot,
     libraries: snapshot.libraries.map((entry) => entry.name === "page"
@@ -374,7 +376,7 @@ await check("aggregate action rejects generated QUID content before authority ad
   const map = make_map();
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
   const attached = await attach(server);
-  const before = internal_livemap_aggregate_authority(map).captureHosted();
+  const before = capture_current_test_snapshot(internal_livemap_aggregate_authority(map));
   const ledger = livemap_identity_epoch_accounting(page_library(map).document);
   const exact = encode_locus_graph_content(insert_item(QUID).content);
   const result = await attached.client.action("document.content.insert", {
@@ -384,7 +386,7 @@ await check("aggregate action rejects generated QUID content before authority ad
     content: { format: "hson-graph-portable", payload: exact.payload },
   });
   assert.equal(result.type, "error");
-  assert.deepEqual(internal_livemap_aggregate_authority(map).captureHosted(), before);
+  assert.deepEqual(capture_current_test_snapshot(internal_livemap_aggregate_authority(map)), before);
   assert.deepEqual(livemap_identity_epoch_accounting(page_library(map).document), ledger);
   server.dispose();
 });
@@ -398,7 +400,7 @@ await check("authority retains local issued-QUID history while client bootstrap 
   await server.stage((draft) => document(draft, "page").content.remove({ kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) }, 0));
   const attached = await attach(server);
   const mirror = attached.client.map!;
-  const snapshot = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(mirror).captureHosted());
+  const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(mirror));
   assert.equal(page_library(mirror).document.byQuid(QUID), undefined);
   assert.equal("identity" in snapshot, false);
   assert.equal(JSON.stringify(snapshot).includes(QUID), false);
@@ -414,7 +416,7 @@ await check("authority retains local issued-QUID history while client bootstrap 
 await check("registry mismatch requires a current snapshot for an existing topology and leaves its mirror unchanged", async () => {
   const map = make_map();
   const stale = projected_client_map(map);
-  const before = internal_livemap_aggregate_authority(stale).captureHosted();
+  const before = capture_current_test_snapshot(internal_livemap_aggregate_authority(stale));
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
   const attachment = server.attach(() => {});
   const outputs: LocusOrderedSynchronizationOutput[] = [];
@@ -432,7 +434,7 @@ await check("registry mismatch requires a current snapshot for an existing topol
   assert.equal(plan?.type === "recovery-plan" && plan.outcome, "reconcile");
   assert.equal(plan?.type === "recovery-plan" && plan.outcome === "reconcile" && plan.reason, "registry_mismatch");
   attachment.close();
-  assert.deepEqual(internal_livemap_aggregate_authority(stale).captureHosted(), before);
+  assert.deepEqual(capture_current_test_snapshot(internal_livemap_aggregate_authority(stale)), before);
   server.dispose();
 });
 

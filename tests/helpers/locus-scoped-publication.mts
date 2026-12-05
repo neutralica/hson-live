@@ -4,7 +4,8 @@ import type { PreparedLiveMapAuthorityTransition } from "../../src/api/livemap/l
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { encode_authoritative_scoped_commit } from "../../src/api/livemap/livemap.hosted.js";
 import type { LocusEffectiveProjection } from "../../src/api/locus/locus.projection.js";
-import { projected_registry_digest, project_locus_live_transition_internal } from "../../src/api/locus/locus.live-projection.js";
+import { projected_registry_digest } from "../../src/api/locus/locus.live-projection.js";
+import { project_test_transition } from "./authority-current.mts";
 
 /** Exercise actual pending publication against an optional fixture grant. */
 export function prepare_locus_scoped_commit_internal(map: LiveMap,
@@ -27,7 +28,7 @@ export function prepare_locus_scoped_commit_internal(map: LiveMap,
     aggregate.assertPrepared(transition);
     return encoded;
   }
-  const projected = project_locus_live_transition_internal(commit, effective,
+  const projected = project_test_transition(commit, effective,
     aggregate.systemRoot(require_interaction_system_internal(aggregate)),
     aggregate.preparedSystemRoot(transition));
   const operations = projected.kind === "commit" ? projected.commit.operations : [];

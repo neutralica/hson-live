@@ -1,3 +1,4 @@
+import { publish_test_writes, capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import assert from "node:assert/strict";
 import { canonical_graph_equal } from "../../src/api/livemap/livemap.document.install.js";
 import { Hson, hsonLiveMap, ANY_DATA } from "../../src/index.js";
@@ -12,7 +13,8 @@ import { ordered_projected_array, ordered_projected_object } from "../../src/cor
 import { clone_live_root, resolve_wrapper_node, set_live_path_from_projected } from "../../src/api/livemap/livemap.editor.js";
 import { compose_client_portable_aggregate_internal } from "../../src/api/echo/echo.projection.js";
 import { create_echo_aggregate_replica_capability_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.js";
-import { make_portable_aggregate_snapshot, make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.js";
+import { make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.js";
+
 import { HSON_MAX_NESTING, ROOT_TAG, ARR_TAG } from "../../src/core/constants.js";
 import type { JsonValue } from "../../src/core/types.js";
 import type { LiveMapAggregateCommit } from "../../src/api/livemap/livemap.library.js";
@@ -146,14 +148,13 @@ export async function livemap_graph_mutation_cases(check: Check): Promise<void> 
     for (const kind of ["replace", "splice"] as const) {
       const source=hsonLiveMap.fromLibraries({state:{json:{rows:[{n:1}]}}});
       const engine=internal_livemap_aggregate_authority(source), id=engine.libraries()[0]!;
-      const client=compose_client_portable_aggregate_internal(make_portable_aggregate_snapshot(engine.captureHosted()), []);
+      const client=compose_client_portable_aggregate_internal(capture_current_test_snapshot(engine), []);
       const replica=create_echo_aggregate_replica_capability_internal(client);
       engine.acquireLocalProjectedIdentity(id,["rows",0],"000008711");
-      const t=engine.prepare([kind==="replace"
+      const { hosted }=publish_test_writes(engine, [kind==="replace"
         ? {target:engine.target(id,["rows",0]),kind:"replace",value:ordered_projected_object([["n",1]])}
         : {target:engine.target(id,["rows"]),kind:"splice",start:0,deleteCount:1,items:[ordered_projected_object([["n",1]])]}]);
-      const accepted=engine.accept(t).commit;
-      assert.ok(accepted.hosted);const portable=make_portable_aggregate_commit(accepted.hosted);assert.ok(portable);
+      const portable=make_portable_aggregate_commit(hosted);assert.ok(portable);
       replica.replayHosted(portable,0);
       assert.equal(client.rev,source.rev);assert.deepEqual(client.data.must("state").snap(),source.data.state.snap());
       const receiver=internal_livemap_aggregate_authority(client);

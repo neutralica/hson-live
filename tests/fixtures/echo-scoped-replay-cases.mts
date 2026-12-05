@@ -1,3 +1,4 @@
+import { receive_test_scoped_successor, capture_current_test_snapshot, open_test_managed_replica as replica, project_test_transition } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { replace_structured_fixture } from "../helpers/structured-css-fixture.mts";
 import { read_document_quad } from "../../src/internal/governed-document.ts";
@@ -9,14 +10,12 @@ import { create_locus_hosted_aggregate_internal as create, type LocusHostedAggre
 import { prepare_locus_scoped_commit_internal as encode } from "../helpers/locus-scoped-publication.mts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { project_interaction_state_internal } from "../../src/api/interactions/interactions.projection.ts";
-import { project_authority_snapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
-import { create_echo_aggregate_replica_capability_internal as replica } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
+import { capture_selected_authority_projection_snapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { document_scoped_libraries_semantically_equal as equal } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.ts";
 import { canonical_graph_equal } from "../../src/api/livemap/livemap.document.install.ts";
 import { encode_hosted_root, make_portable_aggregate_commit, type PrivateScopedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
-import { project_locus_live_transition_internal } from "../../src/api/locus/locus.live-projection.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../src/api/livemap/livemap.quid-allocation.ts";
 import { remap_portable_document_css_identities, document_css_subject_identities } from "../../src/internal/css/css-identity-translation.ts";
 import { encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
@@ -50,33 +49,28 @@ async function fixture() {
   enable_interactions(map);
   replace_structured_fixture(map.doc.must("page"), `main{padding:7px} [hson\\:quid="${footer}"]{border:0}`);
   add_interaction(map, { id: "shared-footer", subject: { library: "page", path: [0, 0, 1, 0, 0, 0, 0] }, listener, kind: "browser", key: "footer", args: null });
-  const initial = a.captureHosted();
+  const initial = capture_current_test_snapshot(a);
   const policy = make_locus_hosted_projection_policy(initial.registry, initial.authority,
     [{ name: "parts", ownership: "private" }, { name: "page", ownership: "shared" }, { name: "other", ownership: "shared" }, { name: "hidden", ownership: "shared" }],
     undefined, () => ({ libraries: ["page", "other"], systemFeatures: ["interactions"] }));
   const effective = await normalize_locus_effective_projection(policy, { libraries: ["page", "other", "parts"], systemFeatures: ["interactions"] });
-  const projected = project_authority_snapshot(initial, effective);
+  const projected = capture_selected_authority_projection_snapshot(map, effective);
   const batches: PrivateScopedAggregateCommit[] = [];
   const locus = create({ map, scopedDocuments: true, beforeInstall(transition) { batches.push(encode(map, transition, effective)); } });
   const receive = (state = a.scopedDocumentState(library), revision = projected.revision,
-    options: Readonly<{ initialize?: boolean; lease?: boolean }> = {}) => {
-    // Existing private graph composition plus Cut 3B source-free reconstruction.
-    // This fixture does not define a scoped snapshot or public checkpoint format.
+    options: Readonly<{ lease?: boolean }> = {}) => {
     const libs = { ...projected, revision,
       system: { interactions: encode_hosted_root(project_interaction_state_internal(a.systemRoot(a.systemState("@hson/canonical-interactions")!), new Set(["page"]))) },
-      libraries: projected.libraries.map(entry => entry.name !== "page" ? entry
-      : { ...entry, root: encode_hosted_root(state.root), quads: state.scopes.document.filter(b => b.kind === "element").map(b => ({ name: b.name, path: b.path })), css: { rules: [], properties: [], keyframes: [], order: [] } }) };
-    const r = client_projection_map({ authority: libs, local: { local: { json: { n: 5 } }, localPage: { document: '<nav @:local/>' } } });
+      libraries: projected.libraries.map(({ quads, ...entry }) => entry.name !== "page" ? { ...entry, ...(quads === undefined ? {} : { quads }) }
+        : { ...entry, root: encode_hosted_root(state.root), scopes: state.scopes, css: state.css }) };
+    const r = client_projection_map({ authority: libs, scoped: true, local: { local: { json: { n: 5 } }, localPage: { document: '<nav @:local/>' } } });
     add_interaction(r, { id: "local-nav", subject: { library: "localPage", path: [0, 0, 1, 0, 0, 0] }, listener, kind: "browser", key: "local", args: null });
     const ra = authority(r);
     // Locate by authorized binding order rather than an effect-controlled name.
     const rootIdentity = ra.libraries().find(id => canonical_graph_equal(ra.root(id), state.root)); assert.ok(rootIdentity);
     const management = options.lease === true ? acquire_echo_map_management_internal(r) : undefined;
     const cap = replica(r, management);
-    if (options.initialize !== false) {
-      cap.initializeScopedDocuments([{ library: "page", state }]);
-      assert.ok(equal(state, ra.scopedDocumentState(rootIdentity)));
-    }
+    assert.ok(equal(state, ra.scopedDocumentState(rootIdentity)));
     return { map: r, a: ra, library: rootIdentity, cap, management };
   };
   const stage = async (write: (w: LocusHostedAggregateStageWriter) => void) => {
@@ -119,7 +113,7 @@ function delivered(f: Awaited<ReturnType<typeof fixture>>, r: Receiver, batch: P
       canonical_graph_equal(project_interaction_state_internal(f.a.systemRoot(f.a.systemState("@hson/canonical-interactions")!), new Set(["page"])),
         project_interaction_state_internal(r.a.systemRoot(r.a.systemState("@hson/canonical-interactions")!), new Set(["page"])))]);
   });
-  assert.equal(r.cap.replayScopedHosted(batch), before + 1); off(); stop();
+  assert.equal(receive_test_scoped_successor(r.cap, batch), before + 1); off(); stop();
   assert.deepEqual(installed, [[before + 1, batch.rev]]);
   assert.deepEqual(observed, [[before + 1, batch.rev, true, true]]);
   assert.equal(r.a.clientProjection()!.revision, batch.rev);
@@ -211,16 +205,16 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
   await check("semantic compatibility cannot authorize duplicate stale missing or reordered commits", async () => {
     const f = await fixture(), r = f.receive();
     try {
-      const one = await f.stage(w => insert(w, 0, "plain")); r.cap.replayScopedHosted(one.batch);
+      const one = await f.stage(w => insert(w, 0, "plain")); receive_test_scoped_successor(r.cap, one.batch);
       const before = f.a.scopedDocumentState(f.library);
       const two = await f.stage(w => replace(w, 0, "plain")), three = await f.stage(w => replace(w, 0, "plain"));
       assert.ok(equal(before, f.a.scopedDocumentState(f.library)));
       assert.equal(two.batch.operations[0]!.domain, "document");
-      unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(three.batch), /revision/i));
-      r.cap.replayScopedHosted(two.batch);
-      unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(two.batch), /revision/i));
-      unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(one.batch), /revision/i));
-      r.cap.replayScopedHosted(three.batch);
+      unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, three.batch), /revision/i));
+      receive_test_scoped_successor(r.cap, two.batch);
+      unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, two.batch), /revision/i));
+      unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, one.batch), /revision/i));
+      receive_test_scoped_successor(r.cap, three.batch);
       // A forged caller-supplied cursor cannot bypass the installed receiving position.
       const owner = {}; r.cap.dispose(); r.a.claimManagement(owner);
       unchanged(r, () => assert.throws(() => r.a.replayClientHostedManaged(owner, two.batch, two.batch.prevRev, true), /revision/i));
@@ -237,10 +231,8 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
         { ...batch, registryDigest: "foreign" },
         ...["parts", "hidden", "localPage", "other", "missing"].map(library => ({ ...batch, operations: batch.operations.map(op => op.domain === "document" ? { ...op, library } : op) })),
       ];
-      for (const input of variants) unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(input)));
+      for (const input of variants) unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, input)));
       delivered(f, r, batch);
-      unchanged(r, () => assert.throws(() => r.cap.initializeScopedDocuments([{ library: "page", state: f.a.scopedDocumentState(f.library) }])));
-      unchanged(r, () => assert.throws(() => r.cap.initializeScopedDocuments([{ library: "localPage", state: f.a.scopedDocumentState(f.library) }])));
     } finally { r.cap.dispose(); f.locus.dispose(); }
   });
   await check("malformed evidence after a valid operation prefix preserves the ledger CSS scopes descriptors and cursors then recovers", async () => {
@@ -252,7 +244,7 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
       Object.assign(last.effect, { after: "0".repeat(64) });
       let allocations = 0;
       allocator(r.a.identityEpoch().owner, () => `r${String(allocations++).padStart(8, "0")}`);
-      try { unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(bad))); } finally { allocator(r.a.identityEpoch().owner, undefined); }
+      try { unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, bad))); } finally { allocator(r.a.identityEpoch().owner, undefined); }
       assert.ok(allocations > 0, "the earlier valid operation reached detached identity preparation");
       delivered(f, r, batch);
     } finally { r.cap.dispose(); f.locus.dispose(); }
@@ -271,7 +263,7 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
         { ...batch, operations: [...doc] }, // Missing authorized system effects.
         { ...batch, operations: [{ library: "page", domain: "graph", kind: "insert-content", format: "hson-hosted-client-graph-op", payload: firstEffect.graph }] },
       ];
-      for (const variant of variants) unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(variant as PrivateScopedAggregateCommit)));
+      for (const variant of variants) unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, variant as PrivateScopedAggregateCommit)));
       for (const edit of [
         (e: Record<string, unknown>) => { delete e.created; },
         (e: Record<string, unknown>) => { e.styles = []; },
@@ -280,7 +272,7 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
       ]) {
         const input = copy(batch), first = input.operations[0]!;
         if (first.domain !== "document" || !("graph" in first.effect)) throw Error(); edit(first.effect as unknown as Record<string, unknown>);
-        unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(input)));
+        unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, input)));
       }
       assert.ok(system.length > 0); delivered(f, r, batch);
     } finally { r.cap.dispose(); f.locus.dispose(); }
@@ -288,7 +280,7 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
   await check("CSS replacement retires only the replaced occurrence and preserves independent subject CSS", async () => {
     const f = await fixture(), r = f.receive();
     try {
-      const initial = await f.stage(w => { insert(w); insert(w, 1); }); r.cap.replayScopedHosted(initial.batch);
+      const initial = await f.stage(w => { insert(w); insert(w, 1); }); receive_test_scoped_successor(r.cap, initial.batch);
       const old = scopes(r), cssBefore = r.map.doc.must("page").css.snapshot();
       assert.match(cssBefore, /color:red/); assert.match(cssBefore, /border:0/);
       const replacement = await f.stage(w => replace(w, 0, "green")); delivered(f, r, replacement.batch);
@@ -333,7 +325,7 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
       const graph = JSON.parse(first.effect.graph), content = decode_exact_hson_value(graph.content);
       assert.ok(is_Node(content)); assign_hson_node_quid(content, "abcdefghj");
       Object.assign(first.effect, { graph: JSON.stringify({ ...graph, content: encode_exact_hson_value(content) }) });
-      unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(forged), /QUID|identity|claim/));
+      unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, forged), /QUID|identity|claim/));
       delivered(f, r, batch);
       const quid = r.a.documentOverlay(r.library).quidAtPath(path([0, 0, 1, 0, 0, 0, 0]))!;
       assert.notEqual(quid, "abcdefghj"); assert.ok(r.a.identityEpoch().issued().has(quid));
@@ -353,16 +345,13 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
       assert.ok(allocations > 1);
     } finally { r.cap.dispose(); f.locus.dispose(); }
   });
-  for (const phase of ["replay", "initialization"] as const) {
-    const hooks = phase === "replay" ? ["non-enumerable toJSON decoding", "envelope enumeration", "envelope property read"]
-      : ["Proxy documents.length inspection", "documents iterator lookup", "state descriptor inspection"];
+  {
+    const hooks = ["non-enumerable toJSON decoding", "envelope enumeration", "envelope property read"];
     for (const hook of hooks) for (const activity of ["release", "different-owner reacquisition", "same-owner reacquisition", "same-owner replacement", "retained grant"] as const) {
-      await check(`${phase} retains its entry grant across ${hook}: ${activity}`, async () => {
+      await check(`replay retains its entry grant across ${hook}: ${activity}`, async () => {
         const f = await fixture(), initial = f.a.scopedDocumentState(f.library);
-        const pending = phase === "replay" ? f.receive(initial, f.projected.revision, { lease: true }) : undefined;
+        const r = f.receive(initial, f.projected.revision, { lease: true });
         const { batch } = await f.stage(w => insert(w));
-        const state = phase === "replay" ? initial : f.a.scopedDocumentState(f.library);
-        const r = pending ?? f.receive(state, batch.rev, { initialize: false, lease: true });
         assert.ok(r.management);
         const revision = r.map.rev;
         const owner = r.management.owner, replacement = activity === "different-owner reacquisition" ? {} : owner;
@@ -389,80 +378,34 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
             return Reflect.get(target, key, receiver);
           },
         });
-        // Exact initialization reproducer: even the first length read may
-        // release and reacquire management under the very same owner.
-        const inspected = new Proxy(state, {
-          getOwnPropertyDescriptor(target, key) {
-            if (hook === "state descriptor inspection") reenter();
-            return Reflect.getOwnPropertyDescriptor(target, key);
-          },
-        });
-        const documents = new Proxy([{ library: "page", state: inspected }], {
-          get(target, key, receiver) {
-            if (hook === "Proxy documents.length inspection" && key === "length"
-              || hook === "documents iterator lookup" && key === Symbol.iterator) reenter();
-            return Reflect.get(target, key, receiver);
-          },
-        });
-        const run = () => phase === "replay" ? r.cap.replayScopedHosted(input) : r.cap.initializeScopedDocuments(documents);
+        const run = () => receive_test_scoped_successor(r.cap, input);
         try {
           if (activity === "retained grant") {
             run();
             assert.ok(equal(f.a.scopedDocumentState(f.library), r.a.scopedDocumentState(r.library)));
-            assert.equal(r.map.rev, revision + (phase === "replay" ? 1 : 0));
+            assert.equal(r.map.rev, revision + 1);
           } else {
             unchanged(r, () => assert.throws(run, /management|authority|stale/i));
           }
           assert.ok(entered, "the caller-controlled entry hook ran");
           if (activity !== "retained grant") {
             if (activity === "release") r.a.claimManagement(replacement);
-            if (phase === "replay") r.a.replayClientHostedManaged(replacement, batch, batch.prevRev, true);
-            else r.a.initializeClientScopedDocumentsManaged(replacement, [{ library: "page", state }]);
+            r.a.replayClientHostedManaged(replacement, batch, batch.prevRev, true);
             assert.ok(equal(f.a.scopedDocumentState(f.library), r.a.scopedDocumentState(r.library)));
           }
         } finally { r.cap.dispose(); r.a.releaseManagement(replacement); f.locus.dispose(); }
       });
     }
   }
-  await check("scoped initialization keeps candidate collections out of caller-controlled map results", async () => {
-    const f = await fixture();
-    await f.stage(w => insert(w));
-    const state = f.a.scopedDocumentState(f.library), r = f.receive(state, f.map.rev, { initialize: false, lease: true });
-    assert.ok(r.management);
-    const owner = r.management.owner;
-    let calls = 0;
-    const documents = [{ library: "page", state }];
-    Object.defineProperty(documents, "map", { value(callback: (entry: typeof documents[number]) => unknown) {
-      calls++;
-      const inputs = Array.from(documents, callback);
-      return { map(prepare: (entry: unknown) => unknown) {
-        const candidates = inputs.map(prepare);
-        return new Proxy(candidates, { get(target, key, receiver) {
-          if (key === Symbol.iterator) {
-            r.management!.release(); r.a.claimManagement(owner);
-          }
-          return Reflect.get(target, key, receiver);
-        } });
-      } };
-    } });
-    try {
-      r.cap.initializeScopedDocuments(documents);
-      assert.equal(calls, 0, "private candidates must never flow through a caller-supplied map method");
-      assert.ok(equal(state, r.a.scopedDocumentState(r.library)));
-    } finally { r.cap.dispose(); r.a.releaseManagement(owner); f.locus.dispose(); }
-  });
-  for (const phase of ["replay", "initialization"]) {
+  {
     for (const revocation of ["dispose", "dispose after staged prefix", "release", "replace", "reacquire same owner"]) {
-      await check(`${phase} rejects management ${revocation} during allocation without installing a prefix`, async () => {
+      await check(`replay rejects management ${revocation} during allocation without installing a prefix`, async () => {
         const f = await fixture();
         const initial = f.a.scopedDocumentState(f.library);
-        const pending = phase === "replay" ? f.receive(initial, f.projected.revision, { lease: !revocation.startsWith("dispose") }) : undefined;
+        const r = f.receive(initial, f.projected.revision, { lease: !revocation.startsWith("dispose") });
         const { batch } = await f.stage(w => { insert(w); insert(w, 1); });
-        const state = phase === "replay" ? initial : f.a.scopedDocumentState(f.library);
-        const r = pending ?? f.receive(state, batch.rev, { initialize: false, lease: !revocation.startsWith("dispose") });
         let replacement: ReturnType<typeof replica> | undefined, allocations = 0, revoked = false;
-        const run = () => phase === "replay" ? r.cap.replayScopedHosted(batch)
-          : r.cap.initializeScopedDocuments([{ library: "page", state }]);
+        const run = () => receive_test_scoped_successor(r.cap, batch);
         try {
           allocator(r.a.identityEpoch().owner, () => {
             allocations++;
@@ -480,20 +423,18 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
           try { unchanged(r, () => assert.throws(run, /management|authority|stale/i)); }
           finally { allocator(r.a.identityEpoch().owner, undefined); }
           assert.ok(revoked); assert.ok(allocations >= (revocation === "dispose" ? 1 : 3));
-          if (revocation !== "reacquire same owner") unchanged(r, () => assert.throws(run, /disposed|another authority/i));
+          if (revocation !== "reacquire same owner") unchanged(r, () => assert.throws(run, /disposed|another authority|management authority is unavailable/i));
           // The new/current owner can prepare fresh work; the rejected candidate
           // must not consume its revision or poison its identity ledger.
           if (replacement !== undefined) {
-            if (phase === "replay") replacement.replayScopedHosted(batch);
-            else replacement.initializeScopedDocuments([{ library: "page", state }]);
+            receive_test_scoped_successor(replacement, batch);
           } else if (revocation === "reacquire same owner") {
             assert.ok(r.management);
-            if (phase === "replay") r.a.replayClientHostedManaged(r.management.owner, batch, batch.prevRev, true);
-            else r.a.initializeClientScopedDocumentsManaged(r.management.owner, [{ library: "page", state }]);
-            unchanged(r, () => assert.throws(run, phase === "replay" ? /revision/i : /predecessor/i));
+            r.a.replayClientHostedManaged(r.management.owner, batch, batch.prevRev, true);
+            unchanged(r, () => assert.throws(run, /revision/i));
           }
           if (replacement !== undefined || revocation === "reacquire same owner") {
-            assert.ok(equal(state === initial ? f.a.scopedDocumentState(f.library) : state, r.a.scopedDocumentState(r.library)));
+            assert.ok(equal(f.a.scopedDocumentState(f.library), r.a.scopedDocumentState(r.library)));
           }
           const healthy = f.receive(f.a.scopedDocumentState(f.library), batch.rev);
           try {
@@ -507,12 +448,10 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
         }
       });
     }
-    await check(`${phase} revocation preserves accepted reentrant work by a replacement Echo`, async () => {
+    await check(`replay revocation preserves accepted reentrant work by a replacement Echo`, async () => {
       const f = await fixture(), initial = f.a.scopedDocumentState(f.library);
-      const pending = phase === "replay" ? f.receive(initial) : undefined;
+      const r = f.receive(initial);
       const { batch } = await f.stage(w => { insert(w); insert(w, 1); });
-      const state = phase === "replay" ? initial : f.a.scopedDocumentState(f.library);
-      const r = pending ?? f.receive(state, batch.rev, { initialize: false });
       let replacement: ReturnType<typeof replica> | undefined, entered = false, observations = 0;
       let installed: Readonly<{ root: object; overlay: object; scopes: unknown; css: object; ledger: object; revision: number; cursor: number }> | undefined;
       const off = r.map.commits.observe(() => observations++);
@@ -521,22 +460,20 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
           if (!entered) {
             entered = true; r.cap.dispose(); replacement = replica(r.map);
             allocator(r.a.identityEpoch().owner, undefined);
-            if (phase === "replay") replacement.replayScopedHosted(batch);
-            else replacement.initializeScopedDocuments([{ library: "page", state }]);
+            receive_test_scoped_successor(replacement, batch);
             installed = { root: r.a.root(r.library), overlay: r.a.documentOverlay(r.library), scopes: r.a.documentScopes(r.library),
               css: r.a.stylesheet(r.library), ledger: r.a.identityEpoch().issued(), revision: r.map.rev, cursor: r.a.clientProjection()!.revision };
           }
           return "z00000000";
         });
-        assert.throws(() => phase === "replay" ? r.cap.replayScopedHosted(batch)
-          : r.cap.initializeScopedDocuments([{ library: "page", state }]), /management|authority|stale/i);
+        assert.throws(() => receive_test_scoped_successor(r.cap, batch), /management|authority|stale/i);
         assert.ok(entered); assert.ok(installed);
         assert.equal(r.a.root(r.library), installed.root); assert.equal(r.a.documentOverlay(r.library), installed.overlay);
         assert.equal(r.a.documentScopes(r.library), installed.scopes); assert.equal(r.a.stylesheet(r.library), installed.css);
         assert.equal(r.a.identityEpoch().issued(), installed.ledger); assert.equal(r.map.rev, installed.revision);
-        assert.equal(r.a.clientProjection()!.revision, installed.cursor); assert.equal(observations, phase === "replay" ? 1 : 0);
+        assert.equal(r.a.clientProjection()!.revision, installed.cursor); assert.equal(observations, 1);
         assert.ok(equal(f.a.scopedDocumentState(f.library), r.a.scopedDocumentState(r.library)));
-        unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(batch), /disposed/));
+        unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, batch), /disposed/));
         assert.ok(replacement);
         const next = await f.stage(w => replace(w, 1, "green"));
         delivered(f, { ...r, cap: replacement }, next.batch);
@@ -549,7 +486,7 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
       const { batch } = await f.stage(w => insert(w)); let entered = false;
       allocator(r.a.identityEpoch().owner, () => {
         if (!entered) {
-          entered = true; r.a.releaseManagement({}); other.cap.replayScopedHosted(batch);
+          entered = true; r.a.releaseManagement({}); receive_test_scoped_successor(other.cap, batch);
           allocator(r.a.identityEpoch().owner, undefined);
         }
         return "z00000000";
@@ -572,7 +509,7 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
         }
         return "z00000000";
       });
-      try { assert.throws(() => r.cap.replayScopedHosted(batch), /changed|stale/); }
+      try { assert.throws(() => receive_test_scoped_successor(r.cap, batch), /changed|stale/); }
       finally { allocator(r.a.identityEpoch().owner, undefined); off(); }
       assert.ok(entered); assert.equal(observations, 0); assert.equal(r.map.rev, rev);
       assert.equal(r.a.identityEpoch().issued(), issued); assert.ok(equal(before, r.a.scopedDocumentState(r.library)));
@@ -585,11 +522,11 @@ export async function echo_scoped_cases(check: (name: string, run: () => Promise
       const { batch, accepted } = await f.stage(w => insert(w));
       unchanged(r, () => assert.throws(() => r.cap.replayHosted(batch as never), /envelope/));
       assert.throws(() => make_portable_aggregate_commit(accepted), /Echo/);
-      assert.throws(() => project_locus_live_transition_internal(accepted, f.effective), /interaction state/);
-      r.cap.replayScopedHosted(batch);
+      assert.throws(() => project_test_transition(accepted, f.effective), /interaction state/);
+      receive_test_scoped_successor(r.cap, batch);
       assert.throws(() => r.map.capture(), /Echo or a Locus cut/); assert.ok(capture_semantic_state(r.a).libraries.some(entry => entry.scopes !== undefined));
       assert.throws(() => r.a.captureDocumentSsr(r.library, []), /inactive/);
-      r.cap.dispose(); unchanged(r, () => assert.throws(() => r.cap.replayScopedHosted(batch), /disposed/));
+      r.cap.dispose(); unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, batch), /disposed/));
     } finally { r.cap.dispose(); f.locus.dispose(); }
   });
 }

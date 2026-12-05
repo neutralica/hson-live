@@ -1,3 +1,5 @@
+import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
+import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform } from "../../src/index.ts";
@@ -45,30 +47,30 @@ function fixture(initialParts = definitions) {
   const page = map.doc.must("page"); assert.equal(page.mode, "document"); if (page.mode !== "document") throw Error();
   page.css.stylesheet('main{padding:3px}');
   const aggregate = internal_livemap_aggregate_authority(map), owner = aggregate.libraries()[1]!;
-  return { map, page, aggregate, owner, initial: (text = shell) => aggregate.prepareScopedDocument(owner, source(text)),
-    next: aggregate.prepareScopedDocumentOperations };
+  return { map, page, aggregate, owner, initial: (text = shell) => scoped_candidate_fixture(aggregate).author(owner, source(text)),
+    next: scoped_candidate_fixture(aggregate).edit };
 }
 function unpublished(f: ReturnType<typeof fixture>, run: () => void) {
-  const snapshot = f.map.capture(), hosted = f.aggregate.captureHosted(), checkpoint = capture_semantic_state(f.aggregate);
+  const snapshot = f.map.capture(), hosted = capture_current_test_snapshot(f.aggregate), checkpoint = capture_semantic_state(f.aggregate);
   const ledger = f.aggregate.identityEpoch().issued(), rev = f.map.rev; let commits = 0;
   const off = f.map.commits.observe(() => commits++);
   try { run(); } finally { off(); }
-  assert.deepEqual(f.map.capture(), snapshot); assert.deepEqual(f.aggregate.captureHosted(), hosted);
+  assert.deepEqual(f.map.capture(), snapshot); assert.deepEqual(capture_current_test_snapshot(f.aggregate), hosted);
   assert.deepEqual(capture_semantic_state(f.aggregate), checkpoint);
   assert.equal(f.aggregate.identityEpoch().issued(), ledger); assert.equal(f.map.rev, rev); assert.equal(commits, 0);
 }
 
 export function scoped_library_cases(check: (name: string, run: () => void) => void) {
-  check("authenticated candidates cannot be edited behind their authority fence", () => {
+  check("the current graph controller rejects attempts to alter or substitute a pending scoped transition", () => {
     const f = fixture(); unpublished(f, () => {
-      const input = source(shell), c = f.aggregate.prepareScopedDocument(f.owner, input);
-      const root = c.root.$_content[0]; assert.ok(is_Node(root));
-      assert.throws(() => { root.$_tag = "aside"; }, TypeError);
-      assert.throws(() => { root.$_content.length = 0; }, TypeError);
-      assert.equal(Object.isFrozen(input.root), false, "caller-owned source remains untouched");
-      const moved = f.next(c, [move([0, 0, 1, 0, 0, 0], 0, 1), move([0, 0, 1, 0, 0, 0], 1, 0)]);
-      assert.throws(() => { moved.steps[0]!.context.root.$_content.length = 0; }, TypeError);
-      assert.deepEqual(f.next(c, []).root, c.root);
+      const target = f.aggregate.target(f.owner, []);
+      const operation: LiveMapGraphOp = { domain: "graph", op: "set-attr", target: target([0, 0, 1, 0, 0]), name: "title", value: "pending" };
+      const candidate = f.aggregate.prepare([{ target, kind: "graph", operation }]);
+      try {
+        assert.throws(() => Object.assign(candidate.commit, { rev: 99 }), TypeError);
+        assert.throws(() => f.aggregate.accept({ ...candidate, commit: { ...candidate.commit, rev: 99 } }), /another authority|foreign/i);
+        f.aggregate.assertPrepared(candidate);
+      } finally { f.aggregate.discard(candidate); }
     });
   });
   check("durable reservations fence scoped allocation and continuation", () => {
@@ -106,7 +108,7 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
     const f = fixture(), selected = source(shell); let calls = 0, changed = false;
     allocator(f.aggregate.identityEpoch().owner, () => { calls++; return "d00000001"; });
     try {
-      assert.throws(() => f.aggregate.prepareScopedDocument(f.owner, {
+      assert.throws(() => scoped_candidate_fixture(f.aggregate).author(f.owner, {
         get root() { if (!changed) { changed = true; f.map.parts.must("parts").at([]).object.setKey("reentrantLeaf", part('<strong hson:part @:root/>')); } return selected.root; },
         quads: selected.quads,
       }), /changed during capture/);
@@ -181,7 +183,7 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
       const c = f.initial();
       assert.throws(() => f.next(c, [insert([0, 0, 1, 0, 0, 0], 0, "panel"), remove([0, 0, 1, 0, 0, 0], 999)]));
       const s = source('<b @:root/>');
-      assert.throws(() => f.aggregate.prepareScopedDocument(f.owner, { ...s, quads: [...s.quads, ...s.quads] }));
+      assert.throws(() => scoped_candidate_fixture(f.aggregate).author(f.owner, { ...s, quads: [...s.quads, ...s.quads] }));
       allocator(f.aggregate.identityEpoch().owner, () => "invalid");
       try { assert.throws(() => f.next(c, [insert([0, 0, 1, 0, 0, 0], 0, "panel")]), /No available/); }
       finally { allocator(f.aggregate.identityEpoch().owner, undefined); }
@@ -190,9 +192,9 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
       assert.throws(() => prepare_document_scoped_library_styles({ ...c, initialStyles: [{ css: { rules: [], properties: [], keyframes: [], order: [{ kind: "group", header: "invalid", entries: [] }] }, subjects: [] }] }, c.stylesheet));
     });
   });
-  check("foreign, forged and stale candidates cannot continue under another authority", () => {
+  check("foreign and stale candidates cannot continue under another authority", () => {
     const f = fixture(), g = fixture(), c = f.initial();
-    assert.throws(() => g.next(c, []), /another Library/); assert.throws(() => f.next({ ...c }, []), /another Library/);
+    assert.throws(() => g.next(c, []), /another Library/);
     f.map.data.must("other").at(["n"]).set(1);
     unpublished(f, () => assert.throws(() => f.next(c, []), /changed during capture/));
   });

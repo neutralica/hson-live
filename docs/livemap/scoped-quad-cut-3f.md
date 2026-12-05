@@ -23,7 +23,7 @@ Schema or authorized Library contract. An entry cannot contain both `scopes`
 and flat `quads`; absent scopes retain the established flat contract, while an
 explicit empty scope record is a complete scoped document.
 
-`create_echo_scoped_replica_internal` admits one complete authorized projection
+Echo admits one complete authorized projection
 before constructing its receiving map. It uses the existing client composition
 adapter, registry authority, scoped decoder, sparse issuer, and CSS translator.
 All projected documents, data Libraries, and shared interactions arrive together.
@@ -31,7 +31,7 @@ Private Parts and unselected Libraries are unnecessary. Subject transport labels
 are excluded from allocation across the entire candidate and never become lookup
 aliases or receiving identity authority.
 
-The capability's `restoreScopedProjection` replaces the projected partition using
+Current-cut reconciliation replaces the projected partition using
 the existing atomic restoration candidate. It preserves client-local Libraries
 and descriptors. Full scoped restoration always creates fresh receiving identities
 and occurrence lifetimes, including for graph-identical input. Flat restoration

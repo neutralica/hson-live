@@ -1,3 +1,5 @@
+import { publish_test_topology, project_test_transition, open_test_projected_replica } from "../helpers/authority-current.mts";
+import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
@@ -19,8 +21,7 @@ import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { decode_livemap_replay_payload, encode_livemap_replay_transport } from "../../src/api/livemap/livemap.transport.ts";
 import { admit_authority_projection_snapshot, capture_selected_authority_projection_snapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
-import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_locus_live_transition_internal } from "../../src/api/locus/locus.live-projection.ts";
-import { create_echo_scoped_replica_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
+import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT } from "../../src/api/locus/locus.live-projection.ts";
 import { local_initializers } from "../helpers/client-projection.mts";
 import { decode_hosted_root, encode_hosted_root, registry_from_entries, type HostedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
 import { plan_browser_realization } from "../../src/internal/browser-realization/browser-realization-plan.ts";
@@ -797,16 +798,6 @@ async function composition_cases() {
     page.content.move(parent, 1, 0);
   });
   assert.deepEqual(descriptors(mapWithEmptyPage).map(entry => entry.path), [[...parent.path, 0]]);
-  const aggregate = authority(mapWithEmptyPage);
-  const page = aggregate.libraries().at(-1)!;
-  const beforeDetached = capture_semantic_state(aggregate);
-  const source = (text: string) => ({ root: parse_authored_document_library(text).root });
-  assert.throws(() => aggregate.prepareScopedDocument(page, source(invocation)), /Detached scoped preparation cannot carry authored interactions/);
-  const plain = aggregate.prepareScopedDocument(page, source("<main <i/>/>"));
-  assert.throws(() => aggregate.prepareScopedDocumentOperations(plain, [{
-    domain: "graph", op: "insert-content", target: parent, index: 0, content: connector(invocation),
-  }]), /Detached scoped preparation cannot carry authored interactions/);
-  assert.deepEqual(capture_semantic_state(aggregate), beforeDetached);
   const revision = mapWithEmptyPage.rev;
   mapWithEmptyPage.addLibraries({ next: { document: invocation } });
   assert.equal(mapWithEmptyPage.rev, revision + 1);
@@ -861,7 +852,7 @@ async function live_library_projection_cases() {
       libraries, systemFeatures: interactions ? ["interactions"] : [],
     });
   };
-  const client = async (interactions: boolean) => create_echo_scoped_replica_internal(
+  const client = async (interactions: boolean) => open_test_projected_replica(
     capture_selected_authority_projection_snapshot(map, await select(["anchor"], interactions), true),
     local_initializers({ localDoc: { document: "<aside/>" } }));
   const enabled = await client(true), featureless = await client(false);
@@ -877,19 +868,15 @@ async function live_library_projection_cases() {
         subject: { library: "localDoc", path: [99] }, listener: { event: "click", target: "element", capture: false,
           once: false, passive: false, missingTarget: "ignore", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false } });
     }
-    aggregate.captureHosted();
-    let hosted: HostedAggregateCommit | undefined;
-    const off = aggregate.observe(commit => { hosted = commit.hosted; });
     const system = aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
     const beforeSystem = aggregate.systemRoot(system);
-    map.addLibraries({ page: { document: runtimeDocument }, privatePage: { document: runtimeLibraries.privatePage.document },
+    const { hosted } = publish_test_topology(map, { page: { document: runtimeDocument }, privatePage: { document: runtimeLibraries.privatePage.document },
       runtimeParts: { parts: runtimeLibraries.runtimeParts.parts } });
-    off();
     assert.ok(hosted);
     const names = ["anchor", "page", "privatePage", "runtimeParts"];
-    const capable = project_locus_live_transition_internal(hosted, await select(names, true),
+    const capable = project_test_transition(hosted, await select(names, true),
       beforeSystem, aggregate.systemRoot(system));
-    const plain = project_locus_live_transition_internal(hosted, await select(names, false));
+    const plain = project_test_transition(hosted, await select(names, false));
     assert.equal(capable.kind, "commit");
     assert.equal(plain.kind, "commit");
     assert.ok(capable.commit.topology?.operation.interactionAdds);
@@ -943,7 +930,7 @@ async function hosted_library_cases() {
   const before = session.now();
   assert.ok(before.libs.system);
   const published: Array<{ topology: HostedAggregateCommit["topology"]; descriptors: number }> = [];
-  const off = aggregate.observe(commit => published.push({ topology: commit.hosted?.topology,
+  const off = aggregate.observe(commit => published.push({ topology: commit.topology,
     descriptors: descriptors(map).length }));
   const unchanged = () => {
     assert.deepEqual(capture_semantic_state(aggregate), initial);
@@ -1042,19 +1029,15 @@ async function accumulated_root_cases() {
     const acceptedRoot = encode_hosted_root(installed);
     const acceptedBytes = bytes(acceptedRoot);
     assert.ok(acceptedBytes < rootBound && lastDeltaBytes < rootBound && acceptedBytes + lastDeltaBytes > rootBound);
-    const ledger = localAuthority.identityEpoch().issued(), registry = localAuthority.hostedRegistry();
-    const publication = localAuthority.telemetry().aggregatePublications;
-    assert.throws(() => local.addLibraries({ overflow: { document } }), overLimit);
-    assert.equal(local.rev, 5);
-    assert.equal(localAuthority.hostedRegistry(), registry);
-    assert.equal(localAuthority.systemRoot(localSystem), installed);
-    assert.equal(encode_hosted_root(localAuthority.systemRoot(localSystem)).payload, acceptedRoot.payload);
-    assert.equal(localAuthority.identityEpoch().issued(), ledger);
-    assert.equal(localAuthority.telemetry().aggregatePublications, publication);
-    assert.throws(() => local.doc.must("overflow"), /Unknown LiveMap Library/);
+    local.addLibraries({ overflow: { document } });
+    assert.equal(local.rev, 6);
+    assert.ok(local.doc.must("overflow"));
+    const expanded = localAuthority.systemRoot(localSystem);
+    assert.notEqual(expanded, installed);
+    assert.throws(() => encode_hosted_root(expanded), overLimit);
     local.data.state.at(["value"]).set(1);
     local.addLibraries({ ordinary: { document: "<main/>" } });
-    assert.equal(local.rev, 7);
+    assert.equal(local.rev, 8);
   } finally { stop(); }
 
   const config = { logicalMapId: "authored-root-bound" };
@@ -1138,7 +1121,7 @@ async function document_event_cases() {
   const projection = await normalize_locus_effective_projection(make_locus_hosted_projection_policy(a.hostedRegistry(),
     a.hostedPosition().authority, [{ name: "anchor", ownership: "shared" }], undefined, ({ requested }) => requested),
     { libraries: ["anchor"], systemFeatures: [] });
-  const client = create_echo_scoped_replica_internal(capture_selected_authority_projection_snapshot(anchor, projection, true), seeds);
+  const client = open_test_projected_replica(capture_selected_authority_projection_snapshot(anchor, projection, true), seeds);
   assert.ok(client.map);
   try {
     assert.deepEqual(state(client.map), expected);

@@ -1,8 +1,9 @@
+import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
-import { make_portable_aggregate_snapshot } from "../../src/api/livemap/livemap.hosted.ts";
+
 import { compose_client_portable_aggregate_internal as compose } from "../../src/api/echo/echo.projection.ts";
 import { admit_locus_local_initializers, install_client_local_initializers_internal as install,
   make_locus_application_catalog } from "../../src/api/locus/locus.local-initializer.ts";
@@ -58,7 +59,7 @@ function observe_seeds(client: LiveMap, seeds: readonly LocusLocalInitializer[])
 
 export function local_initializer_css_cases(check: (name: string, run: () => void) => void) {
   check("invalid local initializer subject CSS rejects before any publication and permits a different valid retry", () => {
-    const snapshot = make_portable_aggregate_snapshot(owner(hsonLiveMap.create()).captureHosted());
+    const snapshot = capture_current_test_snapshot(owner(hsonLiveMap.create()));
     for (const [selector, reason] of [
       ['[hson\\:quid="123456789"]', /Unsupported or mixed CSS identity attribute selector/],
       ['[hson\\:quad="_123456789"]', /Portable CSS requires a corresponding ordinary Library subject/],
@@ -105,7 +106,7 @@ export function local_initializer_css_cases(check: (name: string, run: () => voi
     }
   });
   check("identity-free local CSS and seed contract are complete at the first observer and initial composition", () => {
-    const snapshot = make_portable_aggregate_snapshot(owner(hsonLiveMap.create()).captureHosted());
+    const snapshot = capture_current_test_snapshot(owner(hsonLiveMap.create()));
     const seed = with_css(local_initializers({ panel: { document: "<aside/>" } })[0]!,
       '::part(hson\\:quid){color:red}.hson\\:quid{color:red}:future(foo){color:blue}');
     const client = compose(snapshot, local_initializers({ ui: { json: {} } })), aggregate = owner(client);
@@ -128,7 +129,7 @@ export function local_initializer_css_cases(check: (name: string, run: () => voi
     assert.equal(panel.css.snapshot(), observed[0]);
   });
   check("outer root decoding retains one or several independently accepted inner seed contracts and CSS at every observer", () => {
-    const snapshot = make_portable_aggregate_snapshot(owner(hsonLiveMap.create()).captureHosted());
+    const snapshot = capture_current_test_snapshot(owner(hsonLiveMap.create()));
     for (const count of [1, 2]) {
       const client = compose(snapshot, local_initializers({ ui: { json: {} } }));
       const outer = with_css(local_initializers({ outer: { document: '<aside "outer-root"/>' } })[0]!, 'aside{color:red}');
@@ -152,7 +153,7 @@ export function local_initializer_css_cases(check: (name: string, run: () => voi
     }
   });
   check("reentrant name collision rejects the outer seed without adopting or overwriting the accepted inner incarnation", () => {
-    const snapshot = make_portable_aggregate_snapshot(owner(hsonLiveMap.create()).captureHosted());
+    const snapshot = capture_current_test_snapshot(owner(hsonLiveMap.create()));
     const client = compose(snapshot, local_initializers({ ui: { json: {} } })), aggregate = owner(client);
     const outer = with_css(local_initializers({ outer: { document: '<aside "outer-collision"/>' } })[0]!, 'aside{color:red}');
     const collision = with_css(local_initializers({ outer: { document: '<article/>',
@@ -176,7 +177,7 @@ export function local_initializer_css_cases(check: (name: string, run: () => voi
     } finally { observed.stop(); }
   });
   check("reentrant authority revision change rejects the outer candidate while preserving inner state and leaving no outer contract", () => {
-    const snapshot = make_portable_aggregate_snapshot(owner(hsonLiveMap.create()).captureHosted());
+    const snapshot = capture_current_test_snapshot(owner(hsonLiveMap.create()));
     const client = compose(snapshot, local_initializers({ ui: { json: {} } })), aggregate = owner(client);
     const outer = with_css(local_initializers({ outer: { document: '<aside "late-outer"/>' } })[0]!, 'aside{color:red}');
     const inner = with_css(local_initializers({ inner: { document: '<main/>' } })[0]!, 'main{color:blue}');

@@ -1,3 +1,4 @@
+
 import assert from "node:assert/strict";
 import { ANY_DOCUMENT, Hson, hsonLiveMap, hsonLiveTree, hsonMirror, hsonTransform } from "../../src/index.ts";
 import { parse_style_string } from "../../src/api/transform/utils/attrs-utils/parse-style.ts";
@@ -12,7 +13,7 @@ import type { HsonNode } from "../../src/core/types.ts";
 import type { LiveMap, LiveMapDocumentLibrary } from "../../src/types/livemap.types.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { resolve_document_path, validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
-import { make_portable_aggregate_commit, type HostedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
+
 import { ProjectedValueAdmissionError } from "../../src/core/projected-value-admission.ts";
 import { subject_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 
@@ -334,9 +335,8 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
       }}}]};
       const sourceOracle=structuredClone(original);
       const aggregate=hsonLiveMap.fromLibraries({page:{document:original}}), library=aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary;
-      const authority=internal_livemap_aggregate_authority(aggregate), snapshot=authority.captureHosted();
-      const mirror=hsonMirror(library),tree=mirror.tree.find.must.byTag('p');let notifications=0, hosted:HostedAggregateCommit|undefined, firstEffect:HostedAggregateCommit|undefined;
-      const stop=library.commits.observe(()=>notifications++), stopAuthority=authority.observe(commit=>{hosted=commit.hosted;});
+      const mirror=hsonMirror(library),tree=mirror.tree.find.must.byTag('p');let notifications=0;
+      const stop=library.commits.observe(()=>notifications++);
       const oracle=structuredClone(keep), other=structuredClone(tree.node.$_attrs?.style), rev=library.rev, issued=runtime_for_tree(tree).issuedQuids.size;
       const verify=(advances:number)=>{
         const style=tree.node.$_attrs?.style;assert.ok(style&&typeof style==='object');assert.deepEqual(style['--keep'],oracle);
@@ -349,11 +349,11 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
       try {
         assert.equal(tree.style.get.cssFloat(),'left');tree.style.set.cssFloat('left');verify(0);
         tree.style.set.cssFloat('right');verify(1);assert.equal(tree.style.get.cssFloat(),'right');
-        assert.ok(hosted);const changedEffect=hosted;firstEffect=changedEffect;
-        const representation=JSON.parse(changedEffect.replay.operations[0].payload);
-        const carrier=decode_exact_hson_value(representation.value);assert.ok(carrier&&typeof carrier==='object'&&'$_tag' in carrier);
-        const effectStyle=carrier.$_attrs?.style;assert.ok(effectStyle&&typeof effectStyle==='object');assert.deepEqual(effectStyle['--keep'],oracle);
-        if(Object.hasOwn(keep,'unit')&&keep.unit===undefined) assert.throws(()=>make_portable_aggregate_commit(changedEffect),error=>error instanceof ProjectedValueAdmissionError&&error.code==='UNDEFINED_VALUE');
+        const canonical=resolve_document_path(library.root(),'document',validate_document_path([0,0,1,0,0]));
+        assert.ok(canonical&&typeof canonical==='object'&&'$_tag' in canonical);
+        const subject=sourceOracle.$_content[0];assert.ok(subject&&typeof subject==='object'&&'$_tag' in subject&&subject.$_attrs?.style&&typeof subject.$_attrs.style==='object');
+        const expected:HsonNode={...subject,$_attrs:{...subject.$_attrs,style:{...subject.$_attrs.style,cssFloat:'right'}}};
+        assert.ok(canonical_hson_graph_equal(expected,canonical));
         tree.style.remove('cssFloat');verify(2);assert.equal(tree.style.get.cssFloat(),undefined);
         tree.style.setMany({color:'red',opacity:'.5'});verify(3);assert.equal(tree.style.get.color(),'red');
         tree.style.remove('opacity');verify(4);tree.style.remove('opacity');verify(4);
@@ -364,12 +364,8 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
         const attrsBefore=structuredClone(tree.node);assert.throws(()=>Reflect.apply(tree.attrs.set,tree.attrs,['title',undefined]));verify(6);
         assert.ok(canonical_hson_graph_equal(attrsBefore,structuredClone(tree.node)));
         assert.ok(canonical_hson_graph_equal(sourceOracle,original));
-      } finally {stopAuthority();stop();mirror.dispose();}
-      assert.ok(firstEffect);authority.restoreHosted(snapshot);authority.replayHosted(firstEffect);
-      const replayed=resolve_document_path(aggregate.doc.must('page').root(),'document',validate_document_path([0,0,1,0,0]));assert.ok(replayed&&typeof replayed==='object'&&'$_tag' in replayed);
-      const subject=sourceOracle.$_content[0];assert.ok(subject&&typeof subject==='object'&&'$_tag' in subject&&subject.$_attrs?.style&&typeof subject.$_attrs.style==='object');
-      const expected:HsonNode={...subject,$_attrs:{...subject.$_attrs,style:{...subject.$_attrs.style,cssFloat:'right'}}};
-      assert.ok(canonical_hson_graph_equal(expected,replayed));
+      } finally {stop();mirror.dispose();}
+
     }
     assert.throws(()=>hsonTransform.fromNode({$_tag:'_hson_elem',$_content:[{$_tag:'p',$_content:[],$_attrs:{title:undefined}}]}));
   });

@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
 import { corrupt_tagged_payload } from "./helpers/tagged-codec-fixture.mts";
@@ -6,7 +7,7 @@ import assert from "node:assert/strict";
 import { Hson, add_interaction, enable_interactions, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
-import { admit_authority_projection_snapshot, capture_locus_session_authority_projection_snapshot, decode_authority_projection_snapshot, encode_authority_projection_snapshot, project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { admit_authority_projection_snapshot, capture_locus_session_authority_projection_snapshot, decode_authority_projection_snapshot, encode_authority_projection_snapshot, capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { make_locus_session_manager } from "../src/api/locus/locus.session.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
@@ -38,7 +39,7 @@ await test("Authority projection snapshots round trip session state", async () =
     kind: "browser", key: "PRIVATE_INTERACTION_SENTINEL", args: Hson.data.from(null) });
 
   const aggregate = internal_livemap_aggregate_authority(map);
-  const complete = aggregate.captureHosted();
+  const complete = capture_current_test_snapshot(aggregate);
   const libraries = [
     { name: "allowedData", ownership: "shared" as const },
     { name: "allowedPage", ownership: "shared" as const },
@@ -56,7 +57,7 @@ await test("Authority projection snapshots round trip session state", async () =
   const created = sessions.create("projection-session", true, { fence() {} }, () => {}, () => 0, undefined, effective);
   assert.equal(created.ok, true);
   const projected = capture_locus_session_authority_projection_snapshot(map, sessions, "projection-session");
-  assert.deepEqual(projected, project_authority_snapshot(complete, effective));
+  assert.deepEqual(projected, capture_selected_authority_projection_snapshot(map, effective));
   const encoded = encode_authority_projection_snapshot(projected);
   const decoded = decode_authority_projection_snapshot(encoded);
   for (const kind of ["empty metadata", "nested empty metadata"] as const) {
@@ -116,22 +117,22 @@ await test("Authority projection snapshots round trip session state", async () =
     local: { allowedData: { json: { value: "collision" }, schema: DataSchema } } }), /collides/i);
 
   const disabled = await normalize_locus_effective_projection(policy, { libraries: ["allowedData"] });
-  const noSystem = project_authority_snapshot(complete, disabled);
+  const noSystem = capture_selected_authority_projection_snapshot(map, disabled);
   assert.equal(noSystem.system, null);
   assert.deepEqual(noSystem.systemFeatures, []);
   assert.deepEqual(noSystem.libraries.map((entry) => entry.name), ["allowedData"]);
   const unauthorizedPolicy = make_locus_hosted_projection_policy(complete.registry, complete.authority, libraries, undefined,
     () => ({ libraries: ["allowedData"] }));
-  const unauthorized = project_authority_snapshot(complete, await normalize_locus_effective_projection(unauthorizedPolicy,
+  const unauthorized = capture_selected_authority_projection_snapshot(map, await normalize_locus_effective_projection(unauthorizedPolicy,
     { libraries: ["allowedPage", "allowedData"] }));
   assert.deepEqual(unauthorized.libraries.map((entry) => entry.name), ["allowedData"]);
   const readonlyPolicy = make_locus_hosted_projection_policy(complete.registry, complete.authority, libraries, undefined,
     () => ({ libraries: ["allowedPage"] }));
-  const readonlyPage = project_authority_snapshot(complete, await normalize_locus_effective_projection(readonlyPolicy, { libraries: ["allowedPage"] }));
+  const readonlyPage = capture_selected_authority_projection_snapshot(map, await normalize_locus_effective_projection(readonlyPolicy, { libraries: ["allowedPage"] }));
   assert.deepEqual(readonlyPage.libraries.map((entry) => entry.name), ["allowedPage"]);
   assert.deepEqual(readonlyPage.writableDocuments, []);
   const zero = await normalize_locus_effective_projection(policy, { libraries: [], systemFeatures: ["interactions"] });
-  const zeroSnapshot = project_authority_snapshot(complete, zero);
+  const zeroSnapshot = capture_selected_authority_projection_snapshot(map, zero);
   assert.deepEqual(zeroSnapshot.libraries, []);
   assert.ok(zeroSnapshot.system);
   assert.equal(encode_authority_projection_snapshot(zeroSnapshot).includes("ALLOWED_INTERACTION_SENTINEL"), false);
@@ -143,7 +144,7 @@ await test("Authority projection snapshots round trip session state", async () =
     local: { localDoc: { document: "<aside/>", schema: LocalDocSchema } } });
   assert.equal(localDocumentOnly.doc.must("localDoc").mode, "document");
   assert.throws(() => client_projection_map({ authority: zeroSnapshot, local: {} }), /no LiveMap/i);
-  const zeroDisabled = project_authority_snapshot(complete, await normalize_locus_effective_projection(policy, { libraries: [] }));
+  const zeroDisabled = capture_selected_authority_projection_snapshot(map, await normalize_locus_effective_projection(policy, { libraries: [] }));
   assert.equal(zeroDisabled.system, null);
   const localOnlyWithoutSystem = client_projection_map({ authority: zeroDisabled,
     local: { localData: { json: { value: "only" }, schema: DataSchema } } });
@@ -168,10 +169,10 @@ await test("Authority projection snapshots round trip session state", async () =
 
   // The capture is one revision even when authority advances after the cut.
   map.data.must("allowedData").at(["value"]).set("after-capture");
-  const older = project_authority_snapshot(complete, effective);
+  const older = projected;
   assert.equal(older.revision, complete.revision);
   assert.equal(encode_authority_projection_snapshot(older).includes("after-capture"), false);
-  assert.equal(project_authority_snapshot(aggregate.captureHosted(), effective).revision, map.rev);
+  assert.equal(capture_selected_authority_projection_snapshot(map, effective).revision, map.rev);
   sessions.dispose();
 
   process.stdout.write("Step 6B authority projection snapshot acceptance passed.\n");

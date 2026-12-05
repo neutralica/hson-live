@@ -1,3 +1,4 @@
+import { publish_test_topology, capture_current_test_snapshot, project_test_transition } from "./helpers/authority-current.mts";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
@@ -11,11 +12,10 @@ import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggr
 import { local_initializers } from "./helpers/client-projection.mts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
-import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, decode_locus_live_projected_envelope_internal,
-  project_locus_live_transition_internal } from "../src/api/locus/locus.live-projection.ts";
-import type { HostedAggregateCommit } from "../src/api/livemap/livemap.hosted.ts";
+import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, decode_locus_live_projected_envelope_internal } from "../src/api/locus/locus.live-projection.ts";
+
 import type { LiveMap } from "../src/types/livemap.types.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { test } from "node:test";
@@ -108,7 +108,7 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   assert.throws(() => clientMap.data.must("privateState"), /Unknown/);
   assert.throws(() => clientMap.data.must("ungrantedState"), /Unknown/);
   const replayWire = wire.serverSent.slice(beforeReplay);
-  const privateRegistryDigest = internal_livemap_aggregate_authority(locus_map_internal(locus)).captureHosted().registry.digest;
+  const privateRegistryDigest = capture_current_test_snapshot(internal_livemap_aggregate_authority(locus_map_internal(locus))).registry.digest;
   for (const encoded of replayWire) {
     assert.equal(encoded.includes(privateRegistryDigest), false);
     for (const hidden of ["privateState", "ungrantedState", "PRIVATE_REPLAY_ROOT_SENTINEL",
@@ -160,27 +160,26 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
 
   const topologySource = hsonLiveMap.create();
   const sourceAggregate = internal_livemap_aggregate_authority(topologySource);
-  const beforeTopology = sourceAggregate.captureHosted();
+  const beforeTopology = capture_current_test_snapshot(sourceAggregate);
   const emptyPolicy = make_locus_hosted_projection_policy(beforeTopology.registry, beforeTopology.authority, [],
     { libraries: [] }, ({ requested }) => ({ libraries: requested.libraries }));
   const emptyProjection = normalize_locus_effective_projection(emptyPolicy, { libraries: [] });
   if (emptyProjection instanceof Promise) throw new Error("Expected synchronous projection.");
   const topologyClient = client_projection_map({
-    authority: project_authority_snapshot(beforeTopology, emptyProjection),
+    authority: capture_selected_authority_projection_snapshot(topologySource, emptyProjection),
     local: { preferences: { json: { value: "local" } } },
   });
   const topologyLocal = topologyClient.data.must("preferences");
   const topologyReplica = create_echo_aggregate_replica_capability_internal(topologyClient);
-  let topologyCommit: HostedAggregateCommit | undefined;
-  sourceAggregate.observe((commit) => { topologyCommit = commit.hosted; });
-  topologySource.addLibraries({ visible: { json: { value: 1 } }, hidden: { json: { secret: "PURE_HIDDEN_SENTINEL" } } });
-  const afterTopology = sourceAggregate.captureHosted();
+  const { hosted: topologyCommit } = publish_test_topology(topologySource,
+    { visible: { json: { value: 1 } }, hidden: { json: { secret: "PURE_HIDDEN_SENTINEL" } } });
+  const afterTopology = capture_current_test_snapshot(sourceAggregate);
   const visiblePolicy = make_locus_hosted_projection_policy(afterTopology.registry, afterTopology.authority,
     [{ name: "visible", ownership: "shared" }, { name: "hidden", ownership: "private" }],
     { libraries: ["visible"] }, ({ requested }) => ({ libraries: requested.libraries }));
   const visibleProjection = normalize_locus_effective_projection(visiblePolicy, { libraries: ["visible"] });
   if (visibleProjection instanceof Promise || topologyCommit === undefined) throw new Error("Missing topology projection.");
-  const projectedAdd = project_locus_live_transition_internal(topologyCommit, visibleProjection);
+  const projectedAdd = project_test_transition(topologyCommit, visibleProjection);
   assert.equal(projectedAdd.kind, "commit");
   if (projectedAdd.kind !== "commit" || projectedAdd.commit.topology === undefined) throw new Error("Missing projected add.");
   assert.deepEqual(projectedAdd.commit.topology.operation.libraries.map((entry) => entry.name), ["visible"]);

@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { mixed_stage_interaction_cases } from "./fixtures/interaction-mixed-stage-cases.mts";
 import { local_behavior_cases } from "./fixtures/local-behavior-cases.mts";
@@ -18,7 +19,7 @@ import { getEventListeners } from "node:events";
 import { ANY_DATA, Hson, HsonDataValue, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, hsonMirror, remove_interaction, replace_interaction, type BrowserInteractionDescriptor, type HsonSchema, type InteractionDescriptor, type InteractionActionDispatcher, type InteractionFailure, type InteractionListener, type LocusInteractionDescriptor, type LocalBehaviorContext } from "../src/index.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { validate_document_path } from "../src/api/livemap/index.ts";
 import {
@@ -158,7 +159,7 @@ await check("hidden storage is aggregate state but not public selection", () => 
   enable_interactions(map);
   assert.equal(map.rev, 0);
   assert.equal(aggregate.inspect().libraries.length, 2);
-  const snapshot = aggregate.captureHosted();
+  const snapshot = capture_current_test_snapshot(aggregate);
   assert.equal(snapshot.registry.libraries.filter((entry) => entry.scope === "hson-internal").length, 1);
   assert.throws(() => map.data.must("@hson/canonical-interactions" as "state"), /Library name .*must not contain/);
   let publicOperations: readonly unknown[] | undefined;
@@ -166,7 +167,7 @@ await check("hidden storage is aggregate state but not public selection", () => 
   add_interaction(map, local("a", "run"));
   assert.equal(map.rev, 1);
   assert.deepEqual(publicOperations, []);
-  assert.notDeepEqual(aggregate.captureHosted(), snapshot);
+  assert.notDeepEqual(capture_current_test_snapshot(aggregate), snapshot);
   stop();
   assert.deepEqual(map.data.must("state").snap(), { count: 0 });
 
@@ -359,13 +360,13 @@ await check("revoking shared interaction feature removes installed listeners", a
   });
   enable_interactions(authorityMap);
   add_interaction(authorityMap, local("revoked", "run"));
-  const captured = internal_livemap_aggregate_authority(authorityMap).captureHosted();
+  const captured = capture_current_test_snapshot(internal_livemap_aggregate_authority(authorityMap));
   const configured = test_public_projection(authorityMap);
   const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,
     configured.libraries, configured.defaultProjection, configured.authorizeProjection);
   const granted = await normalize_locus_effective_projection(policy, configured.defaultProjection);
   const revoked = await normalize_locus_effective_projection(policy, { libraries: ["page", "state"], systemFeatures: [] });
-  const client = client_projection_map({ authority: project_authority_snapshot(captured, granted), local: {} });
+  const client = client_projection_map({ authority: capture_selected_authority_projection_snapshot(authorityMap, granted), local: {} });
   const replica = create_echo_aggregate_replica_capability_internal(client);
   const clientPage = client.doc.must("page");
   if (clientPage.mode !== "document") throw new Error("Expected projected page document.");
@@ -377,7 +378,7 @@ await check("revoking shared interaction feature removes installed listeners", a
   const dispose = activate_interactions({ map: client, tree: reflection.tree,
     onFailure: (failure) => { failures.push(failure); } });
   assert.equal(target.registrations.length, 1);
-  replica.restoreHosted(authority_projection_as_client_composition_internal(project_authority_snapshot(captured, revoked)));
+  replica.restoreHosted(authority_projection_as_client_composition_internal(capture_selected_authority_projection_snapshot(authorityMap, revoked)));
   assert.equal(target.registrations.length, 0);
   assert.deepEqual(failures, []);
   dispose(); reflection.dispose(); replica.dispose();
@@ -411,7 +412,7 @@ add_interaction(draft, { ...local("invalid", "run"), subject: { library: "page",
   assert.equal(accepted.state, "succeeded");
   assert.equal(map.rev, 1);
   assert.equal(map.doc.must("page").document.attrs.get({ kind: "path", path: [0] }, "title"), "accepted");
-  const acceptedCapture = aggregate.captureHosted();
+  const acceptedCapture = capture_current_test_snapshot(aggregate);
   assert.match(JSON.stringify(acceptedCapture), /mixed/);
 
   const beforeRevision = map.rev;
@@ -422,7 +423,7 @@ add_interaction(draft, { ...local("invalid", "run"), subject: { library: "page",
   assert.equal(map.rev, beforeRevision);
   assert.equal(aggregate.identityEpoch().issued().size, beforeIssued);
   assert.equal(map.doc.must("page").document.attrs.get({ kind: "path", path: [0] }, "blocked"), undefined);
-  assert.equal(JSON.stringify(aggregate.captureHosted()), beforeCapture);
+  assert.equal(JSON.stringify(capture_current_test_snapshot(aggregate)), beforeCapture);
   locus.dispose();
 });
 
@@ -437,7 +438,7 @@ await check("batch and stage each admit document movement with interaction maint
   });
   assert.equal(batchCommit.rev, 1);
   assert.equal(standalone.rev, 1);
-  assert.match(JSON.stringify(internal_livemap_aggregate_authority(standalone).captureHosted()), /batch-move/);
+  assert.match(JSON.stringify(capture_current_test_snapshot(internal_livemap_aggregate_authority(standalone))), /batch-move/);
 
   const map = hsonLiveMap.fromLibraries({ page: { document: "<main <button id=\"one\"/> <button id=\"two\"/>/>" } });
   enable_interactions(map);
@@ -448,7 +449,7 @@ await check("batch and stage each admit document movement with interaction maint
       add_interaction(stage, local("stage-move", "run"));
     });
     assert.equal(locus.rev, 1);
-    assert.match(JSON.stringify(internal_livemap_aggregate_authority(locus_map_internal(locus)).captureHosted()), /stage-move/);
+    assert.match(JSON.stringify(capture_current_test_snapshot(internal_livemap_aggregate_authority(locus_map_internal(locus)))), /stage-move/);
   } finally { locus.dispose(); }
 });
 
@@ -1143,7 +1144,7 @@ await check("snapshot restore makes current hidden descriptors reconciliation tr
   const map = map_fixture();
   add_interaction(map, local("recover", "a"));
   const aggregate = internal_livemap_aggregate_authority(map);
-  const snapshot = aggregate.captureHosted();
+  const snapshot = map.capture();
   replace_interaction(map, local("recover", "b"));
   const reflection = hsonMirror(map.doc.must("page"));
   const subject = reflection.tree.find.must.byQuid(currentQ);
@@ -1153,7 +1154,7 @@ await check("snapshot restore makes current hidden descriptors reconciliation tr
   map.actions.define("b", () => { b += 1; });
   const dispose = activate_interactions({ map, tree: reflection.tree });
   target.fire();
-  aggregate.restoreHosted(snapshot);
+  map.restore(snapshot);
   assert.equal(target.registrations.length, 1);
   target.fire();
   assert.deepEqual([a, b], [1, 1]);
@@ -1230,11 +1231,11 @@ await check("public Echo dispatcher preserves exact payload through configured L
     interactions: [authoritative("echo", "save", exact)],
     authorizeFixtureAction: ({ action }) => action === "save",
     actions: { save: (_context: LocusActionContext, payload: HsonDataValue | undefined) => { handled = payload; } } });
-  const captured = internal_livemap_aggregate_authority(locus_map_internal(locus)).captureHosted();
+  const captured = capture_current_test_snapshot(internal_livemap_aggregate_authority(locus_map_internal(locus)));
   const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,
     configured.libraries, configured.defaultProjection, configured.authorizeProjection);
   const effective = await normalize_locus_effective_projection(policy, configured.defaultProjection);
-  const echoMap = client_projection_map({ authority: project_authority_snapshot(captured, effective),
+  const echoMap = client_projection_map({ authority: capture_selected_authority_projection_snapshot(locus_map_internal(locus), effective),
     local: {} }) as typeof authorityMap;
   const pair = socket_pair();
   bind_locus_websocket(locus, pair.server);

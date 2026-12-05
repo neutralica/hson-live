@@ -1,3 +1,4 @@
+import { receive_test_scoped_successor } from "../helpers/authority-current.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
 import { create_locus_fixture } from "../helpers/locus-definition-fixture.mts";
 import assert from "node:assert/strict";
@@ -73,7 +74,7 @@ function receiving(f: Fixture, scoped = true, initial = f.state(), existingMap?:
   };
   const cutSessionBinding = "a".repeat(32);
   const initializerDigest = locus_local_initializer_digest([]);
-  const echo = client({ map, management, transport, scopedReconciliation: scoped,
+  const echo = client({ map, management, transport,
     initialStateFingerprint: fingerprint(initial, scoped), initialSessionBinding: cutSessionBinding, initialInitializerDigest: initializerDigest });
   async function begin() {
     const result = echo.connect().then(value => ({ ok: true as const, value }), error => ({ ok: false as const, error }));
@@ -143,14 +144,14 @@ export async function scoped_reconciliation_repair_cases(check: (name: string, r
         if (hit) return;
         hit = true;
         if (replacement) { h.a.releaseManagement(h.management.owner); next = replica(h.echo.map); }
-        (next ?? h.echo.replica).replayScopedHosted(one);
+        receive_test_scoped_successor((next ?? h.echo.replica), one);
       });
       feed.send(feed.recoveryPlan); feed.send(feed.snapshot); off();
       assert.equal(hit, true); assert.deepEqual(positions, [cut, one.rev]);
       assert_position(h, one.rev, false, "failed");
       assert.equal((await feed.result).ok, false); same(f, next ?? h.echo.replica);
       const two = await f.stage(w => page(w).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "subsequent-next"));
-      (next ?? h.echo.replica).replayScopedHosted(two);
+      receive_test_scoped_successor((next ?? h.echo.replica), two);
       assert_position(h, two.rev, false, "failed"); same(f, next ?? h.echo.replica);
       next?.dispose(); next = undefined;
       if (replacement) h.a.claimManagement(h.management.owner);
@@ -169,11 +170,11 @@ export async function scoped_reconciliation_repair_cases(check: (name: string, r
       let hit = false;
       const off = h.echo.observeAuthorityPosition(() => {
         if (hit) return; hit = true;
-        unchanged(h.echo.replica, () => assert.throws(() => h.echo.replica.replayScopedHosted({ ...one, prevRev: one.rev, rev: one.rev + 1 })));
+        unchanged(h.echo.replica, () => assert.throws(() => receive_test_scoped_successor(h.echo.replica, { ...one, prevRev: one.rev, rev: one.rev + 1 })));
       });
       feed.send(feed.recoveryPlan); feed.send(feed.snapshot); feed.send(feed.caught); off();
       assert.equal((await feed.result).ok, true); assert_position(h, one.prevRev, true, "live");
-      h.echo.replica.replayScopedHosted(one); same(f, h.echo.replica); assert_position(h, one.rev, true, "live");
+      receive_test_scoped_successor(h.echo.replica, one); same(f, h.echo.replica); assert_position(h, one.rev, true, "live");
     } finally { h.dispose(); f.l.dispose(); }
   });
 
@@ -224,7 +225,7 @@ export async function scoped_reconciliation_repair_cases(check: (name: string, r
       let hit = false;
       feed.send(new Proxy(feed.caught, { get(target, key, receiver) {
         if (key === "throughRev" && !hit) {
-          hit = true; h.a.releaseManagement(h.management.owner); next = replica(h.echo.map); next.replayScopedHosted(one);
+          hit = true; h.a.releaseManagement(h.management.owner); next = replica(h.echo.map); receive_test_scoped_successor(next, one);
         }
         return Reflect.get(target, key, receiver);
       } }));
@@ -965,7 +966,7 @@ export async function retry_progress_publication_cases(check: (name: string, run
         });
         const commit = await f.stage(w => { const d = w.data.must("data"); if (String(d.mode) === "document") throw Error(); d.at(["n"]).set(3); });
         assert.equal(commit.prevRev, 4);
-        h.echo.replica.replayScopedHosted(commit);
+        receive_test_scoped_successor(h.echo.replica, commit);
         assert_position(h, 5, true, "live"); grant();
       } finally { h.dispose(); f.l.dispose(); }
     });
@@ -1008,14 +1009,14 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
       const localRoot = local.root();
       // The first transition changes only the occurrence lifetime, not graph content.
       const one = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, 0, node('<hson-part lib="parts" at="panel"/>')));
-      assert.ok(canonical_hson_graph_equal(f.a.root(f.pageId), originalGraph)); first.replayScopedHosted(one);
+      assert.ok(canonical_hson_graph_equal(f.a.root(f.pageId), originalGraph)); receive_test_scoped_successor(first, one);
       assert.equal(a.scopes()[2]!.lifetime, oldA[2]!.lifetime);
       assert.equal(a.scopes()[3]!.lifetime, oldA[3]!.lifetime);
       const two = await f.stage(w => { page(w).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "cut"); const d = w.data.must("data"); if (String(d.mode) === "document") throw Error(); d.at(["n"]).set(2); });
-      first.replayScopedHosted(two);
+      receive_test_scoped_successor(first, two);
       const beforeThird = a.scopes();
       const three = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, 1, node('<hson-part lib="parts" at="leaf"/>')));
-      first.replayScopedHosted(three);
+      receive_test_scoped_successor(first, three);
       assert.equal(a.scopes()[0]!.lifetime, beforeThird[0]!.lifetime);
       assert.equal(a.scopes()[1]!.lifetime, beforeThird[1]!.lifetime);
       assert.equal((a.map.doc.must("page").css.snapshot().match(/padding:3px/g) ?? []).length, 1);
@@ -1030,7 +1031,7 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
       same(f, first); same(f, second);
       const beforeA = a.scopes(), beforeB = b.scopes();
       const four = await f.stage(w => page(w).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "resumed"));
-      for (const cap of [first, second]) cap.replayScopedHosted(four);
+      for (const cap of [first, second]) receive_test_scoped_successor(cap, four);
       assert.deepEqual(a.scopes().map(s => s.lifetime), beforeA.map(s => s.lifetime));
       assert.deepEqual(b.scopes().map(s => s.lifetime), beforeB.map(s => s.lifetime));
       same(f, first); same(f, second);
@@ -1085,7 +1086,7 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
       assert.equal(h.echo.lastAppliedRev, feed.request.cursor!.lastAppliedRev);
       await finish(h); same(f, h.echo.replica);
       const next = await f.stage(w => page(w).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "retry-replay"));
-      h.echo.replica.replayScopedHosted(next); same(f, h.echo.replica);
+      receive_test_scoped_successor(h.echo.replica, next); same(f, h.echo.replica);
     } finally { h.dispose(); f.l.dispose(); }
   });
 
@@ -1145,7 +1146,7 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
       const intervene = () => {
         if (hit) return; hit = true;
         allocator(r.a.identityEpoch().owner, undefined);
-        h.a.releaseManagement(h.management.owner); next = replica(r.map); next.replayScopedHosted(commit);
+        h.a.releaseManagement(h.management.owner); next = replica(r.map); receive_test_scoped_successor(next, commit);
         installed = r.scopes(); ledger = r.a.identityEpoch().issued();
       };
       const input = phase === "inspection" ? new Proxy(structuredClone(feed.snapshot.snapshot), { ownKeys(target) {

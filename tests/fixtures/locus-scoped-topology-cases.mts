@@ -10,13 +10,13 @@ import { enumerate_livemap_issued_quids as issued } from "../../src/api/livemap/
 import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../src/api/livemap/livemap.quid-allocation.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { document_scoped_libraries_semantically_equal as equal } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
-import { make_portable_aggregate_commit, encode_authoritative_scoped_commit } from "../../src/api/livemap/livemap.hosted.ts";
+
 import { prepare_hosted_livemap_library_add_internal, reconcile_client_projection_snapshot_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import { create_registry_locus_internal } from "../../src/api/locus/locus.registry.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot as capture, capture_locus_session_authority_projection_snapshot as captureSession, authority_projection_as_client_composition_internal as composition } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { projected_registry_digest } from "../../src/api/locus/locus.live-projection.ts";
-import { create_echo_scoped_replica_internal as receive } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
+
 import { compose_client_projection_internal } from "../../src/api/echo/echo.projection.ts";
 import { make_locus_session_manager } from "../../src/api/locus/locus.session.ts";
 import { local_initializers } from "../helpers/client-projection.mts";

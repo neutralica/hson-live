@@ -1,5 +1,5 @@
+import { receive_test_scoped_successor, open_test_projected_replica } from "./authority-current.mts";
 import { capture_semantic_state } from "./semantic-state.mts";
-import { create_echo_scoped_replica_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import type { PrivateScopedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
@@ -34,9 +34,9 @@ export function make_test_receiving_replica(source: LiveMap) {
   const policy = make_locus_hosted_projection_policy(registry, position.authority, catalog, requested, () => requested);
   const projection = normalize_locus_effective_projection(policy, requested);
   if (projection instanceof Promise) throw Error("Expected synchronous fixture authorization.");
-  const replica = create_echo_scoped_replica_internal(capture_selected_authority_projection_snapshot(source, projection, true));
+  const replica = open_test_projected_replica(capture_selected_authority_projection_snapshot(source, projection, true));
   if (replica.map === undefined) throw Error("Expected a fixture receiver.");
   const registryDigest = projected_registry_digest(projection);
-  return { map: replica.map, replay: (commit: PrivateScopedAggregateCommit) => replica.replayScopedHosted({ ...commit, registryDigest }),
+  return { map: replica.map, replay: (commit: PrivateScopedAggregateCommit) => receive_test_scoped_successor(replica, { ...commit, registryDigest }),
     dispose: replica.dispose };
 }

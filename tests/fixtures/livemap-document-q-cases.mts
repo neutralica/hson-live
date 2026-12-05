@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { make_echo_library_selector } from "../../src/api/echo/echo.governed.ts";
 import { quad_navigation_definitions, quad_invocation as invocation } from "../helpers/document-quad-navigation.mts";
 import { document_hson_value } from "../helpers/document-hson-value.mts";
@@ -44,7 +45,7 @@ function currency_cause(error: unknown): boolean {
 const retired_subject = (error: unknown): boolean => error instanceof LiveMapDocumentMutationError
   && error.code === "DOCUMENT_TARGET_NOT_FOUND" && error.reason === "QUAD subject lifetime is no longer active";
 function shared_projection(map: LiveMap) {
-  const snapshot = owner(map).captureHosted(), options = test_public_projection(map);
+  const snapshot = capture_current_test_snapshot(owner(map)), options = test_public_projection(map);
   const policy = make_locus_hosted_projection_policy(snapshot.registry, snapshot.authority,
     options.libraries, options.defaultProjection, options.authorizeProjection);
   const effective = normalize_locus_effective_projection(policy, options.defaultProjection);
@@ -158,69 +159,28 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     Object.defineProperty(names, "0", { get: () => { child.dispose(); return "title"; } });
     assert.throws(() => child.attrs.dropMany(names)); assert.equal(doc.snap(), before);
   });
-  check("public q retires on installed hosted incarnation replacement with retained epoch and QUID", () => {
-    const map = fixture(), aggregate = owner(map), selected = page(map);
-    selected.q("nextButton")!.attrs.set("title", "revision one"); assert.equal(map.rev, 1);
-    const old = selected.q("nextButton")!, child = old.at([0]), saved = aggregate.captureHosted();
-    const identity = lookup(selected, "nextButton")!, epoch = aggregate.identityEpoch().current();
-    const overlay = aggregate.documentOverlay(aggregate.libraries()[0]!);
-    const generic = acquire_document_identity(selected.document, { kind: "path", path: identity.path });
-    aggregate.restoreHosted(saved, { ...saved.authority, incarnationId: saved.authority.incarnationId + "-replacement" });
-    assert.equal(aggregate.identityEpoch().current(), epoch);
-    assert.equal(aggregate.documentOverlay(aggregate.libraries()[0]!), overlay);
-    assert.deepEqual(lookup(selected, "nextButton"), identity); assert.equal(generic.active, true);
-    assert.equal(old.active, false); assert.equal(child.active, false); assert.equal(old.snap(), undefined);
-    const before = aggregate.captureHosted(); let commits = 0; const off = map.commits.observe(() => commits++);
-    try {
-      assert.throws(() => old.attrs.set("title", "crossed"), retired_subject);
-      assert.throws(() => child.replace("crossed"), retired_subject);
-    } finally { off(); }
-    assert.equal(commits, 0); assert.deepEqual(aggregate.captureHosted(), before);
-    const fresh = selected.q("nextButton")!; fresh.attrs.set("title", "fresh incarnation");
-    assert.equal(fresh.attrs.get("title"), "fresh incarnation");
-    aggregate.restoreHosted(saved);
-    assert.equal(old.active, false); assert.equal(child.active, false); assert.equal(fresh.active, false);
-    assert.throws(() => old.attrs.clear(), retired_subject);
-    selected.q("nextButton")!.attrs.set("title", "original incarnation, new capability");
-  });
-  check("public q incarnation retirement happens before no-poll reentrant restore publication", () => {
+  check("public q retirement happens before no-poll reentrant restore publication", () => {
     const map = fixture(), aggregate = owner(map), selected = page(map);
     selected.q("nextButton")!.attrs.set("title", "revision one");
-    const saved = aggregate.captureHosted(), old = selected.q("nextButton")!, child = old.at([0]);
+    const saved = map.capture(), old = selected.q("nextButton")!, child = old.at([0]);
     let armed = true, observed = 0;
     const off = aggregate.observeRestore(() => {
       if (!armed) return; armed = false; observed++;
-      // No old-family read occurs until the original incarnation is restored again.
-      aggregate.restoreHosted(saved);
+      // No old-family read occurs until the queued restoration installs fresh identity.
+      map.restore(saved);
       assert.equal(old.active, false); assert.equal(child.active, false);
       assert.throws(() => old.attrs.set("title", "revived"), retired_subject);
       selected.q("nextButton")!.attrs.set("title", "fresh observer capability");
     });
-    try { aggregate.restoreHosted(saved, { ...saved.authority, incarnationId: saved.authority.incarnationId + "-replacement" }); }
+    try { map.restore(saved); }
     finally { off(); }
     assert.equal(observed, 1); assert.equal(old.active, false); assert.equal(child.snap(), undefined);
     assert.equal(selected.q("nextButton")!.attrs.get("title"), "fresh observer capability");
   });
-  check("public q preserves same-incarnation exact restoration and rejects failed replacements without retirement", () => {
-    const map = fixture(), aggregate = owner(map), selected = page(map);
-    selected.q("nextButton")!.attrs.set("title", "revision one");
-    const old = selected.q("nextButton")!, saved = aggregate.captureHosted(), identity = lookup(selected, "nextButton")!;
-    assert.throws(() => aggregate.restoreHosted(structuredClone(saved), {
-      ...saved.authority, incarnationId: saved.authority.incarnationId + "-failed",
-    }), (error: unknown) => error instanceof Error
-      && error.message === "Exact hosted snapshot requires its original living runtime owner and epoch.");
-    assert.equal(old.active, true); assert.deepEqual(aggregate.captureHosted(), saved);
-    old.attrs.set("title", "later"); aggregate.restoreHosted(saved);
-    assert.equal(old.active, true); assert.equal(old.attrs.get("title"), "revision one");
-    assert.deepEqual(lookup(selected, "nextButton"), identity);
-    selected.q("page")!.move(0, 1); assert.deepEqual(old.path(), [1,0,1]);
-    selected.q("nextButton")!.attrs.set("title", "updated");
-    assert.equal(old.active, true); old.attrs.set("title", "updated"); assert.equal(old.attrs.get("title"), "updated");
-  });
   check("public q remote incarnation replacement preserves client-local families and projected write guards", () => {
-    const source = fixture(), sourceOwner = owner(source);
+    const source = fixture();
     page(source).q("nextButton")!.attrs.set("title", "revision one");
-    const saved = sourceOwner.captureHosted(), client = client_projection_map({ authority: shared_projection(source), local: {} });
+    const client = client_projection_map({ authority: shared_projection(source), local: {} });
     const localSource = fixture(), localOwner = owner(localSource), localCapture = localSource.capture().libraries[0]!;
     add_client_local_libraries_internal(client, [{ name: "local", family: "document",
       root: decode_hosted_root(localCapture.root), schema: localOwner.librarySchema(localOwner.libraries()[0]!), quads: localCapture.quads }], {});
@@ -238,11 +198,14 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
       clientOwner.documentOverlay(identity).quidAtPath(lookup(local, "nextButton")!.path) === lookup(local, "nextButton")!.quid)!;
     assert.equal(clientOwner.documentAuthority(localIdentity), undefined);
     const epoch = clientOwner.identityEpoch().current(), localQuid = lookup(local, "nextButton")!.quid;
-    sourceOwner.restoreHosted(saved, { ...saved.authority, incarnationId: saved.authority.incarnationId + "-replacement" });
+    const replacement = fixture();
+    const sourceFence = owner(source).hostedPosition().authority;
+    owner(replacement).setInitialHostedAuthority({ ...sourceFence, incarnationId: sourceFence.incarnationId + "-replacement" });
+    replacement.restore(source.capture());
     const manager = {}; clientOwner.claimManagement(manager);
     try {
       reconcile_client_projection_snapshot_internal(client, manager,
-        authority_projection_as_client_composition_internal(shared_projection(source)));
+        authority_projection_as_client_composition_internal(shared_projection(replacement)));
       assert.equal(clientOwner.identityEpoch().current(), epoch); assert.equal(lookup(local, "nextButton")!.quid, localQuid);
       assert.equal(localFamily.active, true); assert.equal(localChild.snap(), "Next");
       assert.equal(projectedFamily.active, false);
@@ -252,18 +215,17 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     } finally { clientOwner.releaseManagement(manager); }
     localFamily.attrs.set("title", "local survived"); assert.equal(localFamily.attrs.get("title"), "local survived");
   });
-  check("public q rejects a stale attribute plan after same-revision exact restoration", () => {
-    const map = fixture(), aggregate = owner(map), selected = page(map), initial = aggregate.captureHosted();
+  check("public q rejects a stale attribute plan after same-revision portable restoration", () => {
+    const map = fixture(), aggregate = owner(map), selected = page(map), initial = map.capture();
     selected.q("nextButton")!.attrs.set("title", "A");
-    const a = aggregate.captureHosted(), overlayA = aggregate.documentOverlay(aggregate.libraries()[0]!);
-    aggregate.restoreHosted(initial);
+    const a = map.capture();
+    map.restore(initial);
     selected.q("nextButton")!.attrs.set("title", "B");
-    const b = aggregate.captureHosted();
+    const b = map.capture();
     assert.equal(a.revision, 1); assert.equal(b.revision, 1);
-    assert.equal(aggregate.documentOverlay(aggregate.libraries()[0]!), overlayA);
-    aggregate.restoreHosted(a);
+    map.restore(a);
     const location = selected.q("nextButton")!, names = ["absent"];
-    Object.defineProperty(names, "0", { get: () => { aggregate.restoreHosted(b); return "absent"; } });
+    Object.defineProperty(names, "0", { get: () => { map.restore(b); return "absent"; } });
     let commits = 0, restorations = 0, positions = 0;
     const off = map.commits.observe(() => commits++);
     const stopRestore = aggregate.observeRestore(() => restorations++);
@@ -271,21 +233,22 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     try { assert.throws(() => location.attrs.dropMany(names), /identity or authority changed during capture/); }
     finally { off(); stopRestore(); stopPosition(); }
     assert.equal(commits, 0); assert.equal(restorations, 1); assert.equal(positions, 1);
-    assert.equal(map.rev, 1); assert.deepEqual(aggregate.captureHosted(), b);
-    assert.equal(location.active, true); location.attrs.set("title", "valid");
-    assert.equal(map.rev, 2); assert.equal(location.attrs.get("title"), "valid");
+    assert.equal(map.rev, 1); assert.deepEqual(map.capture(), b);
+    assert.equal(location.active, false);
+    const current = selected.q("nextButton")!; current.attrs.set("title", "valid");
+    assert.equal(map.rev, 2); assert.equal(current.attrs.get("title"), "valid");
   });
-  check("public q retirement remains terminal through exact restoration with or without polling", () => {
+  check("public q retirement remains terminal through portable restoration with or without polling", () => {
     for (const poll of [false, true]) {
       const map = fixture(), aggregate = owner(map), selected = page(map);
-      const location = selected.q("nextButton")!, child = location.at([0]), saved = aggregate.captureHosted();
+      const location = selected.q("nextButton")!, child = location.at([0]), saved = map.capture();
       const quid = lookup(selected, "nextButton")!.quid;
       const generic = acquire_document_identity(selected.document, { kind: "path", path: lookup(selected, "nextButton")!.path });
       location.delete();
       if (poll) { assert.equal(location.active, false); assert.equal(child.active, false); }
-      aggregate.restoreHosted(saved);
-      assert.equal(lookup(selected, "nextButton")!.quid, quid);
-      assert.equal(generic.active, true, "generic same-runtime exact restoration remains supported");
+      map.restore(saved);
+      assert.notEqual(lookup(selected, "nextButton")!.quid, quid);
+      assert.equal(generic.active, false);
       assert.equal(location.active, false); assert.equal(child.active, false); assert.equal(location.snap(), undefined);
       atomic(map, () => location.attrs.set("title", "retired")); atomic(map, () => child.replace("retired"));
       const fresh = selected.q("nextButton")!, independent = selected.q("nextButton")!;
@@ -300,15 +263,15 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
   });
   check("public q uses the owner currency fence across attribute and content argument normalization", () => {
     for (const method of ["setMany", "replaceAttrs", "setStyle", "replace", "insert"]) {
-      const map = fixture(), aggregate = owner(map), selected = page(map), initial = aggregate.captureHosted();
+      const map = fixture(), aggregate = owner(map), selected = page(map), initial = map.capture();
       selected.document.attrs.set({ kind: "path", path: [0,0,1,0,0, 0, 0] }, "title", "A");
-      const a = aggregate.captureHosted(); aggregate.restoreHosted(initial);
+      const a = map.capture(); map.restore(initial);
       selected.document.attrs.set({ kind: "path", path: [0,0,1,0,0, 0, 0] }, "title", "B");
-      const b = aggregate.captureHosted(); aggregate.restoreHosted(a);
+      const b = map.capture(); map.restore(a);
       const location = selected.q("nextButton")!;
       let restores = 0, commits = 0;
       const reenter = <T extends object>(value: T): T => new Proxy(value, { ownKeys(target) {
-        if (restores++ === 0) aggregate.restoreHosted(b);
+        if (restores++ === 0) map.restore(b);
         return Reflect.ownKeys(target);
       } });
       const values = reenter({ title: "outer" });
@@ -325,17 +288,17 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
         }, currency_cause, method);
       } finally { off(); }
       assert.ok(restores > 0, method); assert.equal(commits, 0, method); assert.equal(map.rev, 1);
-      assert.deepEqual(aggregate.captureHosted(), b); assert.equal(location.active, true);
-      location.attrs.set("title", "valid"); assert.equal(location.attrs.get("title"), "valid");
+      assert.deepEqual(map.capture(), b); assert.equal(location.active, false);
+      const current = selected.q("nextButton")!; current.attrs.set("title", "valid"); assert.equal(current.attrs.get("title"), "valid");
     }
   });
   check("public q latches retirement before a public observer can restore and acquire a new handle", () => {
-    const map = fixture(), aggregate = owner(map), selected = page(map), saved = aggregate.captureHosted();
+    const map = fixture(), aggregate = owner(map), selected = page(map), saved = map.capture();
     let armed = true;
     let fresh: ReturnType<typeof selected.q>;
     const off = map.commits.observe(() => {
       if (!armed) return; armed = false;
-      aggregate.restoreHosted(saved);
+      map.restore(saved);
       assert.equal(location.active, false); assert.equal(child.active, false);
       assert.throws(() => location.attrs.set("title", "inside observer"));
       fresh = selected.q("nextButton"); assert.ok(fresh); fresh.attrs.set("title", "fresh");
@@ -345,24 +308,24 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     assert.equal(location.active, false); assert.equal(child.active, false); assert.ok(fresh);
     assert.equal(fresh.active, true); assert.equal(fresh.attrs.get("title"), "fresh");
   });
-  check("public q latches an unseen exact-restoration absence before queued restore publications", () => {
-    const map = fixture(), aggregate = owner(map), selected = page(map), initial = aggregate.captureHosted();
+  check("public q latches an unseen portable-restoration absence before queued restore publications", () => {
+    const map = fixture(), aggregate = owner(map), selected = page(map), initial = map.capture();
     selected.document.attrs.set({ kind: "path", path: [0,0,1,0,0, 0, 0] }, "title", "saved");
-    const saved = aggregate.captureHosted(); aggregate.restoreHosted(initial);
+    const saved = map.capture(); map.restore(initial);
     selected.document.content.remove({ kind: "path", path: [0,0,1,0,0, 0] }, 0);
-    const absent = aggregate.captureHosted(); assert.equal(absent.revision, saved.revision);
-    aggregate.restoreHosted(saved);
+    const absent = map.capture(); assert.equal(absent.revision, saved.revision);
+    map.restore(saved);
     let armed = true;
     let fresh: ReturnType<typeof selected.q>;
     const off = aggregate.observeRestore(() => {
       if (!armed) return; armed = false;
-      aggregate.restoreHosted(saved);
+      map.restore(saved);
       assert.equal(location.active, false); assert.equal(child.active, false);
       assert.throws(() => child.replace("revived"));
       fresh = selected.q("nextButton"); assert.ok(fresh); fresh.attrs.set("title", "new lifetime");
     });
     const location = selected.q("nextButton")!, child = location.at([0]);
-    try { aggregate.restoreHosted(absent); } finally { off(); }
+    try { map.restore(absent); } finally { off(); }
     assert.equal(location.active, false); assert.equal(child.active, false); assert.ok(fresh);
     assert.equal(fresh.active, true); assert.equal(fresh.attrs.get("title"), "new lifetime");
   });

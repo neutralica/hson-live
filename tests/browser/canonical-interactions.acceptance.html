@@ -132,8 +132,8 @@
       checkSelectedLocalListeners();
       await checkLibraryOwnedEvents();
       await checkSelectedHostedListener();
-      checkNativeDuringExactRestore();
-      checkNativeDuringQueuedRestores();
+      checkNativeDuringAcceptedMove();
+      checkNativeDuringQueuedCommits();
       checkNativeDisposalDuringRegistration();
       window.__HSON_CANONICAL_INTERACTIONS_BROWSER__ = Object.freeze({ passed, calls, exactArgs });
       result.textContent = passed ? "pass" : `fail ${JSON.stringify(window.__HSON_CANONICAL_INTERACTIONS_BROWSER__)}`;
@@ -1744,64 +1744,50 @@
       } finally { continued.dispose(); }
     }
 
-    function checkNativeDuringExactRestore() {
+    function checkNativeDuringAcceptedMove() {
       const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button id="first"/> <button id="second"/>/>' } });
-      const authority = internal_livemap_aggregate_authority(map);
       const page = map.doc.must("page"), parent = page.at([1, 0]).asElement();
-      const initial = authority.captureHosted();
-      parent.move(0, 1);
-      const moved = authority.captureHosted();
-      authority.restoreHosted(initial);
-      parent.attrs.set("title", "Ready");
       const builder = parent.at([0]).asElement().listen;
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
       let rejected = false, staleCalls = 0;
-      const stop = authority.observeRestore(() => {
+      const stop = map.commits.observe(() => {
         try { builder.onClick(() => { staleCalls++; }); }
         catch (cause) { rejected = /current browser realization/.test(cause.message); }
       });
       const continued = continue_document({ map, root });
       try {
-        if (map.rev !== moved.revision) throw new Error("Exact restore fixture must reuse the current revision.");
-        authority.restoreHosted(moved);
         const first = root.querySelector("#first"), second = root.querySelector("#second");
+        parent.move(0, 1);
         let subject;
         builder.onClick(event => { subject = event.currentTarget; });
         first.click(); second.click();
-        if (!rejected || staleCalls !== 0 || subject !== second) throw new Error("Same-revision restoration attached a callback through stale correspondence.");
+        if (!rejected || staleCalls !== 0 || subject !== second) throw new Error("An accepted move attached a callback through stale correspondence.");
       } finally { stop(); continued.dispose(); }
     }
 
-    function checkNativeDuringQueuedRestores() {
+    function checkNativeDuringQueuedCommits() {
       const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button @:first id="first"/> <button @:second id="second"/>/>' } });
       const page = map.doc.must("page"), parent = page.at([1, 0]).asElement();
-      const authority = internal_livemap_aggregate_authority(map);
-      const initial = authority.captureHosted();
-      parent.move(0, 1);
-      const reordered = authority.captureHosted();
-      authority.restoreHosted(initial);
-      parent.attrs.set("title", "ready");
-      const unchanged = authority.captureHosted();
-      if (unchanged.revision !== reordered.revision) throw new Error("Queued restore fixtures must share a revision.");
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
       const first = root.querySelector("#first"), second = root.querySelector("#second");
       const builder = parent.at([0]).asElement().listen;
       const evidence = [], delivered = [];
       let firstWave = true, rejected = false, earlyDom, earlyUpdates;
-      const stopEarly = authority.observeRestore(() => {
+      const stopEarly = map.commits.observe(() => {
         if (!firstWave) return;
         firstWave = false;
-        authority.restoreHosted(reordered);
+        parent.move(0, 1);
       });
       const continued = continue_document({ map, root });
       const updatesBefore = continued.mirror.diagnostics().updatesApplied;
+      const revision = map.rev;
       const stopEvidence = page.commits.observe(observation => {
         const state = livemap_document_observation_evidence(observation);
         const main = state.root.$_content[0].$_content[0].$_content[1].$_content[0].$_content[0];
         evidence.push([state.revision, main.$_attrs?.title, main.$_content[0].$_content[0].$_attrs.id]);
       });
       let waves = 0, settled;
-      const stopLate = authority.observeRestore(() => {
+      const stopLate = map.commits.observe(() => {
         if (++waves === 1) {
           earlyDom = root.querySelector("main").firstElementChild;
           earlyUpdates = continued.mirror.diagnostics().updatesApplied;
@@ -1812,13 +1798,13 @@
         }
       });
       try {
-        authority.restoreHosted(unchanged);
+        parent.attrs.set("title", "ready");
         first.click(); second.click();
-        if (JSON.stringify(evidence) !== JSON.stringify([[unchanged.revision, "ready", "first"], [reordered.revision, undefined, "second"]])
-          || !rejected || earlyDom !== first || earlyUpdates !== updatesBefore || !settled || continued.mirror.status !== "active"
-          || continued.mirror.diagnostics().updatesApplied !== updatesBefore + 1 || root.querySelector("main").firstElementChild !== second
+        if (JSON.stringify(evidence) !== JSON.stringify([[revision + 1, "ready", "first"], [revision + 2, "ready", "second"]])
+          || !rejected || earlyDom !== first || earlyUpdates !== updatesBefore + 1 || !settled || continued.mirror.status !== "active"
+          || continued.mirror.diagnostics().updatesApplied !== updatesBefore + 2 || root.querySelector("main").firstElementChild !== second
           || parent.at([0]).asElement().attrs.get("id") !== "second" || delivered.length !== 1 || delivered[0] !== second) {
-          throw new Error("Queued same-revision restorations lost their individual Document correspondence.");
+          throw new Error("Reentrant commits lost their individual Document correspondence.");
         }
       } finally { stopEarly(); stopEvidence(); stopLate(); settled?.off(); continued.dispose(); }
     }

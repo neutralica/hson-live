@@ -1,3 +1,5 @@
+import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
+import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, type LiveMap } from "../../src/index.ts";
@@ -16,14 +18,14 @@ const copy = (value: unknown) => JSON.parse(JSON.stringify(value));
 function receiver() {
   const map = hsonLiveMap.fromLibraries({ page: { document: '<aside/>' }, other: { json: { n: 0 } } });
   const aggregate = authority(map), owner = aggregate.libraries()[0]!;
-  return { map, aggregate, owner, restore: (input: unknown) => aggregate.prepareScopedDocumentRestoration(owner, input) };
+  return { map, aggregate, owner, restore: (input: unknown) => scoped_candidate_fixture(aggregate).restore(owner, input) };
 }
 function unchanged(f: { map: Pick<LiveMap, "capture" | "rev" | "commits">; aggregate: ReturnType<typeof authority> }, run: () => void) {
-  const snapshot = f.map.capture(), hosted = f.aggregate.captureHosted(), checkpoint = capture_semantic_state(f.aggregate);
+  const snapshot = f.map.capture(), hosted = capture_current_test_snapshot(f.aggregate), checkpoint = capture_semantic_state(f.aggregate);
   const ledger = f.aggregate.identityEpoch().issued(), rev = f.map.rev; let commits = 0;
   const off = f.map.commits.observe(() => commits++);
   try { run(); } finally { off(); }
-  assert.deepEqual(f.map.capture(), snapshot); assert.deepEqual(f.aggregate.captureHosted(), hosted);
+  assert.deepEqual(f.map.capture(), snapshot); assert.deepEqual(capture_current_test_snapshot(f.aggregate), hosted);
   assert.deepEqual(capture_semantic_state(f.aggregate), checkpoint);
   assert.equal(f.aggregate.identityEpoch().issued(), ledger); assert.equal(f.map.rev, rev); assert.equal(commits, 0);
 }
@@ -43,7 +45,7 @@ function fixture() {
   let count = 0;
   allocator(aggregate.identityEpoch().owner, () => (++count).toString(36).padStart(9, "0"));
   try {
-    const candidate = aggregate.prepareScopedDocument(owner, { root: parsed.root,
+    const candidate = scoped_candidate_fixture(aggregate).author(owner, { root: parsed.root,
       quads: [...parsed.declarations, { name: "mainAlias", path: path([0]) }] });
     return { map, aggregate, owner, candidate, count };
   } finally { allocator(aggregate.identityEpoch().owner, undefined); }
@@ -51,14 +53,14 @@ function fixture() {
 
 /** The Worker receives only this portable value, never the source definitions or owner. */
 export function scoped_portable_fixture_capture(): PortableDocumentScopedLibrary {
-  const f = fixture(); return f.aggregate.captureScopedDocument(f.candidate);
+  const f = fixture(); return scoped_candidate_fixture(f.aggregate).capture(f.candidate);
 }
 export function scoped_portable_roundtrip(input: unknown): PortableDocumentScopedLibrary {
   const f = receiver();
   assert.throws(() => f.map.parts.must("parts"));
   const candidate = f.restore(input);
   assert.throws(() => Reflect.apply(f.aggregate.accept, undefined, [candidate]), /another authority/);
-  const capture = f.aggregate.captureScopedDocument(candidate);
+  const capture = scoped_candidate_fixture(f.aggregate).capture(candidate);
   assert.ok(equal(input, capture)); return capture;
 }
 
@@ -71,13 +73,13 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
     const a = authority(map), owner = a.libraries()[a.hostedRegistry().libraries.findIndex(entry => entry.name === 'page')]!;
     const data = Hson.data.parse`<details <title "%{literal}" no -0> private "PRIVATE_ARGUMENT">`;
     const parsed = parse_authored_document_library(Hson.document`<main <hson-part lib="parts" at="panel" slide:data="${(data).toHson()}"/> <hson-part lib="parts" at="panel" slide:data="${(data).toHson()}"/>/>`);
-    const candidate = a.prepareScopedDocument(owner, {root:parsed.root, quads:parsed.declarations});
-    const portable = a.captureScopedDocument(candidate);
+    const candidate = scoped_candidate_fixture(a).author(owner, {root:parsed.root, quads:parsed.declarations});
+    const portable = scoped_candidate_fixture(a).capture(candidate);
     assert.doesNotMatch(JSON.stringify(portable), /PRIVATE_ARGUMENT|slide:data|hson-part|parameters|bindings.*slide/);
     assert.ok(JSON.stringify(portable.root).includes('%{literal}'));
     assert.equal(portable.scopes.occurrences.length, 4);
     const receiving = receiver(), next = receiving.restore(copy(portable));
-    assert.ok(equal(portable, receiving.aggregate.captureScopedDocument(next)));
+    assert.ok(equal(portable, scoped_candidate_fixture(receiving.aggregate).capture(next)));
     assert.notEqual(next.owner, candidate.owner);
     assert.equal(next.scopes.occurrences.length, 4);
     assert.ok(next.scopes.occurrences.every(scope => !candidate.issued.has(scope.rootQuid)));
@@ -88,21 +90,20 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
     const f = fixture(); let allocations = 0;
     allocator(f.aggregate.identityEpoch().owner, () => { allocations++; throw Error("capture allocated"); });
     try { unchanged(f, () => {
-      const a = f.aggregate.captureScopedDocument(f.candidate), b = f.aggregate.captureScopedDocument(f.candidate);
+      const a = scoped_candidate_fixture(f.aggregate).capture(f.candidate), b = scoped_candidate_fixture(f.aggregate).capture(f.candidate);
       assert.deepEqual(a, b); assert.deepEqual(copy(a.root), copy(f.candidate.root));
       assert.notEqual(a.root, f.candidate.root);
       assert.deepEqual(Object.keys(a).sort(), ["css", "root", "scopes"]);
       assert.doesNotMatch(JSON.stringify(a.root), /quid/);
       assert.equal(a.scopes.occurrences.length, 6);
-      assert.throws(() => f.aggregate.captureScopedDocument({ ...f.candidate }), /another Library/);
-      assert.throws(() => receiver().aggregate.captureScopedDocument(f.candidate), /another Library/);
+      assert.throws(() => scoped_candidate_fixture(receiver().aggregate).capture(f.candidate), /another Library/);
       a.root.$_content.length = 0;
-      assert.deepEqual(f.aggregate.captureScopedDocument(f.candidate), b);
+      assert.deepEqual(scoped_candidate_fixture(f.aggregate).capture(f.candidate), b);
     }); } finally { allocator(f.aggregate.identityEpoch().owner, undefined); }
     assert.equal(allocations, 0);
   });
   check("source-free reconstruction deduplicates aliases and preserves nested named and unnamed occurrences", () => {
-    const f = fixture(), portable = f.aggregate.captureScopedDocument(f.candidate), receiving = receiver();
+    const f = fixture(), portable = scoped_candidate_fixture(f.aggregate).capture(f.candidate), receiving = receiver();
     let allocated = 0;
     allocator(receiving.aggregate.identityEpoch().owner, () => `b${(++allocated).toString(36).padStart(8, "0")}`);
     try { unchanged(receiving, () => {
@@ -124,16 +125,16 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
       for (const scope of next.scopes.occurrences) assert.ok(!f.candidate.scopes.occurrences.some(old => old.lifetime === scope.lifetime));
       for (const quid of quids(next.overlay)) assert.ok(!f.candidate.issued.has(quid));
       assert.equal(document_scoped_quads_equal(next.scopes, f.candidate.scopes), false);
-      assert.ok(equal(portable, receiving.aggregate.captureScopedDocument(next)));
+      assert.ok(equal(portable, scoped_candidate_fixture(receiving.aggregate).capture(next)));
       assert.throws(() => receiving.map.parts.must("parts"));
       assert.equal(receiving.map.doc.must("page").q("left"), undefined, "candidate is not public installed state");
     }); } finally { allocator(receiving.aggregate.identityEpoch().owner, undefined); }
   });
   check("CSS transport labels remain separate even when an authored name has identical text", () => {
-    const f = fixture(), portable = f.aggregate.captureScopedDocument(f.candidate), receiving = receiver();
+    const f = fixture(), portable = scoped_candidate_fixture(f.aggregate).capture(f.candidate), receiving = receiver();
     const label = portable.scopes.subjects.find(s => s.name === "_000000002")!;
     assert.ok(label); assert.notDeepEqual(label.path, portable.scopes.document.find(b => b.name === label.name)!.path);
-    const next = receiving.restore(portable), exported = receiving.aggregate.captureScopedDocument(next);
+    const next = receiving.restore(portable), exported = scoped_candidate_fixture(receiving.aggregate).capture(next);
     assert.deepEqual(exported.scopes.document, portable.scopes.document);
     assert.deepEqual(exported.scopes.occurrences, portable.scopes.occurrences);
     const names = new Set([...next.scopes.document, ...next.scopes.occurrences.flatMap(s => s.bindings)].map(b => b.name));
@@ -142,13 +143,13 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
     assert.equal(portable.scopes.subjects.length, document_css_subject_identities(portable.css, "inbound").length);
   });
   check("several local aliases of a CSS subject still demand only one receiving QUID", () => {
-    const source = fixture(), portable = copy(source.aggregate.captureScopedDocument(source.candidate)), f = receiver();
+    const source = fixture(), portable = copy(scoped_candidate_fixture(source.aggregate).capture(source.candidate)), f = receiver();
     const panel = portable.scopes.occurrences[0];
     panel.bindings.push({ name: "rootAlias", kind: "element", path: panel.root });
     const next = f.restore(portable), scope = next.scopes.occurrences[0]!;
     assert.equal(scope.bindings.find(b => b.name === "root")!.quid, scope.bindings.find(b => b.name === "rootAlias")!.quid);
     assert.equal(next.overlay.size, source.count);
-    assert.ok(equal(portable, f.aggregate.captureScopedDocument(next)));
+    assert.ok(equal(portable, scoped_candidate_fixture(f.aggregate).capture(next)));
   });
   check("managed CSS, ownership and supported conditions survive two independent restorations", () => {
     const original = scoped_portable_fixture_capture(), once = scoped_portable_roundtrip(copy(original)), twice = scoped_portable_roundtrip(copy(once));
@@ -161,10 +162,10 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
       assert.ok(JSON.stringify(css(c.stylesheet)).includes(c.overlay.quidAtPath(subject.path)!));
       assert.equal(text.includes(subject.name), false);
     }
-    const moved = f.aggregate.prepareScopedDocumentOperations(c, [{ domain: "graph", op: "move-content", target: { kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, from: 0, to: 1 }]);
+    const moved = scoped_candidate_fixture(f.aggregate).edit(c, [{ domain: "graph", op: "move-content", target: { kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, from: 0, to: 1 }]);
     assert.deepEqual(moved.scopes.occurrences.map(s => s.lifetime), c.scopes.occurrences.map(s => s.lifetime));
     assert.deepEqual(css(moved.stylesheet), css(c.stylesheet));
-    const removed = f.aggregate.prepareScopedDocumentOperations(c, [{ domain: "graph", op: "remove-content", target: { kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, index: 2 }]);
+    const removed = scoped_candidate_fixture(f.aggregate).edit(c, [{ domain: "graph", op: "remove-content", target: { kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, index: 2 }]);
     assert.equal(render(removed.stylesheet).includes("glow"), false); assert.equal(render(removed.stylesheet).includes("--tone"), false);
     assert.ok(render(removed.stylesheet).includes("margin:7px"));
   });
@@ -206,9 +207,9 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
     assert.ok(!f.aggregate.identityEpoch().issued().has("d00000002"));
   });
   check("stale capture and reentrant reconstruction preserve only independently accepted work", () => {
-    const sender = fixture(), input = sender.aggregate.captureScopedDocument(sender.candidate);
+    const sender = fixture(), input = scoped_candidate_fixture(sender.aggregate).capture(sender.candidate);
     sender.aggregate.acquireLocalDocumentIdentity(sender.owner, path([0]), "d00000003");
-    unchanged(sender, () => assert.throws(() => sender.aggregate.captureScopedDocument(sender.candidate), /changed during capture/));
+    unchanged(sender, () => assert.throws(() => scoped_candidate_fixture(sender.aggregate).capture(sender.candidate), /changed during capture/));
     const f = receiver(), ledger = f.aggregate.identityEpoch().issued(), rev = f.map.rev;
     let entered = false;
     allocator(f.aggregate.identityEpoch().owner, () => {
@@ -227,7 +228,7 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
       input.root.$_content.length = 0; input.scopes.occurrences.length = 0; input.css.rules.length = 0;
       return `e${(++calls).toString(36).padStart(8, "0")}`;
     });
-    try { unchanged(f, () => assert.ok(equal(original, f.aggregate.captureScopedDocument(f.restore(input))))); }
+    try { unchanged(f, () => assert.ok(equal(original, scoped_candidate_fixture(f.aggregate).capture(f.restore(input))))); }
     finally { allocator(f.aggregate.identityEpoch().owner, undefined); }
     assert.ok(calls > 1);
   });
@@ -241,8 +242,8 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
       const pending = f.aggregate.prepare([]), release = f.aggregate.reserve(pending);
       try { assert.throws(() => f.restore(input), /reserved/); }
       finally { release(); f.aggregate.discard(pending); }
-      assert.throws(() => f.aggregate.prepareScopedDocumentRestoration(receiver().owner, input), /another map authority/);
-      assert.throws(() => f.aggregate.prepareScopedDocumentRestoration(f.aggregate.libraries()[1]!, input), /document Library/);
+      assert.throws(() => scoped_candidate_fixture(f.aggregate).restore(receiver().owner, input), /another map authority/);
+      assert.throws(() => scoped_candidate_fixture(f.aggregate).restore(f.aggregate.libraries()[1]!, input), /document Library/);
     }); } finally { allocator(f.aggregate.identityEpoch().owner, undefined); }
     assert.equal(calls, 0);
   });

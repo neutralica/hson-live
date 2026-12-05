@@ -1,10 +1,12 @@
+import { publish_test_writes, capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { hsonLiveHost } from "../../src/api/livehost/index.js";
 import { hsonLiveMap } from "../../src/api/livemap/index.js";
 import { locus_map_internal } from "../../src/internal/governor-maps.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
-import { make_portable_aggregate_commit, make_portable_aggregate_snapshot } from "../../src/api/livemap/livemap.hosted.js";
+import { make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.js";
+
 import { make_livemap_client_composition_from_portable_aggregate_internal, reconcile_client_projection_snapshot_internal } from "../../src/api/livemap/livemap.libraries.js";
 import { read_document_quad } from "../../src/internal/governed-document.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
@@ -97,12 +99,12 @@ export async function locus_observation_lifetime_cases() {
     "a callback cannot return a successful live observation after disposal");
 
   const source = hsonLiveMap.fromLibraries({ data: { json: [1] } });
-  const snapshot = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(source).captureHosted());
+  const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
   const client = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
   const authority = internal_livemap_aggregate_authority(client), manager = {};
   const empty = hsonLiveMap.create(), emptyAuthority = internal_livemap_aggregate_authority(empty);
   emptyAuthority.setInitialHostedAuthority(snapshot.authority);
-  const withdrawn = make_portable_aggregate_snapshot(emptyAuthority.captureHosted());
+  const withdrawn = capture_current_test_snapshot(emptyAuthority);
   const retained = read_data_location(client.data.must("data").at([])).asArray()!.array;
   authority.claimManagement(manager);
   try {
@@ -131,7 +133,7 @@ export async function data_watch_preparation_cases() {
         const affected = withdrawal === "affected-listener" || withdrawal === "affected-regrant-listener";
         const source = hsonLiveMap.fromLibraries({ data: { json: { n: 0 } } });
         const sourceAuthority = internal_livemap_aggregate_authority(source);
-        const snapshot = make_portable_aggregate_snapshot(sourceAuthority.captureHosted());
+        const snapshot = capture_current_test_snapshot(sourceAuthority);
         const client = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
         install_client_local_initializers_internal(client, local_initializers({
           local: { json: { n: 0 } },
@@ -140,7 +142,7 @@ export async function data_watch_preparation_cases() {
         const authority = internal_livemap_aggregate_authority(client), manager = {};
         const empty = hsonLiveMap.create();
         internal_livemap_aggregate_authority(empty).setInitialHostedAuthority(snapshot.authority);
-        const withdrawn = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(empty).captureHosted());
+        const withdrawn = capture_current_test_snapshot(internal_livemap_aggregate_authority(empty));
         const retained = client.data.must("data").at(["n"]), local = client.data.must("local").at(["n"]);
         const page = client.doc.must("page").root();
         const issued = enumerate_livemap_issued_quids(authority.identityEpoch().issued());
@@ -156,9 +158,9 @@ export async function data_watch_preparation_cases() {
         };
         const revoke = () => { revoked = true; reconcile(withdrawn); };
         const replay = (value: number) => {
-          const commit = sourceAuthority.commit([{ target: sourceAuthority.target(sourceAuthority.libraries()[0]!, ["n"]),
+          const { hosted } = publish_test_writes(sourceAuthority, [{ target: sourceAuthority.target(sourceAuthority.libraries()[0]!, ["n"]),
             kind: "set", value }]);
-          const portable = make_portable_aggregate_commit(commit.hosted!);
+          const portable = make_portable_aggregate_commit(hosted);
           assert.ok(portable);
           authority.claimManagement(manager);
           try { authority.replayClientHostedManaged(manager, portable, portable.prevRev); }
@@ -173,7 +175,7 @@ export async function data_watch_preparation_cases() {
             assert.equal(value, 1);
             assert.equal(retained.snap(), 1, "the mutation was accepted before withdrawal");
             revoke();
-            if (withdrawal === "affected-regrant-listener") reconcile(make_portable_aggregate_snapshot(sourceAuthority.captureHosted()));
+            if (withdrawal === "affected-regrant-listener") reconcile(capture_current_test_snapshot(sourceAuthority));
           }));
           stops.push(read_data_location(retained).watch(value => retiredValues.push(value)));
           stops.push(retained.feed(event => retiredFeeds.push(event.value)));
@@ -199,7 +201,7 @@ export async function data_watch_preparation_cases() {
           assert.deepEqual(reports, [], `${withdrawal}: retired preparation must be silent`);
 
           // Regrant allocates a new Library identity; old watch/feed records stay retired.
-          reconcile(make_portable_aggregate_snapshot(sourceAuthority.captureHosted()));
+          reconcile(capture_current_test_snapshot(sourceAuthority));
           assert.throws(() => retained.watch(() => {}), /another map authority/);
           const fresh = client.data.must("data").at(["n"]), freshValues: unknown[] = [], freshFeeds: unknown[] = [];
           stops.push(read_data_location(fresh).watch(value => freshValues.push(value)));
@@ -429,12 +431,12 @@ export async function quad_subscription_lifetime_cases() {
     }
     for (const kind of ['data', 'document', 'commits'] as const) {
       const source = hsonLiveMap.fromLibraries({ data: { json: { n: 0 } }, page: { document: '<main @:main title="private"/>' } });
-      const snapshot = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(source).captureHosted());
+      const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
       const client = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
       const authority = internal_livemap_aggregate_authority(client), manager = {};
       const empty = hsonLiveMap.create(), emptyAuthority = internal_livemap_aggregate_authority(empty);
       emptyAuthority.setInitialHostedAuthority(snapshot.authority);
-      const withdrawn = make_portable_aggregate_snapshot(emptyAuthority.captureHosted());
+      const withdrawn = capture_current_test_snapshot(emptyAuthority);
       const page = client.doc.must('page'), data = client.data.must('data').at(['n']);
       const quad = read_document_quad(page.q('main')!), child = quad.at([]);
       const subscribe = kind === 'data' ? read_data_location(data).watch
@@ -450,7 +452,7 @@ export async function quad_subscription_lifetime_cases() {
       source.data.must('data').at(['n']).set(1);
       source.doc.must('page').at([1, 0]).asElement()!.attrs.set('title', 'changed');
       reconcile_client_projection_snapshot_internal(client, manager,
-        make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(source).captureHosted()));
+        capture_current_test_snapshot(internal_livemap_aggregate_authority(source)));
       assert.equal(delivered.length, 1, kind);
       for (const q of [quad, child]) {
         assert.equal(q.active, false);

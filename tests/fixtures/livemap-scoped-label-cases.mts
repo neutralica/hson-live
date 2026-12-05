@@ -1,3 +1,4 @@
+import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap } from "../../src/index.ts";
@@ -25,13 +26,13 @@ function fixture(count: number, authored = true) {
     + (count % 4 ? ` <hson-part lib="parts" at="p${4 - count % 4}"/>` : '') + '/>';
   const map = hsonLiveMap.fromLibraries({ parts: { parts }, page: { document: '<main/>' } });
   const a = authority(map), owner = a.libraries()[1]!, parsed = parse_authored_document_library(document);
-  const before = a.prepareScopedDocument(owner, { root: parsed.root, quads: parsed.declarations });
+  const before = scoped_candidate_fixture(a).author(owner, { root: parsed.root, quads: parsed.declarations });
   return { map, a, owner, before };
 }
 function receiver(input: PortableDocumentScopedLibrary) {
   const map = hsonLiveMap.fromLibraries({ page: { document: '<aside/>' } });
   const a = authority(map), owner = a.libraries()[0]!;
-  return { map, a, owner, before: a.prepareScopedDocumentRestoration(owner, input) };
+  return { map, a, owner, before: scoped_candidate_fixture(a).restore(owner, input) };
 }
 function unchanged(f: ReturnType<typeof receiver>, run: () => void) {
   const graph = f.a.root(f.owner), css = f.a.stylesheet(f.owner), scopes = f.a.documentScopes(f.owner);
@@ -104,13 +105,13 @@ export function scoped_label_cases(check: (name: string, run: () => void) => voi
         assert.ok(!before.scopes.occurrences.some(old => old.lifetime === scope.lifetime));
       }
       for (const subject of normalized.scopes.subjects) assert.equal(r.before.issued.has(subject.name.slice(1)), false);
-      assert.throws(() => r.a.captureScopedDocument(before), /another Library/);
+      assert.throws(() => scoped_candidate_fixture(r.a).capture(before), /another Library/);
       const next = cssEffect(before), effects = next.effects!.map(portable_document_scoped_effect);
       const style = effects[0]!.styles[0]!;
       validLabels({ root: normalized.root, scopes: { ...normalized.scopes, subjects: style.subjects }, css: style.css }, count);
       assert.deepEqual(next.scopes, before.scopes); assert.equal(next.issued, before.issued);
       unchanged(r, () => {
-        const replayed = r.a.prepareScopedDocumentEffectReplay(r.before, encode_document_scoped_effects(effects));
+        const replayed = scoped_candidate_fixture(r.a).receive(r.before, encode_document_scoped_effects(effects));
         assert.ok(equal(capture(next), capture(replayed)));
         assert.deepEqual(replayed.scopes, r.before.scopes); assert.equal(replayed.issued, r.before.issued);
       });
@@ -118,8 +119,8 @@ export function scoped_label_cases(check: (name: string, run: () => void) => voi
   }
   check("dense graph replay retires only removed occurrence CSS and retains issued identities", () => {
     const f = fixture(128), r = receiver(capture(f.before));
-    const next = f.a.prepareScopedDocumentOperations(f.before, [{ domain: "graph", op: "remove-content", target: main, index: 0 }]);
-    const replayed = r.a.prepareScopedDocumentEffectReplay(r.before, f.a.captureScopedDocumentEffects(next));
+    const next = scoped_candidate_fixture(f.a).edit(f.before, [{ domain: "graph", op: "remove-content", target: main, index: 0 }]);
+    const replayed = scoped_candidate_fixture(r.a).receive(r.before, scoped_candidate_fixture(f.a).serializeEffects(next));
     assert.ok(equal(capture(next), capture(replayed)));
     assert.equal(next.scopes.occurrences.length, 124); validLabels(normalize(capture(next)), 124);
     const owners = new Set(encode_portable_document_stylesheet(next.stylesheet).order.map(entry => entry.owner));
@@ -135,7 +136,7 @@ export function scoped_label_cases(check: (name: string, run: () => void) => voi
   });
   check("existing dense-to-small replay digest bytes remain stable", () => {
     const f = fixture(20, false);
-    const next = f.a.prepareScopedDocumentOperations(f.before, [{ domain: "graph", op: "remove-content", target: main, index: 4 }]);
+    const next = scoped_candidate_fixture(f.a).edit(f.before, [{ domain: "graph", op: "remove-content", target: main, index: 4 }]);
     const effect = next.effects![0]!;
     // Captured from the unchanged implementation before the repair.
     assert.equal(effect.before, '8368ffb953f6b9b9a552b7750a118051290086f4dbd86a54bffc89587ed437aa');
@@ -144,7 +145,7 @@ export function scoped_label_cases(check: (name: string, run: () => void) => voi
   for (const invalid of ['_00000000i', '_00000000l', '_00000000o', '_00000000u', '_00000000I', '_0000000', '_0000000000', 'duplicate']) {
     check(`dense restoration and later effect reject ${invalid} atomically before issuance`, () => {
       const f = fixture(20), initial = normalize(capture(f.before)), r = receiver(initial);
-      const next = f.a.prepareScopedDocumentOperations(f.before, [{ domain: "graph", op: "insert-content", target: main, index: 0,
+      const next = scoped_candidate_fixture(f.a).edit(f.before, [{ domain: "graph", op: "insert-content", target: main, index: 0,
         content: { $_tag: "hson-part", $_attrs: { lib: "parts", at: "p0" }, $_content: [] } }]);
       const css = cssEffect(next, 1);
       const effects = structuredClone([...next.effects!, ...css.effects!].map(portable_document_scoped_effect));
@@ -159,8 +160,8 @@ export function scoped_label_cases(check: (name: string, run: () => void) => voi
       let allocations = 0;
       allocator(r.a.identityEpoch().owner, () => { allocations++; return 'z00000000'; });
       try { unchanged(r, () => {
-        assert.throws(() => r.a.prepareScopedDocumentRestoration(r.owner, malformed), /disposable transport label or duplicate label/);
-        assert.throws(() => r.a.prepareScopedDocumentEffectReplay(r.before, encode_document_scoped_effects(malformedEffects)), /disposable transport label or duplicate label/);
+        assert.throws(() => scoped_candidate_fixture(r.a).restore(r.owner, malformed), /disposable transport label or duplicate label/);
+        assert.throws(() => scoped_candidate_fixture(r.a).receive(r.before, encode_document_scoped_effects(malformedEffects)), /disposable transport label or duplicate label/);
       }); } finally { allocator(r.a.identityEpoch().owner, undefined); }
       assert.equal(allocations, 0);
     });

@@ -32,7 +32,7 @@ test("public Data construction and editing need neither hosted randomness nor th
     const revisions: number[] = [];
     const observed: unknown[] = [];
     graph.observe(commit => {
-      assert.equal(commit.hosted, undefined);
+      assert.equal("hosted" in commit, false);
       revisions.push(commit.rev);
     });
     state.at(["count"]).watch(next => observed.push(next));

@@ -1,3 +1,4 @@
+import { publish_test_stage, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
@@ -10,7 +11,8 @@ import { Hson, activate_interactions, add_interaction, enable_interactions, hson
 import { compose_client_portable_aggregate_internal } from "../src/api/echo/echo.projection.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { make_portable_aggregate_commit, make_portable_aggregate_snapshot } from "../src/api/livemap/livemap.hosted.ts";
+import { make_portable_aggregate_commit } from "../src/api/livemap/livemap.hosted.ts";
+
 import { local_initializers } from "./helpers/client-projection.mts";
 import { install_fake_document } from "./helpers/fake-document.mts";
 import { link_node_to_el } from "../src/api/livetree/utils/node-map-helpers.ts";
@@ -19,7 +21,7 @@ import { is_ordered_projected_object } from "../src/core/ordered-projected-value
 import { materialize_projected_value } from "../src/core/projected-value-materialization.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
 import { is_Node } from "../src/core/node-guards.ts";
-import { authority_projection_as_client_composition_internal, project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { authority_projection_as_client_composition_internal, capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { test_public_projection } from "./helpers/hosted-catalog.mts";
 import { install_client_local_initializers_internal } from "../src/api/locus/locus.local-initializer.ts";
@@ -109,14 +111,14 @@ await test("Interaction ownership survives graph edits, replay and local element
 
   function projected_snapshot(authority: ReturnType<typeof setup>["authority"], withFeature: boolean,
     libraries: readonly string[] = ["page"]) {
-    const captured = internal_livemap_aggregate_authority(authority).captureHosted();
+    const captured = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
     const configured = test_public_projection(authority);
     const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,
       configured.libraries, configured.defaultProjection, configured.authorizeProjection);
     const effective = normalize_locus_effective_projection(policy,
       { libraries, systemFeatures: withFeature ? ["interactions"] : [] });
     if (effective instanceof Promise) throw new Error("Expected synchronous test projection.");
-    return authority_projection_as_client_composition_internal(project_authority_snapshot(captured, effective));
+    return authority_projection_as_client_composition_internal(capture_selected_authority_projection_snapshot(authority, effective));
   }
 
   function ids(map: ReturnType<typeof setup>["client"]): string[] {
@@ -180,10 +182,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["shared", "local"]);
     const cursor = replica.clientProjection()?.revision;
-    let commit: Parameters<typeof make_portable_aggregate_commit>[0] | undefined;
-    const stop = internal_livemap_aggregate_authority(authority).observe((accepted) => { commit = accepted.hosted; });
-    add_interaction(authority, descriptor("shared-next", "page", "next"));
-    stop();
+    const { hosted: commit } = publish_test_stage(authority, writer => add_interaction(writer, descriptor("shared-next", "page", "next")));
     if (commit === undefined) throw new Error("Missing authority interaction commit.");
     const portable = make_portable_aggregate_commit(commit);
     if (portable === undefined || cursor === undefined) throw new Error("Missing portable interaction commit.");
@@ -203,10 +202,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     assert.throws(() => add_interaction(client, descriptor("shared", "panel")), /already exists|duplicat/i);
     const beforeRev = client.rev;
     const beforeCursor = replica.clientProjection()?.revision;
-    let commit: Parameters<typeof make_portable_aggregate_commit>[0] | undefined;
-    const stop = internal_livemap_aggregate_authority(authority).observe((accepted) => { commit = accepted.hosted; });
-    add_interaction(authority, descriptor("collision", "page"));
-    stop();
+    const { hosted: commit } = publish_test_stage(authority, writer => add_interaction(writer, descriptor("collision", "page")));
     if (commit === undefined || beforeCursor === undefined) throw new Error("Missing authority collision commit.");
     const portable = make_portable_aggregate_commit(commit);
     if (portable === undefined) throw new Error("Missing portable collision commit.");
@@ -214,7 +210,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     assert.equal(client.rev, beforeRev);
     assert.equal(replica.clientProjection()?.revision, beforeCursor);
     assert.deepEqual(ids(client), ["shared", "collision"]);
-    const incoming = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(authority).captureHosted());
+    const incoming = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
     assert.throws(() => replica.restoreHosted(incoming), /duplicat|already exists/i);
     assert.equal(client.rev, beforeRev);
     assert.equal(replica.clientProjection()?.revision, beforeCursor);
@@ -244,7 +240,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["local"]);
     replace_interaction(authority, descriptor("shared", "page", "next"));
-    const incoming = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(authority).captureHosted());
+    const incoming = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
     replica.restoreHosted(incoming);
     assert.deepEqual(ids(client), ["shared", "local"]);
     assert.equal(client.doc.must("panel"), panel);
@@ -277,7 +273,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     replica.restoreHosted(await projected_snapshot(authority, false));
     assert.deepEqual(ids(client), ["local", "local-next"]);
     assert.equal(replica.clientProjection()?.registry.libraries.some((entry) => entry.scope === "hson-internal"), false);
-    assert.equal(internal_livemap_aggregate_authority(client).captureHosted().registry.libraries
+    assert.equal(capture_current_test_snapshot(internal_livemap_aggregate_authority(client)).registry.libraries
       .some((entry) => entry.scope === "hson-internal"), true);
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
@@ -378,7 +374,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     enable_interactions(authority);
     add_interaction(authority, descriptor("shared-browser", "page", "shared-browser"));
     add_interaction(authority, locus_descriptor("shared-locus", "page"));
-    const snapshot = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(authority).captureHosted());
+    const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
     const client = compose_client_portable_aggregate_internal(snapshot,
       local_initializers({ panel: { document: "<aside <button/>/>", schema: PanelSchema } }));
     const replica = create_echo_aggregate_replica_capability_internal(client);

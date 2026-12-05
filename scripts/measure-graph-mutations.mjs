@@ -17,9 +17,11 @@ const source = `
 import { Hson, hsonLiveMap, enable_interactions, add_interaction, replace_interaction } from './src/index.ts';
 import { internal_livemap_aggregate_authority } from './src/api/livemap/livemap.internal.ts';
 import { create_locus_hosted_aggregate_internal } from './src/api/locus/locus.aggregate.ts';
-import { compose_client_portable_aggregate_internal } from './src/api/echo/echo.projection.ts';
+import { compose_client_projection_internal } from './src/api/echo/echo.projection.ts';
+import { capture_selected_authority_projection_snapshot } from './src/api/locus/locus.authority-projection-snapshot.ts';
+import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from './src/api/locus/locus.projection.ts';
 import { create_echo_aggregate_replica_capability_internal } from './src/api/echo/echo.aggregate-replica.lifecycle.ts';
-import { make_portable_aggregate_snapshot, make_portable_aggregate_commit } from './src/api/livemap/livemap.hosted.ts';
+import { make_portable_aggregate_commit } from './src/api/livemap/livemap.hosted.ts';
 const schema = Hson.schema\`<hson:schema:data <object <'rows' <array <number>>>>>\`;
 export function fixture(size, operation) {
   const rows = Array.from({length:size},(_,i)=>({id:i,score:i+.5,detail:{label:'row-'+i,flags:[true,false,null]},tags:['a','b']}));
@@ -31,7 +33,11 @@ export function fixture(size, operation) {
   let counter=0, toggle=false, host, replica, client;
   if(operation==='locus' || operation==='echo') host=create_locus_hosted_aggregate_internal({map});
   if(operation==='echo') {
-    client=compose_client_portable_aggregate_internal(make_portable_aggregate_snapshot(engine.captureHosted()), []);
+    const request={libraries:['state'],systemFeatures:['interactions']};
+    const policy=make_locus_hosted_projection_policy(engine.hostedRegistry(),engine.hostedPosition().authority,
+      [{name:'state',ownership:'shared'}],request,()=>request);
+    const grant=normalize_locus_effective_projection(policy,request);
+    client=compose_client_projection_internal(capture_selected_authority_projection_snapshot(map,grant), []);
     replica=create_echo_aggregate_replica_capability_internal(client);
   }
   const action=()=> {

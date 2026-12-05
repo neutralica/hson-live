@@ -1,3 +1,6 @@
+import { enumerate_livemap_issued_quids } from "../src/api/livemap/livemap.identity-epoch.ts";
+import type { PortableAggregateSnapshot } from "../src/api/livemap/livemap.hosted.internal.types.ts";
+import { open_test_ordinary_receiver, publish_test_stage, publish_test_writes, capture_current_test_snapshot, project_test_transition } from "./helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
@@ -15,10 +18,11 @@ import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggr
 import { make_echo_document_authority } from "../src/api/echo/echo.document-authority.ts";
 import { echo_document_authority_for } from "../src/api/echo/echo.document-authority-registry.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { make_livemap_mirror_from_portable_aggregate_internal, make_livemap_hosted_mirror_from_snapshot_internal } from "../src/api/livemap/livemap.libraries.ts";
-import { make_hosted_commit, make_portable_aggregate_commit, make_portable_aggregate_snapshot, type HostedRegistryBinding } from "../src/api/livemap/livemap.hosted.ts";
-import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_locus_live_transition_internal } from "../src/api/locus/locus.live-projection.ts";
-import { project_authority_snapshot, authority_projection_as_client_composition_internal } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { make_livemap_client_composition_from_portable_aggregate_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { make_hosted_commit, make_portable_aggregate_commit, type HostedRegistryBinding } from "../src/api/livemap/livemap.hosted.ts";
+
+import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, projected_registry_digest } from "../src/api/locus/locus.live-projection.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../src/api/locus/locus.aggregate.protocol.ts";
@@ -64,7 +68,7 @@ function make_map() {
 }
 
 function effective_for(source: LiveMap) {
-  const snapshot = internal_livemap_aggregate_authority(source).captureHosted();
+  const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
   const configured = test_public_projection(source);
   const policy = make_locus_hosted_projection_policy(snapshot.registry, snapshot.authority,
     configured.libraries, configured.defaultProjection, configured.authorizeProjection);
@@ -78,14 +82,13 @@ function projection_fence(source: LiveMap) {
 }
 
 function projected_client_map(source: LiveMap): LiveMap {
-  return client_projection_map({ authority: project_authority_snapshot(
-    internal_livemap_aggregate_authority(source).captureHosted(), effective_for(source)), local: {} });
+  return client_projection_map({ authority: capture_selected_authority_projection_snapshot(source, effective_for(source)), local: {} });
 }
 
 function fixture() {
   const authority = make_map();
-  const snapshot = internal_livemap_aggregate_authority(authority).captureHosted();
-  const map = make_livemap_hosted_mirror_from_snapshot_internal(snapshot);
+  const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
+  const map = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
   const replica = create_echo_aggregate_replica_capability_internal(map);
   const aggregate = internal_livemap_aggregate_authority(map);
   const state = map.data.must("state");
@@ -94,7 +97,7 @@ function fixture() {
   return { authority, map, replica, aggregate, state, page, snapshot };
 }
 
-function progress(snapshot: ReturnType<ReturnType<typeof fixture>["aggregate"]["captureHosted"]>, prevRev: number) {
+function progress(snapshot: PortableAggregateSnapshot, prevRev: number) {
   return Object.freeze({
     logicalMapId: snapshot.authority.logicalMapId,
     incarnationId: snapshot.authority.incarnationId,
@@ -104,10 +107,9 @@ function progress(snapshot: ReturnType<ReturnType<typeof fixture>["aggregate"]["
   });
 }
 
-function live_progress(snapshot: ReturnType<ReturnType<typeof fixture>["aggregate"]["captureHosted"]>, prevRev: number) {
+function live_progress(snapshot: PortableAggregateSnapshot, prevRev: number) {
   return Object.freeze({ ...progress(snapshot, prevRev),
-    registryDigest: authority_projection_as_client_composition_internal(project_authority_snapshot(snapshot,
-      effective_for(make_livemap_hosted_mirror_from_snapshot_internal(snapshot)))).registryDigest });
+    registryDigest: projected_registry_digest(effective_for(make_livemap_client_composition_from_portable_aggregate_internal(snapshot))) });
 }
 
 await check("progress advances only managed authority position and Mirror bookkeeping", () => {
@@ -115,8 +117,8 @@ await check("progress advances only managed authority position and Mirror bookke
   const mirror = hsonMirror(page);
   const treeRoot = retained_subject(mirror.tree);
   const mirrorWork = mirror.diagnostics().updatesApplied;
-  const beforeRoots = aggregate.captureHosted().libraries;
-  const issued = aggregate.captureHosted().identity.issuedQuids;
+  const beforeRoots = capture_current_test_snapshot(aggregate).libraries;
+  const issued = aggregate.identityEpoch().issued();
   const beforeValue = state.snap(["value"]);
   let commits = 0;
   let values = 0;
@@ -130,15 +132,16 @@ await check("progress advances only managed authority position and Mirror bookke
   assert.equal(Reflect.has(state, "advanceHostedProgress"), false);
   replica.advanceHostedProgress(progress(snapshot, 0));
   replica.advanceHostedProgress(progress(snapshot, 1));
-  assert.equal(map.rev, 2);
-  assert.deepEqual(positions, [1, 2]);
+  assert.equal(map.rev, 0);
+  assert.equal(replica.clientProjection()?.revision, 2);
+  assert.deepEqual(positions, []);
   assert.deepEqual(installed, [1, 2]);
   assert.equal(commits, 0);
   assert.equal(values, 0);
   assert.equal(state.snap(["value"]), beforeValue);
-  assert.deepEqual(aggregate.captureHosted().libraries, beforeRoots);
-  assert.deepEqual(aggregate.captureHosted().identity.issuedQuids, issued);
-  assert.equal(mirror.sourceRevision, 2);
+  assert.deepEqual(capture_current_test_snapshot(aggregate).libraries, beforeRoots);
+  assert.equal(aggregate.identityEpoch().issued(), issued);
+  assert.equal(mirror.sourceRevision, 0);
   assert.equal(retained_subject(mirror.tree), treeRoot);
   assert.equal(mirror.diagnostics().updatesApplied, mirrorWork);
   assert.equal(mirror.status, "active");
@@ -162,9 +165,10 @@ await check("progress requires the owner, contiguous revision, and exact authori
     assert.equal(map.rev, 0);
   }
   replica.advanceHostedProgress(valid);
-  assert.equal(map.rev, 1);
+  assert.equal(replica.clientProjection()?.revision, 1);
   assert.throws(() => replica.advanceHostedProgress(valid));
-  assert.equal(map.rev, 1);
+  assert.equal(replica.clientProjection()?.revision, 1);
+  assert.equal(map.rev, 0);
   replica.dispose();
 });
 
@@ -213,14 +217,21 @@ function socket_pair(): Readonly<{
   });
 }
 
+function fresh_test_authority(source: LiveMap) {
+  const map = make_map();
+  internal_livemap_aggregate_authority(map).setInitialHostedAuthority(internal_livemap_aggregate_authority(source).hostedPosition().authority);
+  map.restore(source.capture());
+  return map;
+}
+
 function live_committed_value(source: LiveMap, value: number) {
   const aggregate = internal_livemap_aggregate_authority(source);
   const library = aggregate.libraries()[0]!;
-  aggregate.captureHosted();
-  const commit = aggregate.commit([{ target: aggregate.target(library, ["value"]), kind: "set", value }]).hosted;
+  capture_current_test_snapshot(aggregate);
+  const commit = publish_test_writes(aggregate, [{ target: aggregate.target(library, ["value"]), kind: "set", value }]).hosted;
   if (commit === undefined) throw new Error("Expected hosted graph commit.");
   const system = aggregate.systemRoot(aggregate.systemState("@hson/canonical-interactions")!);
-  const event = project_locus_live_transition_internal(commit, effective_for(source), system, system);
+  const event = project_test_transition(commit, effective_for(source), system, system);
   if (event.kind !== "commit") throw new Error("Expected visible projected commit.");
   return Object.freeze({ format: LOCUS_LIVE_PROJECTED_WIRE_FORMAT,
     logicalMapId: commit.authority.logicalMapId, incarnationId: commit.authority.incarnationId,
@@ -234,7 +245,7 @@ await check("Echo processes commit, consecutive progress, commit as one contiguo
   for (let revision = 1; revision <= 9; revision += 1) {
     source.commit([{ target: source.target(source.libraries()[0]!, ["value"]), kind: "set", value: revision }]);
   }
-  const snapshot = source.captureHosted();
+  const snapshot = capture_current_test_snapshot(source);
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(authority), map: authority });
   const pair = socket_pair();
   bind_locus_websocket(server, pair.server);
@@ -248,8 +259,7 @@ await check("Echo processes commit, consecutive progress, commit as one contiguo
   if (!("snap" in state) || !("document" in page)) throw new Error("Expected hosted test Libraries.");
   const mirror = hsonMirror(page);
   const id = JSON.parse(pair.serverSent.find((raw) => JSON.parse(raw).type === "recovery-caught-up")!).id;
-  const origin = make_livemap_hosted_mirror_from_snapshot_internal(snapshot);
-  const originAuthority = internal_livemap_aggregate_authority(origin);
+  const origin = fresh_test_authority(authority);
   let commits = 0;
   map.commits.observe(() => { commits += 1; });
   pair.sendFromServer({ type: "commit", id, ...projection_fence(authority), commit: live_committed_value(origin, 1) });
@@ -263,10 +273,8 @@ await check("Echo processes commit, consecutive progress, commit as one contiguo
   assert.equal(client.lastAppliedRev, 12);
   assert.equal(state.snap(["value"]), 1);
   assert.equal(commits, 1);
-  const originReplica = create_echo_aggregate_replica_capability_internal(origin);
-  originReplica.advanceHostedProgress(progress(snapshot, 10));
-  originReplica.advanceHostedProgress(progress(snapshot, 11));
-  originReplica.dispose();
+  for (const value of ["first", "second"]) publish_test_stage(origin, writer =>
+    writer.doc.must("page").at([]).asElement().attrs.set("title", value));
   pair.sendFromServer({ type: "commit", id, ...projection_fence(authority), commit: live_committed_value(origin, 2) });
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(map.rev, 2);
@@ -286,11 +294,9 @@ await check("a current cut precedes ordered invisible progress and visible live 
   for (let revision = 1; revision <= 4; revision += 1) {
     aggregate.commit([{ target: aggregate.target(aggregate.libraries()[0]!, ["value"]), kind: "set", value: revision }]);
   }
-  const snapshot = aggregate.captureHosted();
-  const source = make_livemap_hosted_mirror_from_snapshot_internal(snapshot);
-  const sourceReplica = create_echo_aggregate_replica_capability_internal(source);
-  sourceReplica.advanceHostedProgress(progress(snapshot, 4));
-  sourceReplica.dispose();
+  const snapshot = capture_current_test_snapshot(aggregate);
+  const source = fresh_test_authority(authority);
+  publish_test_stage(source, writer => writer.doc.must("page").at([]).asElement().attrs.set("title", "hidden"));
   const sixth = live_committed_value(source, 6);
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(authority), map: authority });
   const pair = socket_pair();
@@ -339,7 +345,7 @@ await check("Echo rejects progress gaps, stale duplicates, and wrong authority f
   ];
   for (const scenario of cases) {
     const authority = make_map();
-    const snapshot = internal_livemap_aggregate_authority(authority).captureHosted();
+    const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
     const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(authority), map: authority });
     const pair = socket_pair();
     bind_locus_websocket(server, pair.server);
@@ -369,7 +375,7 @@ await check("Echo rejects progress gaps, stale duplicates, and wrong authority f
 await check("Echo rejects authority traffic stamped for another projection sequence or digest", async () => {
   for (const stale of [{ projectionSequence: 1 }, { projectionDigest: "0".repeat(64) }]) {
     const authority = make_map();
-    const snapshot = internal_livemap_aggregate_authority(authority).captureHosted();
+    const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
     const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(authority), map: authority });
     const pair = socket_pair();
     bind_locus_websocket(server, pair.server);
@@ -392,8 +398,8 @@ await check("completionRev waits through ordered progress while local identity s
   const mirror = hsonMirror(page);
   const documentAuthority = make_echo_document_authority(
     async () => Object.freeze({ accepted: true, completionRev: 2 }),
-    () => map.rev,
-    (listener) => aggregate.observeAuthorityPosition(listener),
+    () => replica.clientProjection()!.revision,
+    (listener) => aggregate.observeAuthorityPosition(listener, "installed"),
     () => true,
     replica.onDispose,
     replica.waitUntilReady,
@@ -418,7 +424,8 @@ await check("completionRev waits through ordered progress while local identity s
   replica.advanceHostedProgress(progress(snapshot, 0));
   const quid = mirror.tree.find.byTag("main")!.quid;
   assert.equal(page.document.byQuid(quid)?.$_tag, "main");
-  assert.equal(map.rev, 1);
+  assert.equal(replica.clientProjection()?.revision, 1);
+  assert.equal(map.rev, 0);
   assert.equal(settled, false);
   replica.markReady();
   replica.advanceHostedProgress(progress(snapshot, 1));
@@ -426,7 +433,8 @@ await check("completionRev waits through ordered progress while local identity s
   assert.equal(settled, true);
   assert.equal(settlements, 1);
   assert.equal(documentAuthority.pendingRevisionWaits(), 0);
-  assert.equal(map.rev, 2);
+  assert.equal(replica.clientProjection()?.revision, 2);
+  assert.equal(map.rev, 0);
   assert.equal(page.document.byQuid(quid)?.$_tag, "main");
   mirror.dispose();
   documentAuthority.dispose();
@@ -535,7 +543,7 @@ await check("admitted document completionRev survives semantic interruption thro
 await check("portable connected effects preserve Data and omit authority identity-only operations", () => {
   const authority = make_map();
   const aggregate = internal_livemap_aggregate_authority(authority);
-  const snapshot = aggregate.captureHosted();
+  const snapshot = capture_current_test_snapshot(aggregate);
   const identities = aggregate.libraries();
   const pageIdentity = identities[1]!;
   const bindings = new Map<object, HostedRegistryBinding>([
@@ -568,18 +576,20 @@ await check("portable connected effects preserve Data and omit authority identit
   assert.equal(client?.operations[0]?.kind, "set");
   assert.equal(JSON.stringify(client).includes("000004b31"), false);
   if (client === undefined) throw new Error("Mixed authority commit lost its graph effect.");
-  const mirror = make_livemap_mirror_from_portable_aggregate_internal(make_portable_aggregate_snapshot(snapshot));
-  const clientIdentityBefore = internal_livemap_aggregate_authority(mirror).captureHosted().identity;
-  internal_livemap_aggregate_authority(mirror).replayClientHosted(client);
+  const mirror = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
+  const receiver = internal_livemap_aggregate_authority(mirror);
+  const clientIdentityBefore = enumerate_livemap_issued_quids(receiver.identityEpoch().issued());
+  const receiving = open_test_ordinary_receiver(mirror);
+  try { receiving.replay(client); } finally { receiving.dispose(); }
   const state = mirror.data.must("state");
   if (!("snap" in state)) throw new Error("Expected projected state Library.");
   assert.equal(state.snap(["value"]), 1);
-  assert.deepEqual(internal_livemap_aggregate_authority(mirror).captureHosted().identity, clientIdentityBefore);
+  assert.deepEqual(enumerate_livemap_issued_quids(receiver.identityEpoch().issued()), clientIdentityBefore);
 });
 
 await check("flat live commit completion retains contiguous replay accepted by an installation observer", async () => {
-  const authority = make_map(), snapshot = internal_livemap_aggregate_authority(authority).captureHosted();
-  const origin = make_livemap_hosted_mirror_from_snapshot_internal(snapshot);
+  const authority = make_map(), snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
+  const origin = fresh_test_authority(authority);
   const first = live_committed_value(origin, 1), second = live_committed_value(origin, 2);
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(authority), map: authority });
   const pair = socket_pair(); bind_locus_websocket(server, pair.server);

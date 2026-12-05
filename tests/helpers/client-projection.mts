@@ -8,10 +8,11 @@ import { hsonLiveMap } from "../../src/api/livemap/livemap.facade.ts";
 export function client_projection_map(input: Readonly<{
   authority: AuthorityProjectionSnapshot;
   local: LiveMapInput;
+  scoped?: true;
 }>) {
   const catalog = make_locus_application_catalog(hsonLiveMap.create(), Object.entries(input.local).map(([name, initializer]) =>
     Object.freeze({ name, ownership: "local" as const, initializer })));
-  return compose_client_projection_internal(input.authority, Object.freeze([...catalog.local.values()]));
+  return compose_client_projection_internal(input.authority, Object.freeze([...catalog.local.values()]), input.scoped);
 }
 
 /** Canonical local definitions for low-level transport partition tests. */

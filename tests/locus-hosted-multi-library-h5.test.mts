@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { body_root } from "./helpers/document-library.mts";
 import type { DocumentGraphReplaceContentOp } from "../src/api/livemap/livemap.document.lineage.ts";
 import { retained_subject, retained_historic_root } from "./helpers/retained-livetree-subject.mts";
@@ -21,7 +22,7 @@ import { create_test_event_emitter } from "./test-events.mjs";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { read_locus_retained_action_status_internal } from "../src/api/locus/locus.action-status.internal.ts";
 import { encode_locus_portable_graph_content } from "../src/api/locus/locus.graph-content-codec.ts";
-import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 
@@ -110,13 +111,13 @@ function make_map() {
 }
 
 function make_client_map(server: ReturnType<typeof make_map>): ReturnType<typeof make_map> {
-  const captured = internal_livemap_aggregate_authority(server).captureHosted();
+  const captured = capture_current_test_snapshot(internal_livemap_aggregate_authority(server));
   const configured = test_public_projection(server);
   const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,
     configured.libraries, configured.defaultProjection, configured.authorizeProjection);
   const effective = normalize_locus_effective_projection(policy, configured.defaultProjection);
   if (effective instanceof Promise) throw new Error("Test projection must be synchronous.");
-  return client_projection_map({ authority: project_authority_snapshot(captured, effective), local: {} }) as ReturnType<typeof make_map>;
+  return client_projection_map({ authority: capture_selected_authority_projection_snapshot(server, effective), local: {} }) as ReturnType<typeof make_map>;
 }
 
 function reflected_document_element(reflection: ReturnType<typeof hsonMirror>) {
@@ -376,13 +377,13 @@ await check("named Mirror text replacement carries empty portable lineage throug
   bind_locus_websocket(locus, pair.server);
   const clientMap = client_projection_map({
     authority: (() => {
-      const captured = internal_livemap_aggregate_authority(serverMap).captureHosted();
+      const captured = capture_current_test_snapshot(internal_livemap_aggregate_authority(serverMap));
       const configured = test_public_projection(serverMap);
       const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,
         configured.libraries, configured.defaultProjection, configured.authorizeProjection);
       const effective = normalize_locus_effective_projection(policy, configured.defaultProjection);
       if (effective instanceof Promise) throw new Error("Test projection must be synchronous.");
-      return project_authority_snapshot(captured, effective);
+      return capture_selected_authority_projection_snapshot(serverMap, effective);
     })(), local: {},
   }) as typeof serverMap;
   const echo = create_recovery_test_driver({ transport: test_echo_transport(pair.client), map: clientMap });

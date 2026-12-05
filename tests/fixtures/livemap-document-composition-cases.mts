@@ -1,3 +1,4 @@
+
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { normalize_document_root } from "../../src/api/livemap/livemap.document.ts";
 import { body_root, complete_html } from "../helpers/document-library.mts";
@@ -7,8 +8,7 @@ import assert from "node:assert/strict";
 import { realize_document } from "../../src/internal/document-cut.ts";
 import { Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
-import { read_livemap_part_internal as readPart, compose_livemap_document_internal as compose,
-  prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.libraries.ts";
+import { read_livemap_part_internal as readPart, compose_livemap_document_internal as compose, prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.libraries.ts";
 const collection = <const T extends Record<string, unknown>>(parts: T) => ({ parts });
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
@@ -26,7 +26,6 @@ import type { HsonNode } from "../../src/core/types.ts";
 import type { LiveMap, LiveMapDocumentLibrary, LiveMapGraphOp } from "../../src/types/livemap.types.ts";
 import { styled_composition_cases } from "./livemap-styled-composition-cases.mts";
 import { part_iteration_cases } from "./part-iteration-cases.mts";
-import { document_css_state_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import { document_css_subject_identities } from "../../src/internal/css/css-identity-translation.ts";
 import { encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.ts";
@@ -1193,7 +1192,7 @@ function retained_composition_cases(check: (name: string, run: () => void) => vo
       assert.equal(entered,true);assert.deepEqual(map.capture(),after);assert.throws(()=>map.doc.must("bad"));
     }
   });
-  check("retained authority coverage: detached private candidates keep coherent values and late management/staleness retains inner work", () => {
+  check("retained authority coverage: published composition preserves independently accepted inner work", () => {
     const map=hsonLiveMap.fromLibraries({parts:{ parts: {x:part('<p hson:part/>')} },page:{document:'<main "Before"/>'}});
     const descriptor=Object.getOwnPropertyDescriptor(Object,"freeze")!,freeze=Object.freeze;let entered=false;
     Object.defineProperty(Object,"freeze",{...descriptor,value<T>(value:T):Readonly<T>{
@@ -1204,21 +1203,6 @@ function retained_composition_cases(check: (name: string, run: () => void) => vo
     try{assert.deepEqual(leaves(compose(map,"page","derived").root()),["Before"]);}
     finally{Object.defineProperty(Object,"freeze",descriptor);}
     assert.equal(entered,true);assert.equal(map.rev,2);
-    for(const management of [true,false]) {
-      const m=hsonLiveMap.fromLibraries({parts:{ parts: {x:part('<p hson:part/>')} }}),aggregate=owner(m),manager={};
-      // This witness exercises reentrancy during the explicitly requested legacy hosted envelope.
-      aggregate.captureHosted();
-      const descriptor=Object.getOwnPropertyDescriptor(Object.prototype,"toJSON");let entered=false;
-      Object.defineProperty(Object.prototype,"toJSON",{configurable:true,value(this:unknown){
-        if(!entered&&typeof this==="object"&&this!==null&&Reflect.get(this,"kind")==="library-add"){
-          entered=true;if(management)aggregate.claimManagement(manager);else m.parts.must("parts").at([]).object.setKey("later", part('<i hson:part/>'));
-        }return this;
-      }});
-      try{assert.throws(()=>m.addLibraries({bad:{document:'<hson-part lib="parts" at="x"/>'}}),/exclusive|changed|stale|revisions/);}
-      finally{if(descriptor===undefined)Reflect.deleteProperty(Object.prototype,"toJSON");else Object.defineProperty(Object.prototype,"toJSON",descriptor);if(management)aggregate.releaseManagement(manager);}
-      assert.equal(entered,true);assert.throws(()=>m.doc.must("bad"));
-      assert.equal(m.rev,management?0:1);if(!management)assert.equal(m.parts.must("parts").at(["later","document"]).snap(),'<i hson:part/>');
-    }
   });
   check("retained authority coverage: a completed inner styled admission survives outer allocation rejection", () => {
     const map=hsonLiveMap.fromLibraries({parts:{ parts: {x:part('<p hson:part/>','p{color:red}')} }}),aggregate=owner(map);

@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { create_locus_fixture, authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
@@ -28,7 +29,7 @@ await test("Selected capture excludes unselected state and can be saved without 
   const libraries = [{ name: "page", ownership: "shared" as const },
     { name: "PRIVATE_NAME_SENTINEL", ownership: "private" as const },
     { name: "privateSignal", ownership: "private" as const }];
-  assert.throws(() => aggregate.captureHosted(), /bound|limit|size|payload/i);
+  assert.throws(() => capture_current_test_snapshot(aggregate), /bound|limit|size|payload/i);
   const { locus } = create_registry_locus_internal({ map, libraries,
     defaultProjection: { libraries: ["page"] },
     authorizeProjection: () => ({ libraries: ["page"] }),

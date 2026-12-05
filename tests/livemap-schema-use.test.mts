@@ -1,10 +1,11 @@
+import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import assert from "node:assert/strict";
 import { isMainThread, parentPort } from "node:worker_threads";
 import { ANY_DATA, ANY_DOCUMENT, Hson, hsonLiveMap, enable_interactions, type HsonSchema, type LiveMap } from "../src/index.ts";
 import { install_libraries_snapshot, type LiveMapCommit } from "../src/api/livemap/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { HsonSchema as RuntimeHsonSchema } from "../src/api/schema/hson-schema.ts";
-import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { projected_registry_digest } from "../src/api/locus/locus.live-projection.ts";
 import { locus_map_internal } from "../src/internal/governor-maps.ts";
@@ -13,7 +14,8 @@ import { client_projection_map } from "./helpers/client-projection.mts";
 import { test_public_projection } from "./helpers/hosted-catalog.mts";
 import { acquire_projected_identity, acquire_document_identity } from "./helpers/livemap-identity-internal.mts";
 import { repository_typescript_worker } from "./helpers/repository-typescript-worker.mts";
-import { HostedAggregateRepresentationError, make_portable_aggregate_snapshot, registry_from_entries } from "../src/api/livemap/livemap.hosted.ts";
+import { HostedAggregateRepresentationError, registry_from_entries } from "../src/api/livemap/livemap.hosted.ts";
+
 import { hson_schema_digest } from "../src/api/schema/hson-schema.ts";
 import { compose_client_portable_aggregate_internal } from "../src/api/echo/echo.projection.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
@@ -46,7 +48,7 @@ function evidence(map: LiveMap) {
   const authority = internal_livemap_aggregate_authority(map);
   const epoch = authority.identityEpoch();
   return {
-    snapshot: map.capture(), hosted: authority.captureHosted(), position: authority.hostedPosition(),
+    snapshot: map.capture(), hosted: capture_current_test_snapshot(authority), position: authority.hostedPosition(),
     registry: authority.hostedRegistry(), epoch: epoch.current(), owner: epoch.owner, issued: epoch.issued(),
     telemetry: authority.telemetry(), libraries: authority.libraries(),
     schemas: authority.libraries().map(library => authority.librarySchema(library)),
@@ -243,12 +245,12 @@ await check("Locus-managed parity retains binding, projection, revision and late
 await check("projected Echo map and client-local Library both retain their admitted bindings", async () => {
   const map = hsonLiveMap.fromLibraries({ state: { json: { count: 1 } } });
   const authority = internal_livemap_aggregate_authority(map);
-  const captured = authority.captureHosted(), configured = test_public_projection(map);
+  const captured = capture_current_test_snapshot(authority), configured = test_public_projection(map);
   const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,
     configured.libraries, configured.defaultProjection, configured.authorizeProjection);
   const effective = await normalize_locus_effective_projection(policy, configured.defaultProjection);
   const digest = projected_registry_digest(effective);
-  const projected = client_projection_map({ authority: project_authority_snapshot(captured, effective), local: { local: { json: { count: 1 } } } });
+  const projected = client_projection_map({ authority: capture_selected_authority_projection_snapshot(map, effective), local: { local: { json: { count: 1 } } } });
   const before = evidence(projected);
   assert.throws(() => projected.data.must("state").schema.use(StateSchema), /shared|Locus authority|projected/i);
   assert.throws(() => projected.data.must("local").schema.use(StateSchema), /immutable after admission/);
@@ -429,19 +431,6 @@ await check("canonical-equal restoration retains original governing authority an
   assert.equal(state.snap(["count"]), 7);
 });
 
-await check("exact hosted restoration retains living provenance and rejects portable or copied identity claims", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { count: 1 }, schema: StateSchema }, page: { document: "<main/>" } });
-  const a = internal_livemap_aggregate_authority(map), captured = a.captureHosted(), state = map.data.must("state");
-  state.at(["count"]).set(2);
-  const before = evidence(map);
-  assert.throws(() => Reflect.apply(a.restoreHosted, undefined, [map.capture()]), HostedAggregateRepresentationError);
-  assert.throws(() => a.restoreHosted(structuredClone(captured)), /original living runtime/);
-  unchanged(map, before);
-  a.restoreHosted(captured);
-  assert.equal(state.snap(["count"]), 1);
-  assert.equal(state.schema.get(), StateSchema);
-});
-
 await check("rejected restoration preserves identity retirement prepared tokens reservations and grants", () => {
   const map = hsonLiveMap.fromLibraries({ state: { json: { count: 1, active: {}, retired: {} } }, page: { document: "<main/>" } });
   const state = map.data.must("state"), a = internal_livemap_aggregate_authority(map);
@@ -478,11 +467,11 @@ await check("internal topology restoration admits new names while preserving exi
 
 await check("Echo receiving rejects replacement contracts and accepts same-binding recovery", () => {
   const source = hsonLiveMap.fromLibraries({ state: { json: { count: 1 } }, page: { document: "<main/>" } });
-  const original = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(source).captureHosted());
+  const original = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
   const map = compose_client_portable_aggregate_internal(original, []), cap = create_echo_aggregate_replica_capability_internal(map);
   try {
     const next = hsonLiveMap.fromLibraries({ state: { json: { count: 2 }, schema: StateSchema }, page: { document: "<main/>" } });
-    const snapshot = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(next).captureHosted());
+    const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(next));
     const before = evidence(map);
     assert.throws(() => cap.restoreHosted({ ...snapshot, authority: original.authority }), /immutable/i);
     unchanged(map, before);
@@ -494,7 +483,7 @@ await check("Echo receiving rejects replacement contracts and accepts same-bindi
 await check("Echo restoration preserves an established internal governing Schema as well as application bindings", () => {
   const source = hsonLiveMap.fromLibraries({ state: { json: { count: 1 } }, page: { document: "<main/>" } });
   enable_interactions(source);
-  const original = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(source).captureHosted());
+  const original = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
   const map = compose_client_portable_aggregate_internal(original, []), cap = create_echo_aggregate_replica_capability_internal(map);
   const registry = registry_from_entries(original.registry.libraries.map(entry => entry.scope === "hson-internal"
     ? { ...entry, schema: ANY_DATA.toHson(), schemaDigest: hson_schema_digest(ANY_DATA) } : entry));

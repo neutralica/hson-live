@@ -1,10 +1,11 @@
+import { project_test_transition, publish_test_stage, test_interaction_root, publish_test_writes, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { client_projection_map } from "./helpers/client-projection.mts";
 import assert from "node:assert/strict";
 import { Hson, add_interaction, enable_interactions, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
-import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
-import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_locus_live_revision_internal } from "../src/api/locus/locus.live-projection.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT } from "../src/api/locus/locus.live-projection.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
 import { materialize_projected_value } from "../src/core/projected-value-materialization.ts";
@@ -26,7 +27,7 @@ await test("Live authority projection updates connected replicas", async () => {
   });
   enable_interactions(authority);
   const engine = internal_livemap_aggregate_authority(authority);
-  const initial = engine.captureHosted();
+  const initial = capture_current_test_snapshot(engine);
   const libraries = initial.registry.libraries.filter((entry) => entry.scope !== "hson-internal").map((entry) => ({
     name: entry.name, ownership: entry.name === "PRIVATE_NAME_SENTINEL" || entry.name === "hiddenDoc" ? "private" as const : "shared" as const,
   }));
@@ -36,13 +37,13 @@ await test("Live authority projection updates connected replicas", async () => {
     { libraries: ["visibleA", "page"], systemFeatures: ["interactions"] });
   const selectedB = await normalize_locus_effective_projection(policy, { libraries: ["visibleB"] });
   const selectedBoth = await normalize_locus_effective_projection(policy, { libraries: ["visibleA", "visibleB"] });
-  const snapshotA = project_authority_snapshot(initial, selectedA);
-  const snapshotB = project_authority_snapshot(initial, selectedB);
-  const authorityProgress = project_locus_live_revision_internal(Object.freeze({
+  const snapshotA = capture_selected_authority_projection_snapshot(authority, selectedA);
+  const snapshotB = capture_selected_authority_projection_snapshot(authority, selectedB);
+  const authorityProgress = project_test_transition(Object.freeze({
     format: "hson-hosted-commit", authority: initial.authority, registryDigest: initial.registryDigest,
     changed: false, prevRev: initial.revision, rev: initial.revision + 1,
     operations: Object.freeze([]), replay: Object.freeze({ operations: Object.freeze([]) }),
-  }), initial, Object.freeze({ ...initial, revision: initial.revision + 1 }), selectedA);
+  }), selectedA, test_interaction_root(initial), test_interaction_root(initial));
   assert.equal(authorityProgress.kind, "progress");
   const clientA = client_projection_map({ authority: snapshotA,
     local: { local: { json: { value: "LOCAL" }, schema: LocalSchema } } });
@@ -60,10 +61,10 @@ await test("Live authority projection updates connected replicas", async () => {
     if (identity === undefined) throw new Error("Missing library identity.");
     return { target: engine.target(identity, ["value"]), kind: "set" as const, value };
   }
-  function deliver(commit: NonNullable<ReturnType<typeof engine.commit>["hosted"]>) {
-    const after = engine.captureHosted();
-    const a = project_locus_live_revision_internal(commit, before, after, selectedA);
-    const b = project_locus_live_revision_internal(commit, before, after, selectedB);
+  function deliver(commit: import("../src/api/livemap/livemap.hosted.ts").HostedAggregateCommit) {
+    const after = capture_current_test_snapshot(engine);
+    const a = project_test_transition(commit, selectedA, test_interaction_root(before), test_interaction_root(after));
+    const b = project_test_transition(commit, selectedB);
     for (const [event, projection, replica, cursor] of [[a, selectedA, replicaA, cursorA], [b, selectedB, replicaB, cursorB]] as const) {
       const projectedRegistry = replica.clientProjection()?.registry.digest;
       assert.ok(projectedRegistry);
@@ -96,10 +97,10 @@ await test("Live authority projection updates connected replicas", async () => {
     return { a, b };
   }
 
-  const first = engine.commit([set("visibleA", "VISIBLE_SENTINEL"), set("visibleB", "B1"),
+  const first = publish_test_writes(engine, [set("visibleA", "VISIBLE_SENTINEL"), set("visibleB", "B1"),
     set("PRIVATE_NAME_SENTINEL", "PRIVATE_SENTINEL"), set("UNSELECTED_NAME_SENTINEL", "UNSELECTED_SENTINEL")]).hosted;
   assert.ok(first);
-  const both = project_locus_live_revision_internal(first, initial, engine.captureHosted(), selectedBoth);
+  const both = project_test_transition(first, selectedBoth);
   assert.equal(both.kind, "commit");
   if (both.kind === "commit") {
     assert.equal(both.commit.rev, first.rev);
@@ -140,7 +141,7 @@ await test("Live authority projection updates connected replicas", async () => {
   localA.at(["value"]).set("LOCAL_MUTATION");
   assert.equal(clientA.rev, 2);
   assert.equal(completed, false);
-  const privateOnly = engine.commit([set("PRIVATE_NAME_SENTINEL", "PRIVATE_SENTINEL_2")]).hosted;
+  const privateOnly = publish_test_writes(engine, [set("PRIVATE_NAME_SENTINEL", "PRIVATE_SENTINEL_2")]).hosted;
   assert.ok(privateOnly);
   const hidden = deliver(privateOnly);
   assert.equal(hidden.a.kind, "progress");
@@ -155,10 +156,10 @@ await test("Live authority projection updates connected replicas", async () => {
   assert.equal(completion.pendingRevisionWaits(), 0);
   completion.dispose();
 
-  const unselectedOnly = engine.commit([set("UNSELECTED_NAME_SENTINEL", "UNSELECTED_SENTINEL_2")]).hosted;
+  const unselectedOnly = publish_test_writes(engine, [set("UNSELECTED_NAME_SENTINEL", "UNSELECTED_SENTINEL_2")]).hosted;
   assert.ok(unselectedOnly);
   assert.equal(deliver(unselectedOnly).a.kind, "progress");
-  const nextVisible = engine.commit([set("visibleA", "A2")]).hosted;
+  const nextVisible = publish_test_writes(engine, [set("visibleA", "A2")]).hosted;
   assert.ok(nextVisible);
   const subsequent = deliver(nextVisible);
   assert.equal(subsequent.a.kind, "commit");
@@ -170,10 +171,8 @@ await test("Live authority projection updates connected replicas", async () => {
   const listener = Object.freeze({ event: "click", target: "element" as const, capture: false, once: false,
     passive: false, missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false,
     stopImmediatePropagation: false });
-  let observed: NonNullable<ReturnType<typeof engine.commit>["hosted"]> | undefined;
-  const stop = engine.observe((commit) => { observed = commit.hosted; });
-  add_interaction(authority, { id: "visible", subject: { library: "page", path: [99] }, listener,
-    kind: "browser", key: "VISIBLE_INTERACTION_SENTINEL", args: Hson.data.from(null) });
+  const { hosted: observed } = publish_test_stage(authority, writer => add_interaction(writer, { id: "visible", subject: { library: "page", path: [99] }, listener,
+    kind: "browser", key: "VISIBLE_INTERACTION_SENTINEL", args: Hson.data.from(null) }));
   assert.ok(observed);
   const visibleInteraction = deliver(observed);
   assert.equal(visibleInteraction.a.kind, "commit");
@@ -182,11 +181,10 @@ await test("Live authority projection updates connected replicas", async () => {
     assert.deepEqual(visibleInteraction.a.commit.operations.map((entry) => entry.library), ["@hson/canonical-interactions"]);
     assert.ok(JSON.stringify(visibleInteraction.a).includes("VISIBLE_INTERACTION_SENTINEL"));
   }
-  observed = undefined;
-  add_interaction(authority, { id: "hidden", subject: { library: "hiddenDoc", path: [99] }, listener,
-    kind: "browser", key: "HIDDEN_INTERACTION_SENTINEL", args: Hson.data.from(null) });
-  assert.ok(observed);
-  const hiddenInteraction = deliver(observed);
+  const { hosted: hiddenCommit } = publish_test_stage(authority, writer => add_interaction(writer,
+    { id: "hidden", subject: { library: "hiddenDoc", path: [99] }, listener,
+      kind: "browser", key: "HIDDEN_INTERACTION_SENTINEL", args: Hson.data.from(null) }));
+  const hiddenInteraction = deliver(hiddenCommit);
   assert.equal(hiddenInteraction.a.kind, "progress");
   assert.equal(hiddenInteraction.b.kind, "progress");
   const system = engine.systemState(INTERACTION_RESERVED_LIBRARY_KEY);
@@ -194,7 +192,7 @@ await test("Live authority projection updates connected replicas", async () => {
   const interactionState = materialize_projected_value(projected_value_from_hson_node(engine.systemRoot(system)));
   const descriptors = JSON.parse(JSON.stringify(interactionState)).descriptors;
   const extra = { ...descriptors[0], id: "visible-two", key: "VISIBLE_INTERACTION_TWO_SENTINEL" };
-  const mixedSystem = engine.commit([set("visibleA", "A_SYSTEM"), {
+  const mixedSystem = publish_test_writes(engine, [set("visibleA", "A_SYSTEM"), {
     target: engine.systemTarget(system, ["descriptors"]), kind: "replace", value: [...descriptors, extra],
   }]).hosted;
   assert.ok(mixedSystem);
@@ -207,12 +205,9 @@ await test("Live authority projection updates connected replicas", async () => {
     assert.ok(wire.includes("VISIBLE_INTERACTION_TWO_SENTINEL"));
     assert.equal(wire.includes("HIDDEN_INTERACTION_SENTINEL"), false);
   }
-  observed = undefined;
-  const page = authority.doc.must("page");
-  if (page.mode !== "document") throw new Error("Expected page document.");
-  page.document.attrs.set({ kind: "path", path: [0] }, "title", "VISIBLE_DOCUMENT_SENTINEL");
-  assert.ok(observed);
-  const documentEffect = deliver(observed);
+  const { hosted: documentChange } = publish_test_stage(authority, writer =>
+    writer.doc.must("page").at([]).asElement().attrs.set("title", "VISIBLE_DOCUMENT_SENTINEL"));
+  const documentEffect = deliver(documentChange);
   assert.equal(documentEffect.a.kind, "commit");
   assert.equal(documentEffect.b.kind, "progress");
   if (documentEffect.a.kind === "commit") {
@@ -232,10 +227,10 @@ await test("Live authority projection updates connected replicas", async () => {
     }), cursorA));
     assert.equal(clientA.rev, prior);
   }
-  const atomic = engine.commit([set("visibleA", "A3"), set("visibleA", "A4")]).hosted;
+  const atomic = publish_test_writes(engine, [set("visibleA", "A3"), set("visibleA", "A4")]).hosted;
   assert.ok(atomic);
-  const afterAtomic = engine.captureHosted();
-  const atomicA = project_locus_live_revision_internal(atomic, before, afterAtomic, selectedA);
+  const afterAtomic = capture_current_test_snapshot(engine);
+  const atomicA = project_test_transition(atomic, selectedA, test_interaction_root(before), test_interaction_root(afterAtomic));
   assert.equal(atomicA.kind, "commit");
   if (atomicA.kind === "commit") {
     assert.equal(atomicA.commit.operations.length, 2);
@@ -265,7 +260,6 @@ await test("Live authority projection updates connected replicas", async () => {
     assert.equal(localA.snap(["value"]), "LOCAL_MUTATION");
   }
   deliver(atomic);
-  stop();
 
   replicaA.dispose();
   replicaB.dispose();

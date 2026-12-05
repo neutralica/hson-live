@@ -1,3 +1,5 @@
+import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.ts";
+
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { replace_structured_fixture, structured_css_fixture as fixture_sheet } from "../helpers/structured-css-fixture.mts";
 import assert from "node:assert/strict";
@@ -14,7 +16,7 @@ import { document_css_subject_identities } from "../../src/internal/css/css-iden
 import { assert_subject_free_portable_css_operation } from "../../src/internal/css/portable-document-operations.ts";
 import { create_registry_locus_internal } from "../../src/api/locus/locus.registry.ts";
 import { echo_map_internal } from "../../src/internal/governor-maps.ts";
-import { encode_authoritative_scoped_commit, decode_portable_aggregate_commit, decode_hosted_root, make_portable_aggregate_commit, type HostedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
+import { decode_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.ts";
 import type { LiveMap } from "../../src/types/livemap.types.ts";
 
 const selector = (quid: string) => `[hson\\:quid="${quid}"]`;
@@ -195,9 +197,9 @@ export async function document_css_subject_cases(check: (name: string, run: () =
       try { aggregate.restorePortableLibraries(snapshot); } finally { stop(); }
       assert.equal(publications, 1); assertCurrentCss(map);
       assertCurrentCss(restore_test_semantic_state(map));
-      const quid = assertCurrentCss(map)[0], exact = aggregate.captureHosted();
-      aggregate.restoreHosted(exact);
-      assert.equal(assertCurrentCss(map)[0], quid);
+      const quid = assertCurrentCss(map)[0];
+      map.restore(map.capture());
+      assert.notEqual(assertCurrentCss(map)[0], quid);
       assert.equal(aggregate.identityEpoch().issued().has("123456789"), false);
       atomic(map, () => aggregate.restorePortableLibraries({ ...snapshot, libraries: snapshot.libraries.map(entry => ({ ...entry,
         quads: [{ name: "_123456789", path: path([0, 0, 1, 0, 0, 0, 1]), disposition: "disposable" },
@@ -242,7 +244,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     try { assert.throws(() => aggregate.restorePortableLibraries(before), /changed during capture/); }
     finally { allocations(aggregate.identityEpoch().owner, undefined); }
     assert.equal(page(map).css.snapshot(), ""); assert.equal(map.rev, before.revision + 1);
-    assert.equal(aggregate.identityEpoch().issued(), ledger);
+    assert.deepEqual(enumerate_livemap_issued_quids(aggregate.identityEpoch().issued()), enumerate_livemap_issued_quids(ledger));
     assert.equal(aggregate.documentOverlay(aggregate.libraries()[0]!).quidAtPath(path([0, 0, 1, 0, 0, 0, 0])), "123456789");
     assert.equal(aggregate.identityEpoch().issued().has("aaaaaaaaa"), false);
   });

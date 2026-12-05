@@ -124,9 +124,9 @@ There is no retained disposable binding or second subject ledger.
 Portable admission validates graph, CSS and associations together. Unpublished
 receiving overlays exclude all disposable payloads in the incoming transition,
 mint fresh local QUIDs, and rebind CSS before installation or publication. Only
-authored bindings remain registered. Same-runtime exact restoration can reuse a
-payload only after the existing snapshot provenance proves its living owner and
-epoch; ordinary portable admission never enables that internal translator mode.
+authored bindings remain registered. The internal translator can reuse a local
+identity when applying a scoped CSS instruction captured by the current graph
+owner. Portable admission always allocates receiving identities.
 The original portable stylesheet retained for Cut 8E is operation-local evidence
 behind the restoration fence, never current CSS authority.
 

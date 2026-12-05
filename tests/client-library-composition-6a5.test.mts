@@ -1,3 +1,4 @@
+import { publish_test_stage, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import type { LiveMapLibraryAddOperation } from "../src/types/livemap.types.ts";
 import { local_initializer_css_cases } from "./fixtures/local-initializer-css-cases.mts";
 import { repository_typescript_worker } from "./helpers/repository-typescript-worker.mts";
@@ -22,12 +23,13 @@ import { test_public_projection } from "./helpers/hosted-catalog.mts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { compose_client_portable_aggregate_internal } from "../src/api/echo/echo.projection.ts";
 import { local_initializers } from "./helpers/client-projection.mts";
-import { encode_hosted_root, make_portable_aggregate_commit, make_portable_aggregate_snapshot } from "../src/api/livemap/livemap.hosted.ts";
+import { encode_hosted_root, make_portable_aggregate_commit } from "../src/api/livemap/livemap.hosted.ts";
+
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { acquire_livemap_document_identity } from "../src/api/livemap/livemap.document.identity-handle.ts";
 import { validate_livemap_document_admission } from "../src/api/livemap/livemap.document.capture.ts";
 import { livemap_identity_epoch_accounting } from "../src/api/livemap/livemap.identity-epoch.ts";
-import { project_authority_snapshot, authority_projection_as_client_composition_internal } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { capture_selected_authority_projection_snapshot, authority_projection_as_client_composition_internal } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { test } from "node:test";
 
@@ -45,7 +47,7 @@ await test("Client library composition, authority and CSS in Node and Worker", a
 
   function setup() {
     const server = authority();
-    const snapshot = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(server).captureHosted());
+    const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(server));
     const client = compose_client_portable_aggregate_internal(snapshot, local_initializers({
       ui: { json: { value: 0 }, schema: DataSchema },
       panel: { document: "<aside/>", schema: LocalSchema },
@@ -104,11 +106,7 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     const { server, client, engine, replica } = setup();
     const uiId = engine.libraries()[2]!;
     const prepared = engine.prepare([{ target: engine.target(uiId, ["value"]), kind: "set", value: 7 }]);
-    let hosted;
-    const stop = internal_livemap_aggregate_authority(server).observe((commit) => { hosted = commit.hosted; });
-    const state = server.data.must("state");
-    state.at(["value"]).set(1);
-    stop();
+    const { hosted } = publish_test_stage(server, writer => writer.data.must("state").at(["value"]).set(1));
     if (hosted === undefined) throw new Error("Missing authority effect.");
     const effect = make_portable_aggregate_commit(hosted);
     if (effect === undefined) throw new Error("Missing projected effect.");
@@ -126,12 +124,12 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     const locus = create_locus_fixture(authority_definition_from_fixture_options({ map: server, ...test_public_projection(server) }));
     const pair = socket_pair();
     bind_locus_websocket(locus, pair.server);
-    const cut = internal_livemap_aggregate_authority(locus_map_internal(locus)).captureHosted();
+    const cut = capture_current_test_snapshot(internal_livemap_aggregate_authority(locus_map_internal(locus)));
     const requested = test_public_projection(server);
     const policy = make_locus_hosted_projection_policy(cut.registry, cut.authority,
       requested.libraries, requested.defaultProjection, requested.authorizeProjection);
     const effective = await normalize_locus_effective_projection(policy, requested.defaultProjection);
-    const snapshot = authority_projection_as_client_composition_internal(project_authority_snapshot(cut, effective));
+    const snapshot = authority_projection_as_client_composition_internal(capture_selected_authority_projection_snapshot(locus_map_internal(locus), effective));
     const client = compose_client_portable_aggregate_internal(snapshot, local_initializers({
       ui: { json: { value: 0 }, schema: DataSchema },
       panel: { document: "<aside/>", schema: LocalSchema },
@@ -227,11 +225,7 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(projectedHandle.active, true);
     assert.equal(localHandle.active, true);
 
-    let hosted;
-    const stop = internal_livemap_aggregate_authority(server).observe((commit) => { hosted = commit.hosted; });
-    const serverState = server.data.must("state");
-    serverState.at(["value"]).set(1);
-    stop();
+    const { hosted } = publish_test_stage(server, writer => writer.data.must("state").at(["value"]).set(1));
     if (hosted === undefined) throw new Error("Missing hosted commit.");
     const portable = make_portable_aggregate_commit(hosted);
     if (portable === undefined) throw new Error("Missing client effect.");
@@ -242,12 +236,8 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(localHandle.active, true);
     assert.equal(projectedHandle.active, true);
 
-    const serverPage = server.doc.must("page");
-    if (serverPage.mode !== "document") throw new Error("Expected projected document.");
-    let hostedPage;
-    const stopPage = internal_livemap_aggregate_authority(server).observe((commit) => { hostedPage = commit.hosted; });
-    serverPage.document.attrs.set({ kind: "path", path: [0, 0, 1, 0, 0] }, "title", "replayed");
-    stopPage();
+    const { hosted: hostedPage } = publish_test_stage(server, writer =>
+      writer.doc.must("page").at([1, 0]).asElement().attrs.set("title", "replayed"));
     if (hostedPage === undefined) throw new Error("Missing projected document effect.");
     const pageEffect = make_portable_aggregate_commit(hostedPage);
     if (pageEffect === undefined) throw new Error("Missing projected document replay.");
@@ -272,8 +262,8 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     ui.at(["value"]).set(3);
     assert.equal(client.rev, 5);
 
-    serverPage.document.attrs.set({ kind: "path", path: [0, 0, 1, 0, 0] }, "title", "authority");
-    const fallbackBase = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(server).captureHosted());
+    server.doc.must("page").document.attrs.set({ kind: "path", path: [0, 0, 1, 0, 0] }, "title", "authority");
+    const fallbackBase = capture_current_test_snapshot(internal_livemap_aggregate_authority(server));
     const fallback = Object.freeze({ ...fallbackBase, revision: 4 });
     const malformed = Object.freeze({ ...fallback, libraries: Object.freeze([
       Object.freeze({ ...fallback.libraries[0]!, root: encode_hosted_root(hsonTransform.fromJson({ value: "wrong" }).toNode()) }),
@@ -309,7 +299,7 @@ await test("Client library composition, authority and CSS in Node and Worker", a
   // An action-only session has no map; a local-only session uses a real local registry.
   {
     const server = authority();
-    const base = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(server).captureHosted());
+    const base = capture_current_test_snapshot(internal_livemap_aggregate_authority(server));
     const registry = Object.freeze({ ...base.registry, libraries: Object.freeze([]),
       digest: sha256_sync(JSON.stringify({ format: base.registry.format, libraries: [] })) });
     const snapshot = Object.freeze({ ...base, registry, registryDigest: registry.digest,
@@ -334,7 +324,7 @@ await test("Client library composition, authority and CSS in Node and Worker", a
   for (const fixture of orderedRootReconstructionFixtures) {
     const original: HsonNode = { $_tag: "_hson_root", $_content: [fixture.graph] };
     const server = hsonLiveMap.fromLibraries({ state: { json: Hson.data.fromSource(fixture.expectedJson) } });
-    const snapshot = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(server).captureHosted());
+    const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(server));
     const seeds = local_initializers({ ui: { json: Hson.data.fromSource(fixture.expectedJson) } });
     const stopConstruction = forbid_structural_js_enumeration();
     let client;

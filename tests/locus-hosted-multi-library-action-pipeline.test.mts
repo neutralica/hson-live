@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
 import { invoke_fixture_action, create_locus_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
@@ -8,7 +9,7 @@ import { test_public_projection } from "./helpers/hosted-catalog.mts";
 import assert from "node:assert/strict";
 import { Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type HsonSchema, type LiveMap } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import type { LocusProjectionAuthorizer, LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { install_fake_document } from "./helpers/fake-document.mts";
@@ -47,13 +48,13 @@ function make_map() {
 }
 
 function make_projected_map(source: LiveMap): LiveMap {
-  const complete = internal_livemap_aggregate_authority(source).captureHosted();
+  const complete = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
   const configured = test_public_projection(source);
   const policy = make_locus_hosted_projection_policy(complete.registry, complete.authority,
     configured.libraries, configured.defaultProjection, configured.authorizeProjection);
   const effective = normalize_locus_effective_projection(policy, configured.defaultProjection);
   if (effective instanceof Promise) throw new Error("Expected synchronous test projection.");
-  return client_projection_map({ authority: project_authority_snapshot(complete, effective), local: {} });
+  return client_projection_map({ authority: capture_selected_authority_projection_snapshot(source, effective), local: {} });
 }
 
 async function activate_echo(echo: Readonly<{

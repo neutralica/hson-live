@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, add_interaction, replace_interaction, remove_interaction, enable_interactions,
   activate_interactions, hsonMirror, type InteractionDescriptor } from "../../src/index.ts";
@@ -73,7 +74,7 @@ export async function mixed_stage_interaction_cases(): Promise<void> {
   for (const failure of ["duplicate", "missing", "deleted-missing", "invalid-final"] as const) {
     const map = fixture();
     const aggregate = internal_livemap_aggregate_authority(map);
-    const before = JSON.stringify(aggregate.captureHosted());
+    const before = JSON.stringify(capture_current_test_snapshot(aggregate));
     const epoch = aggregate.identityEpoch();
     let commits = 0;
     const stop = map.commits.observe(() => commits++);
@@ -89,7 +90,7 @@ export async function mixed_stage_interaction_cases(): Promise<void> {
       }
       if (failure === "invalid-final") add_interaction(stage, { ...descriptor("invalid", 0), subject: { library: "missing", path: path(0) } });
     }), failure === "duplicate" ? /already exists/ : failure === "invalid-final" ? /document Library/ : /does not exist/);
-    assert.equal(JSON.stringify(aggregate.captureHosted()), before, failure);
+    assert.equal(JSON.stringify(capture_current_test_snapshot(aggregate)), before, failure);
     assert.equal(aggregate.identityEpoch(), epoch);
     assert.equal(commits, 0);
     assert.deepEqual(subjects(map), { existing: at(0, "one"), other: at(1, "two") });
@@ -111,13 +112,13 @@ export async function mixed_stage_interaction_cases(): Promise<void> {
   map.actions.define("existing", () => { calls.push("one"); });
   map.actions.define("new", () => { calls.push("two"); });
   const dispose = activate_interactions({ map, tree: reflection.tree });
-  const beforeFailure = JSON.stringify(internal_livemap_aggregate_authority(map).captureHosted());
+  const beforeFailure = JSON.stringify(capture_current_test_snapshot(internal_livemap_aggregate_authority(map)));
   await assert.rejects(locus.stage(stage => {
     stage.doc.must("page").content.move({ kind: "path", path: parent }, 0, 1);
     add_interaction(stage, descriptor("group-member", 0));
     add_interaction(stage, descriptor("existing", 0));
   }), /already exists/);
-  assert.equal(JSON.stringify(internal_livemap_aggregate_authority(map).captureHosted()), beforeFailure);
+  assert.equal(JSON.stringify(capture_current_test_snapshot(internal_livemap_aggregate_authority(map))), beforeFailure);
   await locus.stage(stage => {
     stage.doc.must("page").content.move({ kind: "path", path: parent }, 0, 1);
     add_interaction(stage, descriptor("new", 0));

@@ -1,10 +1,12 @@
+import { publish_test_stage, open_test_ordinary_receiver, capture_current_test_snapshot } from "./authority-current.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, encode_ssr_bootstrap, decode_ssr_bootstrap, SsrBootstrapCodecError } from "../../src/index.ts";
 import { ViewStateSnapshotCodecError } from "../../src/api/livemap/livemap.document.view-state-codec.error.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
-import { make_portable_aggregate_snapshot, make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.ts";
-import { make_livemap_mirror_from_portable_aggregate_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.ts";
+
+import { make_livemap_client_composition_from_portable_aggregate_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import { resolve_locus_document_action } from "../../src/api/locus/locus.document-actions.ts";
 import { livemap_identity_epoch_accounting } from "../../src/api/livemap/livemap.identity-epoch.ts";
 import { acquire_document_identity } from "./livemap-identity-internal.mts";
@@ -21,9 +23,9 @@ export function strict_tagged_receiver_controls(): Readonly<{ snapshotRejections
   const subject = acquire_document_identity(page.document, { kind: "path", path: [0] });
   const engine = internal_livemap_aggregate_authority(target);
   const snapshot = source.capture();
-  const portable = make_portable_aggregate_snapshot(internal_livemap_aggregate_authority(source).captureHosted());
+  const portable = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
   const before = target.capture();
-  const ownedBefore = engine.captureHosted();
+  const ownedBefore = capture_current_test_snapshot(engine);
   const accounting = livemap_identity_epoch_accounting(page);
   const identities = engine.libraries();
   const graph = page.root();
@@ -31,7 +33,7 @@ export function strict_tagged_receiver_controls(): Readonly<{ snapshotRejections
   const stop = target.commits.observe(() => { published += 1; });
   const unchanged = () => {
     assert.deepEqual(target.capture(), before);
-    assert.deepEqual(engine.captureHosted(), ownedBefore);
+    assert.deepEqual(capture_current_test_snapshot(engine), ownedBefore);
     assert.deepEqual(engine.libraries(), identities);
     assert.equal(target.doc.must("page"), page);
     assert.equal(subject.active, true);
@@ -71,10 +73,7 @@ export function strict_tagged_receiver_controls(): Readonly<{ snapshotRejections
       });
       const badPortable = { ...portable, libraries: portable.libraries.map(entry => entry.name === name
         ? { ...entry, root: { ...entry.root, payload: corrupt_tagged_payload(entry.root.payload, kind) } } : entry) };
-      assert.throws(() => make_livemap_mirror_from_portable_aggregate_internal(badPortable));
-      // Portable input cannot manufacture private hosted restore authority.
-      assert.throws(() => engine.restoreHosted({ ...ownedBefore, libraries: ownedBefore.libraries.map(entry => entry.name === name
-        ? { ...entry, root: { ...entry.root, payload: corrupt_tagged_payload(entry.root.payload, kind) } } : entry) }));
+      assert.throws(() => make_livemap_client_composition_from_portable_aggregate_internal(badPortable));
       unchanged();
       snapshotRejections += 1;
     }
@@ -114,14 +113,11 @@ export function strict_tagged_receiver_controls(): Readonly<{ snapshotRejections
 
   const author = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: Page } });
   const authority = internal_livemap_aggregate_authority(author);
-  const client = make_livemap_mirror_from_portable_aggregate_internal(make_portable_aggregate_snapshot(authority.captureHosted()));
-  const clientEngine = internal_livemap_aggregate_authority(client);
-  let hosted: Parameters<typeof make_portable_aggregate_commit>[0] | undefined;
-  const unsubscribe = authority.observe(commit => { hosted = commit.hosted; });
+  const client = make_livemap_client_composition_from_portable_aggregate_internal(capture_current_test_snapshot(authority));
+  const receiving = open_test_ordinary_receiver(client);
   const authorPage = author.doc.must("page");
   if (authorPage.mode !== "document") throw new Error("Expected author page.");
-  authorPage.document.content.insert({ kind: "path", path: [0, 0, 1, 0] }, 1, { $_tag: "span", $_content: [] });
-  unsubscribe();
+  const { hosted } = publish_test_stage(author, writer => writer.doc.must("page").at([1, 0]).asElement().insert(0, { $_tag: "span", $_content: [] }));
   if (!hosted) throw new Error("Expected hosted commit.");
   const validCommit = make_portable_aggregate_commit(hosted);
   if (!validCommit) throw new Error("Expected portable graph commit.");
@@ -133,11 +129,12 @@ export function strict_tagged_receiver_controls(): Readonly<{ snapshotRejections
       representation.content = exact_tagged_payload(invalid.value);
       return { ...operation, payload: JSON.stringify(representation) };
     }) };
-    assert.throws(() => clientEngine.replayClientHosted(commit));
+    assert.throws(() => receiving.replay(commit));
     assert.deepEqual(client.capture(), clientBefore);
     replayRejections += 1;
   }
-  clientEngine.replayClientHosted(validCommit);
+  receiving.replay(validCommit);
   assert.equal(canonical_hson_graph_equal(client.doc.must("page").root(), authorPage.root()), true);
+  receiving.dispose();
   return Object.freeze({ snapshotRejections, actionRejections, replayRejections });
 }

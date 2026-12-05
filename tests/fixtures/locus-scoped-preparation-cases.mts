@@ -1,3 +1,5 @@
+import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
+import { capture_current_test_snapshot, project_test_transition } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
 import { HsonSchema } from "../../src/api/schema/hson-schema.ts";
@@ -8,8 +10,7 @@ import { internal_livemap_aggregate_authority as authority } from "../../src/api
 import { create_locus_hosted_aggregate_internal as create, type LocusHostedAggregateStageWriter } from "../../src/api/locus/locus.aggregate.ts";
 import { prepare_locus_scoped_commit_internal as encode } from "../helpers/locus-scoped-publication.mts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
-import { project_locus_live_transition_internal } from "../../src/api/locus/locus.live-projection.ts";
-import { make_portable_aggregate_commit, decode_hosted_commit, make_hosted_commit } from "../../src/api/livemap/livemap.hosted.ts";
+import { make_portable_aggregate_commit, make_hosted_commit } from "../../src/api/livemap/livemap.hosted.ts";
 import { encode_document_scoped_effects } from "../../src/api/livemap/livemap.document.scoped-effects.ts";
 import { document_scoped_libraries_semantically_equal as equal } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../src/api/livemap/livemap.quid-allocation.ts";
@@ -41,7 +42,7 @@ function fixture() {
   return { map, a, library };
 }
 async function projection(f: ReturnType<typeof fixture>) {
-  const initial = f.a.captureHosted();
+  const initial = capture_current_test_snapshot(f.a);
   const policy = make_locus_hosted_projection_policy(initial.registry, initial.authority,
     [{ name: "parts", ownership: "private" }, { name: "page", ownership: "shared" }, { name: "other", ownership: "shared" }],
     undefined, () => ({ libraries: ["page"] }));
@@ -117,7 +118,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
   await check("actual Locus preparation carries complete ordered Library evidence and excludes private definitions", async () => {
     const f = fixture(), effective = await projection(f), initial = f.a.scopedDocumentState(f.library);
     const r = hsonLiveMap.fromLibraries({ page: { document: '<aside/>' } }), ra = authority(r), rl = ra.libraries()[0]!;
-    const before = ra.prepareScopedDocumentRestoration(rl, initial);
+    const before = scoped_candidate_fixture(ra).restore(rl, initial);
     let gate!: Installation, portable!: ReturnType<typeof encode>, projected!: ReturnType<typeof encode>;
     const locus = create({ map: f.map, scopedDocuments: true,
       beforeInstall(transition, commit) {
@@ -147,17 +148,16 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
     assert.equal(effects[0]!.after, effects[1]!.before);
     assert.equal(effects[0]!.created.length, 2); assert.equal(effects[0]!.styles.length, 2);
     assert.ok(effects[0]!.styles.every(style => style.subjects.length > 0));
-    const reconstructed = ra.prepareScopedDocumentEffectReplay(before, encode_document_scoped_effects(effects));
-    assert.ok(equal(f.a.scopedDocumentState(f.library), ra.captureScopedDocument(reconstructed)));
+    const reconstructed = scoped_candidate_fixture(ra).receive(before, encode_document_scoped_effects(effects));
+    assert.ok(equal(f.a.scopedDocumentState(f.library), scoped_candidate_fixture(ra).capture(reconstructed)));
     const wire = JSON.stringify(projected);
     assert.ok(!wire.includes('"quid"') && !wire.includes('"witness"') && !wire.includes('"issued"'));
     assert.throws(() => { Object.assign(effects[0]!, { ordinal: 9 }); }, TypeError);
-    assert.throws(() => decode_hosted_commit(accepted!, f.a.hostedRegistry(), new Map()));
     assert.ok(!wire.includes("PRIVATE_SENTINEL") && !wire.includes("PRIVATE_DEFINITION_SENTINEL"));
     assert.ok(!wire.includes('"library":"parts"') && !wire.includes('"at"') && !wire.includes('"lineage":['));
     assert.throws(() => encode(f.map, gate.transition), /stale/);
     assert.throws(() => make_portable_aggregate_commit(accepted!), /Echo/);
-    assert.equal(project_locus_live_transition_internal(accepted!, effective).kind, "commit");
+    assert.equal(project_test_transition(accepted!, effective).kind, "commit");
     assert.throws(() => f.map.capture(), /Echo or a Locus cut/);
     assert.ok(capture_semantic_state(f.a).libraries.some(entry => entry.scopes !== undefined));
     assert.throws(() => f.a.captureDocumentSsr(f.library, []), /inactive/);
@@ -314,7 +314,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
   });
   await check("complete envelopes reject reordered, duplicated, missing and mismatched Library evidence", async () => {
     const f = fixture(), owner = {}; f.a.claimManagement(owner);
-    const initial = f.a.captureHosted();
+    const initial = capture_current_test_snapshot(f.a);
     const transition = f.a.prepareManaged(owner, [write(f), write(f, { ...operation(), index: 1 })], true);
     const prepared = f.a.prepareHostedPublication(transition);
     const entries = transition.commit.operations.map((entry, index) => ({
@@ -330,13 +330,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
     const missing = { ...entries[1]!, scoped: undefined };
     assert.throws(() => build([entries[0]!, missing]), /Missing/);
     assert.throws(() => build([{ ...entries[0]!, target: { domain: "application", library: f.a.libraries()[0]!, path: [] } }]), /document|incompatible|disagree/);
-    const variants = [
-      { ...prepared, prevRev: 9, rev: 10 },
-      { ...prepared, registryDigest: "forged" },
-      { ...prepared, authority: { logicalMapId: "forged", incarnationId: "forged" } },
-      { ...prepared, replay: { operations: [...prepared.replay.operations].reverse() } },
-    ];
-    for (const hosted of variants) assert.throws(() => encode(f.map, { ...transition, commit: { ...transition.commit, hosted } }), /another authority/);
+    assert.throws(() => encode(f.map, { ...transition, commit: { ...transition.commit, rev: 99 } }));
     f.a.discard(transition); f.a.releaseManagement(owner); assert.equal(f.map.rev, 0);
   });
   await check("CSS mixed preparation and dynamic occurrence evidence support subsequent writes", async () => {
@@ -380,7 +374,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
     const listener = { event: "click", target: "element" as const, capture: false, once: false, passive: false,
       missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false, stopImmediatePropagation: false };
     add_interaction(f.map, { id: "footer", subject: { library: "page", path: [0, 0, 1, 0, 0, 0, 0] }, listener, kind: "browser", key: "footer", args: null });
-    const initial = f.a.captureHosted();
+    const initial = capture_current_test_snapshot(f.a);
     const policy = make_locus_hosted_projection_policy(initial.registry, initial.authority,
       [{ name: "parts", ownership: "private" }, { name: "page", ownership: "shared" }, { name: "other", ownership: "shared" }],
       undefined, () => ({ libraries: ["page"], systemFeatures: ["interactions"] }));

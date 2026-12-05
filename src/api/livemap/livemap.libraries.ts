@@ -117,7 +117,6 @@ import { register_livemap_identity_epoch_owner } from "./livemap.identity-epoch.
 import { make_livemap_projected_identity_api, register_livemap_projected_identity_api } from "./livemap.projected.identity-handle.js";
 import {
   assert_libraries_snapshot_bound,
-  assert_libraries_snapshot_shape,
   assert_portable_aggregate_snapshot_shape,
   own_libraries_snapshot,
   own_locus_cut_snapshot_internal,
@@ -251,7 +250,7 @@ function realize_authored_definitions(definitions: readonly OwnedLibraryDefiniti
   };
   return definitions.map(definition => {
     if (definition.family !== "document" || restored?.has(definition.name)) return definition;
-    const { quads, ...ordinary } = definition;
+    const { quads, ...ordinary } = { ...definition, quads: own_document_quads(definition) };
     return { ...ordinary,
       ...document_authoring.realize(definition.name, { root: definition.root, quads }, readPart) };
   });
@@ -1278,6 +1277,17 @@ export function make_livemap_client_composition_from_portable_aggregate_internal
   return make_livemap_from_canonical_libraries_internal(admitted.inputs, admitted.systems, snapshot, undefined, scoped);
 }
 
+function qualify_snapshot_schema(contract: Readonly<{ schema: string; schemaDigest: string }>,
+  supplied: Readonly<{ schema: string; schemaDigest: string }>, message: string): HsonSchemaHandle {
+  if (supplied.schemaDigest !== contract.schemaDigest) throw new Error(message);
+  const schema = HsonSchemaHandle.fromHson(contract.schema);
+  if (hson_schema_digest(schema) !== contract.schemaDigest
+    || (supplied.schema !== contract.schema && hson_schema_source_digest(supplied.schema) !== contract.schemaDigest)) {
+    throw new Error(message);
+  }
+  return schema;
+}
+
 /** Structurally admit one authority partition without constructing its runtime. @internal */
 export function portable_aggregate_inputs_internal(
   snapshot: PortableAggregateSnapshot,
@@ -1290,14 +1300,12 @@ export function portable_aggregate_inputs_internal(
     const entry = snapshot.registry.libraries[index];
     const encoded = snapshot.libraries[index];
     if (entry === undefined || encoded === undefined || entry.name !== encoded.name
-      || entry.mode !== encoded.mode || entry.schemaDigest !== encoded.schemaDigest
-      || hson_schema_source_digest(entry.schema) !== entry.schemaDigest
-      || hson_schema_source_digest(encoded.schema) !== entry.schemaDigest) {
+      || entry.mode !== encoded.mode) {
       throw new Error("Client projection Library metadata is malformed.");
     }
+    const schema = qualify_snapshot_schema(entry, encoded, "Client projection Library metadata is malformed.");
     const root = decode_hosted_root(encoded.root, HOSTED_MAX_SNAPSHOT_BYTES);
     admit_portable_hson_node(root, "Client projection root");
-    const schema = HsonSchemaHandle.fromHson(entry.schema);
     if (entry.scope === "hson-internal") {
       systems.push(Object.freeze({ key: entry.name, transportName: entry.name, root, hsonSchema: schema }));
     } else {
@@ -1310,7 +1318,7 @@ export function portable_aggregate_inputs_internal(
   return Object.freeze({ inputs: Object.freeze(inputs), systems: Object.freeze(systems) });
 }
 
-/** @internal Shared exact aggregate decoder/installer used by local and hosted installation. */
+/** @internal Install a fresh map from a portable local snapshot. */
 export function make_livemap_mirror_from_snapshot_internal(
   snapshot: LiveMapSnapshot,
 ): LiveMap {
@@ -1322,8 +1330,6 @@ export function restore_portable_document_receiver_internal(snapshot: LiveMapSna
   map: LiveMap; correspondence: import("./livemap.internal.js").PortableQuadRestoration;
 }> {
   snapshot = own_libraries_snapshot(snapshot);
-  assert_libraries_snapshot_shape(snapshot);
-  assert_libraries_snapshot_bound(snapshot);
   if (snapshot.registryDigest !== snapshot.registry.digest
     || snapshot.libraries.length !== snapshot.registry.libraries.length) {
     throw new Error("LiveMap Libraries snapshot registry is malformed.");
@@ -1336,12 +1342,10 @@ export function restore_portable_document_receiver_internal(snapshot: LiveMapSna
     const library = snapshot.libraries[index];
     if (registry === undefined || library === undefined
       || registry.name !== library.name
-      || registry.mode !== library.mode
-      || hson_schema_source_digest(registry.schema) !== registry.schemaDigest
-      || hson_schema_source_digest(library.schema) !== registry.schemaDigest
-      || registry.schemaDigest !== library.schemaDigest) {
+      || registry.mode !== library.mode) {
       throw new Error("LiveMap Libraries snapshot Library metadata is malformed.");
     }
+    const schema = qualify_snapshot_schema(registry, library, "LiveMap Libraries snapshot Library metadata is malformed.");
     const root = decode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES);
     admit_portable_hson_node(root, "LiveMap Libraries snapshot");
     if (registry.scope === "hson-internal") {
@@ -1349,12 +1353,12 @@ export function restore_portable_document_receiver_internal(snapshot: LiveMapSna
         key: registry.name,
         transportName: registry.name,
         root,
-        hsonSchema: HsonSchemaHandle.fromHson(registry.schema),
+        hsonSchema: schema,
       }));
       continue;
     }
     inputs.push({ name: registry.name, family: registry.mode === "document" ? "document" : "data", root,
-      schema: HsonSchemaHandle.fromHson(registry.schema),
+      schema,
       ...(own_data_library_validation(registry) === undefined ? {} : { validation: own_data_library_validation(registry) }) });
   }
 

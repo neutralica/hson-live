@@ -1,3 +1,5 @@
+import { compose_client_portable_aggregate_internal } from "../src/api/echo/echo.projection.ts";
+import { open_test_ordinary_receiver, publish_test_writes, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import type { LiveMapProjectedDataOp } from "../src/api/livemap/livemap.transport.ts";
@@ -22,7 +24,7 @@ async function check(name: string, run: () => void | Promise<void>): Promise<voi
 const { Hson, hsonLiveMap } = await import("../src/index.ts");
 const { HsonSchemaError } = await import("../src/api/livemap/livemap.error.ts");
 const { internal_livemap_aggregate_authority: authority } = await import("../src/api/livemap/livemap.internal.ts");
-const { make_portable_aggregate_commit, make_portable_aggregate_snapshot } = await import("../src/api/livemap/livemap.hosted.ts");
+const { make_portable_aggregate_commit } = await import("../src/api/livemap/livemap.hosted.ts");
 const { encode_livemap_replay_transport } = await import("../src/api/livemap/livemap.transport.ts");
 
 const schema = Hson.schema`<hson:schema:data
@@ -79,19 +81,18 @@ await check("initial admission, insertion, replacement and rename use the destin
 for (const route of ["hosted"] as const) {
   await check(`${route} replay attributes independent leaves and leaves composite failures unindexed`, () => {
     const sender = authority(makeMap());
-    const snapshot = make_portable_aggregate_snapshot(sender.captureHosted());
+    const snapshot = capture_current_test_snapshot(sender);
     const id = sender.libraries()[0]!;
-    const accepted = sender.accept(sender.prepare([{ target: sender.target(id, ["x", "items", 1]), kind: "set", value: 7 }])).commit;
-    assert.ok(accepted.hosted);
-    const valid = make_portable_aggregate_commit(accepted.hosted);
+    const { hosted } = publish_test_writes(sender, [{ target: sender.target(id, ["x", "items", 1]), kind: "set", value: 7 }]);
+    const valid = make_portable_aggregate_commit(hosted);
     assert.ok(valid);
 
-    const map = makeMap(), receiver = authority(map);
-    receiver.restoreClientHosted(snapshot);
+    const map = compose_client_portable_aggregate_internal(snapshot, []), receiver = authority(map);
+    const receiving = open_test_ordinary_receiver(map);
     const state = map.data.must("state");
     const receivedId = receiver.libraries()[0]!;
     const replay = (operations: typeof valid.operations) => {
-      receiver.replayClientHosted({ ...valid, operations });
+      receiving.replay({ ...valid, operations });
     };
     const before = receiver.root(receivedId), rev = state.rev;
     let published = 0;

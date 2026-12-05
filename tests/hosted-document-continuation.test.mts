@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import type { HsonDataValue } from "../src/index.js";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
@@ -18,12 +19,11 @@ import { prepare_hosted_document_internal, set_hosted_startup_fault_hook_for_tes
 import { set_document_adoption_fault_hook_for_tests } from "../src/api/continuation/continuation.adopt.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_portable_aggregate_commit } from "../src/api/livemap/livemap.hosted.ts";
-import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { FakeElement, install_fake_document } from "./helpers/fake-document.mts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
 import { admit_exact_runtime_livemap_libraries } from "../src/internal/exact-runtime-node-admission.ts";
-import { make_livemap_from_authored_libraries_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal, reconcile_client_projection_snapshot_internal } from "../src/api/livemap/livemap.libraries.ts";
 import { lookup_document_quad_internal } from "../src/api/livemap/livemap.document.quad.ts";
 import type { DocumentQuadSubject } from "../src/api/livemap/livemap.document.quad.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
@@ -36,7 +36,6 @@ import { create_linked_livetree_in_runtime } from "../src/api/livetree/creation/
 import { continuation_runtime_for_document } from "../src/api/livetree/runtime/livetree-runtime.ts";
 import type { LiveTree } from "../src/api/livetree/livetree.ts";
 import { client_projection_map } from "./helpers/client-projection.mts";
-import { reconcile_client_projection_snapshot_internal } from "../src/api/livemap/livemap.libraries.ts";
 import type { LiveMapDocumentLibrary } from "../src/types/livemap.types.ts";
 import { livemap_document_observation_evidence, register_livemap_document_observation_evidence, type LiveMapDocumentObservationEvidence } from "../src/api/livemap/livemap.document.capture.ts";
 import { adopt_exact_existing_document } from "../src/api/continuation/continuation.adopt.ts";
@@ -472,13 +471,13 @@ async function checkAcceptance() {
         null: { args: { required: true, schema: optionalInput }, handler: (_context, args) => { inputs.set("null", args); } },
         required: { args: { required: true, schema: optionalInput }, handler: () => { assert.fail("Required action received absent input."); } },
       } });
-    const complete = internal_livemap_aggregate_authority(authority).captureHosted();
+    const complete = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
     const requested: LocusRequestedProjection = { libraries: ["page"], systemFeatures: ["interactions"] };
     const policy = make_locus_hosted_projection_policy(complete.registry, complete.authority,
       test_application_catalog(authority), requested, () => requested);
     const effective = normalize_locus_effective_projection(policy, requested);
     if (effective instanceof Promise) throw new Error("Expected synchronous continuation projection.");
-    const projected = project_authority_snapshot(complete, effective);
+    const projected = capture_selected_authority_projection_snapshot(authority, effective);
     const session = await locus.session.create({ libraries: ["page", "ui"], systemFeatures: ["interactions"] });
     const cut = session.now();
     assert.deepEqual(cut.local.map((entry) => entry.name), ["ui"]);

@@ -1,3 +1,5 @@
+import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
+import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { encode_exact_hson_value } from "../../src/api/livemap/livemap.document.view-state-codec.ts";
 import { canonical_graph_equal } from "../../src/api/livemap/livemap.document.install.ts";
@@ -38,30 +40,30 @@ function sender(text = '<main <hson-part @:left lib="parts" at="panel"/> <hson-p
   } }, page: { document: '<main/>' }, other: { json: { n: 0 } } });
   const a = authority(map), owner = a.libraries()[1]!;
   map.doc.must("page").css.stylesheet('main{padding:7px}');
-  return { map, a, owner, before: a.prepareScopedDocument(owner, source(text)) };
+  return { map, a, owner, before: scoped_candidate_fixture(a).author(owner, source(text)) };
 }
 function receiver(initial: unknown) {
   const map = hsonLiveMap.fromLibraries({ page: { document: '<aside/>' }, other: { json: { n: 0 } } });
   const a = authority(map), owner = a.libraries()[0]!;
-  return { map, a, owner, before: a.prepareScopedDocumentRestoration(owner, initial) };
+  return { map, a, owner, before: scoped_candidate_fixture(a).restore(owner, initial) };
 }
 const at = (c: PreparedDocumentScopedLibrary, p: readonly number[]) => {
   const result = c.scopes.occurrences.find(s => s.rootQuid === c.overlay.quidAtPath(path(p))); assert.ok(result); return result;
 };
 function unchanged(f: ReturnType<typeof receiver> | ReturnType<typeof sender>, run: () => void) {
-  const snapshot = f.map.capture(), hosted = f.a.captureHosted(), checkpoint = capture_semantic_state(f.a), issued = f.a.identityEpoch().issued(), rev = f.map.rev;
+  const snapshot = f.map.capture(), hosted = capture_current_test_snapshot(f.a), checkpoint = capture_semantic_state(f.a), issued = f.a.identityEpoch().issued(), rev = f.map.rev;
   let commits = 0; const off = f.map.commits.observe(() => commits++);
   try { run(); } finally { off(); }
-  assert.deepEqual(f.map.capture(), snapshot); assert.deepEqual(f.a.captureHosted(), hosted);
+  assert.deepEqual(f.map.capture(), snapshot); assert.deepEqual(capture_current_test_snapshot(f.a), hosted);
   assert.deepEqual(capture_semantic_state(f.a), checkpoint); assert.equal(f.a.identityEpoch().issued(), issued);
   assert.equal(f.map.rev, rev); assert.equal(commits, 0);
 }
 function replay(f: ReturnType<typeof sender>, operations: readonly LiveMapGraphOp[]) {
-  const next = f.a.prepareScopedDocumentOperations(f.before, operations), wire = f.a.captureScopedDocumentEffects(next);
-  const r = receiver(f.a.captureScopedDocument(f.before));
+  const next = scoped_candidate_fixture(f.a).edit(f.before, operations), wire = scoped_candidate_fixture(f.a).serializeEffects(next);
+  const r = receiver(scoped_candidate_fixture(f.a).capture(f.before));
   let result!: PreparedDocumentScopedLibrary;
-  unchanged(r, () => { result = r.a.prepareScopedDocumentEffectReplay(r.before, wire); });
-  assert.ok(equal(f.a.captureScopedDocument(next), r.a.captureScopedDocument(result)));
+  unchanged(r, () => { result = scoped_candidate_fixture(r.a).receive(r.before, wire); });
+  assert.ok(equal(scoped_candidate_fixture(f.a).capture(next), scoped_candidate_fixture(r.a).capture(result)));
   return { ...r, result, next, wire };
 }
 
@@ -69,14 +71,14 @@ export function scoped_effect_fixture() {
   const f = sender();
   const operations = [insert([0, 0, 1, 0, 0, 0], 0, "globals"), move([0, 0, 1, 0, 0, 0], 0, 2), replace([0, 0, 1, 0, 0, 0], 0, "green"),
     insert([0, 0, 1, 0, 0, 0, 0, 0, 0, 0], 1, "plain"), remove([0, 0, 1, 0, 0, 0], 2)];
-  const next = f.a.prepareScopedDocumentOperations(f.before, operations);
-  return { initial: f.a.captureScopedDocument(f.before), effects: f.a.captureScopedDocumentEffects(next), final: f.a.captureScopedDocument(next) };
+  const next = scoped_candidate_fixture(f.a).edit(f.before, operations);
+  return { initial: scoped_candidate_fixture(f.a).capture(f.before), effects: scoped_candidate_fixture(f.a).serializeEffects(next), final: scoped_candidate_fixture(f.a).capture(next) };
 }
 export function scoped_effect_receive(input: ReturnType<typeof scoped_effect_fixture>): PortableDocumentScopedLibrary {
   const f = receiver(input.initial);
   assert.throws(() => f.map.parts.must("parts"));
-  const result = f.a.prepareScopedDocumentEffectReplay(f.before, input.effects);
-  const captured = f.a.captureScopedDocument(result); assert.ok(equal(input.final, captured));
+  const result = scoped_candidate_fixture(f.a).receive(f.before, input.effects);
+  const captured = scoped_candidate_fixture(f.a).capture(result); assert.ok(equal(input.final, captured));
   return captured;
 }
 
@@ -92,7 +94,7 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     assert.equal(r.map.doc.must("page").q("middle"), undefined);
   });
   check("named connector introduction into a surviving namespace and later retirement use opposite coordinates", () => {
-    const f = sender(), prepared = f.a.prepareScopedDocumentOperations(f.before, [insert([0, 0, 1, 0, 0, 0], 0, "plain")]);
+    const f = sender(), prepared = scoped_candidate_fixture(f.a).edit(f.before, [insert([0, 0, 1, 0, 0, 0], 0, "plain")]);
     // Operation-local Library evidence seam: the graph instruction itself has
     // no namespace fields. Public named-operation authoring stays out of scope.
     const next = { ...prepared, scopes: make_document_scoped_quads(prepared,
@@ -100,15 +102,15 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     const step = prepared.steps[0]!;
     const effect = capture_document_scoped_effect(f.before, next, step.operation, step.styles, 0);
     assert.deepEqual(effect.added.map(entry => entry.binding.path), [[0, 0, 1, 0, 0, 0, 0]]);
-    const initial = f.a.captureScopedDocument(f.before), r = receiver(initial), peer = receiver(initial);
+    const initial = scoped_candidate_fixture(f.a).capture(f.before), r = receiver(initial), peer = receiver(initial);
     const wire = encode_document_scoped_effects([effect]);
-    const result = r.a.prepareScopedDocumentEffectReplay(r.before, wire), other = peer.a.prepareScopedDocumentEffectReplay(peer.before, wire);
+    const result = scoped_candidate_fixture(r.a).receive(r.before, wire), other = scoped_candidate_fixture(peer.a).receive(peer.before, wire);
     assert.equal(result.scopes.document.find(binding => binding.name === "introduced")?.kind, "part");
-    const retired = r.a.prepareScopedDocumentOperations(result, [move([0, 0, 1, 0, 0, 0], 0, 2), remove([0, 0, 1, 0, 0, 0], 2)]);
-    const effects = r.a.captureScopedDocumentEffects(retired);
+    const retired = scoped_candidate_fixture(r.a).edit(result, [move([0, 0, 1, 0, 0, 0], 0, 2), remove([0, 0, 1, 0, 0, 0], 2)]);
+    const effects = scoped_candidate_fixture(r.a).serializeEffects(retired);
     assert.deepEqual(JSON.parse(effects).effects[1].removed[0].binding.path, [0, 0, 1, 0, 0, 0, 2]);
-    const received = peer.a.prepareScopedDocumentEffectReplay(other, effects);
-    assert.ok(equal(r.a.captureScopedDocument(retired), peer.a.captureScopedDocument(received)));
+    const received = scoped_candidate_fixture(peer.a).receive(other, effects);
+    assert.ok(equal(scoped_candidate_fixture(r.a).capture(retired), scoped_candidate_fixture(peer.a).capture(received)));
     assert.equal(received.scopes.document.some(binding => binding.name === "introduced"), false);
   });
   check("movement preserves occurrence lifetimes and CSS ownership", () => {
@@ -128,7 +130,7 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
   });
   check("identical graph, names and CSS still retire and recreate occurrence lifetime", () => {
     const f = sender('<hson-part lib="parts" at="leaf"/>'), r = replay(f, [replace([0, 0, 1, 0], 0, "leaf")]);
-    assert.ok(equal(f.a.captureScopedDocument(f.before), f.a.captureScopedDocument(r.next)));
+    assert.ok(equal(scoped_candidate_fixture(f.a).capture(f.before), scoped_candidate_fixture(f.a).capture(r.next)));
     assert.notEqual(at(r.result, [0, 0, 1, 0, 0]).lifetime, at(r.before, [0, 0, 1, 0, 0]).lifetime);
     const e = JSON.parse(r.wire).effects[0]; assert.equal(e.before, e.after); assert.ok(e.retired.length); assert.ok(r.result.changed);
   });
@@ -142,24 +144,24 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
   });
   check("later private operations continue from a replayed candidate", () => {
     const f = sender(), r = replay(f, [insert([0, 0, 1, 0, 0, 0], 0, "plain")]);
-    const sourceNext = f.a.prepareScopedDocumentOperations(r.next, [move([0, 0, 1, 0, 0, 0], 0, 2)]);
-    const result = r.a.prepareScopedDocumentEffectReplay(r.result, f.a.captureScopedDocumentEffects(sourceNext));
-    assert.ok(equal(f.a.captureScopedDocument(sourceNext), r.a.captureScopedDocument(result)));
+    const sourceNext = scoped_candidate_fixture(f.a).edit(r.next, [move([0, 0, 1, 0, 0, 0], 0, 2)]);
+    const result = scoped_candidate_fixture(r.a).receive(r.result, scoped_candidate_fixture(f.a).serializeEffects(sourceNext));
+    assert.ok(equal(scoped_candidate_fixture(f.a).capture(sourceNext), scoped_candidate_fixture(r.a).capture(result)));
   });
   check("independent label renaming preserves complete CSS correspondence without receiving identity claims", () => {
-    const f = sender(), next = f.a.prepareScopedDocumentOperations(f.before, [insert([0, 0, 1, 0, 0, 0], 0, "globals")]);
-    const wire = JSON.parse(f.a.captureScopedDocumentEffects(next));
+    const f = sender(), next = scoped_candidate_fixture(f.a).edit(f.before, [insert([0, 0, 1, 0, 0, 0], 0, "globals")]);
+    const wire = JSON.parse(scoped_candidate_fixture(f.a).serializeEffects(next));
     let ordinal = 0; const labels = new Set<string>();
     for (const e of wire.effects) for (const style of e.styles) {
       const names = new Map<string, string>();
       for (const subject of style.subjects) { const label = `_z${(++ordinal).toString(36).padStart(8, "0")}`; names.set(subject.name, label); labels.add(label.slice(1)); subject.name = label; }
       style.css = remap_portable_document_css_identities(style.css, names);
     }
-    const r = receiver(f.a.captureScopedDocument(f.before)); let calls = 0;
+    const r = receiver(scoped_candidate_fixture(f.a).capture(f.before)); let calls = 0;
     allocator(r.a.identityEpoch().owner, () => calls++ === 0 ? [...labels][0]! : `y${calls.toString(36).padStart(8, "0")}`);
     try {
-      const result = r.a.prepareScopedDocumentEffectReplay(r.before, JSON.stringify(wire));
-      assert.ok(equal(f.a.captureScopedDocument(next), r.a.captureScopedDocument(result)));
+      const result = scoped_candidate_fixture(r.a).receive(r.before, JSON.stringify(wire));
+      assert.ok(equal(scoped_candidate_fixture(f.a).capture(next), scoped_candidate_fixture(r.a).capture(result)));
       for (const label of labels) assert.equal(result.issued.has(label), false);
       const text = render(result.stylesheet); for (const token of ["@keyframes pulse", "@property --tone", "animation:pulse"]) assert.ok(text.includes(token));
     } finally { allocator(r.a.identityEpoch().owner, undefined); }
@@ -173,8 +175,8 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     const scopes = make_document_scoped_quads(context, [], [{ ...old, lifetime: new_document_quad_occurrence(f.owner) }]);
     const candidate = prepare_document_scoped_library_styles({ ...context, scopes, steps: [{ operation: planned.operation, context, scopes, styles: [] }], initialStyles: [] }, f.before.stylesheet, f.before);
     const effect = capture_document_scoped_effect(f.before, candidate, planned.operation, [], 0);
-    const r = receiver(f.a.captureScopedDocument(f.before)), local = at(r.before, [0, 0, 1, 0, 0]);
-    const result = r.a.prepareScopedDocumentEffectReplay(r.before, encode_document_scoped_effects([effect]));
+    const r = receiver(scoped_candidate_fixture(f.a).capture(f.before)), local = at(r.before, [0, 0, 1, 0, 0]);
+    const result = scoped_candidate_fixture(r.a).receive(r.before, encode_document_scoped_effects([effect]));
     assert.equal(at(result, [0, 0, 1, 0, 0]).rootQuid, local.rootQuid); assert.notEqual(at(result, [0, 0, 1, 0, 0]).lifetime, local.lifetime);
     assert.equal(render(result.stylesheet).includes("pulse"), false); assert.equal(render(result.stylesheet).includes("--tone"), false);
     assert.equal(result.issued.size, r.before.issued.size);
@@ -202,7 +204,7 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     const input = scoped_effect_fixture(), wire = JSON.parse(input.effects); mutate(wire);
     const r = receiver(input.initial); let calls = 0;
     allocator(r.a.identityEpoch().owner, () => { calls++; return "y00000001"; });
-    try { unchanged(r, () => assert.throws(() => r.a.prepareScopedDocumentEffectReplay(r.before, JSON.stringify(wire)))); }
+    try { unchanged(r, () => assert.throws(() => scoped_candidate_fixture(r.a).receive(r.before, JSON.stringify(wire)))); }
     finally { allocator(r.a.identityEpoch().owner, undefined); }
     assert.equal(calls, 0);
   });
@@ -210,20 +212,19 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     const input = scoped_effect_fixture(), r = receiver(input.initial); let calls = 0;
     allocator(r.a.identityEpoch().owner, () => { calls++; return "y00000001"; });
     try {
-      assert.throws(() => r.a.prepareScopedDocumentEffectReplay(r.before, input.effects.replace('"ordinal":0', '"ordinal":-0')));
-      assert.throws(() => r.a.prepareScopedDocumentEffectReplay(r.before, input.effects.replace('"retired":[{"root":[0,', '"retired":[{"root":[-0,')));
+      assert.throws(() => scoped_candidate_fixture(r.a).receive(r.before, input.effects.replace('"ordinal":0', '"ordinal":-0')));
+      assert.throws(() => scoped_candidate_fixture(r.a).receive(r.before, input.effects.replace('"retired":[{"root":[0,', '"retired":[{"root":[-0,')));
     } finally { allocator(r.a.identityEpoch().owner, undefined); }
     assert.equal(calls, 0);
   });
-  check("mismatched, forged and foreign receiving candidates reject", () => {
-    const f = sender(), next = f.a.prepareScopedDocumentOperations(f.before, [insert([0, 0, 1, 0, 0, 0], 0)]), wire = f.a.captureScopedDocumentEffects(next);
-    const r = receiver(f.a.captureScopedDocument(f.before));
-    assert.throws(() => r.a.prepareScopedDocumentEffectReplay({ ...r.before }, wire), /another Library/);
-    assert.throws(() => r.a.prepareScopedDocumentEffectReplay(f.before, wire), /another Library/);
-    const changed = r.a.prepareScopedDocumentOperations(r.before, [remove([0, 0, 1, 0, 0, 0], 0)]);
-    assert.throws(() => r.a.prepareScopedDocumentEffectReplay(changed, wire), /stale|mismatched/);
-    const result = r.a.prepareScopedDocumentEffectReplay(r.before, wire);
-    assert.throws(() => r.a.prepareScopedDocumentEffectReplay(result, wire), /stale|mismatched/);
+  check("mismatched and foreign receiving candidates reject", () => {
+    const f = sender(), next = scoped_candidate_fixture(f.a).edit(f.before, [insert([0, 0, 1, 0, 0, 0], 0)]), wire = scoped_candidate_fixture(f.a).serializeEffects(next);
+    const r = receiver(scoped_candidate_fixture(f.a).capture(f.before));
+    assert.throws(() => scoped_candidate_fixture(r.a).receive(f.before, wire), /another Library/);
+    const changed = scoped_candidate_fixture(r.a).edit(r.before, [remove([0, 0, 1, 0, 0, 0], 0)]);
+    assert.throws(() => scoped_candidate_fixture(r.a).receive(changed, wire), /stale|mismatched/);
+    const result = scoped_candidate_fixture(r.a).receive(r.before, wire);
+    assert.throws(() => scoped_candidate_fixture(r.a).receive(result, wire), /stale|mismatched/);
     assert.throws(() => Reflect.apply(r.a.accept, undefined, [result]), /another authority/);
   });
   check("stale fences, management and reservations reject before identity allocation", () => {
@@ -234,7 +235,7 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
       if (mode === "managed") { const owner = {}; r.a.claimManagement(owner); cleanup = () => r.a.releaseManagement(owner); }
       if (mode === "reserved") { const candidate = r.a.prepare([]), release = r.a.reserve(candidate); cleanup = () => { release(); r.a.discard(candidate); }; }
       allocator(r.a.identityEpoch().owner, () => { calls++; return "y00000001"; });
-      try { unchanged(r, () => assert.throws(() => r.a.prepareScopedDocumentEffectReplay(r.before, input.effects))); }
+      try { unchanged(r, () => assert.throws(() => scoped_candidate_fixture(r.a).receive(r.before, input.effects))); }
       finally { allocator(r.a.identityEpoch().owner, undefined); cleanup(); }
       assert.equal(calls, 0);
     }
@@ -242,7 +243,7 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
   check("reentrant issuance rejects the batch while preserving independently accepted work", () => {
     const input = scoped_effect_fixture(), r = receiver(input.initial), issued = r.a.identityEpoch().issued(), snapshot = r.map.doc.must("page").root();
     allocator(r.a.identityEpoch().owner, () => { r.map.data.must("other").at(["n"]).set(1); return "y00000001"; });
-    try { assert.throws(() => r.a.prepareScopedDocumentEffectReplay(r.before, input.effects), /changed/); }
+    try { assert.throws(() => scoped_candidate_fixture(r.a).receive(r.before, input.effects), /changed/); }
     finally { allocator(r.a.identityEpoch().owner, undefined); }
     assert.equal(r.a.identityEpoch().issued().size, issued.size); assert.equal(r.a.identityEpoch().issued().has("y00000001"), false); assert.deepEqual(r.map.doc.must("page").root(), snapshot);
     assert.equal(r.map.data.must("other").at(["n"]).snap(), 1);
@@ -252,13 +253,13 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>', schema } });
     const a = authority(map), owner = a.libraries()[0]!;
-    const before = a.prepareScopedDocumentRestoration(owner, f.a.captureScopedDocument(f.before));
-    const next = f.a.prepareScopedDocumentOperations(f.before, [first, { domain: "graph", op: "replace-content", target: target([0, 0, 1, 0]), index: 0, replacement: node('<main/>') }]);
-    const result = a.prepareScopedDocumentEffectReplay(before, f.a.captureScopedDocumentEffects(next));
-    assert.ok(equal(f.a.captureScopedDocument(next), a.captureScopedDocument(result)));
-    const invalid = f.a.prepareScopedDocumentOperations(f.before, [first]);
+    const before = scoped_candidate_fixture(a).restore(owner, scoped_candidate_fixture(f.a).capture(f.before));
+    const next = scoped_candidate_fixture(f.a).edit(f.before, [first, { domain: "graph", op: "replace-content", target: target([0, 0, 1, 0]), index: 0, replacement: node('<main/>') }]);
+    const result = scoped_candidate_fixture(a).receive(before, scoped_candidate_fixture(f.a).serializeEffects(next));
+    assert.ok(equal(scoped_candidate_fixture(f.a).capture(next), scoped_candidate_fixture(a).capture(result)));
+    const invalid = scoped_candidate_fixture(f.a).edit(f.before, [first]);
     let calls = 0; allocator(a.identityEpoch().owner, () => { calls++; return "y00000001"; });
-    try { assert.throws(() => a.prepareScopedDocumentEffectReplay(before, f.a.captureScopedDocumentEffects(invalid))); }
+    try { assert.throws(() => scoped_candidate_fixture(a).receive(before, scoped_candidate_fixture(f.a).serializeEffects(invalid))); }
     finally { allocator(a.identityEpoch().owner, undefined); }
     assert.equal(calls, 0); assert.equal(a.identityEpoch().issued().size, 0);
   });
@@ -268,15 +269,15 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     assert.equal(at(r.result, [0, 0, 1, 0, 0, 0, 0]).lifetime, at(r.before, [0, 0, 1, 0, 0, 0, 0]).lifetime);
   });
   check("initial captures cannot substitute for missing incremental evidence", () => {
-    const f = sender(), r = receiver(f.a.captureScopedDocument(f.before));
-    assert.throws(() => f.a.captureScopedDocumentEffects(f.before), /no incremental/);
-    assert.throws(() => r.a.captureScopedDocumentEffects(r.before), /no incremental/);
-    assert.throws(() => r.a.prepareScopedDocumentEffectReplay(r.before, JSON.stringify(f.a.captureScopedDocument(f.before))));
+    const f = sender(), r = receiver(scoped_candidate_fixture(f.a).capture(f.before));
+    assert.throws(() => scoped_candidate_fixture(f.a).serializeEffects(f.before), /no incremental/);
+    assert.throws(() => scoped_candidate_fixture(r.a).serializeEffects(r.before), /no incremental/);
+    assert.throws(() => scoped_candidate_fixture(r.a).receive(r.before, JSON.stringify(scoped_candidate_fixture(f.a).capture(f.before))));
   });
   check("empty batch has no effects and does not allocate", () => {
-    const f = sender(), r = receiver(f.a.captureScopedDocument(f.before)); let calls = 0;
+    const f = sender(), r = receiver(scoped_candidate_fixture(f.a).capture(f.before)); let calls = 0;
     allocator(r.a.identityEpoch().owner, () => { calls++; return "y00000001"; });
-    try { const result = r.a.prepareScopedDocumentEffectReplay(r.before, encode_document_scoped_effects([])); assert.equal(result.changed, false); assert.equal(result.scopes, r.before.scopes); }
+    try { const result = scoped_candidate_fixture(r.a).receive(r.before, encode_document_scoped_effects([])); assert.equal(result.changed, false); assert.equal(result.scopes, r.before.scopes); }
     finally { allocator(r.a.identityEpoch().owner, undefined); }
     assert.equal(calls, 0);
   });

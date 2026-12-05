@@ -1,3 +1,4 @@
+import { publish_test_writes, capture_current_test_snapshot, project_test_transition } from "./helpers/authority-current.mts";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
@@ -15,7 +16,7 @@ import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES, type LocusHostedAggregat
 import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggregate-replica.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
-import { project_locus_live_transition_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT } from "../src/api/locus/locus.live-projection.ts";
+import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT } from "../src/api/locus/locus.live-projection.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { test } from "node:test";
 
@@ -230,14 +231,14 @@ await test("Live socket wire preserves projected state and authority", async () 
   // An envelope that only exceeds the recipient's frame limit invalidates that feed.
   const probeMap = hsonLiveMap.fromLibraries({ A: { json: { value: "A0" }, schema: Schema } });
   const probe = internal_livemap_aggregate_authority(probeMap);
-  const probeInitial = probe.captureHosted();
+  const probeInitial = capture_current_test_snapshot(probe);
   const probePolicy = make_locus_hosted_projection_policy(probeInitial.registry, probeInitial.authority,
     [{ name: "A", ownership: "shared" }], undefined, () => ({ libraries: ["A"] }));
   const probeEffective = await normalize_locus_effective_projection(probePolicy, { libraries: ["A"] });
-  const probeCommit = probe.commit([{ target: probe.target(probe.libraries()[0]!, ["value"]), kind: "set", value: "A1" }]).hosted;
+  const probeCommit = publish_test_writes(probe, [{ target: probe.target(probe.libraries()[0]!, ["value"]), kind: "set", value: "A1" }]).hosted;
   assert.ok(probeCommit);
   const oldBytes = new TextEncoder().encode(JSON.stringify(probeCommit)).byteLength;
-  const projected = project_locus_live_transition_internal(probeCommit, probeEffective);
+  const projected = project_test_transition(probeCommit, probeEffective);
   assert.equal(projected.kind, "commit");
   if (projected.kind !== "commit") throw new Error("Expected visible probe.");
   const projectedBytes = new TextEncoder().encode(JSON.stringify({ type: "commit", id: "recover-A",

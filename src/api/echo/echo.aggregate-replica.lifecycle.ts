@@ -1,5 +1,3 @@
-import { admit_authority_projection_snapshot, authority_projection_as_client_composition_internal, client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
-import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
 import type { PortableAggregateSnapshot } from "../livemap/livemap.hosted.internal.types.js";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusDisposer } from "../../types/locus.types.js";
@@ -20,8 +18,6 @@ export type EchoAggregateReplicaCapability = EchoReplicaCapability<LiveMap | und
   captureRestorationFence: () => () => void;
   captureManagementFence: () => () => void;
   replayHosted: (commit: Omit<PortableAggregateCommit, "operations"> & Pick<PrivateScopedAggregateCommit, "operations">, authorityRev?: number, assertAcceptance?: () => void) => number;
-  /** Complete private restoration under the existing projected contract. */
-  restoreScopedProjection: (snapshot: AuthorityProjectionSnapshot, assertAcceptance?: () => void) => void;
   installProjectedTopology: (operation: LiveMapLibraryAddOperation, expectedRegistryDigest: string,
     system?: Readonly<{ format: "hson-exact-value"; payload: string }>, assertAcceptance?: () => void) => void;
   advanceHostedProgress: (progress: Readonly<{
@@ -104,17 +100,6 @@ export function create_echo_aggregate_replica_capability_internal(
         authority: commit.authority, registryDigest: commit.registryDigest,
         prevRev: commit.prevRev, rev: commit.rev, operationCount: commit.operations.length, operations: commit.operations,
       }, authorityRev, true, check).rev;
-    },
-    restoreScopedProjection(snapshot, assertAcceptance): void {
-      if (disposed || map === undefined) throw terminalError();
-      const aggregate = internal_livemap_aggregate_authority(map);
-      const assertCurrent = aggregate.captureManagedRestorationFence(owner);
-      const expectedDigest = client_projection_identity_internal(map);
-      const admitted = admit_authority_projection_snapshot(snapshot, true);
-      const composition = authority_projection_as_client_composition_internal(admitted, true);
-      if (admitted.projectionDigest !== expectedDigest) throw new Error("Scoped restoration projection is unauthorized.");
-      assertCurrent();
-      reconcile_client_projection_snapshot_internal(map, owner, composition, true, () => { assertCurrent(); assertAcceptance?.(); });
     },
     installProjectedTopology(operation, expectedRegistryDigest, system, assertAcceptance): void {
       if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");

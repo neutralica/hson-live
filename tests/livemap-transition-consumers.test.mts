@@ -51,7 +51,7 @@ test("Locus requests the bounded publication while the candidate is pending", as
     map,
     beforeInstall(transition, hosted) {
       assert.equal(map.rev, 0);
-      assert.equal(transition.commit.hosted, undefined);
+      assert.equal("hosted" in transition.commit, false);
       assert.equal(aggregate.prepareHostedPublication(transition), hosted);
       token = transition;
       checked = hosted;
@@ -91,7 +91,7 @@ test("standalone scoped CSS publishes the owned operation it admitted", () => {
   const commit = aggregate.commit([{ target: aggregate.target(id, []), kind: "css", operation: supplied }]);
   css.order[0]!.text = "changed by caller";
   assert.equal(commit.rev, 1);
-  assert.equal(commit.hosted, undefined);
+  assert.equal("hosted" in commit, false);
   assert.deepEqual(commit.operations[0]?.operation, { domain: "css", kind: "replace", stylesheet: {
     rules: [], properties: [], keyframes: [], order: [{ kind: "text", text: "button { color: blue; }" }],
   } });

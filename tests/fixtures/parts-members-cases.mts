@@ -1,10 +1,12 @@
+import { publish_test_writes, capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import assert from "node:assert/strict";
 import { locus_observation_lifetime_cases, projection_snapshot_integrity_cases } from "./authority-observation-integrity-cases.mts";
 import { Hson, hsonLiveHost, hsonLiveMap, bind_locus_http, type LocusActionContext } from "../../src/index.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
 import { make_livemap_client_composition_from_portable_aggregate_internal } from "../../src/api/livemap/livemap.libraries.js";
-import { make_portable_aggregate_snapshot, make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.js";
+import { make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.js";
+
 import { admit_projected_value } from "../../src/core/projected-value-admission.js";
 import { PARTS_FACADE_RESERVED } from "../../src/internal/parts-facade.js";
 
@@ -59,15 +61,15 @@ export async function parts_member_cases() {
 
   const replaySource = hsonLiveMap.fromLibraries(definitions);
   const replayAuthority = internal_livemap_aggregate_authority(replaySource);
-  const snapshot = make_portable_aggregate_snapshot(replayAuthority.captureHosted());
+  const snapshot = capture_current_test_snapshot(replayAuthority);
   const replay = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
   const retainedReplay = Reflect.get(replay.parts.must("components"), "heading");
   const receiver = internal_livemap_aggregate_authority(replay), manager = {};
   receiver.claimManagement(manager);
   try {
-    const record = replayAuthority.commit([{ target: replayAuthority.target(replayAuthority.libraries()[0]!, []),
+    const { hosted: record } = publish_test_writes(replayAuthority, [{ target: replayAuthority.target(replayAuthority.libraries()[0]!, []),
       kind: "set-key", key: "newName", value: admit_projected_value(replacement) }]);
-    receiver.replayClientHostedManaged(manager, make_portable_aggregate_commit(record.hosted!)!, snapshot.revision);
+    receiver.replayClientHostedManaged(manager, make_portable_aggregate_commit(record)!, snapshot.revision);
     assert.deepEqual(retainedReplay.snap(), heading);
     assert.deepEqual(replay.parts.must("components").at(["newName"]).snap(), replacement);
   } finally { receiver.releaseManagement(manager); }

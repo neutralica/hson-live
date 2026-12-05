@@ -75,7 +75,6 @@ export type EchoAggregateClientOptions<TActions extends LocusActionPayloads = Lo
   initialSessionBinding?: string;
   transferredInitializers?: readonly LocusLocalInitializer[];
   /** Internal direct-replay harness publishes installed progress synchronously. */
-  scopedReconciliation?: boolean;
   /** @internal Already-admitted session-authorized initializer definitions. */
   initializers?: readonly LocusLocalInitializer[];
 }>;
@@ -151,7 +150,6 @@ function create_registry_echo_semantic_client_internal<
   ownsConnection: boolean,
 ): EchoAggregateClient {
   let map = options.map;
-  if (options.scopedReconciliation && map === undefined) throw new Error("Private scoped recovery requires an initial composed map.");
   const replica = create_echo_aggregate_replica_capability_internal(map, options.management);
   let logicalMapId = options.logicalMapId;
   let incarnationId: string | undefined;
@@ -198,11 +196,10 @@ function create_registry_echo_semantic_client_internal<
   let preservedControlId: string | undefined;
   const compositionDisposers: LocusDisposer[] = [];
   // Keep the cursor current before installation listeners can accept another
-  // message. Private scoped replay also publishes directly through this seam.
+  // message.
   function observeInstalledPosition(installedMap: LiveMap): void {
     compositionDisposers.push(internal_livemap_aggregate_authority(installedMap).observeAuthorityPosition(() => {
       authorityRev = replica.clientProjection()?.revision ?? replica.hostedPosition().revision;
-      if (options.scopedReconciliation) publishAuthorityPosition();
     }, "installed"));
   }
   if (map !== undefined) observeInstalledPosition(map);
@@ -727,7 +724,6 @@ function create_registry_echo_semantic_client_internal<
       assertEntry();
       if (!recoveryCurrent(active)) throw new Error("Hosted recovery attachment changed during restoration.");
     };
-    const scoped = options.scopedReconciliation === true;
     const snapshot = admit_authority_projection_snapshot(input, true);
     const local = admit_locus_local_initializers(inputLocal);
     if (locus_local_initializer_digest(local) !== active.initializerDigest) {
@@ -753,8 +749,7 @@ function create_registry_echo_semantic_client_internal<
       }
     } else {
       if (replica.clientProjection() === undefined) throw new Error("Hosted projected restore requires a composed client LiveMap.");
-      if (scoped) replica.restoreScopedProjection(snapshot, assertAcceptance);
-      else replica.restoreHosted(composition, assertAcceptance);
+      replica.restoreHosted(composition, assertAcceptance);
     }
     const assertInstalledCut = () => {
       const installed = replica.clientProjection();
@@ -771,8 +766,7 @@ function create_registry_echo_semantic_client_internal<
       }
     };
     assertInstalledCut();
-    // Private scoped replacement retains the already-verified projection contract.
-    if (map !== undefined && !scoped) {
+    if (map !== undefined) {
       if (client_projection_identity_internal(map) === undefined) bind_client_projection_identity_internal(map, snapshot, true);
       else replace_client_projection_identity_internal(map, projectionDigest, snapshot, true);
     }
@@ -781,7 +775,7 @@ function create_registry_echo_semantic_client_internal<
     projectionDigest = snapshot.projectionDigest;
     projectionFeatures = snapshot.systemFeatures;
     if (map === undefined) authorityRev = snapshot.revision;
-    if (!scoped) publishAuthorityPosition(assertInstalledCut);
+    publishAuthorityPosition(assertInstalledCut);
     assertInstalledCut();
     return local;
   }

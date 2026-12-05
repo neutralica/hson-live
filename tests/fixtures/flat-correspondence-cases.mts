@@ -1,3 +1,4 @@
+import { publish_test_stage, publish_test_writes, capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { make_test_receiving_replica } from "../helpers/semantic-restore.mts";
 import { echo_map_internal, locus_map_internal } from "../../src/internal/governor-maps.ts";
 import { install_fake_document } from "../helpers/fake-document.mts";
@@ -9,7 +10,7 @@ import { bind_locus_http, hsonMirror, hsonLiveMap } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.libraries.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
-import { encode_authoritative_scoped_commit, type HostedAggregateCommit, type PrivateScopedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
+import { encode_authoritative_scoped_commit, type PrivateScopedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { document_css_subject_identities } from "../../src/internal/css/css-identity-translation.ts";
@@ -81,15 +82,13 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
     const active = state(source), styled = active.overlay.quidAtPath(path([0,0,0]))!;
     active.aggregate.setInitialHostedAuthority({ logicalMapId: `flat-replay-${named}`, incarnationId: "run" });
     // This fixture supplies exact sender graph operations for the flat compatibility path.
-    active.aggregate.captureHosted();
+    capture_current_test_snapshot(active.aggregate);
     const client = make_test_receiving_replica(source), receiver = client.map, receiving = state(receiver);
     const retained = receiving.overlay.quidAtPath(path([0,0,0]))!;
     assert.notEqual(retained, styled);
-    const replay = (run: () => void, mutate?: (effect: PrivateScopedAggregateCommit) => void) => {
-      let commit: HostedAggregateCommit | undefined;
-      const stop = active.aggregate.observe(c => { commit = c.hosted; });
-      try { run(); } finally { stop(); }
-      assert.ok(commit); const effect = encode_authoritative_scoped_commit(commit);
+    const replay = (run: Parameters<typeof publish_test_stage>[1], mutate?: (effect: PrivateScopedAggregateCommit) => void) => {
+      const { hosted } = publish_test_stage(source, run, true);
+      const effect = encode_authoritative_scoped_commit(hosted);
       assert.equal(JSON.stringify(effect).includes(styled), false);
       mutate?.(effect);
       client.replay(effect);
@@ -97,11 +96,11 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
       assert.equal(receiving.aggregate.documentScopes(receiving.id), undefined);
       return effect;
     };
-    const first = replay(() => source.batch(w => {
+    const first = replay(w => {
       staged(w).at([1,0,0]).asElement().attrs.set("title", "accepted");
       staged(w).at([1,0,0]).asElement().flags.set("disabled");
       staged(w).at([1,0,0,0]).replace("After");
-    }), effect => {
+    }, effect => {
       const variants = [
         { ...effect, prevRev: 1, rev: 2 },
         { ...effect, authority: { ...effect.authority, incarnationId: "foreign" } },
@@ -128,31 +127,31 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
     const rev = source.rev;
     active.aggregate.acquireLocalDocumentIdentity(active.id, path([0,0,2]), "222222222");
     assert.equal(source.rev, rev); assert.equal(state(receiver).overlay.quidAtPath(path([0,0,2])), undefined);
-    replay(() => source.batch(w => structured(w, `${sel(styled)}{color:green}${sel("222222222")}{color:blue}`)));
+    replay(w => structured(w, `${sel(styled)}{color:green}${sel("222222222")}{color:blue}`));
     const demanded = state(receiver).overlay.quidAtPath(path([0,0,2]))!;
     assert.ok(demanded); assert.notEqual(demanded, "222222222");
     assert.equal(state(receiver).ledger.has("222222222"), false);
-    replay(() => source.batch(w => staged(w).at([1,0]).asElement().move(2,0)));
+    replay(w => staged(w).at([1,0]).asElement().move(2,0));
     assert.equal(state(receiver).overlay.quidAtPath(path([0,0,0])), demanded);
     assert.equal(state(receiver).overlay.quidAtPath(path([0,0,1])), retained);
     for (const cssFirst of [false, true]) {
-      replay(() => source.batch(w => {
+      replay(w => {
         if (cssFirst) structured(w, "");
         staged(w).at([1,0,0]).delete();
         if (!cssFirst) structured(w, `${sel(styled)}{color:green}`);
-      }));
+      });
       const retired = cssFirst ? retained : demanded;
       assert.equal(state(receiver).overlay.pathForQuid(retired), undefined);
       assert.equal(state(receiver).ledger.has(retired), true);
     }
     atomic(source, () => replace_structured_fixture(page(source), `${sel(styled)}{color:red}`));
-    replay(() => source.batch(w => staged(w).at([1,0]).asElement().insert(0, node('<button "New"/>'))));
+    replay(w => staged(w).at([1,0]).asElement().insert(0, node('<button "New"/>')));
     active.aggregate.acquireLocalDocumentIdentity(active.id, path([0,0,0]), "333333333");
-    replay(() => source.batch(w => structured(w, `${sel("333333333")}{color:purple}`)));
+    replay(w => structured(w, `${sel("333333333")}{color:purple}`));
     const fresh = state(receiver).overlay.quidAtPath(path([0,0,0]))!;
     assert.ok(fresh); assert.notEqual(fresh, retained); assert.notEqual(fresh, demanded);
     atomic(source, () => source.batch(w => staged(w).at([1,0,0]).delete()));
-    replay(() => source.batch(w => { staged(w).at([1,0,0]).replace(node('<strong "Replacement"/>')); structured(w, ""); }));
+    replay(w => { staged(w).at([1,0,0]).replace(node('<strong "Replacement"/>')); structured(w, ""); });
     assert.equal(state(receiver).overlay.pathForQuid(fresh), undefined);
     assert.equal(state(receiver).ledger.has(fresh), true);
     assert.deepEqual(document_css_subject_identities(encode_portable_document_stylesheet(receiving.aggregate.stylesheet(receiving.id)), "outbound"), []);
@@ -162,17 +161,16 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
     install_fake_document();
     const source = hsonLiveMap.fromLibraries({ page: { document: '<main <b "Kept"/>/>' } }), a = state(source);
     a.aggregate.setInitialHostedAuthority({ logicalMapId: "flat-introduction", incarnationId: "run" });
-    a.aggregate.captureHosted();
+    capture_current_test_snapshot(a.aggregate);
     const client = make_test_receiving_replica(source), receiver = client.map, r = state(receiver);
     const mirror = hsonMirror(page(receiver));
     try {
       const incoming = node('<button id="fresh" "Styled"/>'); incoming.$_meta = { quid: "555555555" };
-      const commit = a.aggregate.commit([
+      const { hosted } = publish_test_writes(a.aggregate, [
         { target: a.aggregate.target(a.id, []), kind: "css", operation: { domain: "css", kind: "replace", stylesheet: structured_css_fixture(`${sel("555555555")}{color:red}`, []) } },
         { target: a.aggregate.target(a.id, []), kind: "graph", operation: { domain: "graph", op: "insert-content", target: { kind: "path", path: path([0,0]) }, index: 1, content: incoming } },
       ]);
-      assert.ok(commit.hosted);
-      const effect = encode_authoritative_scoped_commit(commit.hosted);
+      const effect = encode_authoritative_scoped_commit(hosted);
       assert.equal(JSON.stringify(effect).includes("555555555"), false);
       client.replay(effect);
       assert.equal(mirror.status, "active", String(mirror.failure));

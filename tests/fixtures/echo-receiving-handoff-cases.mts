@@ -1,3 +1,4 @@
+import { restore_test_projected_cut } from "../helpers/authority-current.mts";
 import assert from "node:assert/strict";
 import { bind_locus_http, hsonLiveMap } from "../../src/index.ts";
 import type { LocusSession } from "../../src/types/locus.types.ts";
@@ -267,7 +268,7 @@ export async function receiving_handoff_cases(check: (name: string, run: () => P
     try {
       const e = cap.prepare("page"), id = a.libraries()[a.hostedRegistry().libraries.filter(e => e.scope === undefined).findIndex(e => e.name === "page")]!, root = JSON.stringify(a.root(id));
       const scopes = a.documentScopes(id), overlay = a.documentOverlay(id), revision = a.clientProjection()!.revision;
-      replica.restoreScopedProjection(f.cut.libs);
+      restore_test_projected_cut(replica, f.cut.libs);
       assert.equal(JSON.stringify(a.root(id)), root); assert.equal(a.clientProjection()!.revision, revision);
       assert.notEqual(a.documentScopes(id), scopes); assert.notEqual(a.documentOverlay(id), overlay);
       for (const subject of e.subjects) assert.notEqual(a.documentOverlay(id).quidAtPath(subject.path), subject.quid);

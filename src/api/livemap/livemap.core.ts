@@ -3525,36 +3525,24 @@ function make_livemap_registry_engine(
       () => replay_client_hosted_aggregate(commit, authorityRev, scoped, assertAcceptance),
     ),
     advanceHostedProgressManaged: (owner, input) => transitionController.runManaged(owner, () => {
-      // Retain the exact grant and installed cut before caller-controlled reads.
       const assertCurrent = capture_managed_restoration_fence(owner);
-      const hosted = require_hosted_state();
       const composition = clientComposition;
+      if (composition === undefined) throw new Error("Hosted progress requires a composed receiver.");
+      const { fence } = require_hosted_state();
       const progress = Object.freeze({ logicalMapId: input.logicalMapId, incarnationId: input.incarnationId,
         registryDigest: input.registryDigest, prevRev: input.prevRev, rev: input.rev });
-      if (progress.logicalMapId !== hosted.fence.logicalMapId
-        || progress.incarnationId !== hosted.fence.incarnationId
-        || progress.registryDigest !== (composition?.registry.digest ?? hosted.registry.digest)) {
+      if (progress.logicalMapId !== fence.logicalMapId || progress.incarnationId !== fence.incarnationId
+        || progress.registryDigest !== composition.registry.digest) {
         throw new Error("Hosted authority progress fence is incompatible.");
       }
-      if (composition !== undefined) {
-        if (!Number.isSafeInteger(progress.prevRev) || !Number.isSafeInteger(progress.rev) || progress.prevRev !== composition.revision
-          || progress.rev !== progress.prevRev + 1) {
-          throw new LiveMapRevError(progress.prevRev, composition.revision);
-        }
-        assertCurrent();
-        clientComposition = Object.freeze({ ...composition, revision: progress.rev });
-        publishInstalledPosition();
-        return progress.rev;
-      }
-      if (!Number.isSafeInteger(progress.prevRev) || !Number.isSafeInteger(progress.rev)
-        || progress.prevRev !== mapRevision || progress.rev !== mapRevision + 1) {
-        throw new LiveMapRevError(progress.prevRev, mapRevision);
+      if (!Number.isSafeInteger(progress.prevRev) || !Number.isSafeInteger(progress.rev) || progress.prevRev !== composition.revision
+        || progress.rev !== progress.prevRev + 1) {
+        throw new LiveMapRevError(progress.prevRev, composition.revision);
       }
       assertCurrent();
-      mapRevision = progress.rev;
+      clientComposition = Object.freeze({ ...composition, revision: progress.rev });
       publishInstalledPosition();
-      publishAuthorityPosition();
-      return mapRevision;
+      return progress.rev;
     }),
     observeAuthorityPosition: (listener, phase = "published") => {
       const observer = Object.freeze({ listener, phase });

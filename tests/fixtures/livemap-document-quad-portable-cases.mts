@@ -1,10 +1,10 @@
+import { capture_current_test_snapshot, open_test_projected_replica } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { create_registry_locus_internal } from "../../src/api/locus/locus.registry.ts";
 import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { legacy_flat_styled_map } from "./livemap-styled-composition-cases.mts";
 import { local_initializers } from "../helpers/client-projection.mts";
-import { create_echo_scoped_replica_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { encode_ssr_bootstrap, decode_ssr_bootstrap } from "../../src/api/ssr/ssr-bootstrap.ts";
 import { body_root } from "../helpers/document-library.mts";
 import assert from "node:assert/strict";
@@ -16,13 +16,13 @@ import { make_livemap_from_authored_libraries_internal as authored, compose_live
   add_livemap_canonical_libraries_internal as addCanonical, reconcile_client_projection_snapshot_internal,
   install_client_projected_topology_internal, prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.libraries.ts";
 import { lookup_document_quad_internal as lookup, decode_document_quads } from "../../src/api/livemap/livemap.document.quad.ts";
-import { encode_hosted_root, decode_hosted_root, make_portable_aggregate_snapshot, make_portable_aggregate_commit,
-  registry_from_entries } from "../../src/api/livemap/livemap.hosted.ts";
+import { encode_hosted_root, decode_hosted_root, make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.ts";
+
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.ts";
 import { set_livemap_quid_candidate_source_for_tests } from "../../src/api/livemap/livemap.quid-allocation.ts";
 import { mint_hson_node_quid, PERSISTED_QUID_ALPHABET } from "../../src/core/hson-node-quid.ts";
-import { capture_selected_authority_projection_snapshot, project_authority_snapshot, admit_authority_projection_snapshot,
+import { capture_selected_authority_projection_snapshot, admit_authority_projection_snapshot,
   authority_projection_as_client_composition_internal, authority_projection_state_fingerprint_internal } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { decode_echo_hosted_aggregate_synchronization_frame_internal as decodeFrame } from "../../src/api/echo/echo.aggregate-semantic-codec.internal.ts";
@@ -84,7 +84,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.throws(() => capture_selected_authority_projection_snapshot(map, effective));
     const projected = capture_selected_authority_projection_snapshot(map, effective, true);
     assert.doesNotMatch(JSON.stringify(projected), /UNUSED_PRIVATE_SOURCE|UNUSED_PRIVATE_CSS|hson-part/);
-    const receiving = create_echo_scoped_replica_internal(projected), client = receiving.map!;
+    const receiving = open_test_projected_replica(projected), client = receiving.map!;
     assert.throws(() => client.doc.must("hidden")); assert.match(doc(client).css.snapshot(), /rgb\(12,34,56\)/);
     assert.notEqual(subject(client, "slot").quid, subject(map, "slot").quid);
     assert.doesNotMatch(JSON.stringify(doc(client).root()), /hson-part/);
@@ -130,7 +130,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
       assert.match(doc(map, "styled").css.snapshot(), /color:red/);
       assert.throws(() => hostedAdd(map, {}, { bad: { document: '<hson-part lib="hidden" at="plain"/>' } }));
     } finally { aggregate.releaseManagement(manager); }
-    const client = create_echo_scoped_replica_internal(capture_selected_authority_projection_snapshot(map, await projection(map, ["page"], ["hidden", "styled"]), true), local_initializers({}));
+    const client = open_test_projected_replica(capture_selected_authority_projection_snapshot(map, await projection(map, ["page"], ["hidden", "styled"]), true), local_initializers({}));
     try { assert.throws(() => client.map!.doc.must("hidden")); assert.doesNotMatch(JSON.stringify(doc(client.map!).root()), /hson-part/); }
     finally { client.dispose(); }
   });
@@ -205,12 +205,6 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.notEqual(last.quid, anonymous.quid);
     assert.equal(finalOwner.projectDocumentCorrespondence(last.library, [last.quid])?.find(entry => entry.disposition === "disposable")?.name, `_${last.quid}`);
     assert.equal(finalOwner.documentOverlay(last.library).size, 3);
-    const exact = aggregate.captureHosted();
-    doc(received).document.attrs.set(target(...anonymous.path), "title", "temporary");
-    aggregate.restoreHosted(exact);
-    assert.equal(aggregate.documentOverlay(anonymous.library).quidAtPath(anonymous.path), anonymous.quid);
-    assert.equal(lookup(doc(received), anonymous.name), undefined);
-    assert.deepEqual(aggregate.projectDocumentCorrespondence(anonymous.library, [anonymous.quid]), again);
     aggregate.restorePortableLibrariesWithCorrespondence(snapshot);
     assert.throws(result.assertCurrent, /changed during capture/);
   });
@@ -245,8 +239,8 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     compose(source, "layout", "final");
     assert.throws(() => source.cut({ documents: ["final"], data: [] }), /Scoped/);
     const snapshot = capture_selected_authority_projection_snapshot(source, await projection(source, ["final"], ["layout", "components"]), true);
-    const first = create_echo_scoped_replica_internal(snapshot, local_initializers({}));
-    const second = create_echo_scoped_replica_internal(snapshot, local_initializers({}));
+    const first = open_test_projected_replica(snapshot, local_initializers({}));
+    const second = open_test_projected_replica(snapshot, local_initializers({}));
     try {
       assert.ok(first.map && second.map);
       const a = owner(first.map), b = owner(second.map), sourceIds = enumerate_livemap_issued_quids(owner(source).identityEpoch().issued());
@@ -334,10 +328,10 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
       grant(); aggregate.assertPrepared(managed); aggregate.discard(managed);
       assert.deepEqual(aggregate.projectDocumentCorrespondence(id, [subject(map).quid]), map.capture().libraries[0]?.quads);
     } finally { aggregate.releaseManagement(manager); }
-    const retained = doc(map), retainedSubject = subject(map), portable = map.capture(), exact = aggregate.captureHosted();
+    const retained = doc(map), retainedSubject = subject(map), portable = map.capture();
     const epoch = aggregate.identityEpoch().current();
     const prepared = aggregate.prepare([]);
-    atomic(map, () => assert.throws(() => aggregate.restorePortableLibrariesWithCorrespondence(exact), /unexpected fields/), false);
+    atomic(map, () => assert.throws(() => Reflect.apply(aggregate.restorePortableLibrariesWithCorrespondence, undefined, [capture_current_test_snapshot(aggregate)]), /unexpected fields/), false);
     assert.equal(aggregate.identityEpoch().current(), epoch);
     aggregate.assertPrepared(prepared);
     aggregate.accept(prepared);
@@ -644,7 +638,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
   });
   await check("captures cannot observe a partial non-revisioned identity transaction", () => {
     const map = fixture(), aggregate = owner(map), id = aggregate.libraries()[0]!, before = subject(map), snapshot = map.capture();
-    const captures = [() => map.capture(), () => aggregate.captureHosted(), () => capture_semantic_state(aggregate),
+    const captures = [() => map.capture(), () => capture_current_test_snapshot(aggregate), () => capture_semantic_state(aggregate),
       () => aggregate.captureSelectedHosted(["page"], false), () => map.cut()];
     aggregate.acquireLocalDocumentIdentity(id, validate_document_path([0, 0, 1, 0, 0, 0, 1]), mint_hson_node_quid(), {
       preflight() { for (const capture of captures) assert.throws(capture, /incomplete identity transaction/);
@@ -652,26 +646,6 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
       realize() { for (const capture of captures) assert.throws(capture, /incomplete identity transaction/); },
       rollbackRealization() {},
     });
-    assert.deepEqual(subject(map), before); assert.deepEqual(map.capture(), snapshot); assert.equal(map.rev, 0);
-  });
-  await check("late hosted capture serialization cannot publish stale identity correspondence", () => {
-    const map = fixture(), aggregate = owner(map), snapshot = map.capture(), before = subject(map);
-    const descriptor = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
-    let observations = 0, exposed: unknown;
-    Object.defineProperty(Object.prototype, "toJSON", { configurable: true, value(this: unknown) {
-      if (typeof this === "object" && this !== null && Object.hasOwn(this, "format")
-        && Reflect.get(this, "format") === "hson-livemap-libraries-snapshot") {
-        observations++;
-        if (observations === 3) acquire_document_identity(doc(map).document, target(0, 0, 1, 0, 0, 0, 1));
-      }
-      return this;
-    } });
-    try { assert.throws(() => { exposed = aggregate.captureHosted(); }, /changed during capture/); }
-    finally {
-      if (descriptor === undefined) Reflect.deleteProperty(Object.prototype, "toJSON");
-      else Object.defineProperty(Object.prototype, "toJSON", descriptor);
-    }
-    assert.equal(exposed, undefined); assert.equal(observations, 3);
     assert.deepEqual(subject(map), before); assert.deepEqual(map.capture(), snapshot); assert.equal(map.rev, 0);
   });
   await check("portable topology restoration reconstructs addressed candidates before installation and drops omitted addresses", () => {
@@ -684,15 +658,6 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     aggregate.restorePortableLibraries(plain.capture());
     assert.equal(aggregate.documentQuad(id, "confirm", undefined), undefined);
     assert.equal(aggregate.documentOverlay(id).size, 0);
-  });
-  await check("same-runtime exact hosted capture retains authority while copies and foreign owners fail", () => {
-    const map = fixture(), aggregate = owner(map), exact = aggregate.captureHosted(), old = subject(map);
-    doc(map).document.attrs.set(target(...old.path), "title", "Changed");
-    aggregate.restoreHosted(exact);
-    assert.deepEqual(subject(map), old);
-    atomic(map, () => aggregate.restoreHosted(structuredClone(exact)));
-    const foreign = fixture(); atomic(foreign, () => owner(foreign).restoreHosted(exact));
-    assert.deepEqual(make_portable_aggregate_snapshot(exact).libraries[0]?.quads, map.capture().libraries[0]?.quads);
   });
   await check("Library-add carries associations local replay and managed projected forwarding reconstruct independently", async () => {
     const source = fixture(), capture = source.capture().libraries[0]!, aggregateSource = owner(source);
@@ -739,7 +704,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     compose(map, "layout", "composed");
     const effective = await projection(map, ["hidden", "composed", "public"], ["hidden", "layout"]);
     const projected = capture_selected_authority_projection_snapshot(map, effective);
-    assert.ok(owner(map).captureHosted());
+    assert.ok(capture_current_test_snapshot(owner(map)));
     assert.equal(JSON.stringify(projected).includes("PRIVATE_ADDRESS"), false);
     assert.equal(projected.libraries.find(entry => entry.name === "composed")?.quads, undefined);
     assert.deepEqual(projected.libraries.find(entry => entry.name === "public")?.quads?.map(entry => entry.name), ["shared"]);

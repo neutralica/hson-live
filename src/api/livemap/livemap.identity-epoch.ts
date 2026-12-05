@@ -138,22 +138,6 @@ export function stage_livemap_identity_epoch(
   return make_livemap_issued_quid_ledger(next);
 }
 
-/** Exact same-epoch restore retains the monotonic ledger and restores only issued claims. */
-export function retain_livemap_identity_epoch(
-  current: LiveMapIssuedQuidLedger,
-  restoredActiveQuids: Iterable<string>,
-): LiveMapIssuedQuidLedger {
-  for (const quid of validated_quid_set(restoredActiveQuids)) {
-    if (!current.has(quid)) {
-      throw new LiveMapIdentityEpochError(
-        "IDENTITY_EPOCH_INVARIANT",
-        "Same-epoch restoration contains a QUID absent from the living issued ledger.",
-      );
-    }
-  }
-  return current;
-}
-
 /** Attach internal accounting to a public owner without widening its API. */
 export function register_livemap_identity_epoch_owner(
   owner: object,

@@ -1,9 +1,11 @@
+import { publish_test_writes, capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap } from "../../src/api/livemap/index.js";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.js";
 import { require_livemap_library_internal, make_livemap_client_composition_from_portable_aggregate_internal } from "../../src/api/livemap/livemap.libraries.js";
-import { encode_hosted_root, make_portable_aggregate_snapshot, make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.js";
+import { encode_hosted_root, make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.js";
+
 import { projected_value_to_hson_root } from "../../src/core/projected-value-graph.js";
 import { admit_projected_value } from "../../src/core/projected-value-admission.js";
 import { mint_hson_node_quid } from "../../src/core/hson-node-quid.js";
@@ -277,13 +279,10 @@ export async function immutable_part_cases(check: (name: string, run: () => void
     map.restore(expanded);
     assert.deepEqual(map.parts.parts.at(["expansion"]).snap(), other);
     rejection(map, () => map.restore(capture), /Immutable Part.*expansion/);
-    const exactMap = snapshotFixture(), exactAuthority = owner(exactMap), exact = exactAuthority.captureHosted();
-    exactMap.parts.parts.at([]).object.setKey("hostedNew", other);
-    rejection(exactMap, () => exactAuthority.restoreHosted(exact), /Immutable Part.*hostedNew/);
   });
 
   await check("receiving reconciliation rejects same-owner Part rebinding and permits withdrawal and recovery", () => {
-    const map = snapshotFixture(), snapshot = make_portable_aggregate_snapshot(owner(map).captureHosted());
+    const map = snapshotFixture(), snapshot = capture_current_test_snapshot(owner(map));
     const client = make_livemap_client_composition_from_portable_aggregate_internal(snapshot), authority = owner(client), manager = {};
     authority.claimManagement(manager);
     try {
@@ -293,10 +292,10 @@ export async function immutable_part_cases(check: (name: string, run: () => void
         item.name === "parts" ? { ...item, root: encode_hosted_root(graph({ p: other })) } : item) }), /Immutable Part/);
       const forgery = hsonLiveMap.fromLibraries({ parts: { json: { p: part } } }), sender = owner(forgery);
       sender.setInitialHostedAuthority(snapshot.authority);
-      sender.captureHosted();
+      capture_current_test_snapshot(sender);
       const target = sender.target(sender.libraries()[0]!, ["p", "document"]);
-      const transient = sender.commit([{ target, kind: "set", value: other.document }, { target, kind: "set", value: part.document }]);
-      const replay = make_portable_aggregate_commit(transient.hosted!)!;
+      const { hosted: transient } = publish_test_writes(sender, [{ target, kind: "set", value: other.document }, { target, kind: "set", value: part.document }]);
+      const replay = make_portable_aggregate_commit(transient)!;
       assert.throws(() => authority.replayClientHostedManaged(manager, { ...replay, registryDigest: snapshot.registry.digest },
         snapshot.revision), /Immutable Part.*replay set/);
       assert.deepEqual(client.capture(), before); assert.equal(authority.identityEpoch().issued(), issued); assert.equal(events, 0); stop();

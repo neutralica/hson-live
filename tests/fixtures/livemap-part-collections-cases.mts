@@ -1,3 +1,4 @@
+import { publish_test_topology, publish_test_writes, capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
@@ -17,8 +18,8 @@ import { add_livemap_part_collection_internal as collect, read_livemap_part_inte
 import { PART_COLLECTION_VALIDATION as validation,
   validate_part_collection } from "../../src/api/livemap/livemap.parts.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
-import { decode_hosted_root, encode_hosted_root, make_portable_aggregate_snapshot, make_portable_aggregate_commit,
-  make_hosted_registry, make_hosted_topology_commit } from "../../src/api/livemap/livemap.hosted.ts";
+import { decode_hosted_root, encode_hosted_root, make_portable_aggregate_commit, make_hosted_registry, make_hosted_topology_commit } from "../../src/api/livemap/livemap.hosted.ts";
+
 import { projected_value_from_hson_node, projected_value_to_hson_root } from "../../src/core/projected-value-graph.ts";
 import { admit_projected_value } from "../../src/core/projected-value-admission.ts";
 import { overwrite_hson_node } from "../../src/api/livemap/livemap.editor.ts";
@@ -405,7 +406,6 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   await check("late serialization and identity reentrancy fence Part admission and preserve independent effects", () => {
     for (const mode of ["throw", "management"]) {
       const map = fixture(), aggregate = owner(map), manager = {}, descriptor = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
-      aggregate.captureHosted();
       let reached = false;
       try {
         atomic(map, () => {
@@ -415,11 +415,11 @@ export async function part_collection_cases(check: (name: string, run: () => voi
             }
             return this;
           } });
-          try { collect(map, "extra", parts()); }
+          try { publish_test_topology(map, { extra: definition(parts()) }); }
           finally { if (descriptor === undefined) Reflect.deleteProperty(Object.prototype, "toJSON"); else Object.defineProperty(Object.prototype, "toJSON", descriptor); }
         });
         assert.equal(reached, true);
-      } finally { if (mode === "management" && reached) aggregate.releaseManagement(manager); }
+      } finally { if (mode === "management" && reached) aggregate.assertPublicMutationAllowed(); }
     }
     const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } }), library = map.doc.must("page");
     if (library.mode !== "document") throw Error("Expected document");
@@ -441,7 +441,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       rollbackRealization() {},
     });
     const ledger = aggregate.identityEpoch().issued(), roots = aggregate.libraries().map(id => aggregate.root(id));
-    map.capture(); map.cut(); aggregate.captureHosted(); capture_semantic_state(aggregate);
+    map.capture(); map.cut(); capture_current_test_snapshot(aggregate); capture_semantic_state(aggregate);
     read(map, "collection", "firstβ"); data(map).root(); data(map).at([]).hson();
     assert.deepEqual(map.capture(), before); assert.equal(aggregate.identityEpoch().issued(), ledger);
     aggregate.libraries().forEach((id, index) => assert_unchanged_library_root(aggregate, id, roots[index]));
@@ -548,7 +548,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     atomic(map, () => map.restore(invalid)); assert.throws(() => install_libraries_snapshot(invalid));
     const other = hsonLiveMap.fromLibraries({ other: { json: {} } }); atomic(other, () => other.restore(invalid));
     assert.throws(() => restore_test_semantic_state(map, cut => ({ ...cut, libs: { ...cut.libs, libraries: invalid.libraries } })));
-    const wire = make_portable_aggregate_snapshot(aggregate.captureHosted());
+    const wire = capture_current_test_snapshot(aggregate);
     const badWire = { ...wire, libraries: invalid.libraries };
     assert.throws(() => make_livemap_client_composition_from_portable_aggregate_internal(badWire));
     const fresh = restore_test_semantic_state(map);
@@ -561,11 +561,11 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const map = fixture();
     const ordinary = hsonLiveMap.fromLibraries({ collection: { json: { bad: { kind: "document", document: '<p' } } } });
     atomic(map, () => owner(map).restoreLibraries(ordinary.capture()), /Immutable Part|validation contract/);
-    const portable = make_portable_aggregate_snapshot(owner(map).captureHosted());
+    const portable = capture_current_test_snapshot(owner(map));
     const mirror = make_livemap_client_composition_from_portable_aggregate_internal(portable), manager = {};
     owner(mirror).claimManagement(manager);
     try {
-      const downgraded = { ...make_portable_aggregate_snapshot(owner(ordinary).captureHosted()), authority: portable.authority };
+      const downgraded = { ...capture_current_test_snapshot(owner(ordinary)), authority: portable.authority };
       atomic(mirror, () => reconcile_client_projection_snapshot_internal(mirror, manager, downgraded), /validation contract/);
     } finally { owner(mirror).releaseManagement(manager); }
   });
@@ -587,26 +587,24 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     } finally { owner(mirror).releaseManagement(manager); }
   });
   await check("portable replay validates final data and hosted topology carries exactly one collection binding", async () => {
-    const map = fixture(), aggregate = owner(map), snapshot = make_portable_aggregate_snapshot(aggregate.captureHosted());
+    const map = fixture(), aggregate = owner(map), snapshot = capture_current_test_snapshot(aggregate);
     const mirror = make_livemap_client_composition_from_portable_aggregate_internal(snapshot), manager = {};
     owner(mirror).claimManagement(manager);
-    const record = aggregate.commit([{ target: aggregate.target(aggregate.libraries()[0]!, []), kind: "set-key", key: "added", value: admit_projected_value(parts()["二"]) }]);
-    const replay = make_portable_aggregate_commit(record.hosted!)!;
+    const { hosted: record } = publish_test_writes(aggregate, [{ target: aggregate.target(aggregate.libraries()[0]!, []), kind: "set-key", key: "added", value: admit_projected_value(parts()["二"]) }]);
+    const replay = make_portable_aggregate_commit(record)!;
     try {
       owner(mirror).replayClientHostedManaged(manager, replay, snapshot.revision);
       assert.deepEqual(data(mirror).snap(["added"]), parts()["二"]);
       const badSource = hsonLiveMap.fromLibraries({ collection: { hson: data(map).must.hson() } });
       owner(badSource).setInitialHostedAuthority(snapshot.authority);
-      owner(badSource).captureHosted();
-      const badCommit = owner(badSource).commit([{ target: owner(badSource).target(owner(badSource).libraries()[0]!, ["二", "document"]), kind: "set", value: admit_projected_value('<p') }]);
-      const bad = { ...make_portable_aggregate_commit(badCommit.hosted!)!, registryDigest: owner(mirror).clientProjection()!.registry.digest };
+      capture_current_test_snapshot(owner(badSource));
+      const { hosted: badCommit } = publish_test_writes(owner(badSource), [{ target: owner(badSource).target(owner(badSource).libraries()[0]!, ["二", "document"]), kind: "set", value: admit_projected_value('<p') }]);
+      const bad = { ...make_portable_aggregate_commit(badCommit)!, registryDigest: owner(mirror).clientProjection()!.registry.digest };
       atomic(mirror, () => owner(mirror).replayClientHostedManaged(manager, bad, replay.rev));
     } finally { owner(mirror).releaseManagement(manager); }
-    const empty = hsonLiveMap.fromLibraries({}), emptyOwner = owner(empty), before = make_portable_aggregate_snapshot(emptyOwner.captureHosted());
+    const empty = hsonLiveMap.fromLibraries({}), emptyOwner = owner(empty), before = capture_current_test_snapshot(emptyOwner);
     const client = make_livemap_client_composition_from_portable_aggregate_internal(before), clientManager = {};
-    let hostedTopology: import("../../src/api/livemap/livemap.hosted.ts").HostedAggregateCommit | undefined;
-    emptyOwner.observe(transition => { hostedTopology = transition.hosted; });
-    const commit = collect(empty, "collection", parts());
+    const { hosted: hostedTopology, commit } = publish_test_topology(empty, { collection: definition(parts()) });
     if (hostedTopology?.topology === undefined) throw Error("Expected hosted topology");
     const tampered = { ...hostedTopology, topology: { ...hostedTopology.topology, operation: { ...hostedTopology.topology.operation,
       libraries: hostedTopology.topology.operation.libraries.map(entry => ({ ...entry, root: encode_hosted_root(graph({ bad: {} })) })) } } };
@@ -652,8 +650,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
         assert.equal(validate_part_collection(projected_value_from_hson_node(decode_hosted_root(entry.root))).length, 2);
       } finally { if (descriptor === undefined) Reflect.deleteProperty(Object.prototype, "toJSON"); else Object.defineProperty(Object.prototype, "toJSON", descriptor); }
     }
-    const topology = commit.operations[0];
-    if (topology === undefined || !("kind" in topology.operation) || topology.operation.kind !== "library-add") throw Error("Expected topology");
+    const topology = hostedTopology.topology;
     owner(client).claimManagement(clientManager);
     try {
       install_client_projected_topology_internal(client, clientManager, topology as never, empty.capture().registryDigest);

@@ -1,3 +1,4 @@
+import { restore_test_projected_cut, receive_test_scoped_successor, open_test_projected_replica as receive } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ import { prepare_locus_scoped_commit_internal } from "../helpers/locus-scoped-pu
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot as capture, admit_authority_projection_snapshot as admit,
   authority_projection_state_fingerprint_internal as fingerprint, type ScopedAuthorityProjectionSnapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
-import { create_echo_scoped_replica_internal as receive, create_echo_aggregate_replica_capability_internal as replica } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
+import { create_echo_aggregate_replica_capability_internal as replica } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { compose_client_projection_internal } from "../../src/api/echo/echo.projection.ts";
 import { document_scoped_libraries_semantically_equal as equal } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { DOCUMENT_SCOPED_QUAD_LIMITS } from "../../src/api/livemap/livemap.document.scoped-quad-codec.ts";
@@ -125,21 +126,21 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
       const before = [view(first).scopes(), view(second).scopes()];
       const one = await f.stage(w => { page(w).attrs.set({ kind: "path", path: path([0,0,1,0,0]) }, "title", "next"); const d = w.data.must("data"); if (String(d.mode) === "document") throw Error(); d.at(["n"]).set(1); });
       for (const [i, cap] of [first, second].entries()) {
-        cap.replayScopedHosted(one); assert.deepEqual(view(cap).scopes().map(s => s.lifetime), before[i]!.map(s => s.lifetime));
+        receive_test_scoped_successor(cap, one); assert.deepEqual(view(cap).scopes().map(s => s.lifetime), before[i]!.map(s => s.lifetime));
         assert.equal(selections[i]!.label.active, true); assert.equal(selections[i]!.child.active, true);
       }
       const priorGraph = f.a.root(f.pageId);
       const two = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0,0,1,0,0, 0]) }, 0, node('<hson-part lib="parts" at="panel"/>')));
       assert.deepEqual(f.a.root(f.pageId), priorGraph);
       for (const [i, cap] of [first, second].entries()) {
-        const r = view(cap); cap.replayScopedHosted(two); assert.ok(equal(f.a.scopedDocumentState(f.pageId), r.state()));
+        const r = view(cap); receive_test_scoped_successor(cap, two); assert.ok(equal(f.a.scopedDocumentState(f.pageId), r.state()));
         assert.equal(selections[i]!.label.active, false); assert.equal(selections[i]!.child.active, false);
         assert.equal(selections[i]!.label.snap(), undefined, "Equal-content occurrence replacement retires recursive projected handles");
         assert.equal(r.a.clientProjection()!.revision, snapshot.revision + 2);
         const data = r.map.data.must("data"); if (String(data.mode) === "document") throw Error(); assert.equal(data.snap(["n"]), 1);
         assert.notEqual(r.scopes()[0]!.lifetime, before[i]![0]!.lifetime); assert.notEqual(r.scopes()[1]!.lifetime, before[i]![1]!.lifetime);
         assert.equal(r.scopes()[2]!.lifetime, before[i]![2]!.lifetime); assert.match(r.map.doc.must("page").css.snapshot(), /border:0/);
-        unchanged(cap, () => assert.throws(() => cap.replayScopedHosted(two)));
+        unchanged(cap, () => assert.throws(() => receive_test_scoped_successor(cap, two)));
       }
     } finally { first.dispose(); second.dispose(); f.l.dispose(); }
   });
@@ -156,13 +157,13 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
       await f.stage(w => page(w).attrs.set({ kind: "path", path: path([0,0,1,0,0]) }, "title", "restored"));
       let observed = 0;
       const stop = r.a.observeAuthorityPosition(() => { observed++; assert.equal(r.a.clientProjection()!.revision, f.l.rev); assert.ok(equal(f.a.scopedDocumentState(f.pageId), r.state())); }, "installed");
-      cap.restoreScopedProjection(f.state()); stop(); assert.equal(observed, 1);
+      restore_test_projected_cut(cap, f.state()); stop(); assert.equal(observed, 1);
       assert.equal(stale.active, false); assert.equal(stale.snap(), undefined);
       assert.equal(r.a.identityEpoch().current(), epoch); assert.equal(localQuad.active, true);
       assert.equal(local.snap(["n"]), 19); assert.equal(r.a.root(localId), localRoot);
       assert.match(JSON.stringify(r.a.systemRoot(r.a.systemState("@hson/canonical-interactions")!)), /local-nav/);
       for (const scope of r.scopes()) assert.ok(!old.some(previous => previous.lifetime === scope.lifetime));
-      const next = r.scopes(), equalContent = selected(), content = equalContent.snap(); cap.restoreScopedProjection(f.state());
+      const next = r.scopes(), equalContent = selected(), content = equalContent.snap(); restore_test_projected_cut(cap, f.state());
       assert.equal(equalContent.active, false); assert.equal(selected().snap(), content);
       assert.equal(stale.active, false); assert.equal(localQuad.active, true);
       for (const scope of r.scopes()) assert.ok(!next.some(previous => previous.lifetime === scope.lifetime), "equal graphs never prove occurrence continuity");
@@ -202,12 +203,12 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
         change(input.libraries.find((e: any) => e.name === "zpage"));
         let allocations = 0;
         allocator(r.a.identityEpoch().owner, () => { allocations++; throw Error("Unexpected speculative allocation"); });
-        try { unchanged(cap, () => assert.throws(() => cap.restoreScopedProjection(input), name)); }
+        try { unchanged(cap, () => assert.throws(() => restore_test_projected_cut(cap, input), name)); }
         finally { allocator(r.a.identityEpoch().owner, undefined); }
         assert.equal(allocations, 0, name);
         assert.throws(() => receive(input), name);
       }
-      cap.restoreScopedProjection(f.state()); assert.ok(equal(f.a.scopedDocumentState(f.pageId), r.state()));
+      restore_test_projected_cut(cap, f.state()); assert.ok(equal(f.a.scopedDocumentState(f.pageId), r.state()));
     } finally { cap.dispose(); f.l.dispose(); }
   });
 
@@ -224,9 +225,9 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
       const broader = capture(f.map, await normalize_locus_effective_projection(broaderPolicy,
         { libraries: ["page", "data", "zpage", "hidden"], systemFeatures: ["interactions"] }), true);
       assert.equal(admit(broader, true).libraries.length, 4);
-      unchanged(cap, () => assert.throws(() => cap.restoreScopedProjection(broader), /unauthorized/));
+      unchanged(cap, () => assert.throws(() => restore_test_projected_cut(cap, broader), /unauthorized/));
       // A raw Proxy get cannot substitute the authorized digest for the admitted one.
-      unchanged(cap, () => assert.throws(() => cap.restoreScopedProjection(new Proxy(broader, {
+      unchanged(cap, () => assert.throws(() => restore_test_projected_cut(cap, new Proxy(broader, {
         get(target, key, receiver) { return key === "projectionDigest" ? original.projectionDigest : Reflect.get(target, key, receiver); },
       })), /unauthorized/));
       const variants = [
@@ -236,10 +237,10 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
         { ...original, revision: -1 },
         { ...original, libraries: [...original.libraries, { ...original.libraries[0], name: "parts" }] },
       ];
-      for (const input of variants) unchanged(cap, () => assert.throws(() => cap.restoreScopedProjection(input as ScopedAuthorityProjectionSnapshot)));
+      for (const input of variants) unchanged(cap, () => assert.throws(() => restore_test_projected_cut(cap, input as ScopedAuthorityProjectionSnapshot)));
       await f.stage(w => page(w).attrs.set({ kind: "path", path: path([0,0,1,0,0]) }, "title", "later"));
-      cap.restoreScopedProjection(f.state());
-      unchanged(cap, () => assert.throws(() => cap.restoreScopedProjection(original), /authority/));
+      restore_test_projected_cut(cap, f.state());
+      unchanged(cap, () => assert.throws(() => restore_test_projected_cut(cap, original), /authority/));
       assert.ok(equal(f.a.scopedDocumentState(f.pageId), view(cap).state()));
     } finally { cap.dispose(); f.l.dispose(); }
   });
@@ -270,14 +271,14 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
           }
           if (phase === "allocation") allocator(a.identityEpoch().owner, () => { intervene(); return `c${(++issued).toString(36).padStart(8, "0")}`; });
           try {
-            if (action === "retained") cap.restoreScopedProjection(input);
-            else unchanged(cap, () => assert.throws(() => cap.restoreScopedProjection(input)));
+            if (action === "retained") restore_test_projected_cut(cap, input);
+            else unchanged(cap, () => assert.throws(() => restore_test_projected_cut(cap, input)));
             assert.ok(hit);
           } finally {
             allocator(a.identityEpoch().owner, undefined);
             a.releaseManagement(replacement); a.claimManagement(lease.owner);
           }
-          cap.restoreScopedProjection(f.state()); assert.ok(equal(f.a.scopedDocumentState(f.pageId), view(cap).state()));
+          restore_test_projected_cut(cap, f.state()); assert.ok(equal(f.a.scopedDocumentState(f.pageId), view(cap).state()));
           cap.dispose();
         }
       } finally { f.l.dispose(); }
@@ -293,10 +294,10 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
       allocator(a.identityEpoch().owner, () => {
         assert.equal(once, false); once = true;
         allocator(a.identityEpoch().owner, undefined); lease.release(); next = replica(map);
-        next.restoreScopedProjection(f.state()); replacementRoot = a.root(view(next).id);
+        restore_test_projected_cut(next, f.state()); replacementRoot = a.root(view(next).id);
         return "defghjkmn";
       });
-      assert.throws(() => cap.restoreScopedProjection(initial));
+      assert.throws(() => restore_test_projected_cut(cap, initial));
       assert.ok(next); assert.equal(a.root(view(next).id), replacementRoot);
       assert.equal(a.clientProjection()!.revision, f.l.rev); assert.ok(equal(f.a.scopedDocumentState(f.pageId), view(next).state()));
     } finally { allocator(a.identityEpoch().owner, undefined); next?.dispose(); cap.dispose(); f.l.dispose(); }
@@ -307,12 +308,12 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
     try {
       const input = copy(f.state()); let called = false;
       Object.defineProperty(input.libraries, "map", { value: () => { called = true; throw Error("caller map"); } });
-      unchanged(cap, () => assert.throws(() => cap.restoreScopedProjection(input))); assert.equal(called, false);
+      unchanged(cap, () => assert.throws(() => restore_test_projected_cut(cap, input))); assert.equal(called, false);
       const payload = f.state().libraries.find(e => e.name === "zpage")!.scopes!.subjects[0]!.name.slice(1);
       allocator(r.a.identityEpoch().owner, () => payload);
-      try { unchanged(cap, () => assert.throws(() => cap.restoreScopedProjection(f.state()))); }
+      try { unchanged(cap, () => assert.throws(() => restore_test_projected_cut(cap, f.state()))); }
       finally { allocator(r.a.identityEpoch().owner, undefined); }
-      cap.restoreScopedProjection(f.state()); assert.ok(!r.a.identityEpoch().issued().has(payload));
+      restore_test_projected_cut(cap, f.state()); assert.ok(!r.a.identityEpoch().issued().has(payload));
     } finally { cap.dispose(); f.l.dispose(); }
   });
 
@@ -325,10 +326,10 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
         if (++count > pageIdentities) throw Error("Final document allocation failed");
         return `x${String(count).padStart(8, "0")}`;
       });
-      try { unchanged(cap, () => assert.throws(() => cap.restoreScopedProjection(f.state()))); }
+      try { unchanged(cap, () => assert.throws(() => restore_test_projected_cut(cap, f.state()))); }
       finally { allocator(r.a.identityEpoch().owner, undefined); }
       assert.ok(count > pageIdentities);
-      cap.restoreScopedProjection(f.state()); assert.ok(equal(f.a.scopedDocumentState(f.pageId), r.state()));
+      restore_test_projected_cut(cap, f.state()); assert.ok(equal(f.a.scopedDocumentState(f.pageId), r.state()));
     } finally { cap.dispose(); f.l.dispose(); }
   });
 
@@ -338,9 +339,9 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
       const one = await f.stage(w => page(w).attrs.set({ kind: "path", path: path([0,0,1,0,0]) }, "title", "one"));
       const two = await f.stage(w => page(w).attrs.set({ kind: "path", path: path([0,0,1,0,0]) }, "title", "two"));
       for (const bad of [two, { ...one, registryDigest: "0".repeat(64) }, { ...one, authority: { ...one.authority, incarnationId: "wrong" } },
-        { ...one, operations: [], operationCount: 0 }]) unchanged(cap, () => assert.throws(() => cap.replayScopedHosted(bad)));
-      cap.replayScopedHosted(one); unchanged(cap, () => assert.throws(() => cap.replayScopedHosted(one)));
-      cap.replayScopedHosted(two); assert.ok(equal(f.a.scopedDocumentState(f.pageId), view(cap).state()));
+        { ...one, operations: [], operationCount: 0 }]) unchanged(cap, () => assert.throws(() => receive_test_scoped_successor(cap, bad)));
+      receive_test_scoped_successor(cap, one); unchanged(cap, () => assert.throws(() => receive_test_scoped_successor(cap, one)));
+      receive_test_scoped_successor(cap, two); assert.ok(equal(f.a.scopedDocumentState(f.pageId), view(cap).state()));
     } finally { cap.dispose(); f.l.dispose(); }
   });
 
@@ -352,7 +353,7 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
     const flat = capture(map, effective), cap = receive(flat), r = view(cap);
     try {
       const root = r.a.root(r.id), overlay = r.a.documentOverlay(r.id);
-      cap.restoreScopedProjection(flat); assert.equal(r.a.root(r.id), root); assert.equal(r.a.documentOverlay(r.id), overlay); assert.equal(r.a.documentScopes(r.id), undefined);
+      restore_test_projected_cut(cap, flat); assert.equal(r.a.root(r.id), root); assert.equal(r.a.documentOverlay(r.id), overlay); assert.equal(r.a.documentScopes(r.id), undefined);
       // Equivalent flat acceptance must validate the entry grant too.
       const managedMap = compose_client_projection_internal(flat, [], true), managed = authority(managedMap);
       const lease = acquire_echo_map_management_internal(managedMap), other = replica(managedMap, lease);
@@ -361,12 +362,12 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
           managed.releaseManagement(lease.owner); managed.claimManagement(lease.owner);
           return Reflect.ownKeys(target);
         } });
-        unchanged(other, () => assert.throws(() => other.restoreScopedProjection(stale)));
-        other.restoreScopedProjection(flat);
+        unchanged(other, () => assert.throws(() => restore_test_projected_cut(other, stale)));
+        restore_test_projected_cut(other, flat);
       } finally { other.dispose(); }
       const explicit: ScopedAuthorityProjectionSnapshot = { ...flat, libraries: flat.libraries.map(e => e.name === "page" ? { ...e, scopes: { document: [], occurrences: [], subjects: [] } } : e) };
       assert.notEqual(fingerprint(flat, true), fingerprint(explicit, true));
-      cap.restoreScopedProjection(explicit); assert.deepEqual(r.a.documentScopes(r.id)!.occurrences, []);
+      restore_test_projected_cut(cap, explicit); assert.deepEqual(r.a.documentScopes(r.id)!.occurrences, []);
       assert.throws(() => compose_client_projection_internal(explicit, []));
       assert.throws(() => admit(explicit));
       // A cache hit from private admission cannot bypass ordinary admission.

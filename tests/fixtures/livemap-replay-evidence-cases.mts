@@ -1,10 +1,13 @@
+import { create_locus_hosted_aggregate_internal } from "../../src/api/locus/locus.aggregate.ts";
+import { open_test_ordinary_receiver, publish_test_writes, capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, enable_interactions, add_interaction, replace_interaction, type BrowserInteractionDescriptor, type HsonSchema } from "../../src/index.js";
 import { HsonSchemaError, with_livemap_replay_operation_index } from "../../src/api/livemap/livemap.error.js";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.js";
 import { canonical_graph_equal } from "../../src/api/livemap/livemap.document.install.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
-import { decode_portable_aggregate_commit, type HostedRegistryBinding, HostedAggregateRepresentationError, make_portable_aggregate_snapshot, make_portable_aggregate_commit, type PortableAggregateCommit, type PrivateScopedAggregateCommit, type PrivateScopedAggregateOperation } from "../../src/api/livemap/livemap.hosted.js";
+import { decode_portable_aggregate_commit, type HostedRegistryBinding, type HostedAggregateCommit, HostedAggregateRepresentationError, make_portable_aggregate_commit, type PortableAggregateCommit, type PrivateScopedAggregateCommit, type PrivateScopedAggregateOperation, encode_authoritative_scoped_commit, encode_scoped_effect_graph_operation } from "../../src/api/livemap/livemap.hosted.js";
+
 import type { PortableAggregateSnapshot } from "../../src/api/livemap/livemap.hosted.internal.types.js";
 import { encode_livemap_replay_transport, type LiveMapProjectedDataOp } from "../../src/api/livemap/livemap.transport.js";
 import { compose_client_portable_aggregate_internal } from "../../src/api/echo/echo.projection.js";
@@ -19,7 +22,6 @@ import type { OrderedProjectedValue } from "../../src/core/ordered-projected-val
 import type { JsonValue } from "../../src/core/types.js";
 import { admit_projected_value } from "../../src/core/projected-value-admission.js";
 import { is_Node } from "../../src/core/node-guards.js";
-import { encode_authoritative_scoped_commit, encode_scoped_effect_graph_operation } from "../../src/api/livemap/livemap.hosted.js";
 import type { LiveMapAggregateWrite } from "../../src/api/livemap/livemap.library.js";
 import { interaction_schema_internal } from "../../src/api/interactions/interactions.projection.js";
 import { local_initializers } from "../helpers/client-projection.mts";
@@ -39,15 +41,14 @@ function fixture(multipleDocuments = false, schema?: HsonSchema, rows: JsonValue
   enable_interactions(map);
   return map;
 }
-function portable(commit: LiveMapAggregateCommit): PortableAggregateCommit {
-  assert.ok(commit.hosted);
-  const result = make_portable_aggregate_commit(commit.hosted); assert.ok(result); return result;
+function portable(commit: HostedAggregateCommit): PortableAggregateCommit {
+  const result = make_portable_aggregate_commit(commit); assert.ok(result); return result;
 }
 function receive(snapshot: PortableAggregateSnapshot, route: Route, local = false, schema?: HsonSchema, rows?: JsonValue) {
-  const map = route === "echo" ? compose_client_portable_aggregate_internal(snapshot,
-    local ? local_initializers({ localPage: { document: "<aside/>" } }) : []) : fixture(snapshot.libraries.some(entry => entry.name === "second"), schema, rows);
+  const map = compose_client_portable_aggregate_internal(snapshot,
+    local ? local_initializers({ localPage: { document: "<aside/>" } }) : []);
   const a = authority(map);
-  if (route !== "echo") a.restoreClientHosted(snapshot);
+  const ordinary = route === "hosted" ? open_test_ordinary_receiver(map) : undefined;
   if (local) add_interaction(map, { ...descriptor, id: "local", subject: { library: "localPage", path: [0] } });
   const id = a.libraries()[0]!;
   const cap = route === "echo" ? create_echo_aggregate_replica_capability_internal(map) : undefined;
@@ -56,9 +57,9 @@ function receive(snapshot: PortableAggregateSnapshot, route: Route, local = fals
     else {
       const operations = commit.operations.filter(op => op.domain !== "document");
       assert.equal(operations.length, commit.operations.length, "direct hosted uses ordinary portable operations");
-      a.replayClientHosted({ ...commit, operations });
+      ordinary!.replay({ ...commit, operations });
     }
-  }, dispose: () => cap?.dispose() };
+  }, dispose: () => { cap?.dispose(); ordinary?.dispose(); } };
 }
 function entry(operation: LiveMapProjectedDataOp, library = "state"): Extract<PortableAggregateCommit["operations"][number], { domain: "data" }> {
   return { library, domain: "data", kind: operation.kind, ...encode_livemap_replay_transport([operation]) };
@@ -78,8 +79,9 @@ function assert_detached_effects(r: Receiver, commit: LiveMapAggregateCommit, in
     scope: "hson-internal", mode: "data-object", schema: interaction_schema_internal() });
   const expected = decode_portable_aggregate_commit({ ...input, operations }, r.a.hostedRegistry(), bindings);
   const position = r.a.hostedPosition();
-  assert.deepEqual([position.authority, position.registryDigest, commit.prevRev, commit.rev],
-    [input.authority, input.registryDigest, input.prevRev, input.rev]);
+  assert.deepEqual([position.authority, position.registryDigest, position.revision],
+    [input.authority, input.registryDigest, input.rev]);
+  assert.equal(commit.rev, commit.prevRev + 1);
   assert.equal(commit.operations.length, expected.length);
   commit.operations.forEach((entry, index) => {
     const received = expected[index]!;
@@ -100,7 +102,7 @@ function rejects_atomically(r: Receiver, input: ReplayInput, expected: object | 
   const epoch = r.a.identityEpoch(), epochNumber = epoch.current(), ledger = epoch.issued();
   const issued = enumerate_livemap_issued_quids(ledger), revision = r.map.rev;
   const position = r.a.hostedPosition(), projection = r.a.clientProjection(), registry = r.a.hostedRegistry();
-  const snapshot = JSON.stringify(r.a.captureHosted()), inputBytes = JSON.stringify(input), fence = r.a.captureFence();
+  const snapshot = JSON.stringify(capture_current_test_snapshot(r.a)), inputBytes = JSON.stringify(input), fence = r.a.captureFence();
   const telemetry = r.a.telemetry();
   const accepted: LiveMapAggregateCommit[] = [], published: number[] = [], installed: number[] = [];
   let commits = 0, restores = 0, watches = 0;
@@ -124,7 +126,7 @@ function rejects_atomically(r: Receiver, input: ReplayInput, expected: object | 
     assert.equal(r.a.identityEpoch(), epoch); assert.equal(epoch.current(), epochNumber);
     assert.equal(epoch.issued(), ledger); assert.deepEqual(enumerate_livemap_issued_quids(ledger), issued);
     assert.equal(r.a.projectedOverlay(r.id), rootOverlay); assert.equal(r.a.documentOverlay(document), documentOverlay);
-    assert.equal(JSON.stringify(r.a.captureHosted()), snapshot); assert.doesNotThrow(fence);
+    assert.equal(JSON.stringify(capture_current_test_snapshot(r.a)), snapshot); assert.doesNotThrow(fence);
     assert.equal(r.a.telemetry().acceptedTransitions, telemetry.acceptedTransitions);
     assert.equal(r.a.telemetry().aggregatePublications, telemetry.aggregatePublications);
     assert.deepEqual([accepted, published, installed], [[], [], []]);
@@ -170,8 +172,8 @@ export async function livemap_replay_evidence_cases(check: Check): Promise<void>
       for (const prefix of ["none", "changed", "retirement"] as const) {
         const map = fixture(), a = authority(map), id = a.libraries()[0]!;
         if (test.ordered || test.containers) a.accept(a.prepare([{ target: a.target(id, ["rows", 0]), kind: "replace", value: test.ordered ? ordered : object([["n", 1]]) }]));
-        const snapshot = make_portable_aggregate_snapshot(a.captureHosted());
-        const valid = portable(a.accept(a.prepare([{ target: a.target(id, ["n"]), kind: "set", value: 1 }])).commit);
+        const snapshot = capture_current_test_snapshot(a);
+        const valid = portable(publish_test_writes(a, [{ target: a.target(id, ["n"]), kind: "set", value: 1 }]).hosted);
         const r = receive(snapshot, route);
         try {
           r.a.acquireLocalProjectedIdentity(r.id, ["rows"], "000008901");
@@ -190,13 +192,13 @@ export async function livemap_replay_evidence_cases(check: Check): Promise<void>
     await check(`${route} rejects repeated descriptors and fabricated system splice evidence and recovers`, () => {
       for (const effect of ["replace", "equal splice", "false removed"] as const) {
         const map = fixture(); add_interaction(map, descriptor);
-        const a = authority(map), id = a.libraries()[0]!, snapshot = make_portable_aggregate_snapshot(a.captureHosted());
+        const a = authority(map), id = a.libraries()[0]!, snapshot = capture_current_test_snapshot(a);
         const system = a.systemState(systemName)!, root = a.systemRoot(system);
         const before = project_live_path(root, []);
         const descriptors = project_live_path(root, ["descriptors"]);
         assert.ok(before); assert.ok(Array.isArray(descriptors));
         const actual = descriptors[0]!;
-        const valid = portable(a.accept(a.prepare([{ target: a.target(id, ["n"]), kind: "set", value: 1 }])).commit);
+        const valid = portable(publish_test_writes(a, [{ target: a.target(id, ["n"]), kind: "set", value: 1 }]).hosted);
         const r = receive(snapshot, route);
         try {
           r.a.acquireLocalProjectedIdentity(r.id, ["rows"], "000008901");
@@ -212,8 +214,8 @@ export async function livemap_replay_evidence_cases(check: Check): Promise<void>
     });
     await check(`${route} preserves codec classification and original index for wrong operation kind`, () => {
       const map = fixture(), a = authority(map), id = a.libraries()[0]!;
-      const snapshot = make_portable_aggregate_snapshot(a.captureHosted());
-      const valid = portable(a.accept(a.prepare([{ target: a.target(id, ["n"]), kind: "set", value: 1 }])).commit);
+      const snapshot = capture_current_test_snapshot(a);
+      const valid = portable(publish_test_writes(a, [{ target: a.target(id, ["n"]), kind: "set", value: 1 }]).hosted);
       const r = receive(snapshot, route);
       try {
         r.a.acquireLocalProjectedIdentity(r.id, ["rows"], "000008901");
@@ -224,17 +226,17 @@ export async function livemap_replay_evidence_cases(check: Check): Promise<void>
     await check(`${route} preserves truthful exact splice rename move replace evidence across restart`, () => {
       const map = fixture(), a = authority(map), id = a.libraries()[0]!;
       a.accept(a.prepare([{ target: a.target(id, ["rows", 0]), kind: "replace", value: ordered }]));
-      const snapshot = make_portable_aggregate_snapshot(a.captureHosted()), r = receive(snapshot, route);
+      const snapshot = capture_current_test_snapshot(a), r = receive(snapshot, route);
       try {
         const seen: LiveMapAggregateCommit[] = [], stop = r.a.observe(c => seen.push(c));
         try {
-          const accepted = a.accept(a.prepare([
+          const { commit: accepted, hosted } = publish_test_writes(a, [
             { target: a.target(id, ["rows"]), kind: "splice", start: 0, deleteCount: 1, items: [object([["2", -0], ["10", 4]])] },
             { target: a.target(id, ["rows"]), kind: "move", from: 0, to: 1 },
             { target: a.target(id, []), kind: "rename", from: "n", to: "count" },
             { target: a.target(id, ["count"]), kind: "replace", value: -0 },
-          ])).commit;
-          const commit = portable(accepted), bytes = JSON.stringify(commit);
+          ]);
+          const commit = portable(hosted), bytes = JSON.stringify(commit);
           const beforeRev = r.map.rev;
           r.replay(commit); assert.equal(r.map.rev, beforeRev + 1); assert.equal(seen.length, 1);
           assert.equal(r.a.clientProjection()?.revision ?? r.map.rev, commit.rev);
@@ -247,29 +249,31 @@ export async function livemap_replay_evidence_cases(check: Check): Promise<void>
           assert.throws(() => r.replay(commit), { code: "STALE_REV" });
           assert.equal(seen.length, 1);
           // A second portable restoration continues from the accepted position with fresh identity.
-          const restart = make_portable_aggregate_snapshot(r.a.captureHosted());
+          const restart = capture_current_test_snapshot(r.a);
           const restarted = receive({ ...restart, revision: commit.rev }, route);
           try {
-            const next = portable(a.accept(a.prepare([{ target: a.target(id, ["count"]), kind: "set", value: 7 }])).commit);
+            const next = portable(publish_test_writes(a, [{ target: a.target(id, ["count"]), kind: "set", value: 7 }]).hosted);
             restarted.replay(next); assert.equal(restarted.a.clientProjection()?.revision ?? restarted.map.rev, next.rev);
             assert.equal(restarted.a.snap(restarted.id, ["count"]), 7); assert.equal(restarted.a.identityEpoch().issued().size, 0);
           } finally { restarted.dispose(); }
         } finally { stop(); }
       } finally { r.dispose(); }
     });
-    await check(`${route} accepts real descriptor updates and rejects their identical repetition`, () => {
+    await check(`${route} accepts real descriptor updates and rejects their identical repetition`, async () => {
       const map = fixture(); add_interaction(map, descriptor);
-      const a = authority(map), snapshot = make_portable_aggregate_snapshot(a.captureHosted());
-      const seen: LiveMapAggregateCommit[] = [], stop = a.observe(c => seen.push(c));
-      replace_interaction(map, { ...descriptor, key: "updated" }); stop();
-      const commit = portable(seen[0]!), r = receive(snapshot, route, route === "echo");
+      const a = authority(map), snapshot = capture_current_test_snapshot(a);
+      const locus = create_locus_hosted_aggregate_internal({ map });
+      const hosted = await locus.stage(writer => replace_interaction(writer, { ...descriptor, key: "updated" }));
+      locus.dispose();
+      assert.ok(hosted);
+      const commit = portable(hosted), r = receive(snapshot, route, route === "echo");
       try {
         r.replay(commit); assert.equal(r.a.clientProjection()?.revision ?? r.map.rev, commit.rev);
         const system = r.a.systemState(systemName)!;
         const bytes = JSON.stringify(r.a.systemRoot(system)); assert.ok(bytes.includes("updated"));
         if (route === "echo") assert.ok(bytes.includes("local"));
         const id = a.libraries()[0]!;
-        const valid = portable(a.accept(a.prepare([{ target: a.target(id, ["n"]), kind: "set", value: 1 }])).commit);
+        const valid = portable(publish_test_writes(a, [{ target: a.target(id, ["n"]), kind: "set", value: 1 }]).hosted);
         // Reuse the exact after-carrier without projecting through JavaScript objects.
         const sharedRoot = project_live_path(a.systemRoot(a.systemState(systemName)!), []);
         assert.ok(sharedRoot);
@@ -281,13 +285,13 @@ export async function livemap_replay_evidence_cases(check: Check): Promise<void>
     await check(`${route} accepts a truthful equal-value move in a mixed aggregate`, () => {
       const map = fixture(), a = authority(map), id = a.libraries()[0]!;
       a.accept(a.prepare([{ target: a.target(id, ["rows", 1]), kind: "set", value: 1 }]));
-      const r = receive(make_portable_aggregate_snapshot(a.captureHosted()), route);
+      const r = receive(capture_current_test_snapshot(a), route);
       try {
-        const accepted = a.accept(a.prepare([
+        const { hosted } = publish_test_writes(a, [
           { target: a.target(id, ["rows"]), kind: "move", from: 0, to: 1 },
           { target: a.target(id, ["n"]), kind: "set", value: 1 },
-        ])).commit;
-        const commit = portable(accepted); assert.equal(commit.operations.length, 2);
+        ]);
+        const commit = portable(hosted); assert.equal(commit.operations.length, 2);
         r.replay(commit); assert.equal(r.a.clientProjection()?.revision ?? r.map.rev, commit.rev);
         assert.deepEqual(r.a.snap(r.id), { rows: [1, 1], n: 1 });
       } finally { r.dispose(); }
@@ -321,7 +325,7 @@ function expanded_fixture(count: number, schema?: HsonSchema, interaction = fals
   if (secondInteraction) add_interaction(map, { ...descriptor, id: "second-button", key: "second", subject: { library: "second", path: secondPath } });
   const a = authority(map), ids = a.libraries();
   const system = project_live_path(a.systemRoot(a.systemState(systemName)!), []); assert.ok(system);
-  const snapshot = make_portable_aggregate_snapshot(a.captureHosted());
+  const snapshot = capture_current_test_snapshot(a);
   const css = { rules: [], properties: [], keyframes: [], order: [] };
   const names = ["page", "second", "third"].slice(0, count);
   const before = ids.slice(1, count + 1).map(id => structuredClone(a.root(id)));
@@ -332,7 +336,7 @@ function expanded_fixture(count: number, schema?: HsonSchema, interaction = fals
       domain: "graph", op: "set-attr", target: { kind: "path", path: validate_document_path([0]) }, name: "lang", value: "en" } },
   ]);
   writes.push({ target: a.target(ids[0]!, ["n"]), kind: "set", value: 1 });
-  const commit = portable(a.accept(a.prepare(writes)).commit);
+  const commit = portable(publish_test_writes(a, writes).hosted);
   const effects: PrivateScopedAggregateOperation[] = names.map((library, index) => ({ library, domain: "document", effect: {
     kind: "flat", before: flat_document_fingerprint(before[index]!, css, []),
     after: flat_document_fingerprint(a.root(ids[index + 1]!), css, []),
@@ -912,8 +916,8 @@ async function residual_replay_cases(check: Check): Promise<void> {
       for (const local of route === "echo" ? [false, true] : [false]) {
         for (const kind of ["move", "same-index move", "set", "replace", "splice", "rename"] as const) {
           const map = fixture(); add_interaction(map, { ...descriptor, args: [1, 1] });
-          const a = authority(map), snapshot = make_portable_aggregate_snapshot(a.captureHosted());
-          const valid = portable(a.accept(a.prepare([{ target: a.target(a.libraries()[0]!, ["n"]), kind: "set", value: 1 }])).commit);
+          const a = authority(map), snapshot = capture_current_test_snapshot(a);
+          const valid = portable(publish_test_writes(a, [{ target: a.target(a.libraries()[0]!, ["n"]), kind: "set", value: 1 }]).hosted);
           const root = a.systemRoot(a.systemState(systemName)!);
           const args = project_live_path(root, ["descriptors", 0, "args"]); assert.ok(Array.isArray(args));
           const value = project_live_path(root, ["descriptors", 0]); assert.ok(value);
@@ -941,7 +945,7 @@ async function residual_replay_cases(check: Check): Promise<void> {
       const map = fixture(); add_interaction(map, { ...descriptor, args: [1, 2] });
       add_interaction(map, { ...descriptor, id: "second", key: "second" });
       const a = authority(map), system = a.systemState(systemName)!;
-      const r = receive(make_portable_aggregate_snapshot(a.captureHosted()), route, route === "echo");
+      const r = receive(capture_current_test_snapshot(a), route, route === "echo");
       const seen: LiveMapAggregateCommit[] = [], positions: number[] = [];
       const off = [r.a.observe(c => seen.push(c)), r.a.observeAuthorityPosition(rev => positions.push(rev))];
       try {
@@ -950,7 +954,7 @@ async function residual_replay_cases(check: Check): Promise<void> {
           { target: a.systemTarget(system, ["descriptors"]), kind: "move", from: 0, to: 1 },
           { target: a.systemTarget(system, ["descriptors"]), kind: "splice", start: 0, deleteCount: 1, items: [] },
         ] satisfies LiveMapAggregateWrite[]) {
-          const commit = portable(a.accept(a.prepare([write])).commit), revision = r.map.rev;
+          const commit = portable(publish_test_writes(a, [write]).hosted), revision = r.map.rev;
           r.replay(commit); assert.equal(r.map.rev, revision + 1); assert.equal(seen.length, positions.length);
           const shared = project_live_path(a.systemRoot(system), ["descriptors"]);
           const composed = project_live_path(r.a.systemRoot(r.a.systemState(systemName)!), ["descriptors"]);
@@ -965,11 +969,11 @@ async function residual_replay_cases(check: Check): Promise<void> {
     await check(`${route} accepts an equal-scalar Data move alone without retiring identity`, () => {
       const map = fixture(), a = authority(map), id = a.libraries()[0]!;
       a.accept(a.prepare([{ target: a.target(id, ["rows", 1]), kind: "set", value: 1 }]));
-      const r = receive(make_portable_aggregate_snapshot(a.captureHosted()), route);
+      const r = receive(capture_current_test_snapshot(a), route);
       try {
         r.a.acquireLocalProjectedIdentity(r.id, ["rows"], "000008901");
         const issued = r.a.identityEpoch().issued(), overlay = r.a.projectedOverlay(r.id);
-        const commit = portable(a.accept(a.prepare([{ target: a.target(id, ["rows"]), kind: "move", from: 0, to: 1 }])).commit);
+        const commit = portable(publish_test_writes(a, [{ target: a.target(id, ["rows"]), kind: "move", from: 0, to: 1 }]).hosted);
         const rev = r.map.rev; r.replay(commit); assert.equal(r.map.rev, rev + 1);
         assert.deepEqual(r.a.snap(r.id, ["rows"]), [1, 1]);
         assert.deepEqual(enumerate_livemap_issued_quids(r.a.identityEpoch().issued()), enumerate_livemap_issued_quids(issued));
@@ -1042,15 +1046,14 @@ async function residual_replay_cases(check: Check): Promise<void> {
     });
     if (route !== "hosted") await check(`${route} retains provenance through scoped decoding and following ordinary evidence`, () => {
       const map = fixture(), a = authority(map), [state, page] = a.libraries(); assert.ok(state); assert.ok(page);
-      const snapshot = make_portable_aggregate_snapshot(a.captureHosted());
+      const snapshot = capture_current_test_snapshot(a);
       const root = structuredClone(a.root(page)), element = root.$_content[0]; assert.ok(is_Node(element));
       element.$_attrs = { title: "scoped replacement" };
-      const accepted = a.accept(a.prepare([
+      const { commit: accepted, hosted } = publish_test_writes(a, [
         { target: a.target(page, []), kind: "graph", operation: { domain: "graph", op: "replace-root", mode: "document", root } },
         { target: a.target(state, ["n"]), kind: "set", value: 1 },
-      ])).commit;
-      assert.ok(accepted.hosted);
-      const scoped = encode_authoritative_scoped_commit(accepted.hosted);
+      ]);
+      const scoped = encode_authoritative_scoped_commit(hosted);
       const input: ReplayInput = { format: "hson-portable-aggregate-commit", authority: scoped.authority,
         registryDigest: scoped.registryDigest, prevRev: scoped.prevRev, rev: scoped.rev, operations: scoped.operations };
       const valid: PortableAggregateCommit = { ...input, operations: [entry({ kind: "set", path: ["n"], prev: 0, next: 1 })] };

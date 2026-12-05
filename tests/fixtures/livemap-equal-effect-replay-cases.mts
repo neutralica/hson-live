@@ -1,9 +1,11 @@
+import { open_test_ordinary_receiver, publish_test_writes, capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap } from "../../src/index.js";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.js";
 import { canonical_graph_equal } from "../../src/api/livemap/livemap.document.install.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
-import { make_portable_aggregate_snapshot, make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.js";
+import { make_portable_aggregate_commit, type HostedAggregateCommit } from "../../src/api/livemap/livemap.hosted.js";
+
 import { encode_livemap_replay_transport } from "../../src/api/livemap/livemap.transport.js";
 import { compose_client_portable_aggregate_internal } from "../../src/api/echo/echo.projection.js";
 import { create_echo_aggregate_replica_capability_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.js";
@@ -17,20 +19,18 @@ import type { LiveMapAggregateCommit } from "../../src/api/livemap/livemap.libra
 type Check = (name: string, run: () => void | Promise<void>) => Promise<void>;
 type Route = "hosted" | "echo";
 function receive(snapshot: PortableAggregateSnapshot, route: Route) {
-  const map = route === "echo" ? compose_client_portable_aggregate_internal(snapshot, [])
-    : hsonLiveMap.fromLibraries({ state: { json: {} } });
+  const map = compose_client_portable_aggregate_internal(snapshot, []);
   const a = authority(map);
-  if (route !== "echo") a.restoreClientHosted(snapshot);
+  const ordinary = route === "hosted" ? open_test_ordinary_receiver(map) : undefined;
   const id = a.libraries()[0]!;
   const cap = route === "echo" ? create_echo_aggregate_replica_capability_internal(map) : undefined;
   return { map, a, id, replay: (commit: PortableAggregateCommit) => {
     if (cap) cap.replayHosted(commit, a.clientProjection()!.revision);
-    else a.replayClientHosted(commit);
-  }, dispose: () => cap?.dispose() };
+    else ordinary!.replay(commit);
+  }, dispose: () => { cap?.dispose(); ordinary?.dispose(); } };
 }
-function portable(commit: LiveMapAggregateCommit): PortableAggregateCommit {
-  assert.ok(commit.hosted);
-  const result = make_portable_aggregate_commit(commit.hosted);
+function portable(commit: HostedAggregateCommit): PortableAggregateCommit {
+  const result = make_portable_aggregate_commit(commit);
   assert.ok(result); return result;
 }
 function with_operations(template: PortableAggregateCommit, operations: readonly LiveMapProjectedDataOp[]): PortableAggregateCommit {
@@ -46,8 +46,8 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
       await check(`${route} rejects ${invalid} with complete replay atomicity`, () => {
         const source = hsonLiveMap.fromLibraries({ state: { json: { rows: [1], n: 0 } } });
         const a = authority(source), id = a.libraries()[0]!;
-        const snapshot = make_portable_aggregate_snapshot(a.captureHosted());
-        const valid = portable(a.accept(a.prepare([{ target: a.target(id, ["n"]), kind: "set", value: 1 }])).commit);
+        const snapshot = capture_current_test_snapshot(a);
+        const valid = portable(publish_test_writes(a, [{ target: a.target(id, ["n"]), kind: "set", value: 1 }]).hosted);
         // Also reject after an earlier changed operation or planned identity retirement.
         for (const prefix of ["none", "changed", "retirement"] as const) {
           const r = receive(snapshot, route);
@@ -61,7 +61,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
             const epoch = r.a.identityEpoch(), ledger = epoch.issued(), epochNumber = epoch.current();
             const issued = enumerate_livemap_issued_quids(ledger), overlay = r.a.projectedOverlay(r.id);
             const position = r.a.hostedPosition(), projection = r.a.clientProjection(), registry = r.a.hostedRegistry();
-            const evidence = JSON.stringify(r.a.captureHosted()), fence = r.a.captureFence();
+            const evidence = JSON.stringify(capture_current_test_snapshot(r.a)), fence = r.a.captureFence();
             const accounting = r.a.telemetry();
             const accepted: LiveMapAggregateCommit[] = [], published: number[] = [], installed: number[] = [];
             let observations = 0, restores = 0, watched = 0;
@@ -91,7 +91,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
               assert.equal(r.a.identityEpoch(), epoch); assert.equal(epoch.current(), epochNumber);
               assert.equal(epoch.issued(), ledger); assert.deepEqual(enumerate_livemap_issued_quids(ledger), issued);
               assert.equal(r.a.projectedOverlay(r.id), overlay);
-              assert.equal(JSON.stringify(r.a.captureHosted()), evidence); assert.doesNotThrow(fence);
+              assert.equal(JSON.stringify(capture_current_test_snapshot(r.a)), evidence); assert.doesNotThrow(fence);
               assert.equal(r.a.telemetry().acceptedTransitions, accounting.acceptedTransitions);
               assert.equal(r.a.telemetry().aggregatePublications, accounting.aggregatePublications);
               assert.deepEqual([accepted, published, installed], [[], [], []]);
@@ -118,12 +118,12 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
         const source = hsonLiveMap.fromLibraries({ state: { json: { rows: [value] } } });
         const a = authority(source), id = a.libraries()[0]!;
         a.acquireLocalProjectedIdentity(id, ["rows", 0], "000008831");
-        const r = receive(make_portable_aggregate_snapshot(a.captureHosted()), route);
+        const r = receive(capture_current_test_snapshot(a), route);
         try {
           const valueCarrier = admit_projected_value(value);
-          const effect = portable(a.accept(a.prepare([kind === "replace"
+          const effect = portable(publish_test_writes(a, [kind === "replace"
             ? { target: a.target(id, ["rows", 0]), kind, value: valueCarrier }
-            : { target: a.target(id, ["rows"]), kind, start: 0, deleteCount: 1, items: [valueCarrier] }])).commit);
+            : { target: a.target(id, ["rows"]), kind, start: 0, deleteCount: 1, items: [valueCarrier] }]).hosted);
           r.replay(effect);
           assert.equal(r.map.rev, 1); assert.equal(r.a.hostedPosition().revision, 1);
           assert.deepEqual(r.a.snap(r.id), { rows: [value] });
@@ -140,7 +140,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
         const a = authority(source), id = a.libraries()[0]!;
         const paths = [[], ["rows"], ["rows", 0], ["rows", 1], ["rows", 1, 0]] as const;
         paths.forEach((path, index) => a.acquireLocalProjectedIdentity(id, path, `00000881${index}`));
-        const snapshot = make_portable_aggregate_snapshot(a.captureHosted()), r = receive(snapshot, route);
+        const snapshot = capture_current_test_snapshot(a), r = receive(snapshot, route);
         try {
           assert.equal(r.a.identityEpoch().issued().size, 0, "portable restoration never imports source claims");
           if (localClaims) paths.forEach((path, index) => r.a.acquireLocalProjectedIdentity(r.id, path, `00000882${index}`));
@@ -152,12 +152,12 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
             r.a.observeAuthorityPosition(rev => installed.push(rev), "installed")];
           try {
             assert.equal(source.data.state.at(["rows", 0]).set({ n: 1 }).changed, false);
-            const accepted = a.accept(a.prepare([
+            const { commit: accepted, hosted } = publish_test_writes(a, [
               { target: a.target(id, ["rows", 0]), kind: "replace", value: ordered_projected_object([["n", 1]]) },
               { target: a.target(id, ["rows"]), kind: "splice", start: 1, deleteCount: 1,
                 items: [ordered_projected_array([ordered_projected_object([["n", 2]])])] },
-            ])).commit;
-            const effect = portable(accepted), bytes = JSON.stringify(effect);
+            ]);
+            const effect = portable(hosted), bytes = JSON.stringify(effect);
             assert.equal(accepted.changed, true); assert.equal(source.rev, 1);
             assert.deepEqual(a.snap(id), beforeData, "the accepted identity effect has equal Data");
             assert.deepEqual(effect.operations.map(op => op.kind), ["replace", "splice"]);
@@ -179,7 +179,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
             }
             if (localClaims) assert.throws(() => r.a.acquireLocalProjectedIdentity(r.id, ["rows", 0], "000008822"));
             assert.throws(() => a.acquireLocalProjectedIdentity(id, ["rows", 1], "000008813"));
-            const next = portable(a.accept(a.prepare([{ target: a.target(id, ["n"]), kind: "set", value: 1 }])).commit);
+            const next = portable(publish_test_writes(a, [{ target: a.target(id, ["n"]), kind: "set", value: 1 }]).hosted);
             r.replay(next); assert.equal(r.map.rev, 2); assert.equal(seen.length, 2);
             assert.deepEqual(seen[1]!.operations.map(op => op.operation), [{ kind: "set", path: ["n"], prev: 0, next: 1 }]);
             assert.deepEqual(seen[1]!.operations[0]?.projected, { kind: "set", path: ["n"], prev: 0, next: 1 });

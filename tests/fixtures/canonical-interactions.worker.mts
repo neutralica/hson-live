@@ -1,3 +1,4 @@
+import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../../src/api/schema/hson-schema.js";
 import assert from "node:assert/strict";
 import { create_locus_fixture } from "../helpers/locus-definition-fixture.mts";
@@ -15,7 +16,7 @@ import { Hson, HsonDataValue, activate_interactions, add_interaction, enable_int
 import type { LocusWebSocketLike } from "../../src/types/locus.types.ts";
 import { link_node_to_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
-import { project_authority_snapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
+import { capture_selected_authority_projection_snapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { acquire_document_identity } from "../helpers/livemap-identity-internal.mts";
 import { set_livemap_document_quid_candidate_source_for_tests } from "../../src/api/livemap/livemap.document.registration.ts";
@@ -102,11 +103,11 @@ const locus = create_locus_fixture({ ...authority_definition_from_fixture_option
   interactions: [descriptor],
   authorizeFixtureAction: ({ action }) => action === "save",
   actions: { save: (_context: LocusActionContext, payload: HsonDataValue | undefined) => { handled = payload; } } });
-const captured = internal_livemap_aggregate_authority(locus_map_internal(locus)).captureHosted();
+const captured = capture_current_test_snapshot(internal_livemap_aggregate_authority(locus_map_internal(locus)));
 const policy = make_locus_hosted_projection_policy(captured.registry, captured.authority,
   configured.libraries, configured.defaultProjection, configured.authorizeProjection);
 const effective = await normalize_locus_effective_projection(policy, configured.defaultProjection);
-const replicaMap = client_projection_map({ authority: project_authority_snapshot(captured, effective),
+const replicaMap = client_projection_map({ authority: capture_selected_authority_projection_snapshot(locus_map_internal(locus), effective),
   local: {} }) as typeof authorityMap;
 const pair = socket_pair();
 bind_locus_websocket(locus, pair.server);

@@ -1,3 +1,4 @@
+import { open_test_ordinary_receiver, publish_test_writes, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { assign_hson_node_quid } from "../src/core/hson-node-quid.ts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
@@ -6,7 +7,7 @@ import assert from "node:assert/strict";
 import { Hson, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, replace_interaction, type InteractionDescriptor, type LocalBehaviorContext } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_portable_aggregate_commit } from "../src/api/livemap/livemap.hosted.ts";
-import { make_livemap_hosted_mirror_from_snapshot_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_client_composition_from_portable_aggregate_internal } from "../src/api/livemap/livemap.libraries.ts";
 import { resolve_document_path, validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { project_livetree } from "../src/api/livetree/creation/project-live-tree.ts";
 import { get_el_for_node } from "../src/api/livetree/utils/node-map-helpers.ts";
@@ -189,9 +190,9 @@ await test("Interaction subject paths and listener placement validation", async 
     enable_interactions(authorityMap);
     add_interaction(authorityMap, descriptor("recovered", [0, 0, 1, 0, 0, 0, 1]));
     const authority = internal_livemap_aggregate_authority(authorityMap);
-    const replica = make_livemap_hosted_mirror_from_snapshot_internal(authority.captureHosted());
+    const replica = make_livemap_client_composition_from_portable_aggregate_internal(capture_current_test_snapshot(authority));
     assert.deepEqual(paths(replica), { recovered: [0, 0, 1, 0, 0, 0, 1] });
-    const hosted = authority.commit([{
+    const hosted = publish_test_writes(authority, [{
       target: authority.target(authority.libraries()[0]!, [0, 0, 1, 0, 0, 0]),
       kind: "graph",
       operation: Object.freeze({
@@ -203,9 +204,10 @@ await test("Interaction subject paths and listener placement validation", async 
     if (hosted === undefined) throw new Error("Expected hosted interaction transition.");
     const portable = make_portable_aggregate_commit(hosted);
     if (portable === undefined) throw new Error("Expected portable interaction transition.");
-    internal_livemap_aggregate_authority(replica).replayClientHosted(portable);
+    const receiving = open_test_ordinary_receiver(replica);
+    try { receiving.replay(portable); } finally { receiving.dispose(); }
     assert.deepEqual(paths(replica), { recovered: [0, 0, 1, 0, 0, 0, 0] });
-    assert.equal(replica.rev, authorityMap.rev);
+    assert.equal(internal_livemap_aggregate_authority(replica).clientProjection()?.revision, authorityMap.rev);
   }
 
   {
@@ -298,7 +300,7 @@ await test("Interaction subject paths and listener placement validation", async 
     assert.deepEqual(canonical(), intent);
     map.restore(before);
     assert.deepEqual(canonical(), intent);
-    const replica = make_livemap_hosted_mirror_from_snapshot_internal(authority.captureHosted());
+    const replica = make_livemap_client_composition_from_portable_aggregate_internal(capture_current_test_snapshot(authority));
     const replicaAuthority = internal_livemap_aggregate_authority(replica);
     assert.deepEqual(materialize_projected_value(projected_value_from_hson_node(
       replicaAuthority.systemRoot(replicaAuthority.systemState("@hson/canonical-interactions")!))), intent);

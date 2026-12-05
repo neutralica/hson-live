@@ -1,3 +1,6 @@
+import { compose_client_portable_aggregate_internal } from "../../src/api/echo/echo.projection.ts";
+import { capture_current_test_snapshot, open_test_ordinary_receiver } from "../helpers/authority-current.mts";
+import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform } from "../../src/index.ts";
@@ -99,9 +102,9 @@ export function complete_document_cases(check: (name: string, run: () => void) =
     })), /complete/);
     const snapshot = map.capture();
     atomic(map, () => map.restore({ ...snapshot, libraries: snapshot.libraries.map(library => ({ ...library, root: encode_hosted_root(incomplete) })) }), /complete/);
-    const scoped = owner(map).prepareScopedDocument(owner(map).libraries()[0]!, { root: graph('<main/>') });
-    const capturedScoped = owner(map).captureScopedDocument(scoped);
-    atomic(map, () => owner(map).prepareScopedDocumentRestoration(owner(map).libraries()[0]!, { ...capturedScoped, root: incomplete }), /complete/);
+    const scoped = scoped_candidate_fixture(owner(map)).author(owner(map).libraries()[0]!, { root: graph('<main/>') });
+    const capturedScoped = scoped_candidate_fixture(owner(map)).capture(scoped);
+    atomic(map, () => scoped_candidate_fixture(owner(map)).restore(owner(map).libraries()[0]!, { ...capturedScoped, root: incomplete }), /complete/);
     const position = owner(map).hostedPosition();
     const replay: PortableAggregateCommit = {
       format: 'hson-portable-aggregate-commit', authority: position.authority, registryDigest: position.registryDigest,
@@ -109,7 +112,10 @@ export function complete_document_cases(check: (name: string, run: () => void) =
         format: 'hson-hosted-client-graph-op', payload: encode_scoped_effect_graph_operation({ domain: 'graph', op: 'remove-content',
           target: { kind: 'path', path: validate_document_path([0,0]) }, index: 0 }) }],
     };
-    atomic(map, () => owner(map).replayClientHosted(replay), /head|body|complete/);
+    const receiver = compose_client_portable_aggregate_internal(capture_current_test_snapshot(owner(map)), []);
+    const receiving = open_test_ordinary_receiver(receiver);
+    try { atomic(receiver, () => receiving.replay(replay), /head|body|complete/); }
+    finally { receiving.dispose(); }
     const valid = restore_test_semantic_state(map);
     assert_complete_document(valid.doc.must('page').root());
     const captured = doc(map).root(), html = captured.$_content[0];
