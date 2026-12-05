@@ -37,7 +37,7 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   const rootInstall = full ? await install("install-root", ".") : installed("install-root", ".");
   const editorInstall = full ? await install("install-editor", editor) : installed("install-editor", editor);
   await family("standalone", []);
-  await family("source", [rootInstall]);
+  if (!full) await family("source", [rootInstall]);
   await projects("check:source", "typescript", ["tsconfig.json"], [rootInstall]);
   await projects("check:tooling", "typescript", ["scripts/tsconfig.json"], [rootInstall]);
 
@@ -48,6 +48,16 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   const fixtures = await script("build:schema-fixtures", [dist], schemaProjects.map(path => path.replace("tsconfig.json", "out/producer.d.ts")));
   const extension = await script("build:editor", [rootInstall, editorInstall], [editor + "/dist/extension.js", editor + "/dist/onig.wasm",
     editor + "/dist/local-host-runner.cjs", editor + "/node_modules/hson-schema-typescript-plugin/dist/index.cjs"]);
+
+  // Exercise the owned graphical host early using the existing strict typing
+  // phase and its native completion receipt, before the longer full schedule.
+  let editorTests;
+  if (full) {
+    editorTests = await host("build:editor-tests", editor + "/scripts/build-tests.mjs", [rootInstall, editorInstall]);
+    await host("Editor keyboard typing", integration + ".mjs", [vscode, editorTests, dist, extension, loopback],
+      { args: ["typing"], env: { HSON_REQUIRE_NATIVE_TYPING: "1" }, timeout: 240_000 });
+    await family("source", [rootInstall]);
+  }
 
   await projects("check:tests", "typescript", ["tests/tsconfig.json"], [fixtures]);
   await projects("check:editor", "editor-typescript", [editor + "/tsconfig.json", editor + "/tsconfig.plugin.json"], [dist, editorInstall]);
@@ -92,7 +102,6 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   }
   await host("measure:echo-browser-packaging", "scripts/measure-echo-browser-packaging.mjs", [dist, editorInstall]);
 
-  const editorTests = await host("build:editor-tests", editor + "/scripts/build-tests.mjs", [rootInstall, editorInstall]);
   const vsix = await script("vscode:package:built", [extension], [editor + "/hson-language.vsix"]);
   await native("editor grammar and local packaging authority", ["--editor", "standalone"], [editorInstall]);
   await native("editor source bundles", ["--editor", "source"], [editorTests]);
@@ -105,7 +114,6 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   const strictTyping = { HSON_REQUIRE_NATIVE_TYPING: "1" };
   const live = [dist, extension, loopback];
   await runEditor("full and Restricted", "", live, ["full"], strictTyping);
-  await runEditor("keyboard typing", "", live, ["typing"], strictTyping);
   for (const mode of ["schema", "editing", "local-host"]) await runEditor(mode, "", live, [mode]);
   for (const sdk of ["bundled", "locked"]) await runEditor("Event " + sdk + " SDK", "", live, ["event", sdk]);
   await runEditor("Part completion", "", [dist, extension], ["parts"]);

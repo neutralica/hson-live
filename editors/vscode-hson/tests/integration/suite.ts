@@ -186,6 +186,15 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     assert.equal(document.offsetAt(editor.selection.anchor), offset);
     assert.equal(document.offsetAt(editor.selection.active), offset);
   };
+  if (process.env.HSON_REQUIRE_NATIVE_TYPING === '1') {
+    await setup('const probe = "|";');
+    assert.equal(vscode.window.activeTextEditor, editor, 'renderer input must target the typing fixture editor');
+    await ui(workspace, { action: 'editor-key', text: 'z' });
+    assert.equal(vscode.window.activeTextEditor, editor, 'renderer input must remain in the typing fixture editor');
+    assert.equal(document.getText(), 'const probe = "z";', 'renderer input reaches the intended document');
+    selectionAt('const probe = "z'.length);
+    process.stdout.write('HSON_RENDERER_INPUT passed - intended editor, exact text and caret\n');
+  }
   const cases = [
     { label: 'attribute', body: 'document`<span title|/>`;', typed: '=', inserted: '=""', delta: 2, close: '"' },
     { label: 'interpolation', body: 'document`<span $|/>`;', typed: '{', inserted: '{}', delta: 1, close: '}' },
@@ -388,6 +397,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     process.stdout.write(`UNVERIFIED - graphical native typing/overtyping unavailable (window focused=${vscode.window.state.focused}); no typing or overtype behavior inferred\n`);
   } else {
     assert.equal(document.getText(), 'const probe = "z";');
+    selectionAt('const probe = "z'.length);
     for (const fixture of lifecycleCases) {
       const before = await setup(prefix + fixture.body);
       await vscode.commands.executeCommand('type', { text: fixture.typed });
@@ -403,11 +413,11 @@ async function runTypingConveniences(workspace: string): Promise<void> {
   }
   process.stdout.write('HSON_TYPING_ACCEPTANCE ' + JSON.stringify({ sourceCursor: 'passed', nativeDelete, nativeUndoRedo, nativeTyping,
     reusedCloserLifecycle: 'UNVERIFIED', authoredCloserConflict, windowFocused: vscode.window.state.focused,
-    newPairAcceptance: vscode.window.state.focused && nativeTyping && nativeDelete && nativeUndoRedo ? 'passed' : 'UNVERIFIED',
+    newPairAcceptance: nativeTyping && nativeDelete && nativeUndoRedo ? 'passed' : 'UNVERIFIED',
     graphicalAcceptance: authoredCloserConflict ? 'human-decision-required' : 'UNVERIFIED' }) + '\n');
   if (process.env.HSON_REQUIRE_NATIVE_TYPING === '1') {
-    assert.ok(vscode.window.state.focused && nativeTyping && nativeDelete && nativeUndoRedo,
-      'Native new-pair typing, Backspace and undo/redo require a focused graphical editor');
+    assert.ok(nativeTyping && nativeDelete && nativeUndoRedo,
+      'Native new-pair typing, Backspace and undo/redo must all be verified');
   }
   await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
   await vscode.workspace.fs.delete(uri);
@@ -1933,10 +1943,14 @@ async function runAssertions(): Promise<void> {
     return;
   }
   if (process.env.HSON_PART_COMPLETION_TEST_ONLY === "1") { await runPartCompletions(workspace); return; }
+  if (process.env.HSON_TYPING_TEST_ONLY === "1") {
+    await runTypingConveniences(workspace);
+    await runProtectedSourceFormatting(workspace);
+    return;
+  }
   if (process.env.HSON_RESTRICTED_TEST !== "1" && process.env.HSON_LOCAL_HOST_TEST_ONLY !== "1") {
     await runProtectedSourceFormatting(workspace);
     await runTypingConveniences(workspace);
-    if (process.env.HSON_TYPING_TEST_ONLY === "1") return;
     if (nativeCompositionSupported && process.env.HSON_SCHEMA_CONSUMER_TEST !== "1") {
       await runEventAuthoring(workspace, extension.extensionPath, false);
     }
