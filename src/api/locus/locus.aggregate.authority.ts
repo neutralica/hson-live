@@ -38,7 +38,7 @@ import { make_locus_action_dedupe_store } from "./locus.actions.js";
 import { make_locus_action_response, type LocusActionResponse } from "./locus.action-response.js";
 import { make_locus_session_manager, type LocusActionSessionAuthority, type LocusHeldActionSession } from "./locus.session.js";
 import { LocusProjectionUnavailableError, make_locus_hosted_projection_policy, normalize_locus_effective_projection, runtime_locus_ownership_entries, snapshot_locus_requested_projection, type LocusEffectiveProjection } from "./locus.projection.js";
-import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_locus_live_transition_internal, projected_registry_digest, type LocusLiveProjectedEvent } from "./locus.live-projection.js";
+import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_prepared_locus_live_transition, projected_registry_digest, type LocusLiveProjectedEvent } from "./locus.live-projection.js";
 import { capture_selected_authority_projection_snapshot, authority_projection_state_fingerprint_internal } from "./locus.authority-projection-snapshot.js";
 import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
 import { require_interaction_system_internal } from "../../internal/interaction-storage.js";
@@ -348,7 +348,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     return `locus-session-${Date.now().toString(36)}-${generatedSessionId.toString(36)}`;
   }
 
-  const stopWire = locus.on_commit((commit) => {
+  const stopWire = locus.on_commit((commit, representation) => {
     if (disposed) return;
     const roots = preparedSystemRoots.get(commit);
     for (const connection of [...connections]) {
@@ -363,7 +363,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         continue;
       }
       try {
-        const event = project_locus_live_transition_internal(commit, effective, roots.before, roots.after);
+        const event = project_prepared_locus_live_transition(commit, representation, effective, roots.before, roots.after);
         const output = projected_live_output(connection, event, effective);
         const bytes = encoded_bytes(output);
         if (bytes + MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES > maxWireBytes

@@ -716,6 +716,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     try {
       const prepared = seedOwner.prepareAddLibrariesManaged(serverManager, [{ name: "added", root: definition.root,
         family: "document", hsonSchema: definition.schema, quads: definition.quads }]);
+      const hosted = seedOwner.prepareHostedPublication(prepared.transition);
       seedOwner.accept(prepared.transition);
       const next = await projection(seed, ["seed", "added"]), snapshot = capture_selected_authority_projection_snapshot(seed, next);
       const portable = authority_projection_as_client_composition_internal(snapshot), topology = prepared.transition.commit.topology!;
@@ -729,7 +730,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
         local: [], initializerDigest: locus_local_initializer_digest([]), topology };
       const decoded = decodeFrame(JSON.stringify(frame));
       assert.ok(decoded && "topology" in decoded); assert.deepEqual(decoded && "topology" in decoded ? decoded.topology : undefined, topology);
-      assert.ok(make_portable_aggregate_commit(prepared.transition.commit.hosted!)?.topology?.operation.libraries[0]?.quads);
+      assert.ok(make_portable_aggregate_commit(hosted)?.topology?.operation.libraries[0]?.quads);
     } finally { clientOwner.releaseManagement(management); seedOwner.releaseManagement(serverManager); }
   });
   await check("legacy flat selected cuts and authorized projections preserve private source separation and Echo registry restoration", async () => {

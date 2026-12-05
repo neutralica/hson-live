@@ -17,7 +17,6 @@ import {
 import { document_path_equal, resolve_document_path } from "./livemap.document.path.js";
 import {
   type LiveMapDocumentMutationController,
-  type PreparedDocumentMutation,
 } from "./livemap.document.mutation.js";
 import type { LiveMapRuntimeIdentityParticipant } from "./livemap.runtime-identity.js";
 import {
@@ -76,7 +75,6 @@ type LiveMapDocumentIdentityAuthority = LiveMapDocumentMutationController & Read
 const authorityForOwner = new WeakMap<object, LiveMapDocumentIdentityAuthority>();
 const participantForAuthority = new WeakMap<object, LiveMapDocumentIdentityParticipant>();
 const reservedForAuthority = new WeakMap<object, Set<string>>();
-const reservationForCandidate = new WeakMap<object, LiveMapDocumentIdentityCommitReservation>();
 const reservationForCommit = new WeakMap<LiveMapGraphCommit<LiveMapGraphOp>, LiveMapDocumentIdentityCommitReservation>();
 
 /** Register the internal map authority behind one frozen document façade. */
@@ -232,15 +230,6 @@ function acquire_livemap_document_canonical_identity(
     "LIVEMAP_IDENTITY_ALLOCATOR_EXHAUSTED",
     `LiveMap could not allocate an available document QUID after ${LIVEMAP_DOCUMENT_QUID_MINT_RETRY_LIMIT} secure attempts.`,
   );
-}
-
-/** Transfer a candidate's preflight reservation to its exact accepted commit. */
-export function register_livemap_document_identity_candidate_commit(
-  candidate: PreparedDocumentMutation,
-  commit: LiveMapGraphCommit<LiveMapGraphOp>,
-): void {
-  const reservation = reservationForCandidate.get(candidate);
-  if (reservation !== undefined) reservationForCommit.set(commit, reservation);
 }
 
 /** Preflight a replay's complete staged operation sequence before publication. */

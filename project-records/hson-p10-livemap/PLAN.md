@@ -63,3 +63,16 @@ Keep preparation in the existing Locus FIFO in `locus.aggregate`. Materialize an
 The public `fromLibraries` and `addLibraries` capability chain reaches the common `livemap.libraries` module, so a consumer that only supplies Data still activates Document authoring, Part validation, portable admission and hosting code. The assembled Echo adapter also enters that mixed module. The next dependency work is to separate canonical Library view binding from the mixed constructor, supply optional authoring and Part collection capabilities at ingress, and wire the assembled receiver internally through existing Echo entrypoints. Preserve synchronous authoring, client-local admitted inputs and the shared graph owner.
 
 After those internal changes, measure the installed package. If the mixed public contract still requires both families, bring a family-specific standalone Data factory to the owner for approval. The concrete option is a named ESM export on `hson-live/livemap` with Data-compatible topology and operations, using the existing registry, planner and controller. Consider a dedicated subpath only if the installed-package measurement shows that it is needed. Keep the existing mixed authoring entrypoints available. No new public surface is required to start the internal work. The standalone public closure remains an open P10 criterion.
+
+## Milestone 3 implementation map
+
+The records-only tip `0a31f4c2` follows the reviewed implementation `77331e69`. Both worktrees and their indexes matched the expected commits.
+
+| Existing edge | Intended change |
+| --- | --- |
+| Document façade → `prepare_*_document_*` → `commitDocumentMutation` | Capture a detached public instruction at ingress and plan it once against the aggregate candidate. Keep native replay reservations on the existing controller. |
+| Direct CssMap → `commitStylesheet` → separate acceptance | Route owned CSS instructions through the same candidate and effect ordering used by staged CSS. Preserve Document ownership and the commit shape exposed publicly. |
+| Data and system edit/replay branches → `plan_write_ops` | Share the plan and effect collection. Independently check receiver preconditions and results before accepting. Keep Parts' completed-cohort admission and the submitted replay index. |
+| Scoped/flat planner → portable fingerprints and operation payloads | Retain canonical companions and local observation evidence. Capture full scoped/flat transport evidence for authority publication or receiving verification, with local ownership validation independent of transport capture. |
+| Aggregate pending commit → eager managed hosted envelope | Give Locus an explicit preparation-time export for the pending, owner-bound semantic transition. Project the bounded authority-wide representation once per FIFO turn and reuse it across recipients. Preserve the legacy opt-in exact-history path until Milestone 4. |
+| Core/Data watches and Document/Mirror observation | Keep delivery-time Data reads and commit-positioned Document roots. Isolate observer and recipient failures from acceptance and preserve identity reservation before installation. |

@@ -927,18 +927,12 @@ function make_livemap_library_receiver(
     rev: commit.rev,
     operations: Object.freeze([
       ...(commit.topology === undefined ? [] : [commit.topology]),
-      ...(commit.css === undefined ? [] : (() => {
-        const library = namesByIdentity.get(commit.css.library);
-        return library === undefined ? [] : [Object.freeze({ library, operation: commit.css.operation })];
-      })()),
       ...commit.operations.flatMap((entry): LiveMapCommit["operations"] => {
         if (entry.target.domain !== "application") return [];
         const library = namesByIdentity.get(entry.target.library);
         if (library === undefined) return [];
         const operation = entry.operation;
-        if ("domain" in operation && operation.domain === "css") {
-          return [Object.freeze({ library, operation })];
-        }
+        if ("domain" in operation && operation.domain === "css") return [Object.freeze({ library, operation })];
         return [Object.freeze({ library, operation })];
       }),
     ]),
@@ -1706,8 +1700,8 @@ function make_document_library(
     overlay: () => aggregate.documentOverlay(library.identity),
     commits: document_commits,
     identityEpoch: aggregate.identityEpoch(),
-    applyMutation: <TOp extends LiveMapGraphOp>(candidate: import("./livemap.document.mutation.js").PreparedDocumentMutation<TOp>) =>
-      aggregate.commitDocumentMutation(library.identity, candidate),
+    commitOperation: <TOp extends LiveMapGraphOp>(operation: TOp) =>
+      aggregate.commitDocumentOperation(library.identity, operation),
     acquireLocalIdentity: (path: import("../../types/livemap.types.js").LiveMapDocumentPath, quid: string, participant?: import("./livemap.runtime-identity.js").LiveMapRuntimeIdentityParticipant) =>
       aggregate.acquireLocalDocumentIdentity(library.identity, path, quid, participant),
   });
@@ -1717,11 +1711,11 @@ function make_document_library(
   const quadEditFences: Array<() => void> = [];
   const quadMutation = make_livemap_document_mutation_api({
     ...controller,
-    applyMutation: (candidate) => {
+    commitOperation: (operation) => {
       const assertCurrent = quadEditFences.at(-1);
       if (assertCurrent === undefined) throw new Error("QUAD edit has no current subject fence.");
       assertCurrent();
-      return controller.applyMutation(candidate);
+      return controller.commitOperation(operation);
     },
   });
   const quad_edit = <T>(run: () => T, assertSubject: () => void): T => {
@@ -1769,8 +1763,7 @@ function make_document_library(
     }),
     (path, listener) => {
       const stopCommit = live_subscription(aggregate.observe, () => { aggregate.librarySchema(library.identity); })((commit) => {
-        if (commit.css?.library !== library.identity
-          && !commit.operations.some((operation) => operation.target.library === library.identity)) return;
+        if (!commit.operations.some((operation) => operation.target.library === library.identity)) return;
         listener(read_livemap_document_logical_location(root(), "document", path));
       });
       const stopRestore = live_subscription(aggregate.observeRestore, () => { aggregate.librarySchema(library.identity); })((event) => {

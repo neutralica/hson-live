@@ -17,7 +17,6 @@ import type {
   PreparedLiveMapAuthorityTransition,
   LiveMapTransitionController,
 } from "./livemap.authority.js";
-import type { PreparedDocumentMutation } from "./livemap.document.mutation.js";
 import type { LiveMapRuntimeIdentityParticipant } from "./livemap.runtime-identity.js";
 import type { LiveMapDocumentPath } from "../../types/livemap.types.js";
 import type {
@@ -361,6 +360,8 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   ) => PreparedLiveMapAuthorityTransition;
   /** Private inspection; unavailable through public snapshots until coordinated recovery. */
   scopedDocumentState: (library: LiveMapLibraryIdentity) => import("./livemap.document.scoped-portable.js").PortableDocumentScopedLibrary;
+  /** Bounded representation for an explicitly requested, still-pending hosted publication. @internal */
+  prepareHostedPublication: (transition: PreparedLiveMapAuthorityTransition) => HostedAggregateCommit;
   /** Detached resulting system root of one prepared transition, before acceptance. @internal */
   preparedSystemRoot: (transition: PreparedLiveMapAuthorityTransition) => HsonNode;
   accept: LiveMapTransitionController["acceptAuthority"];
@@ -371,10 +372,10 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   claimManagement: (owner: object) => void;
   releaseManagement: (owner: object) => void;
   commit: (writes: readonly LiveMapAggregateWrite[]) => LiveMapAggregateCommit;
-  /** Commit one already-planned document candidate through the map-global transition. */
-  commitDocumentMutation: <TOp extends LiveMapGraphOp>(
+  /** Submit an owned Document instruction to the map-global candidate. */
+  commitDocumentOperation: <TOp extends LiveMapGraphOp>(
     library: LiveMapLibraryIdentity,
-    candidate: PreparedDocumentMutation<TOp>,
+    operation: TOp,
   ) => LiveMapGraphCommit<TOp>;
   /** Exact selected-document evidence carried by one accepted aggregate commit. */
   documentCommitFor: (

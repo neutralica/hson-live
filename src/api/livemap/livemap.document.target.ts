@@ -20,7 +20,7 @@ export type LiveMapDocumentOperation = LiveMapDocumentMutationError["operation"]
 export function normalize_document_request_target(
   input: unknown,
   operation: LiveMapDocumentOperation,
-): LiveMapDocumentRequestTarget {
+): Readonly<{ kind: "path"; path: ReturnType<typeof validate_document_path> }> {
   if (!is_plain_record(input) || input.kind !== "path") {
     throw document_error("INVALID_DOCUMENT_TARGET", operation, "target must discriminate kind as path");
   }

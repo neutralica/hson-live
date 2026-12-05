@@ -323,7 +323,7 @@ export function make_hosted_commit(
         payload: encode_livemap_replay_transport([entry.projected]).payload,
       });
     const operation = evidence.domain === "data"
-      ? materialize_livemap_projected_op(require_single_projected_operation(evidence.payload))
+      ? materialize_livemap_projected_op(entry.projected ?? require_single_projected_operation(evidence.payload))
       : evidence.domain === "css" ? decode_hosted_css_operation(evidence.payload, binding.mode)
       : decode_hosted_graph_operation(evidence.payload, binding.mode);
     semantic.push(Object.freeze({ library: binding.name, operation }));

@@ -27,3 +27,7 @@ The first implementation slice separated the canonical Document handoff from the
 Milestone 2 is at the owner review boundary. Completed flat and scoped Documents can be installed and edited through the existing graph owner with no supplied authoring capability. The two-occurrence fixture verifies one coherent accepted deletion and complete rollback of a cross-Library batch. The exact candidate and validation are recorded in [EVIDENCE.md](EVIDENCE.md).
 
 The next implementation slice starts with the ordered semantic transition handoff and pre-acceptance Locus publication preparation described in [PLAN.md](PLAN.md). The public mixed-family dependency remains open. Keep all Milestone 3 changes outside this checkpoint.
+
+## Milestone 3
+
+Verified the clean managed tip `0a31f4c2`, tree `75121f93aef49951d24df1786f853244a1a70e47`, its records-only delta and the implementation parent `77331e69`. Main is clean at `df771cc4`. The scoped source map and implementation sequence are in [PLAN.md](PLAN.md).

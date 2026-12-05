@@ -2,7 +2,7 @@ import { require_interaction_system_internal } from "../../internal/interaction-
 import { assert_locus_interaction_binding } from "./locus.projection.js";
 import { is_Node } from "../../core/node-guards.js";
 import { has_part_connector } from "../livemap/livemap.document.construction-markers.js";
-import { prepare_locus_scoped_commit_internal } from "./locus.scoped-preparation.internal.js";
+import { prepare_locus_live_representation } from "./locus.live-projection.js";
 import type { JsonValue } from "../../core/types.js";
 import { type HsonDataValue, admit_data_input } from "../data/hson-data.js";
 import { capture_before_submission, capture_plain_instruction, freeze_owned_instruction } from "../../internal/capture-instruction.js";
@@ -36,6 +36,8 @@ export type LocusHostedAggregateOptions = Readonly<{
   onFault?: (cause: unknown) => void;
 }>;
 
+type CommitListener = (commit: HostedAggregateCommit, representation: ReturnType<typeof prepare_locus_live_representation>) => void;
+
 export type LocusHostedAggregate = Readonly<{
   map: LiveMap;
   readonly logicalMapId: string;
@@ -55,7 +57,7 @@ export type LocusHostedAggregate = Readonly<{
   /** @internal Ordered non-mutation barrier shared with aggregate mutations. */
   run_exclusive: <TResult>(operation: () => TResult | Promise<TResult>) => Promise<TResult>;
   /** Internal feed for connected publication of installed transitions. */
-  on_commit: (listener: (commit: HostedAggregateCommit) => void) => () => void;
+  on_commit: (listener: CommitListener) => () => void;
   dispose: () => void;
 }>;
 
@@ -71,7 +73,7 @@ export function create_locus_hosted_aggregate_internal(
   assert_locus_interaction_binding(aggregate.hostedRegistry());
   const authority = aggregate.hostedPosition().authority;
   const owner = Object.freeze({});
-  const commitListeners = new Set<(commit: HostedAggregateCommit) => void>();
+  const commitListeners = new Set<CommitListener>();
   let disposed = false;
   let faulted = false;
   let reservedDecision = false;
@@ -83,27 +85,21 @@ export function create_locus_hosted_aggregate_internal(
     transition: PreparedLiveMapAuthorityTransition,
     afterInstall?: () => void,
   ): HostedAggregateCommit => {
-    const hosted = transition.commit.hosted;
-    if (hosted === undefined) {
-      aggregate.discard(transition);
-      throw new Error("Hosted map-authority transition did not produce exact replay evidence.");
-    }
-    if (transition.commit.changed === false) {
-      // Consume the token with normal validity checks, without preparing or
-      // publishing an authority revision that did not occur.
-      aggregate.accept(transition);
-      return hosted;
-    }
+    let hosted: HostedAggregateCommit;
+    let representation: ReturnType<typeof prepare_locus_live_representation>;
     let releaseReservation: (() => void) | undefined;
-    let releaseWitness: (() => void) | void;
+    let releaseWitness: (() => void) | void = undefined;
     try {
-      if (hosted.replay.operations.some(entry => entry.scoped !== undefined || entry.flat !== undefined)) {
-        if (options.scopedDocuments === undefined && hosted.replay.operations.some(entry => entry.scoped !== undefined)) throw new Error("Scoped document publication requires Echo support.");
-        prepare_locus_scoped_commit_internal(options.map, transition);
+      hosted = aggregate.prepareHostedPublication(transition);
+      if (options.scopedDocuments === undefined && hosted.replay.operations.some(entry => entry.scoped !== undefined)) {
+        throw new Error("Scoped document publication requires Echo support.");
       }
-      releaseReservation = aggregate.reserve(transition);
-      reservedDecision = true;
-      releaseWitness = options.beforeInstall?.(transition, hosted);
+      representation = prepare_locus_live_representation(hosted);
+      if (transition.commit.changed) {
+        releaseReservation = aggregate.reserve(transition);
+        reservedDecision = true;
+        releaseWitness = options.beforeInstall?.(transition, hosted);
+      }
     } catch (cause) {
       aggregate.discard(transition);
       releaseReservation?.();
@@ -111,14 +107,17 @@ export function create_locus_hosted_aggregate_internal(
       if (disposed && !faulted) aggregate.releaseManagement(owner);
       throw cause;
     }
+    if (!transition.commit.changed) {
+      // Consume a no-op with the usual validity checks. It has no live successor.
+      aggregate.accept(transition);
+      return hosted;
+    }
     try {
-      const accepted = aggregate.accept(transition, afterInstall).commit;
-      const acceptedHosted = accepted.hosted;
-      if (acceptedHosted === undefined) throw new Error("Accepted hosted commit is unavailable.");
+      aggregate.accept(transition, afterInstall);
       for (const listener of [...commitListeners]) {
-        try { listener(acceptedHosted); } catch { /* External observers are isolated. */ }
+        try { listener(hosted, representation); } catch { /* External observers are isolated. */ }
       }
-      return acceptedHosted;
+      return hosted;
     } catch (cause) {
       faulted = true;
       try { options.onFault?.(cause); } catch { /* A failed installation leaves the authority fenced. */ }

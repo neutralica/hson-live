@@ -1,3 +1,4 @@
+import { selector_for_quid } from "../livetree/managers/css-render.js";
 import type { HsonNode } from "../../core/types.js";
 import { document_css_subject_identities, remap_portable_document_css_identities,
   translate_document_css_identities } from "../../internal/css/css-identity-translation.js";
@@ -61,12 +62,24 @@ export function assert_scoped_stylesheet_owners(occurrences: DocumentScopedQuadR
   const roots = new Set(occurrences.map(scope => JSON.stringify(scope.root)));
   const owners = new Set(subjects.filter(subject => roots.has(JSON.stringify(subject.path)))
     .map(subject => `[hson\\:quad="${subject.name}"]`));
+  assert_stylesheet_owners(css, owners);
+}
+
+function assert_stylesheet_owners(css: PortableDocumentStylesheetRecord, owners: ReadonlySet<string>): void {
   const pending = [...css.order];
   while (pending.length) {
     const entry = pending.pop()!;
     if (entry.owner !== undefined && !owners.has(entry.owner)) throw new TypeError("Part CSS owner must be a declared occurrence root.");
     if (entry.kind === "group") pending.push(...entry.entries);
   }
+}
+
+/** Validate installed scoped CSS and active ownership without capturing a portable graph. @internal */
+export function assert_runtime_scoped_stylesheet(candidate: PreparedDocumentScopedLibrary,
+  css = encode_portable_document_stylesheet(candidate.stylesheet)): void {
+  const demanded = document_css_subject_identities(css, "outbound");
+  encode_document_scoped_quads(candidate.scopes, candidate, demanded);
+  assert_stylesheet_owners(css, new Set(candidate.scopes.occurrences.map(scope => selector_for_quid(scope.rootQuid))));
 }
 
 /** Rename already qualified capture subjects independently of runtime issuance. @internal */

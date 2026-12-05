@@ -6,7 +6,7 @@ import { hsonLiveMap, hsonTransform, enable_interactions, add_interaction } from
 import { is_Node } from "../../src/core/node-guards.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
 import { create_locus_hosted_aggregate_internal as create, type LocusHostedAggregateStageWriter } from "../../src/api/locus/locus.aggregate.ts";
-import { prepare_locus_scoped_commit_internal as encode } from "../../src/api/locus/locus.scoped-preparation.internal.ts";
+import { prepare_locus_scoped_commit_internal as encode } from "../helpers/locus-scoped-publication.mts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { project_interaction_state_internal } from "../../src/api/interactions/interactions.projection.ts";
 import { project_authority_snapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";

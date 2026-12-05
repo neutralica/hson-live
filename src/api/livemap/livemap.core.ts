@@ -12,12 +12,12 @@ import { lower_document_css_command } from "../../internal/document-css-commands
 import { governed_document_element_target, governed_document_slot, governed_document_remove_slot, governed_document_insert_slot, governed_document_move_target } from "../../internal/governed-document.js";
 import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { encode_document_scoped_quads, make_document_scoped_quads } from "./livemap.document.scoped-quad.js";
-import { local_scoped_css_operation, prepare_document_scoped_css_operation, encode_document_scoped_effects, replay_document_scoped_effects } from "./livemap.document.scoped-effects.js";
+import { capture_document_scoped_css_effect, local_scoped_css_operation, prepare_document_scoped_css_operation, encode_document_scoped_effects, replay_document_scoped_effects } from "./livemap.document.scoped-effects.js";
 import { PART_COLLECTION_VALIDATION, assert_data_library_validation, own_data_library_validation, own_part_candidate, validate_data_library, read_admitted_part, read_admitted_part_member, validate_part_additions, assert_part_members_preserved, immutable_part_error, type DataLibraryValidation, type PartLibraryCandidate } from "./livemap.parts.js";
 import { allocate_livemap_quid } from "./livemap.quid-allocation.js";
 import { prepare_document_scoped_composition, prepare_document_scoped_operations, prepare_document_scoped_reconstruction, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import { prepare_document_scoped_library_styles, type PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { normalize_document_scoped_library_subjects, capture_document_scoped_library, decode_document_scoped_library, own_document_scopes, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import { assert_runtime_scoped_stylesheet, normalize_document_scoped_library_subjects, capture_document_scoped_library, decode_document_scoped_library, own_document_scopes, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import type { DocumentCompositionStyle, DocumentCompositionInteraction } from "./livemap.document.composition.js";
 import type { DocumentAuthoring } from "./livemap.document.authoring.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
@@ -75,7 +75,7 @@ import type { HsonSchema } from "../transform/transform.types.js";
 import { admit_portable_hson_node } from "../transform/utils/hson-utils/quid-ingress.js";
 import {
   LiveMapTransitionError,
-  make_livemap_transition_controller
+  make_livemap_transition_controller, type PreparedLiveMapAuthorityTransition,
 } from "./livemap.authority.js";
 import {
   clone_hson_graph_without_quids,
@@ -88,10 +88,9 @@ import {
   admit_public_document_graph_operation,
   lower_document_attrs_command,
   prepare_document_graph_operation,
-  type PreparedDocumentMutation
 } from "./livemap.document.mutation.js";
 import { LiveMapDocumentPathError, document_path_equal, resolve_document_path, validate_document_path } from "./livemap.document.path.js";
-import { preflight_livemap_document_identity_replay, livemap_document_identity_quid_unavailable, register_livemap_document_identity_candidate_commit } from "./livemap.document.registration.js";
+import { preflight_livemap_document_identity_replay, livemap_document_identity_quid_unavailable } from "./livemap.document.registration.js";
 import {
   clone_live_root,
   overwrite_hson_node,
@@ -156,7 +155,7 @@ import {
   make_livemap_library,
   make_livemap_library_registry,
   type LiveMapAggregateCommit,
-  type LiveMapAggregateOperation,
+  type LiveMapAggregateOperation, type LiveMapAuthorityTarget,
   type LiveMapAggregateWrite,
   type LiveMapLibraryIdentity,
   type LiveMapLibraryState,
@@ -180,7 +179,7 @@ import {
 import {
   livemap_projected_operation_equal,
 } from "./livemap.transport.js";
-import { materialize_livemap_projected_op, type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
+import { type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import { aggregate_write_ops, plan_write_ops, write_op_from_projected_effect, must_core_array_value, type LiveMapCoreWriteOp, type LiveMapPlannedOps } from "./livemap.data-planner.js";
 
 const hostedSnapshotProvenance = new WeakMap<object, Readonly<{
@@ -195,6 +194,14 @@ const hostedSnapshotProvenance = new WeakMap<object, Readonly<{
 const hostedCommitProvenance = new WeakMap<object, Readonly<{ owner: object; epoch: number; bytes: string }>>();
 
 /** Receiving-only evidence; never installed, published, or persisted. */
+// Shared empty input keeps unrelated local preparations free of receiving scratch.
+const no_flat_receiving_effects: ReadonlyMap<LiveMapLibraryIdentity, DocumentFlatEffect> = new Map();
+
+type DocumentPublicationEffect = Readonly<{
+  scoped?: import("./livemap.document.scoped-effects.js").DocumentScopedEffect;
+  flat?: DocumentFlatEffect;
+}>;
+
 type ReceivingReplayProvenance = Readonly<{
   operationIndex: number;
   /** Authenticated submitted contribution, before any synthetic composition. */
@@ -348,7 +355,6 @@ function make_livemap_registry_engine(
     overlay: import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay;
     operations: LiveMapGraphOp[];
     identityEffects: LiveMapDocumentIdentityEffect[];
-    sourceCandidate?: PreparedDocumentMutation;
     continuity?: "same-epoch" | "new-epoch";
   };
   type AggregateSystemCandidate = {
@@ -374,7 +380,8 @@ function make_livemap_registry_engine(
   }>;
 
   const aggregateObservers: Array<(commit: LiveMapAggregateCommit) => void> = [];
-  const preparedSystemRoots = new WeakMap<import("./livemap.authority.js").PreparedLiveMapAuthorityTransition, HsonNode>();
+  const preparedSystemRoots = new WeakMap<PreparedLiveMapAuthorityTransition, HsonNode>();
+  const pendingHostedPublication = new WeakMap<PreparedLiveMapAuthorityTransition, () => HostedAggregateCommit>();
   const aggregatePositionObservers: Array<Readonly<{
     listener: (revision: number) => void;
     phase: "published" | "installed";
@@ -421,6 +428,13 @@ function make_livemap_registry_engine(
   >();
   const documentRootByAggregate = new WeakMap<LiveMapAggregateCommit, Map<LiveMapLibraryIdentity, HsonNode>>();
   const aggregateByDocumentCommit = new WeakMap<LiveMapGraphCommit, LiveMapAggregateCommit>();
+  function retain_document_observation_roots(commit: LiveMapAggregateCommit): void {
+    let roots: Map<LiveMapLibraryIdentity, HsonNode> | undefined;
+    for (const library of libraryRegistry.all()) {
+      if (library.mode === "document") (roots ??= new Map()).set(library.identity, library.root);
+    }
+    if (roots !== undefined) documentRootByAggregate.set(commit, roots);
+  }
   let hostedRegistry: HostedRegistry | undefined;
   let hostedFence: HostedAuthorityFence | undefined;
   // An explicit authority replacement fences retained graph capabilities.
@@ -495,32 +509,35 @@ function make_livemap_registry_engine(
     return { ...portable, fence };
   }
 
-  function needs_hosted_commit(): boolean {
-    return clientComposition === undefined
-      && (exactHistoryEnabled || transitionController.managedExecutionOwner() !== undefined);
+  type SemanticChanges = Pick<LiveMapAggregateCommit, "changed" | "prevRev" | "rev" | "operations">;
+
+  function build_hosted_commit(input: SemanticChanges, documents?: ReadonlyMap<number, DocumentPublicationEffect>): HostedAggregateCommit {
+    const position = require_hosted_state();
+    const operations = documents === undefined ? input.operations
+      : input.operations.map((entry, index) => ({ ...entry, ...documents.get(index) }));
+    return make_hosted_commit(position.fence, position.registry, position.byIdentity, { ...input, operations });
   }
 
-  function hosted_commit_fields(
-    changed: boolean,
-    prevRev: number,
-    rev: number,
-    operations: readonly LiveMapAggregateOperation[],
-    hostedIncremental: boolean,
-  ): Readonly<{ hosted?: HostedAggregateCommit }> {
-    if (!needs_hosted_commit() && !(hostedIncremental && clientComposition === undefined)) return {};
-    const position = require_hosted_state();
-    const hosted = make_hosted_commit(position.fence, position.registry, position.byIdentity, {
-      changed,
-      prevRev,
-      rev,
-      operations,
-    });
-    if (exactHistoryEnabled) hostedCommitProvenance.set(hosted, Object.freeze({
+  function legacy_hosted_commit_fields(input: SemanticChanges, documents?: ReadonlyMap<number, DocumentPublicationEffect>):
+    Readonly<{ hosted?: HostedAggregateCommit }> {
+    if (!exactHistoryEnabled || clientComposition !== undefined) return {};
+    const hosted = build_hosted_commit(input, documents);
+    hostedCommitProvenance.set(hosted, Object.freeze({
       owner: mapIdentityEpoch.owner,
       epoch: mapIdentityEpoch.current(),
       bytes: JSON.stringify(hosted),
     }));
     return { hosted };
+  }
+
+  /** Read the stable candidate only while its original preparation is current. */
+  function prepare_hosted_publication(transition: PreparedLiveMapAuthorityTransition): HostedAggregateCommit {
+    transitionController.assertPreparedAuthority(transition);
+    if (clientComposition !== undefined) throw new Error("Receiving transitions cannot publish Locus authority evidence.");
+    const hosted = transition.commit.hosted ?? pendingHostedPublication.get(transition)?.();
+    if (hosted === undefined) throw new Error("Prepared Locus publication evidence is unavailable.");
+    transitionController.assertPreparedAuthority(transition);
+    return hosted;
   }
 
   function require_library(identity: LiveMapLibraryIdentity): LiveMapLibraryState {
@@ -966,25 +983,16 @@ function make_livemap_registry_engine(
 
   function prepare_authority_transition(
     writes: readonly LiveMapAggregateWrite[],
-    preparedDocuments: readonly Readonly<{
-      library: LiveMapLibraryIdentity;
-      root: HsonNode;
-      overlay: import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay;
-      operations: readonly LiveMapGraphOp[];
-      identityEffects: readonly LiveMapDocumentIdentityEffect[];
-      issuedLedger?: LiveMapIssuedQuidLedger;
-      sourceCandidate?: PreparedDocumentMutation;
-      continuity?: "same-epoch" | "new-epoch";
-    }>[] = [],
     hostedIncremental = false,
     scopedDocuments = transitionController.managedExecutionOwner() === undefined,
     receivingScoped?: ReadonlyMap<LiveMapAggregateWrite, import("./livemap.document.scoped-effects.js").DocumentScopedEffect>,
     receivingRevision?: number,
     entryManagementFence?: () => void,
-    receivingFlat: ReadonlyMap<LiveMapLibraryIdentity, DocumentFlatEffect> = new Map(),
+    receivingFlat: ReadonlyMap<LiveMapLibraryIdentity, DocumentFlatEffect> = no_flat_receiving_effects,
     receivingProvenance?: ReadonlyMap<LiveMapAggregateWrite | DocumentFlatEffect, ReceivingReplayProvenance>,
-  ): import("./livemap.authority.js").PreparedLiveMapAuthorityTransition {
+  ): PreparedLiveMapAuthorityTransition {
     const managementOwner = transitionController.managedExecutionOwner();
+    const capturePublication = clientComposition === undefined && (exactHistoryEnabled || managementOwner !== undefined);
     // Replay must retain the grant captured before caller-controlled decoding.
     // Direct aggregate preparation captures before inspecting writes/operations.
     const assertManagementCurrent = entryManagementFence ?? (managementOwner === undefined ? undefined
@@ -997,11 +1005,7 @@ function make_livemap_registry_engine(
         throw new Error("Client LiveMap transition belongs to another manager.");
       }
       const managed = executing !== undefined;
-      const touched = [
-        ...writes.map((write) => write.target),
-        ...preparedDocuments.map((entry) => aggregate_target(entry.library, [])),
-      ];
-      for (const target of touched) {
+      for (const { target } of writes) {
         if (target.domain === "system") continue;
         const projected = clientComposition.projected.has(target.library);
         if (managed !== projected) {
@@ -1025,22 +1029,35 @@ function make_livemap_registry_engine(
       transitionController.assertLocalIdentityAllowed();
       if (transitionController.generation !== preparedGeneration) throw new Error("Scoped transition preparation changed.");
     };
-    const scopedCandidates = new Map<LiveMapLibraryIdentity, PreparedDocumentScopedLibrary>();
-    const scopedOrdinals = new Map<LiveMapLibraryIdentity, number>();
+    let scopedCandidates: Map<LiveMapLibraryIdentity, PreparedDocumentScopedLibrary> | undefined;
+    let scopedOrdinals: Map<LiveMapLibraryIdentity, number> | undefined;
     const prevRev = mapRevision;
     const preparedIdentityGeneration = identityGeneration;
     const candidates = new Map<LiveMapLibraryIdentity, AggregateCandidate>();
+    const emit_data = (planned: LiveMapPlannedOps, targetFor: (path: LivePath) => LiveMapAuthorityTarget): void => {
+      for (const [index, operation] of planned.ops.entries()) {
+        const projected = planned.effects[index];
+        if (projected === undefined) throw new Error("Planned Data effect is incomplete.");
+        append({ target: targetFor(operation.path), operation, projected });
+      }
+    };
     const constructionClaims: { library: LiveMapLibraryIdentity; quid: string }[] = [];
-    const cssCandidates = new Map<LiveMapLibraryIdentity, Readonly<{
+    let cssCandidates: Map<LiveMapLibraryIdentity, Readonly<{
       before: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
       after: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
-    }>>();
+    }>> | undefined;
     let systemCandidate: AggregateSystemCandidate | undefined;
     const replayingSystem = writes.some((write) => write.kind === "replay-data");
     const initialActiveQuids = aggregate_quid_locations(libraryRegistry.all());
     let stagedIssuedLedger = mapIdentityEpoch.issued();
     const operations: LiveMapAggregateOperation[] = [];
-    const receivingFlatCssPositions = new Map<LiveMapLibraryIdentity, number>();
+    let submittedIndex: number | undefined;
+    let publicationEffects: Map<number, DocumentPublicationEffect> | undefined;
+    const append = (entry: LiveMapAggregateOperation, evidence?: DocumentPublicationEffect): void => {
+      if (capturePublication && evidence !== undefined) (publicationEffects ??= new Map()).set(operations.length, evidence);
+      operations.push(submittedIndex === undefined ? entry : { ...entry, submittedIndex });
+    };
+    const receivingFlatCssPositions = receivingFlat.size === 0 ? undefined : new Map<LiveMapLibraryIdentity, number>();
     const merge_issued_ledgers = (
       left: LiveMapIssuedQuidLedger,
       right: LiveMapIssuedQuidLedger,
@@ -1174,16 +1191,7 @@ function make_livemap_registry_engine(
       const candidate = system_candidate();
       const localWrite: LiveMapCoreWriteOp = { kind: "replace", path: ["descriptors"], value };
       const planned = plan_write_ops(candidate.root, [localWrite]);
-      for (let index = 0; index < planned.ops.length; index += 1) {
-        const projected = planned.effects[index];
-        const operation = planned.ops[index];
-        if (projected === undefined || operation === undefined) throw new Error("Interaction path rewrite evidence is incomplete.");
-        operations.push(Object.freeze({
-          target: aggregate_system_target(candidate.system.identity, operation.path),
-          operation,
-          projected,
-        }));
-      }
+      emit_data(planned, path => aggregate_system_target(candidate.system.identity, path));
     };
     const planned_quid_is_active = (quid: string): boolean => {
       for (const library of libraryRegistry.all()) {
@@ -1218,84 +1226,21 @@ function make_livemap_registry_engine(
       );
     };
 
-    for (const prepared of preparedDocuments) {
-      const library = require_library(prepared.library);
-      if (library.documentScopes !== undefined) throw new Error("Prepared document replacement requires complete scoped effects.");
-      if (library.mode !== "document" || library.documentOverlay === undefined) {
-        throw new Error("Prepared document effects require a document application Library.");
-      }
-      if (candidates.has(library.identity)) {
-        throw new Error("One authority transition cannot install two prepared candidates for one document Library.");
-      }
-      const admittedRoot = admit_owned_livemap_root(prepared.root, "document", "LiveMap.preparedDocument");
-      aggregateCandidateRootsCloned += 1;
-      const baseRoot = clone_live_root(library.root);
-      const candidate: AggregateDocumentCandidate = {
-        library,
-        baseRoot,
-        root: admittedRoot,
-        overlay: prepared.overlay,
-        operations: [...prepared.operations],
-        identityEffects: [...prepared.identityEffects],
-        ...(prepared.sourceCandidate === undefined ? {} : { sourceCandidate: prepared.sourceCandidate }),
-        ...(prepared.continuity === undefined ? {} : { continuity: prepared.continuity }),
-      };
-      if (canonical_graph_equal(library.root, admittedRoot)
-        && livemap_document_identity_overlay_equal(prepared.overlay, library.documentOverlay)
-        && prepared.issuedLedger === undefined) {
-        candidate.operations.length = 0;
-        candidate.identityEffects.length = 0;
-      }
-      const replacesRoot = candidate.operations.some((operation) => operation.op === "replace-root");
-      if (!replacesRoot) {
-        stage_candidate_identity(
-          livemap_document_identity_quids(library.documentOverlay),
-          livemap_document_identity_quids(candidate.overlay),
-        );
-        if (prepared.issuedLedger !== undefined) {
-          stagedIssuedLedger = merge_issued_ledgers(stagedIssuedLedger, prepared.issuedLedger);
-        }
-      }
-      for (const operation of candidate.operations) {
-        operations.push(Object.freeze({
-          target: aggregate_target(library.identity, document_operation_path(operation)),
-          operation,
-        }));
-        stage_interaction_paths(library, library.root, library.documentOverlay, candidate.overlay, operation);
-      }
-      candidates.set(library.identity, candidate);
-    }
-
     for (const [expandedWriteIndex, submittedWrite] of writes.entries()) {
       let write = submittedWrite;
       const operationIndex = receivingProvenance?.get(submittedWrite)?.operationIndex ?? expandedWriteIndex;
+      submittedIndex = operationIndex;
       try {
         if (write.target.domain === "system") {
           const system = require_system(write.target.system);
-          systemCandidate ??= {
-            system,
-            baseRoot: clone_live_root(system.root),
-            root: clone_live_root(system.root),
-          };
-          const candidate = systemCandidate;
+          const candidate = system_candidate();
           const target = aggregate_system_target(system.identity, write.target.path);
           if (write.kind === "graph" || write.kind === "ensure-quid" || write.kind === "css") {
             throw new Error("Transactional Hson system state cannot own graph identity.");
           }
           if (write.kind === "replay-data") {
-            const currentValue = project_live_path(candidate.root, write.operation.path);
-            must_replay_value(write.operation.path, write.operation.prev, currentValue, operationIndex);
-            const localWrite = write_op_from_projected_effect(write.operation);
-            const planned = plan_write_ops(candidate.root, [localWrite]);
-            const nextValue = project_live_path(candidate.root, write.operation.path);
-            must_replay_value(write.operation.path, write.operation.next, nextValue, operationIndex);
-            must_replay_operation(write.operation, planned.effects, operationIndex, true);
-
-            operations.push(Object.freeze({
-              target,
-              operation: materialize_livemap_projected_op(write.operation),
-              projected: write.operation,
-            }));
+            const { planned } = plan_received_data_operation(candidate.root, write.operation, operationIndex);
+            emit_data(planned, () => target);
             continue;
           }
           // Earlier Document operations have already maintained these subjects.
@@ -1307,18 +1252,7 @@ function make_livemap_registry_engine(
           }
           const localWrites = aggregate_write_ops(write, candidate.root);
           const planned = plan_write_ops(candidate.root, localWrites);
-          for (let index = 0; index < planned.ops.length; index += 1) {
-            const operation = planned.ops[index];
-            const projected = planned.effects[index];
-            if (operation === undefined || projected === undefined) {
-              throw new Error("System-state operation evidence is incomplete.");
-            }
-            operations.push(Object.freeze({
-              target: aggregate_system_target(system.identity, operation.path),
-              operation,
-              projected,
-            }));
-          }
+          emit_data(planned, path => aggregate_system_target(system.identity, path));
           continue;
         }
         if (write.kind === "interaction") throw new Error("Interaction edits require canonical system state.");
@@ -1332,12 +1266,8 @@ function make_livemap_registry_engine(
             must_replay_value(write.operation.path, write.operation.prev, replay.before, operationIndex);
             must_replay_value(write.operation.path, write.operation.next, replay.after, operationIndex);
             must_replay_operation(write.operation, effects, operationIndex);
-            operations.push(Object.freeze({ target: aggregate_target(library.identity, write.target.path),
-              operation: materialize_livemap_projected_op(write.operation), projected: write.operation }));
-          } else for (let index = 0; index < ops.length; index++) {
-            const operation = ops[index]!, projected = effects[index]!;
-            operations.push(Object.freeze({ target: aggregate_target(library.identity, operation.path), operation, projected }));
-          }
+            emit_data({ ops, effects }, () => aggregate_target(library.identity, write.target.path));
+          } else emit_data({ ops, effects }, path => aggregate_target(library.identity, path));
           continue;
         }
         if (write.kind === "graph" && write.assertDocumentShape !== undefined) {
@@ -1386,9 +1316,9 @@ function make_livemap_registry_engine(
         // still opt into scoped preparation explicitly; replay supplies its own evidence.
         // Installed empty scopes and earlier operations in this batch retain provenance.
         const scoped = receivingScoped?.has(write) || scopedDocuments && (library.documentScopes !== undefined
-          || scopedCandidates.has(library.identity) || write.kind === "graph" && write.operation.op === "replace-root"
+          || scopedCandidates?.has(library.identity) || write.kind === "graph" && write.operation.op === "replace-root"
           || is_Node(incoming) && has_part_connector(incoming));
-        if (!scopedDocuments && !receivingScoped?.has(write) && (library.documentScopes !== undefined || scopedCandidates.has(library.identity))) {
+        if (!scopedDocuments && !receivingScoped?.has(write) && (library.documentScopes !== undefined || scopedCandidates?.has(library.identity))) {
           throw new Error("Scoped document effects require private Locus/Echo preparation.");
         }
         if (write.kind === "css" && write.cssCommand !== undefined) {
@@ -1396,7 +1326,7 @@ function make_livemap_registry_engine(
             assertScopedCurrent();
           }
           if (library.mode !== "document" || target.path.length !== 0) throw new Error("CSS commands require a document Library root.");
-          const operation = lower_document_css_command(cssCandidates.get(library.identity)?.after ?? stylesheet(library.identity), write.cssCommand, name => {
+          const operation = lower_document_css_command(cssCandidates?.get(library.identity)?.after ?? stylesheet(library.identity), write.cssCommand, name => {
             const candidate = candidate_for(library.identity);
             if (!is_aggregate_document_candidate(candidate)) return undefined;
             const subject = resolve_document_quad(candidate.root, candidate.overlay, library.documentQuads, name, undefined);
@@ -1414,52 +1344,55 @@ function make_livemap_registry_engine(
           if (!is_aggregate_document_candidate(candidate)) throw new Error("Scoped operations require a document Library.");
           assertScopedCurrent();
           const context = { owner: library.identity, root: candidate.root, overlay: candidate.overlay, issued: stagedIssuedLedger };
-          const previous = scopedCandidates.get(library.identity);
+          const previous = scopedCandidates?.get(library.identity);
           const before: PreparedDocumentScopedLibrary = previous === undefined ? {
             ...context,
             scopes: library.documentScopes ?? make_document_scoped_quads(context,
               [...(retain_document_quad_bindings(library.documentQuads, candidate.overlay)?.byName ?? [])]
                 .map(([name, quid]) => ({ name, quid, kind: "element" })), []),
-            stylesheet: cssCandidates.get(library.identity)?.after ?? stylesheet(library.identity),
+            stylesheet: cssCandidates?.get(library.identity)?.after ?? stylesheet(library.identity),
             effects: undefined, identityEffects: [], initialStyles: [], steps: [],
             changed: false, assertCurrent: assertScopedCurrent,
           } : { ...previous, issued: stagedIssuedLedger };
           const receiving = receivingScoped?.get(write);
           const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent,
             readPart: readPartCandidate, lowerAuthored: authoring?.lower };
-          const ordinal = scopedOrdinals.get(library.identity) ?? 0;
+          const ordinal = scopedOrdinals?.get(library.identity) ?? 0;
           const next = receiving === undefined
-            ? write.kind === "css" ? prepare_document_scoped_css_operation(before, canonical_portable_document_css_op(write.operation), ordinal)
+            ? write.kind === "css" ? prepare_document_scoped_css_operation(before, canonical_portable_document_css_op(write.operation), ordinal, capturePublication)
             : prepare_document_scoped_library_styles(prepare_document_scoped_operations(before, before.scopes, [write.operation],
-              scopedAuthority), before.stylesheet, before, true)
+              scopedAuthority), before.stylesheet, before, capturePublication)
             : replay_document_scoped_effects(before, encode_document_scoped_effects([receiving]), scopedAuthority,
               () => {}, ordinal); // Schema validates the complete transaction below.
           if (!next.changed && receiving === undefined) {
             // An omitted insertion must not promote a flat document merely because
             // another Library changes in the same aggregate operation.
-            if (next.steps.length !== 0 || previous !== undefined || library.documentScopes !== undefined) scopedCandidates.set(library.identity, before);
+            if (next.steps.length !== 0 || previous !== undefined || library.documentScopes !== undefined) (scopedCandidates ??= new Map()).set(library.identity, before);
             continue;
           }
           const step = next.steps[0], effect = next.effects?.[0];
-          if (write.kind === "graph" && step === undefined || effect === undefined || next.effects?.length !== 1) throw new Error("Missing scoped document operation evidence.");
-          // Receiving CSS references have already been resolved and recaptured locally.
-          const operation = write.kind === "graph" ? step!.operation : local_scoped_css_operation(effect);
-          operations.push(Object.freeze({ target: aggregate_target(library.identity, write.kind === "css" ? [] : document_operation_path(step!.operation)),
-            operation, scoped: Object.freeze({ ...effect, ordinal }) }));
-          let installed = next;
+          if (write.kind === "graph" && step === undefined
+            || (capturePublication || receiving !== undefined) && (effect === undefined || next.effects?.length !== 1)) {
+            throw new Error("Missing scoped document operation evidence.");
+          }
+          // A receiver recaptures CSS references in its own runtime coordinates.
+          const operation = write.kind === "graph" ? step!.operation
+            : effect === undefined ? write.operation : local_scoped_css_operation(effect);
+          append(Object.freeze({
+            target: aggregate_target(library.identity, write.kind === "css" ? [] : document_operation_path(step!.operation)),
+            operation,
+          }), effect === undefined ? undefined : { scoped: Object.freeze({ ...effect, ordinal }) });
           let nextOrdinal = ordinal + 1;
           if (write.kind === "graph" && receiving === undefined && managementOwner === undefined
             && !portable_document_stylesheet_equal(before.stylesheet, next.stylesheet)) {
             const cssOperation = { domain: "css" as const, kind: "replace" as const,
               stylesheet: encode_portable_document_stylesheet(next.stylesheet) };
-            installed = prepare_document_scoped_css_operation(next, cssOperation, nextOrdinal);
-            const cssEffect = installed.effects?.[0];
-            if (cssEffect === undefined) throw new Error("Missing scoped stylesheet replacement evidence.");
-            operations.push(Object.freeze({ target: aggregate_target(library.identity, []), operation: cssOperation,
-              scoped: Object.freeze(cssEffect) }));
+            const scoped = capturePublication ? capture_document_scoped_css_effect(next, next, cssOperation, nextOrdinal) : undefined;
+            append(Object.freeze({ target: aggregate_target(library.identity, []), operation: cssOperation }),
+              scoped === undefined ? undefined : { scoped });
             nextOrdinal += 1;
           }
-          scopedOrdinals.set(library.identity, nextOrdinal);
+          (scopedOrdinals ??= new Map()).set(library.identity, nextOrdinal);
           if (step !== undefined) stage_interaction_paths(library, candidate.root, candidate.overlay, next.overlay, step.operation, step.interactions);
           for (const quid of livemap_document_identity_quids(next.overlay)) {
             if (candidate.overlay.pathForQuid(quid) === undefined) constructionClaims.push({ library: library.identity, quid });
@@ -1473,15 +1406,15 @@ function make_livemap_registry_engine(
             if (step.operation.op === "replace-root") candidate.continuity = "same-epoch";
           }
           candidate.identityEffects.push(...next.identityEffects);
-          scopedCandidates.set(library.identity, installed);
-          cssCandidates.set(library.identity, { before: cssCandidates.get(library.identity)?.before ?? stylesheet(library.identity), after: installed.stylesheet });
+          (scopedCandidates ??= new Map()).set(library.identity, next);
+          (cssCandidates ??= new Map()).set(library.identity, { before: cssCandidates?.get(library.identity)?.before ?? stylesheet(library.identity), after: next.stylesheet });
           continue;
         }
         if (write.kind === "css" && receivingFlat.has(library.identity)) {
           // Keep the accepted cross-Library position while deferring correspondence
           // translation until the complete graph candidate has been authenticated.
-          receivingFlatCssPositions.set(library.identity, operations.length);
-          operations.push({ target, operation: write.operation });
+          receivingFlatCssPositions!.set(library.identity, operations.length);
+          append({ target, operation: write.operation });
           continue;
         }
         if (write.kind === "css") {
@@ -1489,13 +1422,13 @@ function make_livemap_registry_engine(
             throw new Error("CSS operations require a document Library root.");
           }
           const operation = canonical_portable_document_css_op(write.operation);
-          const current = cssCandidates.get(library.identity)?.after ?? stylesheet(library.identity);
+          const current = cssCandidates?.get(library.identity)?.after ?? stylesheet(library.identity);
           const next = apply_portable_document_css_op(current, operation);
           if (!portable_document_stylesheet_equal(current, next)) {
-            cssCandidates.set(library.identity, Object.freeze({
-              before: cssCandidates.get(library.identity)?.before ?? current, after: next,
+            (cssCandidates ??= new Map()).set(library.identity, Object.freeze({
+              before: cssCandidates?.get(library.identity)?.before ?? current, after: next,
             }));
-            operations.push(Object.freeze({ target, operation }));
+            append(Object.freeze({ target, operation }));
           }
           continue;
         }
@@ -1528,7 +1461,7 @@ function make_livemap_registry_engine(
             candidate.overlay = planned.overlay;
             candidate.operations.push(planned.operation);
             candidate.identityEffects.push(...planned.identityEffects);
-            operations.push(Object.freeze({
+            append(Object.freeze({
               target: aggregate_target(library.identity, document_operation_path(planned.operation)),
               operation: planned.operation,
             }));
@@ -1560,7 +1493,7 @@ function make_livemap_registry_engine(
             livemap_projected_identity_quids(nextOverlay),
           );
           candidate.overlay = nextOverlay;
-          operations.push(Object.freeze({
+          append(Object.freeze({
             target,
             operation: Object.freeze({
               domain: "graph" as const,
@@ -1572,15 +1505,7 @@ function make_livemap_registry_engine(
           continue;
         }
         if (write.kind === "replay-data") {
-          const currentValue = project_live_path(candidate.root, write.operation.path);
-          must_replay_value(write.operation.path, write.operation.prev, currentValue, operationIndex);
-          const localWrite = write_op_from_projected_effect(write.operation);
-          // Accepted identity retirement remains a semantic operation in a fresh receiver,
-          // even when that runtime has never issued the source subtree's identities.
-          const planned = plan_write_ops(candidate.root, [localWrite], candidate.overlay, true);
-          const nextValue = project_live_path(candidate.root, write.operation.path);
-          must_replay_value(write.operation.path, write.operation.next, nextValue, operationIndex);
-          must_replay_operation(write.operation, planned.effects, operationIndex);
+          const { localWrite, planned } = plan_received_data_operation(candidate.root, write.operation, operationIndex, candidate.overlay);
           const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
           if (!(localWrite.kind === "replace" && localWrite.path.length === 0)) {
             stage_candidate_identity(
@@ -1590,11 +1515,7 @@ function make_livemap_registry_engine(
           }
 
           candidate.overlay = nextOverlay;
-          operations.push(Object.freeze({
-            target,
-            operation: materialize_livemap_projected_op(write.operation),
-            projected: write.operation,
-          }));
+          emit_data(planned, () => target);
           continue;
         }
         const localWrites = aggregate_write_ops(write, candidate.root);
@@ -1608,22 +1529,13 @@ function make_livemap_registry_engine(
         }
 
         candidate.overlay = nextOverlay;
-        for (let index = 0; index < planned.ops.length; index += 1) {
-          const operation = planned.ops[index];
-          const projected = planned.effects[index];
-          if (operation === undefined || projected === undefined) {
-            throw new Error("Aggregate projected operation evidence is incomplete.");
-          }
-          operations.push(Object.freeze({
-            target: aggregate_target(library.identity, operation.path),
-            operation,
-            projected,
-          }));
-        }
+        emit_data(planned, path => aggregate_target(library.identity, path));
       } catch (cause) {
         with_livemap_replay_operation_index(receivingProvenance?.get(submittedWrite)?.operationIndex, () => { throw cause; });
       }
     }
+
+    submittedIndex = undefined;
 
     // Authenticate every completed flat candidate before any receiving identity demand.
     for (const [identity, effect] of receivingFlat) {
@@ -1662,10 +1574,10 @@ function make_livemap_registry_engine(
         });
         const translated = translate_document_css_identities(effect.css, "inbound", { associations, assertCurrent: assertPreparationCurrent }, true);
         const after = decode_portable_document_stylesheet(translated);
-        cssCandidates.set(identity, { before: stylesheet(identity), after });
-        const position = receivingFlatCssPositions.get(identity);
+        (cssCandidates ??= new Map()).set(identity, { before: stylesheet(identity), after });
+        const position = receivingFlatCssPositions!.get(identity);
         if (position === undefined) throw new Error("Flat correspondence requires its accepted CSS operation.");
-        operations[position] = { target: aggregate_target(identity, []), operation: { domain: "css", kind: "replace", stylesheet: translated } };
+        operations[position] = { ...operations[position]!, operation: { domain: "css", kind: "replace", stylesheet: translated } };
       });
     }
 
@@ -1732,7 +1644,7 @@ function make_livemap_registry_engine(
     for (const candidate of candidates.values()) {
       aggregateSchemaValidations += 1;
       if (is_aggregate_document_candidate(candidate)) {
-        const scoped = scopedCandidates.get(candidate.library.identity);
+        const scoped = scopedCandidates?.get(candidate.library.identity);
         if (scoped !== undefined) finish_scoped_preparation(scoped, candidate.operations);
         else if (candidate.library.hsonSchema !== undefined) {
           must_hson_schema_root(candidate.library.hsonSchema, candidate.root);
@@ -1806,9 +1718,8 @@ function make_livemap_registry_engine(
       validate_final_schema(systemCandidate.system.key === INTERACTION_RESERVED_LIBRARY_KEY
         ? interaction_state_schema_internal() : systemCandidate.system.hsonSchema, root, aggregate_system_target(systemCandidate.system.identity, []));
       if (systemCandidate.system.key === INTERACTION_RESERVED_LIBRARY_KEY) {
-        // The exact-root bound applies to the accumulated canonical interaction
-        // state, independently of how the transition encodes its operations.
-        encode_hosted_root(root);
+        // Legacy history and detached receiving still guarantee their exact-root representation.
+        if (exactHistoryEnabled || hostedIncremental) encode_hosted_root(root);
       } else {
         // Detached, unnamed registry engines may exercise a broad Data Schema.
         const value = root.$_tag === ROOT_TAG ? root.$_content[0] : root;
@@ -1830,7 +1741,7 @@ function make_livemap_registry_engine(
             documentQuads: retain_document_quad_bindings(library.documentQuads, candidate.overlay),
             projectedOverlay: undefined }
           : { root: candidate.root, documentOverlay: undefined, projectedOverlay: candidate.overlay }),
-        ...(cssCandidates.has(library.identity) ? { stylesheet: cssCandidates.get(library.identity)!.after } : {}),
+        ...(cssCandidates?.has(library.identity) ? { stylesheet: cssCandidates?.get(library.identity)!.after } : {}),
       };
     });
     // Admit unused additions at the existing final validation boundary. A
@@ -1841,23 +1752,23 @@ function make_livemap_registry_engine(
     }
     for (const state of afterStates) {
       if (state.mode !== "document" || !candidates.has(state.identity) || state.stylesheet === undefined) continue;
-      if (scopedCandidates.has(state.identity)) continue;
+      if (scopedCandidates?.has(state.identity)) continue;
       const next = retire_part_styles(state.stylesheet, new Set(livemap_document_identity_quids(require_document_overlay(state.documentOverlay))));
       if (!portable_document_stylesheet_equal(next, state.stylesheet)) {
-        const before = cssCandidates.get(state.identity)?.before ?? stylesheet(state.identity);
-        cssCandidates.set(state.identity, { before, after: next });
+        const before = cssCandidates?.get(state.identity)?.before ?? stylesheet(state.identity);
+        (cssCandidates ??= new Map()).set(state.identity, { before, after: next });
         state.stylesheet = next;
-        operations.push({ target: aggregate_target(state.identity, []), operation: { domain: "css", kind: "replace", stylesheet: encode_portable_document_stylesheet(next) } });
+        append({ target: aggregate_target(state.identity, []), operation: { domain: "css", kind: "replace", stylesheet: encode_portable_document_stylesheet(next) } });
       }
     }
     for (const state of afterStates) {
-      if (state.mode === "document" && (candidates.has(state.identity) || cssCandidates.has(state.identity))) {
+      if (state.mode === "document" && (candidates.has(state.identity) || cssCandidates?.has(state.identity))) {
         assert_complete_document(state.root, render_portable_document_stylesheet_carriers(state.stylesheet ?? empty_portable_document_stylesheet()));
       }
     }
     const afterActive = aggregate_quid_locations(afterStates);
     const nextQuadBindings = new Map([...candidates.values()].flatMap(candidate => is_aggregate_document_candidate(candidate)
-      ? [[candidate.library.identity, scopedCandidates.has(candidate.library.identity) ? scoped_aliases(scopedCandidates.get(candidate.library.identity)!)
+      ? [[candidate.library.identity, scopedCandidates?.has(candidate.library.identity) ? scoped_aliases(scopedCandidates?.get(candidate.library.identity)!)
         : retain_document_quad_bindings(candidate.library.documentQuads, candidate.overlay)] as const] : []));
     for (const [quid, beforeTarget] of beforeActive) {
       const afterTarget = afterActive.get(quid);
@@ -1874,7 +1785,7 @@ function make_livemap_registry_engine(
         && candidate.continuity !== "same-epoch");
     const retainsIdentityEpoch = [...candidates.values()].some((candidate) => is_aggregate_document_candidate(candidate)
       && candidate.operations.some((operation) => operation.op === "replace-root")
-      && candidate.continuity === "same-epoch" && !scopedCandidates.has(candidate.library.identity));
+      && candidate.continuity === "same-epoch" && !scopedCandidates?.has(candidate.library.identity));
     if (resetsIdentityEpoch && libraryRegistry.size() !== 1) {
       throw new Error("Whole-root replacement cannot reset a map-global QUID epoch across multiple application Libraries.");
     }
@@ -1892,10 +1803,14 @@ function make_livemap_registry_engine(
       : merge_issued_ledgers(validatedLedger, stagedIssuedLedger);
     const finalLedger = nextLedger ?? make_livemap_issued_quid_ledger(afterActive.keys());
     for (const state of afterStates) {
-      if (scopedCandidates.has(state.identity)) continue; // Complete scoped capture already validated this candidate.
-      if (candidates.has(state.identity) || cssCandidates.has(state.identity)) portable_quads(state, finalLedger);
-      if (state.mode === "document"
-        && (candidates.has(state.identity) || cssCandidates.has(state.identity))
+      const scoped = scopedCandidates?.get(state.identity);
+      if (scoped !== undefined) {
+        if (!capturePublication && scoped.effects === undefined) assert_runtime_scoped_stylesheet({ ...scoped, issued: finalLedger });
+        continue;
+      }
+      if (state.mode !== "document" || !(candidates.has(state.identity) || cssCandidates?.has(state.identity))) continue;
+      const final = portable_quads(state, finalLedger);
+      if ((capturePublication || hostedIncremental || receivingFlat.has(state.identity))
         && (receivingFlat.has(state.identity) || [state.stylesheet, require_library(state.identity).stylesheet].some(css => css !== undefined
           && document_css_subject_identities(encode_portable_document_stylesheet(css), "outbound").length > 0))) {
         const index = operations.findIndex(entry => entry.target.domain === "application" && entry.target.library === state.identity);
@@ -1903,7 +1818,7 @@ function make_livemap_registry_engine(
         // Received correspondence still has to reproduce an accepted effect.
         if (index < 0 && !receivingFlat.has(state.identity)) continue;
         if (hostedIncremental && !receivingFlat.has(state.identity)) throw new Error("Hosted incremental subject-owned CSS requires authenticated flat correspondence.");
-        const previous = require_library(state.identity), before = portable_quads(previous), final = portable_quads(state, finalLedger);
+        const previous = require_library(state.identity), before = portable_quads(previous);
         const graphs = operations.filter(entry => entry.target.domain === "application" && entry.target.library === state.identity)
           .flatMap(entry => "domain" in entry.operation && entry.operation.domain === "graph" && entry.operation.op !== "ensure-quid"
             ? [encode_scoped_effect_graph_operation(entry.operation)] : []);
@@ -1915,7 +1830,7 @@ function make_livemap_registry_engine(
           if (JSON.stringify(effect) !== JSON.stringify(received)) throw new Error("Flat replay does not reproduce accepted transaction effects.");
         });
         if (index < 0) throw new Error("Flat correspondence requires an accepted document operation.");
-        operations[index] = { ...operations[index]!, flat: effect };
+        if (capturePublication) (publicationEffects ??= new Map()).set(index, { flat: effect });
       }
     }
     assertPreparationCurrent();
@@ -1928,10 +1843,8 @@ function make_livemap_registry_engine(
       if (!is_aggregate_document_candidate(candidate)) continue;
       for (const operation of candidate.operations) documentDescriptions.set(operation, own_commit_description(operation));
     }
-    const descriptions = new Map(operations.map(entry => [entry.operation,
-      documentDescriptions.get(entry.operation) ?? own_commit_description(entry.operation)]));
     const publishedOperations = Object.freeze(operations.map(entry => Object.freeze({
-      ...entry, operation: descriptions.get(entry.operation)!,
+      ...entry, operation: documentDescriptions.get(entry.operation) ?? own_commit_description(entry.operation),
     })));
     const commit: LiveMapAggregateCommit = Object.freeze({
       kind: "aggregate",
@@ -1939,7 +1852,7 @@ function make_livemap_registry_engine(
       prevRev,
       rev,
       operations: publishedOperations,
-      ...hosted_commit_fields(changed, prevRev, rev, publishedOperations, hostedIncremental),
+      ...legacy_hosted_commit_fields({ changed, prevRev, rev, operations: publishedOperations }, publicationEffects),
     });
     const documentCommits = new Map<LiveMapLibraryIdentity, LiveMapGraphCommit<LiveMapGraphOp>>();
     for (const candidate of candidates.values()) {
@@ -1950,23 +1863,11 @@ function make_livemap_registry_engine(
         rev: commit.rev,
         ops: Object.freeze(candidate.operations.map(operation => documentDescriptions.get(operation)!)),
       });
-      if (candidate.sourceCandidate !== undefined) {
-        register_livemap_document_identity_candidate_commit(candidate.sourceCandidate, documentCommit);
-      }
       register_livemap_document_identity_effects(documentCommit, candidate.identityEffects);
       documentCommits.set(candidate.library.identity, documentCommit);
       aggregateByDocumentCommit.set(documentCommit, commit);
     }
     if (documentCommits.size > 0) documentCommitByAggregate.set(commit, documentCommits);
-    const documentRoots = new Map<LiveMapLibraryIdentity, HsonNode>();
-    for (const library of states) {
-      if (library.mode !== "document") continue;
-      const candidate = candidates.get(library.identity);
-      documentRoots.set(library.identity, candidate !== undefined && is_aggregate_document_candidate(candidate)
-        ? candidate.root
-        : library.root);
-    }
-    documentRootByAggregate.set(commit, documentRoots);
     const replayReservations: import("./livemap.document.registration.js").LiveMapDocumentIdentityCommitReservation[] = [];
     const releaseReplay = () => {
       const errors: unknown[] = [];
@@ -1979,8 +1880,9 @@ function make_livemap_registry_engine(
       libraryModes: Object.freeze([...candidates.values()].map((candidate) => candidate.library.mode)),
       release: () => {
         preparedSystemRoots.delete(prepared);
+        pendingHostedPublication.delete(prepared);
         candidates.clear(); partCandidates.clear(); partPlans.clear(); pendingPartAdmissions.clear();
-        cssCandidates.clear(); scopedCandidates.clear(); scopedOrdinals.clear();
+        cssCandidates?.clear(); scopedCandidates?.clear(); scopedOrdinals?.clear();
         constructionClaims.length = 0;
         systemCandidate = undefined;
       },
@@ -1990,7 +1892,7 @@ function make_livemap_registry_engine(
         && identityGeneration === preparedIdentityGeneration
         && constructionClaims.every(({ library, quid }) => !livemap_document_identity_quid_unavailable(library, quid))
         && [...candidates.values()].every((candidate) => canonical_graph_equal(candidate.library.root, candidate.baseRoot))
-        && [...cssCandidates].every(([identity, candidate]) => stylesheet(identity) === candidate.before)
+        && [...(cssCandidates ?? [])].every(([identity, candidate]) => stylesheet(identity) === candidate.before)
         && (systemCandidate === undefined
           || canonical_graph_equal(systemCandidate.system.root, systemCandidate.baseRoot));
       },
@@ -2015,7 +1917,7 @@ function make_livemap_registry_engine(
               root: candidate.root,
               documentOverlay: candidate.overlay,
               documentQuads: nextQuadBindings.get(candidate.library.identity),
-              ...(scopedCandidates.has(candidate.library.identity) ? { documentScopes: scopedCandidates.get(candidate.library.identity)!.scopes } : {}),
+              ...(scopedCandidates?.has(candidate.library.identity) ? { documentScopes: scopedCandidates?.get(candidate.library.identity)!.scopes } : {}),
               projectedOverlay: undefined,
             });
             mark_quad_document_root(candidate.root, candidate.library.documentQuads);
@@ -2027,7 +1929,7 @@ function make_livemap_registry_engine(
             });
           }
         }
-        for (const [identity, candidate] of cssCandidates) require_library(identity).stylesheet = candidate.after;
+        for (const [identity, candidate] of cssCandidates ?? []) require_library(identity).stylesheet = candidate.after;
         if (systemCandidate !== undefined) {
           overwrite_hson_node(systemCandidate.system.root, systemCandidate.root);
         }
@@ -2035,6 +1937,7 @@ function make_livemap_registry_engine(
         if (receivingRevision !== undefined && clientComposition !== undefined) {
           clientComposition = Object.freeze({ ...clientComposition, revision: receivingRevision });
         }
+        retain_document_observation_roots(commit);
         publishInstalledPosition();
       },
       notify: (acceptedCommit) => {
@@ -2067,12 +1970,25 @@ function make_livemap_registry_engine(
             }, "feed");
             deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
             publishAuthorityPosition(acceptedCommit.rev);
-          } finally { releaseReplay(); }
+          } finally {
+            documentRootByAggregate.delete(acceptedCommit);
+            releaseReplay();
+          }
         });
       },
     });
     const nextSystemRoot = systemCandidate?.root ?? systemState?.root;
     if (nextSystemRoot !== undefined) preparedSystemRoots.set(prepared, nextSystemRoot);
+    if (managementOwner !== undefined && capturePublication && commit.hosted === undefined) {
+      let hosted: HostedAggregateCommit | undefined;
+      pendingHostedPublication.set(prepared, () => {
+        if (hosted === undefined) {
+          if (systemCandidate !== undefined) encode_hosted_root(systemCandidate.root);
+          hosted = build_hosted_commit(commit, publicationEffects);
+        }
+        return hosted;
+      });
+    }
     assertPreparationCurrent();
     return prepared;
   }
@@ -2081,39 +1997,24 @@ function make_livemap_registry_engine(
     return operation.op === "replace-root" ? [] : operation.target.path;
   }
 
-  function commit_aggregate_document_mutation<TOp extends LiveMapGraphOp>(
+  function commit_document_operation<TOp extends LiveMapGraphOp>(
     libraryIdentity: LiveMapLibraryIdentity,
-    candidate: PreparedDocumentMutation<TOp>,
+    operation: TOp,
   ): LiveMapGraphCommit<TOp> {
     const library = require_library(libraryIdentity);
     if (library.mode !== "document" || library.documentOverlay === undefined) {
       throw new Error("Aggregate document mutation requires one document library.");
     }
-    let transition: import("./livemap.authority.js").PreparedLiveMapAuthorityTransition;
+    let transition: PreparedLiveMapAuthorityTransition;
     try {
-      const operation = candidate.operation;
-      const content = operation.op === "insert-content" ? operation.content : operation.op === "replace-content" ? operation.replacement
-        : operation.op === "replace-root" ? operation.root : undefined;
-      // Scoped preparation replans the admitted public instruction. The preliminary
-      // candidate's derived evidence does not include scopes or Part CSS.
-      const instruction: LiveMapGraphOp = operation.op === "replace-content"
-        ? { domain: "graph", op: "replace-content", target: operation.target, index: operation.index, replacement: operation.replacement }
-        : operation;
-      transition = library.documentScopes !== undefined || is_Node(content) && has_part_connector(content)
-        ? prepare_authority_transition([{ target: aggregate_target(libraryIdentity, document_operation_path(operation)), kind: "graph", operation: instruction, publicStaged: true }])
-        : prepare_authority_transition([], [{
-        library: libraryIdentity,
-        root: candidate.root,
-        overlay: candidate.overlay,
-        operations: [candidate.operation],
-        identityEffects: candidate.identityEffects,
-        sourceCandidate: candidate,
+      transition = prepare_authority_transition([{
+        target: aggregate_target(libraryIdentity, document_operation_path(operation)), kind: "graph", operation,
       }]);
     } catch (cause) {
       if (cause instanceof LiveMapIdentityEpochError && cause.code === "SAME_EPOCH_QUID_REUSE") {
         throw new LiveMapDocumentMutationError(
           "DOCUMENT_IDENTITY_REUSE",
-          candidate.operation.op,
+          operation.op,
           "a retired QUID cannot identify unrelated content in the same LiveMap epoch",
           { cause },
         );
@@ -2357,7 +2258,7 @@ function make_livemap_registry_engine(
   function prepare_add_libraries(definitions: readonly LibraryAddition[], clientLocal = false, entryManagementFence?: () => void,
     parts: readonly (PartLibraryCandidate | undefined)[] = [],
     replayedInteractions?: LiveMapLibraryAddOperation["operation"]["interactionAdds"]): Readonly<{
-    transition: import("./livemap.authority.js").PreparedLiveMapAuthorityTransition;
+    transition: PreparedLiveMapAuthorityTransition;
     identities: readonly LiveMapLibraryIdentity[];
   }> {
     if (clientLocal) {
@@ -2371,7 +2272,6 @@ function make_livemap_registry_engine(
     if (definitions.length === 0) throw new Error("LiveMap topology batch is empty.");
     assert_livemap_library_count(libraryRegistry.size() + definitions.length);
     for (const { name } of definitions) assert_livemap_library_name(name);
-    const hosted = needs_hosted_commit() ? require_hosted_state() : undefined;
     const generation = identityGeneration;
     const reserved = new Set<string>();
     // The managed source-definition entry marks authored ingress. Canonical
@@ -2494,12 +2394,10 @@ function make_livemap_registry_engine(
       validate_interaction_subjects(combined, name => applicationByName.get(name)?.mode === "document");
       nextSystemRoot = projected_value_to_hson_root(ordered_projected_object([["descriptors", combined]]));
       validate_interaction_state_internal(nextSystemRoot);
-      // The full prospective root and the portable Descriptor delta have
-      // separate exact-value bounds, even when a Library is added atomically.
-      encode_hosted_root(nextSystemRoot);
+      if (exactHistoryEnabled || replayedInteractions !== undefined) encode_hosted_root(nextSystemRoot);
       interactionAdds = encode_hosted_root(projected_value_to_hson_root(ordered_projected_object([["descriptors", appended]])));
     }
-    const nextRegistry = hosted === undefined ? undefined : make_hosted_registry([...application, system_binding(nextSystem!)]);
+    let nextRegistry: HostedRegistry | undefined;
     const beforeActive = aggregate_quid_locations(libraryRegistry.all());
     const afterActive = aggregate_quid_locations([...libraryRegistry.all(), ...prepared.map((item) => item.state)]);
     const nextLedger = stage_livemap_identity_epoch(mapIdentityEpoch.issued(), beforeActive.keys(), afterActive.keys());
@@ -2532,19 +2430,26 @@ function make_livemap_registry_engine(
         ...(interactionAdds === undefined ? {} : { interactionAdds }),
       }),
     });
+    const buildTopology = (): HostedAggregateCommit => {
+      const hosted = require_hosted_state();
+      const registry = make_hosted_registry([...application, system_binding(nextSystem ?? interaction_state())]);
+      const result = make_hosted_topology_commit(hosted.fence, hosted.registry, registry, topology, prevRev);
+      nextRegistry = registry;
+      return result;
+    };
     const commit: LiveMapAggregateCommit = Object.freeze({
       kind: "aggregate", changed: true, prevRev, rev: prevRev + 1,
       operations: Object.freeze([]), topology,
-      ...(hosted === undefined || nextRegistry === undefined ? {}
-        : { hosted: make_hosted_topology_commit(hosted.fence, hosted.registry, nextRegistry, topology, prevRev) }),
+      ...(exactHistoryEnabled && clientComposition === undefined ? { hosted: buildTopology() } : {}),
     });
-    const documentRoots = new Map(libraryRegistry.all().filter(state => state.mode === "document").map(state => [state.identity, state.root]));
-    documentRootByAggregate.set(commit, documentRoots);
     const transition = transitionController.prepareAuthority({
       commit,
       assertManagementCurrent,
       libraryModes: Object.freeze(prepared.map(({ state }) => state.mode)),
-      release: () => { preparedSystemRoots.delete(transition); },
+      release: () => {
+        preparedSystemRoots.delete(transition);
+        pendingHostedPublication.delete(transition);
+      },
       baseStillCurrent: () => mapRevision === prevRev && identityGeneration === generation,
       install: () => {
         mapIdentityEpoch.install(nextLedger);
@@ -2557,12 +2462,15 @@ function make_livemap_registry_engine(
           systemState.root = nextSystemRoot;
         }
         mapRevision = commit.rev;
+        retain_document_observation_roots(commit);
       },
       notify: (acceptedCommit) => enqueuePublication(() => {
-        aggregateAcceptedTransitions += 1;
-        aggregatePublications += 1;
-        deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
-        publishAuthorityPosition(acceptedCommit.rev);
+        try {
+          aggregateAcceptedTransitions += 1;
+          aggregatePublications += 1;
+          deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
+          publishAuthorityPosition(acceptedCommit.rev);
+        } finally { documentRootByAggregate.delete(acceptedCommit); }
       }),
     });
     // The transition controller diagnoses a stale revision before the remaining
@@ -2570,6 +2478,16 @@ function make_livemap_registry_engine(
     try { candidateAuthority.assertCurrent(); }
     catch (cause) { transitionController.discardAuthority(transition); throw cause; }
     if (nextSystemRoot !== undefined) preparedSystemRoots.set(transition, nextSystemRoot);
+    if (executionOwner !== undefined && clientComposition === undefined && commit.hosted === undefined) {
+      let hosted: HostedAggregateCommit | undefined;
+      pendingHostedPublication.set(transition, () => {
+        if (hosted === undefined) {
+          if (nextSystemRoot !== undefined && nextSystemRoot !== systemState?.root) encode_hosted_root(nextSystemRoot);
+          hosted = buildTopology();
+        }
+        return hosted;
+      });
+    }
     return Object.freeze({ transition, identities: Object.freeze(prepared.map(({ state }) => state.identity)) });
   }
 
@@ -2647,36 +2565,15 @@ function make_livemap_registry_engine(
     else if (clientComposition.projected.has(libraryIdentity)) {
       throw new Error("Projected document CSS requires authority authoring.");
     }
-    const state = require_library(libraryIdentity);
-    const current = stylesheet(libraryIdentity);
-    const normalizedOp = canonical_portable_document_css_op(operation);
-    if (new TextEncoder().encode(JSON.stringify(normalizedOp)).byteLength > HOSTED_MAX_SNAPSHOT_BYTES) {
+    const assertCurrent = capture_fence();
+    const normalized = canonical_portable_document_css_op(operation);
+    if (new TextEncoder().encode(JSON.stringify(normalized)).byteLength > HOSTED_MAX_SNAPSHOT_BYTES) {
       throw new TypeError("Document CSS operation exceeds the snapshot bound.");
     }
-    const next = apply_portable_document_css_op(current, normalizedOp);
-    portable_quads({ ...state, stylesheet: next });
-    assert_complete_document(state.root, render_portable_document_stylesheet_carriers(next));
-    const prevRev = mapRevision;
-    if (portable_document_stylesheet_equal(current, next)) {
-      return Object.freeze({ kind: "aggregate", changed: false, prevRev, rev: prevRev,
-        operations: Object.freeze([]) });
-    }
-    const commit: LiveMapAggregateCommit = Object.freeze({ kind: "aggregate", changed: true,
-      prevRev, rev: prevRev + 1, operations: Object.freeze([]),
-      css: Object.freeze({ library: libraryIdentity, operation: normalizedOp }) });
-    const documentRoots = new Map(libraryRegistry.all().filter(library => library.mode === "document").map(library => [library.identity, library.root]));
-    documentRootByAggregate.set(commit, documentRoots);
-    const prepared = transitionController.prepareAuthority({
-      commit, libraryModes: Object.freeze(["document"]),
-      baseStillCurrent: () => mapRevision === prevRev && state.stylesheet === current,
-      install: () => { state.stylesheet = next; mapRevision = commit.rev; },
-      notify: (accepted) => enqueuePublication(() => {
-        aggregateAcceptedTransitions += 1;
-        aggregatePublications += 1;
-        deliver_livemap_observers(aggregateObservers, observer => observer(accepted), "commit");
-        publishAuthorityPosition(accepted.rev);
-      }),
-    });
+    assertCurrent();
+    const prepared = prepare_authority_transition([{
+      target: aggregate_target(libraryIdentity, []), kind: "css", operation: normalized,
+    }]);
     return transitionController.acceptAuthority(prepared).commit;
   }
 
@@ -3548,11 +3445,10 @@ function make_livemap_registry_engine(
       receivingProvenance.set(write, Object.freeze({ operationIndex, projected }));
     });
     if (composition !== clientComposition) throw new Error("Echo receiving projection changed during decoding.");
-    const transition = prepare_authority_transition(writes, [], true, false, receivingEffects,
+    const transition = prepare_authority_transition(writes, true, false, receivingEffects,
       composition === undefined ? undefined : input.rev, assertManagementCurrent, receivingFlat, receivingProvenance);
     if (composition !== undefined) return transitionController.acceptAuthority(transition).commit;
-    const local = transition.commit.hosted;
-    const localClient = local === undefined ? undefined : make_portable_aggregate_commit(local);
+    const localClient = make_portable_aggregate_commit(transition.commit.hosted ?? build_hosted_commit(transition.commit));
     const matchesPortableEffects = localClient !== undefined
       && "format" in input && localClient.format === input.format
       && JSON.stringify(localClient.authority) === JSON.stringify(input.authority)
@@ -3616,7 +3512,7 @@ function make_livemap_registry_engine(
       }
       return Object.freeze({ target, kind: "graph", operation: operation as LiveMapGraphOp });
     });
-    const transition = prepare_authority_transition(writes, [], false, false);
+    const transition = prepare_authority_transition(writes, false, false);
     if (transition.commit.hosted === undefined || JSON.stringify(transition.commit.hosted) !== JSON.stringify(input)) {
       transitionController.discardAuthority(transition);
       throw new Error("Hosted aggregate replay did not reproduce its exact semantic commit envelope.");
@@ -4076,7 +3972,7 @@ function make_livemap_registry_engine(
     withPublicBatch: transitionController.withPublicBatch,
     prepareManaged: (owner, writes, scopedDocuments) => transitionController.runManaged(
       owner,
-      () => prepare_authority_transition(writes, [], false, scopedDocuments),
+      () => prepare_authority_transition(writes, false, scopedDocuments),
     ),
     documentScopes: (identity) => require_library(identity).documentScopes,
     scopedDocumentState: (identity) => {
@@ -4087,6 +3983,7 @@ function make_livemap_registry_engine(
           [...(library.documentQuads?.byName ?? [])].map(([name, quid]) => ({ name, quid, kind: "element" })), []),
         stylesheet: stylesheet(identity), effects: undefined, identityEffects: [], initialStyles: [], steps: [], changed: false, assertCurrent });
     },
+    prepareHostedPublication: prepare_hosted_publication,
     preparedSystemRoot: (transition) => {
       const root = preparedSystemRoots.get(transition);
       if (root === undefined) throw new Error("Unknown prepared authority transition.");
@@ -4111,8 +4008,8 @@ function make_livemap_registry_engine(
     // Direct Data, interaction and Document commits never enter as replay.
     commit: (writes) => transitionController.runUnmanaged(
       () => transitionController.acceptAuthority(prepare_authority_transition(writes)).commit),
-    commitDocumentMutation: (library, candidate) => transitionController.runUnmanaged(
-      () => commit_aggregate_document_mutation(library, candidate)),
+    commitDocumentOperation: (library, operation) => transitionController.runUnmanaged(
+      () => commit_document_operation(library, operation)),
     documentCommitFor: (library, commit) => documentCommitByAggregate.get(commit)?.get(library),
     documentRootFor: (library, commit) => documentRootByAggregate.get(commit)?.get(library),
     aggregateCommitForDocument: (commit) => aggregateByDocumentCommit.get(commit),
@@ -4212,6 +4109,23 @@ function must_replay_value(
 }
 
 /** Require the existing planner's accepted effect to match every submitted field. */
+/** Independently reproduce an admitted received effect against this candidate. */
+function plan_received_data_operation(
+  root: HsonNode,
+  expected: LiveMapProjectedDataOp,
+  index: number,
+  overlay?: LiveMapProjectedIdentityOverlay,
+) {
+  must_replay_value(expected.path, expected.prev, project_live_path(root, expected.path), index);
+  const localWrite = write_op_from_projected_effect(expected);
+  // A fresh receiver can reproduce accepted identity retirement without
+  // having issued the source subtree's identities. System state has no ledger.
+  const planned = plan_write_ops(root, [localWrite], overlay, overlay !== undefined);
+  must_replay_value(expected.path, expected.next, project_live_path(root, expected.path), index);
+  must_replay_operation(expected, planned.effects, index, overlay === undefined);
+  return { localWrite, planned };
+}
+
 function must_replay_operation(
   submitted: LiveMapProjectedDataOp,
   planned: readonly LiveMapProjectedDataOp[],

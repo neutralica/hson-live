@@ -49,9 +49,8 @@ export type LiveMapAuthorityTarget = LiveMapStructuralTarget | LiveMapSystemTarg
 /** One library-qualified operation in the map-global internal order. @internal */
 export type LiveMapAggregateOperation = Readonly<{
   target: LiveMapAuthorityTarget;
-  /** Complete operation-local scoped effects; never graph semantics. @internal */
-  scoped?: import("./livemap.document.scoped-effects.js").DocumentScopedEffect;
-  flat?: import("./livemap.document.flat-effects.js").DocumentFlatEffect;
+  /** Index of the submitted instruction, also shared by its derived operations. */
+  submittedIndex?: number;
   operation: LiveMapAnyOp | LiveMapCssOp;
   /** Carrier-native evidence for exact data transport. @internal */
   projected?: LiveMapProjectedDataOp;
@@ -70,8 +69,6 @@ export type LiveMapAggregateCommit = Readonly<{
   prevRev: number;
   rev: number;
   operations: readonly LiveMapAggregateOperation[];
-  /** One local portable stylesheet operation, owned by a document Library. */
-  css?: Readonly<{ library: LiveMapLibraryIdentity; operation: LiveMapCssOp }>;
   /** The shared portable topology effect for local and hosted admission. */
   topology?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation;
   /** Exact named replay envelope when this aggregate has a configured hosted registry. @internal */

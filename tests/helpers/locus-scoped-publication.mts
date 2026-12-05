@@ -1,25 +1,18 @@
-import { require_interaction_system_internal } from "../../internal/interaction-storage.js";
-import type { LiveMap } from "../../types/livemap.types.js";
-import type { PreparedLiveMapAuthorityTransition } from "../livemap/livemap.authority.js";
-import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
-import { encode_authoritative_scoped_commit } from "../livemap/livemap.hosted.js";
-import type { LocusEffectiveProjection } from "./locus.projection.js";
-import { projected_registry_digest, project_locus_live_transition_internal } from "./locus.live-projection.js";
+import { require_interaction_system_internal } from "../../src/internal/interaction-storage.js";
+import type { LiveMap } from "../../src/types/livemap.types.js";
+import type { PreparedLiveMapAuthorityTransition } from "../../src/api/livemap/livemap.authority.js";
+import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
+import { encode_authoritative_scoped_commit } from "../../src/api/livemap/livemap.hosted.js";
+import type { LocusEffectiveProjection } from "../../src/api/locus/locus.projection.js";
+import { projected_registry_digest, project_locus_live_transition_internal } from "../../src/api/locus/locus.live-projection.js";
 
-/** Private producer shape, deliberately absent from public protocol unions.
- * The containing authority/registry/revision is the only ordering boundary.
- * Library-local ordinals describe operation order, never receipt authority. @internal */
-export type LocusPreparedScopedOperation = import("../livemap/livemap.hosted.js").PrivateScopedAggregateOperation;
-
-/** Prepare from the actual pending transition, never from later Library state.
- * The receiver consumes this complete private evidence under its existing Echo
- * authority position. The caller publishes the evidence after installing the transition. @internal */
+/** Exercise actual pending publication against an optional fixture grant. */
 export function prepare_locus_scoped_commit_internal(map: LiveMap,
   transition: PreparedLiveMapAuthorityTransition, effective?: LocusEffectiveProjection) {
   const aggregate = internal_livemap_aggregate_authority(map);
   aggregate.assertPrepared(transition);
-  const commit = transition.commit.hosted, position = aggregate.hostedPosition();
-  if (commit === undefined || commit.prevRev !== position.revision || commit.rev !== commit.prevRev + 1
+  const commit = aggregate.prepareHostedPublication(transition), position = aggregate.hostedPosition();
+  if (commit.prevRev !== position.revision || commit.rev !== commit.prevRev + 1
     || commit.registryDigest !== position.registryDigest
     || commit.authority.logicalMapId !== position.authority.logicalMapId
     || commit.authority.incarnationId !== position.authority.incarnationId) {

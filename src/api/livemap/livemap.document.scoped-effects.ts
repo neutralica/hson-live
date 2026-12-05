@@ -9,7 +9,7 @@ import type { LiveMapCssOp, LiveMapDocumentPath } from "../../types/livemap.type
 import type { DocumentCompositionStyle } from "./livemap.document.composition.js";
 import { document_scoped_quads_equal, materialize_document_scoped_record, prepare_scoped_graph_operation, retain_document_scoped_operation, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { capture_document_scoped_library, decode_document_scoped_library, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import { assert_runtime_scoped_stylesheet, capture_document_scoped_library, decode_document_scoped_library, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { decode_document_scoped_quads, DOCUMENT_SCOPED_QUAD_LIMITS, scoped_disposable_subject_label, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import { compare_document_paths, document_path_effect_for_graph_operation, document_path_is_prefix, transform_document_path, validate_document_path } from "./livemap.document.path.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
@@ -382,13 +382,17 @@ function applyPortableCss(before: PortableDocumentScopedLibrary, effect: Documen
 
 /** @internal */
 export function prepare_document_scoped_css_operation(before: PreparedDocumentScopedLibrary, operation: LiveMapCssOp,
-  ordinal: number): PreparedDocumentScopedLibrary {
+  ordinal: number, captureEffect = true): PreparedDocumentScopedLibrary {
   before.assertCurrent();
+  if (!captureEffect) map_scoped_css_operation(operation, css => {
+    assert_runtime_scoped_stylesheet(before, css);
+    return css;
+  });
   const stylesheet = apply_portable_document_css_op(before.stylesheet, operation);
   const next = { ...before, stylesheet, steps: [], identityEffects: [], initialStyles: [],
     changed: !portable_document_stylesheet_equal(before.stylesheet, stylesheet) };
-  const effect = capture_document_scoped_css_effect(before, next, operation, ordinal);
-  return Object.freeze({ ...next, effects: Object.freeze([effect]) });
+  return Object.freeze({ ...next, effects: captureEffect
+    ? Object.freeze([capture_document_scoped_css_effect(before, next, operation, ordinal)]) : undefined });
 }
 
 /** Compare immutable effect evidence with its semantic operation before encoding.

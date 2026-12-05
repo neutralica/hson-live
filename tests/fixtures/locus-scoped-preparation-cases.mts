@@ -6,7 +6,7 @@ import { hsonLiveMap, hsonTransform, Hson, enable_interactions, add_interaction 
 import { is_Node } from "../../src/core/node-guards.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
 import { create_locus_hosted_aggregate_internal as create, type LocusHostedAggregateStageWriter } from "../../src/api/locus/locus.aggregate.ts";
-import { prepare_locus_scoped_commit_internal as encode } from "../../src/api/locus/locus.scoped-preparation.internal.ts";
+import { prepare_locus_scoped_commit_internal as encode } from "../helpers/locus-scoped-publication.mts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { project_locus_live_transition_internal } from "../../src/api/locus/locus.live-projection.ts";
 import { make_portable_aggregate_commit, decode_hosted_commit, make_hosted_commit } from "../../src/api/livemap/livemap.hosted.ts";
@@ -316,7 +316,10 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
     const f = fixture(), owner = {}; f.a.claimManagement(owner);
     const initial = f.a.captureHosted();
     const transition = f.a.prepareManaged(owner, [write(f), write(f, { ...operation(), index: 1 })], true);
-    const entries = transition.commit.operations;
+    const prepared = f.a.prepareHostedPublication(transition);
+    const entries = transition.commit.operations.map((entry, index) => ({
+      ...entry, scoped: prepared.replay.operations[index]?.scoped,
+    }));
     const bindings = new Map(initial.registry.libraries.map((entry, index) => [f.a.libraries()[index]!, {
       name: entry.name, mode: entry.mode, schema: HsonSchema.fromHson(entry.schema), identity: f.a.libraries()[index]!,
     }]));
@@ -324,14 +327,14 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
       { changed: true, prevRev: 0, rev: 1, operations });
     assert.throws(() => build([...entries].reverse()), /order/);
     assert.throws(() => build([entries[0]!, entries[0]!]), /order/);
-    const { scoped: _effect, ...missing } = entries[1]!;
+    const missing = { ...entries[1]!, scoped: undefined };
     assert.throws(() => build([entries[0]!, missing]), /Missing/);
     assert.throws(() => build([{ ...entries[0]!, target: { domain: "application", library: f.a.libraries()[0]!, path: [] } }]), /document|incompatible|disagree/);
     const variants = [
-      { ...transition.commit.hosted!, prevRev: 9, rev: 10 },
-      { ...transition.commit.hosted!, registryDigest: "forged" },
-      { ...transition.commit.hosted!, authority: { logicalMapId: "forged", incarnationId: "forged" } },
-      { ...transition.commit.hosted!, replay: { operations: [...transition.commit.hosted!.replay.operations].reverse() } },
+      { ...prepared, prevRev: 9, rev: 10 },
+      { ...prepared, registryDigest: "forged" },
+      { ...prepared, authority: { logicalMapId: "forged", incarnationId: "forged" } },
+      { ...prepared, replay: { operations: [...prepared.replay.operations].reverse() } },
     ];
     for (const hosted of variants) assert.throws(() => encode(f.map, { ...transition, commit: { ...transition.commit, hosted } }), /another authority/);
     f.a.discard(transition); f.a.releaseManagement(owner); assert.equal(f.map.rev, 0);

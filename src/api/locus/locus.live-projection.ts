@@ -1,3 +1,4 @@
+import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import type { HostedLiveMapSnapshot } from "../../types/livemap.types.js";
 import type { HsonNode } from "../../core/types.js";
@@ -133,9 +134,32 @@ function prepare_projected_registry_digest(effective: LocusEffectiveProjection):
   return make_hosted_registry(bindings).digest;
 }
 
+/** Prepare the authority-wide representation once, before the graph is accepted. @internal */
+export function prepare_locus_live_representation(authority: HostedAggregateCommit) {
+  if (!authority.changed) return undefined;
+  return authority.topology !== undefined
+    ? encode_authoritative_topology_commit(authority)
+    : authority.replay.operations.some(entry => entry.scoped !== undefined || entry.flat !== undefined)
+      ? encode_authoritative_scoped_commit(authority) : make_portable_aggregate_commit(authority);
+}
+
+type LocusLiveRepresentation = ReturnType<typeof prepare_locus_live_representation>;
+
 /** Project one installed transition for a receiving session. */
 export function project_locus_live_transition_internal(
   authority: HostedAggregateCommit,
+  effective: LocusEffectiveProjection,
+  beforeSystemRoot?: HsonNode,
+  afterSystemRoot?: HsonNode,
+): LocusLiveProjectedEvent {
+  return project_prepared_locus_live_transition(authority, prepare_locus_live_representation(authority),
+    effective, beforeSystemRoot, afterSystemRoot);
+}
+
+/** Project a previously prepared representation while publishing the accepted turn. @internal */
+export function project_prepared_locus_live_transition(
+  authority: HostedAggregateCommit,
+  complete: LocusLiveRepresentation,
   effective: LocusEffectiveProjection,
   beforeSystemRoot?: HsonNode,
   afterSystemRoot?: HsonNode,
@@ -150,10 +174,6 @@ export function project_locus_live_transition_internal(
     throw new Error("Projected interaction state is unavailable.");
   }
   const registryDigest = projected_registry_digest(effective);
-  const complete = authority.topology !== undefined
-    ? encode_authoritative_topology_commit(authority)
-    : authority.replay.operations.some(entry => entry.scoped !== undefined || entry.flat !== undefined)
-      ? encode_authoritative_scoped_commit(authority) : make_portable_aggregate_commit(authority);
   if (complete !== undefined && "topology" in complete && complete.topology !== undefined) {
     const visible = complete.topology.operation.libraries.filter((entry) => effective.includesLibrary(entry.name));
     if (visible.length === 0) return Object.freeze({ kind: "progress", progress: Object.freeze({
@@ -185,11 +205,11 @@ export function project_locus_live_transition_internal(
   }
   const operations: PrivateScopedAggregateOperation[] = complete?.operations.filter((entry) =>
     entry.library !== INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME && effective.includesLibrary(entry.library)) ?? [];
-  if (includeInteractions && beforeSystemRoot !== undefined && afterSystemRoot !== undefined) {
+  if (includeInteractions && beforeSystemRoot !== undefined && afterSystemRoot !== undefined && beforeSystemRoot !== afterSystemRoot) {
     const includedDocuments = new Set(effective.libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
     const previous = project_interaction_state_internal(beforeSystemRoot, includedDocuments);
     const next = project_interaction_state_internal(afterSystemRoot, includedDocuments);
-    if (encode_hosted_root(previous).payload !== encode_hosted_root(next).payload) {
+    if (!canonical_hson_graph_equal(previous, next)) {
       const payload = encode_livemap_replay_transport([Object.freeze({
         kind: "replace", path: Object.freeze([]),
         prev: projected_value_from_hson_node(previous),

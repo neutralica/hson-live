@@ -17,7 +17,7 @@ import { runtime_for_tree, subject_for_tree } from "../src/api/livetree/runtime/
 import { prepare_hosted_document_internal, set_hosted_startup_fault_hook_for_tests } from "../src/api/continuation/continue-hosted-document.ts";
 import { set_document_adoption_fault_hook_for_tests } from "../src/api/continuation/continuation.adopt.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { make_portable_aggregate_commit, type HostedAggregateCommit } from "../src/api/livemap/livemap.hosted.ts";
+import { make_portable_aggregate_commit } from "../src/api/livemap/livemap.hosted.ts";
 import { project_authority_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { FakeElement, install_fake_document } from "./helpers/fake-document.mts";
@@ -158,15 +158,11 @@ async function checkAcceptance() {
     const owner = internal_livemap_aggregate_authority(client), manager = {};
     owner.claimManagement(manager);
     const admitEvent = async (target: "document" | "window", event = "click", once = false) => {
-      let hosted: HostedAggregateCommit | undefined;
-      const off = internal_livemap_aggregate_authority(source).observe(commit => { hosted = commit.hosted; });
-      try {
-        await locus.stage(draft => add_interaction(draft, {
-          id: `after-rebase-${target}-${event}`, subject: { library: "page", kind: "document" }, kind: "browser", key: "after-rebase",
-          listener: { event, target, capture: false, once, passive: false,
-            missingTarget: "throw", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false },
-        }));
-      } finally { off(); }
+      const hosted = await locus.stage(draft => add_interaction(draft, {
+        id: `after-rebase-${target}-${event}`, subject: { library: "page", kind: "document" }, kind: "browser", key: "after-rebase",
+        listener: { event, target, capture: false, once, passive: false,
+          missingTarget: "throw", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false },
+      }));
       assert.ok(hosted);
       const commit = make_portable_aggregate_commit(hosted);
       assert.ok(commit);

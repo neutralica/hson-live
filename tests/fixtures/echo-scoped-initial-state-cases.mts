@@ -8,7 +8,7 @@ import { internal_livemap_aggregate_authority as authority } from "../../src/api
 import { make_livemap_libraries } from "../../src/api/livemap/livemap.libraries.ts";
 const collection = <const T extends Record<string, unknown>>(parts: T) => ({ parts });
 import { create_locus_hosted_aggregate_internal as locus, type LocusHostedAggregateStageWriter } from "../../src/api/locus/locus.aggregate.ts";
-import { prepare_locus_scoped_commit_internal } from "../../src/api/locus/locus.scoped-preparation.internal.ts";
+import { prepare_locus_scoped_commit_internal } from "../helpers/locus-scoped-publication.mts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot as capture, admit_authority_projection_snapshot as admit,
   authority_projection_state_fingerprint_internal as fingerprint, type ScopedAuthorityProjectionSnapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";

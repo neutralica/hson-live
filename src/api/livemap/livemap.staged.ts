@@ -157,11 +157,13 @@ export function make_livemap_staged_writer<TMap extends LiveMap>(
     return location;
   };
   const document_library = (identity: LiveMapLibraryIdentity): StagedDocumentLibrary => {
-    const graph = (operation: LiveMapGraphOp, logicalLocation?: readonly number[]): void => {
-      assert_open();
-      const captured = admit_public_document_graph_operation(operation);
+    const append_graph = (captured: LiveMapGraphOp, logicalLocation?: readonly number[]): void => {
       const path = captured.op === "replace-root" ? [] : captured.target.path;
       writes.push(Object.freeze({ target: aggregate.target(identity, path), kind: "graph", operation: captured, publicStaged: true, ...(logicalLocation === undefined ? {} : { logicalLocation }) }));
+    };
+    const graph = (operation: LiveMapGraphOp): void => {
+      assert_open();
+      append_graph(admit_public_document_graph_operation(operation));
     };
     const request_target = (input: LiveMapDocumentRequestTarget): LiveMapDocumentCommitTarget => {
       assert_open();
@@ -200,7 +202,7 @@ export function make_livemap_staged_writer<TMap extends LiveMap>(
         // Capture caller input before appending the assertion and operation.
         const captured = admit_public_document_graph_operation(operation);
         assertChecks();
-        graph(captured, path);
+        append_graph(captured, path);
       };
       const logicalBulk = (command: DocumentAttrsCommand): void => {
         const captured = capture_document_attrs_command(command);

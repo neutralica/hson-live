@@ -107,8 +107,8 @@ export type LiveMapDocumentMutationController = Readonly<{
     quid: string,
     participant?: LiveMapRuntimeIdentityParticipant,
   ) => void;
-  applyMutation: <TOp extends DocumentGraphOp>(
-    candidate: PreparedDocumentMutation<TOp>,
+  commitOperation: <TOp extends DocumentGraphOp>(
+    operation: TOp,
   ) => LiveMapGraphCommit<TOp>;
 }>;
 
@@ -297,14 +297,8 @@ function replace_document_attrs(
   targetInput: unknown,
   attrsInput: unknown,
 ): LiveMapGraphCommit<LiveMapGraphReplaceAttrsOp> {
-  const candidate = prepare_replace_document_attrs(
-    controller.root(),
-    controller.mode,
-    controller.overlay(),
-    targetInput,
-    attrsInput,
-  );
-  return finish_mutation(controller, candidate);
+  return submit_document_operation(controller, "replace-attrs", targetInput,
+    target => ({ domain: "graph", op: "replace-attrs", target, attrs: capture_document_attrs(attrsInput, "attrs") }));
 }
 
 function set_document_attr(
@@ -313,8 +307,10 @@ function set_document_attr(
   nameInput: string,
   valueInput: LiveMapDocumentAttributeValue,
 ): LiveMapGraphCommit<LiveMapGraphSetAttrOp> {
-  const candidate = prepare_set_document_attr(controller.root(), controller.mode, controller.overlay(), targetInput, nameInput, valueInput);
-  return finish_mutation(controller, candidate);
+  return submit_document_operation(controller, "set-attr", targetInput, target => {
+    const name = normalize_attr_name(nameInput, "set-attr");
+    return { domain: "graph", op: "set-attr", target, name, value: capture_document_attr_value(name, valueInput, "set-attr") };
+  });
 }
 
 function prepare_set_document_attr(
@@ -352,8 +348,8 @@ function remove_document_attr(
   targetInput: unknown,
   nameInput: unknown,
 ): LiveMapGraphCommit<LiveMapGraphRemoveAttrOp> {
-  const candidate = prepare_remove_document_attr(controller.root(), controller.mode, controller.overlay(), targetInput, nameInput);
-  return finish_mutation(controller, candidate);
+  return submit_document_operation(controller, "remove-attr", targetInput,
+    target => ({ domain: "graph", op: "remove-attr", target, name: normalize_attr_name(nameInput, "remove-attr") }));
 }
 
 function prepare_remove_document_attr(
@@ -426,10 +422,11 @@ function replace_document_content(
   indexInput: unknown,
   replacementInput: unknown,
 ): LiveMapGraphCommit<DocumentGraphReplaceContentOp | LiveMapGraphRemoveContentOp> {
-  const assertCurrent = controller.captureFence();
-  const candidate = prepare_replace_document_content(controller.root(), controller.mode, controller.overlay(), targetInput, indexInput, replacementInput, "request");
-  assertCurrent();
-  return finish_mutation(controller, candidate);
+  return submit_document_operation(controller, "replace-content", targetInput, target => ({
+    domain: "graph", op: "replace-content", target,
+    index: normalize_content_index(indexInput, "replace-content"),
+    replacement: clone_content(replacementInput, "replace-content", true),
+  }));
 }
 
 function prepare_replace_document_content(
@@ -494,12 +491,11 @@ function insert_document_content(
   indexInput: unknown,
   contentInput: unknown,
 ): LiveMapGraphCommit<LiveMapGraphInsertContentOp> {
-  const assertCurrent = controller.captureFence();
-  const candidate = prepare_insert_document_content(
-    controller.root(), controller.mode, controller.overlay(), targetInput, indexInput, contentInput,
-  );
-  assertCurrent();
-  return finish_mutation(controller, candidate);
+  return submit_document_operation(controller, "insert-content", targetInput, target => ({
+    domain: "graph", op: "insert-content", target,
+    index: normalize_content_index(indexInput, "insert-content"),
+    content: clone_content(contentInput, "insert-content", true),
+  }));
 }
 
 function prepare_insert_document_content(
@@ -542,8 +538,9 @@ function remove_document_content(
   targetInput: unknown,
   indexInput: unknown,
 ): LiveMapGraphCommit<LiveMapGraphRemoveContentOp> {
-  const candidate = prepare_remove_document_content(controller.root(), controller.mode, controller.overlay(), targetInput, indexInput);
-  return finish_mutation(controller, candidate);
+  return submit_document_operation(controller, "remove-content", targetInput, target => ({
+    domain: "graph", op: "remove-content", target, index: normalize_content_index(indexInput, "remove-content"),
+  }));
 }
 
 function prepare_remove_document_content(
@@ -576,10 +573,10 @@ function move_document_content(
   fromInput: unknown,
   toInput: unknown,
 ): LiveMapGraphCommit<LiveMapGraphMoveContentOp> {
-  const candidate = prepare_move_document_content(
-    controller.root(), controller.mode, controller.overlay(), targetInput, fromInput, toInput,
-  );
-  return finish_mutation(controller, candidate);
+  return submit_document_operation(controller, "move-content", targetInput, target => ({
+    domain: "graph", op: "move-content", target,
+    from: normalize_content_index(fromInput, "move-content"), to: normalize_content_index(toInput, "move-content"),
+  }));
 }
 
 function prepare_move_document_content(
@@ -617,11 +614,17 @@ function prepare_move_document_content(
   return prepare_finished_mutation(mode, root, overlay, operation, operationName);
 }
 
-function finish_mutation<TOp extends DocumentGraphOp>(
+/** Own the submitted operand before the aggregate plans its one candidate. */
+function submit_document_operation<TOp extends DocumentGraphOp>(
   controller: LiveMapDocumentMutationController,
-  candidate: PreparedDocumentMutation<TOp>,
+  name: DocumentOperation,
+  input: unknown,
+  create: (target: LiveMapDocumentCommitTarget) => TOp,
 ): LiveMapGraphCommit<TOp> {
-  return controller.applyMutation(candidate);
+  const assertCurrent = controller.captureFence();
+  const operation = create(normalize_document_request_target(input, name));
+  assertCurrent();
+  return controller.commitOperation(operation);
 }
 
 function prepare_finished_mutation<TOp extends DocumentGraphOp>(
