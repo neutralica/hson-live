@@ -8,6 +8,7 @@ import { normalize_css_map, type NormalizedCssMap } from "../../core/css-map.js"
 import { structured_part_stylesheet } from "../../internal/css/structured-css.js";
 import { live_subscription } from "../../internal/library-observation.js";
 import { document_authoring } from "./livemap.document.authoring.js";
+import { has_part_connector } from "./livemap.document.construction-markers.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { selector_for_quid } from "../livetree/managers/css-render.js";
 import { assert_part_public_path } from "../../core/part-css-access.js";
@@ -215,18 +216,16 @@ function capture_library_definitions(definitions: readonly CanonicalLibraryDefin
       throw new TypeError("Canonical Library family or Schema is invalid.");
     }
     names.add(name);
-    if (family === "document") {
-      if (validation !== undefined) throw new TypeError("Part collection validation requires an ordinary object data Library.");
-      const scopes = own_document_scopes(definition);
-      return Object.freeze({ name, family, schema, root,
-        ...(quads === undefined ? {} : { quads }),
-        ...(scopes === undefined ? {} : { scopes }) });
-    }
+    // Own this entry before reading any later definition or CSS contribution.
     const admitted = admit_public_livemap_root(root, family, `LiveMap.reconstruct(${name})`);
     validate_data_library(admitted, classify_live_root_mode(admitted, family), validation);
-    if (own_document_scopes(definition) !== undefined) throw new Error("Scoped state requires a document.");
+    if (family === "document" && has_part_connector(admitted)) throw new Error("Canonical document state cannot contain construction connectors.");
+    const scopeInput = own_document_scopes(definition);
+    if (scopeInput !== undefined && family !== "document") throw new Error("Scoped state requires a document.");
+    const scopes = scopeInput === undefined ? undefined : decode_document_scoped_quads(scopeInput, admitted);
     const associations = decode_document_quads(quads, admitted, family);
     return Object.freeze({ name, family, schema, root: admitted,
+      ...(scopes === undefined ? {} : { scopes }),
       ...(validation === undefined ? {} : { validation }),
       ...(associations === undefined ? {} : { quads: associations }) });
   });

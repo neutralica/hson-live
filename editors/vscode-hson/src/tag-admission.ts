@@ -3,7 +3,7 @@ import { admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagge
 import { HSON_TAGGED_TEMPLATE_REQUIRED } from "../../../src/api/transform/hson-admission.js";
 import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { reject_portable_quid_tokens } from "../../../src/api/transform/parsers/parse-hson-source.js";
-import { parse_authored_document_library, register_document_quad_declaration } from "../../../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library, register_document_quad_declaration } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
 import { read_transform_error_details } from "../../../src/core/errors.js";
 import { interpolation_site } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { source_point_range_at, type HostSourceRange } from "../../../src/internal/embedded-hson/embedded-hson-source.js";

@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { ui, rendered, namePalette, selectTarget } from './appearance.js';
-import { parse_authored_document_library } from '../../../../src/api/livemap/livemap.document.quad.js';
+import { parse_authored_document_library } from '../../../../src/api/livemap/livemap.document.quad-authoring.js';
 import { checkNativeDurability } from './scratchpad-durability.js';
 import { readAppearance } from '../../src/appearance-model.js';
 

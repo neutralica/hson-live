@@ -17,7 +17,7 @@ import { PART_COLLECTION_VALIDATION, assert_data_library_validation, own_data_li
 import { allocate_livemap_quid } from "./livemap.quid-allocation.js";
 import { prepare_document_scoped_composition, prepare_document_scoped_operations, prepare_document_scoped_reconstruction, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import { prepare_document_scoped_library_styles, type PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { normalize_document_scoped_library_subjects, capture_document_scoped_library, decode_document_scoped_library, own_document_scopes, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import { normalize_document_scoped_library_subjects, capture_document_scoped_library, decode_document_scoped_library, own_document_scopes, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import type { DocumentCompositionStyle, DocumentCompositionInteraction } from "./livemap.document.composition.js";
 import type { DocumentAuthoring } from "./livemap.document.authoring.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
@@ -3309,9 +3309,16 @@ function make_livemap_registry_engine(
         if (previous?.documentScopes !== undefined && encoded.scopes === undefined) {
           throw new Error("Scoped restoration requires complete scoped evidence.");
         }
-        const scopedCandidate = encoded.scopes === undefined ? undefined : reconstruct_scoped_library(state,
-          { root: prepared.root, scopes: encoded.scopes, css: encoded.css }, scopedAuthority,
-          make_livemap_issued_quid_ledger([...enumerate_livemap_issued_quids(stagedIssued), ...reserved]), foreignPayloads);
+        const scopeInput = own_document_scopes(encoded);
+        let scopedCandidate: PreparedDocumentScopedLibrary | undefined;
+        if (scopeInput !== undefined) {
+          if (prepared.mode !== "document" || !canonical_graph_equal(root, prepared.root)) {
+            throw new Error("Scoped restoration requires canonical graph coordinates.");
+          }
+          const portable = qualify_document_scoped_companions(prepared.root, scopeInput, encoded.css);
+          scopedCandidate = reconstruct_prepared_scoped_library(state, prepared, portable, scopedAuthority,
+            make_livemap_issued_quid_ledger([...enumerate_livemap_issued_quids(stagedIssued), ...reserved]), foreignPayloads);
+        }
         if (scopedCandidate !== undefined) {
           stagedIssued = scopedCandidate.issued;
           for (const quid of enumerate_livemap_issued_quids(stagedIssued)) reserved.add(quid);

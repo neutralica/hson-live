@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { INITIAL } from "vscode-textmate";
 import { hson_highlights, load_hson_grammar } from "../src/highlighting.js";
 import { HSON_APPEARANCE, hsonTokenDefinitions, hsonTokenModifierDefinitions, hsonTokenScopes, type HsonTokenType } from "../src/appearance.js";
-import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
 import { part_coordinates } from "../../../src/internal/part-coordinates.js";
 import { analyze_part_definition } from "../../../src/internal/part-definition.js";
 

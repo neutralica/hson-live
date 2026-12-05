@@ -4,6 +4,7 @@ import { install_livemap_registry } from "../../src/api/livemap/livemap.core.ts"
 import { qualify_document_material } from "../../src/api/livemap/livemap.document-material.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { node_to_json_value } from "../../src/api/livemap/livemap.editor.ts";
+import { make_livemap_from_canonical_libraries_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { ANY_DOCUMENT } from "../../src/api/schema/hson-schema.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
@@ -120,15 +121,42 @@ export function qualified_document_cases(check: (name: string, run: () => void) 
     assert.deepEqual(capture_semantic_state(aggregate), before);
   });
 
+  check("canonical admission owns each Document before the next definition is observed", () => {
+    const source = hsonLiveMap.fromLibraries({ first: { document: '<html title="before" <head/> <body/>/>' } });
+    const root = source.doc.must("first").root();
+    const html = root.$_content[0];
+    assert.ok(is_Node(html) && html.$_attrs !== undefined);
+    const attrs = html.$_attrs;
+    const installed = make_livemap_from_canonical_libraries_internal([
+      { name: "first", family: "document", schema: ANY_DOCUMENT, root },
+      { name: "second", family: "document", schema: ANY_DOCUMENT, get root() {
+        attrs["title"] = "after";
+        return root;
+      } },
+    ]);
+    assert.equal(installed.doc.must("first").at([]).asElement()!.attrs.get("title"), "before");
+    assert.equal(installed.doc.must("second").at([]).asElement()!.attrs.get("title"), "after");
+  });
+
   check("the registry installs and edits completed flat and scoped material without a source authoring capability", () => {
     const { aggregate, document, system } = fixture();
     const { root, scopes, css } = aggregate.scopedDocumentState(document);
     const flat = hsonLiveMap.fromLibraries({ flat: { document: "<main/>" } }).doc.must("flat").root();
     const scopedMaterial = qualify_document_material({ root, scopes, css, hsonSchema: ANY_DOCUMENT }, "test Document", "portable");
-    const emptyMaterial = qualify_document_material({ root: flat, scopes: { document: [], occurrences: [], subjects: [] },
-      css: encode_portable_document_stylesheet(empty_portable_document_stylesheet()),
+    const emptyScopes = { document: [], occurrences: [], subjects: [] };
+    const emptyCss = encode_portable_document_stylesheet(empty_portable_document_stylesheet());
+    const emptyMaterial = qualify_document_material({ root: flat, scopes: emptyScopes, css: emptyCss,
       hsonSchema: ANY_DOCUMENT }, "test empty scoped Document", "portable");
     const flatMaterial = qualify_document_material({ root: flat, hsonSchema: ANY_DOCUMENT }, "test flat Document", "portable");
+    const recarried = { $_tag: "_hson_elem", $_content: flat.$_content };
+    const quads = [{ name: "top", path: validate_document_path([0]) }];
+    assert.throws(() => qualify_document_material({ root: recarried, quads, hsonSchema: ANY_DOCUMENT },
+      "test recarried Document", "portable"), /exact canonical root/);
+    assert.throws(() => qualify_document_material({ root: recarried, scopes: emptyScopes, css: emptyCss,
+      hsonSchema: ANY_DOCUMENT }, "test recarried scoped Document", "portable"), /exact canonical root/);
+    assert.throws(() => make_livemap_from_canonical_libraries_internal([
+      { name: "flat", family: "document", root: recarried, quads, schema: ANY_DOCUMENT },
+    ]), /canonical root/);
     assert.throws(() => install_livemap_registry([{ kind: "document", documentMaterial: structuredClone(scopedMaterial) }]), /unused qualification/);
     assert.throws(() => qualify_document_material({ root, scopes, quads: [], css, hsonSchema: ANY_DOCUMENT },
       "test mixed Document", "portable"), /Conflicting flat\/scoped/);

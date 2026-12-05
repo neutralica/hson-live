@@ -4,7 +4,7 @@ import { is_workspace_typescript_source } from "./typescript-project-discovery.j
 import { hson } from "../../../src/hson.js";
 import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
 import { qualify_authored_document_source } from "../../../src/api/document/hson-authored.js";
-import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
 import { admit_canonical_hson_data_value } from "../../../src/api/data/hson-data-hson.js";
 import type { StandaloneAuthoringMode } from './authoring-mode.js';
 import {

@@ -8,7 +8,7 @@ import { serialize_hson } from "../../../src/api/transform/serializers/serialize
 import { detach_hson_root_value } from "../../../src/api/transform/utils/node-utils/detach-hson-root-value.js";
 import { split_attrs_meta } from "../../../src/api/transform/utils/hson-utils/split-attrs-meta.js";
 import { tokenize_hson, tokenize_authored_document_library, hson_grammar_checkpoint, hson_interpolation_roles, hson_lexical_cursor, type HsonEditorMode, type HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
-import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
 import type { Tokens } from "../../../src/api/transform/token.types.js";
 import { discover_hson_tagged_templates, type HsonAuthoringKind } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { compile_hson_schema_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";

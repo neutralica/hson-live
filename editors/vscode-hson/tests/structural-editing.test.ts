@@ -5,7 +5,7 @@ import { hson_event_host_fixture } from "../../../tests/fixtures/hson-event-host
 
 import { tokenize_authored_document_library } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
-import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad.js";
+import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
 import { hsonLiveMap } from "../../../src/api/livemap/livemap.public.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import { formatting_target_is_current } from "../src/formatting-target.js";

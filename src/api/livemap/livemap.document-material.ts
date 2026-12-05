@@ -53,6 +53,9 @@ export function qualify_document_material(input: DocumentMaterialInput, operatio
   const { hsonSchema: schema } = input;
   const root = (admission === "portable" ? admit_public_livemap_root : admit_owned_livemap_root)(input.root, "document", operation);
   const prepared = prepare_captured_livemap_root(root, "document");
+  if (admission === "portable" && prepared.root !== root) {
+    throw new Error("Portable Document material requires an exact canonical root.");
+  }
   if (prepared.mode !== "document" || prepared.documentOverlay === undefined) {
     throw new Error("LiveMap Document material requires a Document root.");
   }
