@@ -51,6 +51,7 @@ export type ReplicaOptions<TMap extends EchoMap> = Readonly<{
   initialInitializerDigest?: string;
   initialSessionBinding?: string;
   transferredInitializers?: readonly import("../../types/locus.projection.types.js").LocusLocalInitializer[];
+  /** @internal Authored seed support supplied by explicit Echo replica creation. */
   localAuthoring?: DocumentAuthoring;
 }>;
 export type ReplicaStrategy = Readonly<{

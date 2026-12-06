@@ -253,6 +253,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const Draft = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
     const locus = hsonLiveMap.locus.create({
       page: { document: '<main title="before"/>', access: "shared" },
+      withdrawn: { document: "<article/>", access: "shared" },
     }, {
       local: [
         { name: "draft", initializer: { json: { value: 0 }, schema: Draft } },
@@ -271,8 +272,10 @@ await test("Echo admits and transports initial state, preserving ownership and C
         session.revoke();
       }
 
-      for (const reconnect of [false, true]) {
-        const session = await locus.session.create({ libraries: ["page", "draft"] });
+      for (const change of ["connected", "same-scope", "contracted"] as const) {
+        const reconnect = change !== "connected";
+        const libraries = change === "contracted" ? ["page", "draft", "withdrawn"] : ["page", "draft"];
+        const session = await locus.session.create({ libraries });
         const pair = socket_pair();
         let detach = pair.bind(locus);
         const prepared = prepare_echo_replica_internal({
@@ -299,12 +302,14 @@ await test("Echo admits and transports initial state, preserving ownership and C
             assert.equal(pair.snapshotFrames(), 1, "An unsupported seed can arrive in a recovery snapshot");
           }
           await until(() => echo.sync.failure?.message.includes("require local Data seeds") === true);
-          if (reconnect) {
+          if (change === "same-scope") {
             assert.deepEqual(map.capture(), before, "The rejected snapshot does not partially replace the installed cut");
           } else {
             assert.throws(() => map.doc.must("page"), /unknown/i,
               "Failed recovery after grant invalidation retires the previous authority projection");
-            assert.deepEqual(map.capture().libraries, before.libraries.filter(library => library.name !== "page"));
+            assert.throws(() => map.doc.must("withdrawn"), /unknown/i);
+            assert.deepEqual(map.capture().libraries,
+              before.libraries.filter(library => library.name !== "page" && library.name !== "withdrawn"));
           }
           assert.equal(echo.sync.appliedRev, previousAuthorityRevision);
           assert.equal(draft.snap(), 23);

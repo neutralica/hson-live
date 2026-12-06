@@ -151,12 +151,8 @@ function create_registry_echo_semantic_client_internal<
   ownsConnection: boolean,
 ): EchoAggregateClient {
   const { localAuthoring } = options;
-  function admit_local_initializers(input: unknown): readonly LocusLocalInitializer[] {
-    const local = admit_locus_local_initializers(input);
-    if (localAuthoring === undefined) assert_hosted_data_initializers_internal(local);
-    return local;
-  }
-  const initializers = admit_local_initializers(options.initializers ?? []);
+  const initializers = admit_locus_local_initializers(options.initializers ?? []);
+  if (localAuthoring === undefined) assert_hosted_data_initializers_internal(initializers);
   let map = options.map;
   const replica = create_echo_aggregate_replica_capability_internal(map, options.management);
   let logicalMapId = options.logicalMapId;
@@ -732,7 +728,7 @@ function create_registry_echo_semantic_client_internal<
       if (!recoveryCurrent(active)) throw new Error("Hosted recovery attachment changed during restoration.");
     };
     const snapshot = admit_authority_projection_snapshot(input, true);
-    const local = admit_local_initializers(inputLocal);
+    const local = admit_locus_local_initializers(inputLocal);
     if (locus_local_initializer_digest(local) !== active.initializerDigest) {
       throw new Error("Hosted cut initializers do not match the authorized plan.");
     }
@@ -745,6 +741,15 @@ function create_registry_echo_semantic_client_internal<
     const composition = client_projection_installation_internal(snapshot, true);
     assertAcceptance();
     if (active.registryDigest !== composition.registry.digest) throw new Error("Hosted projected snapshot registry is incompatible.");
+    if (localAuthoring === undefined) {
+      try { assert_hosted_data_initializers_internal(local); }
+      catch (cause) {
+        // A rejected seed cannot preserve a superseded projection when the
+        // grant changed while disconnected and no invalidation reached us.
+        if (snapshot.projectionDigest !== projectionDigest) grantInvalidated = true;
+        throw cause;
+      }
+    }
     if (map === undefined) {
       if (composition.registry.libraries.length > 0 || local.length > 0 || initializers.length > 0) {
         const created = install_client_projection_internal(composition, true);
@@ -790,7 +795,7 @@ function create_registry_echo_semantic_client_internal<
   function apply_projection_change(message: import("../locus/locus.aggregate.transport.internal.js").LocusHostedProjectionChange,
     assertAcceptance: () => void, assertInvocation: () => void): void {
     message = own_sync_evidence(message);
-    const local = admit_local_initializers(message.local);
+    const local = admit_locus_local_initializers(message.local);
     if (locus_local_initializer_digest(local) !== message.initializerDigest) {
       throw new Error("Hosted projection initializers do not match their digest.");
     }
@@ -815,6 +820,7 @@ function create_registry_echo_semantic_client_internal<
     const nextDigest = locus_projection_contract_digest(Object.freeze({ logicalMapId: clientLogicalMapId, incarnationId }),
       message.libraries, message.systemFeatures, message.writableDocuments);
     if (nextDigest !== message.projectionDigest) throw new Error("Hosted projection change digest is incompatible.");
+    if (localAuthoring === undefined) assert_hosted_data_initializers_internal(local);
     if (message.reconciliation !== undefined) {
       if (message.topology !== undefined || message.system !== undefined) {
         throw new Error("Hosted projection reconciliation is ambiguous.");
