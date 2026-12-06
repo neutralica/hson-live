@@ -205,7 +205,7 @@ function admit_projection(input: unknown, scoped: boolean, forInstallation = fal
       const css = mode === "document" ? encode_portable_document_stylesheet(decode_portable_document_stylesheet(entry.css)) : undefined;
       if (scopedState === undefined && css !== undefined) assert_document_css_subjects(quads, css);
       freeze_owned_css(css);
-      installed.push(Object.freeze({ name, mode, schema, root: decoded,
+      installed.push(Object.freeze({ __proto__: null, name, mode, schema, root: decoded,
         ...(validation === undefined ? {} : { validation }),
         ...(quads === undefined ? {} : { quads }),
         ...(scopedState === undefined ? {} : { scopes: scopedState.scopes }),
@@ -237,7 +237,7 @@ function admit_projection(input: unknown, scoped: boolean, forInstallation = fal
       const projected = project_interaction_state_internal(decoded, includedDocuments);
       if (encode_hosted_root(projected, HOSTED_MAX_SNAPSHOT_BYTES).payload !== encoded.payload) return fail();
       system = Object.freeze({ interactions: encoded });
-      installed.push(Object.freeze({ name: INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME,
+      installed.push(Object.freeze({ __proto__: null, name: INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME,
         mode: "data-object", scope: "hson-internal", root: decoded, schema: interaction_schema_internal() }));
     } else if (value.system !== null) return fail();
     const contract = libraries.map(({ root: _root, css: _css, ...entry }) => { delete entry.quads; delete entry.scopes; return entry; });
@@ -320,11 +320,9 @@ export function capture_locus_session_authority_projection_snapshot(
 }
 
 function projection_registry(admission: ProjectionAdmission): ClientProjectionInstallation["registry"] {
-  return admission.registry ??= make_hosted_registry(admission.libraries!.map(({ name, mode, schema, validation, scope }) => ({
-    name, mode, schema,
-    ...(scope === undefined ? {} : { scope }),
-    ...(validation === undefined ? {} : { validation }),
-  })));
+  if (admission.registry !== undefined) return admission.registry;
+  if (admission.libraries === undefined) return fail();
+  return admission.registry = make_hosted_registry(admission.libraries);
 }
 
 /** @internal */

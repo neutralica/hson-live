@@ -8,7 +8,7 @@ import { echo_map_internal, locus_map_internal } from "../../src/internal/govern
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
 import { echo_receiving_document_handoff_internal as handoff } from "../../src/api/echo/echo.replica-preparation.ts";
 import { compose_client_projection_internal } from "../../src/api/echo/echo.projection.ts";
-import { admit_authority_projection_snapshot, client_projection_identity_internal } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
+import { admit_authority_projection_snapshot, client_projection_identity_internal, client_projection_registry_internal } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { acquire_echo_map_management_internal } from "../../src/internal/echo-map-capability.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.ts";
@@ -135,6 +135,20 @@ export async function receiving_handoff_cases(check: (name: string, run: () => P
       assert.equal(client_projection_identity_internal(second), owned.projectionDigest);
       assert.equal(admit_authority_projection_snapshot(owned, true), owned);
     } finally { f.locus.dispose(); }
+  });
+  await check("admitted registry reads only owned validation fields", async () => {
+    const f = await receiving_handoff_fixture();
+    const previous = Object.getOwnPropertyDescriptor(Object.prototype, "validation");
+    try {
+      const owned = admit_authority_projection_snapshot(structuredClone(f.cut.libs), true);
+      Object.defineProperty(Object.prototype, "validation", { configurable: true, value: "inherited" });
+      const registry = client_projection_registry_internal(owned, true);
+      assert.ok(registry.libraries.every(entry => !Object.hasOwn(entry, "validation")));
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(Object.prototype, "validation");
+      else Object.defineProperty(Object.prototype, "validation", previous);
+      f.locus.dispose();
+    }
   });
   await check("ambient payload does not change admitted graph recognition", async () => {
     const f = await receiving_handoff_fixture();
