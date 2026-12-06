@@ -1,5 +1,5 @@
 import { hsonLiveMap } from '../../src/api/livemap/index.ts';
-import { echo_receiving_document_handoff_internal } from '../../src/api/echo/echo.replica-preparation.ts';
+import { echo_receiving_document_handoff_internal } from '../../src/api/echo/echo.receiving-replica.ts';
 import { echo_map_internal } from '../../src/internal/governor-maps.ts';
 import { capture_continuation_document_root } from '../../src/api/continuation/continuation.common.ts';
 import { adopt_exact_existing_document } from '../../src/api/continuation/continuation.adopt.ts';

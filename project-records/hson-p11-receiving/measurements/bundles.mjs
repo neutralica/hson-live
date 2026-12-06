@@ -1,4 +1,4 @@
-// Run with: node bundles.mjs <installed-consumer-directory> <source-tree>
+// Run with: node bundles.mjs <installed-consumer-directory> <source-tree> [installed workload names...]
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -9,6 +9,7 @@ const consumer = resolve(process.argv[2]);
 const repository = resolve(process.argv[3]);
 const require = createRequire(resolve(consumer, "package.json"));
 const { build, version } = require("esbuild");
+const requestedWorkloads = process.argv.slice(4);
 
 const installed = {
   data: `import { hsonLiveMap } from "hson-live/livemap/data";
@@ -99,8 +100,9 @@ async function measure(root, contents, activation = []) {
 }
 
 const report = { node: process.version, esbuild: version, zlib: process.versions.zlib, installed: {}, source: {} };
-for (const [name, expression] of Object.entries(installed)) {
-  report.installed[name] = await measure(consumer, expression, selectors[name]);
+for (const name of requestedWorkloads.length === 0 ? Object.keys(installed) : requestedWorkloads) {
+  assert.ok(Object.hasOwn(installed, name), name);
+  report.installed[name] = await measure(consumer, installed[name], selectors[name]);
 }
 for (const [name, expression] of Object.entries(source)) {
   report.source[name] = await measure(repository, expression);

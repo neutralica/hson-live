@@ -11,7 +11,7 @@ import type { PreparedLiveMapAuthorityTransition } from "../../src/api/livemap/l
 import { projected_value_to_hson_node } from "../../src/core/projected-value-graph.js";
 import { ordered_projected_array, ordered_projected_object } from "../../src/core/ordered-projected-value.js";
 import { clone_live_root, resolve_wrapper_node, set_live_path_from_projected } from "../../src/api/livemap/livemap.editor.js";
-import { compose_client_portable_aggregate_internal } from "../../src/api/echo/echo.projection.js";
+import { compose_client_portable_aggregate_internal } from "../helpers/client-projection.mts";
 import { create_echo_aggregate_replica_capability_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.js";
 import { make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.js";
 

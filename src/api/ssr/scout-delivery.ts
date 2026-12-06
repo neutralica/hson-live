@@ -2,6 +2,7 @@ import { Parser } from "htmlparser2";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusSession, LocusSessionHtmlNow } from "../../types/locus.core.types.js";
 import type { HsonAuthored } from "../transform/transform.types.js";
+import { assert_hosted_data_initializers_internal } from "../locus/locus.local-initializer.js";
 import { scout_delivery_session } from "../../internal/scout-delivery-session.js";
 import { write_scout_part_internal } from "../../internal/part-write.js";
 import { read_livemap_part_internal } from "../livemap/livemap.libraries.js";
@@ -14,6 +15,7 @@ type ScoutDeliveryPaths = Readonly<{ endpoint: string; module: string }>;
 type ScoutDeliveryPart = Readonly<{ write: (args: Readonly<{ payload: string }>) => HsonAuthored }>;
 
 /** Deliver one authorized capture with the standard Scout bootstrap.
+ * The original capture may include independently owned local Data seeds.
  * The returned HTTP response contains a credential and is private and non-cacheable.
  * Serve scout-auto.js at the supplied module path and its matching scout-hosted.js
  * companion in the same directory. Deploy both files from the same build. */
@@ -24,6 +26,7 @@ export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow,
 export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow,
   ...delivery: [paths: ScoutDeliveryPaths] | [scout: ScoutDeliveryPart, paths: ScoutDeliveryPaths]): Response {
   const owner = scout_delivery_session(session, now);
+  assert_hosted_data_initializers_internal(now.local);
   let claimed = false;
   try {
     owner.begin(() => { claimed = true; });

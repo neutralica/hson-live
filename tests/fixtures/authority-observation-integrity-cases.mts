@@ -12,7 +12,7 @@ import { read_document_quad } from "../../src/internal/governed-document.js";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
 import { live_subscription, read_data_location } from "../../src/internal/library-observation.js";
 import { admit_authority_projection_snapshot as admit } from "../../src/api/locus/locus.authority-projection-snapshot.js";
-import { install_client_local_initializers_internal } from "../../src/api/locus/locus.local-initializer.js";
+import { install_test_client_local_initializers as install_client_local_initializers_internal } from "../helpers/client-projection.mts";
 import { encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.js";
 import { merge_part_stylesheets } from "../../src/internal/css/part-stylesheet.js";
 import { local_initializers } from "../helpers/client-projection.mts";

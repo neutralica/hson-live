@@ -13,7 +13,7 @@ import { bind_document_css_tree, runtime_has_document_css_binding } from '../../
 import { lookup_document_quad_internal } from '../../src/api/livemap/livemap.document.quad.ts';
 import { document_css_state_internal, reconcile_client_projection_snapshot_internal } from '../../src/api/livemap/livemap.libraries.ts';
 import { internal_livemap_aggregate_authority } from '../../src/api/livemap/livemap.internal.ts';
-import { compose_client_projection_internal } from '../../src/api/echo/echo.projection.ts';
+import { compose_client_projection_internal } from '../helpers/client-projection.mts';
 import { authority_projection_as_client_composition_internal } from '../../src/api/locus/locus.authority-projection-snapshot.ts';
 import { encode_portable_document_stylesheet, render_portable_document_stylesheet_carriers } from '../../src/internal/css/portable-document-stylesheet.ts';
 import { validate_document_path } from '../../src/api/livemap/livemap.document.path.ts';

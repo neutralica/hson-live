@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { Hson, hsonLiveMap } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 
-import { compose_client_portable_aggregate_internal as compose } from "../../src/api/echo/echo.projection.ts";
-import { admit_locus_local_initializers, install_client_local_initializers_internal as install,
-  make_locus_application_catalog } from "../../src/api/locus/locus.local-initializer.ts";
+import { compose_client_portable_aggregate_internal as compose } from "../helpers/client-projection.mts";
+import { admit_locus_local_initializers, make_locus_application_catalog } from "../../src/api/locus/locus.local-initializer.ts";
+import { install_test_client_local_initializers as install } from "../helpers/client-projection.mts";
 import { sha256_sync } from "../../src/core/sha256-sync.ts";
 import { opaque_document_stylesheet } from "../../src/internal/css/opaque-stylesheet.ts";
 import { local_initializers } from "../helpers/client-projection.mts";

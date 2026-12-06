@@ -1,5 +1,6 @@
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { hson_schema_source_digest } from "../schema/hson-schema.js";
+import type { DocumentAuthoring } from "../livemap/livemap.document.authoring.js";
 import type { JsonValue } from "../../core/types.js";
 import type {
   LiveMap,
@@ -18,7 +19,7 @@ import type { EchoReplicaTransport, EchoSynchronizationSubscription, EchoSynchro
 import type { EchoMapManagementLease } from "../../internal/echo-map-capability.js";
 import type { AuthorityProjectionSnapshot, LocusLocalInitializer } from "../../types/locus.projection.types.js";
 import { install_client_projection_internal } from "./echo.projection.js";
-import { admit_locus_local_initializers, install_client_local_initializers_internal, locus_local_initializer_digest } from "../locus/locus.local-initializer.js";
+import { admit_locus_local_initializers, assert_hosted_data_initializers_internal, install_client_local_initializers_internal, locus_local_initializer_digest } from "../locus/locus.local-initializer.js";
 import { decode_locus_live_projected_envelope_internal, type LocusLiveProjectedWireEnvelope } from "../locus/locus.live-projection.js";
 import { AUTHORITY_PROJECTION_SNAPSHOT_FORMAT, admit_authority_projection_snapshot, client_projection_installation_internal, bind_client_projection_identity_internal, replace_client_projection_identity_internal, advance_client_projection_identity_internal, client_projection_identity_internal, client_projection_features_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { locus_projection_contract_digest } from "../locus/locus.projection.js";
@@ -74,6 +75,7 @@ export type EchoAggregateClientOptions<TActions extends LocusActionPayloads = Lo
   initialInitializerDigest?: string;
   initialSessionBinding?: string;
   transferredInitializers?: readonly LocusLocalInitializer[];
+  localAuthoring?: DocumentAuthoring;
   /** @internal Already-admitted session-authorized initializer definitions. */
   initializers?: readonly LocusLocalInitializer[];
 }>;
@@ -148,6 +150,13 @@ function create_registry_echo_semantic_client_internal<
   }>,
   ownsConnection: boolean,
 ): EchoAggregateClient {
+  const { localAuthoring } = options;
+  function admit_local_initializers(input: unknown): readonly LocusLocalInitializer[] {
+    const local = admit_locus_local_initializers(input);
+    if (localAuthoring === undefined) assert_hosted_data_initializers_internal(local);
+    return local;
+  }
+  const initializers = admit_local_initializers(options.initializers ?? []);
   let map = options.map;
   const replica = create_echo_aggregate_replica_capability_internal(map, options.management);
   let logicalMapId = options.logicalMapId;
@@ -158,7 +167,6 @@ function create_registry_echo_semantic_client_internal<
   let cutSessionBinding: string | undefined;
   let grantInvalidated = false;
   let initialStateFingerprint = options.initialStateFingerprint;
-  const initializers = admit_locus_local_initializers(options.initializers ?? []);
   let initialInitializerDigest = options.initialInitializerDigest
     ?? (options.initializers === undefined ? undefined : locus_local_initializer_digest(initializers));
   let installedInitializerDigest = initialInitializerDigest;
@@ -676,7 +684,7 @@ function create_registry_echo_semantic_client_internal<
       }
       const cutInitializers = active.outcome === "current" ? transferredInitializers : active.snapshotInitializers;
       if (cutInitializers !== undefined && map !== undefined) {
-        install_client_local_initializers_internal(map, cutInitializers, assertAdmission);
+        install_client_local_initializers_internal(map, cutInitializers, assertAdmission, localAuthoring);
       }
       const assertInstalled = replica.captureRestorationFence();
       const assertCompletion = () => { assertInstalled(); assertCut(); };
@@ -724,7 +732,7 @@ function create_registry_echo_semantic_client_internal<
       if (!recoveryCurrent(active)) throw new Error("Hosted recovery attachment changed during restoration.");
     };
     const snapshot = admit_authority_projection_snapshot(input, true);
-    const local = admit_locus_local_initializers(inputLocal);
+    const local = admit_local_initializers(inputLocal);
     if (locus_local_initializer_digest(local) !== active.initializerDigest) {
       throw new Error("Hosted cut initializers do not match the authorized plan.");
     }
@@ -740,7 +748,7 @@ function create_registry_echo_semantic_client_internal<
     if (map === undefined) {
       if (composition.registry.libraries.length > 0 || local.length > 0 || initializers.length > 0) {
         const created = install_client_projection_internal(composition, true);
-        install_client_local_initializers_internal(created, initializers);
+        install_client_local_initializers_internal(created, initializers, undefined, localAuthoring);
         assertAcceptance();
         replica.attachMap(created);
         map = created;
@@ -782,7 +790,7 @@ function create_registry_echo_semantic_client_internal<
   function apply_projection_change(message: import("../locus/locus.aggregate.transport.internal.js").LocusHostedProjectionChange,
     assertAcceptance: () => void, assertInvocation: () => void): void {
     message = own_sync_evidence(message);
-    const local = admit_locus_local_initializers(message.local);
+    const local = admit_local_initializers(message.local);
     if (locus_local_initializer_digest(local) !== message.initializerDigest) {
       throw new Error("Hosted projection initializers do not match their digest.");
     }
@@ -826,7 +834,7 @@ function create_registry_echo_semantic_client_internal<
       if (map === undefined) {
         if (composition.registry.libraries.length > 0 || initializers.length > 0) {
           const created = install_client_projection_internal(composition, true);
-          install_client_local_initializers_internal(created, initializers);
+          install_client_local_initializers_internal(created, initializers, undefined, localAuthoring);
           assertAcceptance();
           replica.attachMap(created);
           map = created;
@@ -847,7 +855,7 @@ function create_registry_echo_semantic_client_internal<
       installedInitializerDigest = message.initializerDigest;
       if (map !== undefined) {
         const assertSeedPosition = replica.captureRestorationFence();
-        install_client_local_initializers_internal(map, local, () => { assertSeedPosition(); assertInvocation(); });
+        install_client_local_initializers_internal(map, local, () => { assertSeedPosition(); assertInvocation(); }, localAuthoring);
       }
       assertInvocation();
       return;
@@ -916,7 +924,7 @@ function create_registry_echo_semantic_client_internal<
     projectionSequence = message.sequence;
     installedInitializerDigest = message.initializerDigest;
     const assertSeedPosition = replica.captureRestorationFence();
-    install_client_local_initializers_internal(map, local, () => { assertSeedPosition(); assertInvocation(); });
+    install_client_local_initializers_internal(map, local, () => { assertSeedPosition(); assertInvocation(); }, localAuthoring);
     assertInvocation();
   }
 

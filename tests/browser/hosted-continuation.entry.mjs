@@ -9,7 +9,7 @@ import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { lookup_document_quad_internal } from "../../src/api/livemap/livemap.document.quad.ts";
 import { hsonLiveMap, continue_hosted_document } from '../../src/index.ts';
 import { get_node_for_el } from '../../src/api/livetree/utils/node-map-helpers.ts';
-import { echo_receiving_document_handoff_internal } from '../../src/api/echo/echo.replica-preparation.ts';
+import { echo_receiving_document_handoff_internal } from '../../src/api/echo/echo.receiving-replica.ts';
 import { document_css_state_internal } from '../../src/api/livemap/livemap.libraries.ts';
 import { render_portable_document_stylesheet_carriers } from '../../src/internal/css/portable-document-stylesheet.ts';
 

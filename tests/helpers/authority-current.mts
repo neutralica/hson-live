@@ -10,7 +10,7 @@ import type { LiveMapAggregateWrite } from "../../src/api/livemap/livemap.librar
 import type { LiveMap } from "../../src/types/livemap.types.ts";
 import type { AuthorityProjectionSnapshot, LocusLocalInitializer } from "../../src/types/locus.projection.types.ts";
 import type { LocusEffectiveProjection } from "../../src/api/locus/locus.projection.ts";
-import { compose_client_projection_internal } from "../../src/api/echo/echo.projection.ts";
+import { compose_client_projection_internal } from "./client-projection.mts";
 import { create_echo_aggregate_replica_capability_internal, type EchoAggregateReplicaCapability } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { prepare_locus_live_representation, project_prepared_locus_live_transition } from "../../src/api/locus/locus.live-projection.ts";
 import type { HostedAggregateCommit, PortableAggregateCommit, PrivateScopedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";

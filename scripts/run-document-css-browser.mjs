@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
-import { compose_client_projection_internal } from "../src/api/echo/echo.projection.ts";
+import { compose_client_projection_internal } from "../tests/helpers/client-projection.mts";
 import { hsonLiveMap } from "../src/index.ts";
 import { document_css_state_internal } from "../src/api/livemap/livemap.libraries.ts";
 import { render_portable_document_stylesheet_carriers } from "../src/internal/css/portable-document-stylesheet.ts";

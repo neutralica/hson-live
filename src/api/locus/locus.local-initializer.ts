@@ -1,4 +1,4 @@
-import { document_authoring } from "../livemap/livemap.document.authoring.js";
+import type { DocumentAuthoring } from "../livemap/livemap.document.authoring.js";
 import { validate_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
 import { INTERACTION_RESERVED_LIBRARY_KEY } from "../../internal/interaction-storage.js";
@@ -44,9 +44,15 @@ import {
   empty_portable_document_stylesheet,
 } from "../../internal/css/portable-document-stylesheet.js";
 
-/** Client-local source edits may introduce connectors after their canonical seed is installed. @internal */
-export function local_initializer_authoring(seeds: readonly LocusLocalInitializer[]) {
-  return seeds.some(seed => seed.mode === "document" || seed.validation !== undefined) ? document_authoring : undefined;
+function requires_local_source_authoring(seed: LocusLocalInitializer): boolean {
+  return seed.mode === "document" || seed.validation !== undefined;
+}
+
+/** Ordinary hosted Documents only install independently owned Data seeds. @internal */
+export function assert_hosted_data_initializers_internal(seeds: readonly LocusLocalInitializer[]): void {
+  if (seeds.some(requires_local_source_authoring)) {
+    throw new Error("Scout and hosted continuation require local Data seeds. Local Document and governed Part seeds require Echo.create.");
+  }
 }
 
 export type LocusApplicationCatalog = Readonly<{
@@ -307,8 +313,10 @@ export function install_client_local_initializers_internal(
   map: LiveMap,
   input: readonly LocusLocalInitializer[],
   assertAcceptance?: () => void,
+  localAuthoring?: DocumentAuthoring,
 ): void {
   const initializers = admit_locus_local_initializers(input);
+  if (localAuthoring === undefined) assert_hosted_data_initializers_internal(initializers);
   const aggregate = internal_livemap_aggregate_authority(map);
   const projected = new Set(aggregate.clientProjection()?.libraries ?? []);
   const registry = aggregate.hostedRegistry();
@@ -342,5 +350,6 @@ export function install_client_local_initializers_internal(
     : validate_interaction_state_internal(decode_hosted_root(seed.interactionAdds, HOSTED_MAX_SNAPSHOT_BYTES)));
   const interactionAdds = descriptors.length === 0 ? undefined
     : encode_hosted_root(projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(descriptors)]])));
-  add_client_local_libraries_internal(map, Object.freeze(definitions), css, installContracts, assertAcceptance, interactionAdds, local_initializer_authoring(missing));
+  const authoring = missing.some(requires_local_source_authoring) ? localAuthoring : undefined;
+  add_client_local_libraries_internal(map, Object.freeze(definitions), css, installContracts, assertAcceptance, interactionAdds, authoring);
 }

@@ -23,7 +23,11 @@ export type LocusLibraryCatalogEntry =
     css?: import("./document-css.types.js").DocumentCssRecord;
   }>;
 
-/** Canonical, portable, session-authorized initializer definition. */
+/**
+ * Canonical, portable, session-authorized initializer definition.
+ * Scout and hosted continuation accept independently owned Data seeds.
+ * Explicit Echo.create also accepts local Document and governed Part seeds.
+ */
 export type LocusLocalInitializer = Readonly<{
   name: string;
   mode: LiveMapRootMode;

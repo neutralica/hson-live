@@ -1,3 +1,4 @@
+import { document_authoring } from "../src/api/livemap/livemap.document.authoring.ts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { corrupt_tagged_payload } from "./helpers/tagged-codec-fixture.mts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
@@ -616,6 +617,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
     let detach = bind_locus_websocket(server, pair.server);
     const client = create_echo_aggregate_client_internal({ transport: test_echo_transport(pair.client),
       logicalMapId: server.logicalMapId,
+      localAuthoring: document_authoring,
       initializers: local_initializers({ panel: { document: "<aside/>", schema: PanelSchema } }) });
     await client.connect();
     const sameMap = client.map;
@@ -699,6 +701,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
     let detach = bind_locus_websocket(server, pair.server);
     const client = create_echo_aggregate_client_internal({ transport: test_echo_transport(pair.client),
       logicalMapId: server.logicalMapId,
+      localAuthoring: document_authoring,
       initializers: local_initializers({ panel: { document: "<aside/>", schema: PanelSchema } }) });
     await client.connect();
     const page = client.map?.doc.must("page");

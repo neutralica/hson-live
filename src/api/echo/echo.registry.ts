@@ -52,6 +52,7 @@ export function create_registry_echo<
     ...(options.initialInitializerDigest === undefined ? {} : { initialInitializerDigest: options.initialInitializerDigest }),
     ...(options.initialSessionBinding === undefined ? {} : { initialSessionBinding: options.initialSessionBinding }),
     ...(options.transferredInitializers === undefined ? {} : { transferredInitializers: options.transferredInitializers }),
+    ...(options.localAuthoring === undefined ? {} : { localAuthoring: options.localAuthoring }),
   });
   const documentAuthorities = new Map<LiveMapDocumentLibrary, Readonly<{
     authority: EchoDocumentAuthority;

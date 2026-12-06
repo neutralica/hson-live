@@ -7,7 +7,7 @@ import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.id
 import { make_portable_aggregate_commit, type HostedAggregateCommit } from "../../src/api/livemap/livemap.hosted.js";
 
 import { encode_livemap_replay_transport } from "../../src/api/livemap/livemap.transport.js";
-import { compose_client_portable_aggregate_internal } from "../../src/api/echo/echo.projection.js";
+import { compose_client_portable_aggregate_internal } from "../helpers/client-projection.mts";
 import { create_echo_aggregate_replica_capability_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.js";
 import { ordered_projected_array, ordered_projected_object } from "../../src/core/ordered-projected-value.js";
 import { admit_projected_value } from "../../src/core/projected-value-admission.js";

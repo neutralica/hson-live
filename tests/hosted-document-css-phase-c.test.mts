@@ -1,3 +1,4 @@
+import { document_authoring } from "../src/api/livemap/livemap.document.authoring.ts";
 import { create_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
@@ -57,6 +58,7 @@ word"; font-family:var(--x); } } }
   const wire = pair();
   let detach = bind_locus_websocket(locus, wire.server, { principalId: "alice" });
   const echo = create_echo_aggregate_client_internal({ transport: test_echo_transport(wire.client), logicalMapId: locus.logicalMapId,
+    localAuthoring: document_authoring,
     initializers: local_initializers({ localPage: { document: '<html <head/> <body/>/>' } }) });
   await echo.connect();
   const client = echo.map;
@@ -206,6 +208,7 @@ word"; font-family:var(--x); } } }
   const fallbackWire = pair();
   let stopFallback = bind_locus_websocket(fallbackHost, fallbackWire.server);
   const fallbackEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(fallbackWire.client), logicalMapId: fallbackHost.logicalMapId,
+    localAuthoring: document_authoring,
     initializers: local_initializers({ localPage: { document: '<html <head/> <body/>/>' } }) });
   await fallbackEcho.connect();
   const fallbackClient = fallbackEcho.map;
@@ -246,6 +249,7 @@ word"; font-family:var(--x); } } }
   const restartWire = pair();
   let stopRestart = bind_locus_websocket(firstAuthority, restartWire.server);
   const restartEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(restartWire.client), logicalMapId: firstAuthority.logicalMapId,
+    localAuthoring: document_authoring,
     initializers: local_initializers({ localPage: { document: '<html <head/> <body/>/>' } }) });
   await restartEcho.connect();
   const restartClient = restartEcho.map;

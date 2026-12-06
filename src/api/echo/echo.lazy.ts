@@ -1,4 +1,5 @@
 import { register_echo_terminal_observer_internal } from "./echo.terminal.internal.js";
+import type { DocumentAuthoring } from "../livemap/livemap.document.authoring.js";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type {
   Echo,
@@ -50,6 +51,7 @@ export type ReplicaOptions<TMap extends EchoMap> = Readonly<{
   initialInitializerDigest?: string;
   initialSessionBinding?: string;
   transferredInitializers?: readonly import("../../types/locus.projection.types.js").LocusLocalInitializer[];
+  localAuthoring?: DocumentAuthoring;
 }>;
 export type ReplicaStrategy = Readonly<{
   sync: EchoSync & Readonly<{
@@ -108,6 +110,7 @@ export function create_lazy_replica_echo_internal<
     ...(options.initialInitializerDigest === undefined ? {} : { initialInitializerDigest: options.initialInitializerDigest }),
     ...(options.initialSessionBinding === undefined ? {} : { initialSessionBinding: options.initialSessionBinding }),
     ...(options.transferredInitializers === undefined ? {} : { transferredInitializers: options.transferredInitializers }),
+    ...(options.localAuthoring === undefined ? {} : { localAuthoring: options.localAuthoring }),
   });
   const deferredDocumentAuthorities = management.documentMaps.map((map) => {
     const deferred = create_deferred_echo_document_authority_internal();

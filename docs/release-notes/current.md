@@ -1,5 +1,6 @@
 # Hson release notes - vX
 
+- Scout delivery and hosted continuation accept independently owned local Data seeds, including Schema-governed Data. Explicit Echo.create retains local Document and governed Part initializer support.
 - Hosted Echo now establishes a current authorized cut on initial connection and reconnection, then follows ordered live successors. Exact transferred SSR evidence can confirm an installed cut without a second graph body. Disconnected graph replay and `echo.sync.strategy` have been retired.
 - Locus captures selected canonical state with `locus.cut()` and restores it through `locus.create(definitions, { ...configuration, restore: cut })`. Applications own storage and publication. Acceptance means installation in the live authority, and a process exit can lose changes made after the last save. Journal-based resume, checkpoints and adapters have been retired.
 - Endpoint and managed Echo now join same-attachment retries of a pending Action through independently correlated finite attempts.

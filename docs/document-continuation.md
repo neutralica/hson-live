@@ -105,6 +105,14 @@ credential, transport, and existing root Element to `continue_hosted_document`.
 The document name is explicit in the HTML-bearing cut; a separate `document`
 name can select among multiple projected documents.
 
+Keep the session's local grants to independently owned Data Libraries. These
+seeds can carry a Schema, and a later current cut preserves their accepted
+browser edits and handles. Hosted continuation rejects a local Document or
+governed Part seed at initial admission and in a subsequent grant or
+replacement. Use explicit [Echo.create](echo/api-echo.md) when the client
+needs those seed capabilities. Authority-projected completed Documents
+continue to carry their authorized resolved styles and Event descriptors.
+
 ```ts
 const continuation = await continue_hosted_document({
   now,
@@ -288,6 +296,9 @@ automatically. Manual `continue_hosted_document` remains available.
 Standard automatic delivery uses `deliver_scout(session, now, paths)` from
 `hson-live/ssr` and the side-effect entrypoint `hson-live/scout/auto`.
 The library emits the hidden Scout element and module loader for that delivery.
+Both delivery overloads check the capture's local seed kinds before claiming
+delivery or constructing the response. Scout applies the same Data-only local
+seed contract as manual hosted continuation.
 Authored Events whose descriptors the session is authorized to receive activate
 automatically. Locus still applies its remote Action authorization and argument
 contract to each invocation. Use `render_document` or the captured HTML alone

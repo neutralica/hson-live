@@ -5,7 +5,8 @@ import { repository_typescript_worker } from "./helpers/repository-typescript-wo
 import { orderedRootReconstructionFixtures, forbid_structural_js_enumeration } from "./fixtures/structural-json-order-fixtures.mts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
 import type { HsonNode } from "../src/core/types.ts";
-import { admit_locus_local_initializers, install_client_local_initializers_internal } from "../src/api/locus/locus.local-initializer.ts";
+import { admit_locus_local_initializers } from "../src/api/locus/locus.local-initializer.ts";
+import { install_test_client_local_initializers as install_client_local_initializers_internal } from "./helpers/client-projection.mts";
 import { corrupt_tagged_payload } from "./helpers/tagged-codec-fixture.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { sha256_sync } from "../src/core/sha256-sync.ts";
@@ -21,7 +22,7 @@ import { Hson, hsonLiveMap, hsonMirror, hsonTransform, type HsonSchema } from ".
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { test_public_projection } from "./helpers/hosted-catalog.mts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { compose_client_portable_aggregate_internal } from "../src/api/echo/echo.projection.ts";
+import { compose_client_portable_aggregate_internal } from "./helpers/client-projection.mts";
 import { local_initializers } from "./helpers/client-projection.mts";
 import { encode_hosted_root, make_portable_aggregate_commit } from "../src/api/livemap/livemap.hosted.ts";
 

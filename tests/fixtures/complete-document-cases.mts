@@ -1,4 +1,4 @@
-import { compose_client_portable_aggregate_internal } from "../../src/api/echo/echo.projection.ts";
+import { compose_client_portable_aggregate_internal } from "../helpers/client-projection.mts";
 import { capture_current_test_snapshot, open_test_ordinary_receiver } from "../helpers/authority-current.mts";
 import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";

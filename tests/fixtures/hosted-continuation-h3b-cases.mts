@@ -5,7 +5,7 @@ import { hsonLiveMap, bind_locus_http, continue_hosted_document } from "../../sr
 import { FakeElement, FakeText, install_fake_document } from "../helpers/fake-document.mts";
 import { get_node_for_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
 import { set_hosted_startup_fault_hook_for_tests } from "../../src/api/continuation/continue-hosted-document.ts";
-import { echo_receiving_document_handoff_internal } from "../../src/api/echo/echo.replica-preparation.ts";
+import { echo_receiving_document_handoff_internal } from "../../src/api/echo/echo.receiving-replica.ts";
 import type { EchoReplicaTransport } from "../../src/types/echo.transport.types.ts";
 import { node } from "./locus-scoped-ssr-cases.mts";
 

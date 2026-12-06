@@ -14,7 +14,7 @@ import { make_locus_hosted_projection_policy, normalize_locus_effective_projecti
 import { capture_selected_authority_projection_snapshot as capture, admit_authority_projection_snapshot as admit,
   authority_projection_state_fingerprint_internal as fingerprint, type ScopedAuthorityProjectionSnapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { create_echo_aggregate_replica_capability_internal as replica } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
-import { compose_client_projection_internal } from "../../src/api/echo/echo.projection.ts";
+import { compose_client_projection_internal } from "../helpers/client-projection.mts";
 import { document_scoped_libraries_semantically_equal as equal } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { DOCUMENT_SCOPED_QUAD_LIMITS } from "../../src/api/livemap/livemap.document.scoped-quad-codec.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
@@ -26,7 +26,7 @@ import { assign_hson_node_quid } from "../../src/core/hson-node-quid.ts";
 import { local_initializers } from "../helpers/client-projection.mts";
 import { acquire_echo_map_management_internal } from "../../src/internal/echo-map-capability.ts";
 import { locus_local_initializer_digest } from "../../src/api/locus/locus.local-initializer.ts";
-import { prepare_echo_replica_internal } from "../../src/api/echo/echo.replica-preparation.ts";
+import { prepare_echo_replica_internal } from "../../src/api/echo/echo.receiving-replica.ts";
 
 const copy = <T,>(input: T): T => structuredClone(input);
 const node = (source: string) => { const n = hsonTransform.fromHson(source).toNode().$_content[0]; assert.ok(is_Node(n)); return n; };

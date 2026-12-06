@@ -9,6 +9,10 @@ type HostedInteractions = Readonly<{
   onFailure?: (failure: InteractionFailure) => void;
 }>;
 
+/**
+ * Continue a completed authority Document with optional client-local Data seeds.
+ * Local Document and governed Part initializers require explicit Echo.create.
+ */
 export type HostedContinuationOptions = EchoReplicaOptions & Readonly<{
   root: Element;
   document?: string;

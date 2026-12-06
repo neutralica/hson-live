@@ -9,7 +9,7 @@ import { authority_definitions_from_map_fixture } from "../helpers/locus-definit
 import { scoped_initial_fixture as fixture, scoped_receiver_view as view, assert_scoped_unchanged as unchanged, page, node, listener } from "./echo-scoped-initial-state-cases.mts";
 import { create_echo_aggregate_client_internal as client } from "../../src/api/echo/echo.aggregate-replica.ts";
 import { create_echo_aggregate_replica_capability_internal as replica } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
-import { compose_client_projection_internal } from "../../src/api/echo/echo.projection.ts";
+import { compose_client_projection_internal } from "../helpers/client-projection.mts";
 import { authority_projection_as_client_composition_internal as composition, capture_locus_session_authority_projection_snapshot as captureSession, authority_projection_state_fingerprint_internal as fingerprint } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_session_manager } from "../../src/api/locus/locus.session.ts";
 import { document_scoped_libraries_semantically_equal as equal } from "../../src/api/livemap/livemap.document.scoped-portable.ts";

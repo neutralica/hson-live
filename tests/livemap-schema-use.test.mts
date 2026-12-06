@@ -17,7 +17,7 @@ import { repository_typescript_worker } from "./helpers/repository-typescript-wo
 import { HostedAggregateRepresentationError, registry_from_entries } from "../src/api/livemap/livemap.hosted.ts";
 
 import { hson_schema_digest } from "../src/api/schema/hson-schema.ts";
-import { compose_client_portable_aggregate_internal } from "../src/api/echo/echo.projection.ts";
+import { compose_client_portable_aggregate_internal } from "./helpers/client-projection.mts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import type { LiveMapSnapshot } from "../src/types/livemap.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";

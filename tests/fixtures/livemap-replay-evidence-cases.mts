@@ -10,7 +10,7 @@ import { decode_portable_aggregate_commit, type HostedRegistryBinding, type Host
 
 import type { PortableAggregateSnapshot } from "../../src/api/livemap/livemap.hosted.internal.types.js";
 import { encode_livemap_replay_transport, type LiveMapProjectedDataOp } from "../../src/api/livemap/livemap.transport.js";
-import { compose_client_portable_aggregate_internal } from "../../src/api/echo/echo.projection.js";
+import { compose_client_portable_aggregate_internal } from "../helpers/client-projection.mts";
 import { create_echo_aggregate_replica_capability_internal } from "../../src/api/echo/echo.aggregate-replica.lifecycle.js";
 import { ordered_projected_object as object, ordered_projected_array as array, is_ordered_projected_object } from "../../src/core/ordered-projected-value.js";
 import { project_live_path } from "../../src/api/livemap/livemap.editor.js";

@@ -14,13 +14,29 @@ export async function scout_delivery_cases(): Promise<void> {
   events.case_begin("delivery-contract", "Capture, privacy, Parts and ignition contract");
   const ordinary = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <p "Native content"/>/>/>', access: 'shared' },
-  }, { authorizeProjection: () => ({ libraries: ['page'] }) });
+  }, {
+    local: [
+      { name: 'draft', initializer: { json: { value: 0 } } },
+      { name: 'panel', initializer: { document: '<aside/>', stylesheet: 'aside{color:red}' } },
+      { name: 'templates', initializer: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } } } },
+    ],
+    authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
+  });
   try {
-    const session = await ordinary.session.create({ libraries: ['page'] });
+    const paths = { endpoint: '/_hson', module: '/scout-auto.js' };
+    for (const name of ['panel', 'templates']) {
+      const unsupported = await ordinary.session.create({ libraries: ['page', name] });
+      const capture = unsupported.now({ html: 'page' });
+      assert.throws(() => deliver_scout(unsupported, capture, paths), /require local Data seeds/);
+      assert.deepEqual(unsupported.now().local, capture.local, 'Rejection precedes Scout delivery ownership');
+      unsupported.revoke();
+    }
+    const session = await ordinary.session.create({ libraries: ['page', 'draft'] });
     const now = session.now({ html: 'page' });
     assert.doesNotMatch(now.html, /hson-scout/);
     const response = deliver_scout(session, now, { endpoint: '/_hson', module: '/scout-auto.js' });
     const payload = encode_ignition(now, 'page', session.credential!, '/_hson');
+    assert.deepEqual(decode_ignition(payload).now.local, now.local);
     assert.equal(await response.text(), now.html.slice(0, -7)
       + `<hson-scout hidden="hidden">${payload}</hson-scout>`
       + '<script type="module" src="/scout-auto.js" data-hson-scout-loader="1"></script></html>');

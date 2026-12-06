@@ -3,7 +3,7 @@ import { capture_startup_dom } from "./continuation.startup-dom.js";
 import type { ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
 import type { InteractionActionDispatcher, InteractionFailure } from "../../types/interaction.types.js";
 import type { HsonNode } from "../../core/types.js";
-import { echo_receiving_document_handoff_internal, prepare_echo_replica_internal } from "../echo/echo.replica-preparation.js";
+import { echo_receiving_document_handoff_internal, prepare_echo_replica_internal } from "../echo/echo.receiving-replica.js";
 import { echo_document_authority_for } from "../echo/echo.document-authority.js";
 import { client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";

@@ -17,7 +17,7 @@ const source = `
 import { Hson, hsonLiveMap, enable_interactions, add_interaction, replace_interaction } from './src/index.ts';
 import { internal_livemap_aggregate_authority } from './src/api/livemap/livemap.internal.ts';
 import { create_locus_hosted_aggregate_internal } from './src/api/locus/locus.aggregate.ts';
-import { compose_client_projection_internal } from './src/api/echo/echo.projection.ts';
+import { compose_client_projection_internal } from './tests/helpers/client-projection.mts';
 import { capture_selected_authority_projection_snapshot } from './src/api/locus/locus.authority-projection-snapshot.ts';
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from './src/api/locus/locus.projection.ts';
 import { create_echo_aggregate_replica_capability_internal } from './src/api/echo/echo.aggregate-replica.lifecycle.ts';

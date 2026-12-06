@@ -13,7 +13,7 @@ import { create_registry_locus_internal } from "../src/api/locus/locus.registry.
 import { encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
 import { admit_locus_session_now, install_client_local_initializers_internal, locus_local_initializer_digest, make_locus_application_catalog } from "../src/api/locus/locus.local-initializer.ts";
-import { prepare_echo_replica_internal } from "../src/api/echo/echo.replica-preparation.ts";
+import { prepare_echo_replica_internal } from "../src/api/echo/echo.receiving-replica.ts";
 import type { EchoAttachmentEvent, EchoCancellationSignal, EchoFiniteOperationRequest, EchoReplicaTransport,
   EchoSynchronizationObserver, EchoSynchronizationRequest } from "../src/types/echo.transport.types.ts";
 import { test } from "node:test";
@@ -246,6 +246,71 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.equal(a.now().sessionBinding, bindingA, "reattachment retains logical session provenance");
     assert.equal(a.now().local[0]!.root.payload.includes("value 0>"), true);
     valid.dispose(); second.dispose(); detachValid(); detachSecond(); locus.dispose();
+  }
+
+  // Ordinary hosted startup and later authorized cuts accept only local Data seeds.
+  {
+    const Draft = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+    const locus = hsonLiveMap.locus.create({
+      page: { document: '<main title="before"/>', access: "shared" },
+    }, {
+      local: [
+        { name: "draft", initializer: { json: { value: 0 }, schema: Draft } },
+        { name: "panel", initializer: { document: "<aside/>", stylesheet: "aside{color:red}" } },
+        { name: "templates", initializer: { parts: { card: { kind: "document", document: "<aside hson:part/>" } } } },
+      ],
+      authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
+    });
+    try {
+      for (const seed of ["panel", "templates"]) {
+        const session = await locus.session.create({ libraries: ["page", seed] });
+        const pair = socket_pair(), transport = test_echo_transport(pair.client);
+        assert.throws(() => prepare_echo_replica_internal({ now: session.now(), credential: session.credential!, transport }),
+          /require local Data seeds/);
+        assert.equal(pair.clientListenerCount(), 0, "Unsupported seed rejects before transport ownership");
+        session.revoke();
+      }
+
+      for (const reconnect of [false, true]) {
+        const session = await locus.session.create({ libraries: ["page", "draft"] });
+        const pair = socket_pair();
+        let detach = pair.bind(locus);
+        const prepared = prepare_echo_replica_internal({
+          now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client),
+        });
+        const { echo, map } = prepared;
+        try {
+          await prepared.attach();
+          await prepared.complete();
+          const draft = map.data.must("draft").at(["value"]);
+          draft.set(23);
+          const before = map.capture();
+          const previousAuthorityRevision = echo.sync.appliedRev;
+          if (reconnect) {
+            echo.disconnect();
+            detach();
+            await locus.stage(writer => writer.doc.must("page").at([]).asElement().attrs.set("title", "unreceived"));
+          }
+          await session.update({ libraries: ["page", "draft", reconnect ? "templates" : "panel"] });
+          if (reconnect) {
+            detach = pair.bind(locus);
+            echo.connect();
+            await assert.rejects(echo.session.reattach(), /require local Data seeds/);
+            assert.equal(pair.snapshotFrames(), 1, "An unsupported seed can arrive in a recovery snapshot");
+          }
+          await until(() => echo.sync.failure?.message.includes("require local Data seeds") === true);
+          if (reconnect) {
+            assert.deepEqual(map.capture(), before, "The rejected snapshot does not partially replace the installed cut");
+          } else {
+            assert.throws(() => map.doc.must("page"), /unknown/i,
+              "Failed recovery after grant invalidation retires the previous authority projection");
+            assert.deepEqual(map.capture().libraries, before.libraries.filter(library => library.name !== "page"));
+          }
+          assert.equal(echo.sync.appliedRev, previousAuthorityRevision);
+          assert.equal(draft.snap(), 23);
+        } finally { echo.dispose(); detach(); session.revoke(); }
+      }
+    } finally { locus.dispose(); }
   }
 
   // A transferred root is only structurally admitted. Equal revision and scope

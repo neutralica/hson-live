@@ -283,7 +283,7 @@ async function document_stylesheet_cases() {
 
 async function local_correspondence_correction_cases() {
   const { admit_locus_local_initializers, install_client_local_initializers_internal } = await import("../../src/api/locus/locus.local-initializer.js");
-  const { compose_client_projection_internal } = await import("../../src/api/echo/echo.projection.js");
+  const { compose_client_projection_internal } = await import("../helpers/client-projection.mts");
   const { sha256_sync } = await import("../../src/core/sha256-sync.js");
   const { lookup_document_quad_internal } = await import("../../src/api/livemap/livemap.document.quad.js");
   const { authority_definitions_from_map_fixture, create_locus_fixture } = await import("../helpers/locus-definition-fixture.mts");

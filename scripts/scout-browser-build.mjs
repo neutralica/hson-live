@@ -26,5 +26,10 @@ export async function build_scout_browser() {
   if (runtimeInputs.some(path => /(?:node:|api\/livehost\/node|node_modules\/ws\/)/.test(path))) {
     throw new Error("Server dependencies entered the Scout browser asset.");
   }
+  const emitted = Object.values(runtime.metafile.outputs).flatMap(output => Object.entries(output.inputs));
+  if (emitted.some(([path, input]) => input.bytesInOutput > 0
+    && /livemap\.document\.(?:composition|authoring)\.js$/.test(path))) {
+    throw new Error("Document composition entered the Scout receiving asset.");
+  }
   return { bootstrap, runtime };
 }
