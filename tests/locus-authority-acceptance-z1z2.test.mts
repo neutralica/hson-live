@@ -14,7 +14,7 @@ import { test } from "node:test";
 await test("Locus authority installs commands independently of current-cut recipients", async () => {
   const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
   function make_map() {
-    return hsonLiveMap.fromLibraries({
+    return hsonLiveMap.create({
       A: { json: { value: "A0" }, schema },
       B: { json: { value: "B0" }, schema },
     });

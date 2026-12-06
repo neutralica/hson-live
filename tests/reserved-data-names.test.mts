@@ -74,7 +74,7 @@ await check("all static Data routes withhold evidence for reserved names rejecte
 
 await check("Data Library construction rejects values and decoded JSON names without unwrapping", () => {
   for (const value of invalidValues) for (const data of [value]) {
-    assert.throws(() => hsonLiveMap.fromLibraries({ rejected: { json: data } }), /Reserved Hson prefix/);
+    assert.throws(() => hsonLiveMap.create({ rejected: { json: data } }), /Reserved Hson prefix/);
     assert.throws(() => hsonLiveMap.locus.create({ rejected: { json: data } }), /Reserved Hson prefix/);
   }
   for (const data of [
@@ -83,7 +83,7 @@ await check("Data Library construction rejects values and decoded JSON names wit
     String.raw`[{"\u005fhson_root":{"a":1}}]`,
     String.raw`{"\u005fhson_root":{"a":1}}`,
   ]) {
-    assert.throws(() => hsonLiveMap.fromLibraries({ rejected: { json: Hson.data.fromSource(data) } }));
+    assert.throws(() => hsonLiveMap.create({ rejected: { json: Hson.data.fromSource(data) } }));
     assert.throws(() => Hson.data.from(JSON.parse(data)), /Reserved Hson prefix/);
     assert.throws(() => certify(JSON.parse(data)), /Reserved Hson prefix/);
   }
@@ -92,7 +92,7 @@ await check("Data Library construction rejects values and decoded JSON names wit
 });
 
 await check("Library addition and mutation publish no partial state or identity", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0, nested: {}, items: [0] } } });
+  const map = hsonLiveMap.create({ state: { json: { value: 0, nested: {}, items: [0] } } });
   const state = map.data.must("state"), owner = internal_livemap_aggregate_authority(map);
   let publications = 0, watches = 0;
   map.commits.observe(() => { publications++; });
@@ -114,7 +114,7 @@ await check("Library addition and mutation publish no partial state or identity"
   for (const value of invalidValues) {
     for (const write of writes) assert.throws(() => write(state, value));
     for (const data of [value]) {
-      assert.throws(() => map.addLibraries({ first: { json: 1 }, rejected: { json: data } }));
+      assert.throws(() => map.admit({ first: { json: 1 }, rejected: { json: data } }));
       assert.equal(map.data("first"), undefined);
       assert.equal(map.data("rejected"), undefined);
     }
@@ -137,7 +137,7 @@ await check("Library addition and mutation publish no partial state or identity"
 });
 
 await check("D2 direct Part Data rejects before writing; source validation stays at composition", () => {
-  const map = hsonLiveMap.fromLibraries({ components: { parts: {
+  const map = hsonLiveMap.create({ components: { parts: {
     value: { kind: "document", document: '<p hson:part data:d="%{incoming}" "^{d}"/>' },
   } } });
   const part = map.parts.components.value, owner = internal_livemap_aggregate_authority(map);
@@ -155,7 +155,7 @@ await check("D2 direct Part Data rejects before writing; source validation stays
   assert.equal(owner.identityEpoch().issued(), issued);
   assert.equal(publications, 0);
   const literal = Hson.data.from("$_meta _hson_root");
-  map.addLibraries({ valid: { document: part.write({ incoming: literal }) } });
+  map.admit({ valid: { document: part.write({ incoming: literal }) } });
   assert.match(map.doc.must("valid").render(), /<p>\$_meta _hson_root<\/p>/);
 });
 
@@ -194,7 +194,7 @@ await check("action input rejects before handlers and invalid computed results c
 });
 
 await check("interaction args and payload reject without replacing installed descriptors", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+  const map = hsonLiveMap.create({ page: { document: "<main/>" } });
   enable_interactions(map);
   const descriptor: InteractionDescriptor = {
     id: "valid", subject: { library: "page", path: [0, 0] },
@@ -229,16 +229,16 @@ await check("strings, exact ordering, ownership, structural Transform and Docume
   const values = { text: "$_meta _hson_root", nested: ["$_", { text: '{"$_meta":{"quid":"000000001"}}' }] };
   assert.deepEqual((Hson.data.from(values)).materialize(), values);
   assert.equal((certify(values) as HsonDataValue).toHson(), Hson.data.from(values).toHson());
-  const map = hsonLiveMap.fromLibraries({ state: { json: Hson.data.fromSource(JSON.stringify(values)) }, literal: { json: "$_meta _hson_root" } });
+  const map = hsonLiveMap.create({ state: { json: Hson.data.fromSource(JSON.stringify(values)) }, literal: { json: "$_meta _hson_root" } });
   values.nested.push("later");
   assert.notDeepEqual(map.data.must("state").snap(), values);
   assert.equal(map.data.must("literal").snap(), "$_meta _hson_root");
   for (const invalidSource of ["$_meta", "<p/>"]) {
-    assert.throws(() => hsonLiveMap.fromLibraries({ rejected: { json: Hson.data.fromSource(invalidSource) } }));
+    assert.throws(() => hsonLiveMap.create({ rejected: { json: Hson.data.fromSource(invalidSource) } }));
   }
   assert.equal((certify("42") as HsonDataValue).scalar(), "42");
   assert.equal((Hson.data.from("42")).toHson(), Hson.data`"42"`);
-  const ordered = hsonLiveMap.fromLibraries({ state: { json: Hson.data.fromSource('{"10":-0,"2":2,"__proto__":true}') } }).data.must("state").at([]).hson()!;
+  const ordered = hsonLiveMap.create({ state: { json: Hson.data.fromSource('{"10":-0,"2":2,"__proto__":true}') } }).data.must("state").at([]).hson()!;
   assert.deepEqual(Hson.data.fromSource((ordered)).entries()?.map(([key]) => key), ["10", "2", "__proto__"]);
   assert.ok(Object.is(Hson.data.fromSource(ordered).entries()![0]![1].materialize(), -0));
   // Explicit general Transform envelopes retain their established interpretation.
@@ -258,11 +258,11 @@ await check("reserved Document names reject across authored and structural admis
     for (const source of ["<'" + name + "'/>", "<" + name + "/>", "<main <'" + name + "'/>/>"]) {
       assert.throws(() => Reflect.apply(Hson.document.fromHson, Hson.document, [source]), source);
       assert.throws(() => hsonTransform.fromHson(source).toNode(), source);
-      assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: source } }), source);
+      assert.throws(() => hsonLiveMap.create({ page: { document: source } }), source);
       assert.throws(() => hsonLiveMap.locus.create({ page: { document: source } }), source);
     }
     const partSource = "<main hson:part <'" + name + "'/>/>";
-    assert.throws(() => hsonLiveMap.fromLibraries({ components: { parts: {
+    assert.throws(() => hsonLiveMap.create({ components: { parts: {
       bad: { kind: "document", document: partSource },
     } } }), /authored-reserved-name/);
     assert.throws(() => hsonLiveMap.locus.create({ components: { parts: {
@@ -292,7 +292,7 @@ await check("reserved Document names reject across authored and structural admis
     for (const restored of [hsonTransform.fromJson(output.serialize()), hsonTransform.fromJsonValue(output.value())]) {
       assert.equal(restored.toHson().serialize(), document);
     }
-    const map = hsonLiveMap.fromLibraries({ page: { document } });
+    const map = hsonLiveMap.create({ page: { document } });
     assert.equal(map.doc.must("page").root().$_tag, "_hson_root");
   }
   const array = hsonTransform.fromJson([1]).toNode();
@@ -328,14 +328,14 @@ await check("reserved name diagnostics identify the authored source point", () =
 });
 
 await check("Part Document inputs and Schema controls retain their existing contracts", () => {
-  const map = hsonLiveMap.fromLibraries({ components: { parts: {
+  const map = hsonLiveMap.create({ components: { parts: {
     host: { kind: "document", document: '<main hson:part doc:c="%{content}" <hson-part ^{c}/>/>' },
   } } });
   const good = map.parts.components.host.write({ content: '<custom-element title="$_meta" "42"/>' });
-  map.addLibraries({ page: { document: good } });
+  map.admit({ page: { document: good } });
   assert.match(map.doc.must("page").render(), /<custom-element title="\$_meta">42<\/custom-element>/);
   const bad = map.parts.components.host.write({ content: "<'$_meta'/>" });
-  assert.throws(() => map.addLibraries({ rejected: { document: bad } }), /authored-reserved-name/);
+  assert.throws(() => map.admit({ rejected: { document: bad } }), /authored-reserved-name/);
   const documentSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main">` as Parameters<typeof Hson.schema.fromHson>[0]);
   const dataSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
   assert.equal(documentSchema.certify(Hson.document`<main title="$_attrs"/>`), Hson.document`<main title="$_attrs"/>`);

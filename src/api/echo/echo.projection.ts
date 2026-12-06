@@ -14,7 +14,7 @@ import {
   portable_aggregate_inputs_internal,
 } from "../livemap/livemap.libraries.js";
 import { decode_hosted_root, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
-import { admit_locus_local_initializers, retain_client_local_seed_contracts_internal } from "../locus/locus.local-initializer.js";
+import { admit_locus_local_initializers, local_initializer_authoring, retain_client_local_seed_contracts_internal } from "../locus/locus.local-initializer.js";
 import type { DocumentCssRecord } from "../../types/document-css.types.js";
 import {
   admit_authority_projection_snapshot,
@@ -69,7 +69,7 @@ export function compose_client_portable_aggregate_internal(
     root: projected_value_to_hson_root(ordered_projected_object([["descriptors", merge_interaction_descriptors(
       admitted.systems.flatMap(system => validate_interaction_state_internal(system.root)), localDescriptors)]])),
   }];
-  const map = make_livemap_from_canonical_libraries_internal(Object.freeze(inputs), systems, snapshot, css, scoped);
+  const map = make_livemap_from_canonical_libraries_internal(Object.freeze(inputs), systems, snapshot, css, scoped, local_initializer_authoring(initializers));
   retain_client_local_seed_contracts_internal(map, initializers);
   return map;
 }

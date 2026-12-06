@@ -74,7 +74,7 @@ can directly decorate an ordinary connector with `at="^{block.kind}"` and
 ## Direct Part selection
 
 ```ts
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   components: { parts: {
     Column: {
       kind: "document",

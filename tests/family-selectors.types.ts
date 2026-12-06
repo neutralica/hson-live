@@ -5,7 +5,7 @@ import type { LocusActionContext, Echo } from "../src/types/locus.core.types.js"
 declare const Deck: HsonSchema<{ readonly slides: readonly { readonly title: string }[]; readonly optional?: string }, "data">;
 declare const maybeSchema: typeof Deck | undefined;
 declare const broadSchema: HsonSchema | undefined;
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   page: { document: '<main/>' }, deck: { json: { slides: [] }, schema: Deck },
   components: { parts: { button: { kind: "document", document: '<button hson:part/>' } } },
   name: { document: '<aside/>' }, must: { document: '<aside/>' }, then: { document: '<aside/>' },
@@ -33,7 +33,7 @@ map.data("deck")?.at(["slides"]).array.map(slide => slide.title);
 map.data.must("deck", maybeSchema).at(["slides"]).array.map(slide => slide.title);
 
 const dynamic = hsonLiveMap.create();
-dynamic.addLibraries({ incoming: { json: { slides: [] }, schema: Deck } });
+dynamic.admit({ incoming: { json: { slides: [] }, schema: Deck } });
 // @ts-expect-error Admission does not retroactively add property inventory.
 dynamic.data.incoming;
 dynamic.doc.must("runtimeDocument").render();
@@ -47,7 +47,7 @@ dynamic.data.must("incoming", undefined).at(["slides"]).array;
 dynamic.data.must("incoming", broadSchema).snap() satisfies { slides: readonly { title: string }[] };
 
 declare const uncertain: { deck?: { json: { slides: never[] }; schema: typeof Deck } };
-const possible = hsonLiveMap.fromLibraries(uncertain);
+const possible = hsonLiveMap.create(uncertain);
 // @ts-expect-error Possible membership is still optional on properties.
 possible.data.deck.snap();
 // @ts-expect-error Possible input Schema is not a governing-Schema proof for later admission.

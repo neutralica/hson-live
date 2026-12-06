@@ -64,7 +64,7 @@ function mount(tree: LiveTree): Element { const dom = project_livetree(subject_f
 const path = (...segments: number[]) => ({ kind: 'path' as const, path: validate_document_path([0, 0, 1, 0, 0, ...segments]) });
 function mirrorFixture() {
     const schema = Hson.schema.fromHson('<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "section" content <repeat <tag "p" content "empty">>>>>]>>]>>' as never);
-    const registry = hsonLiveMap.fromLibraries({ page: { document: n('_hson_root', n('main', n('_hson_elem', n('section', n('_hson_elem', n('p'), n('p'))), n('section', n('_hson_elem', n('p')))))), schema } });
+    const registry = hsonLiveMap.create({ page: { document: n('_hson_root', n('main', n('_hson_elem', n('section', n('_hson_elem', n('p'), n('p'))), n('section', n('_hson_elem', n('p')))))), schema } });
     const page = registry.doc.must('page'), binding = hsonMirror(page), root = subject_for_tree(binding.tree), main = at(root, 0, 0, 1, 0, 0);
     const a = binding.tree.findAll.byTag('p').array();
     // Explicit canonical acquisition supplies continuity evidence for only two subjects.

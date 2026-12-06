@@ -25,14 +25,14 @@ const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" t
 const target = (index: number) => ({ kind: "path" as const, path: [0, 0, index] });
 
 check("public document admission rejects generated QUID claims", () => {
-  assert.throws(() => hsonLiveMap.fromLibraries({
+  assert.throws(() => hsonLiveMap.create({
     page: { document: `<main @${Q1}/>` , schema: PageSchema },
   }));
 });
 
 check("public document node admission rejects generated QUID metadata", () => {
   const claimed = element(`<main @${Q1}/>`).root();
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: claimed, schema: PageSchema } }));
+  assert.throws(() => hsonLiveMap.create({ page: { document: claimed, schema: PageSchema } }));
 });
 
 check("incoming document insertion rejects supplied identity atomically", () => {

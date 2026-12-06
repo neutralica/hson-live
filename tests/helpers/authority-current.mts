@@ -1,6 +1,7 @@
 import { admit_authority_projection_snapshot, authority_projection_as_client_composition_internal, client_projection_identity_internal } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_livemap_staged_writer } from "../../src/api/livemap/livemap.staged.ts";
-import { capture_hosted_library_sources_internal, prepare_hosted_admitted_libraries_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { prepare_hosted_admitted_libraries_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { capture_hosted_library_sources_internal } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import type { LiveMapDefinitions, LiveMapStagedWriter } from "../../src/types/livemap.types.ts";
 import type { PreparedLiveMapAuthorityTransition } from "../../src/api/livemap/livemap.authority.ts";
 import { internal_livemap_aggregate_authority, type InternalLiveMapAggregateAuthority } from "../../src/api/livemap/livemap.internal.ts";

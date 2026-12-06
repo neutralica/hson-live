@@ -51,7 +51,7 @@ const Wide = Hson.schema`<hson:schema:data <object <
     'other' optional <any>
   >>>`;
 export function registry(initial: string | JsonValue) {
-  return hsonLiveMap.fromLibraries({ state: { json: typeof initial === "string" ? Hson.data.fromSource(initial) : initial, schema: Wide } });
+  return hsonLiveMap.create({ state: { json: typeof initial === "string" ? Hson.data.fromSource(initial) : initial, schema: Wide } });
 }
 export function state(initial: string | JsonValue): State {
   return registry(initial).data.must("state");
@@ -151,7 +151,7 @@ export function error_code(error: unknown): string {
 }
 export function schema_number_map(): State {
   const schema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-  return hsonLiveMap.fromLibraries({ state: { json: { value: 1 }, schema } }).data.must("state");
+  return hsonLiveMap.create({ state: { json: { value: 1 }, schema } }).data.must("state");
 }
 
 export function assert_operator(operator: DeterministicLiveMapOperator): OperatorResult {

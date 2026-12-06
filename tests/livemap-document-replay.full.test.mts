@@ -22,7 +22,7 @@ function check(name: string, run: () => void): void {
 const Empty = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const Paragraph = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const Data = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-const ordinary = (source = "<main/>") => hsonLiveMap.fromLibraries({ page: { document: source, schema: Empty } });
+const ordinary = (source = "<main/>") => hsonLiveMap.create({ page: { document: source, schema: Empty } });
 const exact = (source: string, schema = Empty) => admit_exact_runtime_livemap_libraries({
   page: { document: parse_hson_exact_runtime(`<html <head/> <body ${source}/>/>`, { allowTopLevelDocumentText: true }), schema },
 });
@@ -50,7 +50,7 @@ check("document mutation failures publish nothing", () => {
   assert.deepEqual(seen, []);
 });
 check("data feed and registry commit observation see one change", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 1 }, schema: Data } });
+  const map = hsonLiveMap.create({ state: { json: { value: 1 }, schema: Data } });
   const feeds: unknown[] = [];
   const commits: unknown[] = [];
   map.data.must("state").at(["value"]).feed((event) => feeds.push(event));
@@ -61,10 +61,10 @@ check("data feed and registry commit observation see one change", () => {
   assert.equal(commit.operations[0]?.library, "state");
 });
 check("registry restore swaps state and exact revision", () => {
-  const source = hsonLiveMap.fromLibraries({ state: { json: { value: 1 }, schema: Data } });
+  const source = hsonLiveMap.create({ state: { json: { value: 1 }, schema: Data } });
   source.data.must("state").at(["value"]).set(2);
   source.data.must("state").at(["value"]).set(3);
-  const target = hsonLiveMap.fromLibraries({ state: { json: { value: 0 }, schema: Data } });
+  const target = hsonLiveMap.create({ state: { json: { value: 0 }, schema: Data } });
   target.restore(source.capture());
   assert.deepEqual(target.data.must("state").snap(), { value: 3 });
   assert.equal(target.rev, 2);
@@ -84,8 +84,8 @@ check("document restore installs a coherent later state", () => {
 });
 check("capture and restore preserve an empty body and later first insertion", () => {
   const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <repeat <tag "item" content "empty">>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-  const source = hsonLiveMap.fromLibraries({ page: { document: '<html/>', schema } });
-  const target = hsonLiveMap.fromLibraries({ page: { document: "<item/>", schema } });
+  const source = hsonLiveMap.create({ page: { document: '<html/>', schema } });
+  const target = hsonLiveMap.create({ page: { document: "<item/>", schema } });
   target.restore(source.capture());
   assert.deepEqual(target.doc.must("page").root(), source.doc.must("page").root());
   assert.deepEqual(target.capture(), source.capture());

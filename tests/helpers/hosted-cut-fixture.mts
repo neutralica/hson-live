@@ -8,7 +8,7 @@ const Data: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>
 
 /** Identical server-side SSR composition in Node and a Worker isolate. */
 export async function hosted_cut_fixture() {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     page: { document: '<main <p "WORKER_PERMITTED_SENTINEL"/>/>', schema: Page },
     data: { json: { value: "WORKER_DATA_SENTINEL" }, schema: Data },
     private: { json: { value: "WORKER_PRIVATE_SENTINEL" }, schema: Data },

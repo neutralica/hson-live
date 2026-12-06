@@ -521,7 +521,7 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
   });
 
   await check("internal aggregate Library submission owns sources and CSS", async () => {
-    const map = hsonLiveMap.fromLibraries({ initial: { json: 0 } });
+    const map = hsonLiveMap.create({ initial: { json: 0 } });
     const aggregate = create_locus_hosted_aggregate_internal({ map });
     try {
       const value = Proxy.revocable({ n: -0 }, {});

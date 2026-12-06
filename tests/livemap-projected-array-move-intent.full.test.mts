@@ -21,7 +21,7 @@ function check(name: string, run: () => void): void {
 }
 
 const ItemsSchema = Hson.schema`<hson:schema:data <object <'items' <array <any>>>>>`;
-const library = (value: string | { items: readonly JsonValue[] }): LiveMapDataLibrary<unknown> => hsonLiveMap.fromLibraries({ state: { json: typeof value === "string" ? Hson.data.fromSource(value) : Hson.data.from(value), schema: ItemsSchema } }).data.must("state");
+const library = (value: string | { items: readonly JsonValue[] }): LiveMapDataLibrary<unknown> => hsonLiveMap.create({ state: { json: typeof value === "string" ? Hson.data.fromSource(value) : Hson.data.from(value), schema: ItemsSchema } }).data.must("state");
 const moved = (items: readonly JsonValue[], from: number, to: number) => {
   const target = library({ items });
   const commit = target.at(["items"]).asArray()!.array.move(from, to);

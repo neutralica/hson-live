@@ -21,7 +21,7 @@ import type { LiveMap, LiveMapInput, LiveMapDocumentLibrary, LiveMapDocumentComm
 // Dynamic admission now retains scopes; only this fixture discards namespace
 // semantics after projecting complete flat subject correspondence.
 export function legacy_flat_styled_map(input: LiveMapInput): LiveMap {
-  const source = hsonLiveMap.fromLibraries(input), a = owner(source), snapshot = capture_semantic_state(a);
+  const source = hsonLiveMap.create(input), a = owner(source), snapshot = capture_semantic_state(a);
   const libraries = snapshot.libraries.map((entry, index) => {
     if (entry.scopes === undefined) return entry;
     const id = a.libraries()[index]!, overlay = a.documentOverlay(id);
@@ -91,7 +91,7 @@ export function selector_fixture() {
 export function second_repair_fixture() {
   // Replacement is current scoped admission; retain the existing occurrence
   // metadata so every owned CSS contribution has a declared occurrence root.
-  const map=hsonLiveMap.fromLibraries({parts:{parts:{
+  const map=hsonLiveMap.create({parts:{parts:{
     equivalent:styled_part('<button hson:part id="%{id}"/>',{color:'rgb(10,20,30)',paddingLeft:'13px'}),
     colon:styled_part('<section hson:part id="%{id}" class="colon" <button id="%{id}-button" class="b" "Child"/>/>',
       {'& button:is(.b)':{color:'rgb(10,20,30)',marginRight:'23px',paddingRight:'17px',marginLeft:'19px'},'& button:not(.x)':{paddingLeft:'13px'},'& button:first-child':{borderTop:'5px solid rgb(1,2,3)'},'& button::before':{content:'"hello"'},'& button':{marginRight:'1px'},$media:{screen:{'& button:is(.b)':{letterSpacing:'3px'}}}}),
@@ -108,7 +108,7 @@ export function second_repair_fixture() {
 }
 export function styled_composition_cases(check: (name: string, run: () => void) => void) {
   check("styled replacement publishes complete scoped effects for replacement and optional retirement", () => {
-    const map = hsonLiveMap.fromLibraries({parts:{parts:{
+    const map = hsonLiveMap.create({parts:{parts:{
       ordinary:styled_part('<b hson:part/>', {color:'blue'}),
       optional:styled_part('<p hson:part part:optional data:d="%{payload}" "^{d.title}"/>', {color:'red'}),
     }},page:{document:'<main <i/>/>'}});
@@ -139,7 +139,7 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
   });
   check("raw Part text stays literal while structured CssMap keeps local scope and identity", () => {
     const raw=String.raw`/* native */ button { & :future([hson\:quad="missing"]) {color:red;color:blue} } @import "x"; .empty{}`;
-    const map=hsonLiveMap.fromLibraries({parts:{parts:{x:{kind:'document',document:'<section hson:part @:root <button @:child/>/>',stylesheet:raw,
+    const map=hsonLiveMap.create({parts:{parts:{x:{kind:'document',document:'<section hson:part @:root <button @:child/>/>',stylesheet:raw,
       css:{color:'green','@:child':{padding:7}}}}},page:{document:'<html <head/> <body <hson-part lib="parts" at="x"/> <hson-part lib="parts" at="x"/>/>/>'}});
     const a=owner(map),record=encode_portable_document_stylesheet(a.stylesheet(identity(map)));
     assert.deepEqual(record.order.filter(entry=>entry.kind==='text').map(entry=>entry.text),[raw,raw]);
@@ -199,12 +199,12 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
     page(map).at([1,0]).delete();assert.equal(page(map).css.snapshot(),'');
   });
   check("failed Schema, exhausted allocation and reentrant inner work remain atomic", () => {
-    const map=hsonLiveMap.fromLibraries({parts:{parts:{x:part('<p hson:part/>','anything {')}},state:{json:{count:0}},page:{document:'<aside/>'}});
-    atomic(map,()=>map.addLibraries({bad:{document:'<main <hson-part lib="parts" at="x"/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0])}}));
+    const map=hsonLiveMap.create({parts:{parts:{x:part('<p hson:part/>','anything {')}},state:{json:{count:0}},page:{document:'<aside/>'}});
+    atomic(map,()=>map.admit({bad:{document:'<main <hson-part lib="parts" at="x"/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0])}}));
     allocator(owner(map).identityEpoch().owner,()=> 'invalid');
-    try {atomic(map,()=>map.addLibraries({bad:{document:'<hson-part lib="parts" at="x"/>'}}),/QUID/);} finally {allocator(owner(map).identityEpoch().owner,undefined);}
+    try {atomic(map,()=>map.admit({bad:{document:'<hson-part lib="parts" at="x"/>'}}),/QUID/);} finally {allocator(owner(map).identityEpoch().owner,undefined);}
     let inner=false;allocator(owner(map).identityEpoch().owner,()=>{if(!inner){inner=true;map.data.must('state').at(['count']).set(1);}return '123456789';});
-    try {assert.throws(()=>map.addLibraries({bad:{document:'<hson-part lib="parts" at="x"/>'}}),/changed/);} finally {allocator(owner(map).identityEpoch().owner,undefined);}
+    try {assert.throws(()=>map.admit({bad:{document:'<hson-part lib="parts" at="x"/>'}}),/changed/);} finally {allocator(owner(map).identityEpoch().owner,undefined);}
     assert.equal(map.data.must('state').at(['count']).snap(),1);assert.throws(()=>map.doc.must('bad'));
   });
 }

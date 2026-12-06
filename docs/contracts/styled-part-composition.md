@@ -34,7 +34,7 @@ inert definition does not prove that all local or nested references will resolve
 
 Select the Library through `map.parts.must("components")`, not `.data` or `.doc`.
 
-Authored Library admission (`fromLibraries`, local `addLibraries`, and initial
+Authored Library admission (`create`, local `admit`, and initial
 Locus authority definitions and `locus.admit`) consumes `<hson-part lib="parts" at="navigation"/>`.
 The selected Part's actual root replaces the connector; there is no wrapper,
 custom element, subscription, instance object, `.template()` or `.compose()` API.
@@ -104,13 +104,13 @@ Ordinary lookalike data objects do not gain this protection or undefined omissio
 ```ts
 import { Hson, hsonLiveMap } from "hson-live";
 
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   components: { parts: {
     heading: { kind: "document", document: '<h2 hson:part "%{content}"/>', css: { color: "navy" } },
   } },
 });
 const invocation = map.parts.must("components").heading.write({ content: "Hello" });
-map.addLibraries({ page: { document: Hson.document`<main ${invocation}/>` } });
+map.admit({ page: { document: Hson.document`<main ${invocation}/>` } });
 ```
 
 `write()` and `write(args)` return detached `HsonAuthored` connector source. The
@@ -199,7 +199,7 @@ Receiving roots bind `type:local=%{incoming}`; outgoing invocations send
 for reserved names and forwarding rules.
 
 ```ts
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   components: { parts: {
     panel: { kind: "document", document: Hson.document`
       <section hson:part data:model=%{payload} doc:extra=%{content}
@@ -215,7 +215,7 @@ const invocation = map.parts.must("components").panel.write({
   payload: Hson.data.from({ count: 2 }),
   content: Hson.document`<em "More"/>`,
 });
-map.addLibraries({ page: { document: Hson.document`<main ${invocation}/>` } });
+map.admit({ page: { document: Hson.document`<main ${invocation}/>` } });
 ```
 
 A structural `<hson-part ^{extra}/>` inserts a Document local without `lib`, `at`,

@@ -102,44 +102,44 @@ check("registry construction stays canonical and DOM-free", () => {
   for (const removed of ["fromNode", "fromHson", "fromJson", "fromData", "fromDocument", "fromTrustedHtml", "fromUntrustedHtml"]) {
     assert.equal(removed in hson.liveMap, false);
   }
-  const trusted = hsonLiveMap.fromLibraries({ page: { document: hsonTransform.fromTrustedHtml("<main>ready</main>").toNode(), schema: MainText } });
-  const untrusted = hsonLiveMap.fromLibraries({ page: { document: hsonTransform.fromUntrustedHtml("<main onclick='unsafe()'>ready</main>").toNode(), schema: MainText } });
+  const trusted = hsonLiveMap.create({ page: { document: hsonTransform.fromTrustedHtml("<main>ready</main>").toNode(), schema: MainText } });
+  const untrusted = hsonLiveMap.create({ page: { document: hsonTransform.fromUntrustedHtml("<main onclick='unsafe()'>ready</main>").toNode(), schema: MainText } });
   assert.equal(trusted.doc.must("page").mode, "document");
   assert.equal(untrusted.doc.must("page").mode, "document");
   assert.equal(find_nodes(untrusted.doc.must("page").root(), "main")[0]?.$_attrs?.onclick, undefined);
 });
 
 check("one-library registries classify data and document roots", () => {
-  const object = hsonLiveMap.fromLibraries({ state: { json: { value: 1 }, schema: NumberData } });
-  const array = hsonLiveMap.fromLibraries({ state: { json: [1, 2], schema: NumberArray } });
-  const document = hsonLiveMap.fromLibraries({ page: { document: '<main "text"/>', schema: MainText } });
+  const object = hsonLiveMap.create({ state: { json: { value: 1 }, schema: NumberData } });
+  const array = hsonLiveMap.create({ state: { json: [1, 2], schema: NumberArray } });
+  const document = hsonLiveMap.create({ page: { document: '<main "text"/>', schema: MainText } });
   assert.deepEqual([object.data.must("state").mode, array.data.must("state").mode, document.doc.must("page").mode], ["data-object", "data-array", "document"]);
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: { $_tag: "_hson_root", $_content: [] }, schema: EmptyDocument } }), /exactly one/);
+  assert.throws(() => hsonLiveMap.create({ page: { document: { $_tag: "_hson_root", $_content: [] }, schema: EmptyDocument } }), /exactly one/);
 });
 
 check("empty and text-only source remain distinct representations and both reject governed admission", () => {
   const empty = { $_tag: "_hson_root", $_content: [] };
   const quoted = hsonTransform.fromHson('""').toNode();
   assert.equal(quoted.$_content.length, 1); assert.notDeepEqual(quoted, empty);
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: empty } }), /exactly one/);
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: quoted, schema: TextDocument } }), /document source requires ROOT or ELEM/);
+  assert.throws(() => hsonLiveMap.create({ page: { document: empty } }), /exactly one/);
+  assert.throws(() => hsonLiveMap.create({ page: { document: quoted, schema: TextDocument } }), /document source requires ROOT or ELEM/);
   assert.throws(() => Hson.document.fromNode(empty), /at least one content item/);
   assert.throws(() => hsonTransform.fromNode(empty).toHson().serialize(), /internal attachment carrier/);
 });
 
 check("blank source rejects while explicit empty html completes", () => {
   for (const source of ["", " ", "\t", "\n", "\r\n", "// comment", " \t// comment\n"]) {
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: source } }), /has no semantic value/);
+    assert.throws(() => hsonLiveMap.create({ page: { document: source } }), /has no semantic value/);
   }
-  const page = hsonLiveMap.fromLibraries({ page: { document: '<html/>' } }).doc.must("page");
+  const page = hsonLiveMap.create({ page: { document: '<html/>' } }).doc.must("page");
   assert.ok(page.at([]).asElement());
   assert.equal(page.render(), '<!doctype html><html><head></head><body></body></html>');
 });
 
 check("malformed canonical roots and generated QUID claims reject at admission", () => {
   assert.throws(() => admit_exact_runtime_livemap_libraries({ page: { document: { $_tag: "_hson_root", $_content: [1] }, schema: EmptyDocument } }));
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: { $_tag: "main", $_content: [], $_meta: { quid: "000000001" } }, schema: MainText } }));
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: '<aside/>', schema: MainText } }));
+  assert.throws(() => hsonLiveMap.create({ page: { document: { $_tag: "main", $_content: [], $_meta: { quid: "000000001" } }, schema: MainText } }));
+  assert.throws(() => hsonLiveMap.create({ page: { document: '<aside/>', schema: MainText } }));
 });
 
 check("document input and detached reads do not share graph ownership", () => {
@@ -161,7 +161,7 @@ check("document input and detached reads do not share graph ownership", () => {
 
 check("ordinary data input is detached and selected library reads remain exact", () => {
   const input = { value: 1 };
-  const map = hsonLiveMap.fromLibraries({ state: { json: input, schema: NumberData } });
+  const map = hsonLiveMap.create({ state: { json: input, schema: NumberData } });
   input.value = 2;
   assert.deepEqual(map.data.must("state").snap(), { value: 1 });
   assert.equal(map.data.must("state").at(["value"]).snap(), 1);
@@ -184,11 +184,11 @@ check("local QUID identity is sparse and portable capture omits it", () => {
 
 check("duplicate and malformed document QUIDs reject before registry construction", () => {
   assert.throws(() => admit_exact_runtime_livemap_libraries({ page: { document: parse_hson_exact_runtime('<html <head/> <body <main <p @000000006 "a"/> <p @000000006 "b"/>/>/>/>', { allowTopLevelDocumentText: true }), schema: MainTwoP } }), /duplicate quid/);
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: '<main @/>', schema: MainText } }));
+  assert.throws(() => hsonLiveMap.create({ page: { document: '<main @/>', schema: MainText } }));
 });
 
 check("selected document library has document operations and no data writes", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: '<main "Save"/>', schema: MainText } });
+  const map = hsonLiveMap.create({ page: { document: '<main "Save"/>', schema: MainText } });
   const page = map.doc.must("page");
   assert.equal(page.schema.get(), MainText);
   assert.equal("set" in page, false);
@@ -200,10 +200,10 @@ check("selected document library has document operations and no data writes", ()
 });
 
 check("first data and document writes advance one map revision", () => {
-  const data = hsonLiveMap.fromLibraries({ state: { json: { value: 1 }, schema: NumberData } });
+  const data = hsonLiveMap.create({ state: { json: { value: 1 }, schema: NumberData } });
   const dataCommit = data.data.must("state").at(["value"]).set(2);
   assert.deepEqual([dataCommit.prevRev, dataCommit.rev, data.rev], [0, 1, 1]);
-  const document = hsonLiveMap.fromLibraries({ page: { document: '<main "new"/>', schema: MainText } });
+  const document = hsonLiveMap.create({ page: { document: '<main "new"/>', schema: MainText } });
   const documentCommit = document.doc.must("page").document.attrs.set({ kind: "path", path: [0] }, "id", "main");
   assert.deepEqual([documentCommit.prevRev, documentCommit.rev, document.rev], [0, 1, 1]);
 });

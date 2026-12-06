@@ -40,7 +40,7 @@ function check(name: string, run: () => void): void {
 }
 
 function triple() {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     data: { json: { value: 1 }, schema: DataSchema },
     colors: { json: { value: "blue" }, schema: ColorSchema },
     view: { json: { value: false }, schema: ViewSchema },
@@ -73,7 +73,7 @@ check("the internal registry rejects duplicate opaque identities", () => {
 
 check("library equality is authority identity, not structural root equality", () => {
   const SameSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     first: { json: { value: 1 }, schema: SameSchema },
     second: { json: { value: 1 }, schema: SameSchema },
   });
@@ -159,7 +159,7 @@ check("each affected candidate uses its own HsonSchema and one invalid library r
 });
 
 check("data and document libraries coexist under one map authority with separate roots, modes, and schemas", () => {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     data: { json: { value: 1 }, schema: DataSchema },
     document: { document: "<main/>", schema: DocumentSchema },
   });
@@ -181,7 +181,7 @@ check("data and document libraries coexist under one map authority with separate
 
 check("one global QUID ledger resolves library-qualified locations, rejects collision and ABA, and defers cross-library movement", () => {
   const AnyData = Hson.schema`<hson:schema:data <object <'active' optional <any> 'retired' optional <any> 'duplicate' optional <any> 'reuse' optional <any> 'incoming' optional <any>>>>`;
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     data: { json: { active: {}, retired: {}, duplicate: {}, reuse: {}, incoming: {} }, schema: AnyData },
     colors: { json: { active: {}, retired: {}, reuse: {}, duplicate: {}, incoming: {} }, schema: AnyData },
   });
@@ -257,7 +257,7 @@ check("aggregate capture preserves the complete fixed application registry", () 
 });
 
 check("performance telemetry clones and validates only touched libraries", () => {
-  const single = hsonLiveMap.fromLibraries({ data: { json: { value: 1 }, schema: DataSchema } });
+  const single = hsonLiveMap.create({ data: { json: { value: 1 }, schema: DataSchema } });
   const singleStart = performance.now();
   single.data.must("data").at(["value"]).set(2);
   const singleMs = performance.now() - singleStart;

@@ -149,7 +149,7 @@ export function owned_mutation_browser_cases(): number {
   check("Mirror insert/replacements own independent fresh positions with native correspondence", () => {
     const schema = Hson.schema.fromHson('<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "section" content <repeat <tag "p" content "empty">>>>>]>>]>>' as never);
     const incoming = (): HsonNode => { const p = n("p"); return n("section", n("_hson_elem", p, p)); };
-    const map = hsonLiveMap.fromLibraries({ page: { document: n("_hson_root", n("main", n("_hson_elem", incoming()))), schema } });
+    const map = hsonLiveMap.create({ page: { document: n("_hson_root", n("main", n("_hson_elem", incoming()))), schema } });
     const page = map.doc.must("page"), binding = hsonMirror(page), root = subject_for_tree(binding.tree), owner = at(root, 0, 0, 1, 0, 0);
     const dom = project_livetree(owner) as Element; document.body.append(dom);
     const path = (...segments: number[]) => ({ kind: "path" as const, path: validate_document_path([0, 0, 1, 0, 0, ...segments]) });

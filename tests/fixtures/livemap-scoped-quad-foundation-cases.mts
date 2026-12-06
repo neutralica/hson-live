@@ -22,7 +22,7 @@ import {
 // Isolated association fixtures on a realized graph. No Part composition,
 // public scoped lookup, portable installation, CSS, or hosted replay is claimed.
 function fixture(prefix = "a") {
-  const map = hsonLiveMap.fromLibraries({ page: { document:
+  const map = hsonLiveMap.create({ page: { document:
     '<main <section <button "next"/> <aside <button "nested"/>/>/> <section <button "next"/>/> <footer/>/>' } });
   const page = map.doc.must("page"); assert.equal(page.mode, "document");
   if (page.mode !== "document") throw Error("document fixture");

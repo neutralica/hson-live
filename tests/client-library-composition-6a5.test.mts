@@ -39,7 +39,7 @@ await test("Client library composition, authority and CSS in Node and Worker", a
   const LocalSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 
   function authority() {
-    return hsonLiveMap.fromLibraries({
+    return hsonLiveMap.create({
       state: { json: { value: 0 }, schema: DataSchema },
       page: { document: "<main/>", schema: PageSchema },
     });
@@ -323,7 +323,7 @@ await test("Client library composition, authority and CSS in Node and Worker", a
 
   for (const fixture of orderedRootReconstructionFixtures) {
     const original: HsonNode = { $_tag: "_hson_root", $_content: [fixture.graph] };
-    const server = hsonLiveMap.fromLibraries({ state: { json: Hson.data.fromSource(fixture.expectedJson) } });
+    const server = hsonLiveMap.create({ state: { json: Hson.data.fromSource(fixture.expectedJson) } });
     const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(server));
     const seeds = local_initializers({ ui: { json: Hson.data.fromSource(fixture.expectedJson) } });
     const stopConstruction = forbid_structural_js_enumeration();
@@ -348,7 +348,7 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.deepEqual(livemap_identity_epoch_accounting(ui), accounting);
 
     const replica = create_echo_aggregate_replica_capability_internal(client);
-    const commit = server.addLibraries({ zzAdded: { json: Hson.data.fromSource(fixture.expectedJson) } }).commit;
+    const commit = server.admit({ zzAdded: { json: Hson.data.fromSource(fixture.expectedJson) } }).commit;
     const added = commit.operations[0];
     assert.ok(added && "kind" in added.operation && added.operation.kind === "library-add");
     const topology: LiveMapLibraryAddOperation = { library: added.library, operation: added.operation };
@@ -424,4 +424,24 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.deepEqual(result, { cases: cssCases });
   } finally { await cssWorker.terminate(); }
   process.stdout.write(`ok - client library composition 6A.5 (${cssCases} focused CSS Node and ${cssCases} Worker groups)\n`);
+});
+
+await test("canonical Echo seeds retain authored editing on client-local Libraries", () => {
+  const source = hsonLiveMap.create({ state: { json: 1 } });
+  const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
+  const seeds = local_initializers({
+    localPage: { document: "<main <i/>/>" },
+    localParts: { parts: { item: { kind: "document", document: '<button hson:part "Local"/>' } } },
+  });
+  for (const fresh of [true, false]) {
+    const client = compose_client_portable_aggregate_internal(snapshot, fresh ? seeds : []);
+    if (!fresh) install_client_local_initializers_internal(client, seeds);
+    const page = client.doc.must("localPage");
+    const connector = hsonTransform.fromHson('<hson-part lib="localParts" at="item"/>').toNode().$_content[0]!;
+    const revision = client.rev;
+    page.at([1, 0]).asElement()!.insert(1, connector);
+    assert.match(page.render(), /<button[^>]*>Local<\/button>/);
+    assert.equal(client.rev, revision + 1);
+    assert.equal(client.data.must("state").snap(), 1);
+  }
 });

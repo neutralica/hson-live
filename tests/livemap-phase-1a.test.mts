@@ -65,7 +65,7 @@ check("primitive data roots admit, expose scalar handles, commit, and round trip
     { data: null, mode: "data-null", value: null, next: null },
   ] as const;
   for (const entry of cases) {
-    const map = hsonLiveMap.fromLibraries({ value: { json: entry.data, schema: ANY_DATA } });
+    const map = hsonLiveMap.create({ value: { json: entry.data, schema: ANY_DATA } });
     const library = map.data.must("value");
     assert.equal(library.mode, entry.mode);
     assert.deepEqual(library.snap(), entry.value);
@@ -100,7 +100,7 @@ check("primitive data roots admit, expose scalar handles, commit, and round trip
 });
 
 check("empty maps are complete runtimes with capture, restore, and ordinary failures", () => {
-  for (const map of [hsonLiveMap.create(), hsonLiveMap.fromLibraries({})]) {
+  for (const map of [hsonLiveMap.create(), hsonLiveMap.create({})]) {
     assert.equal(map.rev, 0);
     const capture = map.capture();
     assert.equal(capture.revision, 0);

@@ -84,7 +84,7 @@ const Counters = Hson.schema`<hson:schema:data <object <
 >>>`;
 const Page = Hson.schema`<hson:schema:document any>`;
 
-const app = hsonLiveMap.fromLibraries({
+const app = hsonLiveMap.create({
   counters: { json: { title: "Today", visits: 3 }, schema: Counters },
   page: { document: Hson.document`<main "Today"/>`, schema: Page },
 });

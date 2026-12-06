@@ -12,7 +12,7 @@ import { hsonLiveMap } from "hson-live/livemap";
 import { bind_node_locus_websocket } from "../dist/api/locus/node/index.js";
 import { parse_hson_exact_runtime } from "../dist/internal/exact-runtime-hson-codec.js";
 import { admit_exact_runtime_livemap_libraries } from "../dist/internal/exact-runtime-node-admission.js";
-import { make_livemap_from_authored_libraries_internal } from "../dist/api/livemap/livemap.libraries.js";
+import { make_livemap_from_authored_libraries_internal } from "../dist/api/livemap/livemap.authored-libraries.js";
 import { lookup_document_quad_internal } from "../dist/api/livemap/livemap.document.quad.js";
 import { create_locus_hosted_aggregate_authority_internal } from "../dist/api/locus/locus.aggregate.authority.js";
 import { capture_selected_authority_projection_snapshot } from "../dist/api/locus/locus.authority-projection-snapshot.js";
@@ -77,7 +77,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
     assert.doesNotMatch(local.html, /hson:quid|000005201/);
     assert.doesNotMatch(JSON.stringify(local.libs), /000005201|"quid"/);
     const FullPageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content <sequence [<tag "title" content "string">]>>, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`);
-    const fullMap = hson.liveMap.fromLibraries({ page: { document: `<html <head <title "SSR"/>/> <body <main "whole"/>/>/>`, schema: FullPageSchema } });
+    const fullMap = hson.liveMap.create({ page: { document: `<html <head <title "SSR"/>/> <body <main "whole"/>/>/>`, schema: FullPageSchema } });
     const full = fullMap.cut({ html: "page" });
     const quadCuts = [false, true].map(multiple => {
       const map = make_livemap_from_authored_libraries_internal({ page: { document:

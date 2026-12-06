@@ -22,7 +22,7 @@ await test("Native Chrome document CSS and CssMap without JavaScript", async () 
     && spawnSync(candidate, ["--version"], { encoding: "utf8" }).status === 0);
   if (chromeBinary === undefined) throw new Error("Document CSS browser check requires Chrome or Chromium.");
 
-  const map = hsonLiveMap.fromLibraries({ page: {
+  const map = hsonLiveMap.create({ page: {
     document: '<html <head <title "CSS"/> <style "#home-screen{color:red;}"/>/> <body <main id="home-screen" "Styled"/> <p id="layer-first-paint"/> <p id="t " class="x"/> <p id="animation-first-paint"/> <p id="escaped-newline"/>/>/>',
   } });
   map.doc.must("page").css.stylesheet(String.raw`#home-screen { color: rgb(0, 0, 255); display: grid; }
@@ -47,7 +47,7 @@ word"; font-family:var(--x); } } }
       $media: { screen: { "@:target": { display: "grid" } } },
     },
   };
-  const structured = hsonLiveMap.fromLibraries({ page: structuredDefinition });
+  const structured = hsonLiveMap.create({ page: structuredDefinition });
   const localLocus = hsonLiveMap.locus.create({}, { local: [{ name: "page", initializer: structuredDefinition }], authorizeProjection: () => ({ libraries: ["page"] }) });
   const localNow = (await localLocus.session.create({ libraries: ["page"] })).now();
   const localMap = compose_client_projection_internal(localNow.libs, JSON.parse(JSON.stringify(localNow.local)));

@@ -113,8 +113,8 @@ check("raw-QUID requests reject without building an overlay", () => {
 
 check("portable registry restore clears source and prior lookup identity", () => {
   const Schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-  const source = hsonLiveMap.fromLibraries({ page: { document: '<main title="new"/>', schema: Schema } });
-  const target = hsonLiveMap.fromLibraries({ page: { document: '<main/>', schema: Schema } });
+  const source = hsonLiveMap.create({ page: { document: '<main title="new"/>', schema: Schema } });
+  const target = hsonLiveMap.create({ page: { document: '<main/>', schema: Schema } });
   target.restore(source.capture());
   assert.equal(target.doc.must("page").document.byQuid(Q1), undefined);
   assert.equal(target.doc.must("page").document.byQuid(Q2), undefined);
@@ -122,9 +122,9 @@ check("portable registry restore clears source and prior lookup identity", () =>
 
 check("a stale detached old node cannot influence new overlay resolution", () => {
   const Schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-  const target = hsonLiveMap.fromLibraries({ page: { document: '<main/>', schema: Schema } });
+  const target = hsonLiveMap.create({ page: { document: '<main/>', schema: Schema } });
   const stale = target.doc.must("page").root();
-  const source = hsonLiveMap.fromLibraries({ page: { document: '<main title="next"/>', schema: Schema } });
+  const source = hsonLiveMap.create({ page: { document: '<main title="next"/>', schema: Schema } });
   target.restore(source.capture());
   if (stale !== undefined) stale.$_tag = "tampered";
   assert.equal(target.doc.must("page").document.byQuid(Q1), undefined);

@@ -28,7 +28,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
     return { client, server, serverSent };
   }
 
-  const authority = hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main <p "Original"/>/>` } });
+  const authority = hsonLiveMap.create({ page: { document: Hson.document`<main <p "Original"/>/>` } });
   const server = create_locus_hosted_aggregate_authority_internal({ map: authority,
     libraries: [{ name: "page", ownership: "shared" }],
     defaultProjection: { libraries: ["page"] },
@@ -189,7 +189,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   resumed.dispose();
   process.stdout.write("ok - direct restoration fallback preserves the composed client map and local state\n");
 
-  const detachedAuthority = hsonLiveMap.fromLibraries({ alpha: { json: { value: 1 } },
+  const detachedAuthority = hsonLiveMap.create({ alpha: { json: { value: 1 } },
     beta: { json: { value: 2 } } });
   const detachedServer = create_locus_fixture({ ...authority_definitions_from_map_fixture(detachedAuthority, [{ name: "alpha", ownership: "shared" }, { name: "beta", ownership: "shared" }]), defaultProjection: { libraries: ["alpha", "beta"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   const detachedWire = pair();
@@ -223,7 +223,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   detachedServer.dispose();
   process.stdout.write("ok - disconnected contraction falls back to an empty projected authority\n");
 
-  const cutAuthority = hsonLiveMap.fromLibraries({ firstPage: { document: Hson.document`<main <p "First"/>/>` },
+  const cutAuthority = hsonLiveMap.create({ firstPage: { document: Hson.document`<main <p "First"/>/>` },
     secondPage: { document: Hson.document`<main <p "Second"/>/>` } });
   const cutServer = create_locus_fixture({ ...authority_definitions_from_map_fixture(cutAuthority, [{ name: "firstPage", ownership: "shared" },
       { name: "secondPage", ownership: "shared" }]), defaultProjection: { libraries: ["firstPage", "secondPage"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
@@ -250,7 +250,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   cutServer.dispose();
   process.stdout.write("ok - hosted cuts and bootstrap omit a revoked document immediately\n");
 
-  const collisionAuthority = hsonLiveMap.fromLibraries({ anchor: { json: { value: 1 } } });
+  const collisionAuthority = hsonLiveMap.create({ anchor: { json: { value: 1 } } });
   const collisionServer = create_locus_hosted_aggregate_authority_internal({ map: collisionAuthority,
     libraries: [{ name: "anchor", ownership: "shared" }],
     defaultProjection: { libraries: ["anchor"] },
@@ -292,7 +292,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   let releaseCut = (): void => {};
   const cutEntered = new Promise<void>((resolve) => { enteredCut = resolve; });
   const cutGate = new Promise<void>((resolve) => { releaseCut = resolve; });
-  const tailAuthority = hsonLiveMap.fromLibraries({ anchor: { json: { value: 1 } } });
+  const tailAuthority = hsonLiveMap.create({ anchor: { json: { value: 1 } } });
   const tailServer = create_locus_hosted_aggregate_authority_internal({ map: tailAuthority,
     libraries: [{ name: "anchor", ownership: "shared" }],
     defaultProjection: { libraries: ["anchor"] },
@@ -345,7 +345,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   tailServer.dispose();
   process.stdout.write("ok - queued writes follow fallback topology and hidden tail remains opaque\n");
 
-  const interactionAuthority = hsonLiveMap.fromLibraries({ keep: { document: Hson.document`<main/>` },
+  const interactionAuthority = hsonLiveMap.create({ keep: { document: Hson.document`<main/>` },
     revoke: { document: Hson.document`<main <button "Revoke"/>/>` } });
   enable_interactions(interactionAuthority);
   const interactionServer = create_locus_fixture({ ...authority_definitions_from_map_fixture(interactionAuthority, [{ name: "keep", ownership: "shared" },
@@ -401,7 +401,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   interactionServer.dispose();
   process.stdout.write("ok - revoked document Mirror terminates and unrelated interaction resources survive\n");
 
-  const replaceAuthority = hsonLiveMap.fromLibraries({ A: { json: { value: 1 } },
+  const replaceAuthority = hsonLiveMap.create({ A: { json: { value: 1 } },
     B: { json: { value: 2 } }, C: { json: { value: 3 } } });
   const replaceServer = create_locus_hosted_aggregate_authority_internal({ map: replaceAuthority,
     libraries: [{ name: "A", ownership: "shared" },
@@ -445,7 +445,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   replaceServer.dispose();
   process.stdout.write("ok - fallback replaces authority projection A,B with A,C atomically\n");
 
-  const boundedAuthority = hsonLiveMap.fromLibraries({ retained: { json: { payload: "r".repeat(4096) } },
+  const boundedAuthority = hsonLiveMap.create({ retained: { json: { payload: "r".repeat(4096) } },
     revoked: { json: { value: 1 } } });
   const boundedServer = create_locus_hosted_aggregate_authority_internal({ map: boundedAuthority,
     libraries: [{ name: "retained", ownership: "shared" },

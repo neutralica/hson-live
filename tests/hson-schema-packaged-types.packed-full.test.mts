@@ -179,7 +179,7 @@ test("packed Data reads, LiveMap projections and write proposals keep separate g
   const directory = project("read-write", `
 ${imports}
 import { ANY_DATA } from "hson-live/hson";
-import { fromLibraries, type LivePath } from "hson-live/livemap";
+import { hsonLiveMap, type LivePath } from "hson-live/livemap";
 ${Object.entries(schemas).map(([name, generated]) => useEvidence(name, generated.source)).join("\n")}
 function same(actual: unknown, expected: unknown) {
   if (!Object.is(actual, expected)) throw new Error("Unexpected read: " + String(actual));
@@ -215,7 +215,7 @@ if (array[0] === undefined) throw new Error("Expected an item");
 same(broadRead(array[0], "toString"), 9);
 
 const input = { id: "before", required: 1, child: { name: "leaf" }, toString: 9 };
-const map = fromLibraries({ broad: { json: { row: {} }, schema: Broad }, standard: { json: {}, schema: ANY_DATA },
+const map = hsonLiveMap.create({ broad: { json: { row: {} }, schema: Broad }, standard: { json: {}, schema: ANY_DATA },
   closed: { json: { id: "closed", toString: 4 }, schema: Closed } });
 const broad = map.data.must("broad");
 const standard = map.data.must("standard");
@@ -243,7 +243,7 @@ same(snapRefined("constructor"), Object);
 same(snapDynamic(["row"], "constructor"), Object);
 same(refined.object.getKey("constructor"), undefined);
 
-const library = fromLibraries({ open: { json: input, schema: Open } }).data.must("open");
+const library = hsonLiveMap.create({ open: { json: input, schema: Open } }).data.must("open");
 const location = library.at([]);
 const collection = location.object;
 const knownPath: string = library.snap(["id"]);
@@ -358,7 +358,7 @@ test("packed object projections and proposals distinguish definite keys and own 
   };
   const directory = project("projection-and-own-keys", `
 ${imports}
-import { fromLibraries } from "hson-live/livemap";
+import { hsonLiveMap } from "hson-live/livemap";
 ${Object.entries(schemas).map(([name, schema]) => useEvidence(name, schema.source)).join("\n")}
 function same(actual: unknown, expected: unknown) {
   if (!Object.is(actual, expected)) throw new Error("Unexpected result: " + String(actual));
@@ -370,7 +370,7 @@ function rejects(run: () => unknown) {
   }
   throw new Error("Expected a Data admission failure");
 }
-const view = fromLibraries({
+const view = hsonLiveMap.create({
   exact: { json: {id:"literal", toString:9, valueOf:6}, schema:Exact },
   open: { json: {id:"open", toString:7, other:8}, schema:Open },
 });
@@ -417,7 +417,7 @@ function withSuffix(keys: readonly [...string[], "toString"]) {
 }
 withSuffix(["id", "toString"]);
 
-const empty = fromLibraries({ e:{json:{},schema:Empty} }).data.must("e").at([]);
+const empty = hsonLiveMap.create({ e:{json:{},schema:Empty} }).data.must("e").at([]);
 const emptyProposal: Parameters<typeof empty.replace>[0] = {};
 empty.replace(emptyProposal);
 const symbolMember = { [Symbol()]: 1 };
@@ -425,7 +425,7 @@ const node = { n:1, children:[{n:2, children:[]}] } as const;
 interface ReadonlyNode { readonly n: number; readonly children: readonly ReadonlyNode[]; }
 const annotated: ReadonlyNode = node;
 const input = {label:"initial", node, pair:[node,"tuple"], empty:{}, items:[{}]} as const;
-const map = fromLibraries({ s:{json:input,schema:State} });
+const map = hsonLiveMap.create({ s:{json:input,schema:State} });
 const root = map.data.must("s").at([]);
 root.replace({ ...input, label:"omitted" });
 root.replace({ ...input, label:"supplied", toString:3, node:{...node, constructor:4} });
@@ -618,7 +618,7 @@ export const State = Hson.schema\`<hson:schema:data
 >\`;
 const Page = Hson.schema\`<hson:schema:document any>\`;
 const document: HsonDocument<typeof Page> = Page.certify(Hson.document\`<main "ok"/>\`);
-const app = hsonLiveMap.fromLibraries({
+const app = hsonLiveMap.create({
   state: { json: { label: "Demo", clicks: 1, lanes: [{ label: "A", children: [] }] }, schema: State },
   page: { document, schema: Page },
 });

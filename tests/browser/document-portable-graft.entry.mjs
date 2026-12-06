@@ -245,7 +245,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     regraft.dispose();again.frame.remove();continued.dispose();f.frame.remove();
   });
   await check('native continuation admits and retires current scoped Parts without historical flat metadata', async () => {
-    const map=hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body <section id="kept-one"/> <section id="kept-two"/>/>/>'}});
+    const map=hsonLiveMap.create({page:{document:'<html <head/> <body <section id="kept-one"/> <section id="kept-two"/>/>/>'}});
     const selected=map.doc.must('page'),frame=document.createElement('iframe');
     frame.srcdoc=selected.render();const loaded=new Promise(resolve=>frame.onload=resolve);document.body.append(frame);await loaded;
     const doc=frame.contentDocument,root=doc.documentElement,continued=continue_document({map,document:selected,root});
@@ -281,7 +281,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
   await check('continued CSS carriers install and retire through supported direct and staged operations', async () => {
     const read = (doc, element) => { const css = doc.defaultView.getComputedStyle(element); return [css.color, css.paddingLeft]; };
     for (const staged of [false, true]) {
-      const map = hsonLiveMap.fromLibraries({ parts: { parts: {
+      const map = hsonLiveMap.create({ parts: { parts: {
         x: { kind:'document', document:'<button hson:part id="live"/>', css:{color:'rgb(10,20,30)',paddingLeft:'13px'} },
       } }, page: { document:'<html <head/> <body <button id="live"/> <button id="outside"/>/>/>' } });
       const selected = map.doc.must('page'), frame = document.createElement('iframe');

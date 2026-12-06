@@ -15,8 +15,8 @@ const same = UserSchema.certify(user);
 The Schema object's `certify` method validates one canonical candidate in its
 own mode and returns a Schema-proven Data carrier or Document text, according to its mode. LiveMap's distinct
 operation establishes a governing Library contract at admission with
-`hsonLiveMap.fromLibraries({ state: { data, schema: UserSchema } })` or
-`map.addLibraries({ state: { data, schema: UserSchema } })`. Omitting `schema`
+`hsonLiveMap.create({ state: { data, schema: UserSchema } })` or
+`map.admit({ state: { data, schema: UserSchema } })`. Omitting `schema`
 selects `ANY_DATA` or `ANY_DOCUMENT` from the entry's explicit kind. These family
 tops are actual admitted bindings, not pre-admission placeholders. Data
 certification treats every ordinary string as literal Data. Serialized JSON/Hson
@@ -203,7 +203,7 @@ Static construction diagnostics cover supported literal JSON candidates and
 bounded immutable source facts without executing application code:
 
 ```ts
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   state: { data: { user: { age: 37 } }, schema: UserSchema },
 });
 ```

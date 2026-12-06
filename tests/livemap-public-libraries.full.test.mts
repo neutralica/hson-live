@@ -39,7 +39,7 @@ async function check(name: string, run: () => void | Promise<void>): Promise<voi
 }
 
 function create_map() {
-  return hsonLiveMap.fromLibraries({
+  return hsonLiveMap.create({
     state: { json: { count: 1, nested: { value: 2 } }, schema: StateSchema },
     colors: { json: { primary: "blue" }, schema: ColorsSchema },
     page: { document: "<main/>", schema: PageSchema },
@@ -163,7 +163,7 @@ await check("batch detaches nested graph targets and CSS definitions", () => {
   assert.equal(map.doc.must("page").css.snapshot().includes("--changed"), false);
 });
 
-await check("fromLibraries establishes fixed named data and document Libraries", () => {
+await check("create establishes fixed named data and document Libraries", () => {
   const map = create_map();
   assert.equal(map.rev, 0);
   assert.equal(map.data.must("state").mode, "data-object");
@@ -172,16 +172,16 @@ await check("fromLibraries establishes fixed named data and document Libraries",
   assert.equal(map.doc.must("page").root().$_content.length, 1);
   assert.equal("document" in map.doc.must("page"), true);
   assert.equal(node(document_hson_value(map.doc.must("page").at([1, 0]).hson())).$_tag, "main");
-  assert.equal(typeof map.addLibraries, "function");
+  assert.equal(typeof map.admit, "function");
   assert.equal("add" in map.data, false);
   assert.equal("create" in map.data, false);
   assert.equal("library" in map, false);
 });
 
-await check("addLibraries admits runtime libraries while lib remains a selector", () => {
+await check("admit admits runtime libraries while lib remains a selector", () => {
   const map = create_map();
   const page = map.doc.must("page");
-  const commit = map.addLibraries({ extra: { json: { primary: "green" }, schema: ColorsSchema } }).commit;
+  const commit = map.admit({ extra: { json: { primary: "green" }, schema: ColorsSchema } }).commit;
   assert.deepEqual([commit.changed, commit.prevRev, commit.rev, map.rev], [true, 0, 1, 1]);
   assert.equal(commit.operations.length, 1);
   assert.equal(Reflect.get(commit.operations[0]!.operation, "kind"), "library-add");
@@ -233,7 +233,7 @@ await check("named registry construction preserves selection and atomic commits 
       json: { count: name === "left" ? 1 : 2, nested: { value: 0 } },
       schema: StateSchema,
     }]));
-    const map = hsonLiveMap.fromLibraries(inputs);
+    const map = hsonLiveMap.create(inputs);
     const authority = internal_livemap_aggregate_authority(map);
     const identities = authority.libraries();
     assert.equal("root" in map, false);
@@ -259,8 +259,8 @@ await check("named registry construction preserves selection and atomic commits 
 });
 
 await check("one named library seeds the ordinary registry authority", () => {
-  const data = hsonLiveMap.fromLibraries({ state: { json: { count: 1, nested: { value: 2 } }, schema: StateSchema } });
-  const document = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: PageSchema } });
+  const data = hsonLiveMap.create({ state: { json: { count: 1, nested: { value: 2 } }, schema: StateSchema } });
+  const document = hsonLiveMap.create({ page: { document: "<main/>", schema: PageSchema } });
   for (const [map, mode] of [[data, "data-object"], [document, "document"]] as const) {
     const authority = internal_livemap_aggregate_authority(map);
     assert.equal(authority.libraries().length, 1);
@@ -270,20 +270,20 @@ await check("one named library seeds the ordinary registry authority", () => {
 });
 
 await check("document Libraries reject empty sources and admit explicit empty html", () => {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     empty: { document: "<html/>" },
   });
-  assert.throws(() => hsonLiveMap.fromLibraries({ empty: { document: "" } }), /has no semantic value/);
+  assert.throws(() => hsonLiveMap.create({ empty: { document: "" } }), /has no semantic value/);
   assert.equal(map.doc.must("empty").mode, "document");
   assert.match(map.doc.must("empty").render(), /^<!doctype html><html><head><\/head><body><\/body><\/html>$/);
-  assert.throws(() => hsonLiveMap.fromLibraries({ empty: { document: { $_tag: "_hson_root", $_content: [] } } }), /exactly one/);
+  assert.throws(() => hsonLiveMap.create({ empty: { document: { $_tag: "_hson_root", $_content: [] } } }), /exactly one/);
   const received = install_libraries_snapshot(map.capture()).map;
   assert.deepEqual(received.doc.must("empty").root(), map.doc.must("empty").root());
   assert.deepEqual(received.capture(), map.capture());
   const cutReceived = install_libraries_snapshot(map.cut().libs).map;
   assert.deepEqual(cutReceived.doc.must("empty").root(), map.doc.must("empty").root());
   const source = hsonLiveMap.create();
-  const commit = source.addLibraries({ empty: { document: "<html/>" } }).commit;
+  const commit = source.admit({ empty: { document: "<html/>" } }).commit;
   const replica = hsonLiveMap.create();
   replica.replay(commit);
   assert.deepEqual(replica.doc.must("empty").root(), map.doc.must("empty").root());
@@ -405,7 +405,7 @@ await check("named document QUID lookup remains library-local while active QUIDs
 });
 
 await check("one selected document binding is exclusive while separate named documents bind independently", () => {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     page: { document: "<main/>", schema: PageSchema },
     modal: { document: "<main/>", schema: PageSchema },
   });
@@ -481,7 +481,7 @@ await check("named Handles stay library-relative and return one truthful global 
 });
 
 await check("each named Library validates its initial graph before the registry is returned", () => {
-  assert.throws(() => hsonLiveMap.fromLibraries({
+  assert.throws(() => hsonLiveMap.create({
     state: { json: { count: 1, nested: { value: 2 } }, schema: StateSchema },
     colors: { json: { primary: 3 }, schema: ColorsSchema },
   }), /schema/i);

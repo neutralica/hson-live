@@ -17,7 +17,7 @@ const first = validate_document_path([0, 0, 1, 0, 0, 0, 0]);
 const second = validate_document_path([0, 0, 1, 0, 0, 0, 1]);
 
 function fixture() {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     parts: { parts: { item: {
       kind: "document",
       document: '<button hson:part @:trigger event:open "Open"/>',
@@ -122,7 +122,7 @@ export function qualified_document_cases(check: (name: string, run: () => void) 
   });
 
   check("canonical admission owns each Document before the next definition is observed", () => {
-    const source = hsonLiveMap.fromLibraries({ first: { document: '<html title="before" <head/> <body/>/>' } });
+    const source = hsonLiveMap.create({ first: { document: '<html title="before" <head/> <body/>/>' } });
     const root = source.doc.must("first").root();
     const html = root.$_content[0];
     assert.ok(is_Node(html) && html.$_attrs !== undefined);
@@ -141,7 +141,7 @@ export function qualified_document_cases(check: (name: string, run: () => void) 
   check("the registry installs and edits completed flat and scoped material without a source authoring capability", () => {
     const { aggregate, document, system } = fixture();
     const { root, scopes, css } = aggregate.scopedDocumentState(document);
-    const flat = hsonLiveMap.fromLibraries({ flat: { document: "<main/>" } }).doc.must("flat").root();
+    const flat = hsonLiveMap.create({ flat: { document: "<main/>" } }).doc.must("flat").root();
     const scopedMaterial = qualify_document_material({ root, scopes, css, hsonSchema: ANY_DOCUMENT }, "test Document", "portable");
     const emptyScopes = { document: [], occurrences: [], subjects: [] };
     const emptyCss = encode_portable_document_stylesheet(empty_portable_document_stylesheet());

@@ -25,8 +25,8 @@ loc.admit({ broken: { parts: {}, stylesheet: "p{}" } });
 // @ts-expect-error Unknown metadata is unsupported.
 loc.admit({ broken: { document: "<p/>", ownership: "shared" } });
 // @ts-expect-error Local LiveMap has no hosted access semantics.
-hsonLiveMap.fromLibraries({ page: { document: "<p/>", access: "shared" } });
-hsonLiveMap.fromLibraries({ page: { document: "<p/>", stylesheet: "p{color:red}" } });
+hsonLiveMap.create({ page: { document: "<p/>", access: "shared" } });
+hsonLiveMap.create({ page: { document: "<p/>", stylesheet: "p{color:red}" } });
 // @ts-expect-error Configuration fields are separate from Library definitions.
 hsonLiveMap.locus.create({ shared: [{ name: "x", definition: { json: 1 } }] });
 // @ts-expect-error Construction configuration cannot claim an authority group.
@@ -65,7 +65,7 @@ roots.data.object.at([]).object.setKey("other", true);
 roots.data.array.snap() satisfies readonly DataValueRead[];
 // @ts-expect-error Initial contents are not persistent field evidence.
 roots.data.object.at(["first"]).snap() satisfies number;
-const actionMap = hsonLiveMap.fromLibraries({ deck: definitions.deck });
+const actionMap = hsonLiveMap.create({ deck: definitions.deck });
 declare const actionContext: LocusActionContext<typeof actionMap>;
 actionContext.data.deck.at(["rows"]).array.map(row => row.title);
 // @ts-expect-error The action context remains read-only.
@@ -93,11 +93,11 @@ loc.admit({ bad: { parts: { button: { kind: "document", document: "<button hson:
 const structured = { color: "red", "--tone": "blue", width: { value: 2, unit: "em" },
   "& > body": { marginTop: undefined }, "@:heading": { _hover: { color: "pink" } },
   $media: { screen: { "@:heading": { fontSize: 12 } } } } as const;
-hsonLiveMap.fromLibraries({ page: { document: "<main @:heading/>", stylesheet: structured } });
+hsonLiveMap.create({ page: { document: "<main @:heading/>", stylesheet: structured } });
 loc.admit({ page: { document: "<main @:heading/>", stylesheet: structured } });
 hsonLiveMap.locus.create({}, { local: [{ name: "ui", initializer: { document: "<main @:heading/>" }, stylesheet: structured }] });
 // @ts-expect-error Generic Document admission retains declaration-key diagnostics.
-hsonLiveMap.fromLibraries({ page: { document: "<main/>", stylesheet: { notAProperty: "red" } } });
+hsonLiveMap.create({ page: { document: "<main/>", stylesheet: { notAProperty: "red" } } });
 // @ts-expect-error Relative blocks retain unknown-key diagnostics too.
 loc.admit({ page: { document: "<main/>", stylesheet: { "& > p": { colour: "red" } } } });
 // @ts-expect-error Media blocks retain nested declaration checks.
@@ -113,37 +113,37 @@ interface RecordData { readonly count: number; label?: string; }
 declare const recordData: RecordData;
 declare const interfaceUnion: RecordData | readonly RecordData[] | string | null;
 { const factory = hsonLiveMap;
-  const admitted = factory.fromLibraries({ state: { json: recordData } });
-  admitted.addLibraries({ other: { json: interfaceUnion } });
+  const admitted = factory.create({ state: { json: recordData } });
+  admitted.admit({ other: { json: interfaceUnion } });
   const authority = factory.locus.create({ state: { json: interfaceUnion } });
   authority.admit({ other: { json: recordData } });
   const opaque: object = new Date();
   // @ts-expect-error Opaque objects supply no structural evidence.
-  factory.fromLibraries({ state: { json: opaque } });
+  factory.create({ state: { json: opaque } });
   // @ts-expect-error Dynamic admission uses the same check.
-  admitted.addLibraries({ bad: { json: opaque } });
+  admitted.admit({ bad: { json: opaque } });
   // @ts-expect-error Hosted admission uses the same check.
   authority.admit({ bad: { json: opaque } });
   // @ts-expect-error Identifiable unsupported instances remain invalid.
-  factory.fromLibraries({ bad: { json: new Date() } });
+  factory.create({ bad: { json: new Date() } });
   // @ts-expect-error Functions remain invalid.
-  factory.fromLibraries({ bad: { json: () => 1 } });
+  factory.create({ bad: { json: () => 1 } });
 }
 
 { const factory = DedicatedMap;
-  const admitted = factory.fromLibraries({ state: { json: recordData } });
-  admitted.addLibraries({ other: { json: interfaceUnion } });
+  const admitted = factory.create({ state: { json: recordData } });
+  admitted.admit({ other: { json: interfaceUnion } });
   const authority = factory.locus.create({ state: { json: interfaceUnion } });
   authority.admit({ other: { json: recordData } });
   const opaque: object = new Date();
   // @ts-expect-error Opaque objects supply no structural evidence.
-  factory.fromLibraries({ state: { json: opaque } });
+  factory.create({ state: { json: opaque } });
   // @ts-expect-error Dynamic admission uses the same check.
-  admitted.addLibraries({ bad: { json: opaque } });
+  admitted.admit({ bad: { json: opaque } });
   // @ts-expect-error Hosted admission uses the same check.
   authority.admit({ bad: { json: opaque } });
   // @ts-expect-error Identifiable unsupported instances remain invalid.
-  factory.fromLibraries({ bad: { json: new Date() } });
+  factory.create({ bad: { json: new Date() } });
   // @ts-expect-error Functions remain invalid.
-  factory.fromLibraries({ bad: { json: () => 1 } });
+  factory.create({ bad: { json: () => 1 } });
 }

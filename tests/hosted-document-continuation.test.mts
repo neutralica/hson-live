@@ -23,7 +23,8 @@ import { make_locus_hosted_projection_policy, normalize_locus_effective_projecti
 import { FakeElement, install_fake_document } from "./helpers/fake-document.mts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
 import { admit_exact_runtime_livemap_libraries } from "../src/internal/exact-runtime-node-admission.ts";
-import { make_livemap_from_authored_libraries_internal, reconcile_client_projection_snapshot_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { reconcile_client_projection_snapshot_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal } from "../src/api/livemap/livemap.authored-libraries.ts";
 import { lookup_document_quad_internal } from "../src/api/livemap/livemap.document.quad.ts";
 import type { DocumentQuadSubject } from "../src/api/livemap/livemap.document.quad.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
@@ -608,7 +609,7 @@ async function checkAcceptance() {
   // A future declarative marker can remain in the body through preparation and
   // disappear before the first exact DOM admission. No matcher exception is used.
   {
-    const authority = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body <button/>/>/>' } });
+    const authority = hsonLiveMap.create({ page: { document: '<html <head/> <body <button/>/>/>' } });
     enable_interactions(authority);
     add_interaction(authority, {
       id: "prepared-click",
@@ -805,7 +806,7 @@ async function checkAcceptance() {
   // Strict inline authoring rejects before hosted dispatch. Accepted batches
   // project through the replica at one authority revision without CSS identity.
   {
-    const authority = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body <button/>/>/>' } });
+    const authority = hsonLiveMap.create({ page: { document: '<html <head/> <body <button/>/>/>' } });
     const locus = create_locus_fixture({
       ...authority_definitions_from_map_fixture(authority, test_application_catalog(authority)),
       authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }),
@@ -837,7 +838,7 @@ async function checkAcceptance() {
 
   // Bound global capabilities retain hosted authority without subject identity demand.
   {
-    const authority = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body <button/>/>/>' } });
+    const authority = hsonLiveMap.create({ page: { document: '<html <head/> <body <button/>/>/>' } });
     const locus = create_locus_fixture({
       ...authority_definitions_from_map_fixture(authority, test_application_catalog(authority)),
       authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }),

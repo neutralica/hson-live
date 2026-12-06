@@ -11,7 +11,7 @@ const definitions = { components: { parts: {
   __defineGetter__: { kind: "document", document: "<p hson:part/>" },
   then: { kind: "document", document: "<p hson:part/>" },
 } } } as const;
-const map = hsonLiveMap.fromLibraries(definitions);
+const map = hsonLiveMap.create(definitions);
 const parts = map.parts.components;
 parts.heading.snap() satisfies LiveMapDocumentPart | undefined;
 parts.heading.at(["document"]).snap() satisfies string | undefined;
@@ -56,13 +56,13 @@ parts.heading.set({ schema: undefined });
 parts.heading.at(["unknown"]);
 
 declare const optional: { required: LiveMapDocumentPart; maybe?: LiveMapDocumentPart };
-const optionalMap = hsonLiveMap.fromLibraries({ components: { parts: optional } });
+const optionalMap = hsonLiveMap.create({ components: { parts: optional } });
 optionalMap.parts.components.required.snap();
 optionalMap.parts.components.maybe?.snap();
 // @ts-expect-error Optional construction membership cannot become required selection.
 optionalMap.parts.components.maybe.snap();
 declare const widened: LiveMapPartCollection;
-const broad = hsonLiveMap.fromLibraries({ components: { parts: widened } });
+const broad = hsonLiveMap.create({ components: { parts: widened } });
 // @ts-expect-error Widened records have no known member names.
 broad.parts.components.heading;
 broad.parts.components.at(["heading"]).snap() satisfies LiveMapDocumentPart | undefined;
@@ -71,7 +71,7 @@ declare const dynamicName: string;
 parts[dynamicName];
 parts.at([dynamicName]).snap(); // Existing dynamic-path typing remains conservative.
 const dynamic = hsonLiveMap.create();
-const receipt = dynamic.addLibraries(definitions);
+const receipt = dynamic.admit(definitions);
 receipt.libraries.components.heading.snap();
 // @ts-expect-error Dynamic admission does not mutate original inventory.
 dynamic.parts.components;
@@ -79,7 +79,7 @@ dynamic.parts.components;
 dynamic.parts.must("components").heading;
 
 declare const maybeLibrary: { components?: typeof definitions.components };
-const uncertain = hsonLiveMap.fromLibraries(maybeLibrary);
+const uncertain = hsonLiveMap.create(maybeLibrary);
 // @ts-expect-error Optional library membership cannot guarantee the later binding's names.
 uncertain.parts.components?.heading;
 
@@ -148,7 +148,7 @@ parts.at([]).write();
 parts.at(["heading", "document"]).write();
 // @ts-expect-error Nested member fields have no authoring method.
 parts.heading.at(["document"]).write();
-const ordinary = hsonLiveMap.fromLibraries({ data: { json: { heading: { document: "<h1/>" } } } });
+const ordinary = hsonLiveMap.create({ data: { json: { heading: { document: "<h1/>" } } } });
 // @ts-expect-error Ordinary data cannot gain Part authoring.
 ordinary.data.data.at(["heading"]).write();
 map.batch(writer => {
@@ -245,7 +245,7 @@ if (echoParts.source === "authority-projected") {
 }
 // @ts-expect-error Ordinary lookalike Data stays ordinary after refinement and empty navigation.
 ordinary.data.data.at([]).asObject()?.at(["heading"]).present()?.at([]).write();
-const documents = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+const documents = hsonLiveMap.create({ page: { document: "<main/>" } });
 // @ts-expect-error Document locations cannot acquire Part authoring.
 documents.doc.page.at([]).present()?.asElement()?.at([]).write();
 declare const arbitraryPath: readonly string[];
@@ -332,7 +332,7 @@ documentSchema.certify(Hson.data.parse`42`);
 ANY_DATA.certify(undefined);
 
 // Document edits return the aggregate stream, including CSS installation/retirement.
-const optionalParts = hsonLiveMap.fromLibraries({ parts: { parts: {
+const optionalParts = hsonLiveMap.create({ parts: { parts: {
   optional: { kind: 'document', document: Hson.document`<p hson:part part:optional data:d="%{payload}" "^{d.title}"/>`, stylesheet: 'p{color:red}' },
   ordinary: { kind: 'document', document: Hson.document`<b hson:part/>`, stylesheet: 'b{color:blue}' },
 } }, page: { document: Hson.document`<main <i/>/>` } });

@@ -21,7 +21,7 @@ export async function mixed_stage_interaction_cases(): Promise<void> {
   const descriptor = (id: string, index: number): InteractionDescriptor => ({ id, subject: { library: "page", path: path(index) },
     listener, kind: "browser", key: id, args: {} });
   function fixture() {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button id="one"/> <button id="two"/>/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<main <button id="one"/> <button id="two"/>/>' } });
     enable_interactions(map);
     add_interaction(map, descriptor("existing", 0));
     add_interaction(map, descriptor("other", 1));

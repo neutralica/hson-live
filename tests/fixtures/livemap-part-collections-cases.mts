@@ -45,7 +45,7 @@ const parts = () => ({
   "二": { kind: "document" as const, document: '<a hson:part @:label href="/" "Second"/>', stylesheet: "" },
 });
 const definition = (parts: LiveMapPartCollection) => ({ parts });
-const fixture = () => hsonLiveMap.fromLibraries({ collection: definition(parts()) });
+const fixture = () => hsonLiveMap.create({ collection: definition(parts()) });
 function data(map: LiveMap, name = "collection"): LiveMapDataLibrary {
   const library = require_livemap_library_internal(map, name); if (library.mode === "document") throw Error("Expected data Library"); return library;
 }
@@ -94,7 +94,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   // Internal authority probes must share the source runtime that creates their maps.
   await check("public Parts final validation retains reentrancy and management fences", () => {
     for (const effect of ["edit", "management"] as const) {
-      const map = hsonLiveMap.fromLibraries({ state: { json: { count: 1 } } });
+      const map = hsonLiveMap.create({ state: { json: { count: 1 } } });
       const aggregate = owner(map), manager = {};
       let captured = false, reentered = false, observations = 0, expected = map.capture();
       const stop = map.commits.observe(() => observations++);
@@ -111,13 +111,13 @@ export async function part_collection_cases(check: (name: string, run: () => voi
         },
       });
       try {
-        assert.throws(() => map.addLibraries({ earlier: { json: 2 }, parts: definition }),
+        assert.throws(() => map.admit({ earlier: { json: 2 }, parts: definition }),
           effect === "edit" ? /changed during capture/ : /controlled by an exclusive Locus authority/);
         assert.equal(reentered, true); assert.deepEqual(map.capture(), expected);
         assert.equal(observations, effect === "edit" ? 1 : 0);
         assert.throws(() => map.data.must("earlier")); assert.throws(() => map.parts.must("parts"));
       } finally { if (effect === "management" && reentered) aggregate.releaseManagement(manager); stop(); }
-      map.addLibraries({ earlier: { json: 2 }, parts: { parts: {} } });
+      map.admit({ earlier: { json: 2 }, parts: { parts: {} } });
       const earlier = map.data.must("earlier");
       if (String(earlier.mode) === "document") throw Error("Expected data Library");
       assert.equal(earlier.snap(), 2);
@@ -127,13 +127,13 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   await check("installed Parts reject direct, widened, replayed, and reconstructed Schema attachment atomically", () => {
     const definitions = { collection: { parts: { p: { kind: "document", document: "<p hson:part/>" } } }, state: { json: 1 } } as const;
     const schema = Hson.schema`<hson:schema:data <object <'p' <object <'kind' <string> 'document' <string>>>>>>` as HsonSchema<unknown, "data">;
-    const ordinary = hsonLiveMap.fromLibraries({ collection: { json: definitions.collection.parts }, state: { json: 1 } });
+    const ordinary = hsonLiveMap.create({ collection: { json: definitions.collection.parts }, state: { json: 1 } });
     const replay = { kind: "map" as const, changed: true, prevRev: 0, rev: 1,
       operations: [{ library: "collection", operation: { kind: "library-schema-use" as const,
         previousSchemaDigest: ordinary.capture().registry.libraries[0]!.schemaDigest, schema: schema.toHson() } }] };
-    const initial = hsonLiveMap.fromLibraries(definitions);
+    const initial = hsonLiveMap.create(definitions);
     const reconstructed = install_libraries_snapshot(initial.capture()).map;
-    const dynamic = hsonLiveMap.create(); dynamic.addLibraries(definitions);
+    const dynamic = hsonLiveMap.create(); dynamic.admit(definitions);
     for (const map of [initial, reconstructed, dynamic]) {
       const aggregate = owner(map), name: string = "collection", library = data(map, name);
       const contract = library.schema.get(), binding = aggregate.hostedRegistry().libraries.find(entry => entry.name === name)!;
@@ -166,7 +166,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
 
   await check("hosted, mirror, and client-local Parts retain the attachment restriction", async () => {
-    const map = hsonLiveMap.fromLibraries({ collection: { parts: { p: { kind: "document", document: "<p hson:part/>" } } } });
+    const map = hsonLiveMap.create({ collection: { parts: { p: { kind: "document", document: "<p hson:part/>" } } } });
     const mirror = restore_test_semantic_state(map);
     atomic(mirror, () => data(mirror).schema.use(ANY_DATA), /Part collections/);
     const snapshot = capture_selected_authority_projection_snapshot(map, await projection(map, ["collection"]));
@@ -187,7 +187,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
 
   await check("reconstructed and hosted contracts cannot claim Parts plus a supplemental Schema", () => {
     const schema = Hson.schema`<hson:schema:data <object <'p' <object <'kind' <string> 'document' <string>>>>>>` as HsonSchema<unknown, "data">;
-    const ordinary = hsonLiveMap.fromLibraries({ collection: { json: { p: { kind: "document", document: "<p hson:part/>" } }, schema } });
+    const ordinary = hsonLiveMap.create({ collection: { json: { p: { kind: "document", document: "<p hson:part/>" } }, schema } });
     const snapshot = ordinary.capture();
     const entries = snapshot.registry.libraries.map(entry => entry.scope === undefined ? { ...entry, validation } : entry);
     // The canonical registry owner rejects even internally reconstructed evidence.
@@ -203,7 +203,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   await check("ordinary data and document Schemas fixed at admission retain governance", () => {
     const dataSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
     const pageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-    const map = hsonLiveMap.fromLibraries({ state: { json: { count: 1 }, schema: dataSchema }, page: { document: "<main/>", schema: pageSchema } });
+    const map = hsonLiveMap.create({ state: { json: { count: 1 }, schema: dataSchema }, page: { document: "<main/>", schema: pageSchema } });
     const state = map.data.must("state"), page = map.doc.must("page");
     assert.equal(state.schema.get(), dataSchema); assert.equal(page.schema.get(), pageSchema);
     assert.equal(Reflect.apply(state.schema.use, undefined, [dataSchema]).changed, false);
@@ -214,7 +214,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
 
   await check("one data Library admits two values in one transition without child registration or issuance", () => {
-    const map = hsonLiveMap.fromLibraries({}), aggregate = owner(map), commits: LiveMapCommit[] = [];
+    const map = hsonLiveMap.create({}), aggregate = owner(map), commits: LiveMapCommit[] = [];
     let attempts = 0;
     set_livemap_quid_candidate_source_for_tests(aggregate.identityEpoch().owner, () => { attempts++; throw Error("No Part identity allocation"); });
     try {
@@ -237,22 +237,22 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const map = fixture();
     for (const name of ["a/b", "/a", "a/", "a//b"]) {
       const member = { kind: "document" as const, document: "<p hson:part/>" };
-      assert.throws(() => hsonLiveMap.fromLibraries({ collection: { parts: { [name]: member } } }), /Part name .*must not contain/);
+      assert.throws(() => hsonLiveMap.create({ collection: { parts: { [name]: member } } }), /Part name .*must not contain/);
       atomic(map, () => data(map).at([]).set({ good: member, [name]: member }), /Part name .*must not contain/);
       assert.throws(() => read(map, "collection", name), /Part name .*must not contain/);
       assert.throws(() => map.parts.must("collection").at([name]), /Part name .*must not contain/);
     }
-    const ordinary = hsonLiveMap.fromLibraries({ data: { json: { "a/b": "https://example.test/a/b" } } });
+    const ordinary = hsonLiveMap.create({ data: { json: { "a/b": "https://example.test/a/b" } } });
     assert.equal(ordinary.data.must("data").snap(["a/b"]), "https://example.test/a/b");
     // Keep the connector valid so collection admission isolates the invalid Part key.
-    assert.throws(() => hsonLiveMap.fromLibraries({ collection: { parts: {
+    assert.throws(() => hsonLiveMap.create({ collection: { parts: {
       ok: { kind: "document", document: "<p hson:part/>" }, "a/b": { kind: "document", document: "<p hson:part/>" },
     } },
       page: { document: '<main <hson-part lib="collection" at="ok"/>/>' } }), /Part name .*must not contain/);
     // A slash in at is a qualified coordinate, independently forbidden with lib.
-    assert.throws(() => hsonLiveMap.fromLibraries({ collection: { parts: { ok: { kind: "document", document: "<p hson:part/>" } } },
+    assert.throws(() => hsonLiveMap.create({ collection: { parts: { ok: { kind: "document", document: "<p hson:part/>" } } },
       page: { document: '<main <hson-part lib="collection" at="other/ok"/>/>' } }), /cannot combine lib with qualified at/);
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: '<main <hson-part lib="a/b" at="ok"/>/>' } }), /Library name .*must not contain/);
+    assert.throws(() => hsonLiveMap.create({ page: { document: '<main <hson-part lib="a/b" at="ok"/>/>' } }), /Library name .*must not contain/);
   });
   await check("portable names and governed member roots reject slash on reconstruction", () => {
     const map = fixture(), snapshot = map.capture(), entry = snapshot.registry.libraries[0]!;
@@ -265,7 +265,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.throws(() => install_libraries_snapshot(invalid), /Part name .*bad\/name/);
   });
   await check("keys are ordinary data strings and local landmarks never synthesize a root name", () => {
-    const map = hsonLiveMap.fromLibraries({ "arbitrary library": definition({
+    const map = hsonLiveMap.create({ "arbitrary library": definition({
       "slash葉": { kind: "document", document: '<section hson:part <i @:label/>/>' },
       "1 non QUAD key": { kind: "document", document: '<a hson:part @:label/>' },
       controls: { kind: "document", document: '<b hson:part/>' }, button: { kind: "document", document: '<p hson:part/>' },
@@ -275,12 +275,12 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.equal(read(map, "arbitrary library", "button").quads, undefined);
     assert.equal(owner(map).identityEpoch().issued().size, 0);
     const before = map.capture(); read(map, "arbitrary library", "controls"); assert.deepEqual(map.capture(), before);
-    const ordinary = hsonLiveMap.fromLibraries({ controls: { json: { button: { kind: "document", document: '<bad' } } } });
+    const ordinary = hsonLiveMap.create({ controls: { json: { button: { kind: "document", document: '<bad' } } } });
     assert.equal(ordinary.capture().registry.libraries[0]!.validation, undefined);
     assert.throws(() => read(ordinary, "controls", "button"));
   });
   await check("source content distinctions and absent versus empty CSS survive exact materialization", () => {
-    const map = hsonLiveMap.fromLibraries({ collection: definition({
+    const map = hsonLiveMap.create({ collection: definition({
       absent: { kind: "document", document: '<p hson:part/>' }, empty: { kind: "document", document: '<p hson:part ""/>', stylesheet: "" },
       text: { kind: "document", document: '<p hson:part "a" "b"/>' },
     }) });
@@ -319,9 +319,9 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     ];
     for (const bad of failures) {
       const candidate = { good: parts()["二"], late: bad };
-      assert.throws(() => hsonLiveMap.fromLibraries({ collection: { json: candidate, validation } } as never));
+      assert.throws(() => hsonLiveMap.create({ collection: { json: candidate, validation } } as never));
       const map = fixture(); atomic(map, () => collect(map, "next", candidate));
-      atomic(map, () => map.addLibraries({ next: { json: candidate, validation } } as never).commit);
+      atomic(map, () => map.admit({ next: { json: candidate, validation } } as never).commit);
       assert.throws(() => map.data.must("next"));
     }
   });
@@ -336,11 +336,11 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       const map = fixture(); atomic(map, () => collect(map, "next", input));
     }
     assert.equal(reads, 0);
-    for (const evidence of [undefined, "other", null]) assert.throws(() => hsonLiveMap.fromLibraries({ collection: { json: {}, validation: evidence } } as never));
-    assert.throws(() => hsonLiveMap.fromLibraries({ collection: { document: '<p/>', validation } } as never));
-    assert.throws(() => hsonLiveMap.fromLibraries({ collection: { json: [], validation } } as never));
+    for (const evidence of [undefined, "other", null]) assert.throws(() => hsonLiveMap.create({ collection: { json: {}, validation: evidence } } as never));
+    assert.throws(() => hsonLiveMap.create({ collection: { document: '<p/>', validation } } as never));
+    assert.throws(() => hsonLiveMap.create({ collection: { json: [], validation } } as never));
     const accessor = Object.defineProperty({ json: {} }, "validation", { enumerable: true, get() { reads++; return validation; } });
-    assert.throws(() => hsonLiveMap.fromLibraries({ collection: accessor })); assert.equal(reads, 0);
+    assert.throws(() => hsonLiveMap.create({ collection: accessor })); assert.equal(reads, 0);
   });
   await check("all data field and object mutation helpers validate the complete final collection before publication", () => {
     const map = fixture(), library = data(map), member = library.at(["firstβ"]).asObject()!, doc = member.at(["document"]);
@@ -385,7 +385,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   await check("ordinary Library uniqueness and aggregate authority fences apply uniformly", () => {
     const map = fixture(), aggregate = owner(map), manager = {};
     atomic(map, () => collect(map, "collection", parts()));
-    atomic(map, () => map.addLibraries({ collection: { json: {} } } as never).commit);
+    atomic(map, () => map.admit({ collection: { json: {} } } as never).commit);
     aggregate.claimManagement(manager);
     try { atomic(map, () => collect(map, "next", parts())); atomic(map, () => data(map).at(["二", "document"]).set('<p hson:part/>')); }
     finally { aggregate.releaseManagement(manager); }
@@ -421,7 +421,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
         assert.equal(reached, true);
       } finally { if (mode === "management" && reached) aggregate.assertPublicMutationAllowed(); }
     }
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } }), library = map.doc.must("page");
+    const map = hsonLiveMap.create({ page: { document: '<main/>' } }), library = map.doc.must("page");
     if (library.mode !== "document") throw Error("Expected document");
     const aggregate = owner(map), before = map.capture();
     let reentered = false;
@@ -432,7 +432,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.throws(() => map.data.must("extra"));
   });
   await check("capture read and materialization are observational and fail during incomplete identity transactions", () => {
-    const map = hsonLiveMap.fromLibraries({ collection: definition(parts()), page: { document: '<main/>' } });
+    const map = hsonLiveMap.create({ collection: definition(parts()), page: { document: '<main/>' } });
     const aggregate = owner(map), id = aggregate.libraries()[1]!, before = map.capture();
     aggregate.acquireLocalDocumentIdentity(id, validate_document_path([0]), mint_hson_node_quid(), {
       preflight: () => ({ apply() {}, rollback() {}, release() {} }),
@@ -471,7 +471,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
   await check("detached cut bounds and realization preserve captured siblings and completed source edits", () => {
     for (const includeHtml of [false, true]) {
-      const map = hsonLiveMap.fromLibraries({ collection: definition(parts()), state: { json: { count: 0 } },
+      const map = hsonLiveMap.create({ collection: definition(parts()), state: { json: { count: 0 } },
         page: { document: '<html <head/> <body data-cut="before"/>/>' } });
       const library = data(map), page = map.doc.must("page");
       if (page.mode !== "document") throw Error("Expected document");
@@ -517,7 +517,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     }
   });
   await check("raw Part graphs are detached observations and cannot corrupt installed storage", () => {
-    const map = hsonLiveMap.fromLibraries({ collection: definition(parts()), page: { document: '<main/>' } });
+    const map = hsonLiveMap.create({ collection: definition(parts()), page: { document: '<main/>' } });
     const aggregate = owner(map), id = aggregate.libraries()[0]!, before = map.capture();
     const ledger = aggregate.identityEpoch().issued(), root = aggregate.root(id);
     overwrite_hson_node(root, graph({ bad: { kind: "document", document: '<p' } }));
@@ -531,7 +531,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.deepEqual(map.capture(), capture); atomic(map, () => data(map).at(["二", "document"]).set('<p'));
     const fresh = install_libraries_snapshot(structuredClone(capture)).map;
     assert.deepEqual(fresh.capture(), capture); atomic(fresh, () => data(fresh).at(["二", "document"]).set('<p'));
-    const different = hsonLiveMap.fromLibraries({ ordinary: { json: {} } });
+    const different = hsonLiveMap.create({ ordinary: { json: {} } });
     // This actual internal owner route admits a different complete topology;
     // the public restore intentionally requires its current registry digest.
     owner(different).restoreLibraries(capture);
@@ -546,7 +546,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   await check("malformed portable collections fail at every snapshot cut and receiving owner admission", async () => {
     const map = fixture(), invalid = invalidSnapshot(map.capture()), aggregate = owner(map);
     atomic(map, () => map.restore(invalid)); assert.throws(() => install_libraries_snapshot(invalid));
-    const other = hsonLiveMap.fromLibraries({ other: { json: {} } }); atomic(other, () => other.restore(invalid));
+    const other = hsonLiveMap.create({ other: { json: {} } }); atomic(other, () => other.restore(invalid));
     assert.throws(() => restore_test_semantic_state(map, cut => ({ ...cut, libs: { ...cut.libs, libraries: invalid.libraries } })));
     const wire = capture_current_test_snapshot(aggregate);
     const badWire = { ...wire, libraries: invalid.libraries };
@@ -559,7 +559,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
   await check("existing owners reject coherent ordinary-data restores that would remove their Part contract", () => {
     const map = fixture();
-    const ordinary = hsonLiveMap.fromLibraries({ collection: { json: { bad: { kind: "document", document: '<p' } } } });
+    const ordinary = hsonLiveMap.create({ collection: { json: { bad: { kind: "document", document: '<p' } } } });
     atomic(map, () => owner(map).restoreLibraries(ordinary.capture()), /Immutable Part|validation contract/);
     const portable = capture_current_test_snapshot(owner(map));
     const mirror = make_livemap_client_composition_from_portable_aggregate_internal(portable), manager = {};
@@ -570,7 +570,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     } finally { owner(mirror).releaseManagement(manager); }
   });
   await check("authorized projections preserve validation and private collections never enter wire state", async () => {
-    const map = hsonLiveMap.fromLibraries({ collection: definition(parts()), hidden: definition({ secret: { kind: "document", document: '<secret-unique hson:part/>' } }) });
+    const map = hsonLiveMap.create({ collection: definition(parts()), hidden: definition({ secret: { kind: "document", document: '<secret-unique hson:part/>' } }) });
     const effective = await projection(map, ["collection", "hidden"], ["hidden"]);
     const snapshot = capture_selected_authority_projection_snapshot(map, effective);
     assert.deepEqual(snapshot.libraries.map(entry => entry.name), ["collection"]);
@@ -595,14 +595,14 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     try {
       owner(mirror).replayClientHostedManaged(manager, replay, snapshot.revision);
       assert.deepEqual(data(mirror).snap(["added"]), parts()["二"]);
-      const badSource = hsonLiveMap.fromLibraries({ collection: { hson: data(map).must.hson() } });
+      const badSource = hsonLiveMap.create({ collection: { hson: data(map).must.hson() } });
       owner(badSource).setInitialHostedAuthority(snapshot.authority);
       capture_current_test_snapshot(owner(badSource));
       const { hosted: badCommit } = publish_test_writes(owner(badSource), [{ target: owner(badSource).target(owner(badSource).libraries()[0]!, ["二", "document"]), kind: "set", value: admit_projected_value('<p') }]);
       const bad = { ...make_portable_aggregate_commit(badCommit)!, registryDigest: owner(mirror).clientProjection()!.registry.digest };
       atomic(mirror, () => owner(mirror).replayClientHostedManaged(manager, bad, replay.rev));
     } finally { owner(mirror).releaseManagement(manager); }
-    const empty = hsonLiveMap.fromLibraries({}), emptyOwner = owner(empty), before = capture_current_test_snapshot(emptyOwner);
+    const empty = hsonLiveMap.create({}), emptyOwner = owner(empty), before = capture_current_test_snapshot(emptyOwner);
     const client = make_livemap_client_composition_from_portable_aggregate_internal(before), clientManager = {};
     const { hosted: hostedTopology, commit } = publish_test_topology(empty, { collection: definition(parts()) });
     if (hostedTopology?.topology === undefined) throw Error("Expected hosted topology");
@@ -622,8 +622,8 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.throws(() => make_portable_aggregate_commit(unstable), /capture/);
     assert.equal(switched, true);
     without_structured_clone(() => {
-      const legacy = hsonLiveMap.fromLibraries({});
-      legacy.addLibraries({ ordinary: { json: { value: 1 } } });
+      const legacy = hsonLiveMap.create({});
+      legacy.admit({ ordinary: { json: { value: 1 } } });
       collect(legacy, "collection", parts());
       assert.equal(read(legacy, "collection", "二").key, "二");
       assert.equal(legacy.capture().registry.libraries.length, 3);
@@ -763,7 +763,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     finally { resumed.dispose(); }
   });
   await check("own contract evidence cannot be hidden by Proxy property reads in restore or SSR export", () => {
-    const ordinary = hsonLiveMap.fromLibraries({ collection: { json: parts() } }).capture();
+    const ordinary = hsonLiveMap.create({ collection: { json: parts() } }).capture();
     const entry = ordinary.registry.libraries[0]!;
     const disguised = new Proxy({ ...entry, validation }, { get(target, key, receiver) {
       return key === "validation" ? undefined : Reflect.get(target, key, receiver);
@@ -779,9 +779,9 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.throws(() => encode_ssr_bootstrap(map.capture()), (error: unknown) => error instanceof Error && error.cause instanceof Error && /temporarily unsupported/.test(error.cause.message));
     assert.throws(() => encode_ssr_bootstrap(map.cut().libs), (error: unknown) => error instanceof Error && error.cause instanceof Error && /temporarily unsupported/.test(error.cause.message));
     const part = read(map, "collection", "二");
-    atomic(map, () => map.addLibraries({ invalid: { document: part.root } }), /hson:part/);
-    map.addLibraries({ source: { document: '<hson-part lib="collection" at="二"/>' } });
-    map.addLibraries({ page: { document: Hson.document.fromNode(map.doc.must("source").root()) } });
+    atomic(map, () => map.admit({ invalid: { document: part.root } }), /hson:part/);
+    map.admit({ source: { document: '<hson-part lib="collection" at="二"/>' } });
+    map.admit({ page: { document: Hson.document.fromNode(map.doc.must("source").root()) } });
     const cut = map.cut({ data: [], documents: ["page"], html: "page" });
     assert.deepEqual(cut.libs.registry.libraries.map(entry => entry.name), ["page", "@hson/canonical-interactions"]);
     assert.match(cut.html, /<a/);
@@ -797,7 +797,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const map = fixture(), materialized = read(map, "collection", "firstβ"), initial = read(map, "collection", "firstβ");
     atomic(map, () => data(map).at(["firstβ", "document"]).set('<section hson:part/>'), /Immutable Part/); assert.deepEqual(materialized, initial);
     assert.equal(owner(map).identityEpoch().issued().size, 0); atomic(map, () => compose(map, "collection", "page"));
-    const ordinary = hsonLiveMap.fromLibraries({ source: { document: '<p/>' } }), source = ordinary.doc.must("source");
+    const ordinary = hsonLiveMap.create({ source: { document: '<p/>' } }), source = ordinary.doc.must("source");
     if (source.mode !== "document") throw Error("Expected document"); source.css.stylesheet('p{color:red}');
     atomic(ordinary, () => compose(ordinary, "source", "page"), /managed stylesheet/);
     assert.equal(validate_part_collection(projected_value_from_hson_node(data(map).root())).length, 2);

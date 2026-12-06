@@ -12,36 +12,36 @@ const definitions = { components: { parts: { heading, blank } }, ordinary: { jso
 
 export async function parts_write_cases() {
   direct_data_part_cases();
-  const renamed = hsonLiveMap.fromLibraries({ parts: { parts: { x: { kind: "document",
+  const renamed = hsonLiveMap.create({ parts: { parts: { x: { kind: "document",
     document: '<p hson:part data:model="%{style}" data:other="%{__proto__}" "^{model.title}:^{other}"/>' } } } });
   const protectedNames = Object.fromEntries([['style', Hson.data.from({ title: 'Own' })], ['__proto__', Hson.data.from(false)]]);
   const encoded = renamed.parts.parts.x.write(protectedNames);
   assert.match(encoded, /style:data=/); assert.match(encoded, /__proto__:data=/);
-  renamed.addLibraries({ page: { document: encoded } });
+  renamed.admit({ page: { document: encoded } });
   assert.equal(renamed.doc.must('page').render(), '<!doctype html><html><head></head><body><p>Own:false</p></body></html>');
 
-  const changed = hsonLiveMap.fromLibraries({ parts: { parts: { x: { kind: "document", document: '<p hson:part "%{value}"/>' } } } });
+  const changed = hsonLiveMap.create({ parts: { parts: { x: { kind: "document", document: '<p hson:part "%{value}"/>' } } } });
   const scalarCapture = changed.parts.parts.x.write({ value: '<b/>' });
   assert.throws(() => changed.parts.parts.x.replace({ kind: "document", document: '<main hson:part doc:c="%{value}" <hson-part ^{c}/>/>' }), /Immutable Part/);
-  const other = hsonLiveMap.fromLibraries({ parts: { parts: { x: { kind: "document", document: '<main hson:part doc:c="%{value}" <hson-part ^{c}/>/>' } } } });
-  assert.throws(() => other.addLibraries({ bad: { document: scalarCapture } }), /receiving interface/);
+  const other = hsonLiveMap.create({ parts: { parts: { x: { kind: "document", document: '<main hson:part doc:c="%{value}" <hson-part ^{c}/>/>' } } } });
+  assert.throws(() => other.admit({ bad: { document: scalarCapture } }), /receiving interface/);
   const documentCapture = other.parts.parts.x.write({ value: '<b/>' });
-  assert.throws(() => changed.addLibraries({ bad: { document: documentCapture } }), /receiving interface/);
+  assert.throws(() => changed.admit({ bad: { document: documentCapture } }), /receiving interface/);
   assert.equal(changed.doc('bad'), undefined);
 
-  const optional = hsonLiveMap.fromLibraries({ parts: { parts: {
+  const optional = hsonLiveMap.create({ parts: { parts: {
     x: { kind: "document", document: '<p hson:part part:optional data:d="%{payload}" "^{d.title}"/>' },
   } } });
   for (const [name, value] of [['empty', {}], ['present', { title: 'Visible' }]] as const) {
     const written = optional.parts.parts.x.write({ payload: Hson.data.from(value) });
     assert.equal(written, Hson.document`<hson-part lib="parts" at="x" payload:data="${(Hson.data.from(value)).toHson()}"/>`);
-    optional.addLibraries({ [name]: { document: Hson.document`<main ${written}/>` } });
+    optional.admit({ [name]: { document: Hson.document`<main ${written}/>` } });
     const result = optional.doc.must(name).render();
     assert.equal(result.includes('<p'), name === 'present');
     assert.doesNotMatch(result, /part:optional|hson-part|payload:data/);
   }
 
-  const structured = hsonLiveMap.fromLibraries({ components: { parts: { nav: { kind: "document", document: '<nav hson:part data:slide="%{payload}" title="^{slide.title}" "^{slide.no}"/>' } } } });
+  const structured = hsonLiveMap.create({ components: { parts: { nav: { kind: "document", document: '<nav hson:part data:slide="%{payload}" title="^{slide.title}" "^{slide.no}"/>' } } } });
   const structuredAuthority = internal_livemap_aggregate_authority(structured);
   const structuredBefore = capture_semantic_state(structuredAuthority), structuredIssued = structuredAuthority.identityEpoch().issued();
   const slide = Hson.data.parse`<title "Navigation" no -0>`;
@@ -54,11 +54,11 @@ export async function parts_write_cases() {
     { payload: "ordinary", "payload:data": slide }, { "payload:data": slide, payload: "ordinary" }, { "lib:data": "null" }, { "Data:x": "null" }]) {
     assert.throws(() => Reflect.apply(structured.parts.components.nav.write, undefined, [args]));
   }
-  assert.throws(() => structured.addLibraries({ bad: { document: malformed } }));
+  assert.throws(() => structured.admit({ bad: { document: malformed } }));
   assert.deepEqual(capture_semantic_state(structuredAuthority), structuredBefore);
-  structured.addLibraries({ page: { document: Hson.document`<main ${written}/>` } });
+  structured.admit({ page: { document: Hson.document`<main ${written}/>` } });
   assert.match(structured.doc.must("page").render(), /title="Navigation">0<\/nav>/);
-  const map = hsonLiveMap.fromLibraries(definitions), parts = map.parts.components;
+  const map = hsonLiveMap.create(definitions), parts = map.parts.components;
   const authority = internal_livemap_aggregate_authority(map);
   const before = capture_semantic_state(authority);
   const issued = enumerate_livemap_issued_quids(authority.identityEpoch().issued());
@@ -152,33 +152,33 @@ export async function parts_write_cases() {
 
   // Source is detached from both caller arguments and the originating definitions.
   assert.throws(() => retained.replace({ kind: "document", document: '<h3 hson:part "%{content}"/>' }), /Immutable Part/);
-  const receiving = hsonLiveMap.fromLibraries({ components: { parts: {
+  const receiving = hsonLiveMap.create({ components: { parts: {
     heading: { kind: "document", document: '<h2 hson:part title="%{content}" "%{content}"/>' }, blank,
     scalars: { kind: "document", document: '<p hson:part n="%{count}" enabled="%{enabled}" empty="%{empty}" "%{ExactCase}:%{count}:%{enabled}:%{empty}"/>' },
   } } });
-  receiving.addLibraries({ page: { document: Hson.document`<section ${invocation} ${parts.blank.write()}/>` } });
+  receiving.admit({ page: { document: Hson.document`<section ${invocation} ${parts.blank.write()}/>` } });
   const pageText = JSON.stringify(receiving.doc.must("page").root());
   assert.equal(receiving.doc.must("page").at([1, 0, 0]).asElement()!.attrs.get("title"), originalContent);
   assert.ok(pageText.includes("h2")); assert.ok(pageText.includes("evil"));
   assert.ok(!pageText.includes('"$_tag":"script"')); assert.ok(!pageText.includes("later"));
   for (const parameters of [undefined, { content: "ok", extra: "bad" }]) {
-    assert.throws(() => receiving.addLibraries({ invalid: { document: parameters === undefined ? retained.write() : retained.write(parameters) } }), /is missing|received unexpected/);
+    assert.throws(() => receiving.admit({ invalid: { document: parameters === undefined ? retained.write() : retained.write(parameters) } }), /is missing|received unexpected/);
     assert.equal(receiving.doc("invalid"), undefined);
   }
   const scalarSource = receiving.parts.components.scalars.write({ ExactCase: "Mixed", count: 3, enabled: true, empty: null });
-  receiving.addLibraries({ scalarPage: { document: scalarSource } });
+  receiving.admit({ scalarPage: { document: scalarSource } });
   assert.match(JSON.stringify(receiving.doc.must("scalarPage").root()), /Mixed:3:true:null/);
-  assert.throws(() => receiving.addLibraries({ wrongCase: { document: receiving.parts.components.scalars.write({
+  assert.throws(() => receiving.admit({ wrongCase: { document: receiving.parts.components.scalars.write({
     exactcase: "wrong", count: 3, enabled: true, empty: null,
   }) } }), /received unexpected scalar input/);
   const incompatible = hsonLiveMap.create();
-  assert.throws(() => incompatible.addLibraries({ page: { document: invocation } }));
+  assert.throws(() => incompatible.admit({ page: { document: invocation } }));
   assert.equal(incompatible.doc("page"), undefined);
   const oddLibrary = 'lib"\\<&\n', oddMember = 'part"\\<&\n';
-  const odd = hsonLiveMap.fromLibraries({ [oddLibrary]: { parts: { [oddMember]: blank, "": blank } } });
+  const odd = hsonLiveMap.create({ [oddLibrary]: { parts: { [oddMember]: blank, "": blank } } });
   for (const member of [oddMember, ""]) {
     const source = odd.parts.must(oddLibrary).at([member]).write();
-    const result = hsonLiveMap.fromLibraries({ [oddLibrary]: { parts: { [member]: blank } }, page: { document: source } });
+    const result = hsonLiveMap.create({ [oddLibrary]: { parts: { [member]: blank } }, page: { document: source } });
     assert.match(JSON.stringify(result.doc.page.root()), /hr/);
   }
 
@@ -211,7 +211,7 @@ export async function parts_write_cases() {
   } finally { await application.dispose(); locus.dispose(); }
 
   // Existing admission owns nested occurrence lifetimes, local QUADs, and CSS.
-  const styled = hsonLiveMap.fromLibraries({ components: { parts: {
+  const styled = hsonLiveMap.create({ components: { parts: {
     leaf: { kind: "document", document: '<b hson:part @:root "leaf"/>', css: { color: "blue" } },
     panel: { kind: "document", document: '<article hson:part @:root <hson-part @:child at="leaf"/>/>', css: { color: "red" } },
   } } });
@@ -221,7 +221,7 @@ export async function parts_write_cases() {
   const panel = styled.parts.components.panel.write();
   assert.deepEqual(capture_semantic_state(styledAuthority), styledBefore);
   assert.deepEqual(enumerate_livemap_issued_quids(styledAuthority.identityEpoch().issued()), styledIssued);
-  styled.addLibraries({ page: { document: Hson.document`<main ${panel} ${panel}/>` } });
+  styled.admit({ page: { document: Hson.document`<main ${panel} ${panel}/>` } });
   const occurrences = styledAuthority.documentScopes(styledAuthority.libraries()[1]!)!.occurrences;
   assert.equal(occurrences.length, 4);
   assert.equal(new Set(occurrences.map(item => item.lifetime)).size, 4);

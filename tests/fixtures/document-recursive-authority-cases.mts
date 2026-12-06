@@ -102,7 +102,7 @@ export async function echo_local_quad_owner_cases() {
       if (local.source !== "client-local") throw Error("Expected local document");
       // Install the existing portable scoped fixture into the local partition;
       // no public transport or correspondence format is added for this test.
-      const source = hsonLiveMap.fromLibraries(quad_navigation_definitions(invocation("left") + invocation("right") + invocation("outer", "outer")
+      const source = hsonLiveMap.create(quad_navigation_definitions(invocation("left") + invocation("right") + invocation("outer", "outer")
         + lookupCases + '<hson-part lib="parts" at="nav"/><button @:buttonOne "Local"/>'));
       const a = authority(source), id = a.libraries()[1]!, state = a.scopedDocumentState(id);
       add_client_local_libraries_internal(map, [{ name: "scoped", family: "document", schema: a.librarySchema(id), root: state.root, scopes: state.scopes }], { scoped: state.css });

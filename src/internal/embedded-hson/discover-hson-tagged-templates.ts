@@ -425,6 +425,7 @@ export function package_value_import(typescript: typeof ts, checker: ts.TypeChec
   if (clause.isTypeOnly || !typescript.isImportDeclaration(statement) || !typescript.isStringLiteral(statement.moduleSpecifier)) return undefined;
   const specifier = statement.moduleSpecifier.text;
   const entry = specifier === "hson-live" ? "index" : specifier === "hson-live/livemap" ? "api/livemap/index"
+    : specifier === "hson-live/livemap/data" ? "api/livemap/data"
     : specifier === "hson-live/livehost" ? "api/livehost/index"
     : specifier === "hson-live/hson" ? "hson-authoring" : undefined;
   const file = checker.getSymbolAtLocation(statement.moduleSpecifier)?.valueDeclaration;
@@ -622,7 +623,7 @@ function trace_source_alias(symbol: ts.Symbol, checker: ts.TypeChecker, eligible
   function readAlias(current: ts.Symbol, depth: number): AliasRoute | undefined {
     const selected = selection && selectedValue(current);
     if (selection && !selected) {
-      // A namespace export such as livemap.fromLibraries can end at one
+      // A namespace export such as livemap.hsonLiveMap can end at one
       // package function with several overload declarations.
       const value = current.valueDeclaration;
       if (selection !== "package-value" || namespaceMember !== current.name || !value || !typescript.isFunctionDeclaration(value)
@@ -699,13 +700,13 @@ export function read_supported_hson_import_symbols(
       || !(facade === "Hson" ? supportedPackageSpecifiers.has(statement.moduleSpecifier.text)
         : facade === "hson" ? statement.moduleSpecifier.text === "hson-live"
         : facade === "hsonTransform" ? ["hson-live", "hson-live/transform"].includes(statement.moduleSpecifier.text)
-        : facade === "hsonLiveMap" ? ["hson-live", "hson-live/livemap"].includes(statement.moduleSpecifier.text)
+        : facade === "hsonLiveMap" ? ["hson-live", "hson-live/livemap", "hson-live/livemap/data"].includes(statement.moduleSpecifier.text)
         : ["hson-live", "hson-live/livetree"].includes(statement.moduleSpecifier.text))
       || hasOverlappingDiagnostic(diagnostics, nodeRange(statement, sourceFile))) {
       continue;
     }
     const bindings = statement.importClause.namedBindings;
-    if (facade === "hsonLiveMap" && statement.moduleSpecifier.text === "hson-live/livemap"
+    if (facade === "hsonLiveMap" && ["hson-live/livemap", "hson-live/livemap/data"].includes(statement.moduleSpecifier.text)
       && bindings !== undefined && typescript.isNamespaceImport(bindings)) {
       const symbol = checker.getSymbolAtLocation(bindings.name);
       if (symbol !== undefined) symbols.add(symbol);

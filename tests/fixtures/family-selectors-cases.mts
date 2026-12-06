@@ -12,7 +12,7 @@ const collisions = ["must", "then", "toJSON", "name", "length", "call", "apply",
   "constructor", "toString", "valueOf", "hasOwnProperty", "__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__", "caller", "arguments"];
 
 export async function family_selector_cases() {
-  const map = hsonLiveMap.fromLibraries(definitions);
+  const map = hsonLiveMap.create(definitions);
   assert.equal("lib" in map, false);
   assert.equal(Object.isFrozen(map), true);
   assert.equal(map.doc.page, map.doc("page")); assert.equal(map.doc.page, map.doc.must("page"));
@@ -38,7 +38,7 @@ export async function family_selector_cases() {
   assert.deepEqual(map.capture(), before);
   assert.throws(() => Reflect.apply(map.doc, undefined, [7]), /string name/);
   const reflected = Reflect.ownKeys(map.doc);
-  map.addLibraries(Object.fromEntries(collisions.map(name => [name, { document: '<aside/>' }])));
+  map.admit(Object.fromEntries(collisions.map(name => [name, { document: '<aside/>' }])));
   for (const name of collisions) {
     assert.equal(map.doc.must(name).render(), '<!doctype html><html><head></head><body><aside></aside></body></html>');
     assert.equal(map.doc(name), map.doc.must(name));
@@ -53,12 +53,12 @@ export async function family_selector_cases() {
   assert.equal(map.doc.apply(null, ["page", undefined]), map.doc.page);
   assert.equal(map.doc.bind(null)("page"), map.doc.page);
   assert.equal(typeof map.doc.name, "string"); assert.equal(typeof map.doc.length, "number");
-  map.addLibraries({ later: { json: { count: 4 }, schema } });
+  map.admit({ later: { json: { count: 4 }, schema } });
   assert.equal(map.data.must("later", same).snap(["count"]), 4);
   const possible: { state?: typeof definitions.state } = {};
-  const transient = hsonLiveMap.fromLibraries(possible);
+  const transient = hsonLiveMap.create(possible);
   assert.equal(transient.data("state", schema), undefined);
-  transient.addLibraries({ state: { json: { count: 1 }, schema: other } });
+  transient.admit({ state: { json: { count: 1 }, schema: other } });
   assert.equal(transient.data("state", schema), undefined);
   assert.equal(transient.data("state", other), transient.data.must("state"));
 

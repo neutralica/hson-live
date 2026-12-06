@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generate, ident, parse, walk } from "css-tree/dist/csstree.esm";
 import { hsonLiveMap } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
-import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { document_quad_disposition } from "../../src/api/livemap/livemap.document.quad.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { set_livemap_quid_candidate_source_for_tests } from "../../src/api/livemap/livemap.quid-allocation.ts";
@@ -65,7 +65,7 @@ export function css_identity_translation_cases(check: (name: string, run: () => 
     }
   });
   check("CSS correspondence projects disposable names and restores fresh issued subjects without side effects", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button/> <aside/>/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<main <button/> <aside/>/>' } });
     const aggregate = owner(map), library = aggregate.libraries()[0]!;
     aggregate.acquireLocalDocumentIdentity(library, validate_document_path([0, 0, 0]), quid);
     const assertCurrent = aggregate.captureFence();
@@ -76,7 +76,7 @@ export function css_identity_translation_cases(check: (name: string, run: () => 
     const input = sheet(`${runtime}{color:red}`), portable = translate(input, "outbound", { associations, assertCurrent });
     assert.equal(portable.rules[0]!.selector, quad);
     const snapshot = { ...before, libraries: before.libraries.map(entry => entry.mode === "document" ? { ...entry, quads } : entry) };
-    const received = hsonLiveMap.fromLibraries({ page: { document: '<main <button/> <aside/>/>' } }), receiver = owner(received);
+    const received = hsonLiveMap.create({ page: { document: '<main <button/> <aside/>/>' } }), receiver = owner(received);
     set_livemap_quid_candidate_source_for_tests(receiver.identityEpoch().owner, () => receiving);
     let restoration;
     try { restoration = receiver.restorePortableLibrariesWithCorrespondence(snapshot); }
@@ -99,7 +99,7 @@ export function css_identity_translation_cases(check: (name: string, run: () => 
     assert.equal(portable.rules[0]!.selector, '[hson\\:quad="_xxxxxxxxx"]');
     const before = map.capture();
     const snapshot = { ...before, libraries: before.libraries.map(entry => entry.mode === "document" ? { ...entry, quads } : entry) };
-    const receivingMap = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } }), receiver = owner(receivingMap);
+    const receivingMap = hsonLiveMap.create({ page: { document: '<main/>' } }), receiver = owner(receivingMap);
     set_livemap_quid_candidate_source_for_tests(receiver.identityEpoch().owner, () => "xxxxxxxxx");
     let restored;
     try { restored = receiver.restorePortableLibrariesWithCorrespondence(snapshot); }
@@ -298,7 +298,7 @@ export function css_identity_translation_cases(check: (name: string, run: () => 
     assert.deepEqual(input, before);
   });
   check("CSS checked receiving correspondence invalidates after identity acquisition and topology restoration", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button/> <aside/>/>' } }), aggregate = owner(map);
+    const map = hsonLiveMap.create({ page: { document: '<main <button/> <aside/>/>' } }), aggregate = owner(map);
     const before = map.capture();
     const candidate = { ...before, libraries: before.libraries.map(entry => entry.mode === "document" ? { ...entry,
       quads: [{ name: `_${quid}`, path: validate_document_path([0, 0, 0]), disposition: "disposable" as const }] } : entry) };

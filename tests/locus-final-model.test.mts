@@ -28,7 +28,8 @@ await test("Final Locus construction and Library ownership", async () => {
   fresh.dispose();
 
   const validation = hsonLiveMap.locus.create({  });
-  await assert.rejects(validation.admit({  }), /requires a Library/i);
+  await validation.admit({});
+  assert.equal(validation.rev, 0);
   // @ts-expect-error Local runtime additions are intentionally absent.
   await assert.rejects(validation.admit({ local: { json: 1, access: "local" } }), /access/i);
   validation.dispose();

@@ -36,12 +36,12 @@ export async function flat_library_definition_cases() {
   await explicit_data_channel_cases();
   for (const name of ["a/b", "/a", "a/", "a//b"]) {
     for (const definition of [{ json: 1 }, { document: "<main/>" }, { parts: components }]) {
-      assert.throws(() => hsonLiveMap.fromLibraries({ [name]: definition }), /Library name .*must not contain/);
+      assert.throws(() => hsonLiveMap.create({ [name]: definition }), /Library name .*must not contain/);
       assert.throws(() => hsonLiveMap.locus.create({ [name]: definition }), /Library name .*must not contain/);
     }
-    const map = hsonLiveMap.fromLibraries({ valid: { json: 1 } });
+    const map = hsonLiveMap.create({ valid: { json: 1 } });
     const before = map.capture();
-    assert.throws(() => map.addLibraries({ earlier: { json: 1 }, [name]: { json: 2 } }), /Library name .*must not contain/);
+    assert.throws(() => map.admit({ earlier: { json: 1 }, [name]: { json: 2 } }), /Library name .*must not contain/);
     assert.deepEqual(map.capture(), before);
     assert.throws(() => map.data(name), /Library name .*must not contain/);
     const locus = hsonLiveMap.locus.create({ valid: { json: 1 } });
@@ -50,13 +50,13 @@ export async function flat_library_definition_cases() {
   }
   await document_stylesheet_cases();
   await local_correspondence_correction_cases();
-  const literalNames = hsonLiveMap.fromLibraries({ "a\\b": { json: 1 }, "a%2Fb": { json: 2 } });
+  const literalNames = hsonLiveMap.create({ "a\\b": { json: 1 }, "a%2Fb": { json: 2 } });
   assert.equal(literalNames.data.must("a\\b").snap(), 1);
   assert.equal(literalNames.data.must("a%2Fb").snap(), 2);
   const minimal = hsonLiveMap.locus.create({ first: { json: 1 } });
   assert.equal(await minimal.admit({ page: { document: "<main/>" } }), undefined);
   assert.equal(minimal.doc.must("page").render(), "<!doctype html><html><head></head><body><main></main></body></html>");
-  assert.equal("addLibraries" in minimal, false);
+  assert.equal("admit" in minimal, false);
   assert.equal("batch" in minimal.admit, false);
   minimal.dispose();
 
@@ -148,16 +148,16 @@ export async function flat_library_definition_cases() {
     await rejected(clientLocal, { ui: { json: 1 } });
   } finally { clientLocal.dispose(); }
 
-  const local = hsonLiveMap.fromLibraries({ page: { document: "<main/>", stylesheet: "main{color:red}" } });
+  const local = hsonLiveMap.create({ page: { document: "<main/>", stylesheet: "main{color:red}" } });
   assert.match(local.doc.must("page").css.snapshot(), /color:red/);
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: "<main/>", access: "shared" } } as never), /metadata/);
+  assert.throws(() => hsonLiveMap.create({ page: { document: "<main/>", access: "shared" } } as never), /metadata/);
 }
 
 async function explicit_data_channel_cases() {
   const source = Hson.data`<count -0>`;
   for (const definition of [{ json: { count: -0 }, schema: Count }, { hson: source, schema: Count }]) {
-    const map = hsonLiveMap.fromLibraries({ state: definition });
-    map.addLibraries({ added: definition });
+    const map = hsonLiveMap.create({ state: definition });
+    map.admit({ added: definition });
     assert.equal(map.data.must("state").hson(), source);
     assert.equal(map.data.must("added").hson(), source);
     const locus = hsonLiveMap.locus.create({ state: { ...definition, access: "shared" } }, {
@@ -210,8 +210,8 @@ async function document_stylesheet_cases() {
     assert.equal(restored.doc.must(name).render(), page.render());
   };
   for (const dynamic of [false, true]) {
-    const style = makeStyle(), map = hsonLiveMap.fromLibraries(dynamic ? {} : { page: { document, stylesheet: style } });
-    if (dynamic) map.addLibraries({ page: { document, stylesheet: style } });
+    const style = makeStyle(), map = hsonLiveMap.create(dynamic ? {} : { page: { document, stylesheet: style } });
+    if (dynamic) map.admit({ page: { document, stylesheet: style } });
     style.color = "pink"; style["@:title"].color = "orange"; style.width.value = 99;
     assertSheet(map, "page");
     const before = map.capture(), owner = internal_livemap_aggregate_authority(map), issued = owner.identityEpoch().issued();
@@ -220,17 +220,17 @@ async function document_stylesheet_cases() {
       { color: "red", CoLoR: "blue" }, { padding: { value: 2, unit: "bogus" } }, { color: false },
       { $media: { "screen,": { color: "red" } } }, { color: "red; background:blue" }];
     for (const stylesheet of invalid) {
-      assert.throws(() => Reflect.apply(map.addLibraries, map, [{ first: { json: 1 }, invalid: { document, stylesheet } }]));
+      assert.throws(() => Reflect.apply(map.admit, map, [{ first: { json: 1 }, invalid: { document, stylesheet } }]));
       assert.deepEqual(map.capture(), before); assert.strictEqual(owner.identityEpoch().issued(), issued); assert.equal(observations, 0);
     }
   }
   const text = " /* opaque: & @:missing */\nBOGUS { future-property : untouched }\n";
-  const opaque = hsonLiveMap.fromLibraries({ page: { document, stylesheet: text } });
+  const opaque = hsonLiveMap.create({ page: { document, stylesheet: text } });
   assert.equal(opaque.doc.must("page").css.snapshot(), text);
-  opaque.addLibraries({ later: { document, stylesheet: text } }); assert.equal(opaque.doc.must("later").css.snapshot(), text);
-  const empty = hsonLiveMap.fromLibraries({ page: { document, stylesheet: { color: undefined, "--missing": undefined } } });
+  opaque.admit({ later: { document, stylesheet: text } }); assert.equal(opaque.doc.must("later").css.snapshot(), text);
+  const empty = hsonLiveMap.create({ page: { document, stylesheet: { color: undefined, "--missing": undefined } } });
   assert.equal(empty.doc.must("page").css.snapshot(), "");
-  const short = hsonLiveMap.fromLibraries({ page: { document: '<main @:title/>', stylesheet: { color: "red", "@:title": { color: "blue" } } } });
+  const short = hsonLiveMap.create({ page: { document: '<main @:title/>', stylesheet: { color: "red", "@:title": { color: "blue" } } } });
   assert.match(short.doc.must("page").css.snapshot(), /:root\{color:red;\}/); assert.match(short.doc.must("page").render(), /color:blue/);
 
   const locus = hsonLiveMap.locus.create({ page: { document, stylesheet: makeStyle(), access: "shared" } }, {
@@ -281,7 +281,7 @@ async function local_correspondence_correction_cases() {
   const { sha256_sync } = await import("../../src/core/sha256-sync.js");
   const { lookup_document_quad_internal } = await import("../../src/api/livemap/livemap.document.quad.js");
   const { authority_definitions_from_map_fixture, create_locus_fixture } = await import("../helpers/locus-definition-fixture.mts");
-  const original = hsonLiveMap.fromLibraries({ text: { json: "42" } });
+  const original = hsonLiveMap.create({ text: { json: "42" } });
   const reconstructed = create_locus_fixture(authority_definitions_from_map_fixture(original, [{ name: "text", ownership: "shared" }]));
   assert.equal(reconstructed.data.must("text").snap(), "42"); reconstructed.dispose();
   const seed = async (document: string) => {

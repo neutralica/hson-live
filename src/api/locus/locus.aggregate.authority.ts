@@ -399,6 +399,7 @@ export function create_locus_hosted_aggregate_authority_internal<
 
   async function install_library_ownership(names: readonly string[], ownership: Readonly<Record<string, "private" | "shared">> | undefined,
     submit: (installed: () => void) => Promise<unknown>): Promise<void> {
+    if (names.length === 0) return locus.run_exclusive(() => undefined);
     const entries = runtime_locus_ownership_entries(names, ownership);
     for (const entry of entries) {
       if (projectionPolicy.local.has(entry.name)) {

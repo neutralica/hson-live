@@ -3,7 +3,7 @@ import { DeckSchema } from "./fixtures/hson-schema-document/out/deck.js";
 import { firstSchema } from "./fixtures/hson-schema-document/out/internal-document.js";
 import type { LocusActionContext } from "hson-live/locus";
 const deck = { slides: [{ id: "one", column1: [{ kind: "code", content: "source", language: "json" }] }] };
-const map = hsonLiveMap.fromLibraries({ deck: { json: deck, schema: DeckSchema }, page: { document: '<html <head/> <body/>/>', schema: firstSchema } });
+const map = hsonLiveMap.create({ deck: { json: deck, schema: DeckSchema }, page: { document: '<html <head/> <body/>/>', schema: firstSchema } });
 const locus = hsonLiveMap.locus.create({ "deck": { json: deck, schema: DeckSchema, access: "shared" }, "page": { document: '<html <head/> <body/>/>', schema: firstSchema, access: "shared" } });
 locus.doc.must("page").render();
 locus.doc.must("page").at([1]).asElement()!.attrs.keys();
@@ -124,7 +124,7 @@ mixed.stage(writer => {
   writer.data.must("state").at(["optional"]).asArray().array.push(1);
 });
 declare const unknownSchema: HsonSchema<{ value: unknown }, "data">;
-const uncertain = hsonLiveMap.fromLibraries({ state: { json: { value: [] }, schema: unknownSchema } });
+const uncertain = hsonLiveMap.create({ state: { json: { value: [] }, schema: unknownSchema } });
 uncertain.batch(writer => {
   const value = writer.data.must("state").at(["value"]);
   // @ts-expect-error Unknown values cannot certify an array.

@@ -56,6 +56,8 @@ const PACKAGE_EXPORTS = `
 ./livehost
 ./livehost/node
 ./livemap
+./livemap/authoring
+./livemap/data
 ./livetree
 ./locus
 ./locus/node
@@ -137,7 +139,7 @@ await check("LiveMap action and callback declarations type-check without a platf
         return args;
       });
       map.actions.trigger("compute", { value: -0 }) satisfies Promise<LocalBehaviorResult>;
-      const page = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } }).doc.must("page");
+      const page = hsonLiveMap.create({ page: { document: "<main/>" } }).doc.must("page");
       const listener = page.at([1, 0]).asElement()!.listen;
       listener.local.onClick("compute", null) satisfies string;
       listener.onClick(event => {
@@ -416,13 +418,15 @@ await check("packed consumer resolves only curated package entrypoints", () => {
     // Bundle the installed tarball, so the proof exercises published exports
     // and side-effect metadata rather than a source-relative import.
     for (const [name, call] of [
-      ["create", "hsonLiveMap.create()"],
-      ["fromLibraries", "hsonLiveMap.fromLibraries({ state: { json: { value: 1 } } })"],
-      ["echo", "hsonLiveMap.echo.create({ transport: { operations: { async submit() { return { kind: 'not-submitted' }; } }, attachment: { observe() { return () => {}; } } } })"],
-      ["locus", "hsonLiveMap.locus.create({ state: { json: { value: 1 }, access: 'shared' } })"],
+      ["empty", "hsonLiveMap.create()"],
+      ["data", "hsonLiveMap.create({ state: { json: { value: 1 } } }).admit({ next: { json: 2 } })"],
+      ["echo", "echo.create({ transport: { operations: { async submit() { return { kind: 'not-submitted' }; } }, attachment: { observe() { return () => {}; } } } })"],
+      ["locus", "locus.create({ state: { json: { value: 1 }, access: 'shared' } })"],
     ] as const) {
       const fixture = join(consumerRoot, `${name}.mjs`);
-      writeFileSync(fixture, `import * as hsonLiveMap from "hson-live/livemap"; globalThis.result = ${call};`);
+      const imports = name === "echo" || name === "locus" ? `{ ${name} } from "hson-live/livemap"`
+        : '{ hsonLiveMap } from "hson-live/livemap/data"';
+      writeFileSync(fixture, `import ${imports}; globalThis.result = ${call};`);
       const bundle = spawnSync(resolve(repositoryRoot, "node_modules/.bin/esbuild"), [
         fixture, "--bundle", "--splitting", "--format=esm", "--platform=browser", "--minify",
         `--outdir=${join(consumerRoot, `${name}-out`)}`, `--metafile=${join(consumerRoot, `${name}-meta.json`)}`,
@@ -445,10 +449,12 @@ await check("packed consumer resolves only curated package entrypoints", () => {
       const inputs = [...staticOutputs].flatMap((path) => Object.entries(metadata.outputs[path]?.inputs ?? {}))
         .filter(([, contribution]) => contribution.bytesInOutput > 0).map(([input]) => input);
       const subsystem = (part: "livemap" | "echo" | "locus") => inputs.filter((input) => input.includes(`/api/${part}/`));
-      if (name === "create" || name === "fromLibraries") {
+      if (name === "empty" || name === "data") {
         assert.ok(subsystem("livemap").length > 8, `${name} packed consumer omitted LiveMap construction`);
         assert.deepEqual(subsystem("echo"), [], `${name} packed consumer retained Echo`);
         assert.deepEqual(subsystem("locus"), [], `${name} packed consumer retained Locus`);
+        assert.deepEqual(inputs.filter(input => /livemap[.]document[.](authoring|composition)[.]js$/.test(input)), [],
+          `${name} packed consumer retained Document realization from source`);
       } else if (name === "echo") {
         assert.ok(subsystem("echo").length > 0, "packed Echo endpoint is missing");
         assert.ok(subsystem("livemap").length <= 8, "packed Echo retained full LiveMap construction");

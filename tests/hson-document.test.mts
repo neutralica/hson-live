@@ -340,7 +340,7 @@ check("generic mixed and text sequences retain lower-level representation but re
     assert.equal(read(0), "a"); assert.equal(read(2), "b");
     if (document.includes("<p/>")) assert.deepEqual(read(1), node("p"));
     else assert.equal(read(1), "");
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: qualified, schema: ANY_DOCUMENT } }), /exactly one/);
+    assert.throws(() => hsonLiveMap.create({ page: { document: qualified, schema: ANY_DOCUMENT } }), /exactly one/);
   }
 });
 
@@ -375,7 +375,7 @@ check("single raw-text substitutions preserve ordinary and complete managed CSS"
     const transport = hsonTransform.fromHson(page).toHtml().serialize();
     assert.equal(hsonTransform.fromTrustedHtml(transport).toHson().serialize(), page);
     assert.doesNotMatch(transport, /<\/?_hson_(?:elem|str)(?=[\s>])/);
-    const map = hsonLiveMap.fromLibraries({ page: { document: page, schema: HtmlPageSchema } });
+    const map = hsonLiveMap.create({ page: { document: page, schema: HtmlPageSchema } });
     const browserHtml = map.doc.must("page").render();
     assert.ok(browserHtml.includes(`<style>${cssText}</style>`));
     assert.doesNotMatch(browserHtml, /hson-raw:/);
@@ -386,12 +386,12 @@ check("single raw-text substitutions preserve ordinary and complete managed CSS"
 check("external script admits, inline script rejects, and unsafe style closes reject browser realization", () => {
   const script = Hson.document`<script src="/app.js"/>`;
   assert.equal(hsonTransform.fromHson(script).toHtml().serialize(), '<script src="/app.js"></script>');
-  assert.equal(hsonLiveMap.fromLibraries({ page: { document: script, schema: ANY_DOCUMENT } }).doc.must("page").render(), '<!doctype html><html><head></head><body><script src="/app.js"></script></body></html>');
+  assert.equal(hsonLiveMap.create({ page: { document: script, schema: ANY_DOCUMENT } }).doc.must("page").render(), '<!doctype html><html><head></head><body><script src="/app.js"></script></body></html>');
   assert.throws(() => Hson.document`<script "go()"/>`, /requires src and no content/);
   assert.throws(() => Hson.document`<script src="/app.js" "go()"/>`, /requires src and no content/);
 
   const unsafe = Hson.document`<style "${"a{} </style> body{}"}"/>`;
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: unsafe } }), /closing sentinel/);
+  assert.throws(() => hsonLiveMap.create({ page: { document: unsafe } }), /closing sentinel/);
 });
 
 check("single style leaf uses exact RAWTEXT lexical transport", () => {
@@ -424,7 +424,7 @@ check("document style and script semantic admission rejects invalid bodies", () 
     const graph = hsonTransform.fromHson(source).toNode();
     assert.throws(() => Hson.document.fromNode(graph), /Document <(?:style|script)>/);
     assert.throws(() => Hson.document.fromHson(hsonTransform.fromHson(source).toHson().serialize()), /Document <(?:style|script)>/);
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: source, schema: source.includes("script") ? ScriptSchema : StyleSchema } }), /Document <(?:style|script)>|Browser realization/);
+    assert.throws(() => hsonLiveMap.create({ page: { document: source, schema: source.includes("script") ? ScriptSchema : StyleSchema } }), /Document <(?:style|script)>|Browser realization/);
   }
   for (const tag of ["style", "script"]) {
     for (const payload of [

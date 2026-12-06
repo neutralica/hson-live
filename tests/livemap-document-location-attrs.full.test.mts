@@ -30,7 +30,7 @@ const ButtonMain = Hson.schema.fromHson(`<schema "hson:schema" type "document" t
 const SectionMain = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "section" content <sequence [<tag "button" content "empty">]>>]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const registry = (source: string) => {
   const schema = source.includes("<section") ? SectionMain : source.includes("<button") ? ButtonMain : source.includes('"text"') ? TextMain : EmptyMain;
-  return hsonLiveMap.fromLibraries({ page: { document: source, schema } });
+  return hsonLiveMap.create({ page: { document: source, schema } });
 };
 const element = (source: string) => registry(source).doc.must("page");
 const target = (...path: number[]): LiveMapDocumentRequestTarget => ({ kind: "path", path: [0, 0, 1, 0, ...path] });

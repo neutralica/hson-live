@@ -17,7 +17,8 @@ import {
   type HostedAggregateCommit,
 } from "../livemap/livemap.hosted.js";
 import type { PreparedLiveMapAuthorityTransition } from "../livemap/livemap.authority.js";
-import { type OwnedLibraryDefinition, capture_hosted_library_sources_internal, prepare_hosted_admitted_libraries_internal } from "../livemap/livemap.libraries.js";
+import { type OwnedLibraryDefinition, prepare_hosted_admitted_libraries_internal } from "../livemap/livemap.libraries.js";
+import { capture_hosted_library_sources_internal } from "../livemap/livemap.authored-libraries.js";
 import { is_staged_thenable, make_livemap_staged_writer } from "../livemap/livemap.staged.js";
 
 export { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "./locus.aggregate.protocol.js";

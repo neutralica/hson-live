@@ -100,7 +100,7 @@ check("exact carrier and QUID state binds without initial DOM or graph writes", 
 });
 
 check("fixed Document activation follows replacement Mirror ownership of the same tree", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>", events: {
+  const map = hsonLiveMap.create({ page: { document: "<main/>", events: {
     click: '<hson:event on:click local:CLICK <> >',
     once: '<hson:event on:key:down once local:ONCE <> >',
   } }, state: { json: { count: 0 } } });

@@ -103,7 +103,7 @@ function socket_pair(): Readonly<{
 }
 
 function make_map() {
-  return hsonLiveMap.fromLibraries({
+  return hsonLiveMap.create({
     state: { json: { theme: "light", count: 0 }, schema: StateSchema },
     colors: { json: { theme: "light", accent: "#000" }, schema: ColorsSchema },
     page: { document: "<main/>", schema: PageSchema },
@@ -370,7 +370,7 @@ await check("named Mirror text replacement carries empty portable lineage throug
   install_fake_document();
   const TextPageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "string">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const definitions = { page: { document: "<main <item \"old\"/>/>", schema: TextPageSchema } } as const;
-  let serverMap = hsonLiveMap.fromLibraries(definitions);
+  let serverMap = hsonLiveMap.create(definitions);
   const locus = create_locus_fixture(authority_definition_from_fixture_options({ ...test_public_projection(serverMap), map: serverMap }));
   serverMap = locus_map_internal(locus);
   const pair = socket_pair();

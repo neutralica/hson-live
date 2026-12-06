@@ -24,13 +24,13 @@ function fixture(count: number, authored = true) {
   const document = '<main ' + (authored ? '@:_00000000j ' : '')
     + Array.from({ length: Math.floor(count / 4) }, () => '<hson-part lib="parts" at="p0"/>').join(' ')
     + (count % 4 ? ` <hson-part lib="parts" at="p${4 - count % 4}"/>` : '') + '/>';
-  const map = hsonLiveMap.fromLibraries({ parts: { parts }, page: { document: '<main/>' } });
+  const map = hsonLiveMap.create({ parts: { parts }, page: { document: '<main/>' } });
   const a = authority(map), owner = a.libraries()[1]!, parsed = parse_authored_document_library(document);
   const before = scoped_candidate_fixture(a).author(owner, { root: parsed.root, quads: parsed.declarations });
   return { map, a, owner, before };
 }
 function receiver(input: PortableDocumentScopedLibrary) {
-  const map = hsonLiveMap.fromLibraries({ page: { document: '<aside/>' } });
+  const map = hsonLiveMap.create({ page: { document: '<aside/>' } });
   const a = authority(map), owner = a.libraries()[0]!;
   return { map, a, owner, before: scoped_candidate_fixture(a).restore(owner, input) };
 }

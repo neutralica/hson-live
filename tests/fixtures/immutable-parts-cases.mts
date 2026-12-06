@@ -20,9 +20,9 @@ const part = { kind: "document", document: '<p hson:part @:label "%{text}"/>',
   css: { "@:label": { color: "red" } }, stylesheet: "p{display:block}" } as const;
 const other = { kind: "document", document: '<aside hson:part "Other"/>' } as const;
 const graph = (value: unknown) => projected_value_to_hson_root(admit_projected_value(value));
-const snapshotFixture = () => hsonLiveMap.fromLibraries({ parts: { parts: { p: part } }, state: { json: { count: 1 } },
+const snapshotFixture = () => hsonLiveMap.create({ parts: { parts: { p: part } }, state: { json: { count: 1 } },
   page: { document: "<main/>" } });
-const fixture = () => hsonLiveMap.fromLibraries({ parts: { parts: { p: part } }, state: { json: { count: 1 } },
+const fixture = () => hsonLiveMap.create({ parts: { parts: { p: part } }, state: { json: { count: 1 } },
   page: { document: '<html <head/> <body <main <hson-part lib="parts" at="p" text="Existing"/>/>/>/>' } });
 
 /** Include identity, history, occurrence and notification effects in every rejection probe. */
@@ -54,7 +54,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
         const document = '<section hson:part ' + attributes + ' <p title=^{x}/>/>', member = { kind: 'document' as const, document };
         for (const invalid of [member, { ...member, events: {} }]) {
           const definitions = { components: { parts: { good: other, invalid } } };
-          assert.throws(() => hsonLiveMap.fromLibraries(definitions), conflict);
+          assert.throws(() => hsonLiveMap.create(definitions), conflict);
           assert.throws(() => hsonLiveMap.locus.create(definitions), conflict);
           rejection(map, () => map.batch(writer => {
             writer.parts.parts.at([]).object.setKey("good", other);
@@ -77,24 +77,24 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       ['<p hson:part data:d="%{payload}" "%{payload}"/>', 'Conflicting Part input "payload".'],
     ]) {
       const definition = { kind: "document" as const, document };
-      const map = hsonLiveMap.fromLibraries({ parts: { parts: { deferred: definition } } });
+      const map = hsonLiveMap.create({ parts: { parts: { deferred: definition } } });
       assert.deepEqual(map.parts.parts.deferred.snap(), definition);
       assert.throws(() => map.parts.parts.deferred.write(), { name: "TypeError", message });
       const installed = snapshotFixture();
       installed.parts.parts.at([]).object.setKey("deferred", definition);
-      rejection(installed, () => installed.addLibraries({ consumer: { document: '<hson-part lib="parts" at="deferred"/>' } }), new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+      rejection(installed, () => installed.admit({ consumer: { document: '<hson-part lib="parts" at="deferred"/>' } }), new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     }
   });
 
   await check("a stored receiver can await its invocation argument and a later connector target", () => {
     const outer = { kind: "document" as const, document: '<p hson:part str:title=%{text} <hson-part at=leaf label:str=^{title}/>/>' };
-    const map = hsonLiveMap.fromLibraries({ parts: { parts: { outer } } });
+    const map = hsonLiveMap.create({ parts: { parts: { outer } } });
     assert.deepEqual(map.parts.parts.outer.snap(), outer);
     assert.throws(() => map.parts.parts.outer.write(), { message: "Part parts/outer is missing str input text. Expected: text: str." });
     const document = map.parts.parts.outer.write({ text: "ready" });
-    assert.throws(() => map.addLibraries({ page: { document } }), { message: 'Unknown Part member "parts/leaf".' });
+    assert.throws(() => map.admit({ page: { document } }), { message: 'Unknown Part member "parts/leaf".' });
     map.parts.parts.at([]).object.setKey("leaf", { kind: "document", document: '<b hson:part str:label=%{label} "^{label}"/>' });
-    map.addLibraries({ page: { document } });
+    map.admit({ page: { document } });
     assert.match(map.doc.must("page").render(), /<p><b>ready<\/b><\/p>/);
   });
 
@@ -116,8 +116,8 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       }
       assert.fail("Expected source rejection");
     };
-    const expected = diagnostics(() => hsonLiveMap.fromLibraries({ parts: { parts: { first: duplicate } } }));
-    assert.deepEqual(diagnostics(() => hsonLiveMap.fromLibraries({ brokenDocument: { document: "<broken" },
+    const expected = diagnostics(() => hsonLiveMap.create({ parts: { parts: { first: duplicate } } }));
+    assert.deepEqual(diagnostics(() => hsonLiveMap.create({ brokenDocument: { document: "<broken" },
       parts: { parts: { first: duplicate } } })), expected);
     assert.equal(expected.code, "HSON_LIBRARY_QUAD_DUPLICATE");
     assert.deepEqual(expected.source, { index: 30, line: 3, column: 5 });
@@ -190,7 +190,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       else Object.defineProperty(Object.prototype, "part", inherited);
     }
     const map = snapshotFixture(), authority = owner(map);
-    rejection(map, () => authority.addLibraries([{ ...raw, name: "external", hsonSchema: map.parts.parts.schema.get() }]), /./);
+    rejection(map, () => authority.admit([{ ...raw, name: "external", hsonSchema: map.parts.parts.schema.get() }]), /./);
   });
 
   await check("immutable Parts reject whole, descendant, helper, equal-value and retained-handle writes without effects", () => {
@@ -246,7 +246,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       collection.setKey("parent", { kind: "document", document: '<section hson:part <hson-part lib="parts" at="later"/>/>' });
     });
     const before = capture_semantic_state(owner(map));
-    assert.throws(() => map.addLibraries({ unavailable: { document: root.at(["parent"]).write() } }), /Unknown Part member/);
+    assert.throws(() => map.admit({ unavailable: { document: root.at(["parent"]).write() } }), /Unknown Part member/);
     assert.deepEqual(capture_semantic_state(owner(map)), before);
     // The receiving Document precedes dependency admission within this transaction.
     map.batch(writer => {
@@ -255,7 +255,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       writer.parts.parts.at([]).object.setKey("later", other);
     });
     assert.match(map.doc.page.render(), /Other/);
-    map.addLibraries({ deferredPage: { document: '<html <head/> <body ' + deferred + '/>/>' } });
+    map.admit({ deferredPage: { document: '<html <head/> <body ' + deferred + '/>/>' } });
     assert.match(map.doc.must("deferredPage").render(), /Deferred/);
     assert.match(map.doc.must("deferredPage").css.snapshot(), /red/);
     assert.ok(owner(map).identityEpoch().issued().size > 0);
@@ -269,9 +269,9 @@ export async function immutable_part_cases(check: (name: string, run: () => void
     const map = snapshotFixture(), authority = owner(map), capture = map.capture();
     const changed = capture.libraries.map(item => item.name === "parts" ? { ...item, root: encode_hosted_root(graph({ p: other })) } : item);
     rejection(map, () => map.restore({ ...capture, libraries: changed }));
-    const missing = hsonLiveMap.fromLibraries({ state: { json: {} } }).capture();
+    const missing = hsonLiveMap.create({ state: { json: {} } }).capture();
     rejection(map, () => authority.restoreLibraries(missing));
-    const changedFamily = hsonLiveMap.fromLibraries({ parts: { document: "<main/>" } }).capture();
+    const changedFamily = hsonLiveMap.create({ parts: { document: "<main/>" } }).capture();
     rejection(map, () => authority.restoreLibraries(changedFamily));
     // A coherent installation may grow the baseline. An older snapshot then cannot erase it.
     const expanded = { ...capture, libraries: capture.libraries.map(item => item.name === "parts"
@@ -290,7 +290,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       const stop = authority.observeRestore(() => events++);
       assert.throws(() => authority.restoreClientHostedManaged(manager, { ...snapshot, libraries: snapshot.libraries.map(item =>
         item.name === "parts" ? { ...item, root: encode_hosted_root(graph({ p: other })) } : item) }), /Immutable Part/);
-      const forgery = hsonLiveMap.fromLibraries({ parts: { json: { p: part } } }), sender = owner(forgery);
+      const forgery = hsonLiveMap.create({ parts: { json: { p: part } } }), sender = owner(forgery);
       sender.setInitialHostedAuthority(snapshot.authority);
       capture_current_test_snapshot(sender);
       const target = sender.target(sender.libraries()[0]!, ["p", "document"]);

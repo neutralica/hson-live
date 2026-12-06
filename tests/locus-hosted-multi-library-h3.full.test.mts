@@ -128,7 +128,7 @@ function make_map(libraries = 3) {
     page: { document: "<main/>", schema: PageSchema },
     ...(libraries >= 4 ? { extra: { json: { theme: "light", accent: "#111" }, schema: ColorsSchema } } : {}),
   };
-  return hsonLiveMap.fromLibraries(input);
+  return hsonLiveMap.create(input);
 }
 
 function projected_client_map(authority: LiveMap): LiveMap {

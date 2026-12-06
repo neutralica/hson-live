@@ -15,7 +15,7 @@ const definitions = {
   state: { json: { count: 1 }, schema: State },
   components: { parts: { submit: { kind: "document" as const, document: "<button hson:part/>" } } },
 };
-const map = hsonLiveMap.fromLibraries(definitions);
+const map = hsonLiveMap.create(definitions);
 map.doc.page.snap() satisfies string;
 map.doc.page.hson() satisfies HsonDocument;
 map.doc.page.at([0]).snap() satisfies string;
@@ -28,7 +28,7 @@ map.data.state.at(["count"]).must.snap() satisfies number;
 map.data.state.must.hson() satisfies HsonData;
 map.parts.components.submit.must.snap().document satisfies HsonDocument | string;
 map.parts.components.submit.must.hson() satisfies HsonData;
-const broad = hsonLiveMap.fromLibraries({ page: { document: "<main/>" }, state: { json: { value: 1 } } });
+const broad = hsonLiveMap.create({ page: { document: "<main/>" }, state: { json: { value: 1 } } });
 broad.doc.page.at([0]).snap() satisfies string | undefined;
 broad.doc.page.at([0]).must.snap() satisfies string;
 broad.doc.page.at([0]).must.hson() satisfies HsonDocument;

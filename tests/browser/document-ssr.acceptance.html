@@ -54,7 +54,7 @@ try {
   check("browser empty LiveMap captures and restores", emptyMap.rev === 0
     && applicationNames(emptyCapture).length === 0
     && JSON.stringify(emptyMap.capture()) === JSON.stringify(emptyCapture));
-  const primitiveMap = hsonLiveMap.fromLibraries({ value: { json: 7, schema: ANY_DATA } });
+  const primitiveMap = hsonLiveMap.create({ value: { json: 7, schema: ANY_DATA } });
   const primitiveCapture = primitiveMap.capture();
   const restoredPrimitive = install_libraries_snapshot(primitiveCapture).map;
   check("browser primitive data root admits and captures", applicationNames(primitiveCapture).join(",") === "value"
@@ -424,7 +424,7 @@ try {
   fullObserver.disconnect();
   fullContinuation.dispose();
 
-  const cssMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+  const cssMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
   cssMap.doc.must("page").css.sel("body").set.margin("0");
   const cssRoot = new DOMParser().parseFromString(cssMap.doc.must("page").render(), "text/html").documentElement;
   const cssStyle = cssRoot.querySelector('style[data-hson-managed-document-css="managed"]');
@@ -485,7 +485,7 @@ try {
     && cssRoot.querySelector('style[data-hson-managed-document-css]') === reboundLocalStyle);
   reboundLocal.dispose();
 
-  const reboundMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+  const reboundMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
   reboundMap.doc.must("page").css.sel("body").set.margin("0");
   const reboundRoot = new DOMParser().parseFromString(reboundMap.doc.must("page").render(), "text/html").documentElement;
   const reboundStyle = reboundRoot.querySelector('style[data-hson-managed-document-css]');
@@ -496,7 +496,7 @@ try {
     && reboundRoot.querySelector('style[data-hson-managed-document-css]') === reboundStyle);
   secondBinding.dispose();
 
-  const malformedMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+  const malformedMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
   malformedMap.doc.must("page").css.sel("body").set.color("red");
   const malformedHtml = malformedMap.doc.must("page").render();
   const rejectCss = (name, mutate) => {
@@ -516,7 +516,7 @@ try {
     forged.setAttribute("data-hson-managed-document-css", "managed");
     root.querySelector("body").appendChild(forged);
   });
-  const emptyCssMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+  const emptyCssMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
   const staleRoot = new DOMParser().parseFromString(emptyCssMap.doc.must("page").render(), "text/html").documentElement;
   const stale = staleRoot.ownerDocument.createElement("style");
   stale.setAttribute("data-hson-managed-document-css", "managed");
@@ -532,7 +532,7 @@ try {
     && emptyStartRoot.querySelector("style").textContent === emptyCssMap.doc.must("page").css.snapshot());
   emptyStartContinuation.dispose();
 
-  const styledLibraries = hsonLiveMap.fromLibraries({
+  const styledLibraries = hsonLiveMap.create({
     alpha: { document: '<html <head <style "body{color:red;}"/>/> <body <p "A"/>/>/>' },
     beta: { document: '<html <head/> <body <p "B"/>/>/>' },
   });
@@ -568,9 +568,9 @@ try {
   check("disposal stops browser CSS observation and stale bound writes", alphaManaged.textContent === detachedCssText
     && staleBoundWriteFailed && styledLibraries.doc.must("alpha").css.get("sel:body")?.includes("padding:8px"));
 
-  const replaySource = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+  const replaySource = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
   replaySource.doc.must("page").css.sel("body").set.margin("0");
-  const replayTarget = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+  const replayTarget = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
   replayTarget.doc.must("page").css.sel("body").set.margin("0");
   const replayRoot = new DOMParser().parseFromString(replayTarget.doc.must("page").render(), "text/html").documentElement;
   const replayStyle = replayRoot.querySelector('style[data-hson-managed-document-css]');
@@ -584,7 +584,7 @@ try {
     && replayStyle.textContent === replayTarget.doc.must("page").css.snapshot());
   replayContinued.dispose();
 
-  const cascadeMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body <p id="target" "Target"/>/>/>' } });
+  const cascadeMap = hsonLiveMap.create({ page: { document: '<html <head/> <body <p id="target" "Target"/>/>/>' } });
   cascadeMap.doc.must("page").css.sel("p").set.color("blue");
   const cascadeFrame = document.createElement("iframe");
   cascadeFrame.srcdoc = cascadeMap.doc.must("page").render();

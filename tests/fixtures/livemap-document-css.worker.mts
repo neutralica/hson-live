@@ -1,7 +1,7 @@
 import { parentPort } from "node:worker_threads";
 import { hsonLiveMap } from "../../src/index.ts";
 
-const map = hsonLiveMap.fromLibraries({ page: { document: "<html <head/> <body/>/>" } });
+const map = hsonLiveMap.create({ page: { document: "<html <head/> <body/>/>" } });
 const page = map.doc.must("page");
 page.css.sel("body").set.margin("0");
 page.css.atProperty.register(["--phase", "<number>", "0"]);

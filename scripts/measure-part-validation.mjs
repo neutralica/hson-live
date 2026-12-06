@@ -31,7 +31,7 @@ export async function run(runtime, scopedOnly = false) {
       ...(css ? {css: {'@:root': {color:'red',display:'block'}}, stylesheet:'p{margin:0}'} : {})
     }]));
     const definition = {kind:'document', document:'<b hson:part "Added"/>'};
-    const make = (withPage = false) => hsonLiveMap.fromLibraries({parts:{parts},...(withPage?{page:{document:'<main/>'}}:{})});
+    const make = (withPage = false) => hsonLiveMap.create({parts:{parts},...(withPage?{page:{document:'<main/>'}}:{})});
     for (const operation of ['admission','observations','fresh-write','retained-write','addition','composition','locus-setter']) {
       const timings = [], counts = [];
       for (let sample = -1; sample < 3; sample++) {
@@ -76,7 +76,7 @@ export async function run(runtime, scopedOnly = false) {
   for (const population of populations) {
     const timings = [], counts = [];
     for (let sample = -1; sample < 3; sample++) {
-      const map = hsonLiveMap.fromLibraries({parts:{parts},page:{document:'<main/>'}});
+      const map = hsonLiveMap.create({parts:{parts},page:{document:'<main/>'}});
       const authority = owner(map), page = authority.libraries()[1], target = authority.target(page,[]);
       const root = hsonTransform.fromHson('<main ' + '<p "Ordinary Document content"/>'.repeat(population.ordinaryParagraphs)
         + '<hson-part lib="parts" at="p0"/>'.repeat(population.invocations) + '/>').toNode();

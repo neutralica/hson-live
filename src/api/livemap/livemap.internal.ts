@@ -145,7 +145,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   interactionSystem: () => LiveMapSystemIdentity;
   configureLibraries: (names: readonly string[]) => void;
   /** Accept one locally prepared, portable batch as one topology transition. @internal */
-  addLibraries: (definitions: readonly Readonly<{
+  admit: (definitions: readonly Readonly<{
     name: string;
     root: HsonNode;
     hsonSchema: HsonSchema;
@@ -160,8 +160,8 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     documentInteractions?: readonly import("../../core/ordered-projected-value.js").OrderedProjectedObject[];
   }>[], afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
     beforeInstall?: () => void) => LiveMapAggregateCommit;
-  /** Same-admission storage from the private source owner; raw inputs use addLibraries. */
-  addOwnedLibraries: (definitions: readonly (Parameters<InternalLiveMapAggregateAuthority["addLibraries"]>[0][number]
+  /** Same-admission storage from the private source owner; raw inputs use admit. */
+  addOwnedLibraries: (definitions: readonly (Parameters<InternalLiveMapAggregateAuthority["admit"]>[0][number]
     & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate }>)[],
     afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void, beforeInstall?: () => void,
     interactionAdds?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation["operation"]["interactionAdds"]) => LiveMapAggregateCommit;

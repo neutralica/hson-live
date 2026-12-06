@@ -18,7 +18,7 @@ function consume_document_quad(location: LiveMapDocumentQuadLocation<"page">): Q
 }
 void consume_document_quad;
 
-const quadLibrary = hsonLiveMap.fromLibraries({ page: { document: "<main/>" }, state: { json: {} } });
+const quadLibrary = hsonLiveMap.create({ page: { document: "<main/>" }, state: { json: {} } });
 const quadLocation: LiveMapDocumentQuadLocation<"page"> | undefined = quadLibrary.doc.must("page").q("unknown");
 void quadLocation;
 // @ts-expect-error Data Library surfaces remain unchanged.
@@ -160,7 +160,7 @@ void encodedHostedLibraries;
 const hostedSession = await librariesAuthority.session.create({ libraries: ["page"] });
 const hostedLibrariesCut: LocusSessionHtmlNow = hostedSession.now({ html: "page" });
 void hostedLibrariesCut.libs;
-const dataMap = hsonLiveMap.fromLibraries({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
+const dataMap = hsonLiveMap.create({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
 void dataMap.cut().libs;
 void installedLibraries.map;
 void librariesSsr.document;
@@ -669,7 +669,7 @@ void (0 as unknown as LiveMapDocumentSchema);
 // @ts-expect-error LiveMap exposes governance through each map, not a second authoring facade.
 hson.liveMap.schema;
 declare const publicElementSchema: HsonSchema;
-const publicElementCandidate = hson.liveMap.fromLibraries({ page: { document: `<button "Save"/>`, schema: publicElementSchema } });
+const publicElementCandidate = hson.liveMap.create({ page: { document: `<button "Save"/>`, schema: publicElementSchema } });
 {
   const schemaBound = publicElementCandidate.doc.must("page");
   const sameSchema = schemaBound.schema;
@@ -933,7 +933,7 @@ declare const publicDeclarationClosure:
 void publicDeclarationClosure;
 
 declare const governanceSchema: HsonSchema;
-const schemaBoundMap = mapSubpath.fromLibraries({ state: { json: {}, schema: governanceSchema } }).data.must("state");
+const schemaBoundMap = mapSubpath.create({ state: { json: {}, schema: governanceSchema } }).data.must("state");
 // @ts-expect-error LiveMap exposes no public live canonical-node debug escape.
 schemaBoundMap.debug.node([]);
 // @ts-expect-error Schema detachment through undefined is not part of the owner contract.
@@ -1147,7 +1147,7 @@ declare const pathHandle: LiveMapLibraryPathHandle;
 // @ts-expect-error LiveMap path handles have no public QUID identity.
 void pathHandle.quid;
 
-const publicDocumentMap = mapSubpath.fromLibraries({ page: { document: `<html <head/> <body <main/>/>/>`, schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as import("hson-live/hson").HsonSchemaData) } }).doc.must("page");
+const publicDocumentMap = mapSubpath.create({ page: { document: `<html <head/> <body <main/>/>/>`, schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as import("hson-live/hson").HsonSchemaData) } }).doc.must("page");
 {
   // @ts-expect-error Document LiveMaps expose no public live canonical-node debug escape.
   publicDocumentMap.debug.node([]);
@@ -1183,7 +1183,7 @@ const publicDocumentMap = mapSubpath.fromLibraries({ page: { document: `<html <h
   void documentAcquisitionIsPublic;
 }
 
-const projectedHsonLookalike = mapSubpath.fromLibraries({ state: { json: { value: { $_tag: "projected", $_content: [] } }, schema: Hson.schema`<hson:schema:data <object <'value' <any>>>>` } }).data.must("state");
+const projectedHsonLookalike = mapSubpath.create({ state: { json: { value: { $_tag: "projected", $_content: [] } }, schema: Hson.schema`<hson:schema:data <object <'value' <any>>>>` } }).data.must("state");
 bindingTree.bind.text(projectedHsonLookalike.at(["value"]));
 bindingTree.bind.attr(projectedHsonLookalike.at(["value"]), "data-projected");
 

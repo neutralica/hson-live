@@ -44,9 +44,9 @@ await test("Portable nodes reject runtime identity claims and active runtime rou
   forbidden(() => UNSAFE_TRANSFORM_SOURCE.fromNode(reconstructed));
   forbidden(() => hsonLiveTree.fromNode(reconstructed));
   forbidden(() => new LiveTree(reconstructed));
-  forbidden(() => hsonLiveMap.fromLibraries({ page: { document: { $_tag: "_hson_root", $_content: [reconstructed] }, schema } }));
+  forbidden(() => hsonLiveMap.create({ page: { document: { $_tag: "_hson_root", $_content: [reconstructed] }, schema } }));
   forbidden(() => Hson.document.fromNode({ $_tag: "_hson_root", $_content: [reconstructed] }));
-  forbidden(() => hsonLiveMap.fromLibraries({ page: {
+  forbidden(() => hsonLiveMap.create({ page: {
     document: { $_tag: "_hson_root", $_content: [reconstructed] }, schema,
   } }));
   assert.deepEqual(reconstructed, reconstructedBefore);
@@ -54,7 +54,7 @@ await test("Portable nodes reject runtime identity claims and active runtime rou
   const handAuthored: HsonNode = { $_tag: "main", $_content: [], $_meta: { quid: "000000001" } };
   forbidden(() => hsonTransform.fromNode(handAuthored));
   forbidden(() => hsonLiveTree.fromNode(handAuthored));
-  forbidden(() => hsonLiveMap.fromLibraries({ page: { document: { $_tag: "_hson_root", $_content: [handAuthored] }, schema } }));
+  forbidden(() => hsonLiveMap.create({ page: { document: { $_tag: "_hson_root", $_content: [handAuthored] }, schema } }));
 
   // Other metadata remains admitted, and a fresh runtime can acquire its own QUID.
   // Index evidence is valid only on an indexed structural node, so use an array
@@ -66,7 +66,7 @@ await test("Portable nodes reject runtime identity claims and active runtime rou
   assert.equal(hsonTransform.fromNode({ $_tag: "_hson_elem", $_content: [{ $_tag: "main", $_content: [] }] }).toHson().serialize(), "<main/>");
   const admittedTree = hsonLiveTree.fromNode({ $_tag: "main", $_content: [] }, { isolated: true });
   assert.notEqual(admittedTree.quid, localQuid);
-  assert.equal(hsonLiveMap.fromLibraries({ page: { document: authored, schema } }).doc.must("page").mode, "document");
+  assert.equal(hsonLiveMap.create({ page: { document: authored, schema } }).doc.must("page").mode, "document");
 
   // All four portable carriers omit the active claim and do not inherit it.
   const hsonWire = source.toHson().serialize();

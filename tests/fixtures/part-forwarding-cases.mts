@@ -20,7 +20,7 @@ export function forwarding_fixture({ shape = forwarding_shape, value = forwardin
     + 'const S=Hson.schema`<hson:schema:data <object ' + shape + '>>`;\nconst input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`;\n'
     + 'const A=Hson.document`' + intermediate + '`;\nconst B=Hson.document`' + body + '`;\n'
     + 'const page=Hson.document`<hson-part at="components/A" incoming:data="${input.toHson()}"/>`;\n'
-    + 'const map=maps.fromLibraries({components:{parts:{A:{kind:"document",document:A},B:{kind:"document",document:B}}},page:{document:page}});';
+    + 'const map=maps.create({components:{parts:{A:{kind:"document",document:A},B:{kind:"document",document:B}}},page:{document:page}});';
 }
 
 /** Same immutable definitions and receiving interfaces, with detached TS roots. */

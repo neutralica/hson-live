@@ -21,7 +21,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
   check("escaped custom-property setter identity survives parsing aliases and publication", () => {
     const escaped = '--T\\6f ne';
     for (const linked of [false, true]) {
-      const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document: '<p/>' } });
+      const map: LiveMap = hsonLiveMap.create({ page: { document: '<p/>' } });
       const mirror = linked ? hsonMirror(map.doc.must('page')) : undefined;
       const tree = mirror?.tree.find.must.byTag('p') ?? hsonLiveTree.fromHson('<p/>', { isolated: true });
       const runtime = runtime_for_tree(tree);
@@ -161,7 +161,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
     assert.equal(scalar.style.get.color(), 'red');
   });
   check("Mirror CSS rejection does not commit, mint identity, or partially notify", () => {
-    const aggregate = hsonLiveMap.fromLibraries({ page: { document: '<main <p/>/>' } });
+    const aggregate = hsonLiveMap.create({ page: { document: '<main <p/>/>' } });
     const map = aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary;
     const mirror = hsonMirror(map);
     const tree = mirror.tree.find.must.byTag('p');
@@ -196,7 +196,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
     assert.deepEqual(parse_style_string('--x:\\ red;--escaped:\\a0 red'), { '--x': '\\ red', '--escaped': '\\a0 red' });
     const accessorControl=hsonLiveTree.fromHson('<p/>');let reads=0;
     assert.throws(()=>accessorControl.style.set.color({get value(){reads++;return '\u00a0red';}}),/own string data/);assert.equal(reads,0);
-    const aggregate = hsonLiveMap.fromLibraries({page:{document:'<p/>'}});
+    const aggregate = hsonLiveMap.create({page:{document:'<p/>'}});
     const library = aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary;const mirror = hsonMirror(library);
     const tree = mirror.tree.find.must.byTag('p');let commits = 0;const stop = library.commits.observe(() => commits++);
     try {
@@ -212,7 +212,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
   check("P2 preexisting lawful aliases support public reads no-ops replacements and removals", () => {
     for (const [key, api] of [['cssFloat','cssFloat'], ['float','cssFloat'], ['margin-top','marginTop'], ['marginTop','marginTop']]) {
       const initial = key.includes('margin') ? '5px' : 'left', changed = key.includes('margin') ? '7px' : 'right';
-      const aggregate = hsonLiveMap.fromLibraries({page:{document:{$_tag:'_hson_root',$_content:[{$_tag:'p',$_content:[],$_attrs:{style:{[key]:initial, '--keep':{value:-0,unit:'px'}}}}]}}});
+      const aggregate = hsonLiveMap.create({page:{document:{$_tag:'_hson_root',$_content:[{$_tag:'p',$_content:[],$_attrs:{style:{[key]:initial, '--keep':{value:-0,unit:'px'}}}}]}}});
       const library=aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary, mirror=hsonMirror(library), tree=mirror.tree.find.must.byTag('p');
       const get = () => api === 'cssFloat' ? tree.style.get.cssFloat() : tree.style.get.marginTop();
       let commits=0;const stop=library.commits.observe(()=>commits++);
@@ -255,7 +255,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
       'width:calc(1px + 2s)', 'padding:calc(1px * 2px)', 'width:calc(1px / 0)',
       'opacity:calc(1px + 2px)', 'width:calc(2 + 3)',
     ];
-    const aggregate=hsonLiveMap.fromLibraries({page:{document:'<p style="width:37px;--present:2s"/>'}});
+    const aggregate=hsonLiveMap.create({page:{document:'<p style="width:37px;--present:2s"/>'}});
     const library=aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary, mirror=hsonMirror(library), tree=mirror.tree.find.must.byTag('p');
     let notifications=0;const stop=library.commits.observe(()=>notifications++);
     try {
@@ -300,7 +300,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
     ];
     const unsupportedFamilies=['round','mod','rem','sin','cos','tan','asin','acos','atan','atan2','pow','sqrt','hypot','log','exp','abs','sign','calc-size','random','progress','media-progress','container-progress'];
     for(const name of unsupportedFamilies) values.push(`${name}(var(--missing, 2px), 10px)`);
-    const aggregate=hsonLiveMap.fromLibraries({page:{document:'<p style="width:37px;color:green;--present:2s"/>'}});
+    const aggregate=hsonLiveMap.create({page:{document:'<p style="width:37px;color:green;--present:2s"/>'}});
     const library=aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary, mirror=hsonMirror(library), tree=mirror.tree.find.must.byTag('p');
     const standalone=hsonLiveTree.fromHson('<p style="width:37px;color:green"/>',{isolated:true});
     const oracle=structuredClone(tree.node), standaloneOracle=structuredClone(standalone.node), rev=library.rev, issued=runtime_for_tree(tree).issuedQuids.size;
@@ -334,7 +334,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
         cssFloat:'left',opacity:'.2','--keep':keep,'--other':{value:'retained',unit:'_'},'--null':null,'--empty':'',
       }}}]};
       const sourceOracle=structuredClone(original);
-      const aggregate=hsonLiveMap.fromLibraries({page:{document:original}}), library=aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary;
+      const aggregate=hsonLiveMap.create({page:{document:original}}), library=aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary;
       const mirror=hsonMirror(library),tree=mirror.tree.find.must.byTag('p');let notifications=0;
       const stop=library.commits.observe(()=>notifications++);
       const oracle=structuredClone(keep), other=structuredClone(tree.node.$_attrs?.style), rev=library.rev, issued=runtime_for_tree(tree).issuedQuids.size;
@@ -381,7 +381,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
     assert.equal(tree.style.get['--Tone'](),'red');assert.equal(tree.style.get['--tone'](),'blue');assert.equal(tree.style.get.backgroundColor(),'black');
   });
   check("P5 fully resolved inline batch collisions are controlled and publish nothing", () => {
-    const aggregate=hsonLiveMap.fromLibraries({page:{document:'<p style="color:green"/>'}}), library=aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary;
+    const aggregate=hsonLiveMap.create({page:{document:'<p style="color:green"/>'}}), library=aggregate.doc.must('page') as unknown as LiveMapDocumentLibrary;
     const mirror=hsonMirror(library), tree=mirror.tree.find.must.byTag('p');let commits=0;const stop=library.commits.observe(()=>commits++);
     try {
       const original=structuredClone(tree.node), rev=library.rev, issued=runtime_for_tree(tree).issuedQuids.size;
@@ -404,7 +404,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
     for (const recovered of [transform.toNode(), hsonTransform.fromBinary(transform.toBinary().serialize()).toNode(),
       decode_exact_hson_value(encode_exact_hson_value(original))]) { assert.ok(recovered && typeof recovered === "object" && "$_tag" in recovered);assert.ok(canonical_hson_graph_equal(oracle, recovered)); }
     const root: HsonNode = { $_tag: '_hson_root', $_content: original.$_content };
-    const map = hsonLiveMap.fromLibraries({ page: { document: root } });
+    const map = hsonLiveMap.create({ page: { document: root } });
     const restored = install_libraries_snapshot(map.capture()).map;
     const authored = root.$_content[0]; assert.ok(is_Node(authored));
     const restoredAuthored = resolve_document_path(restored.doc.must('page').root(), 'document', validate_document_path([0, 0, 1, 0, 0]));

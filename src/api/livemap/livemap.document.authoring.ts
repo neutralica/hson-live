@@ -1,3 +1,8 @@
+import { normalize_css_map } from "../../core/css-map.js";
+import { structured_part_stylesheet } from "../../internal/css/structured-css.js";
+import { admit_part_library } from "./livemap.parts.js";
+import { parse_authored_document_library } from "./livemap.document.quad-authoring.js";
+import { document_event_contributions } from "../../internal/document-events.js";
 import { ROOT_TAG } from "../../core/constants.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
@@ -8,7 +13,9 @@ import { expand_document_composition, document_composition_options, lower_part_c
 import { has_part_connector } from "./livemap.document.construction-markers.js";
 import { normalize_document_root } from "./livemap.document.js";
 
+/** @internal */
 export type ReadDocumentPart = (collection: string, member: string) => DocumentCompositionSource;
+/** @internal */
 export type AuthoredDocumentComposition = ReturnType<typeof expand_document_composition>;
 
 function compose(name: string, source: DocumentCompositionSource, readPart: ReadDocumentPart): AuthoredDocumentComposition {
@@ -39,5 +46,9 @@ function lower(operation: LiveMapGraphOp, receivingRoot: HsonNode, readPart: Rea
   return { operation: lower_part_content_operation(operation, composition.root, receivingRoot), composition };
 }
 
-export const document_authoring = Object.freeze({ compose, realize, lower });
+/** @internal */
+export const document_authoring = /* @__PURE__ */ Object.freeze({ compose, realize, lower, parse: parse_authored_document_library,
+  options: document_composition_options, expand: expand_document_composition, events: document_event_contributions,
+  captureStylesheet: normalize_css_map, stylesheet: structured_part_stylesheet, parts: admit_part_library });
+/** @internal */
 export type DocumentAuthoring = typeof document_authoring;

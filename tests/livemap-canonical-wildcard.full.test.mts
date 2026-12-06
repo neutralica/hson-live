@@ -35,7 +35,7 @@ const schema = Hson.schema`<hson:schema:data
   <object <'id' optional <string> 'flex' optional <ref "Entry"> any <ref "Entry">>>
 >`;
 const value = { items: [1, 2], unique: [{ key: "left" }, { key: "right" }] };
-const makeMap = () => hsonLiveMap.fromLibraries({ state: { json: { id: "a", flex: value, x: value }, schema } });
+const makeMap = () => hsonLiveMap.create({ state: { json: { id: "a", flex: value, x: value }, schema } });
 const operation = (projected: LiveMapProjectedDataOp) => ({
   library: "state", domain: "data" as const, kind: projected.kind, ...encode_livemap_replay_transport([projected]),
 });
@@ -52,7 +52,7 @@ const isSchemaFailure = (path: readonly (string | number)[], opIndex?: number, r
   };
 
 await check("initial admission, insertion, replacement and rename use the destination Schema", () => {
-  assert.throws(() => hsonLiveMap.fromLibraries({ state: { json: { x: false }, schema } }), isSchemaFailure(["x"]));
+  assert.throws(() => hsonLiveMap.create({ state: { json: { x: false }, schema } }), isSchemaFailure(["x"]));
   const map = makeMap();
   const state = map.data.must("state");
   const root = state.at([]).asObject()!.object;

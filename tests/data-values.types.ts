@@ -18,17 +18,17 @@ const taggedParsed: HsonDataValue = Hson.data.parse`<count ${1}>`;
 Hson.data.parse({ count: 1 });
 // @ts-expect-error Source parsing does not authenticate an erased Schema assertion.
 const parsedProof: HsonDataValue<typeof A> = Hson.data.parse(encoded);
-const sourceMap = hsonLiveMap.fromLibraries({ state: { hson: source, schema: A } });
+const sourceMap = hsonLiveMap.create({ state: { hson: source, schema: A } });
 sourceMap.data.state.snap() satisfies JsonFromSchema<typeof A>;
 // @ts-expect-error Recognizable HSON source selects the hson channel, not semantic json.
-hsonLiveMap.fromLibraries({ state: { json: source } });
+hsonLiveMap.create({ state: { json: source } });
 // @ts-expect-error Branded variables retain the representation restriction.
-sourceMap.addLibraries({ next: { json: encoded } });
+sourceMap.admit({ next: { json: encoded } });
 // @ts-expect-error Authored document source is also HSON text.
-hsonLiveMap.fromLibraries({ state: { json: Hson.document`<p/>` } });
+hsonLiveMap.create({ state: { json: Hson.document`<p/>` } });
 // Native records retain semantic member values, including authored text strings.
-hsonLiveMap.fromLibraries({ state: { json: { source } } });
-hsonLiveMap.fromLibraries({ state: { json: [source] } });
+hsonLiveMap.create({ state: { json: { source } } });
+hsonLiveMap.create({ state: { json: [source] } });
 // @ts-expect-error Hosted construction shares the representation restriction.
 hsonLiveMap.locus.create({ state: { json: source } });
 // @ts-expect-error Durable construction shares the representation restriction.
@@ -39,16 +39,16 @@ const brandedLocus = hsonLiveMap.locus.create({ state: { hson: source } });
 // @ts-expect-error Asynchronous admission shares the representation restriction.
 brandedLocus.admit({ next: { json: source } });
 const widenedSource: string = source;
-hsonLiveMap.fromLibraries({ state: { json: widenedSource } }); // Erased evidence is not a universal static guarantee.
-hsonLiveMap.fromLibraries({ state: { json: "<count 1>" } });
+hsonLiveMap.create({ state: { json: widenedSource } }); // Erased evidence is not a universal static guarantee.
+hsonLiveMap.create({ state: { json: "<count 1>" } });
 // @ts-expect-error Both channels are forbidden, including present undefined in either optional-property mode.
-hsonLiveMap.fromLibraries({ state: { json: true, hson: undefined } });
+hsonLiveMap.create({ state: { json: true, hson: undefined } });
 // @ts-expect-error Both channels are forbidden, including present undefined in either optional-property mode.
-hsonLiveMap.fromLibraries({ state: { json: undefined, hson: "true" } });
+hsonLiveMap.create({ state: { json: undefined, hson: "true" } });
 // @ts-expect-error A Data definition must select a channel.
-hsonLiveMap.fromLibraries({ state: { schema: A } });
+hsonLiveMap.create({ state: { schema: A } });
 // @ts-expect-error The former Library data field is not a compatibility alias.
-hsonLiveMap.fromLibraries({ state: { data: { count: 1 }, schema: A } });
+hsonLiveMap.create({ state: { data: { count: 1 }, schema: A } });
 // @ts-expect-error Identical shapes do not erase Schema definition identity.
 const wrong: HsonDataValue<typeof B> = certified;
 // @ts-expect-error An uncertified nominal value cannot fabricate Schema proof.
@@ -75,13 +75,13 @@ Hson.data.from(() => 1);
 Hson.data.from(undefined);
 // @ts-expect-error Nested carriers require explicit materialization.
 Hson.data.from({ nested: certified });
-const map = hsonLiveMap.fromLibraries({ state: { json: certified, schema: A }, parts: { parts: { p: { kind: "document", document: '<p hson:part data:x="%{x}" "^{x}"/>' } } } });
+const map = hsonLiveMap.create({ state: { json: certified, schema: A }, parts: { parts: { p: { kind: "document", document: '<p hson:part data:x="%{x}" "^{x}"/>' } } } });
 map.data.state.at([]).replace(certified);
 map.parts.parts.p.write({ x: certified });
 // @ts-expect-error Part inputs do not accept arbitrary object instances.
 map.parts.parts.p.write({ x: new Date() });
 // @ts-expect-error Library inputs do not accept arbitrary object instances.
-hsonLiveMap.fromLibraries({ state: { json: new Date() } });
+hsonLiveMap.create({ state: { json: new Date() } });
 const locus = hsonLiveMap.locus.create({});
 const forward: LiveHostActionDefinition<typeof A, "locus", true> = {
   target: "locus", args: { schema: A, required: true },
@@ -99,7 +99,7 @@ import type { JsonValue } from "../src/core/types.js";
 import type { DataObjectRead, DataValueRead } from "../src/core/data-value.types.js";
 type EqualData<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 type CheckData<T extends true> = T;
-const unknownRoots = hsonLiveMap.fromLibraries({
+const unknownRoots = hsonLiveMap.create({
   nil: { json: Hson.data.from(null) }, text: { json: DedicatedHson.data.from("42") },
   number: { json: Hson.data.from(42) }, boolean: { json: Hson.data.from(true) },
   array: { json: Hson.data.from([1]) }, object: { json: Hson.data.from({ x: 1 }) },
@@ -110,7 +110,7 @@ type UnknownRoot = CheckData<EqualData<typeof unknownSnapshot, DataValueRead>>;
 const objectRoot: Readonly<Record<string, JsonValue>> = unknownRoots.data.nil.snap();
 declare const typedNull: HsonDataValue<HsonSchema<null, "data">>;
 declare const typedArray: HsonDataValue<HsonSchema<readonly number[], "data">>;
-const knownRoots = hsonLiveMap.fromLibraries({ nil: { json: typedNull }, array: { json: typedArray }, governed: { json: certified, schema: A } });
+const knownRoots = hsonLiveMap.create({ nil: { json: typedNull }, array: { json: typedArray }, governed: { json: certified, schema: A } });
 knownRoots.data.nil.snap() satisfies DataValueRead;
 knownRoots.data.array.snap() satisfies readonly DataValueRead[];
 knownRoots.data.governed.snap() satisfies { readonly count: number };
@@ -136,7 +136,7 @@ declare const typedString: HsonDataValue<HsonSchema<string, "data">>;
 declare const typedNumber: HsonDataValue<HsonSchema<number, "data">>;
 declare const typedBoolean: HsonDataValue<HsonSchema<boolean, "data">>;
 declare const typedObject: HsonDataValue<HsonSchema<{ readonly x: number }, "data">>;
-const semanticRoots = hsonLiveMap.fromLibraries({ text: { json: typedString }, num: { json: typedNumber }, bool: { json: typedBoolean }, obj: { json: typedObject } });
+const semanticRoots = hsonLiveMap.create({ text: { json: typedString }, num: { json: typedNumber }, bool: { json: typedBoolean }, obj: { json: typedObject } });
 semanticRoots.data.text.snap() satisfies DataValueRead;
 semanticRoots.data.num.snap() satisfies DataValueRead;
 semanticRoots.data.bool.snap() satisfies DataValueRead;

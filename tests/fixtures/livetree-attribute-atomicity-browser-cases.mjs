@@ -180,7 +180,7 @@ export async function attribute_atomicity_browser_cases(check) {
 
   await check("attrs atomicity: accepted LiveMap revision survives Mirror failure and later authority commits", () => {
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "empty">]>>]>>`);
-    const map = hson.liveMap.fromLibraries({ page: { document: '<button a="before" b="before"/>', schema } });
+    const map = hson.liveMap.create({ page: { document: '<button a="before" b="before"/>', schema } });
     const binding = hsonMirror(map.doc.must("page")), tree = binding.tree.find.must.byTag("button");
     const el = project_livetree(subject_for_tree(tree), "html", runtime_for_tree(tree), document), native = el.setAttribute;
     let commits = 0; const stop = map.commits.observe(() => commits++);

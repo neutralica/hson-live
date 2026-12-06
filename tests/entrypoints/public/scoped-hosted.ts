@@ -39,6 +39,6 @@ function permissions(echo: Echo<LiveMap>) {
     library.at(["n"]).set(1);
   }
   // @ts-expect-error Echo does not admit new authority Libraries.
-  echo.addLibraries({ shared: [] });
+  echo.admit({ shared: [] });
 }
 void receive; void permissions;

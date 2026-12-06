@@ -21,7 +21,7 @@ hsonLiveHost.PUT;
 // @ts-expect-error Route methods belong to a created host.
 hsonLiveHost.DELETE;
 
-import * as hsonLiveMap from "hson-live/livemap";
+import { hsonLiveMap } from "hson-live/livemap";
 
 declare const locus: ReturnType<typeof hsonLiveMap.locus.create>;
 const home = locus.doc.must("home");

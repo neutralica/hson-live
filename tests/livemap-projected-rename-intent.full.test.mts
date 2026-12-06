@@ -36,7 +36,7 @@ const RenameSchema = Hson.schema`<hson:schema:data <object <
     '1' optional <any>
     '3' optional <any>
   >>>`;
-const library = (value: string | Record<string, unknown>): LiveMapDataLibrary<unknown> => hsonLiveMap.fromLibraries({ state: { json: typeof value === "string" ? Hson.data.fromSource(value) : value as JsonValue, schema: RenameSchema } }).data.must("state");
+const library = (value: string | Record<string, unknown>): LiveMapDataLibrary<unknown> => hsonLiveMap.create({ state: { json: typeof value === "string" ? Hson.data.fromSource(value) : value as JsonValue, schema: RenameSchema } }).data.must("state");
 const rename = (value: string | Record<string, unknown>, from: string, to: string) => {
   const target = library(value);
   const commit = target.at([]).asObject()!.object.renameKey(from, to);

@@ -86,33 +86,32 @@ export function library_source_admission(
   expression: ts.Expression, checker: ts.TypeChecker, mapSymbols: ReadonlySet<ts.Symbol>,
   localConstructionOnly = false, ts: typeof defaultTs = defaultTs,
   eligible = hson_source_syntactic_eligibility(ts),
-): Readonly<{ call: ts.CallExpression; operation: "fromLibraries" | "create" | "admit" | "addLibraries";
+): Readonly<{ call: ts.CallExpression; operation: "create" | "admit"; family: "local" | "locus";
   receiver: ts.Expression; definitions: ts.Expression; eligible: boolean; owner: ts.CallExpression }> | undefined {
   if (!ts.isCallExpression(expression) || (expression.flags & ts.NodeFlags.OptionalChain) !== 0) return undefined;
   const member = literal_member(expression.expression, ts);
   const definitions = expression.arguments[0];
   if (member === undefined || definitions === undefined) return undefined;
-  if (!["fromLibraries", "create", "admit", "addLibraries"].includes(member.name)) return undefined;
-  const result = (operation: "fromLibraries" | "create" | "admit" | "addLibraries", provenanceEligible: boolean,
-    owner = expression) => ({ call: expression, operation, receiver: member.owner, definitions,
+  if (member.name !== "create" && member.name !== "admit") return undefined;
+  const result = (operation: "create" | "admit", family: "local" | "locus", provenanceEligible: boolean,
+    owner = expression) => ({ call: expression, operation, family, receiver: member.owner, definitions,
     eligible: eligible(expression) && provenanceEligible, owner });
   const constructor = official_library_constructor(expression, checker, mapSymbols, ts, eligible);
-  if (constructor !== undefined && (constructor.operation === "fromLibraries" || !localConstructionOnly)) {
-    return result(constructor.operation, constructor.eligible);
+  if (constructor !== undefined && (constructor.family === "local" || !localConstructionOnly)) {
+    return result(constructor.operation, constructor.family, constructor.eligible);
   }
-  if (localConstructionOnly || expression.arguments.length !== 1 || (member.name !== "admit" && member.name !== "addLibraries")) return undefined;
+  if (localConstructionOnly || member.name !== "admit" || expression.arguments.length > 2) return undefined;
   const declaration = checker.getResolvedSignature(expression)?.getDeclaration();
-  if (declaration !== undefined
-    && (member.name === "admit" && official_library_source(declaration, "locus.core.types")
-      || member.name === "addLibraries" && official_library_source(declaration, "livemap.types"))) {
-    const receiver = official_receiving_value(member.owner, member.name === "admit" ? "locus" : "local", checker, ts, eligible);
-    if (receiver !== undefined) return result(member.name, receiver.eligible && eligible(declaration),
-      receiver.call);
+  if (declaration !== undefined) {
+    const family = official_library_source(declaration, "livemap.types") ? "local"
+      : expression.arguments.length === 1 && official_library_source(declaration, "locus.core.types") ? "locus" : undefined;
+    const receiver = family === undefined ? undefined : official_receiving_value(member.owner, family, checker, ts, eligible);
+    if (family !== undefined && receiver !== undefined) return result(member.name, family, receiver.eligible && eligible(declaration), receiver.call);
   }
   return undefined;
 }
 
-function official_map_source(owner: ts.Expression, operation: "locus" | "fromLibraries" | "create", checker: ts.TypeChecker,
+function official_map_source(owner: ts.Expression, operation: "locus" | "create", checker: ts.TypeChecker,
   mapSymbols: ReadonlySet<ts.Symbol>, ts: typeof defaultTs, eligible: (node: ts.Node) => boolean, eventOwner: boolean): Readonly<{ eligible: boolean }> | undefined {
   const umbrella = literal_member(owner, ts);
   const roots = read_supported_hson_import_symbols(owner.getSourceFile(), checker, [], "hson", ts);
@@ -124,23 +123,26 @@ function official_map_source(owner: ts.Expression, operation: "locus" | "fromLib
     return target.name === "hson" && (path === "src/hson.ts" || path === "dist/hson.d.ts")
       ? { eligible: eventOwner ? package_value_import(ts, checker, rootSymbol, eligible) === target : hson_source_alias_eligible(rootSymbol, checker, eligible, ts, true) } : undefined;
   }
-  if (!ts.isIdentifier(owner)) return undefined;
-  const symbol = checker.getSymbolAtLocation(owner);
+  const namespace = umbrella?.name === "hsonLiveMap" ? umbrella : undefined;
+  const reference = namespace?.owner ?? owner;
+  if (!ts.isIdentifier(reference)) return undefined;
+  const symbol = checker.getSymbolAtLocation(reference);
   if (symbol === undefined || !mapSymbols.has(symbol) || symbol.declarations?.length !== 1) return undefined;
   const imported = symbol.declarations[0];
   if (imported === undefined) return undefined;
-  let provenanceEligible = hson_source_alias_eligible(symbol, checker, eligible, ts, true, operation);
+  const namespaceMember = ts.isNamespaceImport(imported) ? namespace?.name ?? (operation === "locus" ? "locus" : undefined) : undefined;
+  if (ts.isNamespaceImport(imported) ? namespaceMember === undefined : namespace !== undefined) return undefined;
+  let provenanceEligible = hson_source_alias_eligible(symbol, checker, eligible, ts, true, namespaceMember);
   const unalias = (value: ts.Symbol): ts.Symbol => (value.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(value) : value;
   let target = unalias(symbol);
   let name = "hsonLiveMap";
-  let files = ["livemap/livemap.public", "livemap/livemap.facade"];
+  let files = ["livemap/livemap.public", "livemap/livemap.facade", "livemap/data"];
   if (ts.isNamespaceImport(imported)) {
-    const exported = checker.getExportsOfModule(target).find(value => value.name === operation);
+    const exported = checker.getExportsOfModule(target).find(value => value.name === namespaceMember);
     if (exported === undefined) return undefined;
     provenanceEligible &&= hson_source_alias_eligible(exported, checker, eligible, ts, true);
     target = unalias(exported);
-    name = operation;
-    files = [operation === "locus" ? "locus/locus.facade" : "livemap/livemap.facade"];
+    if (namespaceMember === "locus") { name = "locus"; files = ["locus/locus.facade"]; }
   }
   // Import/export aliases preserve values. A consumer variable annotated with
   // an official type does not: require the exported value's own declaration.
@@ -148,24 +150,26 @@ function official_map_source(owner: ts.Expression, operation: "locus" | "fromLib
   const path = declaration === undefined ? undefined : hson_package_declaration_path(declaration.getSourceFile().fileName);
   return target.name === name && files.some(file => path === `src/api/${file}.ts` || path === `dist/api/${file}.d.ts`)
     ? { eligible: provenanceEligible && (!eventOwner || package_value_import(ts, checker, symbol, eligible,
-      ts.isNamespaceImport(imported) ? operation : undefined) === target) } : undefined;
+      namespaceMember) === target) } : undefined;
 }
 
 /** Called declarations and exported values jointly establish constructor ownership. */
 export function official_library_constructor(expression: ts.Expression, checker: ts.TypeChecker, mapSymbols: ReadonlySet<ts.Symbol>, ts: typeof defaultTs,
   eligible: (node: ts.Node) => boolean, eventOwner = false):
-  Readonly<{ operation: "fromLibraries" | "create"; family: "locus" | "local"; eligible: boolean }> | undefined {
+  Readonly<{ operation: "create"; family: "locus" | "local"; eligible: boolean }> | undefined {
   if (!ts.isCallExpression(expression) || (expression.flags & ts.NodeFlags.OptionalChain) !== 0) return undefined;
   const member = literal_member(expression.expression, ts);
-  if (member === undefined || member.name !== "fromLibraries" && member.name !== "create") return undefined;
+  if (member === undefined || member.name !== "create") return undefined;
   // Do not instantiate generic constructor signatures just to recognize their origin.
-  const declaration = checker.getTypeAtLocation(expression.expression).getSymbol()?.valueDeclaration;
+  const declaration = checker.getTypeAtLocation(expression.expression).getSymbol()?.valueDeclaration
+    ?? checker.getSymbolAtLocation(expression.expression)?.declarations?.[0];
   const origin = declaration === undefined ? undefined : hson_package_declaration_path(declaration.getSourceFile().fileName);
-  if ((member.name === "fromLibraries" && expression.arguments.length === 1 || member.name === "create" && expression.arguments.length === 0)
-    && (origin === "src/api/livemap/livemap.facade.ts" || origin === "dist/api/livemap/livemap.facade.d.ts")) {
-    const source = official_map_source(member.owner, member.name === "fromLibraries" ? "fromLibraries" : "create", checker, mapSymbols, ts, eligible, eventOwner);
-    if (source !== undefined) return { operation: member.name === "create" ? "create" : "fromLibraries", family: "local",
-      eligible: source.eligible && eligible(expression) && eligible(declaration!) };
+  const localOrigin = ["livemap.creation", "livemap.facade", "livemap.public", "data"].some(file =>
+    origin === `src/api/livemap/${file}.ts` || origin === `dist/api/livemap/${file}.d.ts`);
+  if (expression.arguments.length <= 2 && localOrigin && declaration !== undefined) {
+    const source = official_map_source(member.owner, "create", checker, mapSymbols, ts, eligible, eventOwner);
+    if (source !== undefined) return { operation: "create", family: "local",
+      eligible: source.eligible && eligible(expression) && eligible(declaration) };
   }
   const locus = literal_member(member.owner, ts);
   if (member.name === "create" && expression.arguments.length >= 1 && expression.arguments.length <= 2

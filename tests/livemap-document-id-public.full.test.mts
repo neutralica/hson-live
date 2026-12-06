@@ -23,7 +23,7 @@ const Button = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "
 const Section = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "section" content <sequence [<tag "button" content "empty">]>>]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const Items = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" attrs <props <id <optional "string">>> content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const Multi = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" attrs <props <id <optional "string">>> content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-const registry = (document: string, schema = Items) => hsonLiveMap.fromLibraries({ page: { document, schema } });
+const registry = (document: string, schema = Items) => hsonLiveMap.create({ page: { document, schema } });
 const item = (id?: string): HsonNode => ({ $_tag: "item", ...(id === undefined ? {} : { $_attrs: { id } }), $_content: [] });
 const target = (...path: number[]): LiveMapDocumentRequestTarget => ({ kind: "path", path: [0, 0, 1, 0, ...path] });
 const tag = (value: unknown): string | undefined => typeof value === "object" && value !== null && "$_tag" in value ? String(value.$_tag) : undefined;
@@ -123,7 +123,7 @@ check("discovery neither mints QUIDs nor advances revision", () => {
 });
 check("data locations do not gain document ID discovery", () => {
   const Data = Hson.schema`<hson:schema:data <object <'id' <string>>>>`;
-  const data = hsonLiveMap.fromLibraries({ state: { json: { id: "x" }, schema: Data } }).data.must("state");
+  const data = hsonLiveMap.create({ state: { json: { id: "x" }, schema: Data } }).data.must("state");
   const page = registry('<main id="x"/>', Root).doc.must("page");
   assert.equal("id" in data.at([]), false);
   assert.equal("id" in page.document, false);

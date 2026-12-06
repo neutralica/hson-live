@@ -17,7 +17,7 @@ const definitions = { components: { parts: { heading, submit: { kind: "document"
 export async function parts_member_cases() {
   await locus_observation_lifetime_cases();
   await projection_snapshot_integrity_cases();
-  const map = hsonLiveMap.fromLibraries(definitions), parts = map.parts.components;
+  const map = hsonLiveMap.create(definitions), parts = map.parts.components;
   const aggregate = internal_livemap_aggregate_authority(map);
   const before = map.capture(), issued = enumerate_livemap_issued_quids(aggregate.identityEpoch().issued());
   let commits = 0;
@@ -59,7 +59,7 @@ export async function parts_member_cases() {
   assert.deepEqual(watched, []); assert.deepEqual(fed, []); assert.equal(commits, 0);
   unwatch(); unfeed(); stopCommits();
 
-  const replaySource = hsonLiveMap.fromLibraries(definitions);
+  const replaySource = hsonLiveMap.create(definitions);
   const replayAuthority = internal_livemap_aggregate_authority(replaySource);
   const snapshot = capture_current_test_snapshot(replayAuthority);
   const replay = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
@@ -89,7 +89,7 @@ export async function parts_member_cases() {
     }));
     assert.deepEqual(map.capture(), capture);
   }
-  const opaqueStylesheet = hsonLiveMap.fromLibraries({ components: { parts: {
+  const opaqueStylesheet = hsonLiveMap.create({ components: { parts: {
     malformedText: { kind: "document", document: "<p hson:part/>", stylesheet: "p {" },
   } } });
   assert.equal(opaqueStylesheet.parts.components.malformedText.snap()?.stylesheet, "p {");
@@ -127,11 +127,11 @@ export async function parts_member_cases() {
   }
 
   // Composition is unchanged: existing occurrences are independent; new admissions read current source.
-  const composition = hsonLiveMap.fromLibraries({ ...definitions,
+  const composition = hsonLiveMap.create({ ...definitions,
     page: { document: '<main <hson-part lib="components" at="heading"/>/>' } });
   const oldRoot = composition.doc.page.root(), oldCss = composition.doc.page.css.snapshot();
   assert.throws(() => composition.parts.components.heading.replace(replacement), /Immutable Part/);
-  composition.addLibraries({ laterPage: { document: '<main <hson-part lib="components" at="heading"/>/>' } });
+  composition.admit({ laterPage: { document: '<main <hson-part lib="components" at="heading"/>/>' } });
   assert.deepEqual(composition.doc.page.root(), oldRoot);
   assert.equal(composition.doc.page.css.snapshot(), oldCss);
   assert.match(JSON.stringify(composition.doc.must("laterPage").root()), /Initial/);

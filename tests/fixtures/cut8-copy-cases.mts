@@ -100,7 +100,7 @@ export function cut8_copy_cases(check: (name: string, run: () => void) => void):
           { $_tag: "body", $_content: [{ $_tag: "_hson_elem", $_content: [style_branch()] }] },
         ] }] },
       ] };
-      const map = hsonLiveMap.fromLibraries({ data: { json: { nested: [0, -0] } }, page: { document } });
+      const map = hsonLiveMap.create({ data: { json: { nested: [0, -0] } }, page: { document } });
       const authority = internal_livemap_aggregate_authority(map);
       const checkpoint = capture_semantic_state(authority);
       const root = map.data.must("data").root();
@@ -239,7 +239,7 @@ export function cut8_copy_cases(check: (name: string, run: () => void) => void):
         const lowered = lower_browser_attribute_value(name, value, "html");
         if (lowered !== undefined) root.setAttribute(lowered.name, lowered.value);
       }
-      const map = hsonLiveMap.fromLibraries({ page: { document: { $_tag: "_hson_root", $_content: [branch] } } });
+      const map = hsonLiveMap.create({ page: { document: { $_tag: "_hson_root", $_content: [branch] } } });
       const html = new FakeElement("html"), head = new FakeElement("head"), body = new FakeElement("body");
       html.appendChild(head); html.appendChild(body); body.appendChild(root);
       const continuation = continue_document({ map, root: html as unknown as Element });

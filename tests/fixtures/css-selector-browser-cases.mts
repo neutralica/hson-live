@@ -91,7 +91,7 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
     const coldFrame = document.createElement('iframe'); document.body.append(coldFrame);
     const coldDoc = coldFrame.contentDocument!;
     const coldRuntime = create_livetree_runtime();
-    const coldMap: LiveMap = hsonLiveMap.fromLibraries({ page: { document: '<aside/>' } });
+    const coldMap: LiveMap = hsonLiveMap.create({ page: { document: '<aside/>' } });
     const coldMirror = reflect_document_in_runtime(coldMap.doc.must('page'), coldRuntime);
     const cold = coldMirror.tree.find.must.byTag('aside');
     const coldElement = project_livetree(subject_for_tree(coldMirror.tree), 'html', coldRuntime, coldDoc);
@@ -321,7 +321,7 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
   for (const bound of [false, true]) {
     const frame = document.createElement('iframe'); document.body.append(frame);
     const doc = frame.contentDocument!, win = frame.contentWindow!;
-    const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body <button id="a" class="a a&b escaped,comma" data-x="a&b"/> <button id="b" class="b"/>/>/>' } });
+    const map: LiveMap = hsonLiveMap.create({ page: { document: '<html <head/> <body <button id="a" class="a a&b escaped,comma" data-x="a&b"/> <button id="b" class="b"/>/>/>' } });
     const page = map.doc.must('page');
     page.css.sel('button').set.color('black');
     doc.open(); doc.write(page.render()); doc.close();

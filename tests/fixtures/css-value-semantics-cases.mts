@@ -51,7 +51,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     } finally { lazy.remove(); }
   });
   check('Document empty values preserve canonical rules codecs revisions and atomic rejection', () => {
-    const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+    const map: LiveMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
     const page = map.doc.must('page'), rule = page.css.sel('.empty');
     for (const css of [{ color: '' }, { __before: { color: '' } }, { $media: { screen: { '& > a': { color: '' } } } }]) {
       const rev = map.rev;
@@ -76,7 +76,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     }
   });
   check('empty keyframe declaration values survive the shared canonical codec', () => {
-    const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+    const map: LiveMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
     const css = map.doc.must('page').css;
     css.keyframes.set({ name: 'empty', steps: { from: { color: '' } } });
     assert.equal(css.keyframes.get('empty')?.steps[0]?.decls.color, '');
@@ -94,7 +94,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     const decoded = decode_portable_document_stylesheet(JSON.parse(JSON.stringify(record)));
     assert.deepEqual(encode_portable_document_stylesheet(decoded), record);
     assert.match(render_portable_document_stylesheet(decoded), /color:;/);
-    const map: LiveMap = hsonLiveMap.fromLibraries({ parts: { parts: { sample: { kind: 'document', document: '<p hson:part @:label/>', css } } } });
+    const map: LiveMap = hsonLiveMap.create({ parts: { parts: { sample: { kind: 'document', document: '<p hson:part @:label/>', css } } } });
     const authored = map.parts.must('parts').at(['sample']).snap()?.css;
     assert.deepEqual(authored, { color: '', __before: { content: '' }, '@:label': { color: '' },
       $media: { screen: { '& > a': { color: '' } } } });
@@ -275,7 +275,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     } finally { tree.remove(); }
   });
   check('original values and late inline or Part failures preserve linked revisions commits and identity', () => {
-    const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document: '<main <p/>/>' },
+    const map: LiveMap = hsonLiveMap.create({ page: { document: '<main <p/>/>' },
       parts: { parts: { sample: { kind: 'document', document: '<p hson:part/>', css: { color: 'blue' } } } } });
     const page = map.doc.must('page');
     if (page.mode !== 'document') throw new Error('Expected document library');
@@ -463,7 +463,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     const sheet = structured_part_stylesheet(css, new Set(['label']));
     assert.equal(sheet.rules.length, 1); assert.deepEqual(sheet.rules[0]!.declarations, [['width', '2rem']]);
     assert.equal(structured_part_stylesheet({ __before: { content: '"explicit"' } }, new Set()).rules[0]!.declarations[0]![1], '"explicit"');
-    const map: LiveMap = hsonLiveMap.fromLibraries({ parts: { parts: { sample: { kind: 'document', document: '<p hson:part @:label/>', css } } } });
+    const map: LiveMap = hsonLiveMap.create({ parts: { parts: { sample: { kind: 'document', document: '<p hson:part @:label/>', css } } } });
     assert.deepEqual(map.parts.must('parts').at(['sample']).snap()?.css, { __before: {}, __after: {}, '@:label': { width: { value: 2, unit: 'rem' } } });
     const before = map.capture(), rev = map.rev;
     for (const invalid of [null, true, false]) {

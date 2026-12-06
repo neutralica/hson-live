@@ -451,7 +451,7 @@ export function run_schema_diagnostic_cases(): void {
   assert.equal(plain.kind, "invalid");
   assert.ok(plain.kind === "invalid" && plain.range !== undefined);
   // Static realization never installs a runtime or touches existing authority.
-  const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
+  const map = hsonLiveMap.create({ page: { document: '<main/>' } });
   const aggregate = internal_livemap_aggregate_authority(map);
   const before = { revision: map.rev, position: aggregate.hostedPosition(), ledger: aggregate.identityEpoch().issued(),
     root: map.doc.must("page").snap(), parts: JSON.stringify(parts), shell: candidateDoc.source };
@@ -469,7 +469,7 @@ export function run_schema_diagnostic_cases(): void {
   assert.equal(aggregate.identityEpoch().issued(), before.ledger); assert.deepEqual(map.doc.must("page").snap(), before.root);
   assert.equal(commits, 0); assert.equal(positions, 0);
   assert.equal(JSON.stringify(parts), before.parts); assert.equal(candidateDoc.source, before.shell);
-  const realized = hsonLiveMap.fromLibraries({ page: { document: shell, schema: page }, bits: { parts } });
+  const realized = hsonLiveMap.create({ page: { document: shell, schema: page }, bits: { parts } });
   assert.match(realized.doc.must("page").render(), /<h1>Hello<\/h1>/);
   check_static_data_qualification();
 }

@@ -10,7 +10,7 @@ import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap
 import { test } from "node:test";
 
 await test("Session reentrancy preserves publication and authority boundaries", async () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: "visible" } } });
+  const map = hsonLiveMap.create({ state: { json: { value: "visible" } } });
   const aggregate = internal_livemap_aggregate_authority(map);
   const effective = await normalize_locus_effective_projection(make_locus_hosted_projection_policy(
     aggregate.hostedRegistry(), aggregate.hostedPosition().authority,
@@ -48,7 +48,7 @@ await test("Session reentrancy preserves publication and authority boundaries", 
   // Public capture and HTML cut are unavailable even inside the first fence
   // callback, before the revoked lifecycle notification is delivered.
   for (const transition of ["revoke", "dispose-manager", "dispose-locus"] as const) {
-    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.fromLibraries({ page: { document: "<main/>" } }), [{ name: "page", ownership: "shared" }]), defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }) });
+    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.create({ page: { document: "<main/>" } }), [{ name: "page", ownership: "shared" }]), defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }) });
     let retained: import("../src/types/locus.types.ts").LocusSession | undefined;
     let fences = 0;
     let callbackCaptureUnavailable = false;
@@ -97,7 +97,7 @@ await test("Session reentrancy preserves publication and authority boundaries", 
   // Transport listener cleanup is externally callable before manager disposal.
   // Locus disposal must already fence every capability operation at that point.
   {
-    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.fromLibraries({ state: { json: {} } }), [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
+    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.create({ state: { json: {} } }), [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const retained = await host.session.create({ libraries: ["state"] });
     let revoked: boolean | undefined;
     bind_locus_websocket(host, { send() {}, close() {},
@@ -112,7 +112,7 @@ await test("Session reentrancy preserves publication and authority boundaries", 
   // cannot become the manager's new live attachment.
   for (const closeAt of ["fence-notice", "fenced-listener", "attached-listener"] as const) {
     const scheduled: (() => void)[] = [];
-    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.fromLibraries({ page: { document: "<main/>" } }), [{ name: "page", ownership: "shared" }]), defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }), sessions: { schedule: (_delay, callback) => { scheduled.push(callback); return () => {}; } } });
+    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.create({ page: { document: "<main/>" } }), [{ name: "page", ownership: "shared" }]), defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }), sessions: { schedule: (_delay, callback) => { scheduled.push(callback); return () => {}; } } });
     let closeDestination: (() => void) | undefined;
     let armed = true;
     const first = attach_locus_semantic_transport_internal(host, { notice(event) {

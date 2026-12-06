@@ -9,7 +9,7 @@ import { create_test_event_emitter } from "./test-events.mjs";
 const events = create_test_event_emitter("echo.http", undefined, import.meta.url);
 events.case_begin("http1", "HTTP/1 finite operations and continuing synchronization");
 
-const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } }, hidden: { json: 0 } });
+const map = hsonLiveMap.create({ state: { json: { value: 0 } }, hidden: { json: 0 } });
 let heldAction: Promise<void> | undefined;
 let executions = 0;
 const authorizationInputs: unknown[] = [];
@@ -341,7 +341,7 @@ try {
   assert.equal((await raw({ type: "session-goodbye", id: "cut-goodbye" }, cutCapability)).status, 200);
   assert.equal(locus.session.get(credentialSession.sessionId)?.revoke(), true);
 
-  const otherMap = hsonLiveMap.fromLibraries({ other: { json: 0 } });
+  const otherMap = hsonLiveMap.create({ other: { json: 0 } });
   const otherLocus = create_locus_fixture({ ...authority_definitions_from_map_fixture(otherMap, [{ name: "other", ownership: "shared" }]) });
   const otherBinding = bind_locus_http(otherLocus, { endpoint: "/_hson" });
   try {

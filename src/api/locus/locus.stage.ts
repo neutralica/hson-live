@@ -10,7 +10,8 @@ import { required_reads } from "../../internal/required-reads.js";
 import { forward_part_write } from "../../internal/part-write.js";
 import { make_parts_facade } from "../../internal/parts-facade.js";
 import { make_family_selectors } from "../../internal/library-selectors.js";
-import { type OwnedLibraryDefinition, admit_public_livemap_definitions, require_livemap_library_internal, resolve_livemap_library_internal } from "../livemap/livemap.libraries.js";
+import { type OwnedLibraryDefinition, require_livemap_library_internal, resolve_livemap_library_internal } from "../livemap/livemap.libraries.js";
+import { admit_public_livemap_definitions } from "../livemap/livemap.authored-libraries.js";
 import { document_css_commands, document_css_reads, dispatch_document_css_command, capture_document_css_command } from "../../internal/document-css-commands.js";
 import { collection_commands, normalize_part_collection_command } from "../livemap/livemap.collection-command.js";
 import { data_location_refinements } from "../livemap/livemap.data-refinement.js";
@@ -163,7 +164,6 @@ export function make_locus_stage<TMap extends LiveMap>(
   const admit = async (definitions: LocusDefinitions): Promise<void> => {
     assertSubmissionAllowed();
     const captured = admit_public_livemap_definitions(definitions, true);
-    if (captured.definitions.length === 0) throw new TypeError("Locus admission requires a Library.");
     await submitLibraries(captured.definitions, captured.ownership, captured.css);
   };
   const facades = new WeakMap<object, ReturnType<typeof makeLibrary>>();

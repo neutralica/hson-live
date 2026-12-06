@@ -138,12 +138,12 @@ check("Document structural carriers remain ineligible", () => {
 });
 
 check("data object maps expose no document identity surface", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 1 }, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>` } });
+  const map = hsonLiveMap.create({ state: { json: { value: 1 }, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>` } });
   assert.equal(Reflect.get(map.data.must("state"), "document"), undefined);
 });
 
 check("data libraries with arrays expose no document identity surface", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { values: [1, 2, 3] }, schema: Hson.schema`<hson:schema:data <object <'values' <any>>>>` } });
+  const map = hsonLiveMap.create({ state: { json: { values: [1, 2, 3] }, schema: Hson.schema`<hson:schema:data <object <'values' <any>>>>` } });
   assert.equal(Reflect.get(map.data.must("state"), "document"), undefined);
 });
 

@@ -27,7 +27,7 @@ function rejects_unsupported(admit: (value: unknown) => unknown): void {
 }
 
 export function direct_data_part_cases(): void {
-  const map = hsonLiveMap.fromLibraries({ components: { parts: {
+  const map = hsonLiveMap.create({ components: { parts: {
     value: { kind: "document", document: '<p hson:part data:record="%{incoming}" "^{record}"/>' },
     record: { kind: "document", document: '<p hson:part data:record="%{incoming}" "^{record.label}:^{record.count}"/>' },
     list: { kind: "document", document: '<ul hson:part data:items="%{incoming}" <li for:item="^{items}" "^{item}"/>/>' },
@@ -58,18 +58,18 @@ export function direct_data_part_cases(): void {
   const scalarSources = [42, true, false, null, -0].map(incoming => parts.value.write({ incoming }));
   assert.deepEqual(capture_semantic_state(owner), before);
   assert.equal(owner.identityEpoch().issued(), issued);
-  map.addLibraries({ page: { document: Hson.document`<section ${recordSource} ${listSource} ${scalarSources.join(" ")}/>` },
+  map.admit({ page: { document: Hson.document`<section ${recordSource} ${listSource} ${scalarSources.join(" ")}/>` },
     forwarded: { document: parts.forward.write({ incoming: { label: "Forwarded", count: 7 } }) } });
   assert.match(map.doc.must("page").render(), /<p>Example:42<\/p><ul><li>42<\/li><li>42<\/li><li>true<\/li><li>null<\/li><li>0<\/li><\/ul><p>42<\/p><p>true<\/p><p>false<\/p><p>null<\/p><p>0<\/p>/);
   assert.match(map.doc.must("forwarded").render(), /<main><p>Forwarded:7<\/p><\/main>/);
   for (const incoming of [[], {}]) {
     const name = Array.isArray(incoming) ? "emptyArray" : "emptyObject";
-    map.addLibraries({ [name]: { document: (Array.isArray(incoming) ? parts.list : parts.entries).write({ incoming }) } });
+    map.admit({ [name]: { document: (Array.isArray(incoming) ? parts.list : parts.entries).write({ incoming }) } });
     assert.match(map.doc.must(name).render(), /<ul><\/ul>/);
   }
   const ordered = Object.fromEntries([["z", -0], ["a", "42"], ["__proto__", null]]);
   const orderedSource = parts.entries.write({ incoming: ordered });
-  map.addLibraries({ ordered: { document: orderedSource } });
+  map.admit({ ordered: { document: orderedSource } });
   assert.match(map.doc.must("ordered").render(), /<li>0<\/li><li>42<\/li><li>null<\/li>/);
   const numericKeys = Object.fromEntries([["10", -0], ["2", 42]]);
   const numericSource = parts.entries.write({ incoming: numericKeys });
@@ -81,7 +81,7 @@ export function direct_data_part_cases(): void {
   const exactConnector = parse_authored_document_library(exactInvocation).root.$_content[0];
   assert.ok(typeof exactConnector === "object" && exactConnector !== null);
   assert.equal(exactConnector.$_attrs!["incoming:data"], exactSource.toHson());
-  map.addLibraries({ exact: { document: exactInvocation } });
+  map.admit({ exact: { document: exactInvocation } });
   assert.match(map.doc.must("exact").render(), /<li>0<\/li><li>42<\/li><li>false<\/li>/);
   // A declaration chooses transport even when the caller uses identical keys.
   assert.throws(() => parts.scalar.write({ incoming: {} }), /finite scalar/);
@@ -100,11 +100,11 @@ export function direct_data_part_cases(): void {
   }
   // A supported value can still fail its receiving use; that remains a composition failure.
   const wrongShape = parts.record.write({ incoming: { count: 1 } });
-  assert.throws(() => map.addLibraries({ rejected: { document: wrongShape } }), /label/);
+  assert.throws(() => map.admit({ rejected: { document: wrongShape } }), /label/);
   assert.deepEqual(capture_semantic_state(owner), checkpoint);
   assert.equal(owner.identityEpoch().issued(), ledger);
   const hostile = new Proxy({}, { ownKeys() {
-    map.addLibraries({ duringCapture: { json: 1 } }); return [];
+    map.admit({ duringCapture: { json: 1 } }); return [];
   } });
   assert.throws(() => parts.value.write({ incoming: hostile }), /changed during capture/);
 }

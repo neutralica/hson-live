@@ -31,7 +31,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   @keyframes fade { from { padding-left: 5px; padding: 0; opacity: 0; } to { opacity: 1; } }
 `;
   const documentSource = "<html <head/> <body/>/>";
-  const nodeMap = hsonLiveMap.fromLibraries({ page: { document: documentSource } });
+  const nodeMap = hsonLiveMap.create({ page: { document: documentSource } });
   nodeMap.doc.must("page").css.stylesheet(source);
   const nodeTree = hsonLiveTree.fromNode({ $_tag: "main", $_content: [] }, { isolated: true });
   nodeTree.css.global.stylesheet(source);
@@ -66,7 +66,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   void (async () => {
   globalThis.addEventListener("error",event=>document.body.dataset.error=encodeURIComponent(String(event.error?.stack??event.message)));
   const source = ${JSON.stringify(source)};
-  const map = hsonLiveMap.fromLibraries({ page: { document: ${JSON.stringify(documentSource)} } });
+  const map = hsonLiveMap.create({ page: { document: ${JSON.stringify(documentSource)} } });
   map.doc.must("page").css.stylesheet(source);
   const tree = hsonLiveTree.fromNode({ $_tag: "main", $_content: [] });
   tree.css.global.stylesheet(source);
@@ -87,7 +87,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   const semantics = MANAGED_STYLESHEET_BROWSER_ORACLES.map(oracle => {
     const original = nativeValue(oracle.css, oracle);
     try {
-    const owned = hsonLiveMap.fromLibraries({page:{document:${JSON.stringify(documentSource)}}});
+    const owned = hsonLiveMap.create({page:{document:${JSON.stringify(documentSource)}}});
     owned.doc.must("page").css.stylesheet(oracle.css);
     const reconstructed = nativeValue(owned.doc.must("page").css.snapshot(), oracle);
     const runtime = hsonLiveTree.fromNode({$_tag:"main",$_content:[]},{isolated:true});
@@ -99,7 +99,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
     } catch(error) { return {name:oracle.name, expected:oracle.expected, original, error:String(error)}; }
   });
   const operations = [];
-  const orderedMap=hsonLiveMap.fromLibraries({page:{document:${JSON.stringify(documentSource)}}}), orderedPage=orderedMap.doc.must("page");
+  const orderedMap=hsonLiveMap.create({page:{document:${JSON.stringify(documentSource)}}}), orderedPage=orderedMap.doc.must("page");
   const raw='/* native */ .x{color:red;color:blue}';
   orderedPage.css.stylesheet(raw);orderedPage.css.drop("stylesheet:1");
   operations.push({name:'raw text has whole contribution ownership',actual:orderedPage.css.snapshot(),expected:raw});
@@ -110,7 +110,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   // Independent native targets: the two escaped terminal characters previously shared one key.
   const selectorPairs = ${JSON.stringify([['#t\\ ', 't '], ['#t\\\u00a0','t\u00a0'], ['#t\\20 x','t x']])};
   for (const owner of ["document", "runtime"]) {
-    const ownedMap=hsonLiveMap.fromLibraries({page:{document:${JSON.stringify(documentSource)}}});
+    const ownedMap=hsonLiveMap.create({page:{document:${JSON.stringify(documentSource)}}});
     const ownedTree=hsonLiveTree.fromNode({$_tag:"main",$_content:[]},{isolated:true});
     const css=owner==="document"?ownedMap.doc.must("page").css:ownedTree.css.global;
     const snapshot=()=>owner==="document"?css.snapshot():ownedTree.css.snapshot();
@@ -131,7 +131,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   const selectorChecks = await css_selector_browser_cases();
   const lazyFrame = document.createElement("iframe"); document.body.append(lazyFrame);
   const lazyDoc = lazyFrame.contentDocument, lazyRuntime = create_livetree_runtime();
-  const lazyMap = hsonLiveMap.fromLibraries({page:{document:'<main <button class="lazy" "go"/>/>'}});
+  const lazyMap = hsonLiveMap.create({page:{document:'<main <button class="lazy" "go"/>/>'}});
   const lazyMirror = reflect_document_in_runtime(lazyMap.doc.must('page'), lazyRuntime);
   lazyDoc.body.append(project_livetree(subject_for_tree(lazyMirror.tree), 'html', lazyRuntime, lazyDoc));
   const lazyTree = lazyMirror.tree.find.must.byTag('button'), lazyElement = lazyTree.dom.el();
@@ -155,7 +155,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   continuation.push({name:'subject CSS acquires and reuses genuine linked native identity',pass:typeof demanded==='string' && lazyTree.node.$_meta?.quid===demanded && lazyRuntime.issuedQuids.size===1 && lazyRuntime.quidToNode.get(demanded)===subject_for_tree(lazyTree) && lazyElement.getAttribute('hson:quid')===demanded && lazyFrame.contentWindow.getComputedStyle(lazyElement).color==='rgb(0, 0, 255)' && lazyFrame.contentWindow.getComputedStyle(lazyElement).opacity==='0.7' && lazyMap.rev===lazyRev && lazyCommits===0});
   stopLazy(); lazyMirror.dispose(); lazyMirror.tree.remove(); dispose_livetree_runtime(lazyRuntime); lazyFrame.remove();
   const framed = document.createElement("iframe"); document.body.append(framed);
-  const continuedMap = hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body <button class="x" "go"/>/>/>'}});
+  const continuedMap = hsonLiveMap.create({page:{document:'<html <head/> <body <button class="x" "go"/>/>/>'}});
   const page = continuedMap.doc.must("page");
   page.css.stylesheet('@layer { .x { color: red !important; } .x { color: blue !important; } }');
   const doc = framed.contentDocument; doc.open(); doc.write(page.render()); doc.close();

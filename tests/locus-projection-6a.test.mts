@@ -24,7 +24,7 @@ await test("Ownership catalogue and session projection preserve admitted data", 
   const FENCE = Object.freeze({ logicalMapId: "projection-map", incarnationId: "projection-incarnation" });
 
   function map(options: { presentationValue?: string; changedPublicSchema?: boolean; changedPrivateSchema?: boolean } = {}) {
-    return hsonLiveMap.fromLibraries({
+    return hsonLiveMap.create({
       page: { document: "<main/>", schema: PageSchema },
       presentation: options.changedPublicSchema
         ? { json: { value: options.presentationValue ?? "slides", extra: "x" }, schema: PresentationSchemaChanged }
@@ -70,7 +70,7 @@ await test("Ownership catalogue and session projection preserve admitted data", 
     const hosted = create_locus_fixture({ ...authority_definitions_from_map_fixture(authority, CATALOG) });
     hosted.dispose();
 
-    const one = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: PageSchema } });
+    const one = hsonLiveMap.create({ page: { document: "<main/>", schema: PageSchema } });
     const empty = hsonLiveMap.locus.create({  });
     assert.deepEqual(locus_map_internal(empty).capture().registry.libraries.map(entry => entry.scope), ["hson-internal"]);
     empty.dispose();
@@ -136,7 +136,7 @@ await test("Ownership catalogue and session projection preserve admitted data", 
     assert.equal(first.digest, hiddenChanged.digest);
     assert.notEqual(first.digest, includedChanged.digest);
     assert.notEqual(first.digest, differentSet.digest);
-    const changedRevisionMap = hsonLiveMap.fromLibraries({
+    const changedRevisionMap = hsonLiveMap.create({
       page: { document: "<main/>", schema: PageSchema },
       presentation: { json: { value: "slides" }, schema: PresentationSchema },
       credentials: { json: { password: "SECRET_ROOT" }, schema: CredentialsSchema },

@@ -288,7 +288,7 @@ export async function run_binding_intelligence(workspace: string, extensionPath:
   const contractText = 'import {Hson} from "hson-live/hson"; export const contract = Hson.document`<main hson:part data:model=%{payload} <p title=^{model.title}/>/>';
   const contract = await open(project, 'contract.ts', contractText + '`;');
   const source = 'import {Hson} from "hson-live/hson"; import {hsonLiveMap} from "hson-live/livemap"; import {contract} from "./contract.js";\n'
-    + 'const loc = hsonLiveMap.fromLibraries({page:{document:Hson.document`<hson-part at="components/x"/>`}, components:{parts:{x:{kind:"document",document:contract}}}});\n'
+    + 'const loc = hsonLiveMap.create({page:{document:Hson.document`<hson-part at="components/x"/>`}, components:{parts:{x:{kind:"document",document:contract}}}});\n'
     + 'const components = {heading:{kind:"document",document:"<h1 hson:part/>"}} as const; const other = hsonLiveMap.locus.create({components:{parts:components}});\ncomponents.heading; other.parts.components.heading;';
   const app = await open(project, 'app.ts', source);
   await vscode.window.showTextDocument(app);

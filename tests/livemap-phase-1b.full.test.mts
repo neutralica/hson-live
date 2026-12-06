@@ -36,12 +36,12 @@ check("map admission keeps one map and commit evidence", () => {
   const original = map;
   const commits: LiveMapCommit[] = [];
   const stop = map.commits.observe((commit) => { commits.push(commit); });
-  map.addLibraries({ home: { document: page } });
+  map.admit({ home: { document: page } });
   assert.equal(map, original);
   assert.equal(map.rev, 1);
   assert.equal(map.doc.must("home").mode, "document");
   const home = map.doc.must("home");
-  map.addLibraries({ state: { json: { count: 0 } } });
+  map.admit({ state: { json: { count: 0 } } });
   assert.equal(map.rev, 2);
   assert.equal(map.doc.must("home"), home);
   const state = map.data.must("state");
@@ -49,10 +49,10 @@ check("map admission keeps one map and commit evidence", () => {
   assert.deepEqual(state.snap(), { count: 0 });
   assert.throws(() => Reflect.get(state, "css"), /data Library; document CSS is unavailable/);
   assert.equal("add" in map.data, false);
-  assert.equal("addLibraries" in hsonLiveMap, false);
+  assert.equal("admit" in hsonLiveMap, false);
   const beforeFailure = map.capture();
   const duplicateName: string = "home";
-  assert.throws(() => map.addLibraries({
+  assert.throws(() => map.admit({
     extra: { json: 1 }, [duplicateName]: { json: 2 },
   }), /duplicated/);
   assert.deepEqual(map.capture(), beforeFailure);
@@ -64,7 +64,7 @@ check("map admission keeps one map and commit evidence", () => {
   const replayed = hsonLiveMap.create();
   for (const commit of commits) replayed.replay(commit);
   assert.deepEqual(replayed.capture(), styled);
-  const foreign = hsonLiveMap.fromLibraries({ other: { json: 1 } }).capture();
+  const foreign = hsonLiveMap.create({ other: { json: 1 } }).capture();
   assert.throws(() => map.restore(foreign), /current Library topology/);
   assert.deepEqual(map.capture(), styled);
   map.restore(styled);
@@ -79,7 +79,7 @@ check("empty map admits a document and data atomically with top Schemas", () => 
   const stop = map.commits.observe((commit) => observations.push({
     rev: commit.rev, names: map.capture().registry.libraries.map((entry) => entry.name),
   }));
-  const commit = map.addLibraries({ page: { document: page }, state: { json: { count: 0 } } }).commit;
+  const commit = map.admit({ page: { document: page }, state: { json: { count: 0 } } }).commit;
   stop();
   assert.deepEqual([commit.prevRev, commit.rev, commit.changed], [0, 1, true]);
   assert.equal(commit.operations.length, 1);
@@ -89,7 +89,7 @@ check("empty map admits a document and data atomically with top Schemas", () => 
   assert.equal(map.doc.must("page").schema.get(), ANY_DOCUMENT);
   assert.equal(map.data.must("state").schema.get(), ANY_DATA);
   const explicit = hsonLiveMap.create();
-  explicit.addLibraries({ page: { document: page, schema: ANY_DOCUMENT },
+  explicit.admit({ page: { document: page, schema: ANY_DOCUMENT },
     state: { json: { count: 0 }, schema: ANY_DATA } });
   assert.equal(explicit.capture().registry.digest, map.capture().registry.digest);
   assert.equal(document_html(map.doc.must("page")), complete_html("<main>Hello</main>"));
@@ -97,7 +97,7 @@ check("empty map admits a document and data atomically with top Schemas", () => 
   assert.equal(map.capture().revision, 1);
   let emptyObservations = 0;
   const stopEmpty = map.commits.observe(() => { emptyObservations += 1; });
-  assert.deepEqual(map.addLibraries({}).commit.operations, []);
+  assert.deepEqual(map.admit({}).commit.operations, []);
   stopEmpty();
   assert.equal(map.rev, 1);
   assert.equal(emptyObservations, 0);
@@ -105,24 +105,24 @@ check("empty map admits a document and data atomically with top Schemas", () => 
 
 check("existing handles survive unrelated admission and explicit Schema governs", () => {
   const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
-  const map = hsonLiveMap.fromLibraries({ state: { json: { count: 2 } } });
+  const map = hsonLiveMap.create({ state: { json: { count: 2 } } });
   const state = map.data.must("state");
   const root = state.at([]);
   const epoch = livemap_identity_epoch_accounting(state).epoch;
-  const commit = map.addLibraries({ page: { document: page }, exact: { json: { count: 4 }, schema } }).commit;
+  const commit = map.admit({ page: { document: page }, exact: { json: { count: 4 }, schema } }).commit;
   assert.equal(commit.rev, 1);
   assert.equal(map.data.must("state"), state);
   assert.equal(livemap_identity_epoch_accounting(state).epoch, epoch);
   assert.deepEqual(root.snap(), { count: 2 });
   assert.deepEqual(state.snap(), { count: 2 });
   assert.equal(map.data.must("exact").schema.get(), schema);
-  assert.throws(() => map.addLibraries({ invalid: { json: { count: "no" }, schema } }), /Schema|number/i);
+  assert.throws(() => map.admit({ invalid: { json: { count: "no" }, schema } }), /Schema|number/i);
   assert.equal(map.rev, 1);
 });
 
 check("primitive data families remain scalar under runtime admission", () => {
   const map = hsonLiveMap.create();
-  const commit = map.addLibraries({
+  const commit = map.admit({
     text: { json: "hello" }, number: { json: 3 }, flag: { json: true }, empty: { json: null },
   }).commit;
   assert.equal(commit.rev, 1);
@@ -139,7 +139,7 @@ check("primitive data families remain scalar under runtime admission", () => {
 });
 
 check("failed admission leaves revision, registry, observers and identity alone", () => {
-  const map = hsonLiveMap.fromLibraries({ existing: { json: { count: 1 } } });
+  const map = hsonLiveMap.create({ existing: { json: { count: 1 } } });
   const old = map.data.must("existing");
   const baseline = map.capture();
   const epoch = livemap_identity_epoch_accounting(old);
@@ -161,7 +161,7 @@ check("failed admission leaves revision, registry, observers and identity alone"
     { valid: { json: 1 }, invalid: { document: "<article/>", schema: narrow } },
   ];
   for (const [index, input] of bad.entries()) {
-    assert.throws(() => map.addLibraries(input as never), /./, `Failure case ${index} was admitted.`);
+    assert.throws(() => map.admit(input as never), /./, `Failure case ${index} was admitted.`);
     assert.deepEqual(map.capture(), baseline);
     assert.equal(map.data.must("existing"), old);
     assert.deepEqual(livemap_identity_epoch_accounting(old), epoch);
@@ -173,7 +173,7 @@ check("failed admission leaves revision, registry, observers and identity alone"
 check("portable replay and fresh install preserve topology guarantees", () => {
   const map = hsonLiveMap.create();
   const before = map.capture();
-  const commit = map.addLibraries({ page: { document: page }, state: { json: { count: 0 } } }).commit;
+  const commit = map.admit({ page: { document: page }, state: { json: { count: 0 } } }).commit;
   const after = map.capture();
   const installed = install_libraries_snapshot(after).map;
   assert.equal(installed.rev, 1);
@@ -206,14 +206,14 @@ check("portable replay and fresh install preserve topology guarantees", () => {
 });
 
 check("topology tagged payload contradictions reject atomically and valid retry succeeds", () => {
-  const source = hsonLiveMap.fromLibraries({ existing: { json: { count: 1 } } });
+  const source = hsonLiveMap.create({ existing: { json: { count: 1 } } });
   const target = install_libraries_snapshot(source.capture()).map;
   const existing = target.data.must("existing");
   const before = target.capture();
   const epoch = livemap_identity_epoch_accounting(existing);
   let published = 0;
   const stop = target.commits.observe(() => { published += 1; });
-  const valid = source.addLibraries({ added: { json: { items: ["a", "b"] } } }).commit;
+  const valid = source.admit({ added: { json: { items: ["a", "b"] } } }).commit;
   const operation = valid.operations[0];
   assert.ok(operation && "kind" in operation.operation && operation.operation.kind === "library-add");
   for (const kind of ["empty metadata", "nested empty metadata", "permuted array"] as const) {
@@ -234,10 +234,10 @@ check("topology tagged payload contradictions reject atomically and valid retry 
 });
 
 check("forward replay and compatible restore preserve shared library handles", () => {
-  const source = hsonLiveMap.fromLibraries({ state: { json: { count: 1 } } });
+  const source = hsonLiveMap.create({ state: { json: { count: 1 } } });
   const initial = source.capture();
   const state = source.data.must("state");
-  const transition = source.addLibraries({ page: { document: page } }).commit;
+  const transition = source.admit({ page: { document: page } }).commit;
   const later = source.capture();
   const replica = install_libraries_snapshot(initial).map;
   replica.replay(transition);
@@ -254,7 +254,7 @@ check("forward replay and compatible restore preserve shared library handles", (
 check("interaction state can target a document admitted after enabling it", () => {
   const map = hsonLiveMap.create();
   enable_interactions(map);
-  map.addLibraries({ page: { document: Hson.document`<main <button/>/>` } });
+  map.admit({ page: { document: Hson.document`<main <button/>/>` } });
   const descriptor = Object.freeze({
     id: "new-page", subject: Object.freeze({ library: "page", path: Object.freeze([0, 0, 1, 0, 0, 0, 0]) }),
     listener: Object.freeze({ event: "click", target: "element" as const, capture: false, once: false,
@@ -270,14 +270,14 @@ check("interaction state can target a document admitted after enabling it", () =
 for (const fixture of orderedRootReconstructionFixtures) {
   check(`topology replay retains original ordered roots: ${fixture.id}`, () => {
     const original: HsonNode = { $_tag: "_hson_root", $_content: [fixture.graph] };
-    const source = hsonLiveMap.fromLibraries({ control: { document: "<main/>" } });
-    const receiver = hsonLiveMap.fromLibraries({ control: { document: "<main/>" } });
+    const source = hsonLiveMap.create({ control: { document: "<main/>" } });
+    const receiver = hsonLiveMap.create({ control: { document: "<main/>" } });
     const control = receiver.doc.must("control");
     const engine = internal_livemap_aggregate_authority(receiver);
     const beforeIdentity = engine.inspect().libraries[0]!.identity;
     const beforeRoot = control.root();
     const beforeAccounting = livemap_identity_epoch_accounting(control);
-    const commit = source.addLibraries({ ordered: { json: Hson.data.fromSource(fixture.expectedJson) } }).commit;
+    const commit = source.admit({ ordered: { json: Hson.data.fromSource(fixture.expectedJson) } }).commit;
     const stop = forbid_structural_js_enumeration();
     try {
       const replayed = receiver.replay(commit);

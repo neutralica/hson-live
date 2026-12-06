@@ -6,7 +6,8 @@ import type { PrivateScopedAggregateCommit } from "../../src/api/livemap/livemap
 import { projected_registry_digest } from "../../src/api/locus/locus.live-projection.ts";
 import { HsonSchema } from "../../src/api/schema/hson-schema.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
-import { cut_locus_libraries_internal, make_livemap_from_locus_cut_internal, type CanonicalLibraryDefinition } from "../../src/api/livemap/livemap.libraries.ts";
+import { cut_locus_libraries_internal, type CanonicalLibraryDefinition } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_locus_cut_internal } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import type { LiveMap, LiveMapCut } from "../../src/types/livemap.types.ts";
 
 /** Supply the same definitions for internal fixture rounds using the production cut admission. */

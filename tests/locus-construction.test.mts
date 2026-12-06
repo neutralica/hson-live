@@ -33,7 +33,7 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
   assert.ok(locus_map_internal(locus).capture().registry.libraries.some((entry) => entry.scope === "hson-internal"));
   assert.equal("map" in locus, false);
   assert.equal("lib" in locus.stage, false);
-  assert.equal("addLibraries" in locus.stage, false);
+  assert.equal("admit" in locus.stage, false);
   const authorityCommits: number[] = [];
   const stopAuthorityCommits = locus.commits.observe((commit) => authorityCommits.push(commit.rev));
   await locus.data.must("count").at(["value"]).set(2);
@@ -74,7 +74,7 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
     const authority = hsonLiveMap.locus.create(definitions, options);
     const page = authority.doc.must("page");
     const main = page.at([1, 0]);
-    const standalone = hsonLiveMap.fromLibraries({ page: { document } }).doc.must("page");
+    const standalone = hsonLiveMap.create({ page: { document } }).doc.must("page");
     const standaloneMain = standalone.at([1, 0]);
     const publications: { revision: number; hson: string }[] = [];
     const stopCommits = authority.commits.observe(commit => publications.push({
@@ -224,7 +224,7 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
     @property --tone { syntax: "<color>"; inherits: false; initial-value: blue; }
     main { color: blue; --tone: blue; }
     main { display: grid; }`;
-    const bare = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+    const bare = hsonLiveMap.create({ page: { document: "<main/>" } });
     const governed = hsonLiveMap.locus.create({ "page": { document: "<main/>", stylesheet: first, access: "shared" } });
     bare.doc.must("page").css.stylesheet(first);
     assert.deepEqual(bare.capture().libraries[0]?.css, locus_map_internal(governed).capture().libraries[0]?.css);

@@ -28,7 +28,7 @@ await test("Hosted document CSS projection and revocation through continuation",
     return { client, server, sent, deliver(raw: string) { for (const listener of [...clientListeners]) listener(raw); } };
   }
 
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     page: { document: '<html <head/> <body <p "Hello"/>/>/>' },
     privatePage: { document: '<html <head/> <body/>/>' },
     ungrantedPage: { document: '<html <head/> <body/>/>' },
@@ -191,7 +191,7 @@ word"; font-family:var(--x); } } }
   assert.deepEqual(restored.cut().libs.libraries, saved.libs.libraries);
   restored.dispose();
 
-  const fallbackMap = hsonLiveMap.fromLibraries({
+  const fallbackMap = hsonLiveMap.create({
     page: { document: '<html <head/> <body/>/>' },
     hidden: { document: '<html <head/> <body/>/>' },
   });
@@ -229,7 +229,7 @@ word"; font-family:var(--x); } } }
   }
   fallbackEcho.dispose(); stopFallback(); fallbackHost.dispose();
 
-  const restartInput = () => hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+  const restartInput = () => hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
   const restartMap = restartInput();
   const restartPage = restartMap.doc.must("page");
   if (restartPage.mode !== "document") throw new Error("Expected restart document.");

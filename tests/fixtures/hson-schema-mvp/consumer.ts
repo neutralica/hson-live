@@ -41,7 +41,7 @@ const definitions = {
     schema: TreeSchema,
   },
 };
-const libraries = hsonLiveMap.fromLibraries(definitions);
+const libraries = hsonLiveMap.create(definitions);
 const libraryName: string = libraries.data.must("user").at(["name"]).snap();
 const librarySchema: typeof UserSchema = libraries.data.must("user").schema.get();
 libraries.data.must("user").at(["name"]).set("Grace");

@@ -2,12 +2,11 @@ import { qualify_document_material } from "./livemap.document-material.js";
 import { qualify_data_material } from "./livemap.data-installation.js";
 import { register_document_location_refinements, type DocumentLocationRefinement } from "./livemap.document-refinement.js";
 import { canonical_flat_correspondence } from "./livemap.document.flat-effects.js";
-import { document_event_contributions } from "../../internal/document-events.js";
 import { document_scoped_quad_selection_is_live, resolve_document_scoped_quad, type DocumentScopedQuadSelection, type DocumentQuadOccurrenceLifetime, type DocumentQuadOccurrenceScope } from "./livemap.document.scoped-quad.js";
-import { normalize_css_map, type NormalizedCssMap } from "../../core/css-map.js";
-import { structured_part_stylesheet } from "../../internal/css/structured-css.js";
+import type { NormalizedCssMap } from "../../core/css-map.js";
 import { live_subscription } from "../../internal/library-observation.js";
-import { document_authoring } from "./livemap.document.authoring.js";
+import type { DocumentAuthoring } from "./livemap.document.authoring.js";
+import { read_live_map_authoring, type LiveMapAuthoring } from "./livemap.authoring-capability.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { selector_for_quid } from "../livetree/managers/css-render.js";
@@ -140,11 +139,11 @@ import type { InteractionLocalBehaviors } from "../../types/local-behavior.types
 import type { LiveMapAggregateWrite } from "./livemap.library.js";
 import { decode_document_scoped_quads, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { normalize_document_scoped_library_subjects, own_document_scopes, own_topology_document_scopes } from "./livemap.document.scoped-portable.js";
-import { expand_document_composition, document_composition_options, type DocumentCompositionOptions } from "./livemap.document.composition.js";
+import type { expand_document_composition, DocumentCompositionOptions } from "./livemap.document.composition.js";
 import { register_document_quad_lookup, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
 import { parse_authored_document_library } from "./livemap.document.quad-authoring.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
-import { PART_COLLECTION_VALIDATION, admit_part_library, type PartLibraryCandidate, own_data_library_validation, own_part_candidate,
+import { PART_COLLECTION_VALIDATION, type PartLibraryCandidate, own_data_library_validation, own_part_candidate,
   validate_data_library, read_admitted_part, read_admitted_part_member, assert_part_members_preserved, type DataLibraryValidation, type ValidatedPart } from "./livemap.parts.js";
 
 type NamedLibrary = Readonly<{
@@ -173,28 +172,33 @@ export type OwnedLibraryDefinition = CanonicalLibraryDefinition & Readonly<{ par
   compositionInteractions?: ReturnType<typeof expand_document_composition>["interactions"];
   documentInteractions?: readonly import("../../core/ordered-projected-value.js").OrderedProjectedObject[] }>;
 
+function require_source_authoring(authoring: DocumentAuthoring | undefined): DocumentAuthoring {
+  if (authoring === undefined) throw new TypeError("Document and Parts source admission requires the LiveMap authoring capability.");
+  return authoring;
+}
+
 function is_owned_part_input(input: ReturnType<typeof must_library_input>): input is OwnedPartInput {
   return Object.hasOwn(input, "part");
 }
 
-function capture_library_source(name: string, input: ReturnType<typeof must_library_input>, publicInput = true): OwnedLibraryDefinition {
+function capture_library_source(name: string, input: ReturnType<typeof must_library_input>, authoring: DocumentAuthoring | undefined, publicInput = true): OwnedLibraryDefinition {
   if (is_owned_part_input(input)) return Object.freeze({ name, root: input.part.graph.root, schema: input.schema,
     family: "data", validation: PART_COLLECTION_VALIDATION, part: input.part });
   const source = "data" in input ? library_data_root(input.data) : input.document;
-  const authored = typeof source === "string" ? parse_authored_document_library(source) : undefined;
+  const authored = typeof source === "string" ? require_source_authoring(authoring).parse(source) : undefined;
   const family = "data" in input ? "data" : "document";
   const operation = `Library ${name}`;
   const root = authored === undefined
     ? (publicInput ? admit_public_livemap_root : admit_owned_livemap_root)(source, family, operation)
     : admit_authored_livemap_document(authored.root, operation);
   return Object.freeze({ name, root, schema: input.schema, family,
-    ...("events" in input && input.events !== undefined ? { documentInteractions: document_event_contributions(name, input.events) } : {}),
+    ...("events" in input && input.events !== undefined ? { documentInteractions: require_source_authoring(authoring).events(name, input.events) } : {}),
     ...(authored?.declarations.length ? { quads: [...authored.declarations].sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0) } : {}),
     ...(input.validation === undefined ? {} : { validation: input.validation }) });
 }
 
-function public_library_definitions(inputs: Readonly<Record<string, unknown>>, publicInput = true): readonly OwnedLibraryDefinition[] {
-  return Object.entries(inputs).map(([name, value]) => capture_library_source(name, must_library_input(name, value), publicInput));
+function capture_library_sources(inputs: Readonly<Record<string, unknown>>, authoring: DocumentAuthoring | undefined, publicInput = true): readonly OwnedLibraryDefinition[] {
+  return Object.entries(inputs).map(([name, value]) => capture_library_source(name, must_library_input(name, value, authoring), authoring, publicInput));
 }
 
 function capture_library_definitions(definitions: readonly CanonicalLibraryDefinition[]): readonly CanonicalLibraryDefinition[] {
@@ -227,7 +231,7 @@ function capture_library_definitions(definitions: readonly CanonicalLibraryDefin
 }
 
 /** Authored ingress only. Canonical restore/replay never call this construction step. */
-function realize_authored_definitions(definitions: readonly OwnedLibraryDefinition[],
+function realize_authored_definitions(definitions: readonly OwnedLibraryDefinition[], authoring: DocumentAuthoring | undefined,
   readExisting?: (collection: string, member: string) => ValidatedPart,
   restored?: ReadonlyMap<string, SelectedLibraryState>,
 ): readonly OwnedLibraryDefinition[] {
@@ -252,7 +256,7 @@ function realize_authored_definitions(definitions: readonly OwnedLibraryDefiniti
     if (definition.family !== "document" || restored?.has(definition.name)) return definition;
     const { quads, ...ordinary } = { ...definition, quads: own_document_quads(definition) };
     return { ...ordinary,
-      ...document_authoring.realize(definition.name, { root: definition.root, quads }, readPart) };
+      ...require_source_authoring(authoring).realize(definition.name, { root: definition.root, quads }, readPart) };
   });
 }
 
@@ -400,7 +404,8 @@ function reconcile_document_css(document: object): void {
 }
 const CLIENT_PROJECTION_RECONCILE = new WeakMap<object, (owner: object, snapshot: PortableAggregateSnapshot, scoped?: boolean, assertAcceptance?: () => void) => void>();
 const CLIENT_LOCAL_LIBRARY_ADMISSION = new WeakMap<object, (definitions: readonly CanonicalLibraryDefinition[],
-  css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>, installed?: () => void, assertAcceptance?: () => void, interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"]) => LiveMapCommit>();
+  css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>, installed?: () => void, assertAcceptance?: () => void, interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
+  localAuthoring?: DocumentAuthoring) => LiveMapCommit>();
 const HOSTED_LIBRARY_ADMISSION = new WeakMap<object, (owner: object, definitions: readonly OwnedLibraryDefinition[],
   css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>,
   assertEntryCurrent: () => void, interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"]) => Readonly<{
@@ -532,14 +537,15 @@ export function prepare_hosted_livemap_library_add_internal(
   owner: object,
   inputs: LiveMapDefinitions,
   css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>> = {},
+  authoring?: DocumentAuthoring,
 ): Readonly<{ transition: PreparedLiveMapAuthorityTransition; afterInstall: () => void }> {
   const assertEntryCurrent = internal_livemap_aggregate_authority(map).captureManagedRestorationFence(owner);
-  return prepare_library_add(map, owner, public_library_definitions(inputs).map(definition => ({ ...definition, authored: true })), css, assertEntryCurrent);
+  return prepare_library_add(map, owner, capture_library_sources(inputs, authoring).map(definition => ({ ...definition, authored: true })), css, assertEntryCurrent);
 }
 
 /** Capture raw internal Library inputs before queueing; resolve composition and authority later. @internal */
-export function capture_hosted_library_sources_internal(inputs: LiveMapDefinitions): readonly OwnedLibraryDefinition[] {
-  return Object.freeze(public_library_definitions(inputs));
+export function capture_hosted_library_sources_internal(inputs: LiveMapDefinitions, authoring?: DocumentAuthoring): readonly OwnedLibraryDefinition[] {
+  return Object.freeze(capture_library_sources(inputs, authoring));
 }
 
 /** Owned queued definitions retain their captured storage, never the caller's source aliases. @internal */
@@ -569,10 +575,11 @@ export function client_library_source_internal(value: object): "authority-projec
 /** Admit authorized local initializers without exposing topology mutation on the public map. @internal */
 export function add_client_local_libraries_internal(map: LiveMap, definitions: readonly CanonicalLibraryDefinition[],
   css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>,
-  installed?: () => void, assertAcceptance?: () => void, interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"]): LiveMapCommit {
+  installed?: () => void, assertAcceptance?: () => void, interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
+  authoring?: DocumentAuthoring): LiveMapCommit {
   const admit = CLIENT_LOCAL_LIBRARY_ADMISSION.get(map);
   if (admit === undefined) throw new Error("Client-local topology admission requires a composed LiveMap.");
-  return admit(capture_library_definitions(definitions), css, installed, assertAcceptance, interactionAdds);
+  return admit(capture_library_definitions(definitions), css, installed, assertAcceptance, interactionAdds, authoring);
 }
 
 /** Observe terminal retirement of one projected document binding. @internal */
@@ -612,7 +619,7 @@ export function require_livemap_library_internal(map: LiveMap, name: string): Li
 }
 
 /** Capture the flat public envelope once, before entering existing ownership machinery. @internal */
-export function admit_public_livemap_definitions(inputs: unknown, hosted = false): Readonly<{
+export function admit_public_livemap_definitions(inputs: unknown, hosted = false, authoring?: DocumentAuthoring): Readonly<{
   definitions: readonly OwnedLibraryDefinition[];
   css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>;
   ownership: Readonly<Record<string, "private" | "shared">>;
@@ -625,7 +632,7 @@ export function admit_public_livemap_definitions(inputs: unknown, hosted = false
   for (const name of Reflect.ownKeys(inputs)) {
     if (typeof name !== "string" || hosted && name.length === 0) throw new TypeError("Invalid Library name.");
     assert_hson_identifier_name(name, "Library");
-    let input = must_library_input(name, inputs[name], { hosted, css, stylesheets, ownership });
+    let input = must_library_input(name, inputs[name], authoring, { hosted, css, stylesheets, ownership });
     if ("document" in input && typeof input.document !== "string") {
       input = Object.freeze({ ...input, document: admit_public_livemap_root(input.document, "document", `Library ${name}`), schema: input.schema });
     }
@@ -634,13 +641,13 @@ export function admit_public_livemap_definitions(inputs: unknown, hosted = false
   // Keep the established admission precedence: capture every envelope (and
   // admit Parts) before interpreting authored Document strings. Retain only
   // owned candidates across the receiving/queued continuation.
-  const definitions = sources.map(([name, input]) => capture_library_source(name, input));
+  const definitions = sources.map(([name, input]) => capture_library_source(name, input, authoring));
   // The caller map is already captured. Qualify Document targets only after
   // canonical source admission, using the established authored QUAD namespace.
   for (const definition of definitions) {
     const sheet = stylesheets[definition.name];
     if (sheet === undefined) continue;
-    css[definition.name] = structured_part_stylesheet(sheet, new Set(own_document_quads(definition)?.map(quad => quad.name) ?? []), ":root");
+    css[definition.name] = require_source_authoring(authoring).stylesheet(sheet, new Set(own_document_quads(definition)?.map(quad => quad.name) ?? []), ":root");
   }
   return Object.freeze({ definitions: Object.freeze(definitions), css: Object.freeze(css), ownership: Object.freeze(ownership) });
 }
@@ -649,13 +656,15 @@ export function admit_public_livemap_definitions(inputs: unknown, hosted = false
  * Admit the complete named registry before constructing its map-global authority.
  * Names remain at this public facade; the engine uses opaque map-local identities.
  */
+/** @internal */
 export function make_livemap_libraries<const TLibraries extends LiveMapDefinitions>(
   inputs: TLibraries,
   systems: readonly InitialSystemState[] = [],
   clientSnapshot?: PortableAggregateSnapshot,
   initialCss: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>> = {},
+  authoring?: DocumentAuthoring,
 ): LiveMap<LiveMapKnownDefinitions<TLibraries>> {
-  return make_livemap_library_receiver(realize_authored_definitions(public_library_definitions(inputs)), systems, clientSnapshot, initialCss) as LiveMap<LiveMapKnownDefinitions<TLibraries>>;
+  return make_livemap_library_receiver(realize_authored_definitions(capture_library_sources(inputs, authoring), authoring), systems, clientSnapshot, initialCss, false, undefined, "owned", authoring) as LiveMap<LiveMapKnownDefinitions<TLibraries>>;
 }
 
 /** Continue the same owned public admission without recapturing public-shaped values. @internal */
@@ -663,8 +672,9 @@ export function make_livemap_from_admitted_libraries_internal(
   definitions: readonly OwnedLibraryDefinition[], systems: readonly InitialSystemState[] = [],
   clientSnapshot?: PortableAggregateSnapshot,
   css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>> = {},
+  authoring?: DocumentAuthoring,
 ): LiveMap {
-  return make_livemap_library_receiver(realize_authored_definitions(definitions), systems, clientSnapshot, css);
+  return make_livemap_library_receiver(realize_authored_definitions(definitions, authoring), systems, clientSnapshot, css, false, undefined, "owned", authoring);
 }
 
 /**
@@ -677,6 +687,7 @@ export function make_livemap_from_locus_cut_internal(
   css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>,
   cut: LiveMapCut,
   interactions: readonly InteractionDescriptor[] = [],
+  authoring?: DocumentAuthoring,
 ): LiveMap {
   const saved = read_locus_cut(cut);
   const restored = new Map<string, SelectedLibraryState>();
@@ -725,13 +736,13 @@ export function make_livemap_from_locus_cut_internal(
     return selectedDocuments.has(descriptor.subject.library) ? [] : [normalized];
   });
   validate_interaction_subjects(ordered_projected_array(configuredDescriptors), name => documents.has(name));
-  return make_livemap_library_receiver(realize_authored_definitions(initialDefinitions, undefined, restored),
-    [], undefined, initialCss, false, { saved: savedDescriptors, configured: configuredDescriptors });
+  return make_livemap_library_receiver(realize_authored_definitions(initialDefinitions, authoring, undefined, restored),
+    [], undefined, initialCss, false, { saved: savedDescriptors, configured: configuredDescriptors }, "owned", authoring);
 }
 
 /** The established exact runtime facility enters the same receiver without portable admission. @internal */
-export function make_livemap_from_exact_libraries_internal<const T extends LiveMapDefinitions>(inputs: T): LiveMap<LiveMapKnownDefinitions<T>> {
-  return make_livemap_library_receiver(public_library_definitions(inputs, false), [], undefined, {}) as LiveMap<LiveMapKnownDefinitions<T>>;
+export function make_livemap_from_exact_libraries_internal<const T extends LiveMapDefinitions>(inputs: T, authoring?: DocumentAuthoring): LiveMap<LiveMapKnownDefinitions<T>> {
+  return make_livemap_library_receiver(capture_library_sources(inputs, authoring, false), [], undefined, {}, false, undefined, "owned", authoring) as LiveMap<LiveMapKnownDefinitions<T>>;
 }
 
 /** Fresh graph-native construction; portable inputs never establish runtime provenance. @internal */
@@ -741,8 +752,9 @@ export function make_livemap_from_canonical_libraries_internal(
   clientSnapshot?: PortableAggregateSnapshot,
   initialCss: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>> = {},
   scoped = false,
+  authoring?: DocumentAuthoring,
 ): LiveMap {
-  return make_livemap_library_receiver(capture_library_definitions(definitions), systems, clientSnapshot, initialCss, scoped, undefined, "portable");
+  return make_livemap_library_receiver(capture_library_definitions(definitions), systems, clientSnapshot, initialCss, scoped, undefined, "portable", authoring);
 }
 
 /**
@@ -751,8 +763,8 @@ export function make_livemap_from_canonical_libraries_internal(
  * The ordinary map stays unreachable until qualification and all sparse binding finish.
  * @internal
  */
-export function make_livemap_from_authored_libraries_internal(inputs: LiveMapDefinitions): LiveMap {
-  return make_livemap_library_receiver(realize_authored_definitions(public_library_definitions(inputs)), [], undefined, {});
+export function make_livemap_from_authored_libraries_internal(inputs: LiveMapDefinitions, authoring: DocumentAuthoring): LiveMap {
+  return make_livemap_library_receiver(realize_authored_definitions(capture_library_sources(inputs, authoring), authoring), [], undefined, {}, false, undefined, "owned", authoring);
 }
 
 function make_livemap_library_receiver(
@@ -762,7 +774,9 @@ function make_livemap_library_receiver(
   scoped = false,
   restoredDescriptors?: Readonly<{ saved: readonly OrderedProjectedValue[]; configured: readonly OrderedProjectedValue[] }>,
   documentAdmission: "portable" | "owned" = "owned",
+  initialAuthoring?: DocumentAuthoring,
 ): LiveMap {
+  let authoring = initialAuthoring;
   const authoredDescriptors = definitions.flatMap(definition =>
     [...(definition.documentInteractions ?? []), ...(definition.compositionInteractions ?? []).map(item => composed_interaction_value(definition.name, item))]);
   if (restoredDescriptors !== undefined || authoredDescriptors.length > 0) {
@@ -810,7 +824,7 @@ function make_livemap_library_receiver(
     };
     const part = own_part_candidate(definition);
     return { kind: "definition" as const, definition: material, ...(part === undefined ? {} : { part }) };
-  }), systems, { names: definitions.map(definition => definition.name), authoring: document_authoring });
+  }), systems, { names: definitions.map(definition => definition.name), authoring: () => authoring });
   const aggregate = built.aggregate;
   const namesByIdentity = new Map<LiveMapLibraryIdentity, string>();
   const named = new Map<string, NamedLibrary>();
@@ -988,13 +1002,18 @@ function make_livemap_library_receiver(
       : aggregate.addOwnedLibraries(definitions, afterInstall, beforeInstall, interactionAdds);
     return public_commit(commit);
   };
-  const addLibraries = (inputs: LiveMapDefinitions) => {
+  const admit = (inputs: LiveMapDefinitions, capability?: LiveMapAuthoring) => {
     aggregate.assertPublicMutationAllowed();
     const checkCapture = aggregate.captureFence();
-    const captured = admit_public_livemap_definitions(inputs);
-    const definitions = realize_authored_definitions(captured.definitions, readPart);
+    const sourceAuthoring = capability === undefined ? authoring : read_live_map_authoring(capability);
+    const captured = admit_public_livemap_definitions(inputs, false, sourceAuthoring);
+    const definitions = realize_authored_definitions(captured.definitions, sourceAuthoring, readPart);
     checkCapture();
-    const commit = addLibrariesInternal(definitions, captured.css, false, checkCapture);
+    const commit = addLibrariesInternal(definitions, captured.css, false, checkCapture, () => {
+      if (definitions.some(definition => definition.family === "document" || definition.validation === PART_COLLECTION_VALIDATION)) {
+        authoring = sourceAuthoring;
+      }
+    });
     const admitted: Record<string, ReturnType<typeof selected>> = Object.create(null);
     for (const definition of definitions) admitted[definition.name] = selected(definition.name);
     return Object.freeze({ commit, libraries: Object.freeze(admitted) });
@@ -1041,7 +1060,7 @@ function make_livemap_library_receiver(
     get rev() { return aggregate.revision(); },
     ...make_family_selectors(resolve),
     batch,
-    addLibraries,
+    admit,
     replay: (commit: LiveMapCommit): LiveMapCommit => {
       if (commit.kind !== "map" || !commit.changed || commit.prevRev !== aggregate.revision()
         || commit.rev !== commit.prevRev + 1 || commit.operations.length !== 1) {
@@ -1101,7 +1120,7 @@ function make_livemap_library_receiver(
   PART_COLLECTION_ADMISSION.set(libraries, (name, parts) => {
     aggregate.assertPublicMutationAllowed();
     const checkCapture = aggregate.captureFence();
-    const additions = public_library_definitions({ [name]: { parts } });
+    const additions = capture_library_sources({ [name]: { parts } }, authoring);
     checkCapture();
     return addLibrariesInternal(additions, {}, false, checkCapture);
   });
@@ -1129,9 +1148,10 @@ function make_livemap_library_receiver(
       throw new TypeError("Document composition requires source and result Library names.");
     }
     const checkCapture = aggregate.captureFence();
-    const configuration = document_composition_options(options);
+    const sourceAuthoring = require_source_authoring(authoring);
+    const configuration = sourceAuthoring.options(options);
     let sourceScopes: DocumentScopedQuadRecord | undefined;
-    const candidate = expand_document_composition(source, (sourceName) => {
+    const candidate = sourceAuthoring.expand(source, (sourceName) => {
       const entry = named.get(sourceName);
       if (entry === undefined) throw new Error(`Unknown composition source Library ${JSON.stringify(sourceName)}.`);
       if (entry.family !== "document") throw new TypeError(`Composition source Library ${JSON.stringify(sourceName)} is not a document.`);
@@ -1163,7 +1183,11 @@ function make_livemap_library_receiver(
     return result;
   });
   if (clientSnapshot !== undefined) CLIENT_LOCAL_LIBRARY_ADMISSION.set(libraries,
-    (definitions, css, installed, assertAcceptance, interactionAdds) => addLibrariesInternal(definitions, css, true, assertAcceptance, installed, undefined, interactionAdds));
+    (definitions, css, installed, assertAcceptance, interactionAdds, localAuthoring) =>
+      addLibrariesInternal(definitions, css, true, assertAcceptance, () => {
+        authoring ??= localAuthoring;
+        installed?.();
+      }, undefined, interactionAdds));
   register_echo_map_capability_internal(libraries, Object.freeze({
     revision: () => aggregate.revision(),
     documentMaps: () => Object.freeze([...named.values()]
@@ -1321,12 +1345,13 @@ export function portable_aggregate_inputs_internal(
 /** @internal Install a fresh map from a portable local snapshot. */
 export function make_livemap_mirror_from_snapshot_internal(
   snapshot: LiveMapSnapshot,
+  authoring?: DocumentAuthoring,
 ): LiveMap {
-  return restore_portable_document_receiver_internal(snapshot).map;
+  return restore_portable_document_receiver_internal(snapshot, authoring).map;
 }
 
 /** Fresh final-only receiver retaining this installation's bounded correspondence. @internal */
-export function restore_portable_document_receiver_internal(snapshot: LiveMapSnapshot): Readonly<{
+export function restore_portable_document_receiver_internal(snapshot: LiveMapSnapshot, authoring?: DocumentAuthoring): Readonly<{
   map: LiveMap; correspondence: import("./livemap.internal.js").PortableQuadRestoration;
 }> {
   snapshot = own_libraries_snapshot(snapshot);
@@ -1362,7 +1387,7 @@ export function restore_portable_document_receiver_internal(snapshot: LiveMapSna
       ...(own_data_library_validation(registry) === undefined ? {} : { validation: own_data_library_validation(registry) }) });
   }
 
-  const mirror = make_livemap_from_canonical_libraries_internal(inputs, systems);
+  const mirror = make_livemap_from_canonical_libraries_internal(inputs, systems, undefined, {}, false, authoring);
   const aggregate = internal_livemap_aggregate_authority(mirror);
   const correspondence = aggregate.restorePortableLibrariesWithCorrespondence(snapshot);
   return Object.freeze({ map: mirror, correspondence });
@@ -2061,7 +2086,7 @@ function make_document_library(
 type NormalizedLibraryInput = Readonly<{ data: HsonDataInput; schema: HsonSchemaHandle }> | LiveMapDocumentLibraryInput;
 type OwnedPartInput = Readonly<{ part: PartLibraryCandidate; schema: HsonSchemaHandle; validation?: DataLibraryValidation }>;
 
-function must_library_input(name: string, value: unknown, metadata?: {
+function must_library_input(name: string, value: unknown, authoring: DocumentAuthoring | undefined, metadata?: {
   hosted: boolean;
   css: Record<string, import("../../types/document-css.types.js").DocumentCssRecord>;
   stylesheets: Record<string, NormalizedCssMap>;
@@ -2109,7 +2134,7 @@ function must_library_input(name: string, value: unknown, metadata?: {
     if (Object.hasOwn(selected, "stylesheet") && !hasDocument) throw new TypeError("Initial CSS requires a document definition.");
     if (selected.stylesheet !== undefined) {
       if (typeof selected.stylesheet === "string") metadata.css[name] = opaque_document_stylesheet(selected.stylesheet);
-      else metadata.stylesheets[name] = normalize_css_map(selected.stylesheet);
+      else metadata.stylesheets[name] = require_source_authoring(authoring).captureStylesheet(selected.stylesheet);
     }
     delete selected.access;
     delete selected.stylesheet;
@@ -2133,7 +2158,7 @@ function must_library_input(name: string, value: unknown, metadata?: {
   }
   if (Object.hasOwn(selected, "events") && !hasDocument) throw new TypeError("Direct Events require a Document Library.");
   if (hasParts) {
-    const part = admit_part_library(selected.parts);
+    const part = require_source_authoring(authoring).parts(selected.parts);
     // Schema fallback getters and nested Parts reflection can change the original.
     // Close all caller-controlled capture before this final presence check; only
     // the owned capture may be accessed while constructing the admitted candidate.
@@ -2152,6 +2177,7 @@ function must_library_input(name: string, value: unknown, metadata?: {
     data, schema },
     validation === undefined ? {} : { validation })) as NormalizedLibraryInput & Readonly<{ schema: HsonSchemaHandle }>;
   // Node fields are inspected only by exact admission, never by a getter-reading guard.
+  if (metadata !== undefined) require_source_authoring(authoring);
   if (typeof selected.document === "string" || typeof selected.document === "object" && selected.document !== null) return Object.freeze(Object.assign(Object.create(null), { document: selected.document, schema, ...(Object.hasOwn(selected, "events") ? { events: selected.events } : {}) })) as NormalizedLibraryInput & Readonly<{ schema: HsonSchemaHandle }>;
   throw new TypeError(`LiveMap document Library ${JSON.stringify(name)} requires Hson source or a canonical node.`);
 }

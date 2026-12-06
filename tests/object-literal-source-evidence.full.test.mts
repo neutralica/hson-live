@@ -62,9 +62,9 @@ check("AST own fields match JavaScript for prototype setters, computed literals 
     const fields = library_source_fields(object('{' + body + '}'));
     assert.ok(fields, body); assert.deepEqual([...fields.keys()], Object.keys(actual), body);
     assert.equal(library_source_field_candidates(object('{' + body + '}')).complete, true, body);
-    const found = inspect(imports + 'const value = { document: "<p/>" }; const __proto__ = value; maps.fromLibraries({' + body + '});');
+    const found = inspect(imports + 'const value = { document: "<p/>" }; const __proto__ = value; maps.create({' + body + '});');
     assert.deepEqual(found.facts.batches[0]!.libraries.map(library => library.name), Object.keys(actual), body);
-    const map = hsonLiveMap.fromLibraries(actual);
+    const map = hsonLiveMap.create(actual);
     assert.equal(map.doc("__proto__") !== undefined, Object.hasOwn(actual, "__proto__"), body);
   }
   for (const body of ['ordinary: value, [key]: value', 'plain: value, ["plain"]: value', 'get __proto__() { return value; }', '__proto__() { return value; }']) {
@@ -77,7 +77,7 @@ check("prototype initializers cannot publish phantom Library, member or argument
   const bodies = ['<hson-part lib="absent" at="heading"/>', '<hson-part lib="components" at="absent"/>',
     '<hson-part lib="components" at="heading"/>', '<hson-part lib="components" at="heading" content="ok" extra="x"/>'];
   for (const spelling of ['__proto__', '"__proto__"']) for (const body of bodies) {
-    const result = inspect(imports + 'maps.fromLibraries({ ' + spelling + ': { document: Hson.document`' + body
+    const result = inspect(imports + 'maps.create({ ' + spelling + ': { document: Hson.document`' + body
       + '` }, components: { parts: ' + parts + ' } });');
     const source = result.program.getSourceFile(file)!;
     assert.deepEqual(result.program.getSyntacticDiagnostics(source), []);
@@ -90,7 +90,7 @@ check("prototype initializers cannot publish phantom Library, member or argument
   }
 });
 check("known own entries and forward Parts retain certainty beside either prototype setter", () => {
-  for (const spelling of ['__proto__', '"__proto__"']) for (const constructor of ['maps.fromLibraries', 'maps.locus.create']) {
+  for (const spelling of ['__proto__', '"__proto__"']) for (const constructor of ['maps.create', 'maps.locus.create']) {
     const result = inspect(imports + 'const map = ' + constructor + '({ page: { document: Hson.document`<hson-part lib="components" at="heading"/>` }, '
       + spelling + ': { ignored: true }, components: { parts: ' + parts + ' } });');
     const batch = result.facts.batches[0]!;
@@ -100,34 +100,34 @@ check("known own entries and forward Parts retain certainty beside either protot
     assert.deepEqual(result.references.map(diagnostic => diagnostic.code), ['HSON_PART_ARGUMENT_MISSING']);
     assert.equal(result.published.length, 1); assert.match(String(result.published[0]!.messageText), /Missing Part parameter "content"/);
   }
-  const computed = inspect(imports + 'maps.fromLibraries({ ["__proto__"]: { document: Hson.document`<hson-part lib="absent" at="heading"/>` } });');
+  const computed = inspect(imports + 'maps.create({ ["__proto__"]: { document: Hson.document`<hson-part lib="absent" at="heading"/>` } });');
   assert.equal(computed.facts.batches[0]!.libraries[0]!.certainty, 'certain');
   assert.deepEqual(computed.references.map(diagnostic => diagnostic.code), ['HSON_PART_LIBRARY_UNKNOWN']);
   assert.equal(computed.published.length, 1);
-  const shorthand = inspect(imports + 'const __proto__ = { document: Hson.document`<hson-part lib="absent" at="heading"/>` }; maps.fromLibraries({ __proto__ });');
+  const shorthand = inspect(imports + 'const __proto__ = { document: Hson.document`<hson-part lib="absent" at="heading"/>` }; maps.create({ __proto__ });');
   assert.equal(shorthand.facts.batches[0]!.libraries[0]!.name, '__proto__');
   assert.equal(shorthand.facts.batches[0]!.libraries[0]!.certainty, 'possible', 'existing alias freshness rule remains authoritative');
   assert.ok(shorthand.facts.documents[0]!.receivers.some(receiver => receiver.library?.name === '__proto__'));
   assert.deepEqual(shorthand.published, []);
 });
 check("computed Part keys keep complete inventories and contextual completion", () => {
-  const result = inspect(imports + 'maps.fromLibraries({ page: { document: Hson.document`<hson-part lib="components" at="__proto__"/>` }, '
+  const result = inspect(imports + 'maps.create({ page: { document: Hson.document`<hson-part lib="components" at="__proto__"/>` }, '
     + 'components: { parts: { ["__proto__"]: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });');
   assert.equal(result.facts.batches[0]!.libraries[1]!.memberCompleteness, 'complete');
   assert.deepEqual(result.references.map(diagnostic => diagnostic.code), ['HSON_PART_ARGUMENT_MISSING']);
   assert.equal(result.published.length, 1);
-  const source = imports + 'maps.fromLibraries({ __proto__: { ignored: true }, page: { document: Hson.document`<hson-part lib="components" at="he"/>` }, components: { parts: ' + parts + ' } });';
+  const source = imports + 'maps.create({ __proto__: { ignored: true }, page: { document: Hson.document`<hson-part lib="components" at="he"/>` }, components: { parts: ' + parts + ' } });';
   const context = inspect(source), offset = source.indexOf('at="he"') + 6;
   const entries = completion.complete(file, source, revision, offset, context.program);
   assert.deepEqual(entries.map(entry => [entry.candidate.label, entry.candidate.certainty]), [['heading', 'certain']]);
 });
 check("dynamic computed keys and later admissions keep their original uncertainty", () => {
   const page = 'page: { document: Hson.document`<hson-part lib="absent" at="heading"/>` }';
-  const dynamic = inspect(imports + 'declare const key: string; maps.fromLibraries({ __proto__: {}, ' + page + ', [key]: { document: "<p/>" } });');
+  const dynamic = inspect(imports + 'declare const key: string; maps.create({ __proto__: {}, ' + page + ', [key]: { document: "<p/>" } });');
   assert.equal(dynamic.facts.batches[0]!.inventoryCompleteness, 'partial');
   assert.ok(dynamic.facts.batches[0]!.libraries.some(library => library.name === undefined));
   assert.deepEqual(dynamic.references, []); assert.deepEqual(dynamic.published, []);
-  for (const [constructor, operation] of [['maps.fromLibraries', 'addLibraries'], ['maps.locus.create', 'admit']]) {
+  for (const [constructor, operation] of [['maps.create', 'admit'], ['maps.locus.create', 'admit']]) {
     const result = inspect(imports + 'const map = ' + constructor + '({}); map.' + operation + '({ __proto__: {}, ' + page + ' });');
     assert.equal(result.facts.batches[1]!.receivingInventory, 'open');
     assert.deepEqual(result.references, []); assert.deepEqual(result.published, []);
@@ -138,7 +138,7 @@ check("Schema candidates ignore phantom Libraries but retain real own-property f
   for (const spelling of ['__proto__', '"__proto__"']) {
     const prefix = imports + 'const S = Hson.schema`' + schema + '`;\n';
     const phantom = spelling + ': { json: { kind: "aside" }, schema: S }';
-    const valid = prefix + 'maps.fromLibraries({ ' + phantom + ', page: { json: { kind: "article" }, schema: S } });';
+    const valid = prefix + 'maps.create({ ' + phantom + ', page: { json: { kind: "article" }, schema: S } });';
     const result = inspect(valid);
     assert.deepEqual(result.facts.batches[0]!.libraries.map(library => library.name), ['page']);
     assert.deepEqual(result.schemas, []); assert.deepEqual(result.published, []);

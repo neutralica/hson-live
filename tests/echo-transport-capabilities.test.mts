@@ -29,7 +29,7 @@ async function check(name: string, run: () => void | Promise<void>): Promise<voi
 }
 
 await check("an unknown HTTP capability leaves a diagnosed detachment until explicit reattachment", async () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+  const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
   const locus = create_locus_fixture(authority_definition_from_fixture_options({
     ...test_public_projection(map), map,
   }));
@@ -66,7 +66,7 @@ await check("an unknown HTTP capability leaves a diagnosed detachment until expl
 });
 
 await check("HTTP explicit takeover clears old capability before notifying observers", async () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+  const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
   const locus = create_locus_fixture(authority_definition_from_fixture_options({
     ...test_public_projection(map), map,
   }));
@@ -187,7 +187,7 @@ await check("ordered feed replacement fences late output without ending finite o
 
 await check("Locus logical attachment keeps finite admission separate from replaceable sync", async () => {
   const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 }, schema } });
+  const map = hsonLiveMap.create({ state: { json: { value: 0 }, schema } });
   const authority = create_locus_fixture({
     ...authority_definition_from_fixture_options({ ...test_public_projection(map), map }),
     authorizeFixtureAction: ({ action }) => action === "echo",
@@ -223,7 +223,7 @@ await check("Locus logical attachment keeps finite admission separate from repla
 
 await check("Locus ends displaced, cancelled, and closed subscriptions once", async () => {
   const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 }, schema } });
+  const map = hsonLiveMap.create({ state: { json: { value: 0 }, schema } });
   const authority = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
   const attachment = authority.attach(() => {});
   await attachment.operations.submit({ type: "session-create", id: "create" });
@@ -252,7 +252,7 @@ await check("Locus ends displaced, cancelled, and closed subscriptions once", as
 
 await check("reentrant subscription replacement cannot install an orphan sink", async () => {
   const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 }, schema } });
+  const map = hsonLiveMap.create({ state: { json: { value: 0 }, schema } });
   const authority = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
   const attachment = authority.attach(() => {});
   await attachment.operations.submit({ type: "session-create", id: "create" });
@@ -285,7 +285,7 @@ await check("reentrant subscription replacement cannot install an orphan sink", 
 
 await check("Node Locus WebSocket binding forwards finite operations and releases listeners", async () => {
   const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 }, schema } });
+  const map = hsonLiveMap.create({ state: { json: { value: 0 }, schema } });
   const locus = create_locus_fixture(authority_definition_from_fixture_options({ ...test_public_projection(map), map }));
   class NodeSocket extends EventEmitter {
     readyState: number = WebSocket.OPEN;

@@ -5,8 +5,8 @@ import { document_hson_value } from "../helpers/document-hson-value.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap, hsonTransform, LiveMapDocumentMutationError } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
-import { make_livemap_from_authored_libraries_internal as authored, add_client_local_libraries_internal,
-  reconcile_client_projection_snapshot_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { add_client_local_libraries_internal, reconcile_client_projection_snapshot_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { decode_hosted_root } from "../../src/api/livemap/livemap.hosted.ts";
 import { capture_selected_authority_projection_snapshot, authority_projection_as_client_composition_internal } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
@@ -54,7 +54,7 @@ function shared_projection(map: LiveMap) {
 }
 
 const part = (document: string) => ({ kind: "document" as const, document });
-const navigation = (body: string) => hsonLiveMap.fromLibraries(quad_navigation_definitions(body));
+const navigation = (body: string) => hsonLiveMap.create(quad_navigation_definitions(body));
 
 export function document_q_cases(check: (name: string, run: () => void) => void): void {
   check("nested q selects named occurrences independently and never gives elements a namespace", () => {
@@ -134,7 +134,7 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
   });
   check("nested q writes obey the immutable governing Document Schema", () => {
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "nav" content <repeat <tag "button" content "empty">>>>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-    const map = hsonLiveMap.fromLibraries({ parts: { parts: { nav: part('<nav hson:part <button @:buttonOne/>/>') } },
+    const map = hsonLiveMap.create({ parts: { parts: { nav: part('<nav hson:part <button @:buttonOne/>/>') } },
       page: { document: '<main <hson-part @:nav lib="parts" at="nav"/>/>', schema } });
     const doc = page(map), child = doc.q("nav")!.q("buttonOne")!, before = doc.snap(), rev = map.rev;
     assert.throws(() => child.replace(hsonTransform.fromHson('<aside/>').toNode().$_content[0]!));
@@ -347,7 +347,7 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     } finally { allocator(owner(map).identityEpoch().owner, undefined); off(); stop(); }
     assert.deepEqual(map.capture(), before); assert.equal(owner(map).identityEpoch().issued(), ledger);
     assert.equal(allocations, 0); assert.equal(commits, 0); assert.equal(positions, 0);
-    const plain = hsonLiveMap.fromLibraries({ page: { document: '<main/>' }, data: { json: { member: {} } } });
+    const plain = hsonLiveMap.create({ page: { document: '<main/>' }, data: { json: { member: {} } } });
     const clean = plain.capture(); assert.equal(page(plain).q("anything"), undefined);
     assert.equal("q" in plain.data.must("data"), false); assert.equal(owner(plain).identityEpoch().issued().size, 0);
     assert.deepEqual(plain.capture(), clean);

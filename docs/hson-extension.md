@@ -17,7 +17,7 @@ Schema authoring is centered on a direct, substitution-free `Hson.schema` declar
 Schema-aware diagnostics, completion, definitions, references, rename, and hover use the shared Schema compiler and local source facts. Schema Watch and Check call the workspace's installed `hson-schema` executable; they do not execute application code in the extension host. Dynamic certification is `schema.certify(candidate)`. A LiveMap library may establish its governing Schema at construction or tighten a family-top contract with a direct `map.data.must("name").schema.use(Schema)` or `map.doc.must("name").schema.use(Schema)` statement. The shared compiler/editor view inserts a type-only flow proof after supported direct calls, so subsequent getter, path, endpoint, and mutation types update immediately without changing emitted JavaScript.
 
 Part authoring uses compiler-owned static source facts from supported official
-`fromLibraries`, Locus `create`/`resume`/`admit`, and local `addLibraries` calls.
+`create`, Locus `create`/`resume`/`admit`, and local `admit` calls.
 Contextual completion suggests collection/member coordinates, connector argument
 names, and `%{name}` spellings using the production grammar's source ranges.
 Structured receiving declarations use `data:local` / `doc:local`; argument

@@ -61,7 +61,7 @@ const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <n
 const PageSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`);
 
 function make_map() {
-  return hsonLiveMap.fromLibraries({
+  return hsonLiveMap.create({
     state: { json: { value: 0 }, schema: DataSchema },
     page: { document: "<main/>", schema: PageSchema },
   });
@@ -173,7 +173,7 @@ await check("progress requires the owner, contiguous revision, and exact authori
 });
 
 await check("ordinary local registry LiveMap cannot advance authority position", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 }, schema: DataSchema } });
+  const map = hsonLiveMap.create({ state: { json: { value: 0 }, schema: DataSchema } });
   assert.equal(Reflect.has(map, "advanceHostedProgress"), false);
   assert.equal(map.rev, 0);
   map.data.must("state").at(["value"]).set(1);

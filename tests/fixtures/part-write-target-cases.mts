@@ -14,7 +14,7 @@ const writes = '\nmap.parts.g.p.write({other:0, needed:81});\nmap.parts.g.p.writ
 function sample(name: string, members: string, kind?: Kind, options: Options = {}): WriteCase {
   const { prefix = "", after = "", alias = false, libraries = '{g:{parts:{' + members + '}}}', completeCollection = false, attachedEvent = false, memberQualified = true } = options;
   const source = declarations + prefix + (alias ? 'const table=' + libraries + ' as const;\n' : '')
-    + 'const map=maps.fromLibraries(' + (alias ? 'table' : libraries) + ');' + after + writes;
+    + 'const map=maps.create(' + (alias ? 'table' : libraries) + ');' + after + writes;
   return { name, source, completeCollection, attachedEvent, memberQualified, ...(kind === undefined ? {} : { kind }) };
 }
 
@@ -106,7 +106,7 @@ const recordSource = 'import {Hson} from "hson-live";\n'
   + 'export const other={document:"<i/>"};';
 const namespaceRelay = 'export * as group from "./namespace-record.js";';
 const namespaceSource = declarations + 'import {item} from "./namespace-record.js";\nimport "./namespace-reference.js";\n'
-  + 'const map=maps.fromLibraries({g:{parts:{p:item,q:'
+  + 'const map=maps.create({g:{parts:{p:item,q:'
   + num.replaceAll('label', 'peerLabel').replace('needed', 'peer') + '}}});'
   + '\n/* 🧪 */ map.parts.g.p.write({needed:81});'
   + '\n/* 🧭 */ map.parts.g.q.write({peer:"bad"});'

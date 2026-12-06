@@ -3,7 +3,7 @@ import type { LocusActionContext } from "hson-live/locus";
 import type { EchoLibrary } from "hson-live/echo";
 import { firstSchema } from "./fixtures/hson-schema-document/out/internal-document.js";
 const definition = { document: '<html <head/> <body/>/>', schema: firstSchema };
-const map = hsonLiveMap.fromLibraries({ page: definition });
+const map = hsonLiveMap.create({ page: definition });
 const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } });
 locus.doc.must("page").at([1]).attrs.setMany({ title: "yes" }) satisfies Promise<void>;
 locus.doc.must("page").at([1]).flags.set("hidden") satisfies Promise<void>;
@@ -78,7 +78,7 @@ async function admission() {
   // @ts-expect-error Dynamic admission preserves exact document Schema paths.
   locus.doc.must("added", firstSchema).at([2]);
   const optional: { maybe?: typeof definition } = {};
-  const local = map.addLibraries(optional);
+  const local = map.admit(optional);
   // @ts-expect-error An optional receipt entry does not guarantee admission.
   local.libraries.maybe.at([1]);
   local.libraries.maybe?.at([1]).attrs.clear();

@@ -84,7 +84,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   }
 
   for (const advance of [false, true]) {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const options: LocusRegistryOptions<typeof map> = {
       map,
       libraries: [{ name: "state", ownership: "shared" as const }],
@@ -136,7 +136,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   }
 
   {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), defaultProjection: { libraries: ["state"] }, authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
     const pair = socket_pair();
@@ -152,7 +152,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   }
 
   {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), defaultProjection: { libraries: ["state"] }, authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
     let opening = false;
@@ -186,7 +186,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
   // Content equality does not establish the retained session that produced now().
   {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_registry_locus_internal({ map, libraries: [
       { name: "state", ownership: "shared" },
       { name: "ui", ownership: "local", initializer: { json: { value: 0 } } },
@@ -245,7 +245,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   // A transferred root is only structurally admitted. Equal revision and scope
   // cannot establish that its contents were the authority's contents.
   {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
     const cut = session.now();
@@ -264,7 +264,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
   // A valid CSS value is also mutable projected state, even with an unchanged contract.
   {
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+    const map = hsonLiveMap.create({ page: { document: "<main/>" } });
     map.doc.must("page").css.sel("main").set.color("red");
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "page", ownership: "shared" }]),
       authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }) });
@@ -300,9 +300,9 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
   // Authorized interaction state is part of content convergence, not the scope digest.
   {
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main <button/>/>" } });
+    const map = hsonLiveMap.create({ page: { document: "<main <button/>/>" } });
     enable_interactions(map);
-    const emptyMap = hsonLiveMap.fromLibraries({ page: { document: "<main <button/>/>" } });
+    const emptyMap = hsonLiveMap.create({ page: { document: "<main <button/>/>" } });
     enable_interactions(emptyMap);
     const emptyLocus = create_locus_fixture({ ...authority_definitions_from_map_fixture(emptyMap, [{ name: "page", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }) });
     const emptySession = await emptyLocus.session.create({ libraries: ["page"], systemFeatures: ["interactions"] });
@@ -333,7 +333,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   // A reconnect can confirm the installed cut or must replace it at the
   // present position. Recovery is automatic and Actions wait for the cut.
   for (const mutate of [false, true]) {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const options: LocusRegistryOptions<typeof map> = { map, libraries: [{ name: "state", ownership: "shared" }],
       authorizeProjection: () => ({ libraries: ["state"] }) };
     const locus = create_locus_fixture(authority_definition_from_fixture_options(options));
@@ -364,7 +364,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   }
 
   for (const outcome of ["disposed", "rejected"] as const) {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
     const pair = socket_pair(); let detach = pair.bind(locus);
@@ -394,7 +394,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
   // Both transport listener installations roll back atomically.
   for (const stage of ["message", "close"] as const) {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
     const beforeAttachment = locus.session.debug().sessions[0]!;
@@ -421,7 +421,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   }
 
   {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] });
     const pair = socket_pair();
@@ -436,7 +436,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   }
 
   {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const session = await locus.session.create({ libraries: ["state"] }, { connection: { principalId: "alice" } });
     const pair = socket_pair();
@@ -447,7 +447,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   }
 
   {
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+    const map = hsonLiveMap.create({ page: { document: "<main/>" } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "page", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["page"] }) });
     const session = await locus.session.create({ libraries: ["page"] });
     const cut = session.now();
@@ -465,7 +465,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const StateSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
     const LocalSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
     const PanelSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`);
-    const cssSource = hsonLiveMap.fromLibraries({ panel: { document: "<aside/>", schema: PanelSchema } });
+    const cssSource = hsonLiveMap.create({ panel: { document: "<aside/>", schema: PanelSchema } });
     cssSource.doc.must("panel").css.sel("aside").set.color("red");
     const validCss = cssSource.capture().libraries[0]!.css!;
     const localDocument = (css: typeof validCss) => make_locus_application_catalog(hsonLiveMap.create(), [
@@ -495,7 +495,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     // admission assumes trusted application-authored input. Do not interpret this
     // temporary test exclusion as approval for untrusted CSS.
     // assert.throws(() => localDocument(unsafeRawText), /RAWTEXT|style|CSS/i);
-    const authority = hsonLiveMap.fromLibraries({ state: { json: { value: 0 }, schema: StateSchema } });
+    const authority = hsonLiveMap.create({ state: { json: { value: 0 }, schema: StateSchema } });
     const options: LocusRegistryOptions<typeof authority> = {
       map: authority,
       libraries: [
@@ -544,10 +544,10 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const beforeAuthorityCursor = echo.sync.appliedRev;
     let topologyCommits = 0;
     const stopTopologyCommits = echo.commits.observe(() => { topologyCommits += 1; });
-    assert.throws(() => echo_map_internal(echo).addLibraries({ ui: { json: { value: 99 } } }), /managed|authority|controlled/i);
-    assert.throws(() => echo_map_internal(echo).addLibraries({ extraPage: { document: "<main/>" } }), /managed|authority|controlled/i);
+    assert.throws(() => echo_map_internal(echo).admit({ ui: { json: { value: 99 } } }), /managed|authority|controlled/i);
+    assert.throws(() => echo_map_internal(echo).admit({ extraPage: { document: "<main/>" } }), /managed|authority|controlled/i);
     const replaySource = hsonLiveMap.create();
-    const topologyCommit = replaySource.addLibraries({ replayedLocal: { json: { value: 99 } } }).commit;
+    const topologyCommit = replaySource.admit({ replayedLocal: { json: { value: 99 } } }).commit;
     assert.throws(() => echo_map_internal(echo).replay(topologyCommit), /managed|authority|controlled/i);
     stopTopologyCommits();
     assert.equal(echo.rev, beforeTopologyRev);
@@ -672,7 +672,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
   // The composed clock and processed-authority cursor intentionally diverge.
   {
-    const map = hsonLiveMap.fromLibraries({
+    const map = hsonLiveMap.create({
       visible: { json: { value: 0 } }, hidden: { json: { value: 0 } },
     });
     const locus = create_registry_locus_internal({

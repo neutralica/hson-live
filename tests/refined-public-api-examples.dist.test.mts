@@ -9,7 +9,7 @@ await test("Public document reflection bindings follow a revision and dispose", 
   const canonical = hsonTransform.fromTrustedHtml("<main><p>Ready</p></main>").toHson().serialize();
   assert.match(hsonTransform.fromHson(canonical).toHtml().serialize(), /<main>/);
 
-  const map = hsonLiveMap.fromLibraries({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
+  const map = hsonLiveMap.create({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
   const state = map.data.must("state");
   state.at(["count"]).set(1);
   assert.equal(state.snap(["count"]), 1);
@@ -17,7 +17,7 @@ await test("Public document reflection bindings follow a revision and dispose", 
   assert.equal(typeof data, "string");
   assert.equal(data === undefined ? undefined : Hson.data.fromSource((data)).materialize(), 1);
 
-  const documents = hsonLiveMap.fromLibraries({ page: { document: '<main "Ready"/>' } });
+  const documents = hsonLiveMap.create({ page: { document: '<main "Ready"/>' } });
   const page = documents.doc.must("page");
   const binding = reflect_document(page);
   assert.equal(binding.status, "active");

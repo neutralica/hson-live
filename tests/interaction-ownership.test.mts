@@ -75,7 +75,7 @@ await test("Interaction ownership survives graph edits, replay and local element
   }
 
   function setup(sharedFeature: boolean, panelRoot = "<aside <button/>/>", sharedInitial = false) {
-    const authority = hsonLiveMap.fromLibraries({ page: { document: "<main <button/>/>", schema: PageSchema } });
+    const authority = hsonLiveMap.create({ page: { document: "<main <button/>/>", schema: PageSchema } });
     if (sharedInitial) add_interaction(authority, descriptor("shared", "page", "shared"));
     const snapshot = projected_snapshot(authority, sharedFeature);
     const client = compose_client_portable_aggregate_internal(snapshot,
@@ -317,7 +317,7 @@ await test("Interaction ownership survives graph edits, replay and local element
   }
 
   {
-    const authority = hsonLiveMap.fromLibraries({ page: { document: "<main <button/>/>", schema: PageSchema } });
+    const authority = hsonLiveMap.create({ page: { document: "<main <button/>/>", schema: PageSchema } });
     const initial = projected_snapshot(authority, false);
     const client = compose_client_portable_aggregate_internal(initial, []);
     const replica = create_echo_aggregate_replica_capability_internal(client);
@@ -354,7 +354,7 @@ await test("Interaction ownership survives graph edits, replay and local element
   }
 
   {
-    const authority = hsonLiveMap.fromLibraries({ page: { document: "<main <button/>/>", schema: PageSchema } });
+    const authority = hsonLiveMap.create({ page: { document: "<main <button/>/>", schema: PageSchema } });
     const initial = projected_snapshot(authority, false);
     const client = compose_client_portable_aggregate_internal(initial, []);
     const replica = create_echo_aggregate_replica_capability_internal(client);
@@ -370,7 +370,7 @@ await test("Interaction ownership survives graph edits, replay and local element
   }
 
   {
-    const authority = hsonLiveMap.fromLibraries({ page: { document: "<main <button/>/>", schema: PageSchema } });
+    const authority = hsonLiveMap.create({ page: { document: "<main <button/>/>", schema: PageSchema } });
     enable_interactions(authority);
     add_interaction(authority, descriptor("shared-browser", "page", "shared-browser"));
     add_interaction(authority, locus_descriptor("shared-locus", "page"));
@@ -413,7 +413,7 @@ await test("Interaction ownership survives graph edits, replay and local element
   }
 
   {
-    const authority = hsonLiveMap.fromLibraries({ page: { document: "<main <button/>/>", schema: PageSchema } });
+    const authority = hsonLiveMap.create({ page: { document: "<main <button/>/>", schema: PageSchema } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(authority, [
         { name: "page", ownership: "shared" },
         { name: "panel", ownership: "local", initializer: { document: "<aside <button/>/>", schema: PanelSchema } },

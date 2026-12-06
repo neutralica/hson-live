@@ -117,13 +117,13 @@ check("structural carriers and reserved names remain outside Data and Library ad
     assert.throws(() => Hson.data.from(value));
     assert.throws(() => ANY_DATA.certify(value));
     assert.throws(() => Hson.data.fromSource(JSON.stringify(value)));
-    assert.throws(() => hsonLiveMap.fromLibraries({ state: { json: value } }));
+    assert.throws(() => hsonLiveMap.create({ state: { json: value } }));
   }
   assert.throws(() => Hson.data`<_hson_elem "x">`);
   assert.throws(() => Hson.data.parse('<_hson_elem "x">'));
   const ordinary = { nested: [1, null, { empty: "", value: -0 }] };
   assert.deepEqual(Hson.data.from(ordinary).materialize(), ordinary);
-  assert.deepEqual(hsonLiveMap.fromLibraries({ state: { json: ordinary } }).data.state.snap(), ordinary);
+  assert.deepEqual(hsonLiveMap.create({ state: { json: ordinary } }).data.state.snap(), ordinary);
 });
 
 function assert_source_graph(input: JsonValue, expected: HsonNode): void {

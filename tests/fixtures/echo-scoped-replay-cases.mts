@@ -37,7 +37,7 @@ const listener = { event: "click", target: "element" as const, capture: false, o
   missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false, stopImmediatePropagation: false };
 
 async function fixture() {
-  const map = hsonLiveMap.fromLibraries({ parts: { parts: {
+  const map = hsonLiveMap.create({ parts: { parts: {
     leaf: { kind: "document", document: '<b hson:part @:root <span @:label "visible"/>/>', css: { color: "blue", "@:label": { opacity: ".5" } } },
     panel: { kind: "document", document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', css: { $media: { screen: { color: "red" } } } },
     green: { kind: "document", document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', css: { color: "green" } },

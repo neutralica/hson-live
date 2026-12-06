@@ -11,7 +11,8 @@ import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { document_scoped_libraries_semantically_equal as equal } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 
-import { prepare_hosted_livemap_library_add_internal, reconcile_client_projection_snapshot_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { reconcile_client_projection_snapshot_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { prepare_hosted_livemap_library_add_internal } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { create_registry_locus_internal } from "../../src/api/locus/locus.registry.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot as capture, capture_locus_session_authority_projection_snapshot as captureSession, authority_projection_as_client_composition_internal as composition } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
@@ -34,7 +35,7 @@ const css = structured_css_fixture('[hson\\:quad="footer"]{color:purple}main{dis
 const initialCatalog = [{ name: "parts", ownership: "private" }, { name: "initial", ownership: "shared" }, { name: "hidden", ownership: "private" }] as const;
 const additions = [{ name: "page", ownership: "shared" }, { name: "data", ownership: "shared" }] as const;
 const catalog = [...initialCatalog, ...additions];
-function initial() { return hsonLiveMap.fromLibraries({ parts, initial: { document: '<aside @:initial/>' }, hidden: { json: { secret: "PRIVATE_LIBRARY" } } }); }
+function initial() { return hsonLiveMap.create({ parts, initial: { document: '<aside @:initial/>' }, hidden: { json: { secret: "PRIVATE_LIBRARY" } } }); }
 function id(map: LiveMap, name: string) { const a = authority(map); return a.libraries()[a.hostedRegistry().libraries.findIndex(e => e.name === name)]!; }
 function data(map: LiveMap, name: string) { const library = map.data.must(name); if (String(library.mode) === "document") throw Error(); return library.snap(); }
 function state(map: LiveMap, name = "page") { return authority(map).scopedDocumentState(id(map, name)); }
@@ -61,7 +62,7 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
   await topology_repair_cases(check);
   await check("H0b public Locus uses private/shared and same-batch Parts without publishing their definitions", async () => {
     for (const ownership of ["private", "shared"] as const) for (const batch of [false, true]) {
-      const map = batch ? hsonLiveMap.fromLibraries({ initial: { json: 0 } }) : hsonLiveMap.fromLibraries({ parts, initial: { json: 0 } });
+      const map = batch ? hsonLiveMap.create({ initial: { json: 0 } }) : hsonLiveMap.create({ parts, initial: { json: 0 } });
       const libraries = batch ? [{ name: "initial", ownership: "shared" as const }] : [{ name: "parts", ownership }, { name: "initial", ownership: "shared" as const }];
       const { locus } = create_registry_locus_internal({ map, libraries, defaultProjection: { libraries: ["initial"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
       try {
@@ -93,7 +94,7 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
     const receiver = compose_client_projection_internal(captureSession(map, sessions, "topology", true), local_initializers({}), true);
     const r = authority(receiver), manager = {}; r.claimManagement(manager);
     try {
-      map.addLibraries({ page, data: { json: 1 } });
+      map.admit({ page, data: { json: 1 } });
       const authorized = await projection(map); sessions.update_projection("topology", before, authorized);
       const snapshot = captureSession(map, sessions, "topology", true), incoming = composition(snapshot, true);
       assert.doesNotMatch(JSON.stringify(snapshot), /PRIVATE_UNUSED_PART|PRIVATE_LIBRARY|"name":"parts"/);
@@ -121,13 +122,13 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
   });
   await check("H0b CSS-free Deck-shaped documents and local same-batch forward references retain scopes", async () => {
     const map = hsonLiveMap.create();
-    map.addLibraries({ page: { document: '<main @:root <hson-part @:slot lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>' },
+    map.admit({ page: { document: '<main @:root <hson-part @:slot lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>' },
       parts: { parts: { panel: { kind: "document", document: '<section hson:part @:root <hson-part at="leaf"/>/>' }, leaf: { kind: "document", document: '<button hson:part @:root/>' } } } });
     assert.equal(state(map).scopes.occurrences.length, 4); assert.equal(state(map).css.order.length, 0);
     const doc = map.doc.must("page"); if (doc.mode !== "document") throw Error(); assert.doesNotMatch(doc.render(), /hson-part|hson:quid/);
   });
   await check("H0b invalid final definitions, duplicate names, missing Parts and schema failures preserve the complete map", async () => {
-    const map = initial(); map.addLibraries({ page });
+    const map = initial(); map.admit({ page });
     const invalid: LiveMapDefinitions[] = [
       { earlier: { json: 2 }, bad: { document: '<hson-part lib="missing" at="x"/>' } },
       { earlier: { json: 2 }, bad: { document: '<hson-part lib="parts" at="missing"/>' } },
@@ -135,7 +136,7 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
       { earlier: page, bad: { document: '<main <hson-part lib="parts" at="panel"/>/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]) } },
       { earlier: page, bad: { parts: { broken: { kind: "document", document: '<p' } } } },
     ];
-    for (const definitions of invalid) { const verify = preserved(map); assert.throws(() => map.addLibraries(definitions)); verify(); }
+    for (const definitions of invalid) { const verify = preserved(map); assert.throws(() => map.admit(definitions)); verify(); }
   });
   await check("H0b identity exhaustion and management release or same-owner reacquisition reject obsolete candidates", async () => {
     for (const change of ["exhaust", "release", "reacquire"] as const) {
@@ -158,8 +159,8 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
   });
   await check("H0b independently accepted reentrant topology survives rejection of the outer candidate", async () => {
     const map = initial(), a = authority(map); let inner: ReturnType<typeof preserved> | undefined;
-    allocator(a.identityEpoch().owner, () => { if (!inner) { map.addLibraries({ inner: { json: 9 } }); inner = preserved(map); } return mint_hson_node_quid(); });
-    try { assert.throws(() => map.addLibraries({ page }), /changed|stale/); inner!(); assert.equal(data(map, "inner"), 9); }
+    allocator(a.identityEpoch().owner, () => { if (!inner) { map.admit({ inner: { json: 9 } }); inner = preserved(map); } return mint_hson_node_quid(); });
+    try { assert.throws(() => map.admit({ page }), /changed|stale/); inner!(); assert.equal(data(map, "inner"), 9); }
     finally { allocator(a.identityEpoch().owner, undefined); }
   });
 }

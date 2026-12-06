@@ -22,7 +22,7 @@ await test("Retained sessions recover and release projected state correctly", as
   }
   let expiry: (() => void) | undefined;
   const requests: string[][] = [];
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     page: { document: '<html <head/> <body <main <p "SSR_FIRST"/>/>/>/>' },
     state: { json: { value: "VISIBLE" } },
     extra: { json: { value: "UNREQUESTED" } },
@@ -94,7 +94,7 @@ await test("Retained sessions recover and release projected state correctly", as
   // Session HTML consumes the same legal aggregate root bound as captured state.
   {
     const text = "x".repeat(4 * 1024 * 1024 + 256);
-    const large = hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main "${text}"/>` } });
+    const large = hsonLiveMap.create({ page: { document: Hson.document`<main "${text}"/>` } });
     const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(large, [{ name: "page", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["page"] }) });
     const retained = await host.session.create({ libraries: ["page"] });
     const cut = retained.now({ html: "page" });
@@ -106,7 +106,7 @@ await test("Retained sessions recover and release projected state correctly", as
     host.dispose();
   }
   {
-    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.fromLibraries({ state: { json: {} } }), [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
+    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.create({ state: { json: {} } }), [{ name: "state", ownership: "shared" }]), authorizeProjection: () => ({ libraries: ["state"] }) });
     const retained = await host.session.create({ libraries: ["state"] }, { resumable: false });
     assert.equal(retained.credential, undefined);
     host.session.dispose();
@@ -122,7 +122,7 @@ await test("Retained sessions recover and release projected state correctly", as
     let authorizing: (() => void) | undefined;
     let updating = false;
     const started = new Promise<void>(resolve => { authorizing = resolve; });
-    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.fromLibraries({ state: { json: {} }, other: { json: {} } }), ["state", "other"].map(library => ({ name: library, ownership: "shared" }))), authorizeProjection: async ({ requested }) => {
+    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.create({ state: { json: {} }, other: { json: {} } }), ["state", "other"].map(library => ({ name: library, ownership: "shared" }))), authorizeProjection: async ({ requested }) => {
         if (updating && requested.libraries.includes("other")) {
           authorizing?.(); await new Promise<void>(resolve => { release = resolve; });
         }
@@ -150,7 +150,7 @@ await test("Retained sessions recover and release projected state correctly", as
     let nextId = "non-resumable";
     let closedId: string | undefined;
     let released: import("../src/types/locus.types.ts").LocusSession | undefined;
-    const sessionMap = hsonLiveMap.fromLibraries({ state: { json: {} } });
+    const sessionMap = hsonLiveMap.create({ state: { json: {} } });
     const host: import("../src/types/locus.types.ts").Locus<typeof sessionMap> = create_locus_fixture({ ...authority_definitions_from_map_fixture(sessionMap, [{ name: "state", ownership: "shared" }]), sessionId: () => nextId, authorizeProjection: () => ({ libraries: ["state"] }),
       authorizeFixtureAction: ({ action }) => action === "remember", actions: { remember: context => {
         if (context.origin.kind !== "session") throw new Error("Expected an operation session.");
@@ -191,7 +191,7 @@ await test("Retained sessions recover and release projected state correctly", as
     let entered: (() => void) | undefined;
     let release: (() => void) | undefined;
     const seen: Readonly<{ principal: unknown; role: unknown }>[] = [];
-    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.fromLibraries({
+    const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.create({
       base: { json: { value: "base" } }, aliceOnly: { json: { value: "ALICE" } },
       malloryOnly: { json: { value: "MALLORY" } }, privateValue: { json: { value: "PRIVATE" } },
       unrequestedValue: { json: { value: "UNREQUESTED" } },
@@ -239,7 +239,7 @@ await test("Retained sessions recover and release projected state correctly", as
 
   // A current cut retains the admitted interaction-feature contract.
   {
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" },
+    const map = hsonLiveMap.create({ page: { document: "<main/>" },
       state: { json: { value: "STATE" } }, added: { json: { value: "ADDED" } } });
     enable_interactions(map);
     const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, ["page", "state", "added"].map(library => ({
@@ -273,7 +273,7 @@ await test("Retained sessions recover and release projected state correctly", as
   // Replacement transfers the same legal >4 MiB hosted root as initial state.
   {
     const text = "x".repeat(4 * 1024 * 1024 + 256);
-    const map = hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main "${text}"/>` },
+    const map = hsonLiveMap.create({ page: { document: Hson.document`<main "${text}"/>` },
       extra: { json: { value: "REMOVE_ME" } } });
     const host = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, ["page", "extra"].map(library => ({
       name: library, ownership: "shared" as const,

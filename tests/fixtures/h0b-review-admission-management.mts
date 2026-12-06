@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { hsonLiveMap } from '../../src/index.ts';
 import { internal_livemap_aggregate_authority as authority } from '../../src/api/livemap/livemap.internal.ts';
-import { prepare_hosted_livemap_library_add_internal as prepare } from '../../src/api/livemap/livemap.libraries.ts';
+import { prepare_hosted_livemap_library_add_internal as prepare } from '../../src/api/livemap/livemap.authored-libraries.ts';
 
 // Original independent-review reproducer, with relative imports, a callable
 // wrapper and type narrowing for the permanent test gate.
 export function review_admission_management() {
   const results: boolean[] = [];
   for (const replacementWork of [false, true]) {
-    const map = hsonLiveMap.fromLibraries({
+    const map = hsonLiveMap.create({
       parts: { parts: { leaf: { kind: 'document', document: '<button hson:part @:root/>' } } },
       initial: { json: 0 },
     });

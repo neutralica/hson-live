@@ -44,7 +44,7 @@ await test("SSR bootstrap codec round trips and rejects malformed or unsupported
 
   const DataSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
   const PageSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`);
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     state: { json: { value: -0 }, schema: DataSchema },
     page: { document: `<main "ready"/>`, schema: PageSchema },
   });
@@ -162,7 +162,7 @@ await test("local SSR round trips every Data root mode", () => {
   ] as const;
   for (const { value, rule, mode } of cases) {
     const schema = SchemaHandle.fromHson(`<schema "hson:schema" type "data" root ${rule}>`);
-    const capture = hsonLiveMap.fromLibraries({ state: { json: value, schema } }).capture();
+    const capture = hsonLiveMap.create({ state: { json: value, schema } }).capture();
     assert.equal(capture.libraries.find(entry => entry.name === "state")?.mode, mode);
     const decoded = decode_ssr_bootstrap(encode_ssr_bootstrap(capture));
     assert.equal(decoded.kind, "libraries");

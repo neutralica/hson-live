@@ -5,7 +5,7 @@ import type {
   LocusDefinitionOptions, LocusLocalEntriesCheck, LocusRegistryOptions,
 } from "../../types/locus.core.types.js";
 import type { LocusLibraryCatalogEntry } from "../../types/locus.projection.types.js";
-import { admit_public_livemap_definitions, make_livemap_from_admitted_libraries_internal, make_livemap_from_locus_cut_internal } from "../livemap/livemap.libraries.js";
+import { admit_public_livemap_definitions, make_livemap_from_admitted_libraries_internal, make_livemap_from_locus_cut_internal } from "../livemap/livemap.authored-libraries.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { add_interaction } from "../interactions/interactions.js";
 import { create_registry_locus } from "./locus.registry.js";

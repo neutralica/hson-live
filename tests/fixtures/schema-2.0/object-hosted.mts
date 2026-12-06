@@ -9,7 +9,7 @@ test("governed writes, SSR continuation, Echo current replacement and selected r
   const digest = "095d5e58ed3ed2cb083fe8a57decbb92485a25fe3f0e6d1f3071bb92bb559821";
   const inputs = { state: { json: { id: "a", x: 2 }, schema, access: "shared" },
     page: { document: '<main "Ready"/>', access: "shared" } } as const;
-  const map = hsonLiveMap.fromLibraries({ state: { json: inputs.state.json, schema } });
+  const map = hsonLiveMap.create({ state: { json: inputs.state.json, schema } });
   const state = map.data.must("state");
   const object = state.at([]).asObject()!.object;
   let publications = 0;

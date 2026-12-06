@@ -74,7 +74,7 @@ check("global stylesheet ingress retains exact opaque text beside structured reg
   `;
   const tree = hsonLiveTree.fromNode({ $_tag: "main", $_content: [] }, { isolated: true });
   const other = hsonLiveTree.fromNode({ $_tag: "main", $_content: [] }, { isolated: true });
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<html <head/> <body/>/>" } });
+  const map = hsonLiveMap.create({ page: { document: "<html <head/> <body/>/>" } });
   const before = map.rev;
   tree.css.global.stylesheet(source);
   map.doc.must("page").css.stylesheet(source);

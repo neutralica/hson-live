@@ -3,16 +3,16 @@
 LiveMap owns one revisioned registry of named canonical Hson libraries. The registry is the state machine, whether it contains one library or many. Definitions select `data`, `document`, or intrinsically governed `parts`. Parts retain data-object storage but have their own public selector and validation contract.
 
 The public `hsonLiveMap` facade constructs bare local state with `create` or
-`fromLibraries`. Its `locus` member constructs an authoritative governor, and
+`create`. Its `locus` member constructs an authoritative governor, and
 its `echo` member constructs a replica governor or an endpoint-only participant.
 Those constructors return `LiveMap`, `Locus`, and `Echo` values respectively.
 
-The registry may contain zero libraries. `hsonLiveMap.create()` and `hsonLiveMap.fromLibraries({})` create a complete empty runtime at revision 0. It supports capture, restore, and observers. Rendering requires a document library. `map.addLibraries(...)` admits local libraries later as one revisioned batch.
+The registry may contain zero libraries. `hsonLiveMap.create()` and `hsonLiveMap.create({})` create a complete empty runtime at revision 0. It supports capture, restore, and observers. Rendering requires a document library. `map.admit(...)` admits local libraries later as one revisioned batch.
 
 ```ts
 import { Hson, hsonLiveMap } from "hson-live";
 
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   page: { document: "<main/>" },
 });
 
@@ -43,7 +43,7 @@ Paths are portable coordinates: data paths contain object keys and array indexes
 
 ## Construction
 
-`hsonLiveMap.fromLibraries({ name: { data, schema? } })` admits a literal Data value or an explicit Data carrier. `hsonLiveMap.fromLibraries({ name: { document, schema? } })` admits document Hson source text or a canonical Hson node. `map.addLibraries(...)` accepts the same definition shape after construction. Omitting Schema uses `ANY_DATA` or `ANY_DOCUMENT`. Exactly one `data`, `document`, or `parts` field is required. Parts forbid a supplemental Schema; document definitions may include textual `stylesheet`.
+`hsonLiveMap.create({ name: { data, schema? } })` admits a literal Data value or an explicit Data carrier. `hsonLiveMap.create({ name: { document, schema? } })` admits document Hson source text or a canonical Hson node. `map.admit(...)` accepts the same definition shape after construction. Omitting Schema uses `ANY_DATA` or `ANY_DOCUMENT`. Exactly one `data`, `document`, or `parts` field is required. Parts forbid a supplemental Schema; document definitions may include textual `stylesheet`.
 
 Data roots may be objects, arrays, strings, numbers, booleans, or null. For a string root, use `data: "hello"`. For encoded JSON or Hson source, use an explicit carrier such as `data: Hson.data.fromSource('"hello"')`. `ANY_DATA` and `ANY_DOCUMENT` are reusable broad Schemas for the complete valid data and document families.
 
@@ -57,7 +57,7 @@ body content; the API reference includes a complete-page Schema example.
 ```ts
 const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
 
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   state: { data: { count: 0 }, schema: StateSchema },
   page: { document: "<main/>" },
 });

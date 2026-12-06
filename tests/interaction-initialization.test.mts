@@ -22,7 +22,7 @@ await test("Interaction provisioning, registry limit and ownership", async () =>
     target => remove_interaction(target, descriptor.id),
   ];
   for (const mutate of mutations) {
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+    const map = hsonLiveMap.create({ page: { document: "<main/>" } });
     let expired: LiveMapStagedWriter<typeof map, void> | undefined;
     map.batch(draft => { expired = draft; });
     assert.equal(map.rev, 0);
@@ -34,7 +34,7 @@ await test("Interaction provisioning, registry limit and ownership", async () =>
   }
 
   // Both direct and batch ownership retain their existing mutation behavior.
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+  const map = hsonLiveMap.create({ page: { document: "<main/>" } });
   const aggregate = internal_livemap_aggregate_authority(map);
   const initialRegistry = aggregate.hostedRegistry();
   assert.equal(initialRegistry.libraries.filter(entry => entry.scope === "hson-internal").length, 1);
@@ -52,12 +52,12 @@ await test("Interaction provisioning, registry limit and ownership", async () =>
   assert.equal(map.rev, 5);
   assert.equal(aggregate.hostedRegistry(), initialRegistry);
 
-  const limit = hsonLiveMap.fromLibraries(Object.fromEntries(
+  const limit = hsonLiveMap.create(Object.fromEntries(
     Array.from({ length: 1_023 }, (_, index) => [`lib${index}`, { json: null }])));
   const maxRegistry = internal_livemap_aggregate_authority(limit).hostedRegistry();
   assert.equal(maxRegistry.libraries.length, 1_024);
   assert.equal(maxRegistry.libraries.at(-1)?.scope, "hson-internal");
-  assert.throws(() => limit.addLibraries({ extra: { json: 0 } }), /registry library count/);
+  assert.throws(() => limit.admit({ extra: { json: 0 } }), /registry library count/);
   assert.equal(limit.rev, 0);
   assert.equal(internal_livemap_aggregate_authority(limit).hostedRegistry(), maxRegistry);
   add_interaction(map, descriptor);

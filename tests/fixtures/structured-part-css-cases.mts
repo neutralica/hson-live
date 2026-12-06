@@ -20,10 +20,10 @@ const style: CssMap = { color: 'red', borderRadius: { value: 50, unit: '%' },
 const part = (css: unknown = style, document = nav) => ({ kind: 'document' as const, document, css });
 const sheet = (css: unknown) => structured_part_stylesheet(css, new Set(['current','previous','next']));
 function admit(css: unknown, document = nav) {
-  return hsonLiveMap.fromLibraries({ parts: { parts: { nav: part(css, document) } } } as never);
+  return hsonLiveMap.create({ parts: { parts: { nav: part(css, document) } } } as never);
 }
 function realized() {
-  return hsonLiveMap.fromLibraries({ parts: { parts: { nav: { kind: 'document', document: nav, stylesheet: ':scope{color:blue}', css: style },
+  return hsonLiveMap.create({ parts: { parts: { nav: { kind: 'document', document: nav, stylesheet: ':scope{color:blue}', css: style },
     outer: { kind: 'document', document: '<section hson:part <hson-part at="nav"/>/>', css: { padding: 3 } } } },
     page: { document: '<html <head/> <body <hson-part lib="parts" at="outer"/> <hson-part lib="parts" at="nav"/>/>/>' } });
 }
@@ -77,7 +77,7 @@ export async function structured_css_cases(check: (name: string, run: () => void
       const m = hsonLiveMap.create(), a = authority(m); let calls=0;
       allocator(a.identityEpoch().owner,()=>{calls++;return '123456789';});
       const before=m.capture();
-      try { assert.throws(()=>m.addLibraries({parts:{parts:{child:{kind:'document',document:'<i hson:part @:current/>'},nav:part({'@:current':{color:'red'}},document)}}} as never)); }
+      try { assert.throws(()=>m.admit({parts:{parts:{child:{kind:'document',document:'<i hson:part @:current/>'},nav:part({'@:current':{color:'red'}},document)}}} as never)); }
       finally { allocator(a.identityEpoch().owner,undefined); }
       assert.equal(calls,0); assert.deepEqual(m.capture(),before);
     }
@@ -87,7 +87,7 @@ export async function structured_css_cases(check: (name: string, run: () => void
       $media:{screen:{color:undefined,display:'block'}, print:undefined} };
     const expected = { width:{value:2}, $media:{screen:{display:'block'}} };
     const m = admit(css); assert.deepEqual(m.parts.must('parts').at(['nav']).snap()?.css, expected);
-    const dynamic = hsonLiveMap.create(); dynamic.addLibraries({parts:{parts:{nav:part(css)}}} as never);
+    const dynamic = hsonLiveMap.create(); dynamic.admit({parts:{parts:{nav:part(css)}}} as never);
     const p = dynamic.parts.must('parts'); assert.throws(()=>p.at(['nav']).replace(part(css) as never), /Immutable Part/);
     assert.throws(()=>dynamic.batch(w=>w.parts.must('parts').at(['nav']).replace(part(css) as never)), /Immutable Part/);
     p.at([]).asObject()!.object.setKey('second', part(css) as never);
@@ -108,29 +108,29 @@ export async function structured_css_cases(check: (name: string, run: () => void
       assert.deepEqual(l.parts.must('parts').at(['many']).snap()?.css,expected);
       assert.deepEqual(l.parts.must('parts').at(['stagedMany']).snap()?.css,expected);
     } finally { l.dispose(); }
-    assert.throws(()=>hsonLiveMap.fromLibraries({ordinary:{json:{color:undefined}}} as never));
+    assert.throws(()=>hsonLiveMap.create({ordinary:{json:{color:undefined}}} as never));
   });
   await check('atomic late CSS failures and definition/occurrence replacement preserve ownership', () => {
     const m = realized(), page=m.doc.must('page'), before=page.css.snapshot(), rev=m.rev, ledger=authority(m).identityEpoch().issued();
     assert.throws(()=>m.batch(w=>{w.doc.must('page').at([]).asElement().attrs.set('title','unpublished');
       w.parts.must('parts').at(['nav']).replace(part({colour:'red'}) as never);}));
     assert.equal(m.rev,rev);assert.equal(page.css.snapshot(),before);
-    assert.throws(()=>m.addLibraries({bad:{document:'<main <hson-part lib="parts" at="nav"/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0])}} as never));
+    assert.throws(()=>m.admit({bad:{document:'<main <hson-part lib="parts" at="nav"/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0])}} as never));
     assert.equal(page.css.snapshot(),before);assert.equal(authority(m).identityEpoch().issued(),ledger);
     const deferred=m.parts.must('parts').at(['nav']).write();
     const markup=page.render();
     assert.throws(()=>m.parts.must('parts').at(['nav']).replace(part({color:'magenta'}) as never), /Immutable Part/);
     assert.equal(page.render(),markup);
-    m.addLibraries({later:{document:deferred}});
+    m.admit({later:{document:deferred}});
     assert.match(m.doc.must('later').css.snapshot(),/color:red/);
     assert.doesNotMatch(m.doc.must('later').css.snapshot(),/color:magenta/);
     assert.equal(page.css.snapshot(),before); // existing occurrences are independent of future source edits
     const connector=m.parts.must('parts').at(['nav']).write({}); assert.match(connector,/hson-part/);
   });
   await check('renamed fields reject old forms and document css facade keeps its semantics', () => {
-    const m=hsonLiveMap.fromLibraries({page:{document:'<main/>',stylesheet:'main{color:red}'}});
+    const m=hsonLiveMap.create({page:{document:'<main/>',stylesheet:'main{color:red}'}});
     assert.match(m.doc.page.css.snapshot(),/red/);m.doc.page.css.stylesheet('main{color:blue}');assert.doesNotMatch(m.doc.page.css.snapshot(),/red/);
-    assert.throws(()=>hsonLiveMap.fromLibraries({page:{document:'<main/>',css:'main{color:red}'}} as never));
+    assert.throws(()=>hsonLiveMap.create({page:{document:'<main/>',css:'main{color:red}'}} as never));
     assert.throws(()=>admit('p{color:red}'));
   });
   await check('LiveTree setters share declaration validation and undefined deletion', () => {

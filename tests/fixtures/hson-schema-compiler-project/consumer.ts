@@ -51,7 +51,7 @@ const child: JsonFromSchema<typeof TreeSchema> | undefined = tree.children[0];
 declare const page: DocumentSchemaGraph<typeof PageSchema>;
 const pageRoot: "_hson_root" = page.$_tag;
 
-const map = hsonLiveMap.fromLibraries({ state: { schema: RecordSchema, json: { name: "Ada", age: 3, status: "ready", choice: "left", flags: [true], pair: ["x", 1] } } });
+const map = hsonLiveMap.create({ state: { schema: RecordSchema, json: { name: "Ada", age: 3, status: "ready", choice: "left", flags: [true], pair: ["x", 1] } } });
 map.data.must("state").at(["age"]).set(4);
 map.data.must("state").at(["flags"]).replace([false, true]);
 // @ts-expect-error Mutation candidates retain member types.
@@ -60,14 +60,14 @@ map.data.must("state").at(["age"]).set("four");
 map.data.must("state").at(["status"]).set("waiting");
 
 // Admission fixes the governing proof, including through later equal no-op use.
-const admittedDocument = hsonLiveMap.fromLibraries({ home: { document: '<html <head/> <body <main id="hero" <section "body"/>/>/>/>', schema: CompletedPageSchema } });
+const admittedDocument = hsonLiveMap.create({ home: { document: '<html <head/> <body <main id="hero" <section "body"/>/>/>/>', schema: CompletedPageSchema } });
 admittedDocument.doc.must("home").schema.use(CompletedPageSchema);
 const exactDocumentGetter: typeof CompletedPageSchema = admittedDocument.doc.must("home").schema.get();
 const admittedText: string | undefined = admittedDocument.doc.must("home").at([1, 0, 0, 0]).snap();
 admittedDocument.doc.must("home").at([2]);
 // @ts-expect-error Admitted text endpoints do not expose element attributes.
 admittedDocument.doc.must("home").at([1, 0, 0, 0]).attrs;
-const admittedData = hsonLiveMap.fromLibraries({ record: { json: { name: "Ada", age: 3, status: "ready", choice: "left", flags: [true], pair: ["x", 1] }, schema: RecordSchema } });
+const admittedData = hsonLiveMap.create({ record: { json: { name: "Ada", age: 3, status: "ready", choice: "left", flags: [true], pair: ["x", 1] }, schema: RecordSchema } });
 const exactDataGetter: typeof RecordSchema = admittedData.data.must("record").schema.get();
 admittedData.data.must("record").schema.use(RecordSchema);
 // @ts-expect-error Admitted Data mutations retain member types.
@@ -75,7 +75,7 @@ admittedData.data.must("record").at(["age"]).set("four");
 // @ts-expect-error Admitted Data paths reject undeclared members.
 admittedData.data.must("record").at(["missing"]);
 
-const broad = hsonLiveMap.fromLibraries({ home: { document: '<main/>', schema: ANY_DOCUMENT }, record: { json: { name: "Ada" }, schema: ANY_DATA } });
+const broad = hsonLiveMap.create({ home: { document: '<main/>', schema: ANY_DOCUMENT }, record: { json: { name: "Ada" }, schema: ANY_DATA } });
 broad.doc.must("home").schema.use(CompletedPageSchema);
 broad.data.must("record").schema.use(RecordSchema);
 // @ts-expect-error Prohibited post-admission use cannot prove a different governing Schema.
@@ -93,7 +93,7 @@ const afterCatch: typeof RecordSchema = broad.data.must("record").schema.get();
 admittedDocument.doc.must("home").schema.use(twinSchema);
 
 export function refinedHomeLibrary() { return admittedDocument.doc.must("home"); }
-const publicRefined = hsonLiveMap.fromLibraries({
+const publicRefined = hsonLiveMap.create({
   home: { document: '<html <head/> <body <main id="hero" <section "body"/>/>/>/>', schema: CompletedPageSchema },
   second: { document: '<html <head/> <body <main id="hero" <section "other"/>/>/>/>', schema: CompletedPageSchema },
 });

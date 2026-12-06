@@ -18,7 +18,7 @@ function check(name: string, run: () => void): void {
   process.stdout.write(`ok ${++checks} - ${name}\n`);
 }
 const Schema = Hson.schema`<hson:schema:data <object <'value' <any>>>>`;
-const registry = (value: JsonValue) => hsonLiveMap.fromLibraries({ state: { json: { value }, schema: Schema } });
+const registry = (value: JsonValue) => hsonLiveMap.create({ state: { json: { value }, schema: Schema } });
 const record = (entries: readonly (readonly [string, JsonValue])[]): Record<string, JsonValue> => {
   const result: Record<string, JsonValue> = Object.create(null);
   for (const [key, value] of entries) result[key] = value;

@@ -35,7 +35,7 @@ async function connect_feed(locus: Locus, session: LocusSession) {
 
 async function checkAcceptance() {
   const Count = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
-  const map = hsonLiveMap.fromLibraries({ a: { json: { count: 0 }, schema: Count }, b: { json: { count: 0 }, schema: Count },
+  const map = hsonLiveMap.create({ a: { json: { count: 0 }, schema: Count }, b: { json: { count: 0 }, schema: Count },
     page: { document: "<main/>" } });
   enable_interactions(map);
   const engine = internal_livemap_aggregate_authority(map);
@@ -96,14 +96,14 @@ async function checkAcceptance() {
     const system = await normalize_locus_effective_projection(policy(), { libraries: ["a"], systemFeatures: ["interactions"] });
     assert.notEqual(projected_registry_digest(plain), projected_registry_digest(system));
     assert.equal(projected_registry_digest(system), uncached(system));
-    const other = hsonLiveMap.fromLibraries({ a: { json: "different root mode and Schema" } });
+    const other = hsonLiveMap.create({ a: { json: "different root mode and Schema" } });
     const otherEngine = internal_livemap_aggregate_authority(other);
     const otherPolicy = make_locus_hosted_projection_policy(otherEngine.hostedRegistry(), otherEngine.hostedPosition().authority,
       [{ name: "a", ownership: "shared" }], undefined, () => ({ libraries: ["a"] }));
     const otherSelection = await normalize_locus_effective_projection(otherPolicy, { libraries: ["a"] });
     assert.notEqual(projected_registry_digest(otherSelection), projected_registry_digest(plain));
     assert.equal(projected_registry_digest(otherSelection), uncached(otherSelection));
-    const partsMap = hsonLiveMap.fromLibraries({ components: { parts: {
+    const partsMap = hsonLiveMap.create({ components: { parts: {
       button: { kind: "document", document: "<button hson:part/>" },
     } } });
     const partsEngine = internal_livemap_aggregate_authority(partsMap);

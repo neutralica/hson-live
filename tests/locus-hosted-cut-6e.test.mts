@@ -23,7 +23,7 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
     passive: false, missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false, stopImmediatePropagation: false });
 
   function hostile_map() {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     page: { document: '<main <p "PERMITTED_HTML_SENTINEL"/>/>', schema: Page },
     permittedData: { json: { value: "PERMITTED_ROOT_SENTINEL" }, schema: Data },
     PRIVATE_NAME_SENTINEL: { json: { PRIVATE_SCHEMA_SENTINEL: "PRIVATE_ROOT_SENTINEL" }, schema: Private },
@@ -180,7 +180,7 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
   locus.dispose();
 
   // Local rendering remains independent of hosted authorization.
-  const local = hsonLiveMap.fromLibraries({ page: { document: '<main <p "LOCAL_CUT"/>/>', schema: Page } });
+  const local = hsonLiveMap.create({ page: { document: '<main <p "LOCAL_CUT"/>/>', schema: Page } });
   assert.match(local.cut({ html: "page" }).html, /LOCAL_CUT/);
 
   // The same hostile authority fixture crosses an actual SSR -> live -> current
@@ -296,7 +296,7 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
   // A registry of cardinality one uses precisely the same session, cut, live, and
   // recovery machinery. The framework slot stays outside application selection.
   {
-    const oneMap = hsonLiveMap.fromLibraries({ page: { document: '<main <p "ONE_LIBRARY_HTML"/>/>', schema: Page } });
+    const oneMap = hsonLiveMap.create({ page: { document: '<main <p "ONE_LIBRARY_HTML"/>/>', schema: Page } });
     const emptyLocus = hsonLiveMap.locus.create({  });
     assert.deepEqual(locus_map_internal(emptyLocus).capture().registry.libraries.map(entry => entry.scope), ["hson-internal"]);
     emptyLocus.dispose();

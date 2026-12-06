@@ -16,8 +16,8 @@ import { corrupt_tagged_payload, exact_tagged_payload, invalid_tagged_graphs, ta
 /** The same malformed inner-payload controls execute in Node and actual Workers. */
 export function strict_tagged_receiver_controls(): Readonly<{ snapshotRejections: number; actionRejections: number; replayRejections: number }> {
   const Page = Hson.schema`<hson:schema:document any>`;
-  const source = hsonLiveMap.fromLibraries({ state: { json: { items: ["a", "b"] } }, page: { document: "<main/>", schema: Page } });
-  const target = hsonLiveMap.fromLibraries({ state: { json: { items: ["old", "state"] } }, page: { document: "<main/>", schema: Page } });
+  const source = hsonLiveMap.create({ state: { json: { items: ["a", "b"] } }, page: { document: "<main/>", schema: Page } });
+  const target = hsonLiveMap.create({ state: { json: { items: ["old", "state"] } }, page: { document: "<main/>", schema: Page } });
   const page = target.doc.must("page");
   if (page.mode !== "document") throw new Error("Expected page.");
   const subject = acquire_document_identity(page.document, { kind: "path", path: [0] });
@@ -111,7 +111,7 @@ export function strict_tagged_receiver_controls(): Readonly<{ snapshotRejections
     ] }] },
   ] }), true);
 
-  const author = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: Page } });
+  const author = hsonLiveMap.create({ page: { document: "<main/>", schema: Page } });
   const authority = internal_livemap_aggregate_authority(author);
   const client = make_livemap_client_composition_from_portable_aggregate_internal(capture_current_test_snapshot(authority));
   const receiving = open_test_ordinary_receiver(client);

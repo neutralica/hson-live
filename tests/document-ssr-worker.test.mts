@@ -7,9 +7,9 @@ import { repository_typescript_worker } from "./helpers/repository-typescript-wo
 import { test } from "node:test";
 
 await test("Document SSR Worker parity including large bootstrap and invalid admission", async () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: `<main <p "worker"/>/>`, schema: SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>`) } });
+  const map = hsonLiveMap.create({ page: { document: `<main <p "worker"/>/>`, schema: SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>`) } });
   const node = map.cut({ html: "page" });
-  const largeMap = hsonLiveMap.fromLibraries({ page: { document: `<main "worker-large:${"x".repeat(5 * 1_024 * 1_024)}"/>`, schema: SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`) } });
+  const largeMap = hsonLiveMap.create({ page: { document: `<main "worker-large:${"x".repeat(5 * 1_024 * 1_024)}"/>`, schema: SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`) } });
   const largeLibs = largeMap.cut({ html: "page" }).libs;
   const worker = await new Promise<Readonly<{
     html: string;

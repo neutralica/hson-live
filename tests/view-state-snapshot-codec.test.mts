@@ -246,8 +246,8 @@ check("exact codec round-trips nested identity but public restore rejects those 
   assert.notEqual(decoded.root.$_content[0], capture.root.$_content[0]);
 
   const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-  const target = hson.liveMap.fromLibraries({ page: { document: element_capture(node("aside"), 0).root, schema } });
-  assert.throws(() => hson.liveMap.fromLibraries({ page: { document: decoded.root, schema } }));
+  const target = hson.liveMap.create({ page: { document: element_capture(node("aside"), 0).root, schema } });
+  assert.throws(() => hson.liveMap.create({ page: { document: decoded.root, schema } }));
   assert.equal(target.rev, 0);
   assert.equal(target.doc.must("page").document.byQuid("000000001"), undefined);
 });

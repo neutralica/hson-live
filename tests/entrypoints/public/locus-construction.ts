@@ -1,5 +1,5 @@
 import { Hson, type HsonDataValue } from "hson-live/hson";
-import * as hsonLiveMap from "hson-live/livemap";
+import { hsonLiveMap } from "hson-live/livemap";
 
 import type { LocusActionContext, LocusActionTerminalOutcome } from "hson-live/locus";
 import type { HsonSchema } from "hson-live";
@@ -16,7 +16,7 @@ const definitions = {
   count: { json: { value: 1 }, schema: Count },
   page: { document: "<main/>", schema: Page },
 } as const;
-const direct = hsonLiveMap.fromLibraries(definitions);
+const direct = hsonLiveMap.create(definitions);
 const authorityDefinitions = {
   count: { ...definitions.count, access: "shared" },
   page: { ...definitions.page, stylesheet: sheet, access: "private" },
@@ -60,7 +60,7 @@ const dynamicRead = ctx.data.must(dynamicName);
 dynamicRead.render();
 ctx.doc.must(dynamicName).render();
 declare const RefinedPage: HsonSchema<{ readonly title: string }, "document">;
-const refinedMap = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: RefinedPage } });
+const refinedMap = hsonLiveMap.create({ page: { document: "<main/>", schema: RefinedPage } });
 declare const refinedCtx: LocusActionContext<typeof refinedMap>;
 const refinedRead = refinedCtx.doc.must("page");
 const refinedSchema: HsonSchema<{ readonly title: string }, "document"> = refinedRead.schema.get();
@@ -82,7 +82,7 @@ void [noStageLib, noStageAdmission];
 // @ts-expect-error Synchronous stage callbacks cannot add topology.
 void locus.stage((loc) => { loc.admit({ added: { json: 1 } }); });
 // @ts-expect-error LiveMap batches cannot add topology.
-direct.batch((map) => { map.addLibraries({ added: { json: 1 } }); });
+direct.batch((map) => { map.admit({ added: { json: 1 } }); });
 // @ts-expect-error Runtime Locus addition excludes local initializers.
 void locus.admit({ local: { json: 1, access: "local" } });
 // @ts-expect-error Locus construction cannot accept journal configuration.

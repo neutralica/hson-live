@@ -28,7 +28,7 @@ export function fixture(size, operation) {
   const value = operation==='investigation-leaf'
     ? {rows:Array.from({length:size},(_,id)=>({id,label:'row'+id,score:-0})),flag:true}
     : operation==='schema' ? {rows:rows.map(r=>r.score)} : {rows, small:{a:0,b:0,c:0,d:0}, names:{a:1,b:2,c:3}};
-  const map = hsonLiveMap.fromLibraries({state:{json:value,...(operation==='schema'?{schema}:{})}});
+  const map = hsonLiveMap.create({state:{json:value,...(operation==='schema'?{schema}:{})}});
   const library=map.data.must('state'), engine=internal_livemap_aggregate_authority(map), index=Math.floor(size/2);
   let counter=0, toggle=false, host, replica, client;
   if(operation==='locus' || operation==='echo') host=create_locus_hosted_aggregate_internal({map});
@@ -60,7 +60,7 @@ export function fixture(size, operation) {
   return {action,dispose:()=>{host?.dispose();replica?.dispose();}, map};
 }
 export function interactionFixture() {
-  const map=hsonLiveMap.fromLibraries({page:{document:'<main/>'}});enable_interactions(map);
+  const map=hsonLiveMap.create({page:{document:'<main/>'}});enable_interactions(map);
   const descriptor={id:'button',subject:{library:'page',path:[0]},listener:{event:'click',target:'element',capture:false,once:false,passive:false,missingTarget:'throw',preventDefault:false,stopPropagation:false,stopImmediatePropagation:false},kind:'browser',key:'run',args:null};
   add_interaction(map,descriptor);let i=0;
   return {action:()=>replace_interaction(map,{...descriptor,args:++i}),dispose:()=>{},map};

@@ -38,13 +38,13 @@ export function css_selector_cases(check: (name: string, run: () => void) => voi
   });
 
   check("unsupported structured composition rejects whole definitions before publication or identity", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<main/>' } });
     const before = map.capture(), rev = map.rev;
     let commits = 0;
     const off = map.commits.observe(() => commits++);
     try {
       for (const key of unsupported) {
-        assert.throws(() => map.addLibraries({ parts: { parts: { sample: { kind: 'document', document: '<main hson:part/>',
+        assert.throws(() => map.admit({ parts: { parts: { sample: { kind: 'document', document: '<main hson:part/>',
           css: { color: 'red', '& .valid': { color: 'green' }, [key]: { color: 'blue' } } as never } } } }), key);
         assert.deepEqual(map.capture(), before); assert.equal(map.rev, rev); assert.equal(commits, 0);
       }
@@ -52,7 +52,7 @@ export function css_selector_cases(check: (name: string, run: () => void) => voi
   });
 
   check("textual lists and nested Parts retain ownership, opaque arguments and correspondence", () => {
-    const map = hsonLiveMap.fromLibraries({ parts: { parts: {
+    const map = hsonLiveMap.create({ parts: { parts: {
       child: { kind: 'document', document: '<button hson:part @:label/>',
         css: { '@:label': { '&:future("a&b",inner(a,b))': { color: 'red' } } } },
       outer: { kind: 'document', document: '<main hson:part <hson-part at="child"/>/>', stylesheet: '.a,#b { & > .child {opacity:.5} }' },
@@ -66,7 +66,7 @@ export function css_selector_cases(check: (name: string, run: () => void) => voi
       stylesheet: String.raw`.x:future([hson\:quad="label"]){color:red}` }), /Immutable Part/);
     assert.deepEqual(map.parts.must('parts').snap(), before); assert.equal(page.css.snapshot(), snapshot);
     assert.equal(map.rev, rev); assert.equal(runtime.identityEpoch().issued().size, ledger.size);
-    const plain = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } }).doc.must('page');
+    const plain = hsonLiveMap.create({ page: { document: '<main/>' } }).doc.must('page');
     plain.css.stylesheet('.a,.b{color:green}.x:future(&,:scope){color:red}');
     assert.equal(plain.css.snapshot(), '.a,.b{color:green}.x:future(&,:scope){color:red}');
   });
@@ -348,7 +348,7 @@ export function css_selector_cases(check: (name: string, run: () => void) => voi
   });
 
   check("bound global forwarding uses recursive CssMap and one governed transition", () => {
-    const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+    const map: LiveMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
     const page = map.doc.must('page'), binding = { document: page, hosted: false, active: true };
     const bound = bound_document_css_api(binding).media('screen').sel('.card');
     let commits = 0; const stop = map.commits.observe(() => commits++);
@@ -376,7 +376,7 @@ export function css_selector_cases(check: (name: string, run: () => void) => voi
   });
 
   check("Document maps share declaration qualification and explicit undefined deletion", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
     const css = map.doc.must('page').css, handle = css.sel('.card');
     handle.setMany({ color: 'navy', '--tone': 'gold', width: { value: 2, unit: 'rem' },
       _hover: { color: 'red', '--tone': 'green' }, __before: { color: 'blue', content: '"custom"' } });
@@ -395,7 +395,7 @@ export function css_selector_cases(check: (name: string, run: () => void) => voi
   });
 
   check("Document direct lists retain pseudo placement, atomic revisions, values and deletion", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
     const css = map.doc.must('page').css, handle = css.media('screen').sel('.a,.b');
     let commits = 0; const off = map.commits.observe(() => commits++);
     try {

@@ -161,7 +161,7 @@ export type PartLibrarySource = Readonly<{
 }>;
 export type PartSourceBatch = Readonly<{
   call: ts.CallExpression;
-  operation: "fromLibraries" | "create" | "admit" | "addLibraries";
+  operation: "create" | "admit";
   receiver: ts.Expression;
   location: PartSourceLocation;
   /** The producer and every supported authority dependency are syntactically eligible. */
@@ -1145,11 +1145,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const definitions = coordinateRecord(admission.definitions, batchWork, 0, "batch");
           const fields = coordinateFields(definitions, batchWork);
           const qualifiedBatch = eligible && definitions?.qualified && !batchWork.exhausted;
-          const incremental = admission.operation === "admit" || admission.operation === "addLibraries";
+          const incremental = admission.operation === "admit";
           const owner = eligible && declarationSite(node) && !node.arguments.some(typescript.isSpreadElement) && (!incremental || sources.declarationSource(admission.receiver) === admission.owner)
             && eventOwnerDomain(admission.owner) ? admission.owner : undefined;
-          const hosted = admission.operation === "create" || admission.operation === "admit";
-          const mayRestore = admission.operation === "create" && sources.locusMayRestore(node.arguments[1]);
+          const hosted = admission.family === "locus";
+          const mayRestore = hosted && admission.operation === "create" && sources.locusMayRestore(node.arguments[1]);
           const literalBatch = owner !== undefined && fields?.complete === true && directRecord(admission.definitions) !== undefined;
           const libraries: PartLibrarySource[] = [];
           for (const entry of fields?.fields ?? []) {

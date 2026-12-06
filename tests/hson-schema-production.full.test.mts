@@ -6,7 +6,7 @@ import { Hson, HsonDataValue, hsonLiveMap } from "../src/index.js";
 import { interaction_schema_internal } from "../src/api/interactions/interactions.projection.js";
 import { make_livemap_registry_authority } from "../src/api/livemap/livemap.core.js";
 import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.js";
-import { admit_public_livemap_definitions } from "../src/api/livemap/livemap.libraries.js";
+import { admit_public_livemap_definitions } from "../src/api/livemap/livemap.authored-libraries.js";
 import { HsonSchemaError } from "../src/api/livemap/livemap.error.js";
 import {
   ANY_DOCUMENT, HsonSchema, admit_authored_hson_schema, compiled_hson_schema_of, hson_schema_digest,
@@ -247,7 +247,7 @@ test("named any shadows typed wildcards and productive recursive wildcards retai
   for (const input of [{ any: 2, rest: 2 }, { any: "x", rest: false }, { any: "x", id: 2 }]) {
     assert.throws(() => mixed.certify(input), HsonSchemaError);
   }
-  const map = hsonLiveMap.fromLibraries({ state: { json: { any: "x", rest: 2 }, schema: mixed } });
+  const map = hsonLiveMap.create({ state: { json: { any: "x", rest: 2 }, schema: mixed } });
   const state = map.data.must("state");
   state.at(["rest"]).set(3);
   const revision = map.rev;

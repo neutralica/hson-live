@@ -9,7 +9,7 @@ import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.a
 import { is_Node } from "../src/core/node-guards.ts";
 
 test("a reentrant Data watch preserves delivery-time reads and commit-positioned Document evidence", () => {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     state: { json: { count: 0 } },
     page: { document: '<html title="initial" <head/> <body/>/>' },
   });
@@ -43,7 +43,7 @@ test("a reentrant Data watch preserves delivery-time reads and commit-positioned
 });
 
 test("Locus requests the bounded publication while the candidate is pending", async () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { count: 0 } } });
+  const map = hsonLiveMap.create({ state: { json: { count: 0 } } });
   const aggregate = internal_livemap_aggregate_authority(map);
   let token: PreparedLiveMapAuthorityTransition | undefined;
   let checked: unknown, published: unknown;
@@ -79,7 +79,7 @@ test("Locus requests the bounded publication while the candidate is pending", as
 });
 
 test("standalone scoped CSS publishes the owned operation it admitted", () => {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     parts: { parts: { item: { kind: "document", document: '<button hson:part/>', stylesheet: ':scope{color:red}' } } },
     page: { document: '<main <hson-part @:part lib="parts" at="item"/>/>' },
   });
@@ -99,7 +99,7 @@ test("standalone scoped CSS publishes the owned operation it admitted", () => {
 });
 
 test("authored Part insertion qualifies the original operand in its candidate slot", () => {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     parts: { parts: { item: { kind: "document", document: '<button hson:part "Ok"/>' } } },
     page: { document: "<main <i/>/>" },
   });

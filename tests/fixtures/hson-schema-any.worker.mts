@@ -11,7 +11,7 @@ const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'args' <any> '
 const canonical = Hson.canonical`<args [null, true, -0] payload <z 1 a <nested []>>>`;
 const certified = schema.certify(Hson.data.fromSource(canonical));
 const exact = Hson.data.fromSource(Hson.canonical`<'10' -0 '2' <__proto__ true>>`);
-const map = hsonLiveMap.fromLibraries({ state: { json: { args: -0, payload: { z: 1, a: [] } }, schema } });
+const map = hsonLiveMap.create({ state: { json: { args: -0, payload: { z: 1, a: [] } }, schema } });
 const state = map.data.must("state");
 state.at(["payload"]).replace({ second: [], first: { nested: true } });
 const relational: HsonSchema = Hson.schema`<hson:schema:data <object <
@@ -32,7 +32,7 @@ assert.deepEqual(emptyCapture.registry.libraries.map(({ name, scope, mode }) => 
 assert.deepEqual(emptyCapture.libraries.map(({ name, mode, root }) => ({
   name, mode, state: snap_live_path(decode_hosted_root(root), []),
 })), [{ name: "@hson/canonical-interactions", mode: "data-object", state: { descriptors: [] } }]);
-const primitive = hsonLiveMap.fromLibraries({ value: { json: 7, schema: ANY_DATA } });
+const primitive = hsonLiveMap.create({ value: { json: 7, schema: ANY_DATA } });
 const broadDocument = Hson.document`<main <p "worker"/>/>`;
 
 parentPort?.postMessage({

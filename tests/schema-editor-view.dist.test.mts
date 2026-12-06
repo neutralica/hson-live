@@ -304,7 +304,7 @@ check("a Schema at end of file needs neither a semicolon nor a trailing newline"
 check("initial Schema admission refines immediately while post-admission use never mints proof", () => {
   const declaration = 'export const Page = Hson.schema`<hson:schema:document any>`;';
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n';
-  const map = 'const map = hsonLiveMap.fromLibraries({ home: { document: `<html <head/> <body <main "hello"/>/>/>` } });\n';
+  const map = 'const map = hsonLiveMap.create({ home: { document: `<html <head/> <body <main "hello"/>/>/>` } });\n';
   const exact = 'const exact: typeof Page = map.doc.must("home").schema.get();\nconst text: string | undefined = map.doc.must("home").at([1, 0, 0]).snap();\n';
   const broad = `${prefix}${declaration}\n${map}${exact}`;
   const attempted = `${prefix}${declaration}\n${map}map.doc.must("home").schema.use(Page);\n${exact}`;
@@ -414,12 +414,12 @@ const P = Hson.schema\`<hson:schema:document any>\`;
     ['hsonLiveMap.locus.create({ deck: { json: { name: 42 }, schema: S } }, {});', 1],
     ['const cut = hsonLiveMap.locus.create({ deck: { json: { name: "saved" }, schema: S } }).cut(); hsonLiveMap.locus.create({ deck: { json: { name: 42 }, schema: S } }, { restore: cut });', 0],
     ['const loc = hsonLiveMap.locus.create({}); loc.admit({ deck: { json: { name: 42 }, schema: S } });', 1],
-    ['const map = hsonLiveMap.create(); map.addLibraries({ deck: { json: { name: 42 }, schema: S } });', 1],
-    ['const map = hsonLiveMap.fromLibraries({ deck: { json: { name: 42 } } }); map.data["deck"].schema.use(S);', 0],
+    ['const map = hsonLiveMap.create(); map.admit({ deck: { json: { name: 42 }, schema: S } });', 1],
+    ['const map = hsonLiveMap.create({ deck: { json: { name: 42 } } }); map.data["deck"].schema.use(S);', 0],
     ['const loc = hsonLiveMap.locus.create({ deck: { json: { name: 42 } } }); loc.data.must("deck", S);', 0],
-    ['const map = hsonLiveMap.fromLibraries({ deck: { json: { name: 42 } } }); map.data("deck", S);', 0],
-    ['const map = hsonLiveMap.fromLibraries({ deck: { json: { name: 42 } } }); map.data("deck")?.schema.use(S);', 0],
-    ['declare const rest: object; const map = hsonLiveMap.fromLibraries({ deck: { json: { name: 42 }, ...rest } }); map.data.deck.schema.use(S);', 0],
+    ['const map = hsonLiveMap.create({ deck: { json: { name: 42 } } }); map.data("deck", S);', 0],
+    ['const map = hsonLiveMap.create({ deck: { json: { name: 42 } } }); map.data("deck")?.schema.use(S);', 0],
+    ['declare const rest: object; const map = hsonLiveMap.create({ deck: { json: { name: 42 }, ...rest } }); map.data.deck.schema.use(S);', 0],
     ['declare const value: unknown; hsonLiveMap.locus.create({ deck: { json: value, schema: S } });', 0],
     ['const loc = { admit(defs: unknown) {} }; loc.admit({ deck: { json: { name: 42 }, schema: S } });', 0],
     ['const other = { locus: { create(defs: unknown) {} } }; other.locus.create({ deck: { json: { name: 42 }, schema: S } });', 0],
@@ -439,7 +439,7 @@ check("official candidates reject consumer filename collisions with the supplied
   for (const host of hosts) for (const entrypoint of ["hson-live", "hson-live/livemap"]) {
     const test = project(`host-ownership-${host.version}-${entrypoint.replaceAll("/", "-")}`, {
       "src/types/locus.core.types.ts": 'export interface Other { admit(definitions: unknown): void }',
-      "dist/types/livemap.types.d.ts": 'export interface OtherMap { addLibraries(definitions: unknown): void }',
+      "dist/types/livemap.types.d.ts": 'export interface OtherMap { admit(definitions: unknown): void }',
       "index.ts": `import { Hson, type HsonData } from "hson-live/hson";
 import { hsonLiveMap } from "${entrypoint}";
 import type { Other } from "./src/types/locus.core.types.js";
@@ -448,10 +448,10 @@ const S = Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;
 declare const other: Other;
 declare const otherMap: OtherMap;
 other.admit({ fake: { json: { name: 42 }, schema: S } });
-otherMap.addLibraries({ fake: { json: { name: 42 }, schema: S } });
+otherMap.admit({ fake: { json: { name: 42 }, schema: S } });
 const loc = hsonLiveMap.locus.create({});
 loc.admit({ actual: { json: { name: 42 }, schema: S } });
-const map = hsonLiveMap.fromLibraries({ actual: { json: { name: 42 }, schema: S } });
+const map = hsonLiveMap.create({ actual: { json: { name: 42 }, schema: S } });
 map.data["actual"].schema.use(S);
 const exact: typeof S = map.data.actual.schema.get();
 const value: HsonData<typeof S> = Hson.data\`<name 42>\`;
@@ -497,37 +497,36 @@ check("constructor ownership uses official called declarations without instantia
     const calls: readonly (readonly [string, boolean])[] = [
       ['api.locus.create({ bad: { json: { name: 42 }, schema: S } })', official],
       ['api["locus"]["create"]({ bad: { json: { name: 42 }, schema: S } }, {})', official],
-      ['api.fromLibraries({ bad: { json: { name: 42 }, schema: S } })', official],
+      ['api.create({ bad: { json: { name: 42 }, schema: S } })', official],
       ['namespace.locus.create({ bad: { json: { name: 42 }, schema: S } })', official],
-      ['namespace.fromLibraries({ bad: { json: { name: 42 }, schema: S } })', official],
+      ['namespace.hsonLiveMap.create({ bad: { json: { name: 42 }, schema: S } })', official],
       ['rootApi.locus.create({ bad: { json: { name: 42 }, schema: S } })', true],
       ['unrelated.locus.create({ bad: { json: { name: 42 }, schema: S } })', false],
       ['unrelated.create({ bad: { json: { name: 42 }, schema: S } })', false],
       ['collision.create({ bad: { json: { name: 42 }, schema: S } })', false],
-      ['collision.fromLibraries({ bad: { json: { name: 42 }, schema: S } })', false],
       ['typed.locus.create({ bad: { json: { name: 42 }, schema: S } })', false],
       ['api["locus"][key]({ bad: { json: { name: 42 }, schema: S } })', false],
     ];
     const test = project(`constructor-${host.version}-${installation}`, {
       "src/api/locus/locus.public.ts": `export const collision = {
-  create(definitions: unknown) {}, fromLibraries(definitions: unknown) {}
+  create(definitions: unknown) {}
 };`,
-      "bridge.ts": `import { hsonLiveMap as mapValue, locus as locusValue, fromLibraries as localValue } from ${JSON.stringify(join(root, "dist/api/livemap/index.js"))};
-export { mapValue as hsonLiveMap, locusValue as locus, localValue as fromLibraries };`,
+      "bridge.ts": `import { hsonLiveMap as mapValue, locus as locusValue } from ${JSON.stringify(join(root, "dist/api/livemap/index.js"))};
+export { mapValue as hsonLiveMap, locusValue as locus };`,
       "replacement.ts": `import { hsonLiveMap as original } from ${JSON.stringify(join(root, "dist/api/livemap/index.js"))};
 const unrelated: typeof original.locus.create = () => { throw new Error("This is not a Hson operation"); };
-const unrelatedLocal: typeof original.fromLibraries = () => { throw new Error("Not Hson"); };
-const replacement = { ...original, locus: { ...original.locus, create: unrelated }, fromLibraries: unrelatedLocal };
+const unrelatedLocal: typeof original.create = () => { throw new Error("Not Hson"); };
+const replacement = { ...original, locus: { ...original.locus, create: unrelated }, create: unrelatedLocal };
 declare const uncertain: boolean;
 export const hsonLiveMap: typeof original = ${installation === "dynamic" ? "uncertain ? original : replacement" : "replacement"};
 export const locus = ${installation === "dynamic" ? "uncertain ? original.locus : replacement.locus" : "replacement.locus"};
-export const fromLibraries = ${installation === "dynamic" ? "uncertain ? original.fromLibraries : unrelatedLocal" : "unrelatedLocal"};`,
+export const create = ${installation === "dynamic" ? "uncertain ? original.create : unrelatedLocal" : "unrelatedLocal"};`,
       "node_modules/lookalike/package.json": '{"name":"hson-lookalike","type":"module"}',
       "node_modules/lookalike/dist/api/locus/locus.public.d.ts": `export declare const locus: {
   create(definitions: unknown): unknown;
 };
-export declare function fromLibraries(definitions: unknown): unknown;
-export declare const hsonLiveMap: { locus: typeof locus; fromLibraries: typeof fromLibraries };`,
+export declare function create(definitions: unknown): unknown;
+export declare const hsonLiveMap: { locus: typeof locus; create: typeof create };`,
       "index.ts": `import { Hson, hsonLiveMap as rootApi } from "hson-live";
 import { hsonLiveMap as api } from "hson-live/livemap";
 import * as namespace from "hson-live/livemap";
@@ -542,8 +541,8 @@ function shadow(rootApi: typeof import("hson-live").hsonLiveMap) {
 }
 const loc = rootApi.locus.create({});
 loc.admit({ bad: { json: { name: 42 }, schema: S } });
-const local = rootApi.fromLibraries({});
-local.addLibraries({ bad: { json: { name: 42 }, schema: S } });
+const local = rootApi.create({});
+local.admit({ bad: { json: { name: 42 }, schema: S } });
 `,
     }, { paths: installation === "symlink" ? {} : {
       "hson-live": [join(root, installation === "source" ? "src/index.ts" : "dist/index.d.ts")],
@@ -580,7 +579,7 @@ local.addLibraries({ bad: { json: { name: 42 }, schema: S } });
       }
       assert.equal(signatureCalls.length, 2, "Both official admission forms still resolve signatures");
       assert.ok(signatureCalls[0]!.startsWith("loc.admit("));
-      assert.ok(signatureCalls[1]!.startsWith("local.addLibraries("));
+      assert.ok(signatureCalls[1]!.startsWith("local.admit("));
     } finally {
       checker.getResolvedSignature = resolveSignature;
     }
@@ -608,8 +607,8 @@ import * as namespace from "hson-live/livemap";
 const S = Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;
 api.locus.create({ bad: { json: { name: 42 }, schema: S } });
 namespace.locus.create({ bad: { json: { name: 42 }, schema: S } });
-api.fromLibraries({ bad: { json: { name: 42 }, schema: S } });
-namespace.fromLibraries({ bad: { json: { name: 42 }, schema: S } });
+api.create({ bad: { json: { name: 42 }, schema: S } });
+namespace.hsonLiveMap.create({ bad: { json: { name: 42 }, schema: S } });
 `);
         const isolated = host.createProgram(test.host.getScriptFileNames(), test.options);
         assert.deepEqual(host.getPreEmitDiagnostics(isolated), [], "Replacement fixture is valid TypeScript");
@@ -636,7 +635,7 @@ check("canonical LiveMap namespace and aliases establish the same import binding
     ["root-namespace", 'import * as mapApi from "hson-live";', false],
     ["unrelated-namespace", 'import * as mapApi from "hson-live/echo";', false],
   ] as const) {
-    const binding = name === "namespace" ? "hsonLiveMap" : "mapApi";
+    const binding = name === "namespace" ? "hsonLiveMap.hsonLiveMap" : name.endsWith("namespace") || name === "namespace-alias" ? "mapApi.hsonLiveMap" : "mapApi";
     const test = project(`livemap-import-${name}`, { "index.ts": `${imported}\nvoid ${binding}.create();\n` });
     const program = test.service.getProgram();
     const source = program?.getSourceFile(test.file("index.ts"));
@@ -659,22 +658,22 @@ check("LiveMap namespace construction receives initial admission proof and candi
   const schema = 'import { Hson } from "hson-live/hson";\nconst Page = Hson.schema`<hson:schema:document any>`;\n';
   for (const [name, imported, binding] of [
     ["named", 'import { hsonLiveMap as mapApi } from "hson-live/livemap";', "mapApi"],
-    ["namespace", 'import * as hsonLiveMap from "hson-live/livemap";', "hsonLiveMap"],
-    ["alias", 'import * as mapApi from "hson-live/livemap";', "mapApi"],
+    ["namespace", 'import * as hsonLiveMap from "hson-live/livemap";', "hsonLiveMap.hsonLiveMap"],
+    ["alias", 'import * as mapApi from "hson-live/livemap";', "mapApi.hsonLiveMap"],
   ] as const) {
     const prefix = `${schema}${imported}\n`;
-    const map = `const empty = ${binding}.create();\nvoid empty;\nconst map = ${binding}.fromLibraries({ home: { document: '<main "hello"/>' } });\n`;
+    const map = `const empty = ${binding}.create();\nvoid empty;\nconst map = ${binding}.create({ home: { document: '<main "hello"/>' } });\n`;
     const exact = 'const exact: typeof Page = map.doc.must("home").schema.get();\n';
     const test = project(`livemap-namespace-${name}`, { "index.ts": prefix + map + exact });
     assert.ok(test.errors("index.ts").some(error => error.code === 2322), name);
     test.edit("index.ts", prefix + map.replace('document: \'<main "hello"/>\'', 'document: \'<main "hello"/>\', schema: Page') + exact);
     assert.equal(test.errors("index.ts").length, 0, `${name}\n${messages(test.errors("index.ts"))}`);
     assert.doesNotMatch(test.service.getProgram()?.getSourceFile(test.file("index.ts"))?.text ?? "", /__hson_assert_library_schema/, name);
-    test.edit("index.ts", prefix + `const bad = Hson.document\`<aside "hello"/>\`;\nconst map = ${binding}.fromLibraries({ home: { document: bad, schema: Page } });\n`);
+    test.edit("index.ts", prefix + `const bad = Hson.document\`<aside "hello"/>\`;\nconst map = ${binding}.create({ home: { document: bad, schema: Page } });\n`);
     assert.equal(test.errors("index.ts").filter(error => error.code === 95002).length, 0, `${name}\n${messages(test.errors("index.ts"))}`);
     test.service.dispose();
   }
-  const unrelated = project("livemap-namespace-unrelated", { "index.ts": `${schema}import * as mapApi from "hson-live/echo";\nconst bad = Hson.document\`<aside "hello"/>\`;\nconst map = mapApi.fromLibraries({ home: { document: bad } });\nmap.doc.must("home").schema.use(Page);\n` });
+  const unrelated = project("livemap-namespace-unrelated", { "index.ts": `${schema}import * as mapApi from "hson-live/echo";\nconst bad = Hson.document\`<aside "hello"/>\`;\nconst map = mapApi.hsonLiveMap.create({ home: { document: bad } });\nmap.doc.must("home").schema.use(Page);\n` });
   assert.equal(unrelated.errors("index.ts").filter(error => error.code === 95002).length, 0);
   assert.doesNotMatch(unrelated.service.getProgram()?.getSourceFile(unrelated.file("index.ts"))?.text ?? "", /__hson_assert_library_schema\(map, "home", Page\)/);
   unrelated.service.dispose();
@@ -683,7 +682,7 @@ check("LiveMap namespace construction receives initial admission proof and candi
 check("unbraced post-admission use never generates a proof", () => {
   const declaration = 'export const Page = Hson.schema`<hson:schema:document any>`;';
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n';
-  const map = 'const map = hsonLiveMap.fromLibraries({ home: { document: `<main "hello"/>` } });\n';
+  const map = 'const map = hsonLiveMap.create({ home: { document: `<main "hello"/>` } });\n';
   const use = 'map.doc.must("home").schema.use(Page);';
   const after = 'const exact: typeof Page = map.doc.must("home").schema.get();\n';
   const cases = {
@@ -726,7 +725,7 @@ check("certification and initial admission report the same Data failure", () => 
     'import { Hson, hsonLiveMap } from "hson-live";',
     "const S = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;",
     'S.certify(Hson.data.parse`<count "wrong">`);',
-    'hsonLiveMap.fromLibraries({ state: { json: { count: "wrong" }, schema: S } });',
+    'hsonLiveMap.create({ state: { json: { count: "wrong" }, schema: S } });',
   ].join("\n");
   const test = project("data-certify-and-library", { "index.ts": source });
   const errors = test.errors("index.ts").filter(error => error.code === 95002);
@@ -765,11 +764,11 @@ check("Internal Document graph diagnostics distinguish detached and completed ca
   for (const [context, name, source, code, span] of cases) {
     const candidate = `Hson.document\`${source}\``;
     const body = context === "detached" ? `${name}.certify(${candidate});`
-      : `hsonLiveMap.${context === "locus" ? "locus.create" : "fromLibraries"}({ page: { document: ${candidate}, schema: ${name} } });`;
+      : `hsonLiveMap.${context === "locus" ? "locus.create" : "create"}({ page: { document: ${candidate}, schema: ${name} } });`;
     const schema = schemas[name];
     const run = () => context === "detached" ? Reflect.apply(schema.certify, schema, [source])
       : context === "locus" ? hsonLiveMap.locus.create({ page: { document: source, schema } }).doc.must("page").hson()
-        : hsonLiveMap.fromLibraries({ page: { document: source, schema } }).doc.must("page").hson();
+        : hsonLiveMap.create({ page: { document: source, schema } }).doc.must("page").hson();
     const compiled = compile_portable_schema_definition(schema.toHson());
     assert.ok(compiled.ok);
     const evaluated = evaluate_static_schema_candidate(compiled.value, { source, family: "document" },
@@ -789,15 +788,15 @@ check("Internal Document graph diagnostics distinguish detached and completed ca
   }
 
   const badStructure = '<html <body/> <head/>/>';
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: badStructure, schema: schemas.Html } }), { code: "HSON_DOCUMENT_STRUCTURE" });
+  assert.throws(() => hsonLiveMap.create({ page: { document: badStructure, schema: schemas.Html } }), { code: "HSON_DOCUMENT_STRUCTURE" });
   const badScript = '<main <script/>/>';
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: badScript, schema: schemas.Main } }), /requires src and no content/);
+  assert.throws(() => hsonLiveMap.create({ page: { document: badScript, schema: schemas.Main } }), /requires src and no content/);
 });
 
 check("rejected Part producers retain source errors without receiving Schema conclusions", () => {
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n'
     + 'const Page = Hson.schema`<hson:schema:document any>`;\n';
-  const receiving = (producer: string) => 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<hson-part lib="bits" at="title"/>`, schema: Page },'
+  const receiving = (producer: string) => 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="bits" at="title"/>`, schema: Page },'
     + ` bits: { parts: { title: { kind: "document", document: ${producer} } } } });\n`;
   const test = project("rejected-part-producers", { "index.ts": prefix });
   const config = test.file("tsconfig.json");
@@ -857,9 +856,9 @@ const A = S;
 const bad: HsonData<typeof A> = Hson.data\`<name 42>\`;
 S.certify(Hson.data.parse(bad)); A.certify(Hson.data.parse(bad));
 const PageAlias = PageLibrary;
-const invalidMap = hsonLiveMap.fromLibraries({ page: { document: '<aside "hello"/>', schema: PageAlias } });
+const invalidMap = hsonLiveMap.create({ page: { document: '<aside "hello"/>', schema: PageAlias } });
 invalidMap.doc.must("page").schema.use(PageAlias);
-const map = hsonLiveMap.fromLibraries({ page: { document: '<main "hello"/>', schema: PageAlias } });
+const map = hsonLiveMap.create({ page: { document: '<main "hello"/>', schema: PageAlias } });
 map.doc.must("page").schema.use(PageAlias);
 const exact: typeof PageLibrary = map.doc.must("page").schema.get();
 const snap: string | undefined = map.doc.must("page").at([0]).snap();
@@ -1100,7 +1099,7 @@ check("optional-chain tags retain syntax errors and cannot establish candidate o
 check("rejected Schema producers withdraw initial governing evidence and reads", () => {
   const body = '<hson:schema:data <object <\'name\' <string>>>>';
   const valid = `import { Hson } from "hson-live";\r\nexport const Bad = Hson.schema\`${body}\`;\r\n`;
-  const consumer = 'import { hsonLiveMap } from "hson-live";\r\nimport { Bad } from "./schema.js";\r\nconst map = hsonLiveMap.fromLibraries({ state: { json: { name: "Ada" }, schema: Bad } });\r\nconst name: string = map.data.must("state").at(["name"]).snap();\r\nconst wrong: number = map.data.must("state").at(["name"]).snap();\r\n';
+  const consumer = 'import { hsonLiveMap } from "hson-live";\r\nimport { Bad } from "./schema.js";\r\nconst map = hsonLiveMap.create({ state: { json: { name: "Ada" }, schema: Bad } });\r\nconst name: string = map.data.must("state").at(["name"]).snap();\r\nconst wrong: number = map.data.must("state").at(["name"]).snap();\r\n';
   const test = project("producer-proof-eligibility", { "schema.ts": valid, "index.ts": consumer });
   const evidence = () => test.service.getProgram()!.getSourceFiles().filter(file => file.fileName.endsWith("/Bad.hson-schema.generated.ts"));
   const attachment = () => { const snapshot = test.host.getScriptSnapshot(test.file("index.ts"))!; return snapshot.getText(0, snapshot.getLength()).includes('__hson_assert_library_schema(map, "state", Bad)'); };
@@ -1427,3 +1426,19 @@ check("unchanged production reference requests construct zero independent TypeSc
 });
 
 events.terminal("pass"); console.log(JSON.stringify({ schemaEditorView: "passed", checks, typescript: ts.version }));
+
+check("the explicit authoring argument preserves local admission diagnostics", () => {
+  const source = `import { Hson } from "hson-live/hson";
+import { hsonLiveMap } from "hson-live/livemap/data";
+import { documentAuthoring } from "hson-live/livemap/authoring";
+const Count = Hson.schema\`<hson:schema:data <object <'count' <number>>>>\`;
+const map = hsonLiveMap.create({ state: { json: { count: "wrong" }, schema: Count },
+  page: { document: "<main/>" } }, documentAuthoring);
+map.admit({ next: { json: { count: "also wrong" }, schema: Count } }, documentAuthoring);
+`;
+  const test = project("explicit-livemap-authoring", { "index.ts": source });
+  try {
+    assert.equal(test.errors("index.ts").filter(error => error.code === 95002).length, 2,
+      messages(test.errors("index.ts")));
+  } finally { test.service.dispose(); }
+});

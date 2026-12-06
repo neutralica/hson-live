@@ -29,7 +29,7 @@ specialist capability from its owning public subpath.
   it carries no LiveMap authority or browser realization behavior.
 - **Hson Schema** validates canonical authored data/graphs. Generated Schema evidence supplies `HsonFromSchema<typeof Schema>` for either Hson family and data-only `JsonFromSchema<typeof DataSchema>` for JS/JSON-shaped values. `HsonDataValue<S>` and `HsonDocument<S>` carry the corresponding Schema proof; `HsonData` is serialized Data text.
 - **LiveMap and Libraries** own local canonical state. `hsonLiveMap.create` and
-  `fromLibraries` construct bare state. `hsonLiveMap.locus` constructs an
+  `create` construct bare state. `hsonLiveMap.locus` constructs an
   authoritative governor; `hsonLiveMap.echo` constructs a replica governor or
   an endpoint-only participant. A Libraries map is one named aggregate
   authority, not one authority per library.
@@ -78,7 +78,7 @@ import { hsonLiveMap } from "hson-live/livemap";
 import { Hson } from "hson-live/hson";
 
 const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
-const map = hsonLiveMap.fromLibraries({ state: { data: { count: 0 }, schema: StateSchema } });
+const map = hsonLiveMap.create({ state: { data: { count: 0 }, schema: StateSchema } });
 map.data.must("state").at(["count"]).set(1);
 const count = map.data.must("state").at(["count"]).snap();
 ```
@@ -116,7 +116,7 @@ import { hsonTransform } from "hson-live/transform";
 import { Hson } from "hson-live/hson";
 
 const PageSchema = Hson.schema`<hson:schema:document any>`;
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   page: { document: hsonTransform.fromTrustedHtml("<main/>").toNode(), schema: PageSchema },
 });
 const binding = reflect_document(map.doc.must("page"));
@@ -150,7 +150,7 @@ operation and continuing synchronization request. WebSocket and HTTP share
 the semantic Locus authority; HTTP/1 and HTTP/2 use one HTTP adapter. HTTP/3
 is an architectural fit for ordered response streams, not a tested runtime.
 
-LiveMap owns local state, Locus owns authority state, and Echo owns composed replica/client state. Locus takes flat keyed definitions plus separate configuration: `locus.create({ page: { document, access: "shared", stylesheet } }, options)`. Access defaults to private. `options.local` holds client-local initializers outside authority state. `await locus.admit(definitions)` admits a later atomic authority batch. Local `map.addLibraries(definitions)` returns `{ commit, libraries }`. Definitions discriminate with exactly one of `data`, `document`, or `parts`. Select them through `.data`, `.doc`, or `.parts`; callable lookups are optional, `.must(name)` requires a match, and known safe names support property access. `locus.doc.must("page").css.stylesheet(cssText)` replaces a complete governed document stylesheet; `.css(operation)` applies a granular canonical CSS mutation. `locus.cut({ data, documents })` captures selected installed authority state, including private Libraries. `session.now(...)` captures an authorized client scope. Restore a saved cut with `hsonLiveMap.locus.create(definitions, { ...options, restore: cut })`. The application owns publication and can lose accepted changes made after its last successful save. `session.update(request, context?)` expands or contracts a retained grant through the ordinary authorizer. Echo reconciles shared state while preserving client-owned local roots, Schemas, CSS, handles, and Mirror continuity. `echo.rev` tracks composed client state; `echo.sync.appliedRev` tracks processed authority revisions.
+LiveMap owns local state, Locus owns authority state, and Echo owns composed replica/client state. Locus takes flat keyed definitions plus separate configuration: `locus.create({ page: { document, access: "shared", stylesheet } }, options)`. Access defaults to private. `options.local` holds client-local initializers outside authority state. `await locus.admit(definitions)` admits a later atomic authority batch. Local `map.admit(definitions)` returns `{ commit, libraries }`. Definitions discriminate with exactly one of `data`, `document`, or `parts`. Select them through `.data`, `.doc`, or `.parts`; callable lookups are optional, `.must(name)` requires a match, and known safe names support property access. `locus.doc.must("page").css.stylesheet(cssText)` replaces a complete governed document stylesheet; `.css(operation)` applies a granular canonical CSS mutation. `locus.cut({ data, documents })` captures selected installed authority state, including private Libraries. `session.now(...)` captures an authorized client scope. Restore a saved cut with `hsonLiveMap.locus.create(definitions, { ...options, restore: cut })`. The application owns publication and can lose accepted changes made after its last successful save. `session.update(request, context?)` expands or contracts a retained grant through the ordinary authorizer. Echo reconciles shared state while preserving client-owned local roots, Schemas, CSS, handles, and Mirror continuity. `echo.rev` tracks composed client state; `echo.sync.appliedRev` tracks processed authority revisions.
 
 ### 6. Parts — deferred authored invocation
 
@@ -266,7 +266,7 @@ and document continuation.
 - Treat action payload/result values as `HsonDataValue`: check presence, use
   `value.entries()` for exact semantics or `value.materialize()` for a detached JS view.
 - Construct Locus from flat keyed definitions with `access` metadata and a separate configuration argument; put local initializers in configuration. One-Library applications use the same path. Runtime authority admissions use `locus.admit(definitions)`. Save selected authority state through `locus.cut()` and restore it with the `restore` configuration field. Keep application saves server-side.
-- Admit documents through `hsonLiveMap.fromLibraries({ page: { document, schema } })`;
+- Admit documents through `hsonLiveMap.create({ page: { document, schema } })`;
   use `map.doc.must("page").render()` for local HTML and path document requests for mutation.
 - Use `TransformOutput`, `SsrBootstrapCodecError`, `tree.style`/`tree.css` or
   `tree.css.global` and `tree.css.snapshot()`. Remove `sanitizeBEWARE`, `ensureQuid`, `syncNow`, and

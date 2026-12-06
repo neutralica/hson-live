@@ -54,3 +54,7 @@ The clean managed tip `d72694b3` is a records-only child of the reviewed `0b7f9b
 | `e16f10f4` | Final fixture qualification and scoped mixed-effect corrections. Production source matches `3f3ea11c`. |
 
 The public Data route still links the mixed-family factory. The proposed additive Data-only entrypoint requires owner approval. The exact candidate, test results and measurements are in [EVIDENCE.md](EVIDENCE.md). [PLAN.md](PLAN.md) gives the remaining integration and certification steps.
+
+## Milestone 5B
+
+Verified the clean managed tip `cbc5927d` and its implementation parent `e16f10f4`. The approved creation and admission verbs are implemented in the managed candidate. The new standalone Data entrypoint and authoring capability share the same canonical receiver, planner and topology acceptance. The remaining work is migrated declaration/editor verification, measured installed closures, independent review and certification.

@@ -116,7 +116,7 @@ check("authored document assignments never generate canonical proof overlays", (
 check("packaged CLI diagnoses whole HSON source under json while preserving native string members", () => {
   const directory = prepare("library-representations");
   const consumer = join(directory, "representation.ts");
-  const text = 'import { Hson, hsonLiveMap } from "hson-live";\nconst source = Hson.data`<a 1>`;\nconst widened: string = source;\nhsonLiveMap.fromLibraries({ direct: { json: Hson.data`<a 1>` }, branded: { json: source }, widened: { json: widened } });\nhsonLiveMap.fromLibraries({ literal: { json: "<a 1>" }, nested: { json: { source } }, array: { json: [source] }, parsed: { hson: source }, exact: { json: Hson.data.parse(source) } });\n';
+  const text = 'import { Hson, hsonLiveMap } from "hson-live";\nconst source = Hson.data`<a 1>`;\nconst widened: string = source;\nhsonLiveMap.create({ direct: { json: Hson.data`<a 1>` }, branded: { json: source }, widened: { json: widened } });\nhsonLiveMap.create({ literal: { json: "<a 1>" }, nested: { json: { source } }, array: { json: [source] }, parsed: { hson: source }, exact: { json: Hson.data.parse(source) } });\n';
   writeFileSync(consumer, text);
   const result = generate(directory);
   assert.notEqual(result.status, 0);
@@ -228,8 +228,8 @@ check("canonical LiveMap namespace retains initial admission proof without tight
   writeFileSync(join(other, "namespace-proof.ts"), `import { Hson } from "hson-live/hson";
 import * as maps from "hson-live/livemap";
 const Page = Hson.schema\`<hson:schema:document any>\`;
-const empty = maps.create();
-const map = maps.fromLibraries({ home: { document: '<main "hello"/>', schema: Page } });
+const empty = maps.hsonLiveMap.create();
+const map = maps.hsonLiveMap.create({ home: { document: '<main "hello"/>', schema: Page } });
 map.doc.must("home").schema.use(Page);
 const exact: typeof Page = map.doc.must("home").schema.get();
 void empty; void exact;
@@ -244,7 +244,7 @@ check("post-admission use cannot refine exported map declarations", () => {
   const other = prepare("unsupported-exported-map");
   writeFileSync(join(other, "flow-map.ts"), `import { Hson, hsonLiveMap } from "hson-live";
 export const S = Hson.schema\`<hson:schema:data <object <'value' <number>>>>\`;
-export const map = hsonLiveMap.fromLibraries({ state: { json: { value: 1 } } });
+export const map = hsonLiveMap.create({ state: { json: { value: 1 } } });
 map.data.must("state").schema.use(S);
 `);
   succeed(generate(other));
@@ -432,11 +432,11 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
   const definitions = '{ components: { parts: { button: { kind: "document", document: "<button hson:part event:run/>", events: { run: ' + hostEvent
     + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } }';
   const source = 'import { Hson, hsonLiveMap } from "hson-live";\n'
-    + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<hson-part lib="absent" at="heading"/>` } });\n'
-    + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<hson-part lib="components" at="absent"/>` }, components: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });\n'
-    + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<hson-part lib="components" at="heading" extra="x"/>` }, components: { parts: { heading: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });\n'
-    + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`<hson-part at=components/typed count:num="1e309"/>` }, components: { parts: { typed: { kind: "document", document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
-    + 'const map = hsonLiveMap.fromLibraries({ components: { parts: { button: { kind: "document", document: "<button hson:part event:run/>", events: { run: ' + localEvent + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="absent" at="heading"/>` } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="absent"/>` }, components: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="heading" extra="x"/>` }, components: { parts: { heading: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part at=components/typed count:num="1e309"/>` }, components: { parts: { typed: { kind: "document", document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
+    + 'const map = hsonLiveMap.create({ components: { parts: { button: { kind: "document", document: "<button hson:part event:run/>", events: { run: ' + localEvent + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } });\n'
     + 'map.actions.define("run", () => {}, { args: { required: true } });\n'
     + 'import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live";\n'
     + 'const locus = hsonLiveMap.locus.create(' + definitions + ');\n'
@@ -444,11 +444,11 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     + 'const app = hsonLiveHost.create({ name: "fixture", actions: { run } });\n'
     + 'app.bind(locus);\n'
     + 'const Args = Hson.schema`<hson:schema:data <object <\'selection\' <string>>>>`;\n'
-    + 'const optional = hsonLiveMap.fromLibraries({ components: { parts: { card: { kind: "document", document: "<p hson:part str:local=%{label?} event:go/>",'
+    + 'const optional = hsonLiveMap.create({ components: { parts: { card: { kind: "document", document: "<p hson:part str:local=%{label?} event:go/>",'
     + ' events: { go: ' + optionalEvent + ' } } } },'
     + ' page: { document: Hson.document`<hson-part at=components/card/>` } });\n'
     + 'optional.actions.define("go", () => {}, { args: { schema: Args } });\n'
-    + 'hsonLiveMap.fromLibraries({ components: { parts: { broken: { kind: "document", document: Hson.document`<button hson:part "^{missing}"/>` } } } });\n';
+    + 'hsonLiveMap.create({ components: { parts: { broken: { kind: "document", document: Hson.document`<button hson:part "^{missing}"/>` } } } });\n';
   writeFileSync(consumer, source);
   const config = join(directory, "tsconfig.json");
   const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, {
@@ -497,7 +497,7 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
   const source = [
     'import { Hson, hsonLiveMap } from "hson-live";',
     'const Page = Hson.schema`<hson:schema:document any>`;',
-    'hsonLiveMap.fromLibraries({',
+    'hsonLiveMap.create({',
     '  bits: { parts: {',
     '    typed: { kind: "document", document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: "<hson:event on:pointer:down local:deck.go selection:data=^{args} x:num=^{pointer.clientX} <> >" } },',
     '    scalar: { kind: "document", document: Hson.document`<button hson:part event:go/>`, events: { go: "<hson:event on:key:up local:deck.go selection:data=%{text} key:str=^{key.key} ctrl:data=^{key.ctrlKey} <> >" } },',
@@ -591,7 +591,7 @@ check("producer admission gates CLI evidence and initially governed reads", () =
       "hson-live/livemap": [join(root, "dist/api/livemap/index.d.ts")],
     } }, files: ["index.ts"] }));
   const body = '<hson:schema:data <object <\'name\' <string>>>>';
-  const valid = `import { Hson, hsonLiveMap } from "hson-live";\r\nconst Bad = Hson.schema\`${body}\`;\r\nconst map = hsonLiveMap.fromLibraries({ state: { json: { name: "Ada" }, schema: Bad } });\r\nconst name: string = map.data.must("state").at(["name"]).snap();\r\nconst wrong: number = map.data.must("state").at(["name"]).snap();\r\n`;
+  const valid = `import { Hson, hsonLiveMap } from "hson-live";\r\nconst Bad = Hson.schema\`${body}\`;\r\nconst map = hsonLiveMap.create({ state: { json: { name: "Ada" }, schema: Bad } });\r\nconst name: string = map.data.must("state").at(["name"]).snap();\r\nconst wrong: number = map.data.must("state").at(["name"]).snap();\r\n`;
   const currentRoot = join(directory, ".hson/compiler-input/tsconfig.json");
   const current = () => JSON.parse(readFileSync(join(currentRoot, "manifest.json"), "utf8")) as Manifest & { diagnostics: readonly string[] };
   const mirrored = () => readFileSync(join(currentRoot, "sources/index.ts"), "utf8");

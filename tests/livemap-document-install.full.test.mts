@@ -67,7 +67,7 @@ check("restoration is atomic on malformed snapshot metadata", () => {
 
 check("foreign registry Schema requires fresh installation", () => {
   const target = registry('<main <item "before"/>/>');
-  const other = hsonLiveMap.fromLibraries({
+  const other = hsonLiveMap.create({
     page: { document: '<main "other"/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]) },
   });
   const oldPage = target.doc.must("page");
@@ -85,7 +85,7 @@ check("compatible governing Schemas still reject a different Library topology at
   const oldPage = target.doc.must("page");
   const before = target.capture();
   const other = install_libraries_snapshot(before).map;
-  other.addLibraries({ extra: { json: 1 } });
+  other.admit({ extra: { json: 1 } });
   assert.throws(() => target.restore(other.capture()), /current Library topology/);
   assert.deepEqual(target.capture(), before);
   assert.equal(target.doc.must("page"), oldPage);
@@ -110,7 +110,7 @@ check("restored state is detached from later source changes", () => {
 });
 
 check("data libraries have no document snapshot method", () => {
-  const map = hsonLiveMap.fromLibraries({ state: {
+  const map = hsonLiveMap.create({ state: {
     json: { value: 1 }, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>`,
   } });
   assert.equal(Reflect.get(map.data.must("state"), "install"), undefined);

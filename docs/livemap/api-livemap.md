@@ -4,18 +4,18 @@ LiveMap is one registry with one global revision and named data, document, and g
 
 ```ts
 import { Hson } from "hson-live/hson";
-import * as hsonLiveMap from "hson-live/livemap";
+import { hsonLiveMap } from "hson-live/livemap";
 
 const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
 const PageSchema = Hson.schema`<hson:schema:document any>`;
 
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   state: { data: { count: 0 }, schema: StateSchema },
   page: { document: "<main/>", schema: PageSchema },
 });
 ```
 
-`data` accepts a JSON value or JSON source string. `document` accepts authored Hson source text or a canonical Hson node, with optional textual `stylesheet`. `parts` accepts keyed Part definitions and forbids a supplemental `schema` or Library stylesheet; its data-object storage is intrinsically governed. Exactly one discriminator is required. Each library has a governing Hson Schema in the matching family. Omitting `schema` selects `ANY_DATA` or `ANY_DOCUMENT`; admission validates the initial state. Retained-session client replicas are established through `hsonLiveMap.echo.create(...)`.
+`json` accepts a native Data value or Data carrier. `hson` accepts canonical HSON Data source. `document` accepts authored Hson source text or a canonical Hson node, with optional textual `stylesheet`. `parts` accepts keyed Part definitions and forbids a supplemental `schema` or Library stylesheet; its data-object storage is intrinsically governed. Exactly one discriminator is required. Each library has a governing Hson Schema in the matching family. Omitting `schema` selects `ANY_DATA` or `ANY_DOCUMENT`; admission validates the initial state. Retained-session client replicas are established through `hsonLiveMap.echo.create(...)`.
 
 Library configuration source and Schema values are selected once at public admission. Supported configuration getters are evaluated once; subsequent preparation uses that stable selection. A selected raw document graph is privately admitted before ownership, so later configuration or caller-graph changes cannot replace the admitted source. Configuration getters do not permit getters in HsonNode semantic storage.
 
@@ -27,7 +27,7 @@ Public raw document graphs and staged graph content cannot introduce generated Q
 
 Public staged graph instructions require own enumerable data fields, including their discriminants, targets, paths and content selections. Admission captures a private instruction and qualifies raw content before copying can discard malformed storage. Later changes to the caller instruction do not change its selected operation or receiver. Private replay and capture authority remain separate from this public boundary.
 
-`hsonLiveMap.create()` creates a fully initialized map with no application libraries at revision 0. `hsonLiveMap.fromLibraries({})` has the same empty-registry semantics. An empty map can be captured, cut, and restored; family selector calls such as `map.doc(name)` return `undefined` until admission.
+`hsonLiveMap.create()` creates a fully initialized map with no application libraries at revision 0. `hsonLiveMap.create({})` has the same empty-registry semantics. An empty map can be captured, cut, and restored; family selector calls such as `map.doc(name)` return `undefined` until admission.
 
 `ANY_DATA` and `ANY_DOCUMENT` are ordinary Hson Schemas for the full data and document families. They are exported from `hson-live` and `hson-live/hson`. The equivalent authored forms are `<hson:schema:data <any>>` and `<hson:schema:document any>`.
 
@@ -61,7 +61,7 @@ complete governed page. See [detached Document representations](../transform/api
 
 ```ts
 const map = hsonLiveMap.create();
-const admission = map.addLibraries({
+const admission = map.admit({
   page: { document: Hson.document`<main "Hello"/>` },
   state: { data: { count: 0 }, schema: StateSchema },
 });
@@ -71,9 +71,9 @@ page.render();
 const commit = admission.commit;
 ```
 
-`map.addLibraries(definitions)` accepts one keyed batch synchronously and returns a `LiveMapLibraryAdmission<D>` receipt: `{ commit, libraries }`. `admission.commit` is the `LiveMapCommit`; `admission.libraries` contains typed handles for the newly admitted literal names. Each entry states exactly one of `data`, `document`, or `parts`. The whole batch is validated before installation. One accepted nonempty batch advances `map.rev` once and publishes one map commit containing a portable `library-add` operation with the ordered names, modes, Schemas, and roots. A failed batch leaves state, identity accounting, revision, and observers unchanged. `map.addLibraries({})` returns a receipt with an unchanged commit and publishes nothing. `fromLibraries(...)` uses the same input grammar but establishes initial state at revision 0.
+`map.admit(definitions)` accepts one keyed batch synchronously and returns a `LiveMapLibraryAdmission<D>` receipt: `{ commit, libraries }`. `admission.commit` is the `LiveMapCommit`; `admission.libraries` contains typed handles for the newly admitted literal names. Each entry states exactly one of `data`, `document`, or `parts`. The whole batch is validated before installation. One accepted nonempty batch advances `map.rev` once and publishes one map commit containing a portable `library-add` operation with the ordered names, modes, Schemas, and roots. A failed batch leaves state, identity accounting, revision, and observers unchanged. `map.admit({})` returns a receipt with an unchanged commit and publishes nothing. `create(...)` uses the same input grammar but establishes initial state at revision 0.
 
-A hosted Locus exposes `locus.admit(definitions)`, which returns `Promise<void>` and resolves without a receipt after governed admission. Locus requires a nonempty batch and has no `addLibraries` method. Select newly admitted hosted libraries through `locus.data`, `locus.doc`, or `locus.parts`, using callable lookup or `.must(...)` for runtime-added names.
+A hosted Locus exposes `locus.admit(definitions)`, which returns `Promise<void>` and resolves without a receipt after governed admission. Locus requires a nonempty batch and has no `admit` method. Select newly admitted hosted libraries through `locus.data`, `locus.doc`, or `locus.parts`, using callable lookup or `.must(...)` for runtime-added names.
 
 Individual Library names and governed Part member names cannot contain `/`. Ordinary Data keys, document content, and path values may contain `/`. Part selectors accept separate `lib="components" at="panel"` or qualified `at="components/panel"`; see [Part coordinates](../contracts/styled-part-composition.md).
 
@@ -117,7 +117,7 @@ Action destination, so pending fluent native options cannot accompany `.event`.
 Document input accepts `events?: Readonly<Record<string, string>>`:
 
 ```ts
-const map = hsonLiveMap.fromLibraries({ page: {
+const map = hsonLiveMap.create({ page: {
   document: "<main/>",
   events: {
     shortcut: '<hson:event on:key:down local:SHORTCUT pressed:str=^{key.key} <> >',
@@ -234,7 +234,21 @@ Mirror binds a selected document library: `hsonMirror(map.doc.must("page"))`. Ec
 
 ## Public boundaries
 
-The `hson-live/livemap` subpath exports independent ESM bindings for `create`, `fromLibraries`, `echo`, and `locus`, along with current LiveMap and library types, snapshot installation, and structured errors. `hsonLiveMap.echo.create(...)` establishes an endpoint or retained-session replica; `hsonLiveMap.locus.create(...)` creates fresh authority from definitions and an optional application cut. The root `hsonLiveMap` and `hson.liveMap` convenience values remain broader imports. No solo data or document constructor, solo bootstrap, or standalone document map type is available. Transform owns format parsing and HTML ingress; LiveTree owns browser tree operations; Locus owns hosted authority.
+The `hson-live/livemap` subpath exports the `hsonLiveMap` namespace, the independent `echo` and `locus` ESM bindings, LiveMap and Library types, snapshot installation, and structured errors. The full namespace supplies mixed-family authoring for `hsonLiveMap.create(definitions)` and subsequent `map.admit(definitions)`. Initial Libraries are installed at revision zero. An empty admission is a no-op on both standalone LiveMap and Locus, subject to the applicable authority checks.
+
+Import `hsonLiveMap` from `hson-live/livemap/data` to activate standalone Data creation, selection, observation and admission without loading the full Document composer or Locus and Echo entrypoints. Supply `documentAuthoring` from `hson-live/livemap/authoring` as a second argument when creating or admitting authored Documents or Parts with this import. The same LiveMap owns all admitted Libraries. Existing Data handles keep their identity.
+
+```ts
+import { hsonLiveMap } from "hson-live/livemap/data";
+import { documentAuthoring } from "hson-live/livemap/authoring";
+
+const map = hsonLiveMap.create({ state: { json: { count: 0 } } });
+const state = map.data.must("state");
+map.admit({ page: { document: "<main/>" } }, documentAuthoring);
+state.at(["count"]).set(1);
+```
+
+`hsonLiveMap.echo.create(...)` establishes an endpoint or retained-session replica. `hsonLiveMap.locus.create(...)` creates a fresh authority from definitions and an optional application cut. Governed `locus.admit(definitions)` is asynchronous and retains its authority-specific return contract.
 
 ## Authored Part construction
 

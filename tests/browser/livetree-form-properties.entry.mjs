@@ -327,7 +327,7 @@ try {
 
   await check("bound scalars and async author attributes while native current state stays browser-owned", async () => {
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "input" content "empty">]>>]>>`);
-    const map = hson.liveMap.fromLibraries({ page: { document: '<input value="authored"/>', schema } });
+    const map = hson.liveMap.create({ page: { document: '<input value="authored"/>', schema } });
     const binding = hsonMirror(map.doc.must("page")), tree = binding.tree.find.must.byTag("input"), el = realize(tree);
     el.value = "dirty";
     tree.form.setValue("bound authored"); equal(tree.attrs.get("value"), "bound authored"); equal(el.defaultValue, "bound authored"); equal(el.value, "dirty");
@@ -336,7 +336,7 @@ try {
     binding.dispose(); binding.tree.remove();
     const standalone = fixture('<input value="start"/>'); standalone.el.value = "dirty";
     await standalone.tree.async.form.setValue("async authored"); equal(standalone.el.defaultValue, "async authored"); equal(standalone.el.value, "dirty"); standalone.tree.remove();
-    const fileMap = hson.liveMap.fromLibraries({ page: { document: '<input type="file"/>', schema } });
+    const fileMap = hson.liveMap.create({ page: { document: '<input type="file"/>', schema } });
     const fileBinding = hsonMirror(fileMap.doc.must("page")), fileTree = fileBinding.tree.find.must.byTag("input"), file = realize(fileTree);
     fileTree.form.setValue("authored file attribute"); equal(file.getAttribute("value"), "authored file attribute"); equal(file.value, "");
     equal(fileBinding.status, "active"); equal(fileBinding.sourceRevision, fileMap.rev); fileBinding.dispose(); fileBinding.tree.remove();

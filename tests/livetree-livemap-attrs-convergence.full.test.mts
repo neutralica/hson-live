@@ -30,7 +30,7 @@ function check(name: string, run: () => void): void {
 const MainSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 function owners(source = `<main a="one" b="two" selected/>`): { tree: LiveTree; map: LiveMapDocumentLibrary } {
   const tree = hson.liveTree.fromHson(source);
-  const map = hson.liveMap.fromLibraries({ page: { document: source, schema: MainSchema } }).doc.must("page");
+  const map = hson.liveMap.create({ page: { document: source, schema: MainSchema } }).doc.must("page");
   return { tree, map };
 }
 

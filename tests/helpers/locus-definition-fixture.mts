@@ -13,7 +13,7 @@ import type { InteractionDescriptor } from "../../src/types/interaction.types.ts
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { node_to_json_value } from "../../src/api/livemap/livemap.editor.ts";
 import { HsonSchema } from "../../src/api/schema/hson-schema.ts";
-import { admit_public_livemap_definitions, make_livemap_from_admitted_libraries_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { admit_public_livemap_definitions, make_livemap_from_admitted_libraries_internal } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { create_registry_locus } from "../../src/api/locus/locus.registry.ts";
 import { add_interaction, enable_interactions } from "../../src/api/interactions/interactions.ts";
 import type { DocumentCssRecord } from "../../src/types/document-css.types.ts";

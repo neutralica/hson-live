@@ -31,7 +31,7 @@ The callable facade accepts a selected document library.
 
 ```ts
 const PageSchema = Hson.schema`<hson:schema:document any>`;
-const map = hson.liveMap.fromLibraries({ page: { document: `<main <p "hello"/>/>`, schema: PageSchema } });
+const map = hson.liveMap.create({ page: { document: `<main <p "hello"/>/>`, schema: PageSchema } });
 {
   const reflected = hson.mirror(map.doc.must("page"));
   reflected.tree;           // LiveTree projection

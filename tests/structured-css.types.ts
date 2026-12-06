@@ -7,9 +7,9 @@ const css: CssMap = { color:'red', backgroundColor:'blue', 'border-radius':'50%'
 const shared: import('hson-live/livemap').CssMap = css;
 const defs = {parts:{parts:{nav:{kind:'document',document:'<nav hson:part @:current/>',css:shared,stylesheet:':scope{color:blue}'}}},
   page:{document:'<html <head/> <body <hson-part lib="parts" at="nav"/>/>/>',stylesheet:'body{margin:0}'}} as const;
-hsonLiveMap.fromLibraries(defs);
+hsonLiveMap.create(defs);
 // Flat keyed Parts contextually type CSS without an author-supplied annotation.
-hsonLiveMap.fromLibraries({parts:{parts:{nav:{kind:'document',document:'<nav hson:part @:current/>',css:{
+hsonLiveMap.create({parts:{parts:{nav:{kind:'document',document:'<nav hson:part @:current/>',css:{
   color:'red',backgroundColor:undefined,width:{value:2,unit:undefined},_hover:{opacity:.5},
   '& > a':{textDecoration:'none'},'@:current':{fontWeight:'bold'},
   $media:{screen:{gap:1,'@:current':{color:'blue'}}},
@@ -32,18 +32,18 @@ const recursiveMedia: CssMap = { $media:{screen:{$media:{print:{color:'red'}}}} 
 // @ts-expect-error nested QUAD references are outside V0
 const nestedQuad: CssMap = { '@:current':{'@:other':{color:'red'}} };
 // @ts-expect-error old textual css field
-hsonLiveMap.fromLibraries({parts:{parts:{p:{kind:'document',document:'<p hson:part/>',css:'p{color:red}'}}}});
+hsonLiveMap.create({parts:{parts:{p:{kind:'document',document:'<p hson:part/>',css:'p{color:red}'}}}});
 // @ts-expect-error whole Documents have no structured default subject
-hsonLiveMap.fromLibraries({page:{document:'<main/>',css:{color:'red'}}});
+hsonLiveMap.create({page:{document:'<main/>',css:{color:'red'}}});
 // @ts-expect-error old textual Document css input
-hsonLiveMap.fromLibraries({page:{document:'<main/>',css:'main{color:red}'}});
+hsonLiveMap.create({page:{document:'<main/>',css:'main{color:red}'}});
 void [badProperty,bare,nullable,bool,supports,recursiveMedia,nestedQuad];
 
 // @ts-expect-error generic library inference must also reject a typo alongside a known property
-hsonLiveMap.fromLibraries({parts:{parts:{p:{kind:'document',document:'<p hson:part/>',css:{color:'red',colour:'blue'}}}}});
+hsonLiveMap.create({parts:{parts:{p:{kind:'document',document:'<p hson:part/>',css:{color:'red',colour:'blue'}}}}});
 
 // Review 5: single-member writes must retain the same recursive evidence as collection writes.
-const single = hsonLiveMap.fromLibraries({parts:{parts:{p:{kind:'document',document:'<p hson:part/>'}}}});
+const single = hsonLiveMap.create({parts:{parts:{p:{kind:'document',document:'<p hson:part/>'}}}});
 single.parts.parts.p.set({kind:'document',document:'<p hson:part/>',css:{color:undefined,width:{value:2,unit:undefined}}});
 single.parts.parts.p.replace({kind:'document',document:'<p hson:part/>',css:{'& a':{color:'red'}}});
 // @ts-expect-error single member set must reject a typo beside a valid property
@@ -108,7 +108,7 @@ single.batch(writer=>{
 });
 // @ts-expect-error Locus preserves path restrictions
 void governed.parts.parts.p.at(['stylesheet']);
-const ordinary=hsonLiveMap.fromLibraries({data:{json:{kind:'document',document:'<p hson:part/>',css:{color:true},stylesheet:false}}});
+const ordinary=hsonLiveMap.create({data:{json:{kind:'document',document:'<p hson:part/>',css:{color:true},stylesheet:false}}});
 ordinary.data.data.at([]).set({css:{color:false}});
 ordinary.data.data.at(['css','color']).set(false);
 ordinary.data.data.at(['stylesheet']).set(true);
@@ -116,7 +116,7 @@ ordinary.data.data.at(['stylesheet']).set(true);
 ordinary.data.data.at([]).set({css:{color:undefined}});
 // @ts-expect-error Ordinary Data replacement remains JSON
 ordinary.data.data.at([]).replace({kind:'document',document:'<p hson:part/>',css:{color:undefined},stylesheet:false});
-const cssNamed=hsonLiveMap.fromLibraries({parts:{parts:{css:{kind:'document',document:'<p hson:part/>'}}}});
+const cssNamed=hsonLiveMap.create({parts:{parts:{css:{kind:'document',document:'<p hson:part/>'}}}});
 cssNamed.parts.parts.at(['css']).write();
 
 // @ts-expect-error Even non-exact optional mode cannot admit partial CSS undefined writes.
@@ -232,7 +232,7 @@ tree.findAll.byTag('p').css.setMany(portable);
 for (const handle of [tree.css, tree.css.selector('& > a'), tree.css.media('screen'),
   tree.css.supports('(display:grid)').layer('theme'), tree.css.global.sel('.card'),
   tree.css.global.rule('card', '.card')]) handle.setMany(portable);
-const imperativeMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body/>/>' } });
+const imperativeMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
 const imperativeCss = imperativeMap.doc.must('page').css;
 imperativeCss.sel('.card').setMany(portable);
 imperativeCss.layer('theme').supports('(display:grid)').media('screen').rule('card', '.card').setMany(portable);

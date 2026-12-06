@@ -13,7 +13,7 @@ type ShapeState = Readonly<{
 declare const ShapeSchema: HsonSchema<ShapeState, "data">;
 
 if (false) {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     state: {
       json: {
         object: { value: 1 },
@@ -82,7 +82,7 @@ if (false) {
     GeneratedPageEvidence["value"],
     "document"
   >;
-  const libraries = hsonLiveMap.fromLibraries({
+  const libraries = hsonLiveMap.create({
     page: {
       document: `<main id="hero" <section "body"/>/>`,
       schema: PageSchema,

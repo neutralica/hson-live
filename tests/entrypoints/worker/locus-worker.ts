@@ -7,7 +7,7 @@ import { hsonLiveHost, type LiveHostApplication } from "hson-live/livehost";
 declare const socket: LocusWebSocketLike;
 declare const transport: EchoReplicaTransport;
 const pageDefinition = { document: "<main/>", schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content <repeat <tag "p" content "empty">>>` as Parameters<typeof Hson.schema.fromHson>[0]) };
-const map = hsonLiveMap.fromLibraries({ page: pageDefinition });
+const map = hsonLiveMap.create({ page: pageDefinition });
 const locus: Locus<typeof map> = hsonLiveMap.locus.create({ "page": { ...pageDefinition, access: "shared" } });
 const page = locus.doc.must("page");
 if (page.mode === "document") {

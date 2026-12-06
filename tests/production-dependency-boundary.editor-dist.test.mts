@@ -204,25 +204,26 @@ function assert_deferred_part_processing(graph: ReturnType<typeof browser_graph>
 }
 
 check("native /livemap namespace keeps LiveMap, Echo, and Locus browser graphs separate", () => {
-  const prefix = 'import * as hsonLiveMap from "hson-live/livemap";';
+  const prefix = 'import { hsonLiveMap } from "hson-live/livemap/data";';
   const plain = browser_graph("livemap-create-public.mjs", `${prefix} globalThis.map = hsonLiveMap.create();`);
   const libraries = browser_graph("livemap-libraries-public.mjs", `${prefix}
-    globalThis.map = hsonLiveMap.fromLibraries({ state: { json: { value: 1 } } });`);
-  const echo = browser_graph("livemap-echo-public.mjs", `${prefix}
+    globalThis.map = hsonLiveMap.create({ state: { json: { value: 1 } } });`);
+  const echo = browser_graph("livemap-echo-public.mjs", `import { echo } from "hson-live/livemap";
     const transport = { operations: { async submit() { return { kind: "not-submitted" }; } },
       attachment: { observe() { return () => {}; } } };
-    globalThis.echo = hsonLiveMap.echo.create({ transport });`);
-  const locus = browser_graph("livemap-locus-public.mjs", `${prefix}
-    globalThis.locus = hsonLiveMap.locus.create({ state: { json: { value: 1 }, access: "shared" } });`);
+    globalThis.echo = echo.create({ transport });`);
+  const locus = browser_graph("livemap-locus-public.mjs", `import { locus } from "hson-live/livemap";
+    globalThis.locus = locus.create({ state: { json: { value: 1 }, access: "shared" } });`);
   const subsystem = (graph: typeof plain, name: "livemap" | "echo" | "locus"): string[] =>
     graph.inputs.filter((input) => input.includes(`/api/${name}/`));
   const noSibling = (graph: typeof plain, name: "livemap" | "echo" | "locus", label: string): void => {
     assert.deepEqual(subsystem(graph, name), [], `${label} retained ${name} implementation`);
   };
-  for (const [graph, label] of [[plain, "LiveMap create"], [libraries, "LiveMap fromLibraries"]] as const) {
+  for (const [graph, label] of [[plain, "LiveMap create"], [libraries, "LiveMap create"]] as const) {
     assert.ok(subsystem(graph, "livemap").length > 8, `${label} construction implementation is missing`);
     noSibling(graph, "echo", label);
     noSibling(graph, "locus", label);
+    assert.deepEqual(graph.inputs.filter(input => /livemap[.]document[.](authoring|composition)[.]js$/.test(input)), []);
   }
   assert.ok(subsystem(echo, "echo").length > 0, "Echo endpoint implementation is missing");
   assert_deferred_part_processing(echo);
@@ -237,15 +238,15 @@ check("native /livemap namespace keeps LiveMap, Echo, and Locus browser graphs s
   assert.ok(subsystem(locus, "locus").length > 8, "Locus authority implementation is missing");
   noSibling(locus, "echo", "Locus create");
   assert.ok(plain.gzip < 320 * 1024, `plain LiveMap drifted to ${plain.gzip} gzip bytes`);
-  assert.ok(libraries.gzip < 320 * 1024, `LiveMap fromLibraries drifted to ${libraries.gzip} gzip bytes`);
+  assert.ok(libraries.gzip < 320 * 1024, `LiveMap create drifted to ${libraries.gzip} gzip bytes`);
   // Endpoint data admission now retains the shared Hson parser rather than a second codec.
   // Owner-authorized temporary ceiling; dependency ownership is enforced independently above.
   // Continue investigating unexplained growth below this ceiling (see the D4d Echo packaging report).
   assert.ok(echo.gzip < 90_000, `endpoint Echo drifted to ${echo.gzip} gzip bytes`);
   assert.ok(locus.gzip < 360 * 1024, `Locus drifted to ${locus.gzip} gzip bytes`);
   console.log(JSON.stringify({ livemapNamespaceBundles: {
-    create: { raw: plain.raw, gzip: plain.gzip },
-    fromLibraries: { raw: libraries.raw, gzip: libraries.gzip },
+    empty: { raw: plain.raw, gzip: plain.gzip },
+    data: { raw: libraries.raw, gzip: libraries.gzip },
     echo: { raw: echo.raw, gzip: echo.gzip },
     locus: { raw: locus.raw, gzip: locus.gzip },
   } }));

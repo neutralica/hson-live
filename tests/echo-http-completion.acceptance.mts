@@ -12,7 +12,7 @@ const events = create_test_event_emitter("echo.http-completion", undefined, impo
 events.case_begin("completion", "Admitted document completion waits across lost HTTP stream");
 
 const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema } });
+const map = hsonLiveMap.create({ page: { document: "<main/>", schema } });
 const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "page", ownership: "shared" }]), defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }) });
 const binding = bind_locus_http(locus, { endpoint: "/_hson" });
 const application: LiveHostApplication = { name: "echo-completion",

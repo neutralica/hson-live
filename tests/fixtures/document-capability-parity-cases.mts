@@ -25,7 +25,7 @@ function sockets() {
 }
 
 export async function document_capability_parity_cases() {
-  const identities = hsonLiveMap.fromLibraries({ page: { document: '<main @:page <button @:button/> <aside/>/>' } });
+  const identities = hsonLiveMap.create({ page: { document: '<main @:page <button @:button/> <aside/>/>' } });
   const subject = identities.doc.must("page").q("button")!;
   subject.attrs.setMany({ title: "kept" });
   identities.doc.must("page").q("page")!.move(0, 1);
@@ -43,8 +43,8 @@ export async function document_capability_parity_cases() {
     ["flags", "set", ["checked", "disabled"]], ["flags", "clear", ["disabled", "keep", "missing"]],
   ] as const;
   for (const [namespace, method, args] of cases) {
-    const local = hsonLiveMap.fromLibraries({ page: definition });
-    const batched = hsonLiveMap.fromLibraries({ page: definition });
+    const local = hsonLiveMap.create({ page: definition });
+    const batched = hsonLiveMap.create({ page: definition });
     const direct = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } });
     const staged = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } });
     const invoke = (location: object) => Reflect.apply(Reflect.get(Reflect.get(location, namespace), method), undefined, args);
@@ -61,7 +61,7 @@ export async function document_capability_parity_cases() {
     } finally { direct.dispose(); staged.dispose(); }
   }
   for (const governed of [false, true]) {
-    const local = hsonLiveMap.fromLibraries({ page: definition });
+    const local = hsonLiveMap.create({ page: definition });
     const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } });
     const selected = governed ? locus : local;
     type Writer = import("hson-live/livemap").LiveMapStagedWriter<typeof local, void>;
@@ -142,7 +142,7 @@ export async function document_capability_parity_cases() {
 }
 
 export async function document_css_parity_cases() {
-  const local = hsonLiveMap.fromLibraries({ page: definition });
+  const local = hsonLiveMap.create({ page: definition });
   const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } });
   const direct = local.doc.must("page").css, governed = locus.doc.must("page").css;
   const apply = async (run: (css: typeof direct | typeof governed) => unknown) => {
@@ -287,7 +287,7 @@ export async function document_echo_submission_cases() {
 export async function document_shape_cases() {
   await retained_document_refinement_cases();
   const definition = { document: '<main <p "one"/> <p "two"/>/>' };
-  const local = hsonLiveMap.fromLibraries({ page: definition });
+  const local = hsonLiveMap.create({ page: definition });
   const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } });
   try {
     for (const page of [local.doc.must("page"), locus.doc.must("page")]) {
@@ -312,7 +312,7 @@ export async function document_shape_cases() {
 
 export async function document_schema_atomicity_cases() {
   const definition = { document: '<main id="hero" <section "body"/>/>', schema: PageSchema };
-  const local = hsonLiveMap.fromLibraries({ page: definition });
+  const local = hsonLiveMap.create({ page: definition });
   const locus = hsonLiveMap.locus.create({ "page": { ...definition, access: "shared" } });
   try {
     assert.throws(() => local.doc.must("page").at([1, 0]).asElement()!.attrs.clear());
@@ -400,7 +400,7 @@ export async function document_identity_authority_cases() {
 export async function document_scoped_guard_cases() {
   const parts = { parts: { button: { kind: "document" as const, document: '<button hson:part @:root "part"/>', stylesheet: ':scope{color:red}' } } };
   const definition = { document: '<html <head/> <body <hson-part lib="parts" at="button"/>/>/>' };
-  const local = hsonLiveMap.fromLibraries({ parts, page: definition });
+  const local = hsonLiveMap.create({ parts, page: definition });
   const locus = hsonLiveMap.locus.create({ "parts": { ...parts, access: "private" }, "page": { ...definition, access: "shared" } });
   try {
     assert.deepEqual(local.doc.must("page").root(), locus.doc.must("page").root());
@@ -436,7 +436,7 @@ export async function retained_document_refinement_cases() {
   const snapshot = (page: any, counts: { publications: number; watches: number }) =>
     ({ graph: JSON.stringify(page.root()), rev: page.rev, ...counts });
   for (const authority of ["local", "locus"] as const) {
-    const host = authority === "local" ? hsonLiveMap.fromLibraries({ page: definition })
+    const host = authority === "local" ? hsonLiveMap.create({ page: definition })
       : hsonLiveMap.locus.create({ page: { ...definition, access: "shared" } });
     const page = host.doc.must("page");
     const counts = { publications: 0, watches: 0 };
@@ -474,7 +474,7 @@ export async function retained_document_refinement_cases() {
     if ("dispose" in host) host.dispose();
   }
   for (const authority of ["local", "locus"] as const) {
-    const host = authority === "local" ? hsonLiveMap.fromLibraries({ page: definition })
+    const host = authority === "local" ? hsonLiveMap.create({ page: definition })
       : hsonLiveMap.locus.create({ page: { ...definition, access: "shared" } });
     const page = host.doc.must("page"); const counts = { publications: 0, watches: 0 };
     page.commits.observe(() => counts.publications++); page.at(textPath).watch(() => counts.watches++);
@@ -495,7 +495,7 @@ export async function retained_document_refinement_cases() {
     if ("dispose" in host) host.dispose();
   }
   // Attribute bags may run code before the ordinary attribute candidate is built.
-  const local = hsonLiveMap.fromLibraries({ page: definition });
+  const local = hsonLiveMap.create({ page: definition });
   const page = local.doc.must("page"); const parent = page.at([1, 0, 0]);
   const refined = parent.asElement()!; let publications = 0; page.commits.observe(() => publications++);
   const bag = new Proxy({ title: "outer" }, { ownKeys(target) { parent.replace("inner"); return Reflect.ownKeys(target); } });

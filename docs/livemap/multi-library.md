@@ -1,9 +1,9 @@
 # LiveMap registries
 
-`hsonLiveMap.fromLibraries(...)` creates one standalone LiveMap with initial named libraries at revision 0. A one-library LiveMap uses the same API. Local code may admit more libraries later with `map.addLibraries(...)`.
+`hsonLiveMap.create(...)` creates one standalone LiveMap with initial named libraries at revision 0. A one-library LiveMap uses the same API. Local code may admit more libraries later with `map.admit(...)`.
 
 ```ts
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   state: { data: { count: 0 }, schema: StateSchema },
   colors: { data: { primary: "blue" }, schema: ColorsSchema },
   page: { document: "<main/>", schema: PageSchema },
@@ -63,7 +63,7 @@ and [canonical interactions](../canonical-interactions.md).
 
 A `LiveMapCommit` holds one map-wide `prevRev`/`rev` transition and one ordered `operations` array. Ordinary content/CSS entries are `{ library, operation }`; topology admission uses the tagged `library-add` shape. The library name is public and the engine's opaque library identity is never exposed.
 
-Local `map.addLibraries(definitions)` synchronously returns a `LiveMapLibraryAdmission<D>` receipt: `{ commit, libraries }`. For a nonempty batch, `receipt.commit` is one `LiveMapCommit` containing one `library-add` operation and advancing revision once. `receipt.libraries` carries typed handles for the admitted literal names. An empty local batch returns a receipt with an unchanged commit and no admitted handles, and publishes nothing.
+Local `map.admit(definitions)` synchronously returns a `LiveMapLibraryAdmission<D>` receipt: `{ commit, libraries }`. For a nonempty batch, `receipt.commit` is one `LiveMapCommit` containing one `library-add` operation and advancing revision once. `receipt.libraries` carries typed handles for the admitted literal names. An empty local batch returns a receipt with an unchanged commit and no admitted handles, and publishes nothing.
 
 A hosted Locus maintains one global revision as its registry grows. Each connected Echo feed follows a current authorized cut. Each successor carries a projected graph commit or generic progress.
 
@@ -78,7 +78,7 @@ const commit = map.batch(map => {
 
 The callback is synchronous and its setters return `void`; the outer call returns one `LiveMapCommit`. The writes are ordered, final affected Library candidates are Schema-validated, and failure installs none of them. Reads through `map` during the callback see the installed state. Batch handles expire when the callback exits. Nested batches and direct writes on the same map during a batch are rejected. `batch` is callback-only; ordinary `map.data.must(name).at(path).set(value)` remains the single-write form. `set` keeps its selected graph meaning in both contexts, including its shallow object patch behavior; `replace` remains exact replacement.
 
-There is no default Library on a multi-map and no public removal, replacement, or rename operation. `map.addLibraries(...)` changes local topology. A hosted Locus exposes `locus.admit(definitions)`, returning `Promise<void>` after atomic admission under the authority ownership policy. Locus requires a nonempty batch and has no `addLibraries` method. After admission, select hosted libraries through `locus.data`, `locus.doc`, or `locus.parts`, using callable lookup or `.must(...)` for runtime-added names. QUID allocation remains map-wide within the underlying authority, but raw QUIDs do not route mutation requests across Libraries and identities cannot be transferred between Libraries. `root` and `snap` are selected-Library operations.
+There is no default Library on a multi-map and no public removal, replacement, or rename operation. `map.admit(...)` changes local topology. A hosted Locus exposes `locus.admit(definitions)`, returning `Promise<void>` after atomic admission under the authority ownership policy. An empty batch leaves the graph revision and observations alone after the authority checks. After admission, select hosted libraries through `locus.data`, `locus.doc`, or `locus.parts`, using callable lookup or `.must(...)` for runtime-added names. QUID allocation remains map-wide within the underlying authority, but raw QUIDs do not route mutation requests across Libraries and identities cannot be transferred between Libraries. `root` and `snap` are selected-Library operations.
 
 `map.capture()` synchronously returns one detached `LiveMapSnapshot`.
 For supported flat documents it contains the complete ordered registry, QUID-free public and hidden roots,

@@ -1,5 +1,5 @@
 import { EchoSyncError, EchoSessionError, type Echo, type EchoOptions, type EchoReplicaOptions, type EchoSession, type EchoActionRequest, type EchoEndpointTransport, type EchoReplicaTransport, type EchoHttpTransportOptions, type EchoWebSocketTransportOptions } from "hson-live/echo";
-import * as hsonLiveMap from "hson-live/livemap";
+import { hsonLiveMap } from "hson-live/livemap";
 import type { LiveMap } from "hson-live/livemap";
 import type { LocusSessionNow, LocusSessionCredential } from "hson-live/locus";
 

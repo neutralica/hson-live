@@ -34,7 +34,7 @@
     const QUID = "000008398";
     const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" content "empty">]>>]>>]>>`);
     const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
-    const page = hsonLiveMap.fromLibraries({ page: { document: "<main <button/>/>", schema: PageSchema } }).doc.must("page").root();
+    const page = hsonLiveMap.create({ page: { document: "<main <button/>/>", schema: PageSchema } }).doc.must("page").root();
     page.$_content[0].$_content[0].$_content[1].$_content[0].$_content[0].$_content[0].$_content[0].$_meta = { quid: QUID };
     const map = admit_exact_runtime_livemap_libraries({
       state: { json: { count: 0 }, schema: StateSchema },
@@ -92,7 +92,7 @@
       ctx.map === runtimeMap && ctx.event === undefined && ctx.subject === undefined ? input : undefined,
     { args: { required: true, schema: ANY_DATA } });
     const direct = await runtimeMap.actions.trigger("standalone", { offset: -0 });
-    const runtimeCommit = runtimeMap.addLibraries({ runtimePage: { document: Hson.document`<main "browser"/>` },
+    const runtimeCommit = runtimeMap.admit({ runtimePage: { document: Hson.document`<main "browser"/>` },
       runtimeData: { json: true } });
     const runtimeReplica = hsonLiveMap.create();
     runtimeReplica.replay(runtimeCommit.commit);
@@ -146,7 +146,7 @@
     async function checkAuthoredListenerOptions() {
       const check = (condition, message) => { if (!condition) throw new Error(message); };
       const source = flags => `<hson:event on:key:down local:run ${flags} pressed:str=^{key.key} offset:num="-0" <> >`;
-      const compose = flags => hsonLiveMap.fromLibraries({
+      const compose = flags => hsonLiveMap.create({
         parts: { parts: { control: { kind: "document", document: '<button hson:part id="option-subject" event:run/>',
           events: { run: source(flags) } } } },
         page: { document: '<main <hson-part at=parts/control/><button id="outside"/>/>' },
@@ -215,7 +215,7 @@
             if (canonical) {
               // Ordinary portable snapshots carry the normalized Descriptor;
               // Part scopes use coordinated projection/checkpoint recovery.
-              const portable = hsonLiveMap.fromLibraries({ page: { document: '<button/>' } });
+              const portable = hsonLiveMap.create({ page: { document: '<button/>' } });
               add_interaction(portable, { ...descriptor(map), subject: { library: "page", path: [0, 0, 1, 0, 0] } });
               const snapshot = portable.capture();
               const restored = install_libraries_snapshot(structuredClone(snapshot)).map;
@@ -411,7 +411,7 @@
           "Direct Action trigger changed the supplied Data or gained a native context.");
       } finally { window.removeEventListener("error", onError); standalone.remove(); }
 
-      const composed = hsonLiveMap.fromLibraries({
+      const composed = hsonLiveMap.create({
         parts: { parts: { control: { kind: "document",
           document: '<button hson:part id="control" data:slide=%{slide} event:move event:down/>',
           events: { move: move.replace('offset:num="-0"', 'slide:data=^{slide} note:str=^{slide.note?} offset:num="-0"'), down } } } },
@@ -447,7 +447,7 @@
         check(seen.length === 3 && failures.length === 0, "Descriptor removal left a native listener installed.");
       } finally { continued.dispose(); }
 
-      const plain = hsonLiveMap.fromLibraries({ page: { document: '<button id="snapshot-pointer"/>' } });
+      const plain = hsonLiveMap.create({ page: { document: '<button id="snapshot-pointer"/>' } });
       const descriptor = { id: "snapshot", subject: { library: "page", path: [0, 0, 1, 0, 0] },
         listener: listener("pointermove", "element"), kind: "browser", key: "restore",
         eventArgs: [["x", "num", "pointer", "clientX"]] };
@@ -491,7 +491,7 @@
           `<hson:event on:${selector} ${name === "keyup" ? "once " : ""}stopProp local:${name} ${fields} offset:num=${offset} ${note} <> >` };
       });
 
-      const composed = hsonLiveMap.fromLibraries({
+      const composed = hsonLiveMap.create({
         parts: { parts: { control: { kind: "document",
           document: `<button hson:part id="native-vocab" num:offset=%{offset} ${cases.map(({ name }) => `event:${name}`).join(" ")}/>`,
           events: Object.fromEntries(cases.map(({ name, source }) => [name, source("^{offset}", "note:str=%{note?}")])) } } },
@@ -577,7 +577,7 @@
       const check = (condition, message) => { if (!condition) throw new Error(message); };
       const eventSource = (family, key, fields, flags = "") => `<hson:event on:${family} local:${key} ${flags} ${fields} <> >`;
       const changeFields = 'tag:str=^{change.target.tagName} id:str=^{change.target.id} name:str=^{change.target.name} type:str=^{change.target.type} value:data=^{change.target.value}';
-      const map = hsonLiveMap.fromLibraries({
+      const map = hsonLiveMap.create({
         parts: { parts: { text: { kind: "document", document: '<input hson:part id="entry" name="entry" event:edit/>',
           events: { edit: eventSource("input", "EDIT", 'value:str=^{input.target.value}') } } } },
         page: {
@@ -708,7 +708,7 @@
       const check = (condition, message) => { if (!condition) throw new Error(message); };
       const source = (event, key, fields = "", flags = "") => `<hson:event on:${event} local:${key} ${flags} ${fields} <> >`;
       const fields = 'email:str=^{formdata:get("email")} absent:str=^{formdata:get("missing")} empty:str=^{formdata:get("empty")} tags:arr=^{formdata:getAll("tag")} missing:arr=^{formdata:getAll("missing")} upload:bool=^{formdata:has("upload")} no:bool=^{formdata:has("missing")} id:str=^{formdata.target.id}';
-      const map = hsonLiveMap.fromLibraries({
+      const map = hsonLiveMap.create({
         parts: { parts: { form: { kind: "document", document: `<form hson:part id="profile" @:form event:submit event:data
           <input name="email" value="original" required="required"/><input name="empty" value=""/>
           <input name="tag" value="first"/><input name="tag" value="second"/><input name="upload" type="file"/>
@@ -1464,7 +1464,7 @@
         tree.remove();
       } finally { solo.remove(); soloPanel.remove(); }
 
-      const map = hsonLiveMap.fromLibraries({
+      const map = hsonLiveMap.create({
         page: { document: '<main <button @:toggle id="toggle" "Toggle"/> <section id="panel"/> <button id="other" "Other"/>/>' },
         state: { json: 0 },
       });
@@ -1497,7 +1497,7 @@
         document.body.append(frame);
         let scoped;
         try {
-          const independent = hsonLiveMap.fromLibraries({ page: { document: '<button @:target id="option-target"/>' } });
+          const independent = hsonLiveMap.create({ page: { document: '<button @:target id="option-target"/>' } });
           const selected = independent.doc.must("page"), owner = frame.contentDocument;
           owner.open(); owner.write(selected.render()); owner.close();
           const target = owner.querySelector("#option-target");
@@ -1600,7 +1600,7 @@
 
     async function checkLibraryOwnedEvents() {
       const check = (condition, message) => { if (!condition) throw new Error(message); };
-      const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button id="button"/>/>', events: {
+      const map = hsonLiveMap.create({ page: { document: '<main <button id="button"/>/>', events: {
         shortcut: '<hson:event on:key:down local:KEY pressed:str=^{key.key} <> >',
         once: '<hson:event on:click window once local:ONCE <> >',
       } } });
@@ -1664,7 +1664,7 @@
       standalone.innerHTML = "<button></button><button></button>";
       subjectDocument.body.append(standalone);
       const tree = graft(standalone, { unsafe: false });
-      const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button @:subject/>/>' } });
+      const map = hsonLiveMap.create({ page: { document: '<main <button @:subject/>/>' } });
       const page = map.doc.must("page");
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
       const continued = continue_document({ map, document: page, root });
@@ -1703,7 +1703,7 @@
     function checkSelectedLocalListeners() {
       const check = (condition, message) => { if (!condition) throw new Error(message); };
 
-      const map = hsonLiveMap.fromLibraries({ page: {
+      const map = hsonLiveMap.create({ page: {
         document: '<main <button @:panel id="panel"/> <button id="other"/>/>',
       } });
       const page = map.doc.must("page");
@@ -1745,7 +1745,7 @@
     }
 
     function checkNativeDuringAcceptedMove() {
-      const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button id="first"/> <button id="second"/>/>' } });
+      const map = hsonLiveMap.create({ page: { document: '<main <button id="first"/> <button id="second"/>/>' } });
       const page = map.doc.must("page"), parent = page.at([1, 0]).asElement();
       const builder = parent.at([0]).asElement().listen;
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
@@ -1766,7 +1766,7 @@
     }
 
     function checkNativeDuringQueuedCommits() {
-      const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button @:first id="first"/> <button @:second id="second"/>/>' } });
+      const map = hsonLiveMap.create({ page: { document: '<main <button @:first id="first"/> <button @:second id="second"/>/>' } });
       const page = map.doc.must("page"), parent = page.at([1, 0]).asElement();
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
       const first = root.querySelector("#first"), second = root.querySelector("#second");
@@ -1810,7 +1810,7 @@
     }
 
     function checkNativeDisposalDuringRegistration() {
-      const map = hsonLiveMap.fromLibraries({ page: { document: '<button id="dispose-binding"/>' } });
+      const map = hsonLiveMap.create({ page: { document: '<button id="dispose-binding"/>' } });
       const page = map.doc.must("page");
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
       const button = root.querySelector("button");

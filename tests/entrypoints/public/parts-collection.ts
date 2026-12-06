@@ -7,7 +7,7 @@ const document: HsonAuthored = Hson.document`<h1 hson:part "%{title}"/>`;
 const parts = { header: { kind: "document", document, stylesheet: "h1{color:red}" } } satisfies LiveMapPartCollection;
 const definition = { parts } satisfies LiveMapLibraryDefinition;
 const catalog = { ...definition } as const satisfies LocusLibraryDefinition;
-const map = hsonLiveMap.fromLibraries({ parts: definition });
+const map = hsonLiveMap.create({ parts: definition });
 const part: LiveMapDocumentPart | undefined = map.parts.must("parts").at(["header"]).snap();
 const text: string | undefined = map.parts.must("parts").at(["header", "document"]).snap();
 const kind: "document" | undefined = map.parts.must("parts").at(["header", "kind"]).snap();
@@ -34,11 +34,11 @@ void locus.stage(writer => { writer.parts.must("parts").at(["header", "document"
 // @ts-expect-error Locus retains the Part contract's fixed kind.
 void locus.parts.must("parts").at(["header", "kind"]).set("data");
 void locus.admit({ "later": { ...definition, access: "shared" } });
-hsonLiveMap.create().addLibraries({ later: definition });
+hsonLiveMap.create().admit({ later: definition });
 
 declare const schema: HsonSchema<{ header: { kind: "document"; document: string } }, "data">;
 const explicit: LiveMapPartsLibraryInput = { parts };
-const governed = hsonLiveMap.fromLibraries({ parts: explicit });
+const governed = hsonLiveMap.create({ parts: explicit });
 const schemaValue: LiveMapPartCollection = governed.parts.must("parts").snap();
 const schemaHandle: HsonSchema<unknown, "data"> = governed.parts.must("parts").schema.get();
 const typedLocus = hsonLiveMap.locus.create({ "parts": { ...explicit, access: "private" } });
@@ -61,7 +61,7 @@ void [part, text, kind, css, locusText, schemaValue, schemaHandle, locusValue,
 // These checks also run through the Worker entrypoint's import of this fixture.
 // Exercise inference directly: a fresh standalone Part annotation is insufficient.
 // @ts-expect-error Part members cannot select a Schema through constructor inference.
-hsonLiveMap.fromLibraries({ parts: { parts: { p: { kind: "document", document: "<p hson:part/>", schema: {} } } } });
+hsonLiveMap.create({ parts: { parts: { p: { kind: "document", document: "<p hson:part/>", schema: {} } } } });
 // @ts-expect-error Initial Locus inference must reject the same member-level field.
 hsonLiveMap.locus.create({ "parts": { parts: { p: { kind: "document", document: "<p hson:part/>", schema: {} } }, access: "private" } });
 
@@ -70,9 +70,9 @@ const invalidPart = { ...validPart, schema: {} };
 const invalidParts = { header: invalidPart };
 const copiedInvalidParts = { ...invalidParts };
 // @ts-expect-error Reused inferred members must not bypass Part admission.
-hsonLiveMap.fromLibraries({ parts: { parts: invalidParts } });
+hsonLiveMap.create({ parts: { parts: invalidParts } });
 // @ts-expect-error Spreading a collection must preserve the forbidden field.
-hsonLiveMap.fromLibraries({ parts: { parts: copiedInvalidParts } });
+hsonLiveMap.create({ parts: { parts: copiedInvalidParts } });
 // @ts-expect-error Reused values must also reject through initial Locus admission.
 hsonLiveMap.locus.create({ "parts": { parts: invalidParts, access: "private" } });
 // @ts-expect-error Explicit collection annotations must reject reused members.
@@ -80,12 +80,12 @@ const invalidCollection: LiveMapPartCollection = invalidParts;
 // @ts-expect-error Explicit Part annotations must reject reused members.
 const invalidDefinition: LiveMapDocumentPart = invalidPart;
 // @ts-expect-error Dynamic admission retains the public Part contract.
-map.addLibraries({ later: { parts: invalidParts } });
+map.admit({ later: { parts: invalidParts } });
 // @ts-expect-error Dynamic Locus admission retains the public Part contract.
 void locus.admit({ "later": { parts: invalidParts, access: "private" } });
 
 const validCollection: LiveMapPartCollection = { header: validPart, plain: { kind: "document", document }, schema: validPart };
-hsonLiveMap.fromLibraries({ parts: { parts: validCollection } });
+hsonLiveMap.create({ parts: { parts: validCollection } });
 hsonLiveMap.locus.create({ "parts": { parts: validCollection, access: "private" } });
 map.parts.must("parts").at(["header"]).set(validPart);
 map.parts.must("parts").at(["header"]).replace(validPart);
@@ -115,10 +115,10 @@ void locus.stage(writer => { writer.parts.must("parts").at(["header"]).replace(i
 
 const detachedParts = map.parts.must("parts").snap();
 const copiedParts: LiveMapPartCollection = { ...detachedParts };
-hsonLiveMap.fromLibraries({ parts: { parts: copiedParts } });
+hsonLiveMap.create({ parts: { parts: copiedParts } });
 const invalidSnapshotParts = { ...detachedParts, header: invalidPart };
 // @ts-expect-error Detached collection snapshots retain the member prohibition.
-hsonLiveMap.fromLibraries({ parts: { parts: invalidSnapshotParts } });
+hsonLiveMap.create({ parts: { parts: invalidSnapshotParts } });
 // @ts-expect-error Copied typed collections retain the member prohibition.
 const invalidCopy: LiveMapPartCollection = { ...copiedParts, header: invalidPart };
 
@@ -128,7 +128,7 @@ governed.parts.must("parts").at(["header"]).set(schemaPart);
 governed.batch(writer => { writer.parts.must("parts").at(["header"]).replace(schemaPart); });
 void typedLocus.parts.must("parts").at(["header"]).set(schemaPart);
 void typedLocus.stage(writer => { writer.parts.must("parts").at(["header"]).replace(schemaPart); });
-const ordinary = hsonLiveMap.fromLibraries({ data: { json: invalidParts } });
+const ordinary = hsonLiveMap.create({ data: { json: invalidParts } });
 ordinary.data.must("data").at([]).set(invalidParts);
 ordinary.batch(writer => { writer.data.must("data").at([]).replace(invalidParts); });
 void [invalidCollection, invalidDefinition, invalidCopy];
@@ -142,41 +142,41 @@ const rejectedInput: LiveMapPartsLibraryInput = supplemental;
 // @ts-expect-error Reused definitions cannot hide supplemental Schema.
 const rejectedDefinition: LiveMapLibraryDefinition = supplemental;
 // @ts-expect-error Constructor inference must reject even the family-top Schema.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: ANY_DATA } });
+hsonLiveMap.create({ parts: { parts, schema: ANY_DATA } });
 // @ts-expect-error Reused family-top evidence is also unsupported.
-hsonLiveMap.fromLibraries({ parts: topSupplemental });
+hsonLiveMap.create({ parts: topSupplemental });
 // @ts-expect-error Locus initial inference must reject supplemental Schema.
 hsonLiveMap.locus.create({ "parts": { ...supplemental, access: "private" } });
 // @ts-expect-error Shared Locus admission has the same contract.
 hsonLiveMap.locus.create({ "parts": { ...topSupplemental, access: "shared" } });
 // @ts-expect-error Dynamic LiveMap admission cannot bypass the prohibition.
-map.addLibraries({ later: supplemental });
+map.admit({ later: supplemental });
 // @ts-expect-error Dynamic Locus admission cannot bypass the prohibition.
 void locus.admit({ "later": { ...topSupplemental, access: "private" } });
 void [rejectedInput, rejectedDefinition];
 
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: schema } });
+hsonLiveMap.create({ parts: { parts, schema: schema } });
 declare const narrowSchema: HsonSchema<{ header: {
   kind: "document"; document: string; css?: "h1{color:red}";
 } }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: narrowSchema } });
+hsonLiveMap.create({ parts: { parts, schema: narrowSchema } });
 declare const conflictingSchema: HsonSchema<{ header: { kind: "data"; document: string } }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: conflictingSchema } });
+hsonLiveMap.create({ parts: { parts, schema: conflictingSchema } });
 declare const scalarSchema: HsonSchema<number, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: scalarSchema } });
+hsonLiveMap.create({ parts: { parts, schema: scalarSchema } });
 declare const arraySchema: HsonSchema<readonly LiveMapDocumentPart[], "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: arraySchema } });
+hsonLiveMap.create({ parts: { parts, schema: arraySchema } });
 declare const emptyEvidenceSchema: HsonSchema<{}, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: emptyEvidenceSchema } });
+hsonLiveMap.create({ parts: { parts, schema: emptyEvidenceSchema } });
 declare const arrayMemberSchema: HsonSchema<{ p: string[] }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: arrayMemberSchema } });
+hsonLiveMap.create({ parts: { parts, schema: arrayMemberSchema } });
 declare const impossibleMemberSchema: HsonSchema<{
   scalar: number;
   tuple: readonly [string];
@@ -186,65 +186,65 @@ declare const impossibleMemberSchema: HsonSchema<{
   callable: () => void;
 }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: impossibleMemberSchema } });
+hsonLiveMap.create({ parts: { parts, schema: impossibleMemberSchema } });
 declare const optionalSchema: HsonSchema<{
   readonly p?: { readonly document?: string; readonly css?: "h1{color:red}"; extra?: string };
 }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: optionalSchema } });
+hsonLiveMap.create({ parts: { parts, schema: optionalSchema } });
 declare const indexedSchema: HsonSchema<Readonly<Record<string, { document: string; css?: "h1{color:red}" }>>, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: indexedSchema } });
+hsonLiveMap.create({ parts: { parts, schema: indexedSchema } });
 declare const numericSchema: HsonSchema<Readonly<Record<number, LiveMapDocumentPart>>, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: numericSchema } });
+hsonLiveMap.create({ parts: { parts, schema: numericSchema } });
 declare const numericNameSchema: HsonSchema<{ readonly 0: { document: string } }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: numericNameSchema } });
+hsonLiveMap.create({ parts: { parts, schema: numericNameSchema } });
 declare const unionSchema: HsonSchema<{
   p: { document: string; css?: "h1{color:red}" } | number | string[] | readonly [string];
 } | number | readonly string[], "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: unionSchema } });
+hsonLiveMap.create({ parts: { parts, schema: unionSchema } });
 declare const unknownSchema: HsonSchema<unknown, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: unknownSchema } });
+hsonLiveMap.create({ parts: { parts, schema: unknownSchema } });
 declare const neverSchema: HsonSchema<never, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: neverSchema } });
+hsonLiveMap.create({ parts: { parts, schema: neverSchema } });
 declare const memberIndexSchema: HsonSchema<{ p: Readonly<Record<string, string>> }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: memberIndexSchema } });
+hsonLiveMap.create({ parts: { parts, schema: memberIndexSchema } });
 declare const impossibleIndexSchema: HsonSchema<{ p: Record<string, number> }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: impossibleIndexSchema } });
+hsonLiveMap.create({ parts: { parts, schema: impossibleIndexSchema } });
 declare const optionalImpossibleSchema: HsonSchema<{ readonly p?: string[] | number }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: optionalImpossibleSchema } });
+hsonLiveMap.create({ parts: { parts, schema: optionalImpossibleSchema } });
 declare const optionalFieldSchema: HsonSchema<{
   badDocument: { document?: number };
   cssAbsent: { css?: number };
 }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: optionalFieldSchema } });
+hsonLiveMap.create({ parts: { parts, schema: optionalFieldSchema } });
 declare const partialIndexSchema: HsonSchema<Readonly<Partial<Record<string, { document: string }>>>, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: partialIndexSchema } });
+hsonLiveMap.create({ parts: { parts, schema: partialIndexSchema } });
 declare const mixedIndexSchema: HsonSchema<{
   readonly [name: string]: { document: string };
   readonly header: { document: string; stylesheet: "h1{color:red}" };
 }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: mixedIndexSchema } });
+hsonLiveMap.create({ parts: { parts, schema: mixedIndexSchema } });
 declare const memberIndexConflictSchema: HsonSchema<{ p: {
   [field: string]: unknown;
   extra: string;
 } }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: memberIndexConflictSchema } });
+hsonLiveMap.create({ parts: { parts, schema: memberIndexConflictSchema } });
 
 // Intrinsic collection writes need no Schema evidence or initial named members.
-const emptyMap = hsonLiveMap.fromLibraries({ parts: { parts: {} } });
+const emptyMap = hsonLiveMap.create({ parts: { parts: {} } });
 const emptyLocus = hsonLiveMap.locus.create({ "parts": { parts: {}, access: "private" } });
 const complete = { header: validPart, plain: schemaPart };
 const badKind = { ...validPart, kind: "data" } as const;
@@ -386,7 +386,7 @@ void emptyLocus.stage(writer => { writer.parts.must("parts").at(["header"]).set(
 void emptyLocus.stage(writer => { writer.parts.must("parts").at(["header"]).set({ kind: "document", document: "<p hson:part/>", stylesheet: "p{color:blue}" }); });
 
 // Ordinary data Libraries retain custom Schema projections, including staged Locus writes.
-const ordinaryGoverned = hsonLiveMap.fromLibraries({ data: { json: invalidParts, schema } });
+const ordinaryGoverned = hsonLiveMap.create({ data: { json: invalidParts, schema } });
 const ordinaryLocus = hsonLiveMap.locus.create({ "data": { json: invalidParts, schema, access: "private" } });
 const ordinaryValue: { header: { kind: "document"; document: string } } = ordinaryGoverned.data.must("data").snap();
 const ordinarySchema: typeof schema = ordinaryGoverned.data.must("data").schema.get();
@@ -420,17 +420,17 @@ map.batch(writer => { writer.parts.must("parts").schema.use(ANY_DATA); });
 // @ts-expect-error Staged governors cannot attach a supplemental Schema.
 void locus.stage(writer => { writer.parts.must("parts").schema.use(ANY_DATA); });
 // @ts-expect-error Presence of undefined is not absence at Library admission.
-hsonLiveMap.fromLibraries({ parts: { parts, schema: undefined } });
+hsonLiveMap.create({ parts: { parts, schema: undefined } });
 // @ts-expect-error Reusing an inferred Library cannot erase key presence.
-hsonLiveMap.fromLibraries(reusedUndefinedLibraries);
+hsonLiveMap.create(reusedUndefinedLibraries);
 // @ts-expect-error Presence of undefined is not absence at member admission.
-hsonLiveMap.fromLibraries({ parts: { parts: { header: { ...validPart, schema: undefined } } } });
+hsonLiveMap.create({ parts: { parts: { header: { ...validPart, schema: undefined } } } });
 // @ts-expect-error Reusing inferred members cannot erase key presence.
-hsonLiveMap.fromLibraries({ parts: undefinedDefinition });
+hsonLiveMap.create({ parts: undefinedDefinition });
 // @ts-expect-error Dynamic admission preserves inferred Library keys.
-map.addLibraries(reusedUndefinedLibraries);
+map.admit(reusedUndefinedLibraries);
 // @ts-expect-error Dynamic admission preserves inferred member keys.
-map.addLibraries({ later: undefinedDefinition });
+map.admit({ later: undefinedDefinition });
 // @ts-expect-error Private admission rejects present Library schema: undefined.
 hsonLiveMap.locus.create({ "parts": { ...undefinedLibrarySchema, access: "private" } });
 // @ts-expect-error Shared admission rejects present member schema: undefined.
@@ -472,10 +472,10 @@ map.batch(writer => { writer.parts.must("parts").at([]).set(invalidParts); });
 void locus.parts.must("parts").at([]).set(invalidParts);
 // @ts-expect-error Authenticated collection writes reject invalid Part definitions.
 void locus.stage(writer => { writer.parts.must("parts").at([]).set(invalidParts); });
-const ordinaryUndefined = hsonLiveMap.fromLibraries({ data: { json: 1 } });
+const ordinaryUndefined = hsonLiveMap.create({ data: { json: 1 } });
 ordinaryUndefined.data.must("data").schema.use(ANY_DATA);
-hsonLiveMap.fromLibraries({ data: { json: 1, schema: ANY_DATA } });
-hsonLiveMap.fromLibraries({ parts: { parts: {} } });
+hsonLiveMap.create({ data: { json: 1, schema: ANY_DATA } });
+hsonLiveMap.create({ parts: { parts: {} } });
 hsonLiveMap.locus.create({ "parts": { parts: {}, access: "private" } });
 
 // @ts-expect-error Object helpers must retain key-presence evidence for new members.
@@ -485,7 +485,7 @@ map.parts.must("parts").at(["header"]).asObject()?.object.setMany({ document: "<
 map.parts.must("parts").at(["header"]).asObject()?.object.setMany({ schema: undefined });
 declare const maybeUndefinedMember: typeof validPart | typeof undefinedMemberSchema;
 // @ts-expect-error Collection admission also checks member unions.
-hsonLiveMap.fromLibraries({ parts: { parts: { header: maybeUndefinedMember } } });
+hsonLiveMap.create({ parts: { parts: { header: maybeUndefinedMember } } });
 
 // @ts-expect-error Member updater inference retains required forbidden keys.
 map.parts.must("parts").at(["header"]).update(() => undefinedMemberSchema);

@@ -68,21 +68,21 @@ const wideLoc = hsonLiveMap.locus.create(widened);
 wideLoc.data.deck.render();
 
 declare const keyed: { required: typeof definition; possible?: typeof definition };
-const local = hsonLiveMap.fromLibraries(keyed);
+const local = hsonLiveMap.create(keyed);
 local.data.required.schema.get() satisfies typeof schema;
 // @ts-expect-error An optional key cannot establish governing evidence.
 local.data.possible.at(["rows"]).array;
-const admitted = local.addLibraries({ possible: { json: { different: "fresh" }, schema: otherSchema } });
+const admitted = local.admit({ possible: { json: { different: "fresh" }, schema: otherSchema } });
 admitted.libraries.possible.schema.get() satisfies typeof otherSchema;
 // @ts-expect-error A definitely existing key is still rejected.
-local.addLibraries({ required: { json: {} } });
+local.admit({ required: { json: {} } });
 declare const wideKeyed: LiveMapDefinitions;
-const wideMap = hsonLiveMap.fromLibraries(wideKeyed);
+const wideMap = hsonLiveMap.create(wideKeyed);
 // @ts-expect-error No literals survive widening.
 const name: LiveMapKnownNames<typeof wideMap> = "anything";
 void name;
 
-const roots = hsonLiveMap.fromLibraries({ array: { json: [1, "initial"] }, object: { json: { initial: 1 } } } as const);
+const roots = hsonLiveMap.create({ array: { json: [1, "initial"] }, object: { json: { initial: 1 } } } as const);
 roots.data.array.at([]).array.push({ changed: true });
 roots.data.array.at([]).array.toArray() satisfies readonly DataValueRead[];
 // @ts-expect-error Initial values do not establish an immutable tuple.
@@ -117,12 +117,12 @@ readArray.at([0]).asObject()!.object.setKey("bad", 1);
 // @ts-expect-error Generic refinements have no writable location methods.
 read.asObject()!.replace({});
 
-const actionMap = hsonLiveMap.fromLibraries({ deck: definition, page: definitions.page });
+const actionMap = hsonLiveMap.create({ deck: definition, page: definitions.page });
 declare const actionContext: LocusActionContext<typeof actionMap>;
 actionContext.data.deck.at(["rows"]).array.map(row => row.title);
 // @ts-expect-error A read context has no direct setter after refinement.
 actionContext.data.deck.at(["unknown"]).asArray()!.set([]);
-const maybeMap = hsonLiveMap.fromLibraries(maybeDefinitions);
+const maybeMap = hsonLiveMap.create(maybeDefinitions);
 declare const maybeContext: LocusActionContext<typeof maybeMap>;
 maybeContext.doc.page.render();
 // @ts-expect-error The context cannot certify an optional definition.
@@ -131,7 +131,7 @@ maybeContext.data.deck.at(["rows"]).array;
 hsonLiveMap.locus.create({ "duplicate": { ...definition, access: "shared" } }, { local: [{ name: "duplicate", initializer: definition }] });
 // @ts-expect-error Flat construction retains Parts validation, including explicit undefined Schema claims.
 hsonLiveMap.locus.create({ "parts": { parts: { p: { kind: "document", document: "<p hson:part/>", schema: undefined } }, access: "shared" } });
-const uncertainLocal = hsonLiveMap.fromLibraries({ state: definition }).data.state.at(["choice"]).asArray()!;
+const uncertainLocal = hsonLiveMap.create({ state: definition }).data.state.at(["choice"]).asArray()!;
 uncertainLocal.watch(value => {
   value satisfies number[] | undefined;
   // @ts-expect-error A watcher must handle expired evidence.

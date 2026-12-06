@@ -1,7 +1,7 @@
 import { Hson, hsonLiveMap, type HsonSchema } from "hson-live";
 declare const schema: HsonSchema<{ slides: readonly { kind: "heading" | "code"; text: string }[]; optional?: { count: number } }, "data">;
 const map = hsonLiveMap.create();
-const receipt = map.addLibraries({ page: { document: Hson.document`<main/>` }, deck: { json: { slides: [] }, schema } });
+const receipt = map.admit({ page: { document: Hson.document`<main/>` }, deck: { json: { slides: [] }, schema } });
 receipt.commit.operations;
 receipt.libraries.page.render();
 receipt.libraries.deck.at(["slides", 0, "kind"]).snap() satisfies "heading" | "code" | undefined;
@@ -10,7 +10,7 @@ map.doc.page.render();
 // @ts-expect-error No unrelated successful evidence.
 receipt.libraries.other;
 declare const dynamic: string;
-const dynamicReceipt = map.addLibraries({ [dynamic]: { document: "<main/>" } });
+const dynamicReceipt = map.admit({ [dynamic]: { document: "<main/>" } });
 // @ts-expect-error Dynamic names cannot certify arbitrary membership.
 dynamicReceipt.libraries.anything.render();
 const locus = hsonLiveMap.locus.create({ "page": { document: "<main/>", access: "shared" } });
@@ -47,7 +47,7 @@ declare const optionalDefinitions: {
   optionalPage?: { document: string };
   optionalDeck?: { json: { slides: [] }; schema: typeof schema };
 };
-const optionalLocal = map.addLibraries(optionalDefinitions);
+const optionalLocal = map.admit(optionalDefinitions);
 optionalLocal.commit.operations;
 optionalLocal.libraries.state.snap();
 optionalLocal.libraries.page.render();

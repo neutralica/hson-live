@@ -57,11 +57,11 @@ remove_interaction(endpoint, "id");
 remove_interaction(replica, "id");
 
 // Retain specialized inventories, not just broad declared capabilities.
-const concrete = hsonLiveMap.fromLibraries({ page: { document: "<main/>" }, state: { json: { count: 0 } } });
+const concrete = hsonLiveMap.create({ page: { document: "<main/>" }, state: { json: { count: 0 } } });
 // @ts-expect-error Direct Events belong to Document Libraries.
-hsonLiveMap.fromLibraries({ state: { json: {}, events: { click: "<hson:event on:click local:run <> >" } } });
+hsonLiveMap.create({ state: { json: {}, events: { click: "<hson:event on:click local:run <> >" } } });
 // @ts-expect-error Named Document Event definitions are authored strings.
-hsonLiveMap.fromLibraries({ page: { document: "<main/>", events: { click: 3 } } });
+hsonLiveMap.create({ page: { document: "<main/>", events: { click: 3 } } });
 const governed = hsonLiveMap.locus.create({ page: { document: "<main/>" } });
 add_interaction(concrete, descriptor);
 concrete.batch(draft => { add_interaction(draft, descriptor); replace_interaction(draft, descriptor); remove_interaction(draft, "id"); });
@@ -127,7 +127,7 @@ type PageGraph = Readonly<{
 declare const pageSchema: HsonSchema<PageGraph, "document">;
 declare const preciseEcho: EchoLocalDocumentLibrary<PageGraph, typeof pageSchema>;
 const preciseDefinition = { page: { document: "<main/>", schema: pageSchema } };
-const preciseStandalone = hsonLiveMap.fromLibraries(preciseDefinition).doc.must("page").at([]);
+const preciseStandalone = hsonLiveMap.create(preciseDefinition).doc.must("page").at([]);
 const preciseLocus = hsonLiveMap.locus.create(preciseDefinition).doc.must("page").at([]);
 const preciseLocal = preciseEcho.at([]);
 

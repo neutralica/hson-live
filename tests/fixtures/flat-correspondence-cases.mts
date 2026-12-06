@@ -8,7 +8,7 @@ import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../
 import assert from "node:assert/strict";
 import { bind_locus_http, hsonMirror, hsonLiveMap } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
-import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 import { encode_authoritative_scoped_commit, type PrivateScopedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
@@ -40,7 +40,7 @@ function atomic(map: LiveMap, run: () => void) {
 export async function flat_correspondence_cases(check: (name: string, run: () => Promise<void>) => Promise<void>) {
   for (const named of [false, true]) await check(`opaque identity-looking CSS preserves text without demanding ${named ? "authored" : "disposable"} correspondence`, async () => {
     const source = named ? authored({ page: { document: '<main <button @:_000000000 "Before"/>/>' } })
-      : hsonLiveMap.fromLibraries({ page: { document: '<main <button "Before"/>/>' } });
+      : hsonLiveMap.create({ page: { document: '<main <button "Before"/>/>' } });
     const a = state(source), target = path([0,0,0]);
     const sourceId = named ? lookup(page(source), "_000000000")!.quid : "123456789";
     if (!named) a.aggregate.acquireLocalDocumentIdentity(a.id, target, sourceId);
@@ -73,7 +73,7 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
   });
   for (const named of [false, true]) await check(`flat ${named ? "authored" : "disposable"} final transactions and receiving identities`, async () => {
     const source: LiveMap = named ? authored({ page: { document: '<main <button @:_000000000 "Before"/> <i/> <span/>/>' } })
-      : hsonLiveMap.fromLibraries({ page: { document: '<main <button "Before"/> <i/> <span/>/>' } });
+      : hsonLiveMap.create({ page: { document: '<main <button "Before"/> <i/> <span/>/>' } });
     const sourceState = state(source);
     const sourceId = named ? lookup(page(source), "_000000000")!.quid : "123456789";
     if (!named) sourceState.aggregate.acquireLocalDocumentIdentity(sourceState.id, path([0,0,0]), sourceId);
@@ -159,7 +159,7 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
   });
   await check("flat introduced styled fragment uses receiver issuance and existing Mirror identity effects", async () => {
     install_fake_document();
-    const source = hsonLiveMap.fromLibraries({ page: { document: '<main <b "Kept"/>/>' } }), a = state(source);
+    const source = hsonLiveMap.create({ page: { document: '<main <b "Kept"/>/>' } }), a = state(source);
     a.aggregate.setInitialHostedAuthority({ logicalMapId: "flat-introduction", incarnationId: "run" });
     capture_current_test_snapshot(a.aggregate);
     const client = make_test_receiving_replica(source), receiver = client.map, r = state(receiver);

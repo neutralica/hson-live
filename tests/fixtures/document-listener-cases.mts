@@ -47,7 +47,7 @@ function assert_subjects(map: LiveMap, ids: readonly string[], index: number) {
 
 export async function document_listener_cases(): Promise<void> {
   {
-    const map = hsonLiveMap.fromLibraries({ page: { document: source } });
+    const map = hsonLiveMap.create({ page: { document: source } });
     const page = map.doc.must("page"), element = page.at(first).asElement()!;
     const event = '<hson:event on:key:down local:KEY pressed:str=^{key.key} <> >';
     const one = page.listen.event(event), two = page.listen.event(event);
@@ -72,7 +72,7 @@ export async function document_listener_cases(): Promise<void> {
   }
   const unreadInput = reflectingInput(() => assert.fail("An invalid listener target must reject before input reflection."));
   {
-    const map = hsonLiveMap.fromLibraries({ page: { document: source } });
+    const map = hsonLiveMap.create({ page: { document: source } });
     const page = map.doc.must("page"), coordinate = page.at(first), at = coordinate.asElement()!, quad = page.q("selected")!;
     const beforeCallbacks = map.capture();
     const callback = () => assert.fail("A portable Document invoked a native callback.");
@@ -138,7 +138,7 @@ export async function document_listener_cases(): Promise<void> {
   }
 
   {
-    const map = hsonLiveMap.fromLibraries({ page: { document: source }, state: { json: { count: 0 } } });
+    const map = hsonLiveMap.create({ page: { document: source }, state: { json: { count: 0 } } });
     const page = map.doc.must("page"), state = map.data.must("state").at(["count"]);
     const unnamed = page.at(second).asElement()!;
     const id = unnamed.listen.local.onClick("unnamed", reflectingInput(() => state.set(1)));
@@ -165,7 +165,7 @@ export async function document_listener_cases(): Promise<void> {
     assert_subjects(map, [keyedId], 1);
   }
 
-  const map = hsonLiveMap.fromLibraries({ page: { document: source }, state: { json: { count: 0 } } });
+  const map = hsonLiveMap.create({ page: { document: source }, state: { json: { count: 0 } } });
   const actionEntered = deferred(), actionReleased = deferred();
   let inspected = false;
   const { locus } = create_registry_locus_internal({ map,
@@ -394,7 +394,7 @@ export async function document_listener_cases(): Promise<void> {
       const stopRestores = aggregate.observeRestore(() => { restores++; });
       try {
         assert.throws(() => receiver.restore(earlier), /Echo authority/);
-        assert.throws(() => receiver.addLibraries({ extra: { json: false } }), /Echo authority/);
+        assert.throws(() => receiver.admit({ extra: { json: false } }), /Echo authority/);
         assert.throws(() => receiver.data.must("state").at(["count"]).set(99), /authority/);
         assert.throws(() => remove_interaction(receiver, ids[0]!), /authority/);
         assert.deepEqual(receiver.capture(), latest);

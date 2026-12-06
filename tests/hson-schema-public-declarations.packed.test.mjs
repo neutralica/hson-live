@@ -190,7 +190,7 @@ const world = {
   mixed: { json: { kind: "note", title: "text", extra: 9 }, schema: Mixed },
   shape: { json: data, schema: Shape },
 } as const;
-const map = hsonLiveMap.fromLibraries(world);
+const map = hsonLiveMap.create(world);
 const closed = map.data.closed.at([]).object;
 const mixed = map.data.mixed.at([]).object;
 const shape = map.data.shape.at([]);
@@ -355,7 +355,7 @@ export class Certificates {
   get document() { return documentCertificate; }
   getValue() { return certificate; }
 }
-export const map = hsonLiveMap.fromLibraries({
+export const map = hsonLiveMap.create({
   main: { json: certificate, schema: S },
   tree: { json: { value: "root", children: [] }, schema: Tree },
   page: { document: documentCertificate, schema: Page },
@@ -367,7 +367,7 @@ export const treeValue = map.data.must("tree").at(["children", 0, "value"]).snap
 export const alias = S;
 export const pageAlias = Page;
 // Precise published reads come from admission; subsequent equal use is a no-op.
-const attached = hsonLiveMap.fromLibraries({ main: { json: { name: "Ada", format: "hson" }, schema: S }, page: { document: '<main "body"/>', schema: Page } });
+const attached = hsonLiveMap.create({ main: { json: { name: "Ada", format: "hson" }, schema: S }, page: { document: '<main "body"/>', schema: Page } });
 attached.data["main"].schema.use(S);
 attached["doc"].page.schema.use(Page);
 export const library = attached.data["main"];
@@ -394,7 +394,7 @@ export function getStaged(ctx: LocusActionContext) { const stage = ctx.stage; re
 export function getEcho(echo: Echo<LiveMap>) { return echo.data.must("incoming", S); }
 export function lookupWrongFamily() { return loc.doc("page", S); }
 declare const optionalDefinitions: { deck?: { json: { name: string; format: "hson" | "html" }; schema: typeof S } };
-export const uncertainMap = hsonLiveMap.fromLibraries(optionalDefinitions);
+export const uncertainMap = hsonLiveMap.create(optionalDefinitions);
 export const uncertain = uncertainMap.data.deck;
 const privateLocus = hsonLiveMap.locus.create({ deck: { json: certificate, schema: S },
   components: { parts: { submit: { kind: "document", document: Hson.document\`<button hson:part/>\` } } } });
@@ -570,7 +570,7 @@ check("existing root imports publish the same inferred public types", () => {
 import { Hson, hsonLiveMap } from "hson-live";
 export const S = Hson.schema\`<hson:schema:data <object <'values' <array <string>>>>>\`;
 export const certificate = S.certify(Hson.data.parse\`<values []>\`);
-export const map = hsonLiveMap.fromLibraries({ state: { json: { values: [] }, schema: S } });
+export const map = hsonLiveMap.create({ state: { json: { values: [] }, schema: S } });
 export const library = map.data.must("state");
 `;
   // An explicitly authored root import has its existing DOM dependency. Only

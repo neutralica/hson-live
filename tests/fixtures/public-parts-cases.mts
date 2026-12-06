@@ -39,18 +39,18 @@ function writePartMember<TResult>(
 export async function public_parts_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {
   await check("governed placement accepts script/style own attributes and rejects descendant placeholders", () => {
     for (const document of ['<script hson:part src="/app.js" type="%{Mixed-Case}"/>', '<style hson:part media=%{Mixed-Case}/>']) {
-      const map = hsonLiveMap.fromLibraries({ components: { parts: { item: { kind: "document", document } } },
+      const map = hsonLiveMap.create({ components: { parts: { item: { kind: "document", document } } },
         page: { document: '<main <hson-part lib="components" at="item" Mixed-Case="screen"/>/>' } });
       assert.match(JSON.stringify(map.doc.must("page").snap()), /screen/);
       assert.doesNotMatch(JSON.stringify(map.doc.must("page").snap()), /%\{/);
     }
     for (const document of ['<script hson:part <span title="%{bad}"/>/>', '<style hson:part <p id=%{bad}/>/>', '<script hson:part "%{bad}"/>', '<p hson:part onclick="%{bad}"/>', '<p hson:part style="color:%{bad}"/>']) {
-      assert.throws(() => hsonLiveMap.fromLibraries({ components: { parts: { item: { kind: "document", document } } },
+      assert.throws(() => hsonLiveMap.create({ components: { parts: { item: { kind: "document", document } } },
         page: { document: '<main <hson-part lib="components" at="item" bad="x"/>/>' } }), document);
     }
   });
   await check("public widened Parts access rejects supplemental Schema without publication", () => {
-    const map = hsonLiveMap.fromLibraries({ parts: { parts: { p: { kind: "document", document: "<p hson:part/>" } } }, ordinary: { json: 1 } });
+    const map = hsonLiveMap.create({ parts: { parts: { p: { kind: "document", document: "<p hson:part/>" } } }, ordinary: { json: 1 } });
     const name: string = "parts", selected = map.parts.must(name), before = map.capture(), schema = selected.schema.get();
     let observations = 0; const stop = map.commits.observe(() => observations++);
     try {
@@ -67,8 +67,8 @@ export async function public_parts_cases(check: (name: string, run: () => void |
   for (const dynamic of [false, true]) await check(`public LiveMap ${dynamic ? "dynamic" : "initial"} Deck composition`, () => {
     // Consumer deliberately precedes its collection in the same batch.
     const definitions = { page: { document: deck }, parts: { parts: deckParts } };
-    const map = dynamic ? hsonLiveMap.create() : hsonLiveMap.fromLibraries(definitions);
-    if (dynamic) map.addLibraries(definitions);
+    const map = dynamic ? hsonLiveMap.create() : hsonLiveMap.create(definitions);
+    if (dynamic) map.admit(definitions);
     const page = map.doc.must("page"), parts = map.parts.must("parts");
     if (page.mode !== "document" || String(parts.mode) === "document") throw Error("Wrong Library family");
     assert.equal(parts.mode, "data-object");
@@ -126,7 +126,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
   }
 
   await check("public admission rejects malformed collections and mixed families atomically", async () => {
-    const map = hsonLiveMap.fromLibraries({ state: { json: 1 } });
+    const map = hsonLiveMap.create({ state: { json: 1 } });
     const locus = hsonLiveMap.locus.create({ "state": { json: 1, access: "shared" } });
     let mapEvents = 0, locusEvents = 0;
     map.commits.observe(() => mapEvents++); locus.commits.observe(() => locusEvents++);
@@ -140,16 +140,16 @@ export async function public_parts_cases(check: (name: string, run: () => void |
       for (const parts of bad) {
         const invalid = { parts };
         // Deliberately exercise runtime admission of untyped external input.
-        assert.throws(() => hsonLiveMap.fromLibraries({ invalid } as LiveMapDefinitions));
+        assert.throws(() => hsonLiveMap.create({ invalid } as LiveMapDefinitions));
         assert.throws(() => hsonLiveMap.locus.create({ invalid } as never));
         const before = map.capture(), revision = locus.rev;
-        assert.throws(() => map.addLibraries({ earlier: { json: 2 }, invalid } as LiveMapDefinitions));
+        assert.throws(() => map.admit({ earlier: { json: 2 }, invalid } as LiveMapDefinitions));
         await assert.rejects(locus.admit({ earlier: { json: 2 }, invalid } as never));
         assert.deepEqual(map.capture(), before); assert.equal(locus.rev, revision);
         assert.throws(() => locus.data.must("earlier")); assert.throws(() => locus.data.must("invalid"));
       }
       for (const invalid of [{ parts: deckParts, json: {} }, { parts: deckParts, document: "<p/>" }, { parts: deckParts, schema: ANY_DOCUMENT }]) {
-        assert.throws(() => map.addLibraries({ invalid } as never));
+        assert.throws(() => map.admit({ invalid } as never));
       }
       assert.equal(mapEvents, 0); assert.equal(locusEvents, 0);
     } finally { locus.dispose(); }
@@ -157,7 +157,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
 
   await check("public Parts reject supplemental Schemas at every admission surface atomically", async () => {
     const custom = Hson.schema`<hson:schema:data <object <'para' <object <'kind' <string> 'document' <string>>>>>>`;
-    const map = hsonLiveMap.fromLibraries({ state: { json: 1 } });
+    const map = hsonLiveMap.create({ state: { json: 1 } });
     const locus = hsonLiveMap.locus.create({ "state": { json: 1, access: "shared" } });
     let mapEvents = 0, locusEvents = 0;
     map.commits.observe(() => mapEvents++); locus.commits.observe(() => locusEvents++);
@@ -166,11 +166,11 @@ export async function public_parts_cases(check: (name: string, run: () => void |
       for (const schema of [ANY_DATA, ANY_DOCUMENT, custom, undefined, null, {}]) {
         // Includes the formerly accepted ANY_DATA and compatible custom Schema.
         const definition = { parts: { para: deckParts.para }, schema };
-        assert.throws(() => hsonLiveMap.fromLibraries({ parts: definition } as never), message);
+        assert.throws(() => hsonLiveMap.create({ parts: definition } as never), message);
         for (const ownership of ["private", "shared"] as const) {
           assert.throws(() => hsonLiveMap.locus.create({ parts: { ...definition, access: ownership } } as never), message);
           const before = map.capture(), revision = locus.rev;
-          assert.throws(() => map.addLibraries({ earlier: { json: 2 }, parts: definition } as never), message);
+          assert.throws(() => map.admit({ earlier: { json: 2 }, parts: definition } as never), message);
           await assert.rejects(locus.admit({ earlier: { json: 2, access: ownership }, parts: { ...definition, access: ownership } } as never), message);
           assert.deepEqual(map.capture(), before); assert.equal(locus.rev, revision);
           assert.throws(() => locus.data.must("earlier")); assert.throws(() => locus.parts.must("parts"));
@@ -184,7 +184,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
         return deckParts;
       } };
       for (const definition of [hidden, inherited, injected]) {
-        assert.throws(() => map.addLibraries({ parts: definition }), message);
+        assert.throws(() => map.admit({ parts: definition }), message);
       }
       assert.equal(mapEvents, 0); assert.equal(locusEvents, 0);
     } finally { locus.dispose(); }
@@ -195,7 +195,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
     const concealSchema: ProxyHandler<object> = {
       has: (target, key) => key === "schema" ? false : Reflect.has(target, key),
     };
-    const map = hsonLiveMap.fromLibraries({ state: { json: { count: 1 }, schema: ANY_DATA } });
+    const map = hsonLiveMap.create({ state: { json: { count: 1 }, schema: ANY_DATA } });
     const locus = hsonLiveMap.locus.create({ "state": { json: { count: 1 }, schema: ANY_DATA, access: "shared" } });
     const before = map.capture(), revision = locus.rev, state = locus.data.must("state").snap();
     let mapEvents = 0, locusEvents = 0;
@@ -220,8 +220,8 @@ export async function public_parts_cases(check: (name: string, run: () => void |
           } }, "schema", { value: schema, configurable: true }), concealSchema),
         ];
         for (const definition of definitions) {
-          assert.throws(() => hsonLiveMap.fromLibraries({ parts: definition() } as never), message);
-          assert.throws(() => map.addLibraries({ earlier: { json: 2 }, parts: definition() } as never), message);
+          assert.throws(() => hsonLiveMap.create({ parts: definition() } as never), message);
+          assert.throws(() => map.admit({ earlier: { json: 2 }, parts: definition() } as never), message);
           assert.deepEqual(map.capture(), before); assert.equal(mapEvents, 0);
           for (const ownership of ["private", "shared"] as const) {
             assert.throws(() => hsonLiveMap.locus.create({ parts: Object.assign(definition(), { access: ownership }) } as never), message);
@@ -234,7 +234,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
         }
       }
       // Rejected prefixes reserve no names and do not poison subsequent preparation.
-      map.addLibraries({ earlier: { json: 2 }, parts: { parts: {} }, page: { document: "<main/>", schema: ANY_DOCUMENT } });
+      map.admit({ earlier: { json: 2 }, parts: { parts: {} }, page: { document: "<main/>", schema: ANY_DOCUMENT } });
       await locus.admit({ "earlier": { json: 2, access: "private" }, "parts": { parts: {}, access: "private" }, "page": { document: "<main/>", schema: ANY_DOCUMENT, access: "private" } });
       const parts = map.parts.must("parts"), authorityParts = locus.parts.must("parts");
       if (String(parts.mode) === "document" || String(authorityParts.mode) === "document") throw Error("Expected data Libraries");
@@ -274,19 +274,19 @@ export async function public_parts_cases(check: (name: string, run: () => void |
             const legitimate = { earlier: { json: 2, schema: ANY_DATA }, parts: { parts: { para: deckParts.para } },
               page: { document: "<main/>", schema: ANY_DOCUMENT } };
             if (route === "LiveMap") {
-              const map = hsonLiveMap.fromLibraries({ state: { json: { count: 1 } } });
+              const map = hsonLiveMap.create({ state: { json: { count: 1 } } });
               const before = map.capture(), revision = map.rev;
               let commits = 0, watches = 0;
               const stop = map.commits.observe(() => commits++), unwatch = map.data.must("state").at([]).watch(() => watches++);
               try {
                 const invalid = { earlier: legitimate.earlier, page: legitimate.page, parts: definition };
-                if (dynamic) assert.throws(() => map.addLibraries(invalid as never), message);
-                else assert.throws(() => hsonLiveMap.fromLibraries(invalid as never), message);
+                if (dynamic) assert.throws(() => map.admit(invalid as never), message);
+                else assert.throws(() => hsonLiveMap.create(invalid as never), message);
                 assert.ok(injected > 0, "The late caller-controlled capture boundary must run.");
                 assert.deepEqual(map.capture(), before); assert.equal(map.rev, revision);
                 assert.equal(commits, 0); assert.equal(watches, 0);
                 for (const name of ["earlier", "parts", "page"]) assert.throws(() => map.data.must(name));
-                const admitted = dynamic ? (map.addLibraries(legitimate), map) : hsonLiveMap.fromLibraries(legitimate);
+                const admitted = dynamic ? (map.admit(legitimate), map) : hsonLiveMap.create(legitimate);
                 const parts = admitted.parts.must("parts");
                 if (String(parts.mode) === "document") throw Error("Expected data Library");
                 assert.deepEqual(parts.snap(), { para: deckParts.para });
@@ -348,8 +348,8 @@ export async function public_parts_cases(check: (name: string, run: () => void |
         },
       });
       if (route === "LiveMap") {
-        const map = dynamic ? hsonLiveMap.create() : hsonLiveMap.fromLibraries({ parts: definition });
-        if (dynamic) map.addLibraries({ parts: definition });
+        const map = dynamic ? hsonLiveMap.create() : hsonLiveMap.create({ parts: definition });
+        if (dynamic) map.admit({ parts: definition });
         const parts = map.parts.must("parts");
         if (String(parts.mode) === "document") throw Error("Expected data Library");
         assert.deepEqual(parts.snap(), { para: deckParts.para });
@@ -368,7 +368,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
   });
 
   await check("public Parts presence rejection preserves a completed reentrant edit", () => {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { count: 1 } } });
+    const map = hsonLiveMap.create({ state: { json: { count: 1 } } });
     let captured: ReturnType<typeof map.capture> | undefined, observations = 0;
     const stop = map.commits.observe(() => observations++);
     const definition = new Proxy({ get parts() {
@@ -378,10 +378,10 @@ export async function public_parts_cases(check: (name: string, run: () => void |
       return {};
     } }, { has: (target, key) => key === "schema" ? false : Reflect.has(target, key) });
     try {
-      assert.throws(() => map.addLibraries({ earlier: { json: 2 }, parts: definition }), /Parts Library definitions do not support a supplemental Schema/);
+      assert.throws(() => map.admit({ earlier: { json: 2 }, parts: definition }), /Parts Library definitions do not support a supplemental Schema/);
       assert.ok(captured !== undefined); assert.deepEqual(map.capture(), captured); assert.equal(observations, 1);
       map.data.must("state").at(["count"]).set(3);
-      map.addLibraries({ earlier: { json: 2 }, parts: { parts: {} } });
+      map.admit({ earlier: { json: 2 }, parts: { parts: {} } });
       assert.equal(map.data.must("state").at(["count"]).snap(), 3);
       const parts = map.parts.must("parts");
       if (String(parts.mode) === "document") throw Error("Expected data Library");
@@ -391,7 +391,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
 
   for (const route of ["LiveMap direct", "LiveMap staged", "Locus direct", "Locus staged"] as const) {
     await check(`public intrinsic Part writes: ${route}`, async () => {
-      const map = hsonLiveMap.fromLibraries({ parts: { parts: {} } });
+      const map = hsonLiveMap.create({ parts: { parts: {} } });
       const locus = hsonLiveMap.locus.create({ "parts": { parts: {}, access: "private" } });
       const governed = route.startsWith("Locus");
       const selected = governed ? locus.parts.must("parts") : map.parts.must("parts");
@@ -457,11 +457,11 @@ export async function public_parts_cases(check: (name: string, run: () => void |
   await check("ordinary data Libraries retain custom Schema admission and mutation", async () => {
     const schema = Hson.schema`<hson:schema:data <object <'para' <object <'kind' <string> 'document' <string>>>>>>`;
     const definition = { json: { para: deckParts.para }, schema };
-    const map = hsonLiveMap.fromLibraries({ data: definition });
+    const map = hsonLiveMap.create({ data: definition });
     const locus = hsonLiveMap.locus.create({ "data": { ...definition, access: "private" } });
     try {
       assert.equal(map.data.must("data").schema.get(), schema);
-      assert.throws(() => hsonLiveMap.fromLibraries({ data: { json: deckParts, schema } }));
+      assert.throws(() => hsonLiveMap.create({ data: { json: deckParts, schema } }));
       assert.throws(() => map.data.must("data").at([]).replace({} as never));
       assert.throws(() => map.batch(writer => { writer.data.must("data").at(["para", "document"]).set(1 as never); }));
       const revision = locus.rev;
@@ -494,8 +494,8 @@ export async function public_parts_cases(check: (name: string, run: () => void |
       let reads = 0;
       const parts: { para: { kind: "document"; document: string } } = { para: { ...deckParts.para } };
       const definition = { get parts() { reads++; return parts; } };
-      const map = dynamic ? hsonLiveMap.create() : hsonLiveMap.fromLibraries({ parts: definition });
-      if (dynamic) map.addLibraries({ parts: definition });
+      const map = dynamic ? hsonLiveMap.create() : hsonLiveMap.create({ parts: definition });
+      if (dynamic) map.admit({ parts: definition });
       assert.equal(reads, 1);
       parts.para.document = '<p "caller mutation"/>';
       const selected = map.parts.must("parts");
@@ -528,13 +528,13 @@ export async function public_parts_cases(check: (name: string, run: () => void |
       { definitions: { parts: { parts: {} } }, message: /Unknown Part member.*parts.*para/ },
     ];
     for (const { definitions, message } of cases) {
-      assert.throws(() => hsonLiveMap.fromLibraries({ ...definitions, page: { document: plain } } as LiveMapDefinitions), message);
-      const map = hsonLiveMap.fromLibraries(definitions as LiveMapDefinitions);
+      assert.throws(() => hsonLiveMap.create({ ...definitions, page: { document: plain } } as LiveMapDefinitions), message);
+      const map = hsonLiveMap.create(definitions as LiveMapDefinitions);
       const before = map.capture();
-      assert.throws(() => map.addLibraries({ page: { document: plain } }), message);
+      assert.throws(() => map.admit({ page: { document: plain } }), message);
       assert.deepEqual(map.capture(), before);
       // Exercise the mutation resolver separately from authored admission.
-      map.addLibraries({ page: { document: '<main/>' } });
+      map.admit({ page: { document: '<main/>' } });
       const page = map.doc.must("page");
       if (page.mode !== "document") throw Error("Expected document");
       const connector = hsonTransform.fromHson('<hson-part lib="parts" at="para" text="text"/>').toNode().$_content[0];

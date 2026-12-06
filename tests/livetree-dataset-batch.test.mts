@@ -32,7 +32,7 @@ class DatasetElement extends FakeElement {
 const source = '<main title="original" data-first="before" data-remove="old"/>';
 const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 function fixture(bound: boolean, document = source) {
-  const map = bound ? hson.liveMap.fromLibraries({ page: { document, schema } }) : undefined;
+  const map = bound ? hson.liveMap.create({ page: { document, schema } }) : undefined;
   const doc = map?.doc.must("page");
   const binding = doc === undefined ? undefined : hsonMirror(doc);
   const tree = binding?.tree.find.must.byTag("main") ?? hson.liveTree.fromHson(document);

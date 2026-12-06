@@ -354,7 +354,7 @@ await check("moved consumed once stays consumed until its descriptor changes", (
 });
 
 await check("revoking shared interaction feature removes installed listeners", async () => {
-  const authorityMap = hsonLiveMap.fromLibraries({
+  const authorityMap = hsonLiveMap.create({
     state: { json: { count: 0 }, schema: StateSchema },
     page: { document: "<main <button/>/>", schema: PageSchema },
   });
@@ -428,7 +428,7 @@ add_interaction(draft, { ...local("invalid", "run"), subject: { library: "page",
 });
 
 await check("batch and stage each admit document movement with interaction maintenance once", async () => {
-  const standalone = hsonLiveMap.fromLibraries({ page: { document: "<main <button id=\"one\"/> <button id=\"two\"/>/>" } });
+  const standalone = hsonLiveMap.create({ page: { document: "<main <button id=\"one\"/> <button id=\"two\"/>/>" } });
   enable_interactions(standalone);
   const moved = Object.freeze({ domain: "graph" as const, op: "move-content" as const,
     target: Object.freeze({ kind: "path" as const, path: validate_document_path([0, 0, 1, 0, 0, 0]) }), from: 0, to: 1 });
@@ -440,7 +440,7 @@ await check("batch and stage each admit document movement with interaction maint
   assert.equal(standalone.rev, 1);
   assert.match(JSON.stringify(capture_current_test_snapshot(internal_livemap_aggregate_authority(standalone))), /batch-move/);
 
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<main <button id=\"one\"/> <button id=\"two\"/>/>" } });
+  const map = hsonLiveMap.create({ page: { document: "<main <button id=\"one\"/> <button id=\"two\"/>/>" } });
   enable_interactions(map);
   const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, test_application_catalog(map)) });
   try {
@@ -1217,7 +1217,7 @@ await check("invocation rejection is isolated and disposal leaves imperative lis
 await check("public Echo dispatcher preserves exact payload through configured Locus authority", async () => {
   const exact = Hson.data.fromSource(Hson.canonical`<'10' -0 '2' <__proto__ <constructor 1 prototype 2>> __proto__ <polluted true>>`);
   currentQ = "000008999";
-  const authorityMap = hsonLiveMap.fromLibraries({
+  const authorityMap = hsonLiveMap.create({
     state: { json: { count: 0 }, schema: StateSchema },
     page: { document: "<main <button/>/>", schema: PageSchema },
   });
@@ -1275,7 +1275,7 @@ await check("Document Events retain Library ownership, independent once state, a
   const doc = globalThis.document;
   Object.assign(doc, { addEventListener: nativeDocument.addEventListener.bind(nativeDocument),
     removeEventListener: nativeDocument.removeEventListener.bind(nativeDocument), defaultView: nativeWindow });
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>", events: {
+  const map = hsonLiveMap.create({ page: { document: "<main/>", events: {
     key: '<hson:event on:key:down local:KEY pressed:str="Escape" <> >',
     once: '<hson:event on:click once window local:ONCE <> >',
   } } });
@@ -1309,7 +1309,7 @@ await check("Document Events retain Library ownership, independent once state, a
     assert.equal(once, 2);
     nativeDocument.fire(key);
     assert.equal(seen.length, 4);
-    const replacement = hsonLiveMap.fromLibraries({ page: { document: "<section/>" } }).doc.must("page").root().$_content[0]!;
+    const replacement = hsonLiveMap.create({ page: { document: "<section/>" } }).doc.must("page").root().$_content[0]!;
     page.document.content.replace({ kind: "path", path: [] }, 0, replacement);
     assert.equal(mirror.status, "active");
     nativeWindow.fire();
@@ -1348,7 +1348,7 @@ for (const route of ["callback", "canonical"] as const) {
     const target = new FailingTarget();
     const doc = globalThis.document, { addEventListener, removeEventListener } = doc;
     Object.assign(doc, { addEventListener: target.addEventListener.bind(target), removeEventListener: target.removeEventListener.bind(target) });
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+    const map = hsonLiveMap.create({ page: { document: "<main/>" } });
     const page = map.doc.must("page"), mirror = hsonMirror(page);
     let stop: (() => void) | undefined;
     let calls = 0;
@@ -1389,7 +1389,7 @@ for (const route of ["callback", "canonical"] as const) {
 for (const scenario of ["standalone activation", "Mirror activation", "reentrant callback", "reentrant canonical"] as const) {
   await check(`Document failed-install cleanup survives ${scenario}`, () => {
     const reentrant = scenario === "reentrant callback" || scenario === "reentrant canonical";
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+    const map = hsonLiveMap.create({ page: { document: "<main/>" } });
     const page = map.doc.must("page");
     const mirror = scenario === "standalone activation" ? undefined : hsonMirror(page);
     const tree = mirror?.tree ?? hsonLiveTree.fromHson("<main/>");
@@ -1476,7 +1476,7 @@ await check("Document owners remain distinct when they share a native Document",
   const target = new Target();
   Object.assign(globalThis.document, { addEventListener: target.addEventListener.bind(target),
     removeEventListener: target.removeEventListener.bind(target) });
-  const map = hsonLiveMap.fromLibraries({ first: { document: "<main/>" }, second: { document: "<aside/>" } });
+  const map = hsonLiveMap.create({ first: { document: "<main/>" }, second: { document: "<aside/>" } });
   const first = map.doc.must("first"), second = map.doc.must("second");
   const a = hsonMirror(first), b = hsonMirror(second);
   project_livetree(retained_subject(a.tree)); project_livetree(retained_subject(b.tree));

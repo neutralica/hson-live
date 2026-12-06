@@ -1,9 +1,8 @@
 import { replace_structured_fixture, structured_css_fixture as fixture_sheet } from "../helpers/structured-css-fixture.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform } from "../../src/index.ts";
-import { make_livemap_from_authored_libraries_internal as authored,
-  capture_document_ssr_internal as capture, render_document_ssr_internal as render,
-  cut_document_ssr_internal as cut } from "../../src/api/livemap/livemap.libraries.ts";
+import { capture_document_ssr_internal as capture, render_document_ssr_internal as render, cut_document_ssr_internal as cut } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
@@ -190,7 +189,7 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
     } finally { TextEncoder.prototype.encode = encode; }
   });
   check("identity-free CSS keeps selectors layer occurrences and ordering", () => {
-    const map = hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body <p class="ordinary"/>/>/>'}}), page = map.doc.must("page");
+    const map = hsonLiveMap.create({page:{document:'<html <head/> <body <p class="ordinary"/>/>/>'}}), page = map.doc.must("page");
     replace_structured_fixture(page, '@layer before{}@layer{.ordinary:is(.x,.y){color:red}}@layer{.ordinary{color:blue}}.ordinary{color:red}.ordinary{color:green}');
     const before = page.css.snapshot(), candidate = capture(page, []);
     assert.equal(render_portable_document_stylesheet(decode_portable_document_stylesheet(candidate.css)), before);
@@ -236,7 +235,7 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
     assert.throws(() => capture(page,["999999999"]), /^Error: Correspondence requires an owner-issued QUID\.$/);
   });
   check("omitted live anonymous demand rejects unresolved correspondence in otherwise admissible CSS", () => {
-    const map = hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body <p/>/>/>'}}), page = map.doc.must("page"), aggregate = owner(map);
+    const map = hsonLiveMap.create({page:{document:'<html <head/> <body <p/>/>/>'}}), page = map.doc.must("page"), aggregate = owner(map);
     aggregate.acquireLocalDocumentIdentity(aggregate.libraries()[0]!, path([0,0,1,0,0]), "012345678");
     replace_structured_fixture(page, '[hson\\:quid="012345678"]{color:red}');
     assert.match(render(page,["012345678"]), /hson:quad="_012345678"/);
@@ -252,27 +251,27 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
       {name:"SyntaxError",message:/^Opaque CSS selector or group prelude cannot be identity-translated\.$/});
   });
   check("lowercase portable carrier rejects at exact Library node admission", () => {
-    assert.throws(() => hsonLiveMap.fromLibraries({page:{document:{$_tag:"_hson_root",$_content:[
+    assert.throws(() => hsonLiveMap.create({page:{document:{$_tag:"_hson_root",$_content:[
       {$_tag:"main",$_attrs:{"hson:quad":"authored"},$_content:[]},
     ]}}}), {code:"HSON_CANONICAL_INVARIANT_VIOLATION",message:/invalid or reserved attribute name/});
   });
   check("admissible uppercase carrier collides after browser attribute lowering in the subject planner", () => {
     const map = authored({page:{document:'<html @:root HSON:QUAD="authored" <head/> <body/>/>'}}), page = map.doc.must("page");
     const candidate = capture(page,[]);
-    assert.doesNotThrow(() => hsonLiveMap.fromLibraries({page:{document:candidate.root}}));
+    assert.doesNotThrow(() => hsonLiveMap.create({page:{document:candidate.root}}));
     for (const css of ["", "p{color:red}"]) {
       replace_structured_fixture(page, css);
       rejects_realization_at(() => render(page,[]), /^Authored markup uses the reserved portable document subject carrier\.$/);
     }
   });
   check("managed marker collision reaches managed CSS planning", () => {
-    const map = hsonLiveMap.fromLibraries({page:{document:'<html data-hson-managed-document-css="authored" <head/> <body/>/>'}}), page = map.doc.must("page");
+    const map = hsonLiveMap.create({page:{document:'<html data-hson-managed-document-css="authored" <head/> <body/>/>'}}), page = map.doc.must("page");
     const before = map.capture();
     assert.throws(() => replace_structured_fixture(page, 'p{color:red}'), /reserved managed document CSS marker/);
     assert.deepEqual(map.capture(), before);
   });
   check("unsafe style sentinel rejects CSS admission and rawtext SSR realization", () => {
-    const map = hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body/>/>'}}), page = map.doc.must("page");
+    const map = hsonLiveMap.create({page:{document:'<html <head/> <body/>/>'}}), page = map.doc.must("page");
     const before = map.capture(), candidate = capture(page,[]), unsafe = 'p{content:"</style>"}';
     assert.throws(() => page.css.stylesheet(unsafe), /style RAWTEXT contains a parser-significant closing sentinel/);
     assert.deepEqual(map.capture(), before);
@@ -280,7 +279,7 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
   });
   check("managed CSS uses completed head structure while detached realization remains strict", () => {
     for (const document of ['<main/>', '<html <body/>/>']) {
-      const page = hsonLiveMap.fromLibraries({ page: { document } }).doc.must("page");
+      const page = hsonLiveMap.create({ page: { document } }).doc.must("page");
       for (const css of ["", "p{color:red}"]) {
         page.css.stylesheet(css);
         assert.doesNotThrow(() => render(page, []));
@@ -328,7 +327,7 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
     assert.equal((render(page,demanded).match(/ hson:quad=/g) ?? []).length,7);
   });
   check("reentrant authority mutation invalidates the outer cut without undoing the accepted authority", () => {
-    const map = hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body <p/>/>/>'}}), aggregate = owner(map);
+    const map = hsonLiveMap.create({page:{document:'<html <head/> <body <p/>/>/>'}}), aggregate = owner(map);
     aggregate.acquireLocalDocumentIdentity(aggregate.libraries()[0]!,path([0,0,1,0,0]),"012345678");
     const before = map.capture(), changed = {...aggregate.hostedPosition().authority,incarnationId:"ssr-reentrant"};
     const options: LiveMapCutOptions = {get html() { aggregate.setInitialHostedAuthority(changed); return "page"; }};

@@ -33,7 +33,7 @@ declare const textArray: LiveMapDocumentLibrary<TextArrayRoot, "page">;
 if (false) {
   const doc = Hson.document`<main <hr/> <p "x"/> />`;
   const annotated: HsonAuthored = doc;
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     direct: { document: doc },
     annotated: { document: annotated },
     returned: { document: makeDoc() },
@@ -95,7 +95,7 @@ if (false) {
   // @ts-expect-error Document paths use numeric coordinates.
   home.at(["body"]);
 
-  const precise = hsonLiveMap.fromLibraries({
+  const precise = hsonLiveMap.create({
     page: { document: '<main id="hero" <section "body"/>/>', schema: PageSchema },
   }).doc.must("page");
   const preciseRoot = precise.at([]).snap();
@@ -126,7 +126,7 @@ if (false) {
   // @ts-expect-error Proxy locations cannot descend through text.
   precise.proxy([0, 0]).$_.at([0]);
 
-  const generated = hsonLiveMap.fromLibraries({
+  const generated = hsonLiveMap.create({
     any: { document: doc, schema: AnyGeneratedSchema },
     main: { document: doc, schema: MainGeneratedSchema },
   });

@@ -63,7 +63,7 @@ const listener: InteractionListener = Object.freeze({
 });
 
 function make_map() {
-  return hsonLiveMap.fromLibraries({
+  return hsonLiveMap.create({
     state: { json: { count: 0 }, schema: StateSchema },
     page: { document: "<main <button/>/>", schema: PageSchema },
   });

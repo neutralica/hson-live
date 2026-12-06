@@ -5,7 +5,7 @@
 - Endpoint and managed Echo now join same-attachment retries of a pending Action through independently correlated finite attempts.
 - Locus uses flat keyed definitions with `access` metadata and separate configuration; dynamic admission is `await locus.admit(definitions)`.
 - LiveMap, Locus, Echo replicas, read contexts, and writers select `data`, `doc`, and `parts`; the former `.lib(...)` selector is removed.
-- Local `addLibraries()` returns `{ commit, libraries }`; shape commands use `.object` and `.array`.
+- Local `admit()` returns `{ commit, libraries }`; shape commands use `.object` and `.array`.
 - Part definitions require the valueless `hson:part` flag on their single root; governed realization removes it before publication. Definitions without it are invalid.
 - Part members require `kind: "document"`, authored `document`, optional structured `css: CssMap`, and separate textual `stylesheet`; protected CSS fields require whole definitions.
 - `part.write(args?)` authors a deferred receiver-relative invocation; `Hson.document` returns `HsonAuthored`. Quoted interpolation supports prefixes, suffixes, and multiple scalar slots.
@@ -31,8 +31,8 @@ These entries record earlier changes. The entries above describe the current hos
 - Hardened hosted egress so private and unselected state cannot escape through bootstrap, live traffic, replay, fallback or cuts; wire-size limits are applied after per-session projection.
 - Reworked hosted SSR/current-state materialization around session projections. `session.now(...)` packages coherent shared authority state, authorized local initializers and any explicitly selected shared rendered document.
 - Moved local rendering to document-library render(), and added coherent selective map.cut({ data?, documents?, html? }) returning libs with optional HTML.
-- Completed the registry-only LiveMap construction model, including zero-library hsonLiveMap.create(), fromLibraries(...), broad ANY data/document modes, and primitive data roots.
-- Added dynamic library admission as a real LiveMap topology mutation. The final public surface became map.addLibraries(...), returning a LiveMapCommit; earlier factory/map.lib.add variants were removed.
+- Completed the registry-only LiveMap construction model, including `hsonLiveMap.create(definitions?)`, `map.admit(definitions)`, broad ANY data/document modes, and primitive Data roots.
+- Added dynamic library admission as a real LiveMap topology mutation. The final public surface became map.admit(...), returning a LiveMapCommit; earlier factory/map.lib.add variants were removed.
 - Extended dynamic library admission through hosted authority, persistence, checkpoint/restart, replay and projection so topology changes use the same local/hosted model rather than a local-only escape hatch.
 - Tightened restore semantics so restoring prior state cannot invalidate library topology that the current LiveMap type/runtime guarantees.
 - Fixed broad document path typing so unknown/broad document structure no longer collapses .at(...) and related path APIs to never, while precisely known Schema paths still reject invalid addresses.
@@ -454,7 +454,7 @@ October 2026 · Integrated baseline `8e0101fe`
 
 ## Dynamic Library and Interaction Admission
 
-- Extended `map.addLibraries` and `locus.admit` to admit new Libraries and their generated interaction Descriptors atomically, including Parts introduced within the same batch.
+- Extended `map.admit` and `locus.admit` to admit new Libraries and their generated interaction Descriptors atomically, including Parts introduced within the same batch.
 - Made canonical interaction storage unconditional for standalone LiveMaps and Locus-backed LiveMaps, removing content-dependent provisioning and first-interaction restrictions.
 - Preserved exact Descriptor identities, payloads, ordering, and final subject paths across dynamic admission, replay, and restoration.
 

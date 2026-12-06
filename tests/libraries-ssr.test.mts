@@ -43,7 +43,7 @@ function map_fixture(multiple = false) {
 }
 
 function hosted_map_fixture(multiple = false) {
-  return hsonLiveMap.fromLibraries({
+  return hsonLiveMap.create({
     state: { json: { count: 0 }, schema: StateSchema },
     page: { document: '<main title="zero" <item/>/>', schema: PageSchema },
     ...(multiple ? { admin: { document: "<html <head/> <body <aside/>/>/>", schema: AdminSchema } } : {}),
@@ -204,7 +204,7 @@ await check("cut retains its HTML, data and interactions after source mutation",
 });
 
 await check("state-only defaults and explicit family empties reconstruct as independent topologies", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { count: 7 }, schema: StateSchema },
+  const map = hsonLiveMap.create({ state: { json: { count: 7 }, schema: StateSchema },
     page: { document: "<main/>", schema: PageSchema }, admin: { document: "<html <head/> <body <aside/>/>/>", schema: AdminSchema } });
   const names = (libs: import("../src/types/livemap.types.ts").LiveMapSnapshot) => libs.registry.libraries.map(entry => entry.name);
   assert.deepEqual(Object.keys(map.cut()), ["libs"]);
@@ -231,7 +231,7 @@ await check("state-only defaults and explicit family empties reconstruct as inde
 });
 
 await check("cut rejects invalid names, families, duplicates and HTML outside transferred documents", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: 1 }, page: { document: "<main/>" }, admin: { document: "<aside/>" } });
+  const map = hsonLiveMap.create({ state: { json: 1 }, page: { document: "<main/>" }, admin: { document: "<aside/>" } });
   const cut: (options: unknown) => unknown = options => map.cut(options as any);
   for (const options of [null, [], { data: "state" }, { documents: "page" }, { data: ["missing"] },
     { documents: ["missing"] }, { data: ["state", "state"] }, { documents: ["page", "page"] },
@@ -243,7 +243,7 @@ await check("cut rejects invalid names, families, duplicates and HTML outside tr
 });
 
 await check("HTML selection is normalized once before detached state capture", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" }, admin: { document: "<aside/>" } });
+  const map = hsonLiveMap.create({ page: { document: "<main/>" }, admin: { document: "<aside/>" } });
   let reads = 0;
   const options = { get html(): "page" | "admin" { reads += 1; return reads === 1 ? "page" : "admin"; } };
   const cut = map.cut(options);
@@ -253,8 +253,8 @@ await check("HTML selection is normalized once before detached state capture", (
 });
 
 await check("runtime admissions and dynamic strings retain cut admission and reconstruction", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: 1 }, page: { document: "<main/>" } });
-  map.addLibraries({ later: { document: "<aside/>" }, laterState: { json: 2 } });
+  const map = hsonLiveMap.create({ state: { json: 1 }, page: { document: "<main/>" } });
+  map.admit({ later: { document: "<aside/>" }, laterState: { json: 2 } });
   const selected = map.cut({ data: ["laterState"], documents: ["later"], html: "later" });
   const name: "later" = selected.document;
   assert.equal(name, "later");
@@ -273,7 +273,7 @@ await check("runtime admissions and dynamic strings retain cut admission and rec
 });
 
 await check("interaction storage follows selected documents and preserves the empty canonical store", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: 1 }, page: { document: "<main <button/>/>" }, admin: { document: "<aside <button/>/>" } });
+  const map = hsonLiveMap.create({ state: { json: 1 }, page: { document: "<main <button/>/>" }, admin: { document: "<aside <button/>/>" } });
   assert.equal(map.cut({ data: [], documents: [] }).libs.libraries.length, 1);
   for (const library of ["page", "admin"]) add_interaction(map, {
     id: `${library}-click`, subject: { library, path: [0, 0, 1, 0, 0, 0, 0] },
@@ -301,7 +301,7 @@ await check("interaction storage follows selected documents and preserves the em
 });
 
 await check("subset contracts retain the Schema fixed at admission", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { count: 3 }, schema: StateSchema }, page: { document: "<main/>" } });
+  const map = hsonLiveMap.create({ state: { json: { count: 3 }, schema: StateSchema }, page: { document: "<main/>" } });
   const before = map.cut({ documents: [] });
   data(map, "state").at(["count"]).set(4);
   const { libs } = map.cut({ documents: [] });
@@ -316,7 +316,7 @@ await check("subset contracts retain the Schema fixed at admission", () => {
 
 await check("aggregate-scale roots are consumable without changing ordinary exact-value limits", () => {
   const payload = "x".repeat(5 * 1024 * 1024);
-  const map = hsonLiveMap.fromLibraries({ large: { json: { payload } }, page: { document: `<main "${payload}"/>` }, omitted: { json: false } });
+  const map = hsonLiveMap.create({ large: { json: { payload } }, page: { document: `<main "${payload}"/>` }, omitted: { json: false } });
   assert.equal(map.doc.must("page").render(), complete_html(`<main>${payload}</main>`));
   const cut = map.cut({ data: ["large"], documents: ["page"], html: "page" });
   assert.ok(cut.libs.libraries.slice(0, 2).every(entry => entry.root.payload.length > 4 * 1024 * 1024));
@@ -351,9 +351,9 @@ await check("hosted rendering preserves its fence and produces the existing aggr
 });
 
 await check("every admitted document satisfies parser realization before selection", async () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+  const map = hsonLiveMap.create({ page: { document: "<main/>" } });
   const before = map.capture();
-  assert.throws(() => map.addLibraries({ broken: { document: '<p <div "direct DOM only"/>/>' } }), /implicitly close/);
+  assert.throws(() => map.admit({ broken: { document: '<p <div "direct DOM only"/>/>' } }), /implicitly close/);
   assert.deepEqual(map.capture(), before);
   assert.equal(map.cut({ html: "page" }).document, "page");
 });
@@ -396,7 +396,7 @@ await check("Libraries rendering selection and hosted cuts preserve the aggregat
 for (const fixture of orderedRootReconstructionFixtures) {
   await check(`SSR cut and bootstrap retain independent source order: ${fixture.id}`, () => {
     const expected: HsonNode = { $_tag: "_hson_root", $_content: [fixture.graph] };
-    const source = hsonLiveMap.fromLibraries({ state: { json: Hson.data.fromSource(fixture.expectedJson) }, page: { document: "<main/>" } });
+    const source = hsonLiveMap.create({ state: { json: Hson.data.fromSource(fixture.expectedJson) }, page: { document: "<main/>" } });
     assert.equal(canonical_hson_graph_equal(source.data.must("state").root(), expected), true);
     const cut = source.cut({ html: "page" });
     const decoded = decode_ssr_bootstrap(encode_ssr_bootstrap(cut.libs));

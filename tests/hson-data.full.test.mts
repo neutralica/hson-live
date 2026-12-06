@@ -174,7 +174,7 @@ await test("Hson Data authoring, canonical values and materialization", async ()
   });
 
   check("named data library exact reads preserve source order and values", () => {
-    const map = hson.liveMap.fromLibraries({ state: {
+    const map = hson.liveMap.create({ state: {
       json: Hson.data.fromSource('{"value":{"10":-0,"2":{"__proto__":true},"tail":[1,{"constructor":2,"prototype":3}]}}'),
       schema: Hson.schema`<hson:schema:data <object <'value' <any>>>>`,
     } });
@@ -189,8 +189,8 @@ await test("Hson Data authoring, canonical values and materialization", async ()
 
   check("named data library rejects reserved names before state, revision, or publication", () => {
     const schema = Hson.schema`<hson:schema:data <object <'nested' <any>>>>`;
-    assert.throws(() => hson.liveMap.fromLibraries({ state: { json: { _hson_root: 1 }, schema } }));
-    const map = hson.liveMap.fromLibraries({ state: { json: { nested: { value: 1 } }, schema } });
+    assert.throws(() => hson.liveMap.create({ state: { json: { _hson_root: 1 }, schema } }));
+    const map = hson.liveMap.create({ state: { json: { nested: { value: 1 } }, schema } });
     const state = map.data.must("state");
     let publications = 0;
     const stop = map.commits.observe(() => { publications += 1; });

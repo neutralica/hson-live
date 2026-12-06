@@ -32,14 +32,14 @@ const MultiSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type
 const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array <string>>>>>`;
 const item = (): HsonNode => ({ $_tag: "item", $_content: [] });
 const tag = (value: unknown): string | undefined => is_Node(value) ? value.$_tag : undefined;
-const tree = (source: string) => hsonLiveMap.fromLibraries({ page: { document: source, schema: TreeSchema } });
+const tree = (source: string) => hsonLiveMap.create({ page: { document: source, schema: TreeSchema } });
 
 check("broad composed documents retain logical, relative, and proxy paths", () => {
   const shell = (insert: HsonAuthored) => Hson.document`
     <html <head/> <body ${insert} /> />
   `;
   const document = shell(Hson.document`<section "slide00"/>`);
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     home: { document },
     explicit: { document, schema: ANY_DOCUMENT },
   });
@@ -75,11 +75,11 @@ check("one-library document locations read root, child, and nested paths", () =>
 });
 
 check("body children and text leaves keep their logical coordinates", () => {
-  const multi = hsonLiveMap.fromLibraries({ page: { document: "<main <item/> <item/>/>", schema: MultiSchema } }).doc.must("page");
+  const multi = hsonLiveMap.create({ page: { document: "<main <item/> <item/>/>", schema: MultiSchema } }).doc.must("page");
   assert.equal(tag(document_hson_value(multi.at([1, 0]).hson())), "main");
   assert.equal(tag(document_hson_value(multi.at([1, 0, 0]).hson())), "item");
   assert.equal(tag(document_hson_value(multi.at([1, 0, 1]).hson())), "item");
-  const text = hsonLiveMap.fromLibraries({ page: { document: '<main "hello"/>', schema: TextSchema } }).doc.must("page");
+  const text = hsonLiveMap.create({ page: { document: '<main "hello"/>', schema: TextSchema } }).doc.must("page");
   assert.equal(text.at([1, 0, 0]).snap(), "hello");
   assert.equal(text.at([1, 0, 0, 0]).snap(), undefined);
 });
@@ -151,7 +151,7 @@ check("malformed logical paths reject and coordinate inspection is frozen", () =
 });
 
 check("data paths remain selected from their named library", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { items: ["first"] }, schema: DataSchema } });
+  const map = hsonLiveMap.create({ state: { json: { items: ["first"] }, schema: DataSchema } });
   const state = map.data.must("state");
   assert.equal(state.at(["items", 0]).snap(), "first");
   assert.equal(typeof state.at(["items"]).asArray()!.array.push, "function");

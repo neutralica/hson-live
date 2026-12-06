@@ -111,24 +111,24 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
   await check("explicit Library channels preserve representation, complete validation and single capture", () => {
     const source = Hson.data`<slides []>`;
     const schema = Hson.schema`<hson:schema:data <object <'slides' <array <any>>>>>`;
-    const fromSource = hsonLiveMap.fromLibraries({ slides: { hson: source, schema } });
-    const fromNative = hsonLiveMap.fromLibraries({ slides: { json: { slides: [] }, schema } });
+    const fromSource = hsonLiveMap.create({ slides: { hson: source, schema } });
+    const fromNative = hsonLiveMap.create({ slides: { json: { slides: [] }, schema } });
     assert.equal(fromSource.data.slides.hson(), fromNative.data.slides.hson());
     assert.strictEqual(fromSource.data.slides.schema.get(), schema);
     assert.strictEqual(fromNative.data.slides.schema.get(), schema);
-    const kinds = hsonLiveMap.fromLibraries({ text: { json: "true" }, bool: { json: true }, parsed: { hson: "true" },
+    const kinds = hsonLiveMap.create({ text: { json: "true" }, bool: { json: true }, parsed: { hson: "true" },
       exact: { json: Hson.data.parse(source), schema } });
     assert.equal(kinds.data.text.snap(), "true"); assert.equal(kinds.data.bool.snap(), true); assert.equal(kinds.data.parsed.snap(), true);
     // JavaScript cannot authenticate a primitive string's erased source brand.
     // Static callers receive a representation diagnostic; runtime remains literal.
-    const erased = Reflect.apply(hsonLiveMap.fromLibraries, undefined, [{ literal: { json: Hson.data`<a 1>` } }]);
+    const erased = Reflect.apply(hsonLiveMap.create, undefined, [{ literal: { json: Hson.data`<a 1>` } }]);
     assert.equal(erased.data.literal.snap(), Hson.data`<a 1>`);
-    const nestedSource = hsonLiveMap.fromLibraries({ object: { json: { source } }, array: { json: [source] } });
+    const nestedSource = hsonLiveMap.create({ object: { json: { source } }, array: { json: [source] } });
     assert.equal(nestedSource.data.object.snap().source, source);
     assert.deepEqual(nestedSource.data.array.snap(), [source]);
     assert.equal(kinds.data.exact.hson(), fromSource.data.slides.hson());
     let reads = 0, schemaReads = 0;
-    const captured = hsonLiveMap.fromLibraries({ slides: {
+    const captured = hsonLiveMap.create({ slides: {
       get hson() { reads++; return reads === 1 ? source : '<slides "changed">'; },
       get schema() { schemaReads++; return schema; },
     } });
@@ -138,23 +138,23 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       { json: Object.create(HsonDataValue.prototype) }, { json: { nested: Hson.data.parse(source) } },
       { hson: '<slides "invalid">', schema }, { json: { slides: "invalid" }, schema },
       { hson: '<@000000001 slides []>' }, { json: { $_meta: { quid: "000000001" } } }];
-    const map = hsonLiveMap.fromLibraries({ state: { json: true } });
+    const map = hsonLiveMap.create({ state: { json: true } });
     const owner = internal_livemap_aggregate_authority(map), before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
     let publications = 0; map.commits.observe(() => publications++);
     for (const definition of invalid) {
-      assert.throws(() => Reflect.apply(hsonLiveMap.fromLibraries, undefined, [{ bad: definition }]));
-      assert.throws(() => Reflect.apply(map.addLibraries, map, [{ first: { json: 1 }, bad: definition }]));
+      assert.throws(() => Reflect.apply(hsonLiveMap.create, undefined, [{ bad: definition }]));
+      assert.throws(() => Reflect.apply(map.admit, map, [{ first: { json: 1 }, bad: definition }]));
       assert.throws(() => Reflect.apply(hsonLiveMap.locus.create, undefined, [{ bad: definition }]));
     }
     assert.deepEqual(capture_semantic_state(owner), before); assert.equal(owner.identityEpoch().issued(), issued); assert.equal(publications, 0);
-    const order = hsonLiveMap.fromLibraries({ source: { hson: "<'10' -0 '2' 2>" }, native: { json: { "10": -0, "2": 2 } } });
+    const order = hsonLiveMap.create({ source: { hson: "<'10' -0 '2' 2>" }, native: { json: { "10": -0, "2": 2 } } });
     assert.deepEqual(Hson.data.parse(order.data.source.hson()).entries()?.map(([name]) => name), ["10", "2"]);
     assert.deepEqual(Hson.data.parse(order.data.native.hson()).entries()?.map(([name]) => name), ["2", "10"]);
   });
 
   await check("Data Libraries and Schema receive literal values or explicit bilingual source admission", () => {
     for (const text of literals) {
-      const data = Hson.data.from(text), map = hsonLiveMap.fromLibraries({ state: { json: text } });
+      const data = Hson.data.from(text), map = hsonLiveMap.create({ state: { json: text } });
       assert.equal(data.scalar(), text); assert.equal(admit_data_input(text).scalar(), text);
       assert.equal(ANY_DATA.certify(text).scalar(), text);
       assert.equal(map.data.must("state").snap(), text);
@@ -163,7 +163,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
     for (const [json, hson] of pairs) {
       const expected = Hson.data.fromSource(hson);
       for (const source of [json, hson]) {
-        const data = Hson.data.fromSource(source), map = hsonLiveMap.fromLibraries({ state: { json: data } });
+        const data = Hson.data.fromSource(source), map = hsonLiveMap.create({ state: { json: data } });
         assert.ok(data.equals(expected)); assert.strictEqual(admit_data_input(data), data);
         assert.strictEqual(Hson.data.from(data), data); assert.strictEqual(ANY_DATA.certify(data), data);
         assert.equal(map.data.must("state").hson(), expected.toHson());
@@ -179,7 +179,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       const data = Hson.data.fromSource(text), expected = Hson.data.parse`<count -0 label "42">`;
       assert.strictEqual(schema.certify(data), data);
       assert.ok(schema.certify(data).equals(expected));
-      const map = hsonLiveMap.fromLibraries({ state: { json: data, schema } });
+      const map = hsonLiveMap.create({ state: { json: data, schema } });
       assert.equal(map.data.must("state").hson(), expected.toHson());
       assert.throws(() => schema.certify(text), /Schema/);
     }
@@ -187,7 +187,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
     for (const text of ['{"count":"42","label":"x"}', '<count "42" label "x">']) {
       const data = Hson.data.fromSource(text);
       assert.throws(() => schema.certify(data), /Schema/);
-      assert.throws(() => hsonLiveMap.fromLibraries({ state: { json: data, schema } }), /Schema/);
+      assert.throws(() => hsonLiveMap.create({ state: { json: data, schema } }), /Schema/);
     }
   });
 
@@ -205,7 +205,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
     assert.equal(Hson.data.from(source).scalar(), source); assert.equal(ANY_DATA.certify(documentSource).scalar(), documentSource);
     const capture = (strings: TemplateStringsArray, _value: unknown) => strings;
     for (const template of [capture`${0}`, capture`"${0}"`]) assert.throws(() => Reflect.apply(Hson.data, Hson, [template, exact]));
-    const map = hsonLiveMap.fromLibraries({ state: { json: { text: "before", value: {}, items: [] } } });
+    const map = hsonLiveMap.create({ state: { json: { text: "before", value: {}, items: [] } } });
     const state = map.data.must("state");
     state.at(["text"]).set(orderedJson); assert.equal(state.snap()?.text, orderedJson);
     const ordered = Hson.data.fromSource("<'10' -0 '2' <text \"42\">>");
@@ -219,7 +219,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
   });
 
   await check("Part writing encodes admitted values and composition recovers exact forwarding", () => {
-    const map = hsonLiveMap.fromLibraries({ components: { parts: {
+    const map = hsonLiveMap.create({ components: { parts: {
       value: { kind: "document", document: '<p hson:part data:d="%{incoming}" "^{d}"/>' },
       leaf: { kind: "document", document: '<p hson:part data:d="%{incoming}" "^{d.label}:^{d.count}"/>' },
       outer: { kind: "document", document: '<main hson:part data:d="%{incoming}" <hson-part at="leaf" incoming:data="^{d.child}"/>/>' },
@@ -240,18 +240,18 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       const incoming = Hson.data.fromSource(text), invocation = map.parts.components.outer.write({ incoming });
       const connector = parse_authored_document_library(invocation).root.$_content[0]; assert.ok(is_Node(connector));
       assert.equal(connector.$_attrs?.["incoming:data"], incoming.toHson());
-      map.addLibraries({ ["page" + index]: { document: invocation } });
+      map.admit({ ["page" + index]: { document: invocation } });
       assert.match(map.doc.must("page" + index).render(), /<main><p>json:0<\/p><\/main>/);
     }
     for (const [index, incoming] of literals.entries()) {
-      map.addLibraries({ ["literal" + index]: { document: map.parts.components.value.write({ incoming }) } });
+      map.admit({ ["literal" + index]: { document: map.parts.components.value.write({ incoming }) } });
       const text = map.doc.must("literal" + index).root();
       assert.ok(JSON.stringify(text).includes(JSON.stringify(incoming).slice(1, -1)));
     }
-    map.addLibraries({ nested: { document: map.parts.components.nested.write() }, optional: { document: map.parts.components.optional.write() } });
+    map.admit({ nested: { document: map.parts.components.nested.write() }, optional: { document: map.parts.components.optional.write() } });
     assert.match(map.doc.must("nested").render(), /literal:0/); assert.match(map.doc.must("optional").render(), /<p><\/p>/);
     for (const [index, text] of ['{"10":-0,"2":"42"}', "<'10' -0 '2' \"42\">"].entries()) {
-      map.addLibraries({ ["list" + index]: { document: map.parts.components.list.write({ incoming: Hson.data.fromSource(text) }) } });
+      map.admit({ ["list" + index]: { document: map.parts.components.list.write({ incoming: Hson.data.fromSource(text) }) } });
       assert.match(map.doc.must("list" + index).render(), /<li>10:0<\/li><li>2:42<\/li>/);
     }
     const carrier = Hson.data.fromSource('<child <label "private" count -0>>'), expectedText = carrier.toHson();
@@ -264,7 +264,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       const connector = parse_authored_document_library(invocation).root.$_content[0]; assert.ok(is_Node(connector));
       assert.equal(connector.$_attrs?.["incoming:data"], expectedText);
       assert.strictEqual(ANY_DATA.certify(carrier), carrier);
-      map.addLibraries({ protectedValue: { json: carrier } });
+      map.admit({ protectedValue: { json: carrier } });
       assert.equal(map.data.must("protectedValue").hson(), expectedText);
       assert.equal(encode_hson_data_internal(carrier), encode_hson_data_internal(Hson.data.fromSource(expectedText)));
     } finally { HsonDataValue.prototype.toHson = publicSerializer; HsonDataValue.from = publicFrom; HsonDataValue.fromSource = publicSource; }
@@ -272,7 +272,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
     let publications = 0; map.commits.observe(() => { publications++; });
     for (const incoming of invalidValues) assert.throws(() => Reflect.apply(map.parts.components.outer.write, undefined, [{ incoming }]));
     const documentInvocation = map.parts.components.document.write({ incoming: '{"label":"json"}' });
-    assert.throws(() => map.addLibraries({ rejected: { document: documentInvocation } }));
+    assert.throws(() => map.admit({ rejected: { document: documentInvocation } }));
     assert.deepEqual(capture_semantic_state(owner), failureCheckpoint); assert.equal(owner.identityEpoch().issued(), failureLedger); assert.equal(publications, 0);
     for (const configuration of ['{"attrs":{"title":"configured"}}', '<attrs <title "configured">>']) {
       assert.deepEqual(Reflect.apply(document_composition_options, undefined, [{ configuration }]).configuration.attrs, [["title", "configured"]]);
@@ -280,15 +280,15 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
   });
 
   await check("Data and explicit-source failures publish no Library, revision, QUID or observation", () => {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { value: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const owner = internal_livemap_aggregate_authority(map), before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
     let publications = 0; map.commits.observe(() => { publications++; });
     for (const source of invalidSources) {
-      assert.throws(() => map.addLibraries({ first: { json: 1 }, rejected: { json: Hson.data.fromSource(source) } }));
+      assert.throws(() => map.admit({ first: { json: 1 }, rejected: { json: Hson.data.fromSource(source) } }));
       assert.equal(map.data("first"), undefined); assert.equal(map.data("rejected"), undefined);
       assert.throws(() => ANY_DATA.certify(Hson.data.fromSource(source)));
     }
-    for (const data of invalidValues) assert.throws(() => Reflect.apply(map.addLibraries, map, [{ first: { json: 1 }, rejected: { json: data } }]));
+    for (const data of invalidValues) assert.throws(() => Reflect.apply(map.admit, map, [{ first: { json: 1 }, rejected: { json: data } }]));
     assert.deepEqual(capture_semantic_state(owner), before); assert.equal(owner.identityEpoch().issued(), issued);
     assert.equal(publications, 0); assert.equal(map.rev, 0);
   });
@@ -378,7 +378,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
   });
 
   await check("Interaction descriptor values retain literals, explicit admission, ownership and atomicity", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } }); enable_interactions(map);
+    const map = hsonLiveMap.create({ page: { document: "<main/>" } }); enable_interactions(map);
     const owner = internal_livemap_aggregate_authority(map);
     const base = { subject: { library: "page", path: [0, 0] }, key: "probe", listener: {
       event: "click", target: "element", capture: false, once: false, passive: false, missingTarget: "throw",

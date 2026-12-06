@@ -5,7 +5,7 @@ import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap
 import { test } from "node:test";
 
 await test("Document library rendering reflects changes to markup, attributes and CSS", async () => {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     page: { document: "<main/>" },
     second: { document: "<aside/>" },
     state: { json: { value: 1 } },
@@ -17,7 +17,7 @@ await test("Document library rendering reflects changes to markup, attributes an
   assert.equal(map.rev, 0);
 
   // Instrument the owned roots only after admission, so first-use selection is measured.
-  const local = hsonLiveMap.fromLibraries({
+  const local = hsonLiveMap.create({
     page: { document: "<main/>" },
     second: { document: "<main/>" },
     state: { json: 1 },
@@ -49,7 +49,7 @@ await test("Document library rendering reflects changes to markup, attributes an
   }
 
   // Re-enter while capture clones the root, before it captures the stylesheet.
-  const coherent = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body data-render="before"/>/>' } });
+  const coherent = hsonLiveMap.create({ page: { document: '<html <head/> <body data-render="before"/>/>' } });
   const page = coherent.doc.must("page");
   page.css.sel("body").set.color("blue");
   const revision = coherent.rev;
@@ -87,7 +87,7 @@ await test("Document library rendering reflects changes to markup, attributes an
 
   // The root payload is bounded once during capture, then again when render decodes
   // the fully detached candidate. Re-enter at that second read, beyond the source fence.
-  const detached = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body data-render="before"/>/>' } });
+  const detached = hsonLiveMap.create({ page: { document: '<html <head/> <body data-render="before"/>/>' } });
   const detachedPage = detached.doc.must("page");
   detachedPage.css.sel("body").set.color("blue");
   const expectedHtml = detachedPage.render();

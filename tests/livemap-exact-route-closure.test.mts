@@ -5,7 +5,8 @@ import { strict_tagged_receiver_controls } from "./helpers/strict-tagged-receive
 import { hsonTransform } from "../src/api/transform/transform.facade.ts";
 import { ANY_DATA } from "../src/api/schema/hson-schema.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { make_livemap_from_canonical_libraries_internal, make_livemap_mirror_from_snapshot_internal, make_livemap_client_composition_from_portable_aggregate_internal, portable_aggregate_inputs_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_canonical_libraries_internal, make_livemap_client_composition_from_portable_aggregate_internal, portable_aggregate_inputs_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_mirror_from_snapshot_internal } from "../src/api/livemap/livemap.authored-libraries.ts";
 import { encode_hosted_root, decode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 
 import { orderedRootReconstructionFixtures, forbid_structural_js_enumeration } from "./fixtures/structural-json-order-fixtures.mts";
@@ -48,7 +49,7 @@ const WideSchema = Hson.schema`<hson:schema:data <object <
     'constructor' optional <any>
     'prototype' optional <any>
   >>>`;
-const registry = (data: string | Record<string, unknown>) => hsonLiveMap.fromLibraries({ state: { json: typeof data === "string" ? Hson.data.fromSource(data) : data as JsonValue, schema: WideSchema } });
+const registry = (data: string | Record<string, unknown>) => hsonLiveMap.create({ state: { json: typeof data === "string" ? Hson.data.fromSource(data) : data as JsonValue, schema: WideSchema } });
 const dataLibrary = (map: ReturnType<typeof registry>): LiveMapDataLibrary<unknown> => map.data.must("state");
 const root = (map: ReturnType<typeof registry>) => dataLibrary(map).root();
 const payload = (map: ReturnType<typeof registry>) => map.capture().libraries[0]!.root.payload;
@@ -148,7 +149,7 @@ check("document attribute equality is unordered by name", () => {
 for (const fixture of orderedRootReconstructionFixtures) {
   check(`ordered-root receiving paths: ${fixture.id}`, () => {
     const original: HsonNode = { $_tag: "_hson_root", $_content: [fixture.graph] };
-    const source = hsonLiveMap.fromLibraries({ state: { json: Hson.data.fromSource(fixture.expectedJson) } });
+    const source = hsonLiveMap.create({ state: { json: Hson.data.fromSource(fixture.expectedJson) } });
     assert.equal(canonical_hson_graph_equal(source.data.must("state").root(), original), true);
     const engine = internal_livemap_aggregate_authority(source);
     const snapshot = source.capture();
@@ -175,7 +176,7 @@ for (const fixture of orderedRootReconstructionFixtures) {
     }
     const js = hsonTransform.fromNode(fixture.graph).toJson().value();
     assert.deepEqual(source.data.must("state").snap(), js);
-    const fromObject = hsonLiveMap.fromLibraries({ state: { json: js } });
+    const fromObject = hsonLiveMap.create({ state: { json: js } });
     assert.equal(canonical_hson_graph_equal(fromObject.data.must("state").root(), hsonTransform.fromJson(js).toNode()), true);
     assert.equal(canonical_hson_graph_equal(source.data.must("state").root(), original), true);
     assert.equal(canonical_hson_graph_equal(decode_hosted_root(encode_hosted_root(original)), original), true);

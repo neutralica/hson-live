@@ -14,7 +14,7 @@ import { test } from "node:test";
 await test("Replacement lineage is preserved across live projection", async () => {
   const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "string">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
-  const authority = hsonLiveMap.fromLibraries({
+  const authority = hsonLiveMap.create({
     page: { document: "<main <item \"old\"/>/>", schema: PageSchema },
     privateData: { json: { value: "PRIVATE_SENTINEL" }, schema: DataSchema },
   });

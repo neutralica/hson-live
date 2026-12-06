@@ -12,7 +12,7 @@ import {
   type InteractionDescriptor,
 } from "../src/index.ts";
 import { continuation_runtime_for_document, runtime_for_tree, subject_for_tree } from "../src/api/livetree/runtime/livetree-runtime.ts";
-import { make_livemap_from_authored_libraries_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal } from "../src/api/livemap/livemap.authored-libraries.ts";
 import { install_libraries_snapshot, validate_document_path } from "../src/api/livemap/index.ts";
 import { lookup_document_quad_internal } from "../src/api/livemap/livemap.document.quad.ts";
 import type { DocumentQuadSubject } from "../src/api/livemap/livemap.document.quad.ts";
@@ -98,7 +98,7 @@ async function checkAcceptance() {
 
   // An unresolved document-global capability must retain its authority on disposal.
   {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body <button/>/>/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<html <head/> <body <button/>/>/>' } });
     const fixture = cssFixture();
     const continuation = continue_document({ map, root: fixture.root as unknown as Element });
     await Promise.resolve(); // Complete adoption activation before headless snapshots.
@@ -217,7 +217,7 @@ async function checkAcceptance() {
   }
 
   {
-    const first = hsonLiveMap.fromLibraries({
+    const first = hsonLiveMap.create({
       page: { document: `<main/>`, schema: EmptyPageSchema },
     });
     enable_interactions(first);
@@ -226,7 +226,7 @@ async function checkAcceptance() {
     assert.equal(inferred.map, first.doc.must("page"));
     inferred.dispose();
 
-    const many = hsonLiveMap.fromLibraries({
+    const many = hsonLiveMap.create({
       page: { document: `<main/>`, schema: EmptyPageSchema },
       modal: { document: `<main/>`, schema: EmptyPageSchema },
     });

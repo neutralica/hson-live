@@ -31,7 +31,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
   const LocalSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
 
   for (const kind of ["empty metadata", "nested empty metadata", "permuted array"] as const) {
-    const authority = hsonLiveMap.fromLibraries({ state: { json: { items: ["a", "b"] } } });
+    const authority = hsonLiveMap.create({ state: { json: { items: ["a", "b"] } } });
     const server = create_locus_hosted_aggregate_authority_internal({ map: authority,
       libraries: [{ name: "state", ownership: "shared" }], defaultProjection: { libraries: ["state"] },
       authorizeProjection: () => ({ libraries: ["state"] }) });
@@ -91,7 +91,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
   }
 
   function fixture(afterRecoveryCut?: () => void | Promise<void>) {
-    const map = hsonLiveMap.fromLibraries({
+    const map = hsonLiveMap.create({
       visible: { json: { value: "VISIBLE_BOOTSTRAP_SENTINEL" }, schema: VisibleSchema },
       PRIVATE_NAME_SENTINEL: { json: { PRIVATE_SCHEMA_SENTINEL: "PRIVATE_ROOT_SENTINEL" }, schema: PrivateSchema },
       UNSELECTED_NAME_SENTINEL: { json: { UNSELECTED_SCHEMA_SENTINEL: "UNSELECTED_ROOT_SENTINEL" }, schema: UnselectedSchema },
@@ -288,7 +288,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
   }
 
   {
-    const map = hsonLiveMap.fromLibraries({
+    const map = hsonLiveMap.create({
       PRIVATE_NAME_SENTINEL: { json: { PRIVATE_SCHEMA_SENTINEL: "PRIVATE_ROOT_SENTINEL" }, schema: PrivateSchema },
     });
     const server = create_locus_hosted_aggregate_authority_internal({ map,
@@ -319,7 +319,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
   }
 
   {
-    const map = hsonLiveMap.fromLibraries({
+    const map = hsonLiveMap.create({
       PRIVATE_NAME_SENTINEL: { json: { PRIVATE_SCHEMA_SENTINEL: "PRIVATE_ROOT_SENTINEL" }, schema: PrivateSchema },
     });
     const server = create_locus_hosted_aggregate_authority_internal({ map,
@@ -379,7 +379,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
 
   {
     const DocumentSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-    const map = hsonLiveMap.fromLibraries({
+    const map = hsonLiveMap.create({
       page: { document: "<main/>", schema: DocumentSchema },
       PRIVATE_NAME_SENTINEL: { document: "<main/>", schema: DocumentSchema },
     });
@@ -467,7 +467,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
 
   {
     const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-    const map = hsonLiveMap.fromLibraries({
+    const map = hsonLiveMap.create({
       page: { document: "<main/>", schema: PageSchema },
       PRIVATE_NAME_SENTINEL: { document: "<main/>", schema: PageSchema },
       privateData: { json: { value: "initial" }, schema: LocalSchema },
@@ -608,7 +608,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
     install_fake_document();
     const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const PanelSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: PageSchema } });
+    const map = hsonLiveMap.create({ page: { document: "<main/>", schema: PageSchema } });
     const server = create_locus_hosted_aggregate_authority_internal({ map,
       libraries: [{ name: "page", ownership: "shared" }],
       defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"] }) });
@@ -687,7 +687,7 @@ await test("Projected bootstrap and current replacement recover the expected sta
   {
     const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const PanelSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-    const map = hsonLiveMap.fromLibraries({
+    const map = hsonLiveMap.create({
       page: { document: "<main/>", schema: PageSchema },
       PRIVATE_NAME_SENTINEL: { document: "<main/>", schema: PageSchema },
     });

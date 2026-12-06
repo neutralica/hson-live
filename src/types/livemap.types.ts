@@ -2027,13 +2027,15 @@ export interface LiveMap<TLibraries extends LiveMapDefinitions = LiveMapInput> {
   /** Describe one synchronous, map-wide atomic transition. */
   batch: LiveMapSynchronousAuthoring<LiveMapStagedWriter<this, void>, LiveMapCommit>;
   /** Admit one atomic batch of new libraries into this map's registry. */
-  addLibraries<const TDefinitions extends LiveMapDefinitions>(
+  admit<const TDefinitions extends LiveMapDefinitions>(
     definitions: TDefinitions & LiveMapDefinitionsCheck<NoInfer<TDefinitions>> & (Extract<LibraryCertainNames<LiveMapKnownDefinitions<TDefinitions>>, LibraryCertainNames<LiveMapKnownDefinitions<TLibraries>>> extends never
       ? unknown : never),
+    authoring?: import("../api/livemap/livemap.authoring-capability.js").LiveMapAuthoring,
   ): LiveMapLibraryAdmission<TDefinitions>;
-  addLibraries<const TDefinitions extends LiveMapDefinitionCandidates>(
+  admit<const TDefinitions extends LiveMapDefinitionCandidates>(
     definitions: TDefinitions & LiveMapDefinitionsCheck<NoInfer<TDefinitions>> & (Extract<LibraryCertainNames<LiveMapKnownDefinitions<TDefinitions>>, LibraryCertainNames<LiveMapKnownDefinitions<TLibraries>>> extends never
       ? unknown : never),
+    authoring?: import("../api/livemap/livemap.authoring-capability.js").LiveMapAuthoring,
   ): LiveMapLibraryAdmission<LiveMapAdmittedDefinitions<TDefinitions>>;
   /** Replay one portable local library-add commit at its recorded base revision. */
   replay: (commit: LiveMapCommit) => LiveMapCommit;

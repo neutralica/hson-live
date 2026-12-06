@@ -1,3 +1,4 @@
+import { document_authoring } from "../livemap/livemap.document.authoring.js";
 import { validate_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
 import { INTERACTION_RESERVED_LIBRARY_KEY } from "../../internal/interaction-storage.js";
@@ -24,7 +25,7 @@ import {
   type CanonicalLibraryDefinition,
   add_client_local_libraries_internal,
 } from "../livemap/livemap.libraries.js";
-import { hsonLiveMap } from "../livemap/livemap.facade.js";
+import { hsonLiveMap as localLiveMap } from "../livemap/livemap.facade.js";
 import {
   decode_hosted_root,
   encode_hosted_root,
@@ -42,6 +43,11 @@ import {
   encode_portable_document_stylesheet,
   empty_portable_document_stylesheet,
 } from "../../internal/css/portable-document-stylesheet.js";
+
+/** Client-local source edits may introduce connectors after their canonical seed is installed. @internal */
+export function local_initializer_authoring(seeds: readonly LocusLocalInitializer[]) {
+  return seeds.some(seed => seed.mode === "document" || seed.validation !== undefined) ? document_authoring : undefined;
+}
 
 export type LocusApplicationCatalog = Readonly<{
   ownership: Map<string, "private" | "shared">;
@@ -119,7 +125,7 @@ export function admit_locus_session_now(input: unknown): LocusSessionNow {
 }
 
 function canonical_local(entry: Extract<LocusLibraryCatalogEntry, { ownership: "local" }>): LocusLocalInitializer {
-  const map = hsonLiveMap.fromLibraries(Object.freeze({ [entry.name]: entry.initializer }));
+  const map = localLiveMap.create(Object.freeze({ [entry.name]: entry.initializer }));
   const snapshot = map.capture();
   const aggregate = internal_livemap_aggregate_authority(map);
   const interactionRoot = aggregate.systemRoot(aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!);
@@ -336,5 +342,5 @@ export function install_client_local_initializers_internal(
     : validate_interaction_state_internal(decode_hosted_root(seed.interactionAdds, HOSTED_MAX_SNAPSHOT_BYTES)));
   const interactionAdds = descriptors.length === 0 ? undefined
     : encode_hosted_root(projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(descriptors)]])));
-  add_client_local_libraries_internal(map, Object.freeze(definitions), css, installContracts, assertAcceptance, interactionAdds);
+  add_client_local_libraries_internal(map, Object.freeze(definitions), css, installContracts, assertAcceptance, interactionAdds, local_initializer_authoring(missing));
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Hson, add_interaction, hsonLiveMap } from "../src/index.ts";
+import { hsonLiveMap as nativeLiveMap } from "../src/api/livemap/data.ts";
+import { documentAuthoring } from "../src/api/livemap/authoring.ts";
 import { HsonSchema } from "../src/api/schema/hson-schema.ts";
 import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
@@ -15,7 +17,7 @@ test("public Data construction and editing need neither hosted randomness nor th
   Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
   HsonSchema.fromHson = () => { throw new Error("Unexpected portable Schema compilation."); };
   try {
-    const map = hsonLiveMap.fromLibraries({
+    const map = nativeLiveMap.create({
       state: { json: { rows: [{ z: 1, a: -0 }, { n: 2 }], count: -0 }, schema: governing },
     });
     const state = map.data.must("state");
@@ -61,7 +63,7 @@ test("public Data construction and editing need neither hosted randomness nor th
 
     state.at(["rows"]).asArray()!.array.remove(1);
     assert.equal(retained.active, false);
-    map.addLibraries({ flags: { json: { enabled: true } } });
+    map.admit({ flags: { json: { enabled: true } } });
     assert.equal(map.data.must("flags").snap(["enabled"]), true);
     assert.equal(graph.systemState(INTERACTION_RESERVED_LIBRARY_KEY), undefined);
     assert.deepEqual(revisions, [1, 2, 3]);
@@ -72,13 +74,13 @@ test("public Data construction and editing need neither hosted randomness nor th
 });
 
 test("lazy system admission retains descriptors installed through reentry", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: 0 } });
+  const map = hsonLiveMap.create({ state: { json: 0 } });
   const compile = HsonSchema.fromHson;
   let reentered = false;
   HsonSchema.fromHson = source => {
     if (!reentered && source.includes("descriptors")) {
       reentered = true;
-      map.addLibraries({ page: { document: "<main/>" } });
+      map.admit({ page: { document: "<main/>" } });
       add_interaction(map, {
         id: "kept", subject: { library: "page", path: [0] }, kind: "browser", key: "run",
         listener: {
@@ -100,7 +102,7 @@ test("portable Data capture and restore require no authority incarnation", () =>
   const crypto = Object.getOwnPropertyDescriptor(globalThis, "crypto")!;
   Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
   try {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { n: -0 } } });
+    const map = hsonLiveMap.create({ state: { json: { n: -0 } } });
     const zero = map.capture();
     assert.deepEqual(map.cut().libs, zero);
     map.data.state.at(["n"]).set(1);
@@ -114,7 +116,7 @@ test("portable Data capture and restore require no authority incarnation", () =>
 });
 
 test("the hosted byte bound applies before Locus acceptance and standalone accepts the same edit", async () => {
-  const make = () => hsonLiveMap.fromLibraries({ state: { json: { text: "" } } });
+  const make = () => hsonLiveMap.create({ state: { json: { text: "" } } });
   const value = "x".repeat(9 * 1024 * 1024);
   const local = make();
   assert.equal(local.data.state.at(["text"]).set(value).rev, 1);
@@ -138,14 +140,14 @@ test("the hosted byte bound applies before Locus acceptance and standalone accep
 });
 
 test("rejected portable registry capture retains topology installed through reentry", () => {
-  const map = hsonLiveMap.fromLibraries({ first: { json: 0 } });
+  const map = hsonLiveMap.create({ first: { json: 0 } });
   const readDescriptor = Object.getOwnPropertyDescriptor;
   const descriptor = readDescriptor(Object, "getOwnPropertyDescriptor")!;
   let reentered = false;
   Object.defineProperty(Object, "getOwnPropertyDescriptor", { ...descriptor, value(input: object, key: PropertyKey) {
     if (!reentered && key === "validation" && Reflect.get(input, "name") === "first") {
       reentered = true;
-      map.addLibraries({ second: { json: 1 } });
+      map.admit({ second: { json: 1 } });
     }
     return readDescriptor(input, key);
   } });
@@ -160,7 +162,7 @@ test("rejected portable registry capture retains topology installed through reen
 
 
 test("portable registry digests are stable under inherited serialization hooks", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: 0 } });
+  const map = hsonLiveMap.create({ state: { json: 0 } });
   const descriptor = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
   Object.defineProperty(Object.prototype, "toJSON", { configurable: true, value(this: object) {
     return Reflect.get(this, "format") === "hson-hosted-registry" ? null : this;
@@ -173,4 +175,52 @@ test("portable registry digests are stable under inherited serialization hooks",
   }
   map.restore(snapshot);
   assert.equal(map.data.state.snap(), 0);
+});
+
+test("a native LiveMap admits authored Libraries into its existing owner", () => {
+  const map = nativeLiveMap.create({ state: { json: { count: -0 } } });
+  assert.equal(nativeLiveMap.create().rev, 0);
+  assert.equal(map.rev, 0);
+  const state = map.data.must("state");
+  const graph = internal_livemap_aggregate_authority(map);
+  const commits: number[] = [];
+  const counts: unknown[] = [];
+  map.commits.observe(commit => commits.push(commit.rev));
+  state.at(["count"]).watch(value => counts.push(value));
+  assert.equal(map.admit({}).commit.changed, false);
+  const added = map.admit({ more: { json: { n: 1 } } });
+  assert.equal(added.libraries.more, map.data.must("more"));
+  assert.throws(() => map.admit({ page: { document: "<main/>" } }), /authoring capability/);
+  const before = map.capture();
+  assert.throws(() => map.admit({ page: { document: "<main/>" }, bad: { json: { count: "bad" },
+    schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } }, documentAuthoring));
+  assert.deepEqual(map.capture(), before);
+  assert.deepEqual(commits, [1]);
+  const admitted = map.admit({
+    page: { document: '<main <hson-part lib="parts" at="panel"/>/>' },
+    parts: { parts: { panel: { kind: "document", document: '<button hson:part "Ready"/>' } } },
+  }, documentAuthoring);
+  assert.equal(admitted.libraries.page, map.doc.must("page"));
+  assert.equal(internal_livemap_aggregate_authority(map), graph);
+  assert.equal(map.data.must("state"), state);
+  assert.ok(Object.is(state.snap(["count"]), -0));
+  map.batch(writer => {
+    writer.doc.must("page").at([1, 0, 0]).asElement().attrs.set("title", "current");
+    writer.data.must("state").at(["count"]).set(1);
+  });
+  assert.match(admitted.libraries.page.snap()!, /title="current"/);
+  assert.deepEqual(counts, [1]);
+  assert.deepEqual(commits, [1, 2, 3]);
+});
+
+test("empty Locus admission is a no-op subject to authority lifecycle", async () => {
+  const locus = hsonLiveMap.locus.create({ state: { json: 1, access: "shared" } });
+  await locus.admit({});
+  assert.equal(locus.rev, 0);
+  await locus.admit({ next: { json: 2, access: "shared" } });
+  await locus.admit({});
+  assert.equal(locus.rev, 1);
+  assert.equal(locus.data.must("next").snap(), 2);
+  locus.dispose();
+  await assert.rejects(locus.admit({}), /disposed/i);
 });

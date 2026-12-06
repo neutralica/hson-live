@@ -97,7 +97,7 @@ export async function locus_observation_lifetime_cases() {
   assert.throws(() => array.map(value => { callbackOwner.dispose(); return value; }), disposed,
     "a callback cannot return a successful live observation after disposal");
 
-  const source = hsonLiveMap.fromLibraries({ data: { json: [1] } });
+  const source = hsonLiveMap.create({ data: { json: [1] } });
   const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
   const client = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
   const authority = internal_livemap_aggregate_authority(client), manager = {};
@@ -130,7 +130,7 @@ export async function data_watch_preparation_cases() {
       else Reflect.deleteProperty(globalThis, "reportError");
       for (const withdrawal of ["before", "unrelated-listener", "affected-listener", "affected-regrant-listener"] as const) {
         const affected = withdrawal === "affected-listener" || withdrawal === "affected-regrant-listener";
-        const source = hsonLiveMap.fromLibraries({ data: { json: { n: 0 } } });
+        const source = hsonLiveMap.create({ data: { json: { n: 0 } } });
         const sourceAuthority = internal_livemap_aggregate_authority(source);
         const snapshot = capture_current_test_snapshot(sourceAuthority);
         const client = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
@@ -270,7 +270,7 @@ export async function data_watch_preparation_cases() {
         } finally { for (const stop of stops) stop(); await application.dispose(); loc.dispose(); }
       }
       if (reporter) {
-        const map = hsonLiveMap.fromLibraries({ data: { json: { n: 0 } } });
+        const map = hsonLiveMap.create({ data: { json: { n: 0 } } });
         const authority = internal_livemap_aggregate_authority(map), before = authority.telemetry();
         const location = map.data.must("data").at(["n"]), values: unknown[] = [];
         const watchError = new Error("watch callback"), feedError = new Error("feed callback");
@@ -427,7 +427,7 @@ export async function quad_subscription_lifetime_cases() {
       for (const stop of stops) stop(); errors.dispose();
     }
     for (const kind of ['data', 'document', 'commits'] as const) {
-      const source = hsonLiveMap.fromLibraries({ data: { json: { n: 0 } }, page: { document: '<main @:main title="private"/>' } });
+      const source = hsonLiveMap.create({ data: { json: { n: 0 } }, page: { document: '<main @:main title="private"/>' } });
       const snapshot = capture_current_test_snapshot(internal_livemap_aggregate_authority(source));
       const client = make_livemap_client_composition_from_portable_aggregate_internal(snapshot);
       const authority = internal_livemap_aggregate_authority(client), manager = {};

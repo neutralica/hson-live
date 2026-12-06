@@ -22,7 +22,7 @@ function check(name: string, run: () => void): void {
 const Items = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const Multi = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const Text = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-const registry = (document: string, schema = Items) => hsonLiveMap.fromLibraries({ page: { document, schema } });
+const registry = (document: string, schema = Items) => hsonLiveMap.create({ page: { document, schema } });
 
 check("logical root resolves the ordinary document element", () => {
   const page = registry('<main <item id="a"/>/>').doc.must("page");
@@ -44,20 +44,20 @@ check("nested logical traversal descends through each canonical carrier", () => 
 });
 
 check("explicit body content is an ordered container", () => {
-  const page = hsonLiveMap.fromLibraries({ page: { document: '<main <item id="a"/> <item id="b"/>/>', schema: Multi } }).doc.must("page");
+  const page = hsonLiveMap.create({ page: { document: '<main <item id="a"/> <item id="b"/>/>', schema: Multi } }).doc.must("page");
   assert.equal(page.at([1, 0]).asElement()?.kind(), "element");
   assert.equal(page.at([1, 0, 0]).asElement()?.attrs.get("id"), "a");
   assert.equal(page.at([1, 0, 1]).asElement()?.attrs.get("id"), "b");
 });
 
 check("empty authored main stays addressable", () => {
-  const page = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: Multi } }).doc.must("page");
+  const page = hsonLiveMap.create({ page: { document: "<main/>", schema: Multi } }).doc.must("page");
   assert.equal(page.at([1, 0]).asElement()?.kind(), "element");
   assert.equal(page.at([1, 0, 0]).snap(), undefined);
 });
 
 check("text content resolves the authored string rather than its carrier", () => {
-  const page = hsonLiveMap.fromLibraries({ page: { document: '<main "hello"/>', schema: Text } }).doc.must("page");
+  const page = hsonLiveMap.create({ page: { document: '<main "hello"/>', schema: Text } }).doc.must("page");
   assert.equal(page.at([1, 0, 0]).snap(), "hello");
   assert.equal(page.at([1, 0, 0]).asText()?.kind(), "text");
 });
@@ -98,7 +98,7 @@ check("invalid insertion index leaves an empty element unchanged", () => {
 });
 
 check("first empty-main insertion lowers through element content", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: Multi } });
+  const map = hsonLiveMap.create({ page: { document: "<main/>", schema: Multi } });
   map.doc.must("page").at([1, 0]).asElement()!.insert(0, projected_element('<item/>'));
   assert.match(map.doc.must("page").render(), /<item/);
 });

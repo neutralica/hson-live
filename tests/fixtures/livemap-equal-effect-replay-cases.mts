@@ -44,7 +44,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
   for (const route of ["hosted", "echo"] as const) {
     for (const invalid of ["empty splice", "equal scalar replacement", "equal primitive splice", "equal array scalar replacement"] as const) {
       await check(`${route} rejects ${invalid} with complete replay atomicity`, () => {
-        const source = hsonLiveMap.fromLibraries({ state: { json: { rows: [1], n: 0 } } });
+        const source = hsonLiveMap.create({ state: { json: { rows: [1], n: 0 } } });
         const a = authority(source), id = a.libraries()[0]!;
         const snapshot = capture_current_test_snapshot(a);
         const valid = portable(publish_test_writes(a, [{ target: a.target(id, ["n"]), kind: "set", value: 1 }]).hosted);
@@ -115,7 +115,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
     }
     await check(`${route} replays retirement of eligible empty object and array children`, () => {
       for (const value of [{}, []]) for (const kind of ["replace", "splice"] as const) {
-        const source = hsonLiveMap.fromLibraries({ state: { json: { rows: [value] } } });
+        const source = hsonLiveMap.create({ state: { json: { rows: [value] } } });
         const a = authority(source), id = a.libraries()[0]!;
         a.acquireLocalProjectedIdentity(id, ["rows", 0], "000008831");
         const r = receive(capture_current_test_snapshot(a), route);
@@ -136,7 +136,7 @@ export async function livemap_equal_effect_replay_cases(check: Check): Promise<v
     });
     await check(`${route} preserves ordered equal container retirement with fresh receiver correspondence`, () => {
       for (const localClaims of [false, true]) {
-        const source = hsonLiveMap.fromLibraries({ state: { json: { rows: [{ n: 1 }, [{ n: 2 }], 3], n: 0 } } });
+        const source = hsonLiveMap.create({ state: { json: { rows: [{ n: 1 }, [{ n: 2 }], 3], n: 0 } } });
         const a = authority(source), id = a.libraries()[0]!;
         const paths = [[], ["rows"], ["rows", 0], ["rows", 1], ["rows", 1, 0]] as const;
         paths.forEach((path, index) => a.acquireLocalProjectedIdentity(id, path, `00000881${index}`));

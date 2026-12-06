@@ -45,7 +45,7 @@ function rejects_unchanged(map: LiveMap, run: () => unknown, message: RegExp) {
 
 export function document_subject_ownership_cases(check: (name: string, run: () => void) => void) {
   check("Part root observations detach nested storage while Document roots retain reference identity", () => {
-    const map = hsonLiveMap.fromLibraries({ layout, components }), a = owner(map);
+    const map = hsonLiveMap.create({ layout, components }), a = owner(map);
     const identities = a.libraries(), bindings = a.hostedRegistry().libraries;
     const parts = identities[bindings.findIndex(entry => entry.name === "components")]!;
     const document = identities[bindings.findIndex(entry => entry.name === "layout")]!;
@@ -69,8 +69,8 @@ export function document_subject_ownership_cases(check: (name: string, run: () =
   });
   check("initial dynamic and recomposed Part subjects already have exact local owners", () => {
     for (const admission of ["initial", "dynamic", "composed"] as const) {
-      const map = hsonLiveMap.fromLibraries(admission === "dynamic" ? { components } : { layout, components });
-      if (admission === "dynamic") map.addLibraries({ layout });
+      const map = hsonLiveMap.create(admission === "dynamic" ? { components } : { layout, components });
+      if (admission === "dynamic") map.admit({ layout });
       const a = owner(map), source = a.libraries()[a.hostedRegistry().libraries.findIndex(entry => entry.name === "layout")]!;
       const sourceScopes = a.documentScopes(source), sourceOverlay = a.documentOverlay(source);
       assert.ok(sourceScopes, `${admission} admission installs occurrence scopes`);
@@ -101,7 +101,7 @@ export function document_subject_ownership_cases(check: (name: string, run: () =
       }
       // Fresh dynamic scoped admission retains every existing subject and lifetime.
       const retained = observe(map);
-      map.addLibraries({ later: layout });
+      map.admit({ later: layout });
       const after = observe(map);
       assert.deepEqual(after.libraries.slice(0, retained.libraries.length), retained.libraries);
       retained.libraries.forEach((entry, index) => {
@@ -119,7 +119,7 @@ export function document_subject_ownership_cases(check: (name: string, run: () =
     }
   });
   check("sparse acquisition succeeds while live duplicates and retired Part subjects reject atomically", () => {
-    const map = hsonLiveMap.fromLibraries({ layout, components }), a = owner(map), library = a.libraries()[0]!;
+    const map = hsonLiveMap.create({ layout, components }), a = owner(map), library = a.libraries()[0]!;
     const head = path([0,0,0]), html = path([0]), scopes = a.documentScopes(library)!;
     const retired = scopes.occurrences[0]!, survivor = scopes.occurrences[1]!;
     const before = observe(map); let observations = 0;

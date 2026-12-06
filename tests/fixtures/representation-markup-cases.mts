@@ -40,7 +40,7 @@ export function representation_markup_cases() {
     equal(document_markup(root, path), expected);
     equal(JSON.stringify(root), before);
   }
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+  const map = hsonLiveMap.create({ page: { document: "<main/>" } });
   const page = map.doc.must("page"), before = JSON.stringify(map.capture());
   equal(page.snap(), "<html><head></head><body><main></main></body></html>");
   equal(page.must.snap(), page.snap());

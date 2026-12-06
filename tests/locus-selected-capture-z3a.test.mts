@@ -20,7 +20,7 @@ await test("Selected capture excludes unselected state and can be saved without 
   const Page: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const privateValue = `PRIVATE_ROOT_SENTINEL${"x".repeat(65 * 1024 * 1024)}`;
   assert.ok(privateValue.length > 64 * 1024 * 1024);
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     page: { document: '<main <p "PUBLIC_PAGE_SENTINEL"/>/>', schema: Page },
     PRIVATE_NAME_SENTINEL: { json: { value: privateValue }, schema: Data },
     privateSignal: { json: { value: "PRIVATE_SIGNAL_INITIAL" }, schema: Data },
@@ -123,7 +123,7 @@ await test("Selected capture excludes unselected state and can be saved without 
 
   // A selected root may exceed the historical 4 MiB exact codec default, while
   // the actual projected artifact still has the existing 64 MiB ceiling.
-  const medium = hsonLiveMap.fromLibraries({ selected: { json: { value: "m".repeat(5 * 1024 * 1024) }, schema: Data } });
+  const medium = hsonLiveMap.create({ selected: { json: { value: "m".repeat(5 * 1024 * 1024) }, schema: Data } });
   const mediumAuthority = internal_livemap_aggregate_authority(medium);
   const mediumPolicy = make_locus_hosted_projection_policy(mediumAuthority.hostedRegistry(),
     mediumAuthority.hostedPosition().authority, [{ name: "selected", ownership: "shared" }], undefined,
@@ -135,7 +135,7 @@ await test("Selected capture excludes unselected state and can be saved without 
     local: { local: { json: { value: "local" }, schema: Data } } });
   assert.equal(installed.data.must("selected").mode, "data-object");
 
-  const oversized = hsonLiveMap.fromLibraries({ selected: { json: { value: "o".repeat(65 * 1024 * 1024) }, schema: Data } });
+  const oversized = hsonLiveMap.create({ selected: { json: { value: "o".repeat(65 * 1024 * 1024) }, schema: Data } });
   const oversizedAuthority = internal_livemap_aggregate_authority(oversized);
   const oversizedPolicy = make_locus_hosted_projection_policy(oversizedAuthority.hostedRegistry(),
     oversizedAuthority.hostedPosition().authority, [{ name: "selected", ownership: "shared" }], undefined,
@@ -143,7 +143,7 @@ await test("Selected capture excludes unselected state and can be saved without 
   const oversizedEffective = await normalize_locus_effective_projection(oversizedPolicy, { libraries: ["selected"] });
   assert.throws(() => capture_selected_authority_projection_snapshot(oversized, oversizedEffective), /malformed/i);
 
-  const persistentMap = hsonLiveMap.fromLibraries({
+  const persistentMap = hsonLiveMap.create({
     page: { document: '<main <p "PERSISTENT_PUBLIC"/>/>', schema: Page },
     privateSignal: { json: { value: "small" }, schema: Data },
   });

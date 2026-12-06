@@ -825,7 +825,7 @@ export async function terminal_progress_open_cases(check: (name: string, run: ()
   });
 
   await check("public HTTP Echo terminal session disposal cannot retain caught-up readiness", async () => {
-    const map = hsonLiveMap.fromLibraries({ state: { json: { n: 0 } } });
+    const map = hsonLiveMap.create({ state: { json: { n: 0 } } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]),
       defaultProjection: { libraries: ["state"] }, authorizeProjection: () => ({ libraries: ["state"] }) });
     const retained = await locus.session.create({ libraries: ["state"] }, { connection: { principalId: "terminal-review" } });

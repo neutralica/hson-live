@@ -47,7 +47,7 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
     return map;
   }
 
-  const authority = hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main <p "Existing"/>/>` } });
+  const authority = hsonLiveMap.create({ page: { document: Hson.document`<main <p "Existing"/>/>` } });
   const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(authority, [{ name: "page", ownership: "shared" }]), defaultProjection: { libraries: ["page"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   const wire = pair();
   let detach = bind_locus_websocket(locus, wire.server, { principalId: "alice" });
@@ -126,7 +126,7 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   locus.dispose();
   process.stdout.write("ok - reconnect installs current grant after hidden edits without rebuilding the client\n");
 
-  const currentAuthority = hsonLiveMap.fromLibraries({ anchor: { json: { value: 1 } } });
+  const currentAuthority = hsonLiveMap.create({ anchor: { json: { value: 1 } } });
   const currentServer = create_locus_fixture({ ...authority_definitions_from_map_fixture(currentAuthority, [{ name: "anchor", ownership: "shared" }]), defaultProjection: { libraries: ["anchor"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   const currentWire = pair();
   let detachCurrent = bind_locus_websocket(currentServer, currentWire.server, { principalId: "alice" });
@@ -211,7 +211,7 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   let releaseCut = (): void => {};
   const cutEntered = new Promise<void>((resolve) => { enteredCut = resolve; });
   const cutGate = new Promise<void>((resolve) => { releaseCut = resolve; });
-  const tailAuthority = hsonLiveMap.fromLibraries({ anchor: { json: { value: 0 } } });
+  const tailAuthority = hsonLiveMap.create({ anchor: { json: { value: 0 } } });
   const tailServer = create_locus_hosted_aggregate_authority_internal({ map: tailAuthority,
     libraries: [{ name: "anchor", ownership: "shared" }],
     defaultProjection: { libraries: ["anchor"] },
@@ -294,7 +294,7 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   emptyServer.dispose();
   process.stdout.write("ok - an empty projected client gains its first Library through current replacement\n");
 
-  const interactionAuthority = hsonLiveMap.fromLibraries({ basePage: { document: Hson.document`<main/>` } });
+  const interactionAuthority = hsonLiveMap.create({ basePage: { document: Hson.document`<main/>` } });
   enable_interactions(interactionAuthority);
   const interactionServer = create_locus_fixture({ ...authority_definitions_from_map_fixture(interactionAuthority, [{ name: "basePage", ownership: "shared" }]), defaultProjection: { libraries: ["basePage"], systemFeatures: ["interactions"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries,
       systemFeatures: requested.systemFeatures }) });
@@ -346,7 +346,7 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   let releaseRevocationCut = (): void => {};
   const revocationCutEntered = new Promise<void>((resolve) => { enteredRevocationCut = resolve; });
   const revocationCutGate = new Promise<void>((resolve) => { releaseRevocationCut = resolve; });
-  const revokeAuthority = hsonLiveMap.fromLibraries({ base: { json: { value: 0 } } });
+  const revokeAuthority = hsonLiveMap.create({ base: { json: { value: 0 } } });
   const revokeServer = create_locus_hosted_aggregate_authority_internal({ map: revokeAuthority,
     libraries: [{ name: "base", ownership: "shared" }],
     defaultProjection: { libraries: ["base"] },

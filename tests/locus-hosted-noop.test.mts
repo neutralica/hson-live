@@ -38,7 +38,7 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
   }
 
   function make_map() {
-    return hsonLiveMap.fromLibraries({
+    return hsonLiveMap.create({
       game: { json: { ready: true } },
       private: { json: { ready: true } },
       page: { document: "<main/>" },
@@ -373,7 +373,7 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
 
   {
     const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
-    let map = hsonLiveMap.fromLibraries({ state: { json: { count: 0 }, schema } });
+    let map = hsonLiveMap.create({ state: { json: { count: 0 }, schema } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]) });
     map = locus_map_internal(locus);
     try {

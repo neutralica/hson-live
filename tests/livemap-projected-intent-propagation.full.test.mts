@@ -32,7 +32,7 @@ const Schema = Hson.schema`<hson:schema:data <object <
     'a' optional <any>
     'z' optional <any>
   >>>`;
-const registry = (data: string | JsonValue) => hsonLiveMap.fromLibraries({ state: { json: data, schema: Schema } });
+const registry = (data: string | JsonValue) => hsonLiveMap.create({ state: { json: data, schema: Schema } });
 const state = (map: ReturnType<typeof registry>) => map.data.must("state");
 
 check("rename intent reaches the named registry commit stream", () => {

@@ -460,7 +460,7 @@ check("all portable graph facades reject serialized identity including raw nodes
   const local = document_root(element("main", Q1));
   assert.equal(read_hson_node_quid(must_tag(local, "main")), Q1);
   assert_portable_node_reject(() => hsonTransform.fromNode(local));
-  assert_portable_node_reject(() => hsonLiveMap.fromLibraries({ page: { document: local, schema: MainEmpty } }));
+  assert_portable_node_reject(() => hsonLiveMap.create({ page: { document: local, schema: MainEmpty } }));
   assert_portable_node_reject(() => hsonLiveTree.fromNode(local));
   assert_portable_node_reject(() => hsonTransform.fromNode(document_root(element("main", "bad"))));
 });
@@ -817,7 +817,7 @@ check("VSN QUID eligibility has no projected-container exception", () => {
 check("internal exact LiveMap installation remains cold while public raw admission rejects", () => {
   const valid = document_root(element("main", Q1, [element("p", Q2)]));
   const before = structuredClone(valid);
-  assert_portable_node_reject(() => hsonLiveMap.fromLibraries({ page: { document: valid, schema: MainParagraph } }));
+  assert_portable_node_reject(() => hsonLiveMap.create({ page: { document: valid, schema: MainParagraph } }));
   const map = exactMap(valid, MainParagraph);
   assert.deepEqual(valid, before);
   assert.equal(map.doc.must("page").mode, "document");

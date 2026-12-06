@@ -5,7 +5,7 @@ export const authored: HsonDocument<typeof PageSchema> = PageSchema.certify(Hson
 export const sequence: HsonDocument<typeof DocumentSequenceSchema> =
   DocumentSequenceSchema.certify(Hson.document`<item/><item/>`);
 
-const libraries = hsonLiveMap.fromLibraries({
+const libraries = hsonLiveMap.create({
   page: { document: "<main <section \"body\"/>>", schema: PageSchema },
   sequence: { document: "<item/><item/>", schema: DocumentSequenceSchema },
 });

@@ -57,7 +57,7 @@ await test("Session initial state preserves document, mixed hosted state and CSS
 
   const Data = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
   {
-    const map = hsonLiveMap.fromLibraries({
+    const map = hsonLiveMap.create({
       visible: { json: { value: "INITIAL" }, schema: Data },
       PRIVATE_NAME: { json: { PRIVATE_SCHEMA: "PRIVATE_ROOT" }, schema: Hson.schema`<hson:schema:data <object <'PRIVATE_SCHEMA' <string>>>>` },
       UNSELECTED_NAME: { json: { value: "UNSELECTED_ROOT" }, schema: Data },
@@ -135,7 +135,7 @@ await test("Session initial state preserves document, mixed hosted state and CSS
   // Expiration is driven by the existing public session scheduler, with no wall-clock race.
   {
     const expirations = new Set<() => void>();
-    const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.fromLibraries({ state: { json: { value: "value" } } }), [{ name: "state", ownership: "shared" }]), defaultProjection: { libraries: ["state"] }, authorizeProjection: () => ({ libraries: ["state"] }), sessions: { schedule: (_delay, callback) => { expirations.add(callback); return () => { expirations.delete(callback); }; } } });
+    const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(hsonLiveMap.create({ state: { json: { value: "value" } } }), [{ name: "state", ownership: "shared" }]), defaultProjection: { libraries: ["state"] }, authorizeProjection: () => ({ libraries: ["state"] }), sessions: { schedule: (_delay, callback) => { expirations.add(callback); return () => { expirations.delete(callback); }; } } });
     for (const id of ["", "unknown"]) assert.equal(locus.session.get(id), undefined);
     const initial = await session(locus);
     initial.detach();
@@ -147,7 +147,7 @@ await test("Session initial state preserves document, mixed hosted state and CSS
   }
 
   for (const libraries of [["page"], ["page", "state"]]) {
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<html <head/> <body <main/>/>/>" }, state: { json: { value: 1 } } });
+    const map = hsonLiveMap.create({ page: { document: "<html <head/> <body <main/>/>/>" }, state: { json: { value: 1 } } });
     map.doc.must("page").css.stylesheet("main { color: blue; }");
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "page", ownership: "shared" }, { name: "state", ownership: "shared" }]), defaultProjection: { libraries }, authorizeProjection: () => ({ libraries }) });
     const initial = await session(locus);

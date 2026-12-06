@@ -63,7 +63,7 @@ await check("cross-file producer records cannot publish proof and invalidation w
   const invalid = producer.replace("// ok", "// \\8");
   const badPath = join(directory, "bad.ts"), consumerPath = join(directory, "consumer.ts");
   writeFileSync(join(directory, "good.ts"), producer); writeFileSync(badPath, invalid);
-  const consumer = 'import { hsonLiveMap } from "hson-live";\r\nimport { S } from "./bad.js";\r\nconst map = hsonLiveMap.fromLibraries({ state: { json: { name: "Ada" }, schema: S } });\r\nexport const name: string = map.data.must("state").at(["name"]).snap();\r\n';
+  const consumer = 'import { hsonLiveMap } from "hson-live";\r\nimport { S } from "./bad.js";\r\nconst map = hsonLiveMap.create({ state: { json: { name: "Ada" }, schema: S } });\r\nexport const name: string = map.data.must("state").at(["name"]).snap();\r\n';
   writeFileSync(consumerPath, consumer);
   const states: string[] = [];
   let fabricate = true;
@@ -129,7 +129,7 @@ await check("Data source changes rejudge unchanged receiving consumers without e
   const part = 'import { Hson } from "hson-live"; export const title = Hson.data`<title "Hello">`;';
   const consumer = 'import { Hson, hsonLiveMap } from "hson-live"; import { title } from "./part.js";\n'
     + 'const Page = Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;\n'
-    + 'hsonLiveMap.fromLibraries({ page: { hson: title, schema: Page } });\n';
+    + 'hsonLiveMap.create({ page: { hson: title, schema: Page } });\n';
   writeFileSync(partPath, part); writeFileSync(consumerPath, consumer);
   let analyses = 0;
   const watch = create_schema_compiler_project_watch(config, (_config, program) => {
@@ -175,7 +175,7 @@ await check("Part reference editor errors do not enter Schema Watch failure poli
     "hson-live": [join(root, "dist/index.d.ts")],
   } }, files: ["consumer.ts"] }));
   const text = (body: string) => 'import { Hson, hsonLiveMap } from "hson-live";\n'
-    + 'hsonLiveMap.fromLibraries({ page: { document: Hson.document`' + body + '` }, components: { parts: { heading: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
+    + 'hsonLiveMap.create({ page: { document: Hson.document`' + body + '` }, components: { parts: { heading: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
   const watch = create_schema_compiler_project_watch(config, (_config, program) => ({ schemas: [], overlays: [],
     diagnostics: static_schema_candidate_diagnostics(ts, program).map(diagnostic => diagnostic.message) }), () => {});
   try {

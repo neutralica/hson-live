@@ -17,7 +17,7 @@ await test("Live authority projection updates connected replicas", async () => {
   const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
   const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const LocalSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
-  const authority = hsonLiveMap.fromLibraries({
+  const authority = hsonLiveMap.create({
     visibleA: { json: { value: "A0" }, schema: DataSchema },
     visibleB: { json: { value: "B0" }, schema: DataSchema },
     PRIVATE_NAME_SENTINEL: { json: { value: "PRIVATE_ROOT_SENTINEL" }, schema: DataSchema },

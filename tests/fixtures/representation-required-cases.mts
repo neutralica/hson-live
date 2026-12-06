@@ -5,7 +5,7 @@ import { internal_livemap_aggregate_authority } from "../../src/api/livemap/live
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.js";
 
 export async function representation_required_cases() {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     state: { json: { value: [1], nullable: null } },
     page: { document: '<main @:page <b @:subject "before"/>/>' },
     parts: { parts: { submit: { kind: "document", document: "<button hson:part/>" } } },
@@ -92,14 +92,14 @@ export async function representation_required_cases() {
   });
   location.delete(); first(); later(); assert.equal(reentered, true);
 
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: "<a/> <b/>" } }), /exactly one/);
+  assert.throws(() => hsonLiveMap.create({ page: { document: "<a/> <b/>" } }), /exactly one/);
   const rootRefinement = page.at([]).asElement()!, rootMust = rootRefinement.must;
   assert.throws(() => page.at([]).replace("incomplete"), /the document root location is not a content item/);
   assert.equal(rootRefinement.snap(), "<html><head></head><body><main><b>before</b></main></body></html>");
   assert.equal(rootMust.snap(), rootRefinement.snap());
 
   const emptyRoot = { $_tag: "_hson_root", $_content: [] };
-  assert.throws(() => hsonLiveMap.fromLibraries({ empty: { document: emptyRoot } }), /exactly one/);
+  assert.throws(() => hsonLiveMap.create({ empty: { document: emptyRoot } }), /exactly one/);
   assert.equal(document_markup(emptyRoot), "");
   assert.equal(document_markup(emptyRoot, []), "");
   assert.equal(document_markup(emptyRoot, [0]), undefined);
@@ -109,7 +109,7 @@ export async function representation_required_cases() {
     const root = hsonTransform.fromHson(document).toNode();
     assert.equal(typeof document_markup(root), "string");
     assert.equal(typeof document_hson(root), "string");
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document } }), /leading LF|explicit empty parser-atomic text leaf/);
+    assert.throws(() => hsonLiveMap.create({ page: { document } }), /leading LF|explicit empty parser-atomic text leaf/);
   }
 
   const locus = hsonLiveMap.locus.create({

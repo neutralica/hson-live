@@ -61,6 +61,14 @@
       "types": "./dist/api/livemap/index.d.ts",
       "import": "./dist/api/livemap/index.js"
     },
+    "./livemap/data": {
+      "types": "./dist/api/livemap/data.d.ts",
+      "import": "./dist/api/livemap/data.js"
+    },
+    "./livemap/authoring": {
+      "types": "./dist/api/livemap/authoring.d.ts",
+      "import": "./dist/api/livemap/authoring.js"
+    },
     "./locus": {
       "types": "./dist/api/locus/index.d.ts",
       "import": "./dist/api/locus/index.js"

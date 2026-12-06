@@ -105,7 +105,7 @@ export async function hosted_css_dispatched_subject_cases() {
 }
 
 export async function queued_fixture(scoped = false, subjects = 1, native = false) {
-  const map: LiveMap = hsonLiveMap.fromLibraries({
+  const map: LiveMap = hsonLiveMap.create({
     parts: { parts: { panel: { kind: "document", document: '<section hson:part @:root <span @:label/>/>' } } },
     page: { document: scoped ? '<html <head/> <body <hson-part @:left lib="parts" at="panel"/> <hson-part @:right lib="parts" at="panel"/>/>/>'
       : `<html <head/> <body ${Array.from({ length: subjects }, (_, index) => `<p @:${index === 0 ? "label" : `subject${index}`}/>`).join(" ")}/>/>` },

@@ -13,7 +13,7 @@ import {
 import { type Echo } from "hson-live/echo";
 
 import { Hson } from "hson-live/hson";
-import * as hsonLiveMap from "hson-live/livemap";
+import { hsonLiveMap } from "hson-live/livemap";
 import type { LiveMap, LiveMapDocumentLibrary } from "hson-live/livemap";
 
 
@@ -39,7 +39,7 @@ const authored = Hson.canonical`<main/>`;
 const exactDocument = Hson.document.fromHson(authored);
 void [html, authored, Hson.document.toNode(exactDocument)];
 
-const dataMap = hsonLiveMap.fromLibraries({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
+const dataMap = hsonLiveMap.create({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
 dataMap.data.must("state").at(["count"]).set(1);
 const exactData: HsonData | undefined = dataMap.data.must("state").at([]).hson();
 void (exactData === undefined ? undefined : Hson.data.fromSource(exactData).entries());
@@ -55,7 +55,7 @@ binding.dispose();
 
 const hostedPageDefinition = { document: "<main/>",
   schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content <repeat <tag "p" content "empty">>>` as Parameters<typeof Hson.schema.fromHson>[0]) };
-const hostedMap = hsonLiveMap.fromLibraries({ page: hostedPageDefinition });
+const hostedMap = hsonLiveMap.create({ page: hostedPageDefinition });
 const hosted = hsonLiveMap.locus.create({ "page": { ...hostedPageDefinition, access: "shared" } });
 void hosted;
 

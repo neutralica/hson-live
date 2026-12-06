@@ -13,7 +13,7 @@ export async function universal_css_map_browser_cases() {
   const frame = document.createElement('iframe'); document.body.append(frame);
   const doc = frame.contentDocument!, win = frame.contentWindow!;
   const raw = '/* exact raw */ .row { --raw: kept; } /* unclosed';
-  const source = hsonLiveMap.fromLibraries({ page: {
+  const source = hsonLiveMap.create({ page: {
     document: '<html <head/> <body <section class="row" <span @:label class="label"/>/>/>/>', stylesheet: raw,
   } });
   const cut = cut_document_ssr_internal(source, { html: 'page' }, [lookup_document_quad_internal(source.doc.must('page'), 'label')!.quid]);

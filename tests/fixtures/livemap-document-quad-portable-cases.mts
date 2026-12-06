@@ -12,9 +12,8 @@ import { document_css_subject_cases } from "./livemap-document-css-subject-cases
 import { bind_locus_http, Hson, hsonLiveMap } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
-import { make_livemap_from_authored_libraries_internal as authored, compose_livemap_document_internal as compose,
-  add_livemap_canonical_libraries_internal as addCanonical, reconcile_client_projection_snapshot_internal,
-  install_client_projected_topology_internal, prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.libraries.ts";
+import { compose_livemap_document_internal as compose, add_livemap_canonical_libraries_internal as addCanonical, reconcile_client_projection_snapshot_internal, install_client_projected_topology_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal as authored, prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { lookup_document_quad_internal as lookup, decode_document_quads } from "../../src/api/livemap/livemap.document.quad.ts";
 import { encode_hosted_root, decode_hosted_root, make_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.ts";
 
@@ -77,7 +76,7 @@ async function projection(map: LiveMap, names: readonly string[], privateNames: 
 export async function portable_quad_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {
   await document_css_subject_cases(check);
   await check("automatic private Parts project only realized markup and owned CSS; clients never need definitions", async () => {
-    const map = hsonLiveMap.fromLibraries({ hidden: { parts: { used: { kind: "document", document: '<section hson:part @:PRIVATE_LOCAL <button "Shared"/>/>', stylesheet: 'button{color:rgb(12,34,56)}' },
+    const map = hsonLiveMap.create({ hidden: { parts: { used: { kind: "document", document: '<section hson:part @:PRIVATE_LOCAL <button "Shared"/>/>', stylesheet: 'button{color:rgb(12,34,56)}' },
       secret: { kind: "document", document: '<p hson:part "UNUSED_PRIVATE_SOURCE"/>', stylesheet: 'p{--private:UNUSED_PRIVATE_CSS}' } } },
       page: { document: '<html <head/> <body <hson-part @:slot lib="hidden" at="used"/>/>/>' } });
     const effective = await projection(map, ["page"], ["hidden"]);
@@ -91,7 +90,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.throws(() => client.cut({ documents: ["page"], data: [] }), /Echo or a Locus cut/);
     assert.equal(doc(client).q("PRIVATE_LOCAL"), undefined);
     receiving.dispose();
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: '<hson-part lib="hidden" at="used"/>' } }), /collection/);
+    assert.throws(() => hsonLiveMap.create({ page: { document: '<hson-part lib="hidden" at="used"/>' } }), /collection/);
   });
   await check("initial Locus construction delivers coherent scoped HTML and owned CSS", async () => {
     const locus = hsonLiveMap.locus.create({ "parts": { ...{ parts: { x: { kind: "document", document: '<section hson:part <button "Shared"/>/>', stylesheet: 'button{color:red}' },
@@ -116,7 +115,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     } finally { locus.dispose(); }
   });
   await check("managed authored topology retains complete scopes and occurrence CSS before publication", async () => {
-    const map = hsonLiveMap.fromLibraries({ hidden: { parts: { plain: { kind: "document", document: '<nav hson:part @:private "Shared"/>' },
+    const map = hsonLiveMap.create({ hidden: { parts: { plain: { kind: "document", document: '<nav hson:part @:private "Shared"/>' },
       styled: { kind: "document", document: '<button hson:part/>', stylesheet: 'button{color:red}' } } } });
     const aggregate = owner(map), manager = {}; aggregate.claimManagement(manager);
     try {
@@ -136,7 +135,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
   });
   await check("disposable projection preserves the exact QUID alphabet and sparse observational behavior", () => {
     for (const char of PERSISTED_QUID_ALPHABET) {
-      const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button/> <aside/>/>' } });
+      const map = hsonLiveMap.create({ page: { document: '<main <button/> <aside/>/>' } });
       const aggregate = owner(map), id = aggregate.libraries()[0]!, quid = char.repeat(9);
       aggregate.acquireLocalDocumentIdentity(id, validate_document_path([0, 0, 1, 0, 0, 0, 0]), quid);
       const overlay = aggregate.documentOverlay(id), ledger = aggregate.identityEpoch().issued(), root = aggregate.root(id);
@@ -209,7 +208,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.throws(result.assertCurrent, /changed during capture/);
   });
   await check("disposable lifecycle follows moves precise mutations and terminal retirement", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main <button/> <aside/>/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<main <button/> <aside/>/>' } });
     const aggregate = owner(map), id = aggregate.libraries()[0]!;
     aggregate.acquireLocalDocumentIdentity(id, validate_document_path([0, 0, 1, 0, 0, 0, 0]), "9abcdefgh");
     const snapshot = bindingSnapshot(map.capture(), aggregate.projectDocumentCorrespondence(id, ["9abcdefgh"]));
@@ -286,7 +285,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     }
   });
   await check("Library-qualified equal disposable names reconstruct independently without cross-Library authority", () => {
-    const source = hsonLiveMap.fromLibraries({ one: { document: '<button/>' }, two: { document: '<button/>' } });
+    const source = hsonLiveMap.create({ one: { document: '<button/>' }, two: { document: '<button/>' } });
     const snapshot = source.capture(), records = [{ name: "_012345678", path: validate_document_path([0, 0, 1, 0, 0]), disposition: "disposable" as const }];
     const candidate = { ...snapshot, libraries: snapshot.libraries.map(entry => entry.mode === "document" ? { ...entry, quads: records } : entry) };
     const map = hsonLiveMap.create(), aggregate = owner(map), result = aggregate.restorePortableLibrariesWithCorrespondence(candidate);
@@ -356,7 +355,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     finally { set_livemap_quid_candidate_source_for_tests(aggregate.identityEpoch().owner, undefined); }
     assert.equal(exposed, undefined); assert.deepEqual(map.capture(), before); assert.deepEqual(subject(map), beforeSubject);
     assert.equal(aggregate.identityEpoch().current(), beforeEpoch);
-    const plain = hsonLiveMap.fromLibraries({ page: { document: '<main <button/>/>' } }), plainOwner = owner(plain), plainId = plainOwner.libraries()[0]!;
+    const plain = hsonLiveMap.create({ page: { document: '<main <button/>/>' } }), plainOwner = owner(plain), plainId = plainOwner.libraries()[0]!;
     atomic(plain, () => plainOwner.acquireLocalDocumentIdentity(plainId, validate_document_path([0, 0, 1, 0, 0, 0, 0]), "abcdefghj", {
       preflight() { assert.throws(() => plainOwner.projectDocumentCorrespondence(plainId, ["abcdefghj"]), /incomplete identity transaction/);
         return { apply() {}, rollback() {}, release() {} }; },
@@ -382,7 +381,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
       assert.ok(owner(restored).identityEpoch().issued().has(subject(restored, name).quid));
       assert.equal(owner(restored).identityEpoch().issued().has(subject(map, name).quid), false);
     }
-    const plain = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } }).cut().libs;
+    const plain = hsonLiveMap.create({ page: { document: '<main/>' } }).cut().libs;
     const payload = JSON.parse(Buffer.from(encode_ssr_bootstrap(plain), "base64url").toString());
     assert.equal(Object.hasOwn(payload.payload.libraries[0], "quads"), false);
     assert.equal(encode_ssr_bootstrap(decode_ssr_bootstrap(encode_ssr_bootstrap(plain)).bootstrap), encode_ssr_bootstrap(plain));
@@ -405,9 +404,9 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.throws(() => decode_ssr_bootstrap(Buffer.from(JSON.stringify(wireForeign)).toString("base64url")));
   });
   await check("absent QUAD fields ignore inherited data and getters across construction restoration addition and replay", async () => {
-    const plain = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
+    const plain = hsonLiveMap.create({ page: { document: '<main/>' } });
     const snapshot = structuredClone(plain.capture()), source = hsonLiveMap.create(), initial = source.capture();
-    const commit = source.addLibraries({ added: { document: '<aside/>' } }).commit;
+    const commit = source.admit({ added: { document: '<aside/>' } }).commit;
     const projected = capture_selected_authority_projection_snapshot(plain, await projection(plain, ["page"]));
     const original = Object.getOwnPropertyDescriptor(Object.prototype, "quads");
     let reads = 0;
@@ -415,7 +414,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
       for (const descriptor of [{ value: [{ name: "inherited", path: [0, 0, 1, 0, 0, 0] }], writable: true },
         { get: () => { reads++; return [{ name: "inherited", path: [0, 0, 1, 0, 0, 0] }]; } }]) {
         Object.defineProperty(Object.prototype, "quads", { ...descriptor, configurable: true });
-        const created = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
+        const created = hsonLiveMap.create({ page: { document: '<main/>' } });
         const restored = install_libraries_snapshot(snapshot).map;
         const projectedClient = client_projection_map({ authority: admit_authority_projection_snapshot(projected), local: {} });
         const ssr = install_libraries_snapshot(decode_ssr_bootstrap(encode_ssr_bootstrap(snapshot)).bootstrap).map;
@@ -423,7 +422,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
         const canonical = hsonLiveMap.create();
         addCanonical(canonical, [{ name: "added", family: "document", root: decode_hosted_root(snapshot.libraries[0]!.root),
           schema: owner(plain).librarySchema(owner(plain).libraries()[0]!) }]);
-        const added = hsonLiveMap.create(); added.addLibraries({ added: { document: '<aside/>' } });
+        const added = hsonLiveMap.create(); added.admit({ added: { document: '<aside/>' } });
         const replayed = install_libraries_snapshot(initial).map; replayed.replay(commit);
         for (const [map, name] of [[created, "page"], [restored, "page"], [projectedClient, "page"], [ssr, "page"], [authoredPlain, "page"], [canonical, "added"], [added, "added"], [replayed, "added"]] as const) {
           assert.equal(lookup(doc(map, name), "inherited"), undefined);
@@ -439,14 +438,14 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     let reads = 0;
     const accessor = <T extends object>(input: T): T => Object.defineProperty(input, "quads", {
       enumerable: true, get() { reads++; return [{ name: "injected", path: [0, 0, 1, 0, 0, 0] }]; } });
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: accessor({ document: '<main/>' }) }));
+    assert.throws(() => hsonLiveMap.create({ page: accessor({ document: '<main/>' }) }));
     assert.throws(() => authored({ page: accessor({ document: '<main/>' }) }));
-    const plain = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } }), snapshot = structuredClone(plain.capture());
+    const plain = hsonLiveMap.create({ page: { document: '<main/>' } }), snapshot = structuredClone(plain.capture());
     accessor(snapshot.libraries[0]!); assert.throws(() => install_libraries_snapshot(snapshot));
     const definition = accessor({ name: "added", family: "document" as const, root: decode_hosted_root(plain.capture().libraries[0]!.root),
       schema: owner(plain).librarySchema(owner(plain).libraries()[0]!) });
     atomic(plain, () => addCanonical(plain, [definition]));
-    const source = hsonLiveMap.create(), initial = source.capture(), commit = structuredClone(source.addLibraries({ added: { document: '<main/>' } }).commit);
+    const source = hsonLiveMap.create(), initial = source.capture(), commit = structuredClone(source.admit({ added: { document: '<main/>' } }).commit);
     const operation = commit.operations[0]!.operation;
     if (!("kind" in operation) || operation.kind !== "library-add") throw Error("Expected addition");
     accessor(operation.libraries[0]!); assert.throws(() => install_libraries_snapshot(initial).map.replay(commit));
@@ -476,7 +475,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     for (const addressed of [true, false]) {
       const map = addressed ? authored({ page: { document: '<main @:root <button @:confirm/>/>' },
         extra: { json: { value: 1 } }, hidden: { document: '<aside @:private/>' } })
-        : hsonLiveMap.fromLibraries({ page: { document: '<main <button/>/>' }, extra: { json: { value: 1 } }, hidden: { document: '<aside/>' } });
+        : hsonLiveMap.create({ page: { document: '<main <button/>/>' }, extra: { json: { value: 1 } }, hidden: { document: '<aside/>' } });
       const { locus } = create_registry_locus_internal({ map,
         libraries: [{ name: "page", ownership: "shared" }, { name: "extra", ownership: "shared" }, { name: "hidden", ownership: "private" }],
         defaultProjection: { libraries: ["page", "extra"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
@@ -556,7 +555,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.equal(Object.hasOwn(received.capture().libraries[0]!, "quads"), false);
   });
   await check("QUAD-free exact graph snapshot cut and checkpoint shapes stay unchanged", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' }, state: { json: { n: 1 } } });
+    const map = hsonLiveMap.create({ page: { document: '<main/>' }, state: { json: { n: 1 } } });
     const snapshot = map.capture();
     assert.deepEqual(Object.keys(snapshot), ["format", "revision", "registry", "registryDigest", "libraries"]);
     assert.deepEqual(Object.keys(snapshot.libraries[0]!), ["name", "mode", "schema", "schemaDigest", "root", "css"]);
@@ -585,7 +584,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
       atomic(map, () => map.restore(invalid));
       assert.throws(() => install_libraries_snapshot(invalid));
     }
-    const state = hsonLiveMap.fromLibraries({ state: { json: { x: 1 } } });
+    const state = hsonLiveMap.create({ state: { json: { x: 1 } } });
     atomic(map, () => owner(map).restorePortableLibraries(bindingSnapshot(state.capture(), [{ name: "x", path: [0, 0, 1, 0, 0] }])));
   });
   await check("portable coordinates use own array storage despite hostile inherited iteration", () => {
@@ -654,7 +653,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     const id = aggregate.libraries()[0]!, restored = aggregate.documentQuad(id, "confirm", undefined)!;
     assert.deepEqual(restored.path, subject(source).path); assert.notEqual(restored.quid, subject(source).quid);
     assert.ok(aggregate.identityEpoch().issued().has(restored.quid));
-    const plain = hsonLiveMap.fromLibraries({ page: { document: '<main <button "Go"/> <aside/>/>' } });
+    const plain = hsonLiveMap.create({ page: { document: '<main <button "Go"/> <aside/>/>' } });
     aggregate.restorePortableLibraries(plain.capture());
     assert.equal(aggregate.documentQuad(id, "confirm", undefined), undefined);
     assert.equal(aggregate.documentOverlay(id).size, 0);
@@ -674,7 +673,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     const bad = { ...invalid, operations: [{ ...operation, operation: { ...operation.operation,
       libraries: operation.operation.libraries.map(entry => ({ ...entry, quads: [{ name: "bad", path: [99] }] })) } }] };
     assert.throws(() => install_libraries_snapshot(initial).map.replay(bad as never));
-    const seed = hsonLiveMap.fromLibraries({ seed: { document: '<main/>' } }), effective = await projection(seed, ["seed"]);
+    const seed = hsonLiveMap.create({ seed: { document: '<main/>' } }), effective = await projection(seed, ["seed"]);
     const projected = capture_selected_authority_projection_snapshot(seed, effective), client = client_projection_map({ authority: projected, local: {} });
     const management = {}, clientOwner = owner(client); clientOwner.claimManagement(management);
     const seedOwner = owner(seed), serverManager = {}; seedOwner.claimManagement(serverManager);

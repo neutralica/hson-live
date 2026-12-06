@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 await test("Document CSS state, transitions, capture, replay and rendering in Node and Worker", async () => {
   const document = '<html <head <title "CSS"/> <style "body{font-size:12px;}"/>/> <body <main id="home-screen" "Hello"/>/>/>';
-  const map = hsonLiveMap.fromLibraries({ page: { document }, data: { json: { count: 1 } } });
+  const map = hsonLiveMap.create({ page: { document }, data: { json: { count: 1 } } });
   const page = map.doc.must("page");
   const data = map.data.must("data");
   if (false) {
@@ -34,8 +34,8 @@ await test("Document CSS state, transitions, capture, replay and rendering in No
     { rules: [], properties: [], keyframes: [], order: [] });
   assert.equal("css" in (map.capture().libraries.find((item) => item.name === "data") ?? {}), false);
   assert.doesNotMatch(document_html(map.doc.must("page")), /data-hson-managed-document-css/);
-  assert.throws(() => hsonLiveMap.fromLibraries({ data: { json: 1, stylesheet: {} } } as never), /Initial CSS requires a document/);
-  assert.equal(hsonLiveMap.fromLibraries({ page: { document, stylesheet: {} } }).doc.must("page").css.snapshot(), "");
+  assert.throws(() => hsonLiveMap.create({ data: { json: 1, stylesheet: {} } } as never), /Initial CSS requires a document/);
+  assert.equal(hsonLiveMap.create({ page: { document, stylesheet: {} } }).doc.must("page").css.snapshot(), "");
 
   const empty = map.capture();
   const installedEmpty = install_libraries_snapshot(empty).map.doc.must("page");
@@ -98,7 +98,7 @@ await test("Document CSS state, transitions, capture, replay and rendering in No
   map.restore(styled);
   assert.equal(page.css.snapshot(), css);
   assert.equal(document_html(map.doc.must("page")), html);
-  const fresh = hsonLiveMap.fromLibraries({ page: { document }, data: { json: { count: 1 } } });
+  const fresh = hsonLiveMap.create({ page: { document }, data: { json: { count: 1 } } });
   for (const commit of commits) fresh.replay(commit);
   assert.deepEqual(fresh.capture(), styled);
   assert.equal(document_html(fresh.doc.must("page")), html);
@@ -121,7 +121,7 @@ await test("Document CSS state, transitions, capture, replay and rendering in No
   assert.equal(fresh.rev, replayRev);
   assert.deepEqual(fresh.capture(), styled);
 
-  const orderMap = hsonLiveMap.fromLibraries({ page: { document: "<html <head/> <body/>/>" } });
+  const orderMap = hsonLiveMap.create({ page: { document: "<html <head/> <body/>/>" } });
   const order = orderMap.doc.must("page").css;
   order.rule("a", ".a").set.color("red");
   order.rule("b", ".b").set.color("blue");
@@ -133,20 +133,20 @@ await test("Document CSS state, transitions, capture, replay and rendering in No
   order.clearAll();
   assert.equal(order.snapshot(), "");
 
-  const completed = hsonLiveMap.fromLibraries({ page: { document: "<main/>" } });
+  const completed = hsonLiveMap.create({ page: { document: "<main/>" } });
   completed.doc.must("page").css.sel("main").set.color("red");
   assert.match(document_html(completed.doc.must("page")), /^<!doctype html><html><head><style/);
-  const dangerous = hsonLiveMap.fromLibraries({ page: { document: "<html <head/> <body/>/>" } });
+  const dangerous = hsonLiveMap.create({ page: { document: "<html <head/> <body/>/>" } });
   const beforeDangerous = dangerous.capture();
   assert.throws(() => dangerous.doc.must("page").css.sel("body").set.content('"</style><script>"'), /closing sentinel/);
   assert.deepEqual(dangerous.capture(), beforeDangerous);
 
   const addMap = hsonLiveMap.create();
-  addMap.addLibraries({ page: { document: "<html <head/> <body/>/>" } });
+  addMap.admit({ page: { document: "<html <head/> <body/>/>" } });
   const added = addMap.doc.must("page");
   assert.equal(added.mode, "document");
   if (added.mode === "document") assert.equal(added.css.snapshot(), "");
-  const addedCommits: Array<ReturnType<typeof addMap.addLibraries>["commit"]> = [];
+  const addedCommits: Array<ReturnType<typeof addMap.admit>["commit"]> = [];
   addMap.commits.observe((commit) => { addedCommits.push(commit); });
   addMap.doc.must("page").css.stylesheet("body { margin: 0; }");
   assert.equal(addMap.rev, 2);
@@ -160,7 +160,7 @@ await test("Document CSS state, transitions, capture, replay and rendering in No
     instance.once("error", reject);
     instance.once("exit", (code) => { if (code !== 0) reject(new Error(`Document CSS Worker exited with ${code}.`)); });
   });
-  const workerMap = hsonLiveMap.fromLibraries({ page: { document: "<html <head/> <body/>/>" } });
+  const workerMap = hsonLiveMap.create({ page: { document: "<html <head/> <body/>/>" } });
   workerMap.doc.must("page").css.sel("body").set.margin("0");
   workerMap.doc.must("page").css.atProperty.register(["--phase", "<number>", "0"]);
   workerMap.doc.must("page").css.keyframes.set({ name: "fade", steps: { from: { opacity: "0" }, to: { opacity: "1" } } });

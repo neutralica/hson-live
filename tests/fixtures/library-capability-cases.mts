@@ -23,20 +23,20 @@ function element(source: string) {
 }
 export async function library_capability_cases() {
   const empty = hsonLiveMap.create();
-  const admitted = empty.addLibraries({ page: { document: "<main/>" } });
+  const admitted = empty.admit({ page: { document: "<main/>" } });
   assert.equal(admitted.commit.changed, true);
   assert.equal(Object.getPrototypeOf(admitted.libraries), null);
   assert.equal(Object.isFrozen(admitted.libraries), true);
   assert.equal(admitted.libraries.page.render(), "<!doctype html><html><head></head><body><main></main></body></html>");
   assert.equal(admitted.libraries.page, empty.doc.must("page"));
-  assert.throws(() => empty.addLibraries({ page: { document: "<aside/>" } }));
+  assert.throws(() => empty.admit({ page: { document: "<aside/>" } }));
   assert.equal(empty.rev, 1);
-  const direct = hsonLiveMap.fromLibraries({ page: { document: page, schema: PageSchema } });
-  const batch = hsonLiveMap.fromLibraries({ page: { document: page, schema: PageSchema } });
+  const direct = hsonLiveMap.create({ page: { document: page, schema: PageSchema } });
+  const batch = hsonLiveMap.create({ page: { document: page, schema: PageSchema } });
   direct.doc.must("page").at([1, 0]).asElement()!.attrs.set("title", "button");
   batch.batch(w => { w.doc.must("page").at([1, 0]).asElement().attrs.set("title", "button"); });
   assert.equal(batch.doc.must("page").render(), direct.doc.must("page").render());
-  const simple = hsonLiveMap.fromLibraries({ page: { document: '<main <button/>/>' } });
+  const simple = hsonLiveMap.create({ page: { document: '<main <button/>/>' } });
   simple.batch(w => { w.doc.must("page").at([1, 0, 0]).asElement().attrs.set("title", "button"); });
   assert.equal(simple.doc.must("page").render(), '<!doctype html><html><head></head><body><main><button title="button"></button></main></body></html>');
   batch.batch(w => {
@@ -86,7 +86,7 @@ export async function library_capability_cases() {
 
 export async function collection_capability_cases() {
   const initial = { slides: [{ id: "one", column1: [{ kind: "heading", content: "Title" }] }] };
-  const local = hsonLiveMap.fromLibraries({ deck: { json: initial, schema: DeckSchema }, page: { document: page, schema: PageSchema } });
+  const local = hsonLiveMap.create({ deck: { json: initial, schema: DeckSchema }, page: { document: page, schema: PageSchema } });
   const slides = local.data.must("deck").at(["slides"]);
   assert.equal("push" in slides, false);
   assert.deepEqual(slides.array.map(slide => slide.id), ["one"]);
@@ -127,7 +127,7 @@ export async function collection_capability_cases() {
   local.batch(writer => { const array = writer.data.must("deck").at(["slides"]).array; expired = () => array.clear(); });
   assert.throws(() => expired!(), /expired/i);
 
-  const updates = hsonLiveMap.fromLibraries({ values: { json: [1] } });
+  const updates = hsonLiveMap.create({ values: { json: [1] } });
   const updatePath = updates.data.must("values").at([]).asArray()!;
   const updateCommit = updatePath.update(snapshot => {
     updatePath.array.push(2);
@@ -139,7 +139,7 @@ export async function collection_capability_cases() {
   updatePath.array.clear();
   for (const action of [() => updatePath.array.pop(), () => updatePath.array.shift(), () => updatePath.array.first(), () => updatePath.array.at(0)]) assert.throws(action);
 
-  const ordered = hsonLiveMap.fromLibraries({ record: { json: Hson.data.fromSource('{"10":10,"2":2,"a":1}') } });
+  const ordered = hsonLiveMap.create({ record: { json: Hson.data.fromSource('{"10":10,"2":2,"a":1}') } });
   const object = ordered.data.must("record").at([]).asObject()!.object;
   assert.deepEqual(object.keys(), ["10", "2", "a"]);
   assert.deepEqual(object.entries().map(([key]) => key), ["10", "2", "a"]);
@@ -274,8 +274,8 @@ export async function collection_command_parity_cases() {
     ["record", "object", "renameKey", ["a", "c"]],
   ] as const;
   for (const [path, namespace, method, args] of commands) {
-    const local = hsonLiveMap.fromLibraries({ state: definition });
-    const staged = hsonLiveMap.fromLibraries({ state: definition });
+    const local = hsonLiveMap.create({ state: definition });
+    const staged = hsonLiveMap.create({ state: definition });
     const locus = hsonLiveMap.locus.create({ "state": { ...definition, access: "shared" } });
     const direct = hsonLiveMap.locus.create({ "state": { ...definition, access: "shared" } });
     const invoke = (location: object) => Reflect.apply(Reflect.get(Reflect.get(location, namespace), method), undefined, args);
@@ -299,7 +299,7 @@ export async function refinement_repair_cases() {
     const definitions: { state: { json: number }; optionalPage?: { document: string } } = { state: { json: 1 } };
     if (present) definitions.optionalPage = { document: "<main/>" };
     const map = hsonLiveMap.create();
-    const receipt = map.addLibraries(definitions);
+    const receipt = map.admit(definitions);
     assert.equal(receipt.commit.changed, true);
     assert.equal(receipt.libraries.state.snap(), 1);
     assert.equal("optionalPage" in receipt.libraries, present);
@@ -309,7 +309,7 @@ export async function refinement_repair_cases() {
     }
     else assert.equal(present, false);
     let failedReceipt: unknown;
-    assert.throws(() => { failedReceipt = map.addLibraries({ state: { json: 2 } }); });
+    assert.throws(() => { failedReceipt = map.admit({ state: { json: 2 } }); });
     assert.equal(failedReceipt, undefined);
     assert.equal(map.rev, 1);
   }
@@ -319,7 +319,7 @@ export async function refinement_repair_cases() {
     deck: { json: { slides: [{ id: "one", column1: [] }] }, schema: DeckSchema },
   };
   for (const governed of [false, true]) {
-    const map = hsonLiveMap.fromLibraries(definitions);
+    const map = hsonLiveMap.create(definitions);
     const locus = hsonLiveMap.locus.create({ "state": { ...definitions.state, access: "shared" }, "deck": { ...definitions.deck, access: "shared" } });
     const selected = governed ? locus : map;
     const state = governed ? locus.data.must("state") : map.data.must("state");

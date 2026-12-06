@@ -14,7 +14,7 @@ import { css_property_inventory } from '../../scripts/css-property-inventory.mts
 import { internal_livemap_aggregate_authority as authority } from '../../src/api/livemap/livemap.internal.ts';
 
 const part = { kind:'document' as const, document:'<p hson:part @:label/>', css:{width:1,'& a':{color:'red'},'@:label':{color:'red'},$media:{screen:{color:'red'}}} };
-const define = () => hsonLiveMap.fromLibraries({parts:{parts:{p:part}}});
+const define = () => hsonLiveMap.create({parts:{parts:{p:part}}});
 const record = (input: unknown) => structured_part_stylesheet(input,new Set(['label']));
 
 export async function structured_css_review_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {
@@ -70,7 +70,7 @@ export async function structured_css_review_cases(check: (name: string, run: () 
     } finally { await application.dispose(); l.dispose(); }
   });
   await check('ordinary Part-shaped Data rejects omission without acquiring Part governance', () => {
-    const m=hsonLiveMap.fromLibraries({data:{json:{...part,stylesheet:''}}}), data=m.data.data.at([]);
+    const m=hsonLiveMap.create({data:{json:{...part,stylesheet:''}}}), data=m.data.data.at([]);
     data.at(['css','width']).set(3);
     data.object.setKey('stylesheet',':scope{color:blue}');
     const before=m.capture(), ledger=authority(m).identityEpoch().issued();
@@ -126,7 +126,7 @@ export async function structured_css_review_cases(check: (name: string, run: () 
       assert.throws(()=>p.replace({...part,css} as never));assert.deepEqual(m.capture(),before);
     }
     assert.equal(reads,0);
-    const data=hsonLiveMap.fromLibraries({data:{json:{kind:'document',document:'<p hson:part/>',css:{color:true},stylesheet:false}},parts:{parts:{css:part}}});
+    const data=hsonLiveMap.create({data:{json:{kind:'document',document:'<p hson:part/>',css:{color:true},stylesheet:false}},parts:{parts:{css:part}}});
     data.data.data.at(['css','color']).set(false);data.data.data.at(['stylesheet']).set(true);
     assert.equal(data.data.data.snap(['css','color']),false);assert.equal(data.parts.parts.at(['css']).snap()?.kind,'document');
     assert.throws(()=>data.parts.parts.at(['css','css'] as never),/field access/);

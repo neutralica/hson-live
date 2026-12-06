@@ -487,7 +487,7 @@ async function runPartCompletions(workspace: string): Promise<void> {
     ['<style media="%{content}" id=%{co|}/>', 'content', '<style media="%{content}" id=%{content}/>'],
   ]) {
     const before = 'import { Hson, hsonLiveMap } from "hson-live";\r\nconst page = Hson.document`';
-    const after = '`;\r\nconst loc = hsonLiveMap.fromLibraries({ components: { parts: { heading: { kind: "document", document: page } } } });';
+    const after = '`;\r\nconst loc = hsonLiveMap.create({ components: { parts: { heading: { kind: "document", document: page } } } });';
     const marked = before + body + after;
     await replace(document, marked.replace('|', ''));
     const spelling = await completions(marked.indexOf('|'), label);
@@ -497,7 +497,7 @@ async function runPartCompletions(workspace: string): Promise<void> {
     assert.equal(await vscode.workspace.applyEdit(edit), true); assert.equal(document.getText(), before + expected + after);
   }
   const writeSetup = 'import { Hson, hsonLiveMap } from "hson-live";\r\nimport { parts } from "./parts.js";\r\n'
-    + 'const loc = hsonLiveMap.fromLibraries({ components: { parts }, owned: { parts: {'
+    + 'const loc = hsonLiveMap.create({ components: { parts }, owned: { parts: {'
     + ' heading: { kind: "document", document: ' + heading + ' }, typed: { kind: "document", document: ' + typed + ' } } } });\r\n';
   const writePrefix = writeSetup + 'const owned = loc.parts.owned; owned.heading.write({ ';
   for (const [input, label, expected, finish] of [
@@ -581,7 +581,7 @@ async function runPartCompletions(workspace: string): Promise<void> {
   assert.ok(!result?.items.some(item => (typeof item.label === "string" ? item.label : item.label.label) === "heading"));
   for (const body of ['<main lib="co|"/>', '<main // at="he|"\n/>', '<main "at=he|"/>', '<main ${(() => { /* at=he| */ return "x"; })()}/>',
     '<hson-part lib=|"co', String.raw`<hson-part lib=|"co\q"/>`, '<script title="%{content}" <span id="%{co|}"/>/>', '<style media="%{content}" <span "%{co|}"/>/>', String.raw`<h1 title="%{content}" id="%{\u00|63o}"/>`]) {
-    await replace(document, prefix + body.replace("|", "") + suffix + '\r\nconst owned = hsonLiveMap.fromLibraries({ own: { parts: { item: { kind: "document", document: page } } } });');
+    await replace(document, prefix + body.replace("|", "") + suffix + '\r\nconst owned = hsonLiveMap.create({ own: { parts: { item: { kind: "document", document: page } } } });');
     const result = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', uri, document.positionAt(prefix.length + body.indexOf("|")), undefined, 100);
     assert.ok(!result?.items.some(item => /Parts Library|Part member|Part argument|Part parameter/.test(item.detail ?? "")), body);
   }
@@ -606,7 +606,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
   const attachment = (domain: "host" | "local", args: string, key = "run", input?: string) => [
     'import { Hson, hsonLiveHost, hsonLiveMap as maps, type LiveHostActionDefinition } from "hson-live";',
     'import { Args } from "./args.js";',
-    'const owner = ' + (domain === "host" ? 'maps.locus.create' : 'maps.fromLibraries') + '({ cards: { parts: { button: {',
+    'const owner = ' + (domain === "host" ? 'maps.locus.create' : 'maps.create') + '({ cards: { parts: { button: {',
     '  kind: "document", document: Hson.document`<button hson:part'
       + (input === undefined ? '' : ' str:label=%{label?}') + ' event:go/>`, events: {',
     '    go: Hson.event`<hson:event on:click ' + domain + ':' + key,
@@ -676,7 +676,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     'import { Hson, hsonLiveMap } from "hson-live"; declare const unknownValue: string;',
     'const Args = Hson.schema`<hson:schema:data <object <\'a\' <string> \'probe\' <boolean>' + shape + '>>>`;',
     'const shared = Hson.event`<hson:event on:click local:save a:str="ok" ' + probe + ' ' + operand + ' <>>`;',
-    'const owner = hsonLiveMap.fromLibraries({cards:{parts:{' + parts.join(",") + '}},page:{document:Hson.document`<main ' + calls + '/>`}});',
+    'const owner = hsonLiveMap.create({cards:{parts:{' + parts.join(",") + '}},page:{document:Hson.document`<main ' + calls + '/>`}});',
     'owner.actions.define("save", () => {}, {args:{required:true,schema:Args}});',
   ].join("\n");
   const check = async (name: string, text: string, operand: string, attachments: readonly string[], detail: RegExp) => {
@@ -738,7 +738,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await write(bridge, genuine);
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\r\nimport { Hson as E } from "hson-live/hson";\r\n'
     + 'export const go = E.event`<hson:event on:pointer:d local:deck.move\r\n  note:str="é🧪" x:num=^{pointer.clientXx} selection:data=^{row.label} <>>`;\r\n';
-  const attachment = 'hsonLiveMap.fromLibraries({ bits: { parts: { card: { kind: "document", document: '
+  const attachment = 'hsonLiveMap.create({ bits: { parts: { card: { kind: "document", document: '
     + 'Hson.document`<button hson:part data:row=%{rows} event:go/>`, events: {go} } } } });';
   await write(uri, prefix + attachment);
   const document = await vscode.workspace.openTextDocument(uri);
@@ -1175,7 +1175,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
       ? 'const locus=hsonLiveMap.locus.create(' + definitions + ');'
         + 'const advance:LiveHostActionDefinition<undefined,"locus",true>={target:"locus",handler(){},args:{required:true}};'
         + 'const app=hsonLiveHost.create({name:"completion",actions:{"deck.advance":advance}});app.bind(locus);'
-      : 'const app=hsonLiveMap.fromLibraries(' + definitions + '); app.actions.define("deck.advance",()=>{});';
+      : 'const app=hsonLiveMap.create(' + definitions + '); app.actions.define("deck.advance",()=>{});';
     return 'import {Hson,hsonLiveHost,hsonLiveMap,hsonLiveTree,type LiveHostActionDefinition} from "hson-live";\nconst source=Hson.event`<hson:event on:click '
       + domain + ':deck.ad <>>`;\n' + application + '\nhsonLiveTree.create.button().listen.event(source);';
   };
@@ -1227,7 +1227,7 @@ async function runConfiguredSchemaProject(workspace: string): Promise<void> {
     + "export const S = Hson.schema`<hson:schema:data <object <'count' <" + type + ">>>>`;";
   await write("part.ts", dependency("number"));
   const source = 'import {hsonLiveMap} from "hson-live";import {S} from "./part.js";\n'
-    + 'hsonLiveMap.fromLibraries({state:{json:{count:"value"},schema:S}});\nexport function sum(){ return 11 + 22; }';
+    + 'hsonLiveMap.create({state:{json:{count:"value"},schema:S}});\nexport function sum(){ return 11 + 22; }';
   await write("app.ts", source);
   const document = await vscode.workspace.openTextDocument(uri("app.ts"));
   await vscode.window.showTextDocument(document, { preview: false });
@@ -1267,7 +1267,7 @@ async function runPartDiagnosticPublication(workspace: string, stem: string): Pr
   await write(path("scope.ts"), scopeText(["entry", "row"]));
   await write(path(stem + ".ts"), 'export const ev="<hson:event on:click local:go a:data=^{entry.title} b:data=^{row.title} <>>";');
   await write(path("app.ts"), 'import {hsonLiveMap as maps} from "hson-live"; import {ev} from "./' + stem + '.js"; import {doc} from "./scope.js";'
-    + 'maps.fromLibraries({assets:{parts:{panel:{kind:"document",document:doc,events:{go:ev}}}}});');
+    + 'maps.create({assets:{parts:{panel:{kind:"document",document:doc,events:{go:ev}}}}});');
   const scope = await vscode.workspace.openTextDocument(path("scope.ts"));
   const consumer = await vscode.workspace.openTextDocument(path("app.ts"));
   await vscode.window.showTextDocument(consumer);
@@ -1308,7 +1308,7 @@ async function runPartDiagnosticPublication(workspace: string, stem: string): Pr
   assert.deepEqual(await locate(), [target(scope)]);
   const extra = new vscode.WorkspaceEdit();
   extra.insert(consumer.uri, consumer.positionAt(consumer.getText().length), '\n'
-    + 'maps.fromLibraries({page:{document:"<main/>",events:{go:ev}},bits:{parts:{card:{kind:"document",'
+    + 'maps.create({page:{document:"<main/>",events:{go:ev}},bits:{parts:{card:{kind:"document",'
     + 'document:"<button hson:part data:entry=%{rows} data:row=%{rows} event:go/>",events:{go:ev}}}}});\n'
     + 'import {hsonLiveTree} from "hson-live"; hsonLiveTree.create.button().listen.event(ev);');
   assert.ok(await vscode.workspace.applyEdit(extra));

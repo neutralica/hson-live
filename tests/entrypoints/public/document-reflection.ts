@@ -10,7 +10,7 @@ import type { LocusDocumentLibrary } from "hson-live/locus";
 import type { EchoLocalDocumentLibrary, EchoProjectedDocumentLibrary } from "hson-live/echo";
 
 // The original consumer failure: inferred, Schema-free, public construction/selection.
-const libraries = hsonLiveMap.fromLibraries({
+const libraries = hsonLiveMap.create({
   page: { document: '<main "Ready"/>' },
   authored: { document: Hson.document`<main "Ready"/>` },
   state: { json: { count: 0 } },
@@ -25,7 +25,7 @@ if (optional !== undefined) reflect_document(optional);
 hsonMirror(page);
 
 // Preserve the previously passing Schema-backed and explicitly annotated forms.
-const schematized = hsonLiveMap.fromLibraries({
+const schematized = hsonLiveMap.create({
   page: { document: '<main "Ready"/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "string">` as Parameters<typeof Hson.schema.fromHson>[0]) },
 });
 reflect_document(schematized.doc.must("page"));
@@ -50,7 +50,7 @@ declare const pageIdentity: unique symbol;
 declare const otherIdentity: unique symbol;
 declare const Page: HsonSchema<PageGraph, "document", typeof pageIdentity>;
 declare const Other: HsonSchema<PageGraph, "document", typeof otherIdentity>;
-const preciseLibraries = hsonLiveMap.fromLibraries({
+const preciseLibraries = hsonLiveMap.create({
   page: { document: '<main "Ready"/>', schema: Page },
 });
 const precise = preciseLibraries.doc.must("page");

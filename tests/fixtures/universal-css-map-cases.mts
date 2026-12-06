@@ -26,7 +26,7 @@ export async function universal_css_map_cases(check: (name: string, run: () => v
     } finally { locus.dispose(); }
   });
   await check('portable CssMap recurses through Document in one governed publication', () => {
-    const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body <p @:label/>/>/>' } });
+    const map: LiveMap = hsonLiveMap.create({ page: { document: '<html <head/> <body <p @:label/>/>/>' } });
     const page = map.doc.must('page');
     let commits = 0; const off = map.commits.observe(() => commits++);
     const css: CssMap = { margin: '1px', marginLeft: '2px', color: 'red',
@@ -71,7 +71,7 @@ export async function universal_css_map_cases(check: (name: string, run: () => v
     } finally { off(); }
   });
   await check('Document deletion missing values empty branches and scopes use canonical rules', () => {
-    const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } }); const page = map.doc.must('page');
+    const map: LiveMap = hsonLiveMap.create({ page: { document: '<main/>' } }); const page = map.doc.must('page');
     const scope = page.css.layer('theme').supports('(display:grid)').media('screen');
     scope.sel('.row').setMany({ '& > a': { _hover: { color: 'red', opacity: .5 } } });
     const count = document_css_state_internal(page).rules.length;

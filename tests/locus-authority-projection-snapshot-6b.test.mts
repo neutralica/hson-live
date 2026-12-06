@@ -25,7 +25,7 @@ await test("Authority projection snapshots round trip session state", async () =
   const listener = Object.freeze({ event: "click", target: "element" as const, capture: false, once: false,
     passive: false, missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false, stopImmediatePropagation: false });
 
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     allowedData: { json: { value: "ALLOWED_ROOT_SENTINEL" }, schema: DataSchema },
     allowedPage: { document: "<main/>", schema: PageSchema },
     PRIVATE_NAME_SENTINEL: { json: { PRIVATE_SCHEMA_SENTINEL: "PRIVATE_ROOT_SENTINEL" }, schema: PrivateSchema },

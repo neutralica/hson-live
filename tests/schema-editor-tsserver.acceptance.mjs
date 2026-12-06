@@ -30,7 +30,7 @@ const extension = join(root, "editors/vscode-hson");
 const manifest = JSON.parse(readFileSync(join(extension, "package.json"), "utf8"));
 const plugin = manifest.contributes.typescriptServerPlugins[0].name;
 const schema = 'import { Hson, type JsonFromSchema } from "hson-live";\nconst before: number = "before";\nexport const Thing = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\nconst between: number = "between";\nexport const Slide = Hson.schema`<hson:schema:document any>`;\nexport const Twin = Hson.schema`<hson:schema:document any>`;\nexport const Page = Hson.schema`<hson:schema:document any>`;\nconst after: number = "after";\ndeclare const local: JsonFromSchema<typeof Thing>;\nlocal.na';
-const consumer = 'import { hsonLiveMap, type JsonFromSchema, type HsonData, type HsonDocument } from "hson-live";\nimport { Thing, Slide, Twin, Page } from "./schema.js";\nimport { imported } from "./second.js";\ndeclare const value: JsonFromSchema<typeof Thing>;\nconst wrong: number = value.name;\ndeclare const doc: HsonDocument<typeof Slide>;\nconst wrongIdentity: HsonDocument<typeof Twin> = doc;\nconst sameIdentity: HsonDocument<typeof Slide> = imported;\ntype WrongMode = HsonData<typeof Slide>;\nconst map = hsonLiveMap.fromLibraries({ home: { document: `<main "hello"/>` } });\nmap.doc.must("home").schema.use(Page);\nconst exactPage: typeof Page = map.doc.must("home").schema.get();\nconst pageText: string | undefined = map.doc.must("home").at([0]).snap();\n';
+const consumer = 'import { hsonLiveMap, type JsonFromSchema, type HsonData, type HsonDocument } from "hson-live";\nimport { Thing, Slide, Twin, Page } from "./schema.js";\nimport { imported } from "./second.js";\ndeclare const value: JsonFromSchema<typeof Thing>;\nconst wrong: number = value.name;\ndeclare const doc: HsonDocument<typeof Slide>;\nconst wrongIdentity: HsonDocument<typeof Twin> = doc;\nconst sameIdentity: HsonDocument<typeof Slide> = imported;\ntype WrongMode = HsonData<typeof Slide>;\nconst map = hsonLiveMap.create({ home: { document: `<main "hello"/>` } });\nmap.doc.must("home").schema.use(Page);\nconst exactPage: typeof Page = map.doc.must("home").schema.get();\nconst pageText: string | undefined = map.doc.must("home").at([0]).snap();\n';
 const file = name => join(directory, name);
 writeFileSync(file("package.json"), '{"type":"module"}');
 writeFileSync(file("schema.ts"), schema);
@@ -360,7 +360,7 @@ const loc = hsonLiveMap.locus.create({
 });
 `;
     for (const [expression, present, absent] of [
-      ["loc.", ["doc", "data", "parts", "admit"], ["lib", "addLibraries"]],
+      ["loc.", ["doc", "data", "parts", "admit"], ["lib", "admit"]],
       ["loc.data.", ["deck", "must"], ["page", "components"]],
       ["loc.doc.", ["page"], ["deck"]],
       ["loc.parts.components.", ["submit", "snap", "hson"], ["render"]],
@@ -383,7 +383,7 @@ const loc = hsonLiveMap.locus.create({
     await editConsumer(consumer);
   });
   await check("bundled Library diagnostics distinguish whole HSON source from nested literal strings", async () => {
-    const text = 'import { Hson, hsonLiveMap } from "hson-live";\nconst source = Hson.data`<a 1>`;\nconst widened: string = source;\nhsonLiveMap.fromLibraries({ badTag: { json: Hson.data`<a 1>` }, badVariable: { json: source }, badWidened: { json: widened } });\nhsonLiveMap.fromLibraries({ literal: { json: "<a 1>" }, nested: { json: { source } }, array: { json: [source] }, parsed: { hson: source }, exact: { json: Hson.data.parse(source) } });\n';
+    const text = 'import { Hson, hsonLiveMap } from "hson-live";\nconst source = Hson.data`<a 1>`;\nconst widened: string = source;\nhsonLiveMap.create({ badTag: { json: Hson.data`<a 1>` }, badVariable: { json: source }, badWidened: { json: widened } });\nhsonLiveMap.create({ literal: { json: "<a 1>" }, nested: { json: { source } }, array: { json: [source] }, parsed: { hson: source }, exact: { json: Hson.data.parse(source) } });\n';
     await editConsumer(text);
     const errors = await diagnostics("consumer.ts");
     const representation = errors.filter(error => error.code === 95002 && error.text.includes("HSON source supplied to json"));
@@ -417,7 +417,7 @@ const loc = hsonLiveMap.locus.create({
       'import { Hson, hsonLiveMap } from "hson-live";',
       "const S = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;",
       "S.certify(Hson.data.parse`<>`);",
-      'hsonLiveMap.fromLibraries({ data: { json: { count: "wrong" }, schema: S } });',
+      'hsonLiveMap.create({ data: { json: { count: "wrong" }, schema: S } });',
     ].join("\n");
     await editConsumer(text);
     const errors = (await diagnostics("consumer.ts")).filter(error => error.code === 95002);
@@ -432,7 +432,7 @@ const loc = hsonLiveMap.locus.create({
   });
   await check("bundled governed Data diagnostics follow source and dependency-only edits", async () => {
     const valid = 'import { Hson, hsonLiveMap } from "hson-live";\nimport { Thing } from "./schema.js";\n'
-      + 'hsonLiveMap.fromLibraries({ state: { hson: Hson.data`<name "hello">`, schema: Thing } });';
+      + 'hsonLiveMap.create({ state: { hson: Hson.data`<name "hello">`, schema: Thing } });';
     const changed = valid.replace('name "hello"', 'name 7');
     const observe = async (source, spelling) => {
       const errors = await diagnostics("consumer.ts");
@@ -536,7 +536,7 @@ const loc = hsonLiveMap.locus.create({
   });
   await check("upstream Schema producer rejection withdraws admission precision and recovers unsaved", async () => {
     const body = '<hson:schema:data <object <\'name\' <string>>>>';
-    const valid = `import { Hson, hsonLiveMap } from "hson-live";\r\nconst Bad = Hson.schema\`${body}\`;\r\nconst map = hsonLiveMap.fromLibraries({ state: { json: { name: "Ada" }, schema: Bad } });\r\nmap.data.must("state").schema.use(Bad);\r\nconst name: string = map.data.must("state").at(["name"]).snap();\r\nconst wrong: number = map.data.must("state").at(["name"]).snap();\r\n`;
+    const valid = `import { Hson, hsonLiveMap } from "hson-live";\r\nconst Bad = Hson.schema\`${body}\`;\r\nconst map = hsonLiveMap.create({ state: { json: { name: "Ada" }, schema: Bad } });\r\nmap.data.must("state").schema.use(Bad);\r\nconst name: string = map.data.must("state").at(["name"]).snap();\r\nconst wrong: number = map.data.must("state").at(["name"]).snap();\r\n`;
     const assertValid = async () => {
       const errors = await diagnostics("consumer.ts");
       assert.equal(errors.length, 1, JSON.stringify(errors));
@@ -585,14 +585,14 @@ const loc = hsonLiveMap.locus.create({
       ['<style media="%{content}" id=%{co|}/>', 'content', '<style media="%{content}" id=%{content}/>'],
     ]) {
       const before = 'import { Hson, hsonLiveMap } from "hson-live";\r\nconst page = Hson.document`';
-      const after = '`;\r\nconst loc = hsonLiveMap.fromLibraries({ components: { parts: { heading: { kind: "document", document: page } } } });';
+      const after = '`;\r\nconst loc = hsonLiveMap.create({ components: { parts: { heading: { kind: "document", document: page } } } });';
       const marked = before + body + after, source = marked.replace('|', ''); await editConsumer(source);
       const spelling = (await request("completionInfo", { file: file("consumer.ts"), ...location(source, marked.indexOf("|")) })).entries.find(entry => entry.name === label);
       assert.ok(spelling, body);
       assert.equal(source.slice(0, offsetAt(source, spelling.replacementSpan.start)) + spelling.insertText + source.slice(offsetAt(source, spelling.replacementSpan.end)), before + expected + after);
     }
     for (const body of ['<hson-part lib=|"co', String.raw`<hson-part lib=|"co\q"/>`, '<script title="%{content}" <span id="%{co|}"/>/>', '<style media="%{content}" <span "%{co|}"/>/>', String.raw`<h1 title="%{content}" id="%{\u00|63o}"/>`]) {
-      const after = '`;\r\nconst owned = hson.liveMap.fromLibraries({ parts: { parts: { item: { kind: "document", document: page } } } });';
+      const after = '`;\r\nconst owned = hson.liveMap.create({ parts: { parts: { item: { kind: "document", document: page } } } });';
       const source = prefix + body.replace('|', '') + after; await editConsumer(source);
       const result = await request('completionInfo', { file: file('consumer.ts'), ...location(source, prefix.length + body.indexOf('|')) }).catch(error => {
         if (!/No content available/.test(error.message)) throw error;
@@ -612,7 +612,7 @@ const loc = hsonLiveMap.locus.create({
   });
   await check("bundled static Part diagnostics use authored ranges and withdraw on unsaved repair or uncertainty", async () => {
     const prefix = 'import { Hson, hsonLiveMap as maps } from "hson-live";\r\nconst page = Hson.document`';
-    const suffix = '`;\r\nconst loc = maps.fromLibraries({ page: { document: page }, components: { parts: { heading: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
+    const suffix = '`;\r\nconst loc = maps.create({ page: { document: page }, components: { parts: { heading: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
     for (const [body, message, anchor] of [
       [String.raw`<hson-part lib="\u0061bsent" at="heading"/>`, /Unknown Parts Library/, '"\\u0061bsent"'],
       ['<hson-part lib="components" at="absent"/>', /Unknown Part member/, '"absent"'],
@@ -632,7 +632,7 @@ const loc = hsonLiveMap.locus.create({
       unknown.replace('document: page }', 'document: true ? page : dynamic }').replace('const page =', 'declare const dynamic: any; const page ='),
       unknown.replace('({ page:', '({ ...dynamic, page:').replace('const page =', 'declare const dynamic: any; const page ='),
       unknown.replace('lib="absent" at="heading"/>', 'lib="absent" at="heading"'),
-      unknown.replace('maps.fromLibraries', 'maps.locus.resume').replace(' });', ' }, dynamic);').replace('const page =', 'declare const dynamic: any; const page ='),
+      unknown.replace('maps.create', 'maps.locus.resume').replace(' });', ' }, dynamic);').replace('const page =', 'declare const dynamic: any; const page ='),
     ]) {
       await editConsumer(source); assert.deepEqual((await diagnostics("consumer.ts")).filter(error => error.code === 95002), [], source);
     }
@@ -641,7 +641,7 @@ const loc = hsonLiveMap.locus.create({
   await check("authored event inputs participate in Part contracts with adjacent source ranges", async () => {
     const valid = [
       'import { Hson, hsonLiveMap } from "hson-live";',
-      'const loc = hsonLiveMap.fromLibraries({',
+      'const loc = hsonLiveMap.create({',
       '  bits: { parts: {',
       '    typed: { kind: "document", document: Hson.document`<button hson:part data:args=%{args} event:go/>`,',
       '      events: { go: "<hson:event on:click local:deck.go selection:data=^{args} <> >" } },',
@@ -709,7 +709,7 @@ const loc = hsonLiveMap.locus.create({
     const table = '{ go: "<hson:event on:click local:deck.go selection:data=^{args.item} <> >" }';
     const scoped = [
       'import { Hson, hsonLiveMap } from "hson-live";',
-      'const scopedMap = hsonLiveMap.fromLibraries({ bits: { parts: { scoped: { kind: "document", events: ' + table + ',',
+      'const scopedMap = hsonLiveMap.create({ bits: { parts: { scoped: { kind: "document", events: ' + table + ',',
       '  document: Hson.document`<section hson:part data:args=%{args} data:items=%{items}',
       '    <button event:go/>',
       '    <div for:row:args=^{items} <div for:args=^{row.items} <button event:go/>/> <button event:go/>/>',
@@ -759,7 +759,7 @@ const loc = hsonLiveMap.locus.create({
       'import { Hson, hsonLiveMap } from "hson-live";',
       'declare const fragment: string;',
       'const go = "<hson:event on:click local:go selection:data=^{args.item} <> >";',
-      'hsonLiveMap.fromLibraries({ bits: { parts: {',
+      'hsonLiveMap.create({ bits: { parts: {',
       '  first: { kind: "document", events: { go }, document: Hson.document`<button hson:part data:args=%{args} event:go/>` },',
       '  second: { kind: "document", events: { go }, document: Hson.document`<section hson:part <button event:go/> <button event:go/>/>` },',
       '} } });',
@@ -796,7 +796,7 @@ const loc = hsonLiveMap.locus.create({
     const unresolved = '<section hson:part <button event:go/>/>';
     const part = (body, events) => '{ kind: "document", document: Hson.document`' + body + '`, events: ' + events + ' }';
     const source = (first = part(resolved, '{ go: shared }'), second) => prefix
-      + '\nhsonLiveMap.fromLibraries({ bits: { parts: { first: ' + first + (second === undefined ? '' : ', second: ' + second) + ' } } });';
+      + '\nhsonLiveMap.create({ bits: { parts: { first: ' + first + (second === undefined ? '' : ', second: ' + second) + ' } } });';
     const cases = [
       ["one use", source(), [0]],
       ["two uses of one binding", source(part(resolved.replace('/>/>', '/> <button event:go/>/>'), '{ go: shared }')), [0]],
@@ -824,7 +824,7 @@ const loc = hsonLiveMap.locus.create({
       }), name);
     }
     const distinct = source(part(resolved, '{ go: branch ? shared : copy }'))
-      .replace('hsonLiveMap.fromLibraries', 'const copy = "<hson:event on:click local:go selection:data=^{row.label} <> >";\nhsonLiveMap.fromLibraries');
+      .replace('hsonLiveMap.create', 'const copy = "<hson:event on:click local:go selection:data=^{row.label} <> >";\nhsonLiveMap.create');
     await editConsumer(distinct);
     for (const operand of distinct.matchAll(/\^\{row\.label\}/g)) {
       const targets = await request("definition", { file: file("consumer.ts"), ...location(distinct, operand.index + 2) });
@@ -837,7 +837,7 @@ const loc = hsonLiveMap.locus.create({
       'import { Hson, hsonLiveMap, type HsonDataValue } from "hson-live";',
       'const Shape = Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;',
       'const input: HsonDataValue<typeof Shape> = Hson.data.parse`<title "present">`;',
-      'hsonLiveMap.fromLibraries({ bits: { parts: { card: { kind: "document",',
+      'hsonLiveMap.create({ bits: { parts: { card: { kind: "document",',
       '  document: Hson.document`<main hson:part data:args=%{args} <button event:go/> <div <button event:go/>/>/>`,',
       '  events: { go: "<hson:event on:click local:go selection:data=^{args.missing} <> >" },',
       '} } }, page: { document: Hson.document`<article <hson-part at="bits/card" args:data="${input.toHson()}"/> <hson-part at="bits/card" args:data="${input.toHson()}"/>/>` } });',
@@ -896,7 +896,7 @@ const loc = hsonLiveMap.locus.create({
     const source = [
       'import { Hson, hsonLiveMap } from "hson-live";',
       'const Args = Hson.schema`<hson:schema:data <object <\'selection\' <string>>>>`;',
-      'const map = hsonLiveMap.fromLibraries({ bits: { parts: { card: { kind: "document",',
+      'const map = hsonLiveMap.create({ bits: { parts: { card: { kind: "document",',
       '  document: Hson.document`<p hson:part str:local=%{label?} event:go/>`,',
       '  events: { go: "<hson:event on:click local:go ' + operand + ' <> >" },',
       '} } }, page: { document: Hson.document`<hson-part at=bits/card/>` } });',

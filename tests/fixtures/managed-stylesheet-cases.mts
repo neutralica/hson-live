@@ -27,7 +27,7 @@ export function managed_stylesheet_cases(check: (name: string, run: () => void) 
       const state = decode_portable_document_stylesheet(JSON.parse(JSON.stringify(record)));
       assert.deepEqual(encode_portable_document_stylesheet(state),record);
       assert.deepEqual(render_portable_document_stylesheet_carriers(state),[source]);
-      const map=hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body/>/>',stylesheet:source}});
+      const map=hsonLiveMap.create({page:{document:'<html <head/> <body/>/>',stylesheet:source}});
       assert.equal(map.doc.must('page').css.snapshot(),source);
       assert.deepEqual(map.doc.must('page').css.list(),[]);assert.equal(internal_livemap_aggregate_authority(map).identityEpoch().issued().size,0);
       assert.equal(map.doc.must('page').css.keyframes.has('f'),false);
@@ -53,13 +53,13 @@ export function managed_stylesheet_cases(check: (name: string, run: () => void) 
     for(const text of ['</style>', '</STYLE >', 'a\rb', '\0', '\ud800']) {
       const sheet = decode_portable_document_stylesheet(opaque_document_stylesheet(text));
       assert.equal(render_portable_document_stylesheet(sheet), text);
-      assert.throws(() => hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body/>/>',stylesheet:text}}));
+      assert.throws(() => hsonLiveMap.create({page:{document:'<html <head/> <body/>/>',stylesheet:text}}));
 
     }
   });
   check("selector identities and public lookup preserve significant terminal characters", () => {
     const selectors = ['#t\\ ', '#t\\\u00a0', '#t\u00a0', '#t', '#t\\20 x'];
-    const map = hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body/>/>'}});
+    const map = hsonLiveMap.create({page:{document:'<html <head/> <body/>/>'}});
     const commits: Parameters<typeof map.replay>[0][] = []; map.commits.observe(commit => commits.push(commit));
     const tree = hsonLiveTree.fromNode({$_tag:"main",$_content:[]},{isolated:true});
     for (const css of [map.doc.must("page").css, tree.css.global]) {
@@ -82,7 +82,7 @@ export function managed_stylesheet_cases(check: (name: string, run: () => void) 
     const before=map.rev, count=commits.length;
     map.doc.must("page").css.sel('  #t  ').set.color("red");
     assert.equal(map.rev,before); assert.equal(commits.length,count);
-    const replay=hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body/>/>'}});
+    const replay=hsonLiveMap.create({page:{document:'<html <head/> <body/>/>'}});
     for(const commit of commits) replay.replay(commit);
     assert.deepEqual(replay.capture().libraries[0]!.css,map.capture().libraries[0]!.css);
     assert.deepEqual(install_libraries_snapshot(map.capture()).map.capture().libraries[0]!.css,map.capture().libraries[0]!.css);
@@ -99,7 +99,7 @@ export function managed_stylesheet_cases(check: (name: string, run: () => void) 
     const mapOverride: unknown[]=[];Object.defineProperty(mapOverride,"map",{value:()=>{invoked++;return []}});malformed.push(mapOverride);
     const iterator: unknown[]=[];Object.defineProperty(iterator,Symbol.iterator,{value:()=>{invoked++;throw Error("executed iterator")}});malformed.push(iterator);
     const decorated: unknown[]=[];Object.defineProperty(decorated,"extra",{value:1});malformed.push(decorated);
-    const map=hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body/>/>'}});
+    const map=hsonLiveMap.create({page:{document:'<html <head/> <body/>/>'}});
     map.doc.must("page").css.stylesheet('.x{color:red}'); const before=map.capture(), root=map.doc.must("page").document, rev=map.rev;
     let commits=0;map.commits.observe(()=>commits++);
     for(const entries of malformed) {
@@ -150,7 +150,7 @@ export function managed_stylesheet_cases(check: (name: string, run: () => void) 
     const hidden=[clear];Object.defineProperty(hidden,"0",{value:clear,enumerable:false});bad.push(hidden);
     const inherited:unknown[]=Array(1);Object.setPrototypeOf(inherited,Object.assign(Object.create(Array.prototype),{0:clear}));bad.push(inherited);
     const serialization=[clear];Object.defineProperty(serialization,"toJSON",{value(){invoked++;return [clear]}});bad.push(serialization);
-    const make=()=>{const map=hsonLiveMap.fromLibraries({page:{document:'<html <head/> <body/>/>'}});map.doc.must("page").css.stylesheet('.x{color:orange}');return map};
+    const make=()=>{const map=hsonLiveMap.create({page:{document:'<html <head/> <body/>/>'}});map.doc.must("page").css.stylesheet('.x{color:orange}');return map};
     const map=make(), peer=make(), page=map.doc.must("page"), root=page.root(), owner=page.document, before=map.capture(), rev=map.rev;
     const commits:Parameters<typeof map.replay>[0][]=[];map.commits.observe(commit=>commits.push(commit));
     for(const operations of bad) {

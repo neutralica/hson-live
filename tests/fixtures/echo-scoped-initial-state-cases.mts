@@ -6,7 +6,7 @@ import { read_document_quad } from "../../src/internal/governed-document.ts";
 import { hsonLiveMap, hsonTransform, enable_interactions, add_interaction } from "../../src/index.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
-import { make_livemap_libraries } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_libraries } from "../../src/api/livemap/livemap.authored-libraries.ts";
 const collection = <const T extends Record<string, unknown>>(parts: T) => ({ parts });
 import { create_locus_hosted_aggregate_internal as locus, type LocusHostedAggregateStageWriter } from "../../src/api/locus/locus.aggregate.ts";
 import { prepare_locus_scoped_commit_internal } from "../helpers/locus-scoped-publication.mts";
@@ -346,7 +346,7 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
   });
 
   await check("absent scopes retain flat continuity; explicit empty scopes reconstruct and remain private", async () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' }, data: { json: { n: 0 } } }), a = authority(map);
+    const map = hsonLiveMap.create({ page: { document: '<main/>' }, data: { json: { n: 0 } } }), a = authority(map);
     const policy = make_locus_hosted_projection_policy(a.hostedRegistry(), a.hostedPosition().authority,
       [{ name: "page", ownership: "shared" }, { name: "data", ownership: "shared" }], undefined, () => ({ libraries: ["page", "data"] }));
     const effective = await normalize_locus_effective_projection(policy, { libraries: ["page", "data"] });

@@ -330,7 +330,7 @@ check("LiveMap projection and every numeric path follow canonical physical order
     scalar_item("0", "a"),
     scalar_item("1", "b"),
   ]);
-  const map = hson.liveMap.fromLibraries({ data: {
+  const map = hson.liveMap.create({ data: {
     json: Hson.data.fromSource(hsonTransform.fromNode(detach_hson_root_value(source)).toJson().serialize()),
     schema,
   } });
@@ -345,7 +345,7 @@ check("LiveMap projection and every numeric path follow canonical physical order
 
 check("LiveMap splice and move regenerate dense indexes and preserve addressability", () => {
   const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array <string>>>>>`;
-  const map = hson.liveMap.fromLibraries({ data: {
+  const map = hson.liveMap.create({ data: {
     json: { items: ["a", "b", "c"] },
     schema,
   } });

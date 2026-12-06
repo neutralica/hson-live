@@ -4,7 +4,8 @@ import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
 import { document_q_cases } from "./livemap-document-q-cases.mts";
 import assert from "node:assert/strict";
 import { ANY_DOCUMENT, Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
-import { make_livemap_from_authored_libraries_internal as authored, compose_livemap_document_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { compose_livemap_document_internal } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { lookup_document_quad_internal as lookup, authored_quad_for_quid_internal as reverse, resolve_document_quad, make_document_quad_bindings } from "../../src/api/livemap/livemap.document.quad.ts";
 import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
@@ -53,11 +54,11 @@ function unchanged(map: LiveMap, run: () => unknown, pattern?: RegExp): void {
 export function document_quad_cases(check: (name: string, run: () => void) => void): void {
   check("Document and Part admission reject deep duplicates while independent definitions reuse names", () => {
     const duplicate = '<div @:same <section <button @:same/>/>/>';
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: duplicate } }), /duplicate.*QUAD/i);
-    assert.throws(() => hsonLiveMap.fromLibraries({ parts: { parts: {
+    assert.throws(() => hsonLiveMap.create({ page: { document: duplicate } }), /duplicate.*QUAD/i);
+    assert.throws(() => hsonLiveMap.create({ parts: { parts: {
       invalid: { kind: "document", document: '<div hson:part @:same <section <button @:same/>/>/>' },
     } } }), /duplicate.*QUAD/i);
-    const map = hsonLiveMap.fromLibraries({ parts: { parts: {
+    const map = hsonLiveMap.create({ parts: { parts: {
       first: { kind: "document", document: '<div hson:part <button @:same "First"/>/>' },
       second: { kind: "document", document: '<div hson:part <button @:same "Second"/>/>' },
     } }, page: { document: '<main <hson-part @:a lib="parts" at="first"/><hson-part @:b lib="parts" at="second"/>/>' } });
@@ -81,7 +82,7 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
       if (descriptor === undefined) Reflect.deleteProperty(crypto, "getRandomValues");
       else Object.defineProperty(crypto, "getRandomValues", descriptor);
     }
-    const page = doc(hsonLiveMap.fromLibraries({ page: { document: source } }));
+    const page = doc(hsonLiveMap.create({ page: { document: source } }));
     for (const name of ["navigation", "next", "previous"]) {
       assert.ok(page.q(name)); assert.ok(is_persisted_quid(subject(page, name).quid));
     }
@@ -93,15 +94,15 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
     const fragment = Hson.document`<button @:same/>`;
     const source = Hson.document`<main ${fragment} ${undefined} ${fragment}/>`;
     const map = fixture();
-    unchanged(map, () => map.addLibraries({ incoming: { document: source } }).commit, /duplicate.*QUAD/i);
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: source } }), error => {
+    unchanged(map, () => map.admit({ incoming: { document: source } }).commit, /duplicate.*QUAD/i);
+    assert.throws(() => hsonLiveMap.create({ page: { document: source } }), error => {
       const details = read_transform_error_details(error);
       assert.equal(details?.code, "HSON_LIBRARY_QUAD_DUPLICATE");
       assert.equal(details?.source?.index, source.lastIndexOf("@:same"));
       assert.equal(details?.related?.[0]?.source.index, source.indexOf("@:same"));
       return true;
     });
-    unchanged(map, () => map.addLibraries({ incoming: { document: '<main @:bad-name/>' } }).commit);
+    unchanged(map, () => map.admit({ incoming: { document: '<main @:bad-name/>' } }).commit);
     assert.throws(() => Hson.document`<main ${'<p @:bad-name/>'}/>`, error => {
       const details = read_transform_error_details(error);
       assert.equal(details?.code, "HSON_INTERPOLATION_CANDIDATE_INVALID");
@@ -134,11 +135,11 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
   });
   check("public governed admission retains nested authored names and complete HTML connector ownership", () => {
     const source = Hson.document`<nav @:navigation <a @:next href="/next" "Next"/> <a @:previous href="/previous" "Previous"/>/>`;
-    const page = doc(hsonLiveMap.fromLibraries({ page: { document: source } }));
+    const page = doc(hsonLiveMap.create({ page: { document: source } }));
     for (const name of ['navigation', 'next', 'previous']) assert.ok(page.q(name));
     const connector = Hson.document`<hson-part @:content lib="parts" at="content"/>`;
     const shell = Hson.document`<html <head/> <body <main ${connector}/>/>/>`;
-    const html = doc(hsonLiveMap.fromLibraries({
+    const html = doc(hsonLiveMap.create({
       parts: { parts: { content: { kind: 'document', document: Hson.document`<article hson:part @:article "Body"/>` } } },
       page: { document: shell },
     }));
@@ -239,11 +240,11 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
     assert.throws(() => ANY_DOCUMENT.certify(Hson.document`<button @:confirm "Confirm"/>`));
     assert.throws(() => Hson.canonical`${Hson.document`<button @:confirm/>`}`);
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-    const governed = hsonLiveMap.fromLibraries({ page: { document: Hson.document`<button @:confirm "Confirm"/>`, schema } });
+    const governed = hsonLiveMap.create({ page: { document: Hson.document`<button @:confirm "Confirm"/>`, schema } });
     assert.ok(governed.doc.must("page").q("confirm"));
-    assert.ok(lookup(doc(hsonLiveMap.fromLibraries({ page: { document: source } })), "confirm"));
+    assert.ok(lookup(doc(hsonLiveMap.create({ page: { document: source } })), "confirm"));
     const normal = hsonLiveMap.create();
-    normal.addLibraries({ page: { document: source } });
+    normal.admit({ page: { document: source } });
     assert.ok(lookup(doc(normal), "confirm"));
     assert.throws(() => parse_tokens(tokenize_authored_document_library(source)), /require.*Library admission/);
     assert.equal(JSON.stringify(hsonTransform.fromHson('<button "Confirm"/>').toNode()).includes("Confirm"), true);
@@ -255,7 +256,7 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
     assert.throws(() => authored({ page: { document: { $_tag: "_hson_root", $_content: [{ $_tag: "button", $_meta: { quid: "000009001" }, $_content: [] }] } } }), /runtime QUID.*invalid/);
   });
   check("invalid admission publishes no map or bindings and never changes another owner", () => {
-    const existing = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
+    const existing = hsonLiveMap.create({ page: { document: '<main/>' } });
     const before = existing.capture();
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "aside" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
     for (const inputs of [
@@ -364,8 +365,8 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
   });
   check("ordinary restoration and replay replace or preserve registry state through their owner", () => {
     const map = fixture(), aggregate = internal_livemap_aggregate_authority(map);
-    const plain = hsonLiveMap.fromLibraries({ page: { document: '<main <button "Confirm"/> <aside/>/>' } });
-    const addition = plain.addLibraries({ next: { document: '<aside/>' } }).commit;
+    const plain = hsonLiveMap.create({ page: { document: '<main <button "Confirm"/> <aside/>/>' } });
+    const addition = plain.admit({ next: { document: '<aside/>' } }).commit;
     map.replay(addition);
     assert.ok(lookup(doc(map), "confirm"));
     internal_livemap_aggregate_authority(fixture()).setInitialHostedAuthority({ logicalMapId: "map", incarnationId: "run" });
@@ -405,7 +406,7 @@ export function document_quad_cases(check: (name: string, run: () => void) => vo
     const captured = map.capture();
     assert.deepEqual(install_libraries_snapshot(captured).map.capture(), captured);
     assert.equal(internal_livemap_aggregate_authority(map).identityEpoch().issued().size, 0);
-    const commit = map.addLibraries({ next: { document: '<aside/>' } }).commit;
+    const commit = map.admit({ next: { document: '<aside/>' } }).commit;
     const replica = install_libraries_snapshot(captured).map;
     replica.replay(commit);
     assert.deepEqual(replica.capture(), map.capture());

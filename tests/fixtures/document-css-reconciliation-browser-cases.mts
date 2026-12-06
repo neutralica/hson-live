@@ -110,7 +110,7 @@ function attach(map: LiveMap, hosted = false) {
     close() { dispose(); frame.remove(); }, dispose };
 }
 function local() {
-  const map = hsonLiveMap.fromLibraries({ page: { document: markup } });
+  const map = hsonLiveMap.create({ page: { document: markup } });
   replace(map, record('green'));
   return attach(map);
 }
@@ -127,7 +127,7 @@ export async function document_css_reconciliation_browser_cases(): Promise<{ nam
   try {
     const reuseName = 'styled disposal, failed interaction reuse, rollback and successful reuse retain exact ownership';
     await (async () => {
-      const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document:
+      const map: LiveMap = hsonLiveMap.create({ page: { document:
         '<html <head <style ".foreign{color:purple}"/>/> <body <button @:target class="target"/>/>/>' } });
       const page = map.doc.must('page');
       enable_interactions(map);
@@ -406,7 +406,7 @@ const subject = (color: string): DocumentCssRecord => ({
   properties: [], keyframes: [], order: [{ kind: 'rule', ruleKey: 'subject', scopes: [] }],
 });
 function subject_fixture(demanded: boolean) {
-  const map = hsonLiveMap.fromLibraries({ page: { document: '<html <head/> <body <x-css-reaction class="target"/>/>/>' } });
+  const map = hsonLiveMap.create({ page: { document: '<html <head/> <body <x-css-reaction class="target"/>/>/>' } });
   const authority = internal_livemap_aggregate_authority(map), library = authority.libraries()[0]!;
   authority.acquireLocalDocumentIdentity(library, validate_document_path([0, 0, 1, 0, 0]), '123456789');
   replace(map, raw('green'));

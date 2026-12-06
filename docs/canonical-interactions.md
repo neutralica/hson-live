@@ -20,7 +20,7 @@ The corresponding public types are `InteractionDescriptor`, `InteractionListener
 
 Every LiveMap starts with one reserved, Schema-governed interaction Library. This includes standalone maps and the maps owned by Locus and Echo. `enable_interactions(map)` is idempotent. The reserved binding occupies one of the registry's 1,024 entries and is hidden from application Library selection and public commit operations.
 
-LiveMap owns the canonical graph. Locus governs admission, installation, sessions, and publication. The optional Locus `interactions` configuration can seed Descriptors. A runtime `locus.admit` or `map.addLibraries` installs Documents and their generated Descriptors in one revision. Echo carries authority Descriptors only for authorized subject Documents and only with the `interactions` feature. A featureless Echo map still owns its local store. Its projected registry digest and authority fingerprint cover only the authorized authority state. Local initializers contain root, Schema, CSS, definition identity, and any canonical `interactionAdds`; the fingerprint covers those contributions. First installation admits them atomically, while existing client Library and Event state retains precedence.
+LiveMap owns the canonical graph. Locus governs admission, installation, sessions, and publication. The optional Locus `interactions` configuration can seed Descriptors. A runtime `locus.admit` or `map.admit` installs Documents and their generated Descriptors in one revision. Echo carries authority Descriptors only for authorized subject Documents and only with the `interactions` feature. A featureless Echo map still owns its local store. Its projected registry digest and authority fingerprint cover only the authorized authority state. Local initializers contain root, Schema, CSS, definition identity, and any canonical `interactionAdds`; the fingerprint covers those contributions. First installation admits them atomically, while existing client Library and Event state retains precedence.
 
 The 4 MiB exact-value bound applies to the whole prospective interaction root at transition preparation. Each encoded Descriptor delta also has its own exact-value bound. The 16 MiB hosted transition limit applies to the encoded transition envelope, including its Library roots and Descriptor delta. Connected publication uses the actual before and after interaction roots.
 
@@ -101,7 +101,7 @@ The individual Library handle also exposes `.listen`. Its owner is the Library, 
 Document definitions can declare Events directly:
 
 ```ts
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   page: {
     document: "<main/>",
     events: {

@@ -45,7 +45,7 @@ const portableDefinition = UserSchema.toHson(); // HsonSchemaData primitive stri
 const reconstructed = Hson.schema.fromHson(portableDefinition);
 ```
 
-`certify` validates the candidate in the Schema's data mode and returns an authenticated Schema-specific `HsonDataValue`; ordinary string candidates are literal Data and source requires `Hson.data.fromSource()`. Document certification returns canonical Document text. `fromHson` validates the portable Schema definition again; reconstructed object identity need not equal the original. LiveMap admission uses `hsonLiveMap.fromLibraries({ state: { data, schema: UserSchema } })` and validates future mutations against that Schema.
+`certify` validates the candidate in the Schema's data mode and returns an authenticated Schema-specific `HsonDataValue`; ordinary string candidates are literal Data and source requires `Hson.data.fromSource()`. Document certification returns canonical Document text. `fromHson` validates the portable Schema definition again; reconstructed object identity need not equal the original. LiveMap admission uses `hsonLiveMap.create({ state: { data, schema: UserSchema } })` and validates future mutations against that Schema.
 
 The Data tag body starts with the literal head \`hson:schema:data\`. An optional \`<defs <…>>\` comes before the root expression. A missing root or \`<any>\` accepts any Data value. \`<object <>>\` describes an empty closed object. See the [Schema 2.0 authoring grammar](hson-schema-authoring.md) for members, wildcards, and refinements.
 

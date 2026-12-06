@@ -224,7 +224,7 @@ export function make_livemap_registry_authority(roots: readonly RegistryRoot[], 
 export function install_livemap_registry(
   roots: readonly RegistryMaterial[],
   systems: readonly InitialSystemState[] = [],
-  options: Readonly<{ names?: readonly string[]; authoring?: DocumentAuthoring }> = {},
+  options: Readonly<{ names?: readonly string[]; authoring?: () => DocumentAuthoring | undefined }> = {},
 ): Readonly<{
   aggregate: InternalLiveMapAggregateAuthority;
   identities: readonly LiveMapLibraryIdentity[];
@@ -276,7 +276,7 @@ type InitialLibrary = Readonly<{
 function make_livemap_registry_engine(
   registry: readonly InitialLibrary[],
   systems: readonly InitialSystemState[] = [],
-  { names, authoring }: Readonly<{ names?: readonly string[]; authoring?: DocumentAuthoring }>,
+  { names, authoring }: Readonly<{ names?: readonly string[]; authoring?: () => DocumentAuthoring | undefined }>,
 ): InternalLiveMapAggregateAuthority {
   const states = registry.map(({ graph, hsonSchema, validation }) => make_livemap_library(graph, hsonSchema, validation));
   const libraryRegistry = make_livemap_library_registry(states);
@@ -1275,7 +1275,7 @@ function make_livemap_registry_engine(
           } : { ...previous, issued: stagedIssuedLedger };
           const receiving = receivingScoped?.get(write);
           const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent,
-            readPart: readPartCandidate, lowerAuthored: authoring?.lower };
+            readPart: readPartCandidate, lowerAuthored: authoring?.()?.lower };
           const ordinal = scopedOrdinals?.get(library.identity) ?? 0;
           let localCss: LiveMapCssOp | undefined;
           let next: PreparedDocumentScopedLibrary;
@@ -2214,10 +2214,11 @@ function make_livemap_registry_engine(
     };
     definitions = definitions.map(definition => {
       if (definition.authored !== true || definition.family !== "document") return definition;
-      if (authoring === undefined) throw new Error("Document source authoring is unavailable for this Library.");
+      const sourceAuthoring = authoring?.();
+      if (sourceAuthoring === undefined) throw new Error("Document source authoring is unavailable for this Library.");
       const quads = own_document_quads(definition);
       const { quads: _quads, ...ordinary } = definition;
-      return { ...ordinary, ...authoring.realize(definition.name, { root: definition.root, quads }, readPart) };
+      return { ...ordinary, ...sourceAuthoring.realize(definition.name, { root: definition.root, quads }, readPart) };
     });
     assertSourcesCurrent();
     const candidateAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: () => {
@@ -3278,7 +3279,7 @@ function make_livemap_registry_engine(
     systemRoot: (system) => require_system(system).root,
     systemTarget: aggregate_system_target,
     configureLibraries: configure_libraries,
-    addLibraries: add_libraries,
+    admit: add_libraries,
     addOwnedLibraries: (definitions, afterInstall, beforeInstall, interactionAdds) =>
       add_libraries(definitions, afterInstall, beforeInstall, definitions.map(own_part_candidate), interactionAdds),
     addClientLocalLibraries: add_client_local_libraries,

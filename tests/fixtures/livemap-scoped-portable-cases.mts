@@ -16,7 +16,7 @@ import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../
 
 const copy = (value: unknown) => JSON.parse(JSON.stringify(value));
 function receiver() {
-  const map = hsonLiveMap.fromLibraries({ page: { document: '<aside/>' }, other: { json: { n: 0 } } });
+  const map = hsonLiveMap.create({ page: { document: '<aside/>' }, other: { json: { n: 0 } } });
   const aggregate = authority(map), owner = aggregate.libraries()[0]!;
   return { map, aggregate, owner, restore: (input: unknown) => scoped_candidate_fixture(aggregate).restore(owner, input) };
 }
@@ -30,7 +30,7 @@ function unchanged(f: { map: Pick<LiveMap, "capture" | "rev" | "commits">; aggre
   assert.equal(f.aggregate.identityEpoch().issued(), ledger); assert.equal(f.map.rev, rev); assert.equal(commits, 0);
 }
 function fixture() {
-  const map = hsonLiveMap.fromLibraries({ parts: { parts: {
+  const map = hsonLiveMap.create({ parts: { parts: {
     leaf: { kind: "document", document: '<button hson:part @:root <span @:label "Click"/>/>',
       css:{color:'blue','@:label':{display:'grid'}}, stylesheet: ':scope{color:blue} @supports(display:grid){[hson\\:quad="label"]{display:grid}}' },
     panel: { kind: "document", document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>',
@@ -66,7 +66,7 @@ export function scoped_portable_roundtrip(input: unknown): PortableDocumentScope
 
 export function scoped_portable_cases(check: (name: string, run: () => void) => void) {
   check("structured Part portable capture restores in a fresh runtime without source or argument environments", () => {
-    const map = hsonLiveMap.fromLibraries({ parts: {parts: {
+    const map = hsonLiveMap.create({ parts: {parts: {
       panel: {kind:'document', document:'<section hson:part data:slide="%{slide}" @:root <hson-part @:child at="leaf" x:data="^{slide.details}"/>/>'},
       leaf: {kind:'document', document:'<b hson:part data:x="%{x}" @:root title="^{x.title}" "^{x.no}"/>', stylesheet:':scope{color:red}'},
     }}, page:{document:'<main/>'} });

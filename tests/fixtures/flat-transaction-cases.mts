@@ -3,7 +3,7 @@ import { create_locus_hosted_aggregate_internal } from "../../src/api/locus/locu
 import { make_test_receiving_replica } from "../helpers/semantic-restore.mts";
 import assert from "node:assert/strict";
 import { bind_locus_http, hsonLiveMap } from "../../src/index.ts";
-import { make_livemap_libraries } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_libraries } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 import { enumerate_livemap_issued_quids as issued } from "../../src/api/livemap/livemap.identity-epoch.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";

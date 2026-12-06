@@ -30,7 +30,7 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
     return { client, server, received, sent };
   }
 
-  const authority = hsonLiveMap.fromLibraries({ base: { json: { count: 1 } } });
+  const authority = hsonLiveMap.create({ base: { json: { count: 1 } } });
   let allowNew = false;
   const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(authority, [{ name: "base", ownership: "shared" }]), defaultProjection: { libraries: ["base"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries.filter((name) =>
       allowNew || (name !== "newPublic" && name !== "page")) }) });
@@ -48,10 +48,10 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   const beforeSent = wire.sent.length;
   const observedCommits: unknown[] = [];
   const stopCommits = clientMap.commits.observe((commit) => observedCommits.push(commit));
-  assert.throws(() => clientMap.addLibraries({ preferences: { json: { theme: "dark" } } }), /managed|authority|controlled/i);
-  assert.throws(() => clientMap.addLibraries({ localPage: { document: Hson.document`<main/>` } }), /managed|authority|controlled/i);
+  assert.throws(() => clientMap.admit({ preferences: { json: { theme: "dark" } } }), /managed|authority|controlled/i);
+  assert.throws(() => clientMap.admit({ localPage: { document: Hson.document`<main/>` } }), /managed|authority|controlled/i);
   const replaySource = hsonLiveMap.create();
-  const topologyCommit = replaySource.addLibraries({ replayed: { json: { value: 1 } } }).commit;
+  const topologyCommit = replaySource.admit({ replayed: { json: { value: 1 } } }).commit;
   assert.throws(() => clientMap.replay(topologyCommit), /managed|authority|controlled/i);
   stopCommits();
   assert.equal(clientMap.rev, beforeClientRev);
@@ -140,7 +140,7 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   locus.dispose();
   process.stdout.write("ok - public runtime admission and explicit live projection\n");
 
-  const interactionMap = hsonLiveMap.fromLibraries({ basePage: { document: Hson.document`<main/>` } });
+  const interactionMap = hsonLiveMap.create({ basePage: { document: Hson.document`<main/>` } });
   enable_interactions(interactionMap);
   const interactionLocus = create_locus_fixture({ ...authority_definitions_from_map_fixture(interactionMap, [{ name: "basePage", ownership: "shared" }]), defaultProjection: { libraries: ["basePage"], systemFeatures: ["interactions"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures }) });
   const interactionWire = sockets();
@@ -184,7 +184,7 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   interactionLocus.dispose();
   process.stdout.write("ok - projected runtime document interaction\n");
 
-  const collisionMap = hsonLiveMap.fromLibraries({ base: { json: { value: 1 } } });
+  const collisionMap = hsonLiveMap.create({ base: { json: { value: 1 } } });
   const collisionLocus = create_locus_fixture({ ...authority_definitions_from_map_fixture(collisionMap, [{ name: "base", ownership: "shared" }]), defaultProjection: { libraries: ["base"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   const collisionWire = sockets();
   bind_locus_websocket(collisionLocus, collisionWire.server);
@@ -195,7 +195,7 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   assert.ok(collisionClientMap);
   await collisionLocus.admit({ "shared": { json: { owner: "authority" }, access: "shared" } });
   const localRev = collisionClientMap.rev;
-  assert.throws(() => collisionClientMap.addLibraries({ shared: { json: { owner: "local" } } }), /managed|authority|controlled/i);
+  assert.throws(() => collisionClientMap.admit({ shared: { json: { owner: "local" } } }), /managed|authority|controlled/i);
   assert.equal(collisionClientMap.rev, localRev);
   const collisionSessionId = collisionEcho.session.sessionId;
   assert.ok(collisionSessionId);
@@ -211,7 +211,7 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   collisionLocus.dispose();
   process.stdout.write("ok - public client topology is fenced before future authority projection\n");
 
-  const revokeMap = hsonLiveMap.fromLibraries({ base: { json: { value: 1 } } });
+  const revokeMap = hsonLiveMap.create({ base: { json: { value: 1 } } });
   let releaseAuthorization = (): void => {};
   let authorizationEntered = (): void => {};
   const entered = new Promise<void>((resolve) => { authorizationEntered = resolve; });

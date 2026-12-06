@@ -5,7 +5,7 @@ import type { PageEvidence } from "./fixtures/hson-schema-document/out/internal-
 declare const stateSchema: HsonSchema<{ count: number; mode: "light" | "dark" }, "data">;
 declare const pageSchema: HsonSchema<PageEvidence["value"], "document">;
 
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   plain: { json: { count: 0 } },
   typed: { json: { count: 0, mode: "light" }, schema: stateSchema },
   page: { document: '<main id="hero" <section "body"/>/>', schema: pageSchema },

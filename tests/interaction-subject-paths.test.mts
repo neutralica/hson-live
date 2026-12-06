@@ -38,7 +38,7 @@ await test("Interaction subject paths and listener placement validation", async 
     if (typeof node !== "object" || node === null) throw new Error("Expected button node.");
     return node;
   };
-  function paths(map: ReturnType<typeof hsonLiveMap.fromLibraries>): Record<string, readonly number[]> {
+  function paths(map: ReturnType<typeof hsonLiveMap.create>): Record<string, readonly number[]> {
     const authority = internal_livemap_aggregate_authority(map);
     const system = authority.systemState("@hson/canonical-interactions");
     if (system === undefined) throw new Error("Missing interaction state.");
@@ -285,7 +285,7 @@ await test("Interaction subject paths and listener placement validation", async 
 
   // Document ownership is independent of the element graph and survives portable restore.
   {
-    const map = hsonLiveMap.fromLibraries({ page: { document: "<main/>" }, state: { json: {} } });
+    const map = hsonLiveMap.create({ page: { document: "<main/>" }, state: { json: {} } });
     const documentEvent: InteractionDescriptor = {
       id: "document", subject: { library: "page", kind: "document" }, kind: "browser", key: "run",
       listener: { ...listener, target: "document" },

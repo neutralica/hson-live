@@ -20,7 +20,7 @@ const installed = install_libraries_snapshot(result.libs).map;
 const state = installed.data.must("state");
 if (String(state.mode) === "document") throw new Error("Expected installed data Library.");
 const runtime = hsonLiveMap.create();
-const runtimeCommit = runtime.addLibraries({ runtimePage: { document: Hson.document`<main "worker"/>` },
+const runtimeCommit = runtime.admit({ runtimePage: { document: Hson.document`<main "worker"/>` },
   runtimeData: { json: true } }).commit;
 const runtimeReplay = hsonLiveMap.create();
 runtimeReplay.replay(runtimeCommit);

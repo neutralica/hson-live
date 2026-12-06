@@ -87,7 +87,7 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
       Heading: { kind: 'document', document: '<h1 hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'red' } },
       Text: { kind: 'document', document: '<p hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'blue' } },
     } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="Column" items:data="${Hson.data.from(items).toHson()}"/> <p class="content" id="iter-outside" "Outside"/>/>/>` } };
-    const iteration = hsonLiveMap.fromLibraries(definitions);
+    const iteration = hsonLiveMap.create(definitions);
     const iterationOwner = internal_livemap_aggregate_authority(iteration);
     iterationPages.set(`/iteration-${kind}`, iteration.doc.page.render());
     const restored = hsonLiveMap.locus.create(definitions, { restore: cut_locus_libraries_internal(iteration) });

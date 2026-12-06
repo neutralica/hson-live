@@ -40,7 +40,7 @@ async function check(name: string, run: () => void | Promise<void>): Promise<voi
 }
 
 function make_map() {
-  return hsonLiveMap.fromLibraries({
+  return hsonLiveMap.create({
     state: { json: { value: 0 }, schema: StateSchema },
     other: { json: { value: 0 }, schema: OtherSchema },
     page: { document: "<main/>", schema: PageSchema },

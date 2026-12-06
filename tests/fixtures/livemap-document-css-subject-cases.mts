@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { bind_locus_http, hsonLiveMap } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
-import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.libraries.ts";
+import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocations } from "../../src/api/livemap/livemap.quid-allocation.ts";
@@ -25,7 +25,7 @@ function page(map: LiveMap, name = "page") {
   const result = map.doc.must(name); if (result.mode !== "document") throw Error("document"); return result;
 }
 function fixture(full = false) {
-  const map = hsonLiveMap.fromLibraries({ page: { document: full ? '<html <head/> <body <button/> <aside/> <span/>/>/>' : '<main <button/> <aside/> <span/>/>' } });
+  const map = hsonLiveMap.create({ page: { document: full ? '<html <head/> <body <button/> <aside/> <span/>/>/>' : '<main <button/> <aside/> <span/>/>' } });
   const aggregate = owner(map), library = aggregate.libraries()[0]!;
   aggregate.acquireLocalDocumentIdentity(library, path(full ? [0, 0, 1, 0, 0] : [0, 0, 1, 0, 0, 0, 0]), "123456789");
   replace_structured_fixture(page(map), `${selector("123456789")}{color:red}.ordinary{color:blue}`);
@@ -59,7 +59,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
   await check("ordinary CSS lookalikes survive admission capture and fresh restoration beside genuine subjects", () => {
     const ordinary = '::part(hson\\:quid){color:red}.hson\\:quid{color:red}:future(foo){color:blue}';
     for (const styled of [false, true]) {
-      let map: LiveMap = styled ? fixture() : hsonLiveMap.fromLibraries({ page: { document: '<main <button/>/>' } });
+      let map: LiveMap = styled ? fixture() : hsonLiveMap.create({ page: { document: '<main <button/>/>' } });
       replace_structured_fixture(page(map), `${ordinary}${styled ? `${selector("123456789")}::part(hson\\:quad){color:green}` : ""}`);
       const initial = page(map).css.snapshot();
       for (let cycle = 0; cycle < 3; cycle++) {
@@ -104,7 +104,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     aggregate.acquireLocalDocumentIdentity(library, path([0, 0, 1, 0, 0, 0, 2]), "987654321");
     replace_structured_fixture(page(map), [lookup(page(map), "named")!.quid, lookup(page(map), "_123456789")!.quid, "987654321"]
       .map(quid => `${selector(quid)}{color:red}`).join(""));
-    const receiving = hsonLiveMap.fromLibraries({ page: { document: '<main <button/> <aside/> <span/>/>' } });
+    const receiving = hsonLiveMap.create({ page: { document: '<main <button/> <aside/> <span/>/>' } });
     const receiver = owner(receiving), candidates = ["123456789", "aaaaaaaaa", "bbbbbbbbb"];
     let calls = 0; allocations(receiver.identityEpoch().owner, () => candidates[calls++] ?? "ccccccccc");
     try { receiver.restorePortableLibraries(map.capture()); } finally { allocations(receiver.identityEpoch().owner, undefined); }
@@ -177,7 +177,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
       atomic(map, () => page(map).document.content.remove(target(0, 0), 0));
       assertCurrentCss(install_libraries_snapshot(map.capture()).map);
     }
-    const ordinary = hsonLiveMap.fromLibraries({ page: { document: '<main <button/> <aside/>/>' } });
+    const ordinary = hsonLiveMap.create({ page: { document: '<main <button/> <aside/>/>' } });
     replace_structured_fixture(page(ordinary), `@supports selector(${selector("999999999")}){.ordinary{color:red}}.x{content:'[hson\\:quid="123456789"]'}`);
     const snapshot = ordinary.capture();
     assert.equal(snapshot.libraries[0]!.quads, undefined);
@@ -219,7 +219,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
   });
   await check("multiple Libraries exclude every foreign disposable payload from receiving allocation", () => {
     const source = fixture(), aggregate = owner(source);
-    source.addLibraries({ other: { document: '<main <button/> <aside/>/>' } });
+    source.admit({ other: { document: '<main <button/> <aside/>/>' } });
     const other = aggregate.libraries()[1]!; aggregate.acquireLocalDocumentIdentity(other, path([0, 0, 1, 0, 0, 0, 0]), "987654321");
     replace_structured_fixture(page(source, "other"), `${selector("987654321")}{color:blue}`);
     atomic(source, () => replace_structured_fixture(page(source), `${selector("987654321")}{color:red}`));
@@ -263,7 +263,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     assert.equal(page(map).css.snapshot(), ""); assert.equal(map.capture().libraries[0]!.quads, undefined);
   });
   await check("actual Echo full recovery and contraction rebind selected CSS without disclosing private Libraries", async () => {
-    const map = fixture(); map.addLibraries({ extra: { document: '<aside/>' }, hidden: { json: { PRIVATE_PART_SENTINEL: true } } });
+    const map = fixture(); map.admit({ extra: { document: '<aside/>' }, hidden: { json: { PRIVATE_PART_SENTINEL: true } } });
     owner(map).restorePortableLibraries({ ...map.capture(), revision: 0 });
     const sourceQuid = assertCurrentCss(map)[0]!;
     const { locus } = create_registry_locus_internal({ map,

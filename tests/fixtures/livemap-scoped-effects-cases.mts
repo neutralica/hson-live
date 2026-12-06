@@ -31,7 +31,7 @@ const replace = (p: readonly number[], index: number, member: string): LiveMapGr
 const move = (p: readonly number[], from: number, to: number): LiveMapGraphOp => ({ domain: "graph", op: "move-content", target: target(p), from, to });
 const remove = (p: readonly number[], index: number): LiveMapGraphOp => ({ domain: "graph", op: "remove-content", target: target(p), index });
 function sender(text = '<main <hson-part @:left lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>') {
-  const map = hsonLiveMap.fromLibraries({ parts: { parts: {
+  const map = hsonLiveMap.create({ parts: { parts: {
     leaf: { kind: "document", document: '<b hson:part @:root <span @:label "click"/>/>', stylesheet: ':scope{color:blue} [hson\\:quad="label"]{opacity:.5}' },
     panel: { kind: "document", document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', stylesheet: '@media screen{:scope{color:red}}' },
     green: { kind: "document", document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', stylesheet: ':scope{color:green}' },
@@ -43,7 +43,7 @@ function sender(text = '<main <hson-part @:left lib="parts" at="panel"/> <hson-p
   return { map, a, owner, before: scoped_candidate_fixture(a).author(owner, source(text)) };
 }
 function receiver(initial: unknown) {
-  const map = hsonLiveMap.fromLibraries({ page: { document: '<aside/>' }, other: { json: { n: 0 } } });
+  const map = hsonLiveMap.create({ page: { document: '<aside/>' }, other: { json: { n: 0 } } });
   const a = authority(map), owner = a.libraries()[0]!;
   return { map, a, owner, before: scoped_candidate_fixture(a).restore(owner, initial) };
 }
@@ -251,7 +251,7 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
   check("schema validates the completed batch before issuance, allowing transient intermediate graphs", () => {
     const f = sender('<main/>'), first = replace([0, 0, 1, 0], 0, "plain");
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>', schema } });
+    const map = hsonLiveMap.create({ page: { document: '<main/>', schema } });
     const a = authority(map), owner = a.libraries()[0]!;
     const before = scoped_candidate_fixture(a).restore(owner, scoped_candidate_fixture(f.a).capture(f.before));
     const next = scoped_candidate_fixture(f.a).edit(f.before, [first, { domain: "graph", op: "replace-content", target: target([0, 0, 1, 0]), index: 0, replacement: node('<main/>') }]);

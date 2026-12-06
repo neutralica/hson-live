@@ -23,7 +23,7 @@ async function retained_data_write_cases() {
   const definitions = { state: { json: { value: [{ n: 1 }], required: 1 }, schema } };
   const options = { logicalMapId: "retained-data-writes" };
   const hosted = { state: { ...definitions.state, access: "shared" as const } };
-  const local = hsonLiveMap.fromLibraries(definitions);
+  const local = hsonLiveMap.create(definitions);
   const locus = hsonLiveMap.locus.create(hosted, options);
   const entered = deferred(), release = deferred();
   const application = hsonLiveHost.create({ name: "retained-data-writes", actions: {
@@ -185,10 +185,10 @@ async function retained_data_write_cases() {
   } finally { release.resolve(); await application.dispose(); locus.dispose(); }
 
   const live = { json: { value: [1] } };
-  const retiredMap = hsonLiveMap.fromLibraries({ ...definitions, live });
+  const retiredMap = hsonLiveMap.create({ ...definitions, live });
   const retired = retiredMap.data.must("state").at(["value"]).asArray()!;
   const aggregate = internal_livemap_aggregate_authority(retiredMap);
-  aggregate.restorePortableLibraries(hsonLiveMap.fromLibraries({ live }).capture());
+  aggregate.restorePortableLibraries(hsonLiveMap.create({ live }).capture());
   const before = retiredMap.capture();
   let commits = 0, notifications = 0;
   const stopCommits = retiredMap.commits.observe(() => commits++);
@@ -210,7 +210,7 @@ async function reentrant_collection_planning_cases() {
   const definition = { json: { value: [one], numbers: [1] }, schema };
   const hosted = { state: { ...definition, access: "shared" as const } };
   const options = { logicalMapId: "collection-capture" };
-  const local = hsonLiveMap.fromLibraries({ state: definition });
+  const local = hsonLiveMap.create({ state: definition });
   const locus = hsonLiveMap.locus.create(hosted, options);
   type Operation = readonly [method: string, ...args: unknown[]];
   type Scenario = Readonly<{
@@ -310,7 +310,7 @@ async function delete_many_key_list_cases() {
   const definition = { json: { value: initial, items: [1, 2] }, schema: Hson.schema`<hson:schema:data <object <'value' <any> 'items' <array <number>>>>>` };
   const hosted = { app: { ...definition, access: "shared" as const } };
   const options = { logicalMapId: "delete-many-key-lists" };
-  const local = hsonLiveMap.fromLibraries({ app: definition });
+  const local = hsonLiveMap.create({ app: definition });
   const locus = hsonLiveMap.locus.create(hosted, options);
   const directMap = locus_map_internal(locus);
   type DeleteMany = (keys: readonly string[]) => unknown;
@@ -438,8 +438,8 @@ export async function library_evidence_cases() {
   const earlier = Hson.schema`<hson:schema:data <object <'earlier' <number>>>>`;
   const later = Hson.schema`<hson:schema:data <object <'later' <string>>>>`;
   const definitions: { seed: { json: number }; maybe?: { json: { earlier: number }; schema: typeof earlier } } = { seed: { json: 1 } };
-  const optionalMap = hsonLiveMap.fromLibraries(definitions);
-  const receipt = optionalMap.addLibraries({ maybe: { json: { later: "present" }, schema: later } });
+  const optionalMap = hsonLiveMap.create(definitions);
+  const receipt = optionalMap.admit({ maybe: { json: { later: "present" }, schema: later } });
   assert.equal(receipt.libraries.maybe.schema.get(), later);
   assert.deepEqual(receipt.libraries.maybe.snap(), { later: "present" });
   const groups: { maybe?: { json: { earlier: number }; schema: typeof earlier } } = {};
@@ -449,7 +449,7 @@ export async function library_evidence_cases() {
     assert.equal(optionalLocus.data.must("maybe", later).schema.get(), later);
   } finally { optionalLocus.dispose(); }
 
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: [1], parent: { value: { count: 1 } } } }, array: { json: [1] } });
+  const map = hsonLiveMap.create({ state: { json: { value: [1], parent: { value: { count: 1 } } } }, array: { json: [1] } });
   const state = map.data.must("state");
   const aggregate = internal_livemap_aggregate_authority(map);
   const before = map.capture(), issued = aggregate.identityEpoch().issued(), issuedBefore = enumerate_livemap_issued_quids(issued);
@@ -528,9 +528,9 @@ export async function library_evidence_cases() {
   map.batch(writer => { const checked = writer.data.must("state").at(["value"]).asArray(); expired = () => checked.array.push(9); });
   assert.throws(() => expired!(), /expired/i);
 
-  const staleMap = hsonLiveMap.fromLibraries({ old: { json: [1] } });
+  const staleMap = hsonLiveMap.create({ old: { json: [1] } });
   const stale = staleMap.data.must("old").at([]).asArray()!;
-  internal_livemap_aggregate_authority(staleMap).restorePortableLibraries(hsonLiveMap.fromLibraries({ next: { json: [2] } }).capture());
+  internal_livemap_aggregate_authority(staleMap).restorePortableLibraries(hsonLiveMap.create({ next: { json: [2] } }).capture());
   assert.throws(() => stale.snap(), /another map authority/i);
   assert.throws(() => stale.array.push(3), /another map authority/i);
 

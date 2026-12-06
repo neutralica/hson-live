@@ -155,16 +155,16 @@ function malformed_documents(): HsonNode[] {
   return values;
 }
 check("public initial roots and library additions reject repairs without publication", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p")) } });
+  const map = hsonLiveMap.create({ page: { document: root(node("p")) } });
   let notifications = 0; map.commits.observe(() => notifications++);
   const before = state(map);
   for (const input of malformed_documents()) {
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: input } }));
-    assert.throws(() => map.addLibraries({ rejected: { document: input } }));
+    assert.throws(() => hsonLiveMap.create({ page: { document: input } }));
+    assert.throws(() => map.admit({ rejected: { document: input } }));
     unchanged(map, before); assert.equal(notifications, 0);
   }
   const canonical = root(node("p", elem(str("x"))));
-  const accepted = map.addLibraries({ accepted: { document: canonical } }).commit;
+  const accepted = map.admit({ accepted: { document: canonical } }).commit;
   assert.equal(accepted.rev, before.revision + 1); assert.equal(notifications, 1);
   canonical.$_content.length = 0;
   same(internal_livemap_aggregate_authority(map).root(internal_livemap_aggregate_authority(map).libraries()[1]), root(node("html", elem(node("head"), node("body", elem(node("p", elem(str("x")))))))));
@@ -175,10 +175,10 @@ check("public and internal root boundaries never read getter or inherited QUID c
   const inherited: HsonNode = Object.create({ $_meta: { quid: "000000001" } }); inherited.$_tag = "p"; inherited.$_content = [];
   const tagGetter = root(); Object.defineProperty(tagGetter, "$_tag", { enumerable: true, get() { calls++; return "_hson_root"; } });
   const hidden = root(node("p")); child(hidden).$_meta = {}; Object.defineProperty(child(hidden).$_meta, "quid", { value: "000000001", enumerable: false });
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p")) } }); const before = state(map);
+  const map = hsonLiveMap.create({ page: { document: root(node("p")) } }); const before = state(map);
   for (const input of [getter, root(inherited), tagGetter, hidden]) {
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: input } }));
-    assert.throws(() => map.addLibraries({ rejected: { document: input } }));
+    assert.throws(() => hsonLiveMap.create({ page: { document: input } }));
+    assert.throws(() => map.admit({ rejected: { document: input } }));
     assert.throws(() => prepare_livemap_root(input, "document")); unchanged(map, before);
   }
   assert.equal(calls, 0);
@@ -194,12 +194,12 @@ check("owned data engine admits exact data and rejects array sorting or scalar-c
     assert.notEqual(built.aggregate.root(identity), input); same(built.aggregate.root(identity), expected);
   }
   const reversed = root(arr(val(1), val(2))); child(reversed).$_content.reverse();
-  const map = hsonLiveMap.fromLibraries({ state: { json: { value: 1 } } });
+  const map = hsonLiveMap.create({ state: { json: { value: 1 } } });
   const authority = internal_livemap_aggregate_authority(map); const before = state(map);
   for (const input of [reversed, root(obj(val(1))), root(obj(str("x"))), root(obj(obj())), root(obj(arr()))]) {
     assert.throws(() => prepare_livemap_root(input, "data"));
     assert.throws(() => make_livemap_from_canonical_libraries_internal([{ name: "rejected", family: "data", schema: ANY_DATA, root: input }]));
-    assert.throws(() => authority.addLibraries([{ name: "rejected", root: input, family: "data", hsonSchema: authority.librarySchema(authority.libraries()[0]) }]));
+    assert.throws(() => authority.admit([{ name: "rejected", root: input, family: "data", hsonSchema: authority.librarySchema(authority.libraries()[0]) }]));
     unchanged(map, before);
   }
   assert.equal(child(child(reversed)).$_meta?.index, "1");
@@ -217,21 +217,21 @@ check("document ROOT semantics, runtime attrs and caller isolation survive owner
   }
   for (const style of [" color: red ", {}, { width: { value: -0 } }, { width: { value: -0, unit: "" } }]) {
     const input = root(node("p")); Reflect.set(child(input), "$_attrs", { style });
-    same(body_root(hsonLiveMap.fromLibraries({ page: { document: input } }).doc.must("page").root()), child(input));
+    same(body_root(hsonLiveMap.create({ page: { document: input } }).doc.must("page").root()), child(input));
   }
   const styled = root({ ...node("p"), $_attrs: { n: -0, yes: true, nil: null, style: { width: { value: -0, unit: undefined } } } });
-  const page = hsonLiveMap.fromLibraries({ page: { document: styled } }).doc.must("page");
+  const page = hsonLiveMap.create({ page: { document: styled } }).doc.must("page");
   same(body_root(page.root()), child(styled));
   const style = body_root(page.root()).$_attrs?.style; assert.ok(style && typeof style === "object");
   const width = style.width; assert.ok(width && typeof width === "object");
   assert.equal(Object.hasOwn(width, "unit"), true); assert.equal(Object.is(width.value, -0), true);
   for (const value of [Infinity, -Infinity, NaN, undefined, {}]) {
     const bad = root(node("p")); Reflect.set(child(bad), "$_attrs", { value });
-    assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: bad } }));
+    assert.throws(() => hsonLiveMap.create({ page: { document: bad } }));
   }
 });
 check("raw insert and replace requests reject nested defects before owner/identity changes", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p", elem(node("b")))) } });
+  const map = hsonLiveMap.create({ page: { document: root(node("p", elem(node("b")))) } });
   const page = map.doc.must("page"); const target = { kind: "path" as const, path: [0, 0, 1, 0, 0, 0] };
   const identity = acquire_document_identity(page.document, { kind: "path", path: [0] });
   let notifications = 0; map.commits.observe(() => notifications++); const before = state(map);
@@ -257,7 +257,7 @@ check("raw insert and replace requests reject nested defects before owner/identi
   assert.equal(notifications, 1); assert.equal(identity.active, true);
 });
 check("staged raw content is qualified before envelope cloning and publication", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p", elem(node("b")))) } });
+  const map = hsonLiveMap.create({ page: { document: root(node("p", elem(node("b")))) } });
   let notifications = 0; map.commits.observe(() => notifications++); const before = state(map);
   let calls = 0;
   const getter = node("i"); Object.defineProperty(getter, "$_meta", { enumerable: true, get() { calls++; return { quid: "000000001" }; } });
@@ -283,7 +283,7 @@ check("staged raw content is qualified before envelope cloning and publication",
   assert.equal(notifications, 1);
 });
 check("same-epoch capability qualification is descriptor-safe and preserves sparse identity", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p")) } }); const page = map.doc.must("page");
+  const map = hsonLiveMap.create({ page: { document: root(node("p")) } }); const page = map.doc.must("page");
   const authority = internal_livemap_aggregate_authority(map); const library = authority.libraries()[0]; assert.ok(library);
   const identity = acquire_document_identity(page.document, { kind: "path", path: [0] });
   const quid = identity.snap()?.$_meta?.quid; assert.ok(quid);
@@ -300,7 +300,7 @@ check("same-epoch capability qualification is descriptor-safe and preserves spar
   assert.equal(calls, 0); unchanged(map, before); assert.equal(identity.active, true);
 });
 check("same-epoch installation binds provenance to the actual admitted private graph", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p")) } });
+  const map = hsonLiveMap.create({ page: { document: root(node("p")) } });
   const authority = internal_livemap_aggregate_authority(map); const library = authority.libraries()[0]; assert.ok(library);
   const before = state(map); let installs = 0;
   const controller: LiveMapDocumentInstallController = {
@@ -322,7 +322,7 @@ check("same-epoch installation binds provenance to the actual admitted private g
   assert.equal(installs, 0); unchanged(map, before);
 });
 check("capture install rejects malformed roots atomically and preserves new-epoch policy", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p")) } });
+  const map = hsonLiveMap.create({ page: { document: root(node("p")) } });
   const authority = internal_livemap_aggregate_authority(map); const library = authority.libraries()[0]; assert.ok(library);
   const before = state(map); let installs = 0;
   const controller: LiveMapDocumentInstallController = {
@@ -352,12 +352,12 @@ check("public library source selection evaluates changing configuration getters 
   const forged = root({ ...node("p"), $_meta: { quid: "000000001" } });
   const expectedForged = admit_owned_livemap_root(forged, "document");
   let reads = 0;
-  const map = hsonLiveMap.fromLibraries({ page: { get document() { return ++reads <= 2 ? "<p/>" : forged; } } });
+  const map = hsonLiveMap.create({ page: { get document() { return ++reads <= 2 ? "<p/>" : forged; } } });
   assert.equal(reads, 1); same(body_root(map.doc.must("page").root()), node("p"));
   assert.deepEqual(state(map).issued, []); assert.deepEqual(state(map).overlays, [[]]);
   assert.equal(map.doc.must("page").document.byQuid("000000001"), undefined); same(forged, expectedForged);
   let outerReads = 0;
-  const selected = hsonLiveMap.fromLibraries({ get page() { return ++outerReads === 1 ? { document: "<p/>" } : { document: forged }; } });
+  const selected = hsonLiveMap.create({ get page() { return ++outerReads === 1 ? { document: "<p/>" } : { document: forged }; } });
   assert.equal(outerReads, 1); same(body_root(selected.doc.must("page").root()), node("p"));
   assert.deepEqual(state(selected).issued, []);
 });
@@ -366,12 +366,12 @@ check("selected public raw QUID rejects even when a later configuration read wou
   const expected = admit_owned_livemap_root(forged, "document");
   let reads = 0; let published: LiveMap | undefined;
   const definition = { get document() { return ++reads === 1 ? forged : "<p/>"; } };
-  assert.throws(() => { published = hsonLiveMap.fromLibraries({ page: definition }); }, error => error instanceof TransformError
+  assert.throws(() => { published = hsonLiveMap.create({ page: definition }); }, error => error instanceof TransformError
     && error.code === "PORTABLE_RUNTIME_QUID_FORBIDDEN");
   assert.equal(published, undefined); assert.equal(reads, 1); same(forged, expected);
   let semanticCalls = 0;
   const accessor = root(node("p")); Object.defineProperty(child(accessor), "$_meta", { enumerable: true, get() { semanticCalls++; return { quid: "000000001" }; } });
-  assert.throws(() => hsonLiveMap.fromLibraries({ page: { get document() { return accessor; } } }));
+  assert.throws(() => hsonLiveMap.create({ page: { get document() { return accessor; } } }));
   assert.equal(semanticCalls, 0);
 });
 check("selected canonical source is privately admitted and configuration combinations remain valid", () => {
@@ -381,7 +381,7 @@ check("selected canonical source is privately admitted and configuration combina
     state: { get json() { dataReads++; return { count: -0, list: [true, null] }; } },
     empty: { document: root(node("html")) },
   };
-  const map = hsonLiveMap.fromLibraries(definitions);
+  const map = hsonLiveMap.create(definitions);
   assert.equal(reads, 1); assert.equal(schemaReads, 1); assert.equal(dataReads, 1);
   assert.equal(map.doc.must("page").schema.get(), ANY_DOCUMENT); same(map.doc.must("empty").root(), root(node("html", elem(node("head"), node("body")))));
   const before = state(map); input.$_content.length = 0; unchanged(map, before);
@@ -390,25 +390,25 @@ check("selected canonical source is privately admitted and configuration combina
   let inheritedReads = 0;
   const inheritedSchema: { document: string } = Object.create({ get schema() { inheritedReads++; return ANY_DOCUMENT; } });
   inheritedSchema.document = "<p/>";
-  same(body_root(hsonLiveMap.fromLibraries({ page: inheritedSchema }).doc.must("page").root()), node("p"));
+  same(body_root(hsonLiveMap.create({ page: inheritedSchema }).doc.must("page").root()), node("p"));
   assert.equal(inheritedReads, 1);
   const contradictory = { document: "<p/>" }; Reflect.set(contradictory, "data", {});
-  assert.throws(() => hsonLiveMap.fromLibraries({ bad: contradictory }));
+  assert.throws(() => hsonLiveMap.create({ bad: contradictory }));
 });
 check("library addition shares stable selection and rejects forged additions atomically", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: "<p/>" } });
+  const map = hsonLiveMap.create({ page: { document: "<p/>" } });
   const handle = acquire_document_identity(map.doc.must("page").document, { kind: "path", path: [0] });
   const authority = internal_livemap_aggregate_authority(map); const library = authority.libraries()[0]; assert.ok(library);
   const capability = capture_internal_document(map, "page", { identity: "same-epoch" });
   let notifications = 0; map.commits.observe(() => notifications++); const before = state(map);
   const forged = root({ ...node("p"), $_meta: { quid: "000000001" } });
   let reads = 0;
-  assert.throws(() => map.addLibraries({ earlier: { document: "<q/>" }, rejected: { get document() { return ++reads === 1 ? forged : "<p/>"; } } }),
+  assert.throws(() => map.admit({ earlier: { document: "<q/>" }, rejected: { get document() { return ++reads === 1 ? forged : "<p/>"; } } }),
     error => error instanceof TransformError && error.code === "PORTABLE_RUNTIME_QUID_FORBIDDEN");
   assert.equal(reads, 1); unchanged(map, before); assert.equal(notifications, 0); assert.equal(handle.active, true);
   assert.equal(validate_livemap_document_admission(authority.identityEpoch(), capability, "same-epoch", () => authority.documentCaptureContinuity(library)), "same-epoch");
   let acceptedReads = 0;
-  map.addLibraries({ accepted: { get document() { return ++acceptedReads === 1 ? "<q/>" : forged; } } });
+  map.admit({ accepted: { get document() { return ++acceptedReads === 1 ? "<q/>" : forged; } } });
   assert.equal(acceptedReads, 1); assert.equal(map.rev, before.revision + 1); assert.equal(notifications, 1);
   same(body_root(map.doc.must("accepted").root()), node("q"));
   assert.deepEqual(state(map).issued, before.issued); assert.deepEqual(state(map).overlays, [...before.overlays, []]);
@@ -420,7 +420,7 @@ function insert_instruction(content: HsonNode = node("i")): LiveMapGraphInsertCo
   return { domain: "graph", op: "insert-content", target: { kind: "path", path: validate_document_path([0, 0, 1, 0, 0, 0]) }, index: 1, content };
 }
 function mutation_fixture() {
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p", elem(node("b")))) } });
+  const map = hsonLiveMap.create({ page: { document: root(node("p", elem(node("b")))) } });
   const handle = acquire_document_identity(map.doc.must("page").document, { kind: "path", path: [0] });
   const authority = internal_livemap_aggregate_authority(map); const library = authority.libraries()[0]; assert.ok(library);
   const capability = capture_internal_document(map, "page", { identity: "same-epoch" });
@@ -478,7 +478,7 @@ check("selected raw staged content rejects hidden/accessor storage and public QU
   }
 });
 check("staging retains one private instruction after caller changes every selected field", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p", elem(node("b")))) } });
+  const map = hsonLiveMap.create({ page: { document: root(node("p", elem(node("b")))) } });
   let notifications = 0; map.commits.observe(() => notifications++);
   const input = node("i", elem(str("a"), str(""), str("π"))); const operation = insert_instruction(input);
   map.batch(writer => {
@@ -491,7 +491,7 @@ check("staging retains one private instruction after caller changes every select
   assert.equal(map.rev, 1); assert.equal(notifications, 1);
 });
 check("canonical insert, replace and remove instructions retain batch behavior", () => {
-  const map = hsonLiveMap.fromLibraries({ page: { document: root(node("p", elem(node("b"), node("u")))) } });
+  const map = hsonLiveMap.create({ page: { document: root(node("p", elem(node("b"), node("u")))) } });
   const handle = acquire_document_identity(map.doc.must("page").document, { kind: "path", path: [0] });
   let notifications = 0; map.commits.observe(() => notifications++);
   const target = { kind: "path" as const, path: validate_document_path([0, 0, 1, 0, 0, 0]) };
@@ -544,7 +544,7 @@ function redirect_exposed_paths(exposed: Set<object>, callerPath: readonly numbe
 for (const [label, prototype] of [["Object.prototype", Object.prototype], ["Array.prototype", Array.prototype]] as const) {
   for (const index of [0, 1] as const) {
     check(`instruction queue owns index ${index} against ${label} setters`, () => {
-      const map = hsonLiveMap.fromLibraries({ page: { document: root(node("main", elem(node("p", elem(node("b"))), node("q", elem(node("u")))))) } });
+      const map = hsonLiveMap.create({ page: { document: root(node("main", elem(node("p", elem(node("b"))), node("q", elem(node("u")))))) } });
       let notifications = 0; map.commits.observe(() => notifications++);
       const instruction = insert_instruction(node("i"));
       Reflect.set(instruction.target, "path", validate_document_path([0, 0, 1, 0, 0, 0, 0, 0]));
@@ -561,7 +561,7 @@ for (const [label, prototype] of [["Object.prototype", Object.prototype], ["Arra
       same(body_root(map.doc.must("page").root()), node("main", elem(node("p", elem(node("b"), node("i"))), node("q", elem(node("u"))))));
       assert.equal(map.rev, 1); assert.equal(notifications, 1);
 
-      const nested = hsonLiveMap.fromLibraries({ page: { document: root(node("main", elem(
+      const nested = hsonLiveMap.create({ page: { document: root(node("main", elem(
         node("div", elem(node("section", elem(node("b"))))), node("div", elem(node("section", elem(node("u"))))),
       ))) } });
       let nestedNotifications = 0; nested.commits.observe(() => nestedNotifications++);

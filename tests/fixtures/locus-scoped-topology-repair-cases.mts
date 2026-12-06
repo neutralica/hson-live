@@ -5,7 +5,7 @@ import { Hson, hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import type { LiveMap, LiveMapDefinitions, LiveMapLibraryAddOperation } from "../../src/types/livemap.types.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
 import { enumerate_livemap_issued_quids as issued } from "../../src/api/livemap/livemap.identity-epoch.ts";
-import { prepare_hosted_livemap_library_add_internal as prepare } from "../../src/api/livemap/livemap.libraries.ts";
+import { prepare_hosted_livemap_library_add_internal as prepare } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { opaque_document_stylesheet } from "../../src/internal/css/opaque-stylesheet.ts";
 import { review_admission_management } from "./h0b-review-admission-management.mts";
 
@@ -14,7 +14,7 @@ const parts = { parts: {
   panel: { kind: "document", document: '<section hson:part @:root <hson-part at="leaf"/>/>' },
 } } as const;
 const page = { document: '<main @:root <hson-part @:slot lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>' };
-function initial() { return hsonLiveMap.fromLibraries({ parts, initial: { json: 0 } }); }
+function initial() { return hsonLiveMap.create({ parts, initial: { json: 0 } }); }
 function scopes(map: LiveMap, name: string) {
   const a = authority(map), index = a.hostedRegistry().libraries.findIndex(entry => entry.name === name);
   return a.documentScopes(a.libraries()[index]!);

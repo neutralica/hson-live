@@ -9,7 +9,7 @@ function behaviorError(result: LocalBehaviorResult) {
 
 /** Run the same eventless registry contract in Node and in a Worker. */
 export async function local_behavior_cases() {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { count: 0 } }, page: { document: "<main/>" } });
+  const map = hsonLiveMap.create({ state: { json: { count: 0 } }, page: { document: "<main/>" } });
   const snapshot = map.capture(), cut = map.cut({ html: "page" });
   const { actions } = map;
   assert.equal("behaviors" in map, false);

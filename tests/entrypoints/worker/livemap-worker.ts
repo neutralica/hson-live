@@ -14,13 +14,13 @@ import {
   type LiveMapProjectedMutationErrorCode,
 } from "hson-live/livemap";
 
-const map = hsonLiveMap.fromLibraries({
+const map = hsonLiveMap.create({
   state: {
     json: { ready: true, items: [1, 2] },
     schema: Hson.schema`<hson:schema:data <object <'ready' <boolean> 'items' <array <number>>>>>`,
   },
 });
-const pointerParts = hsonLiveMap.fromLibraries({
+const pointerParts = hsonLiveMap.create({
   controls: { parts: { handle: { kind: "document", document: Hson.document`<button hson:part event:press event:release/>`,
     events: { press: "<hson:event on:pointer:down local:move x:num=^{pointer.clientX} <> >",
       release: "<hson:event on:key:up local:move code:str=^{key.code} shift:data=^{key.shiftKey} <> >" } } } },
@@ -30,7 +30,7 @@ pointerParts.actions.define("move", (_ctx, args) => args, { args: { required: tr
 const state = map.data.must("state");
 // @ts-expect-error Data Libraries do not expose document QUAD access.
 state.q("member");
-const quadDocument = hsonLiveMap.fromLibraries({ page: { document: Hson.document`<main @:main/>` } }).doc.must("page");
+const quadDocument = hsonLiveMap.create({ page: { document: Hson.document`<main @:main/>` } }).doc.must("page");
 quadDocument.listen.event('<hson:event on:key:down local:SHORTCUT pressed:str=^{key.key} <> >') satisfies string;
 quadDocument.listen.on("keydown", event => { event satisfies unknown; }).off();
 quadDocument.listen.window.onKeyDown(event => { event satisfies unknown; }).off();
@@ -61,16 +61,16 @@ empty.actions.define("compute", async (_ctx, args) => ({ value: args?.entries()?
 const execution: Promise<LocalBehaviorResult> = empty.actions.trigger("compute", { value: -0 });
 void execution;
 void empty.capture();
-const added = empty.addLibraries({ runtimePage: { document: Hson.document`<main/>` }, runtimeState: { json: 1 } });
+const added = empty.admit({ runtimePage: { document: Hson.document`<main/>` }, runtimeState: { json: 1 } });
 void added.commit.operations;
 void added.libraries.runtimePage.render();
 const runtimePage = empty.doc.must("runtimePage");
 if (runtimePage.mode === "document") { void runtimePage.document.root(); void runtimePage.render(); }
-const scalar = hsonLiveMap.fromLibraries({ value: { json: 1, schema: ANY_DATA } });
+const scalar = hsonLiveMap.create({ value: { json: 1, schema: ANY_DATA } });
 void scalar.data.must("value").at([]).asScalar();
 void ANY_DOCUMENT.toHson();
 
-const documentMap = hsonLiveMap.fromLibraries({
+const documentMap = hsonLiveMap.create({
   page: { document: `<html <head/> <body <main <button id="target" "Save"/>/>/>/>`, schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" attrs <props <id "string">> content "string">]>>]>>]>>` as import("hson-live/hson").HsonSchemaData) },
 });
 const page = documentMap.doc.must("page");
@@ -119,7 +119,7 @@ map.cut({ documents: ["state"] });
 // @ts-expect-error Data libraries have no document rendering capability.
 state.render();
 
-const selections = hsonLiveMap.fromLibraries({
+const selections = hsonLiveMap.create({
   state: { json: 1 }, page: { document: "<main/>" }, admin: { document: "<aside/>" },
 });
 const known = selections.cut({ data: ["state"], documents: ["page"], html: "page" });
@@ -135,7 +135,7 @@ selections.cut({ html: "state" });
 selections.cut({ documents: ["admin"], html: "page" });
 // @ts-expect-error Empty document selections cannot produce HTML.
 selections.cut({ documents: [], html: "page" });
-selections.addLibraries({ later: { document: "<section/>" }, laterState: { json: 2 } });
+selections.admit({ later: { document: "<section/>" }, laterState: { json: 2 } });
 const later = selections.cut({ data: ["laterState"], documents: ["later"], html: "later" });
 const laterName: "later" = later.document;
 void laterName;
@@ -154,7 +154,7 @@ void optionalCut.libs;
 void optionalCut.html;
 
 const optionalDefinitions: { state: { json: number }; optionalPage?: { document: string } } = { state: { json: 1 } };
-const optionalReceipt = hsonLiveMap.create().addLibraries(optionalDefinitions);
+const optionalReceipt = hsonLiveMap.create().admit(optionalDefinitions);
 optionalReceipt.libraries.state.snap();
 optionalReceipt.commit.operations;
 // @ts-expect-error Worker consumers must narrow optional admitted membership.
@@ -166,3 +166,14 @@ map.batch(writer => {
   // @ts-expect-error Staged refinement supplies commands, not live observations.
   items.asArray().snap();
 });
+
+import { hsonLiveMap as nativeMap } from "hson-live/livemap/data";
+import { documentAuthoring } from "hson-live/livemap/authoring";
+
+const native = nativeMap.create({ initial: { json: { count: -0 } } });
+native.data.initial.at(["count"]).set(1);
+native.admit({ next: { json: 2 } }).libraries.next.snap();
+native.admit({ page: { document: "<main/>" } }, documentAuthoring).libraries.page.render();
+nativeMap.create({ page: { document: "<main/>" } }, documentAuthoring).doc.page.render();
+// @ts-expect-error The native creation import requires an explicit authoring capability for Documents.
+nativeMap.create({ page: { document: "<main/>" } });

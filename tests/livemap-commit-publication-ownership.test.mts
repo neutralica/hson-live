@@ -61,7 +61,7 @@ function graph_op(commit: LiveMapCommit): PublishedGraphOp {
 }
 
 await check("Data observer attempts cannot change later observers, returned commits or revisions", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { items: [], other: 0 } } });
+  const map = hsonLiveMap.create({ state: { json: { items: [], other: 0 } } });
   const state = map.data.must("state"), accepted = [{ deep: { values: [-0, 1] } }];
   const publications: LiveMapCommit[] = [];
   let first: LiveMapCommit | undefined, watches = 0;
@@ -101,7 +101,7 @@ const dataRoutes: ReadonlyArray<readonly [string, (state: LiveMapDataLibrary) =>
   ["rename", state => state.at([]).asObject()!.object.renameKey("object", "renamed")],
 ];
 for (const [name, write] of dataRoutes) await check(`Data ${name} protects all previous, next, removed and inserted values`, () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { items: [{ deep: [1] }, { deep: [2] }], object: { nested: [-0] } } } });
+  const map = hsonLiveMap.create({ state: { json: { items: [{ deep: [1] }, { deep: [2] }], object: { nested: [-0] } } } });
   const state = map.data.must("state");
   let expected: LiveMapCommit | undefined, second: LiveMapCommit | undefined;
   map.commits.observe(commit => { expected = structuredClone(commit); attack(commit); });
@@ -117,7 +117,7 @@ for (const [name, write] of dataRoutes) await check(`Data ${name} protects all p
 });
 
 await check("early Data feeds cannot change later feeds, commit observers or returned operations", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { items: [] } } });
+  const map = hsonLiveMap.create({ state: { json: { items: [] } } });
   const items = map.data.must("state").at(["items"]);
   let expected: LiveMapCommit | undefined, laterFeed: LiveMapCommit | undefined, observed: LiveMapCommit | undefined;
   let firstOp: LiveMapDataOp | undefined, laterOp: LiveMapDataOp | undefined;
@@ -136,7 +136,7 @@ await check("early Data feeds cannot change later feeds, commit observers or ret
 });
 
 await check("batch return and observer descriptions own every accepted operation", () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { items: [], other: [] } } });
+  const map = hsonLiveMap.create({ state: { json: { items: [], other: [] } } });
   let expected: LiveMapCommit | undefined, observed: LiveMapCommit | undefined, publications = 0;
   map.commits.observe(commit => { expected = structuredClone(commit); attack(commit); });
   map.commits.observe(commit => { publications += 1; observed = commit; });
@@ -163,7 +163,7 @@ const content = (): HsonNode => {
 const documentMainPath = [1, 0] as const;
 const documentMainFirstChildPath = [...documentMainPath, 0] as const;
 for (const route of ["insert", "replace", "attrs"] as const) await check(`Document ${route} remains intact across aggregate and Document observers and Mirror`, () => {
-  const map: LiveMap = hsonLiveMap.fromLibraries({ page: { document: "<main <p/>/>" } });
+  const map: LiveMap = hsonLiveMap.create({ page: { document: "<main <p/>/>" } });
   const page = map.doc.must("page");
   let expected: PublishedGraphOp | undefined, second: PublishedGraphOp | undefined, documentSecond: unknown;
   let publications = 0, documentPublications = 0, watches = 0;
@@ -237,7 +237,7 @@ await check("Document Library addition protects opaque stylesheet contributions 
     attack(css);
   });
   map.commits.observe(commit => { publications += 1; later = commit; });
-  const returned = map.addLibraries({ page: { document: "<main/>", stylesheet: "main { color: red; }" } }).commit;
+  const returned = map.admit({ page: { document: "<main/>", stylesheet: "main { color: red; }" } }).commit;
   assert.deepEqual(later, expected);
   assert.deepEqual(returned, expected);
   assert.equal(first?.operations[0]?.operation, returned.operations[0]?.operation);
@@ -268,7 +268,7 @@ await check("multi-Library Data, Parts and scoped Document topology owns nested 
   let publications = 0;
   map.commits.observe(commit => { expected = structuredClone(commit); attack(commit); });
   map.commits.observe(commit => { publications += 1; later = commit; });
-  const returned = map.addLibraries({
+  const returned = map.admit({
     state: { json: { values: [-0, 1] } },
     parts: { parts: { badge: { kind: "document", document: '<b hson:part @:label "accepted"/>', stylesheet: ':scope{color:red}' } } },
     page: { document: '<main <hson-part lib="parts" at="badge"/>/>', stylesheet: "main{margin:0}" },
@@ -288,7 +288,7 @@ await check("multi-Library Data, Parts and scoped Document topology owns nested 
   assert.match(page.css.snapshot(), /color:red/);
   assert.doesNotMatch(page.hson(), /corrupted|hson-part/);
   assert.deepEqual([map.rev, publications], [1, 1]);
-  assert.throws(() => map.addLibraries({ state: { json: {} } }), /already|duplicate|exists/i);
+  assert.throws(() => map.admit({ state: { json: {} } }), /already|duplicate|exists/i);
   assert.deepEqual([map.rev, publications], [1, 1]);
   map.data.must("state").at(["values", 1]).set(2);
   const authority = create_locus_hosted_aggregate_internal({ map, scopedDocuments: true });
@@ -301,7 +301,7 @@ await check("multi-Library Data, Parts and scoped Document topology owns nested 
 });
 
 await check("Locus before-install observers receive the immutable commit later published", async () => {
-  const map = hsonLiveMap.fromLibraries({ state: { json: { items: [] } } });
+  const map = hsonLiveMap.create({ state: { json: { items: [] } } });
   let expected: HostedAggregateCommit | undefined, observed: HostedAggregateCommit | undefined;
   let preparations = 0, publications = 0;
   const authority = create_locus_hosted_aggregate_internal({ map, beforeInstall(_transition, commit) {
@@ -322,7 +322,7 @@ await check("Locus before-install observers receive the immutable commit later p
 });
 
 await check("hosted mixed Data, Document and CSS descriptions resist earlier authority listeners", async () => {
-  const map: LiveMap = hsonLiveMap.fromLibraries({ state: { json: { items: [] } }, page: { document: "<main/>" } });
+  const map: LiveMap = hsonLiveMap.create({ state: { json: { items: [] } }, page: { document: "<main/>" } });
   const page = map.doc.must("page"), mirror = hsonMirror(page);
   const authority = create_locus_hosted_aggregate_internal({ map });
   let expected: HostedAggregateCommit | undefined, later: HostedAggregateCommit | undefined;

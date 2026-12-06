@@ -30,7 +30,7 @@ function check(name: string, run: () => void): void {
 }
 
 function governed() {
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     state: { json: { account: { id: "ada" }, age: 37 }, schema: StateSchema },
     colors: { json: { value: "#blue" }, schema: ColorsSchema },
   });

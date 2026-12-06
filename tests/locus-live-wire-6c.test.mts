@@ -22,7 +22,7 @@ import { test } from "node:test";
 
 await test("Live socket wire preserves projected state and authority", async () => {
   const Schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
-  const map = hsonLiveMap.fromLibraries({
+  const map = hsonLiveMap.create({
     A: { json: { value: "A0" }, schema: Schema },
     B: { json: { value: "B0" }, schema: Schema },
     PRIVATE_NAME_SENTINEL: { json: { value: "PRIVATE_ROOT_SENTINEL" }, schema: Schema },
@@ -229,7 +229,7 @@ await test("Live socket wire preserves projected state and authority", async () 
   server.dispose();
 
   // An envelope that only exceeds the recipient's frame limit invalidates that feed.
-  const probeMap = hsonLiveMap.fromLibraries({ A: { json: { value: "A0" }, schema: Schema } });
+  const probeMap = hsonLiveMap.create({ A: { json: { value: "A0" }, schema: Schema } });
   const probe = internal_livemap_aggregate_authority(probeMap);
   const probeInitial = capture_current_test_snapshot(probe);
   const probePolicy = make_locus_hosted_projection_policy(probeInitial.registry, probeInitial.authority,
@@ -246,7 +246,7 @@ await test("Live socket wire preserves projected state and authority", async () 
       incarnationId: probeEffective.authority.incarnationId, registryDigest: projected.commit.registryDigest,
       commit: projected.commit }, format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT })).byteLength;
   assert.ok(projectedBytes > oldBytes + 1);
-  const tightMap = hsonLiveMap.fromLibraries({ A: { json: { value: "A0" }, schema: Schema } });
+  const tightMap = hsonLiveMap.create({ A: { json: { value: "A0" }, schema: Schema } });
   const tightServer = create_locus_hosted_aggregate_authority_internal({ map: tightMap, libraries: [{ name: "A", ownership: "shared" }],
     defaultProjection: { libraries: ["A"] }, authorizeProjection: () => ({ libraries: ["A"] }),
     maxWireBytes: oldBytes + 1 });
@@ -268,7 +268,7 @@ await test("Live socket wire preserves projected state and authority", async () 
   tightServer.dispose();
 
   const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-  const interactionMap = hsonLiveMap.fromLibraries({
+  const interactionMap = hsonLiveMap.create({
     page: { document: "<main/>", schema: PageSchema },
     hiddenDoc: { document: "<main/>", schema: PageSchema },
   });
@@ -305,7 +305,7 @@ await test("Live socket wire preserves projected state and authority", async () 
   assert.equal(interactionProgress.includes("HIDDEN_INTERACTION_TWO_WIRE_SENTINEL"), false);
   interactionServer.dispose();
   for (const invalid of invalid_tagged_graphs) {
-    const source = hsonLiveMap.fromLibraries({ page: { document: "<main/>", schema: Hson.schema`<hson:schema:document any>` } });
+    const source = hsonLiveMap.create({ page: { document: "<main/>", schema: Hson.schema`<hson:schema:document any>` } });
     const server = create_locus_hosted_aggregate_authority_internal({ map: source,
       libraries: [{ name: "page", ownership: "shared" }], defaultProjection: { libraries: ["page"] },
       authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }) });

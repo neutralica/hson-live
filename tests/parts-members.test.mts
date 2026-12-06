@@ -52,15 +52,15 @@ import { hsonLiveMap as root } from 'hson-live';
 import { hsonLiveMap } from 'hson-live/livemap';
 import { Hson, ANY_DATA } from 'hson-live/hson';
 assert.equal(root, hsonLiveMap);
-const map = hsonLiveMap.fromLibraries({components: {parts: {submit: {kind: 'document', document: '<button hson:part/>'}}}});
+const map = hsonLiveMap.create({components: {parts: {submit: {kind: 'document', document: '<button hson:part/>'}}}});
 assert.equal(map.parts.components.submit.snap().document, '<button hson:part/>');
 assert.equal('render' in map.parts.components.submit, false);
 const invocation = map.parts.components.submit.write();
 assert.equal(invocation, map.parts.components.at(['submit']).write());
-map.addLibraries({page: {document: invocation}});
+map.admit({page: {document: invocation}});
 assert.match(JSON.stringify(map.doc.must('page').root()), /button/);
 const RecordSchema = Hson.schema\`<hson:schema:data <object <'count' <number> 'label' <string>>>>\`;
-const direct = hsonLiveMap.fromLibraries({components: {parts: {
+const direct = hsonLiveMap.create({components: {parts: {
   record: {kind: 'document', document: '<p hson:part data:d="%{incoming}" "^{d.label}:^{d.count}"/>'}
 }}});
 const record = {count: 42, label: 'Example'};
@@ -70,9 +70,9 @@ const carrier = Hson.data.from(record);
 assert.equal(RecordSchema.certify(carrier), carrier);
 assert.ok(RecordSchema.certify(record).equals(carrier));
 assert.ok(ANY_DATA.certify(-0).equals(Hson.data.parse\`-0\`));
-direct.addLibraries({page: {document: directSource}});
+direct.admit({page: {document: directSource}});
 assert.ok(direct.doc.must('page').render().includes('<p>Example:42</p>'));
-const styled = hsonLiveMap.fromLibraries({parts:{parts:{
+const styled = hsonLiveMap.create({parts:{parts:{
   ordinary:{kind:'document',document:'<b hson:part/>',stylesheet:'b{color:blue}'},
   optional:{kind:'document',document:'<p hson:part part:optional data:d="%{payload}" "^{d.title}"/>',stylesheet:'p{color:red}'},
 }},page:{document:'<main <i/>/>'}});

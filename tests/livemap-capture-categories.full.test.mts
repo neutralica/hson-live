@@ -26,7 +26,7 @@ function check(name: string, run: () => void): void {
 const exact = (source: string) => admit_exact_runtime_livemap_libraries({
   page: { document: parse_hson_exact_runtime(`<html <head/> <body ${source}/>/>`, { allowTopLevelDocumentText: true }), schema: source.includes("<i ") ? Nested : Empty },
 });
-const ordinary = (source: string) => hsonLiveMap.fromLibraries({ page: { document: source, schema: Empty } });
+const ordinary = (source: string) => hsonLiveMap.create({ page: { document: source, schema: Empty } });
 
 check("registry capture is portable and QUID-free", () => {
   const capture = exact(`<main @${Q1}/>`).capture();
@@ -81,7 +81,7 @@ check("restore of same registry captures exact canonical state", () => {
 check("different registry snapshot requires fresh installation", () => {
   const target = ordinary("<main/>");
   const oldPage = target.doc.must("page");
-  const other = hsonLiveMap.fromLibraries({ other: { document: "<main/>", schema: Empty } });
+  const other = hsonLiveMap.create({ other: { document: "<main/>", schema: Empty } });
   const before = target.capture();
   assert.throws(() => target.restore(other.capture()), /current Library topology/);
   assert.deepEqual(target.capture(), before);

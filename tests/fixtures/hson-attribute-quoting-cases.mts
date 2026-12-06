@@ -137,7 +137,7 @@ export function run_attribute_quoting_cases(): number {
   const part = (document: string): { kind: "document"; document: string } => ({ kind: "document", document });
   for (const quoted of [false, true]) {
     const operand = (value: string) => quoted ? JSON.stringify(value) : value;
-    const map = hsonLiveMap.fromLibraries({ components: { parts: {
+    const map = hsonLiveMap.create({ components: { parts: {
       outer: part(`<section hson:part data:rows=${operand('%{items}')} doc:content=${operand('%{body}')} title=${operand('%{title}')}
         <b for:item:index=${operand('^{rows}')} data-index=${operand('^{index}')} "^{item.label}"/>
         <hson-part at=${operand('leaf')} title=${operand('^{rows[0].label}')} info:data=${operand('^{rows[0]}')}/>
@@ -148,13 +148,13 @@ export function run_attribute_quoting_cases(): number {
     } }, page: { document: `<hson-part lib=${operand('components')} at=${operand('outer')} title="Heading"
       items:data=${JSON.stringify('«<label "item">»')} body:doc=${JSON.stringify('<i "body"/>')}/>` } });
     assert.equal(map.doc.must('page').render(), '<!doctype html><html><head></head><body><section title="Heading"><b data-index="0">item</b><p title="item">item</p><i>body</i><aside at="anything/a/b" lib="unresolvable/a/b"></aside></section></body></html>');
-    const qualified = hsonLiveMap.fromLibraries({ components: { parts: { leaf: part('<p hson:part title=%{bar}/>' ) } },
+    const qualified = hsonLiveMap.create({ components: { parts: { leaf: part('<p hson:part title=%{bar}/>' ) } },
       page: { document: `<hson-part at=${operand('components/leaf')} bar="whole"/>` } });
     assert.equal(qualified.doc.must('page').render(), '<!doctype html><html><head></head><body><p title="whole"></p></body></html>');
     checks += 2;
   }
   const library = 'part 雪', member = 'na "& 雪';
-  const unusual = hsonLiveMap.fromLibraries({ [library]: { parts: { [member]: part('<p hson:part "kept"/>') } },
+  const unusual = hsonLiveMap.create({ [library]: { parts: { [member]: part('<p hson:part "kept"/>') } },
     page: { document: `<hson-part lib=${JSON.stringify(library)} at=${JSON.stringify(member)}/>` } });
   assert.equal(unusual.doc.must('page').render(), '<!doctype html><html><head></head><body><p>kept</p></body></html>');
   return checks + 1;

@@ -9,7 +9,7 @@ import { normalize_document_root } from "../../src/api/livemap/livemap.document.
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
 import { prepare_document_install } from "../../src/api/livemap/livemap.document.install.ts";
-import { prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.libraries.ts";
+import { prepare_hosted_livemap_library_add_internal as hostedAdd } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { encode_hosted_root, encode_scoped_effect_graph_operation, type PortableAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
@@ -21,7 +21,7 @@ export function complete_document_cases(check: (name: string, run: () => void) =
     for (const source of ['<html <head/> <body/>/>', '<html <body/>/>', '<html <head/>/>', '<html/>', '<body/>', '<head <title "Welcome"/>/>', '<main <h1 "Welcome"/>/>', '<html <main/>/>', '<html <head/> <main/> <aside/>/>']) {
       const input = graph(source), before = JSON.stringify(input), completed = complete_document(input);
       assert.equal(JSON.stringify(input), before); assert.equal(complete_document(completed), completed);
-      const map = hsonLiveMap.fromLibraries({ page: { document: source } });
+      const map = hsonLiveMap.create({ page: { document: source } });
       assert_complete_document(doc(map).root());
       assert.match(doc(map).render(), /^<!doctype html><html><head>/);
       assert.equal(owner(map).documentOverlay(owner(map).libraries()[0]!).size, 0);
@@ -29,19 +29,19 @@ export function complete_document_cases(check: (name: string, run: () => void) =
     const input = graph('<html <head/> <body <main/>/>/>');
     assert.equal(complete_document(input), input);
     for (const source of ['"text"', '""', '<main/><aside/>', '<head/><main/>', '<html <head/><head/>/>', '<html <body/><body/>/>', '<html <body/><main/>/>', '<html <main/><head/>/>', '<html <title "No guessing"/>/>', '<main <body/>/>', '<html <html/>/>', '<p <div/>/>', '<button <button/>/>', '<table <div/>/>', '<select <div/>/>', '<img <span/>/>', '<svg <div/>/>']) {
-      assert.throws(() => hsonLiveMap.fromLibraries({ page: { document: source } }), source);
+      assert.throws(() => hsonLiveMap.create({ page: { document: source } }), source);
     }
   });
   check("complete Document: root Parts and receiving coordinates belong to authored subjects", () => {
     for (const source of ['<html hson:part @:root/>', '<head hson:part @:root/>', '<body hson:part @:root/>', '<main hson:part @:root/>']) {
-      const map = hsonLiveMap.fromLibraries({ parts: { parts: { page: part(source) } }, page: { document: '<hson-part @:received lib="parts" at="page"/>' } });
+      const map = hsonLiveMap.create({ parts: { parts: { page: part(source) } }, page: { document: '<hson-part @:received lib="parts" at="page"/>' } });
       const rootPath = source.startsWith('<html') ? [0] : source.startsWith('<head') ? [0,0,0] : source.startsWith('<body') ? [0,0,1] : [0,0,1,0,0];
       assert.deepEqual(lookup(doc(map), 'received')!.path, rootPath);
       const authority = owner(map), state = authority.scopedDocumentState(authority.libraries()[1]!);
       assert.deepEqual(state.scopes.occurrences[0]!.root, rootPath);
       assert.equal(authority.documentOverlay(authority.libraries()[1]!).size, 1);
     }
-    const map = hsonLiveMap.fromLibraries({ parts: { parts: {
+    const map = hsonLiveMap.create({ parts: { parts: {
       page: { ...part('<main hson:part @:root <hson-part @:nested at="child" label="%{label}"/>/>'), css: { color: 'red' } },
       child: { ...part('<button hson:part @:button "%{label}"/>'), css: { color: 'blue' } },
     } }, page: { document: '<hson-part @:page lib="parts" at="page" label="Save"/>' } });
@@ -53,12 +53,12 @@ export function complete_document_cases(check: (name: string, run: () => void) =
     assert.equal(authority.documentOverlay(id).quidAtPath(validate_document_path([0])), undefined);
     assert.match(doc(map).render(), /<head><style data-hson-managed-document-css="managed">/);
     assert.match(doc(map).render(), /<button[^>]*>Save<\/button>/);
-    atomic(map, () => map.addLibraries({ bad: { document: '<html <body/><body/>/>' } }));
-    atomic(map, () => map.addLibraries({ optional: { parts: { absent: part('<main hson:part part:optional/>') } }, absent: { document: '<hson-part lib="optional" at="absent"/>' } }));
+    atomic(map, () => map.admit({ bad: { document: '<html <body/><body/>/>' } }));
+    atomic(map, () => map.admit({ optional: { parts: { absent: part('<main hson:part part:optional/>') } }, absent: { document: '<hson-part lib="optional" at="absent"/>' } }));
   });
   check("complete Document: local and hosted additions complete before installation", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
-    map.addLibraries({ local: { document: '<body <p "Local"/>/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<main/>' } });
+    map.admit({ local: { document: '<body <p "Local"/>/>' } });
     assert_complete_document(doc(map, 'local').root());
     const authority = owner(map), manager = {};
     authority.claimManagement(manager);
@@ -70,7 +70,7 @@ export function complete_document_cases(check: (name: string, run: () => void) =
   });
   check("complete Document: atomic graph and CSS failures preserve canonical state and ledgers", () => {
     for (const scoped of [false, true]) {
-      const map = hsonLiveMap.fromLibraries({ parts: { parts: { main: part('<main hson:part/>') } }, page: { document: scoped ? '<hson-part lib="parts" at="main"/>' : '<main/>' } });
+      const map = hsonLiveMap.create({ parts: { parts: { main: part('<main hson:part/>') } }, page: { document: scoped ? '<hson-part lib="parts" at="main"/>' : '<main/>' } });
       const page = doc(map), children = { kind: 'path' as const, path: [0,0] };
       atomic(map, () => page.document.content.remove(children, 0));
       atomic(map, () => page.document.content.remove(children, 1));
@@ -86,14 +86,14 @@ export function complete_document_cases(check: (name: string, run: () => void) =
     }
   });
   check("complete Document: authored whole-root replacement completes before publishing", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<main/>' } });
     map.batch(stage => stage.doc.page.graph({ domain: 'graph', op: 'replace-root', mode: 'document', root: graph('<article "New"/>') }));
     assert.match(doc(map).render(), /<body><article>New<\/article><\/body>/);
     assert_complete_document(doc(map).root());
     atomic(map, () => map.batch(stage => stage.doc.page.graph({ domain: 'graph', op: 'replace-root', mode: 'document', root: graph('<main/><aside/>') })));
   });
   check("complete Document: exact snapshots and cuts reject incomplete roots", () => {
-    const map = hsonLiveMap.fromLibraries({ page: { document: '<main/>' } });
+    const map = hsonLiveMap.create({ page: { document: '<main/>' } });
     const incomplete = graph('<main/>');
     atomic(map, () => prepare_document_install({ kind: 'hson-document', mode: 'document', rev: 0, root: incomplete }, 'document'), /complete/);
     assert.throws(() => restore_test_semantic_state(map, cut => ({

@@ -48,7 +48,7 @@ check("named Library Schemas retain admission evidence and equal no-op confirmat
   assert.match(declaration, /schema: Readonly<\{\s*get: \(\) => LiveMapCurrentDataSchema<TSchema>;\s*use: LiveMapSchemaUse<LiveMapDataSchemaUse<TSchema>, TLibrary>;\s*\}>;/);
   assert.match(declaration, /schema: Readonly<\{\s*get: \(\) => LiveMapCurrentDocumentSchema<TSchema>;\s*use: LiveMapSchemaUse<LiveMapDocumentSchemaUse<TSchema>, TLibrary>;\s*\}>;/);
   const schema = root.Hson.schema`<hson:schema:data <object <'age' <number>>>>`;
-  const registry = root.hsonLiveMap.fromLibraries({ state: { json: { age: 37 }, schema } });
+  const registry = root.hsonLiveMap.create({ state: { json: { age: 37 }, schema } });
   assert.equal(registry.data.must("state").schema.get(), schema);
   assert.equal(typeof registry.data.must("state").schema.use, "function");
   assert.equal(Reflect.apply(registry.data.must("state").schema.use, undefined, [schema]).changed, false);

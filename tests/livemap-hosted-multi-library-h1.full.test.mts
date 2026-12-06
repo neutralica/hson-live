@@ -47,7 +47,7 @@ function check(name: string, run: () => void): void {
 }
 
 function makeMap() {
-  return hsonLiveMap.fromLibraries({
+  return hsonLiveMap.create({
     alpha: { json: { negativeZero: 0, ordered: { a: 1, b: 2 }, items: [1, 2], count: 0 }, schema: DataSchema },
     beta: { json: { enabled: true }, schema: FlagSchema },
     page: { document: "<main/>", schema: DocumentSchema },

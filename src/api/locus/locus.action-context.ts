@@ -4,7 +4,7 @@ import { make_family_selectors } from "../../internal/library-selectors.js";
 import { resolve_livemap_library_internal } from "../livemap/livemap.libraries.js";
 import { read_document_quad } from "../../internal/governed-document.js";
 import { document_css_reads } from "../../internal/document-css-commands.js";
-import { live_observation, live_subscription, read_data_location, read_document_location } from "../../internal/library-observation.js";
+import { live_observation, live_subscription, read_data_location, read_document_location, type DataLocationObservations } from "../../internal/library-observation.js";
 import { mark_browser_html_producer } from "../../internal/browser-html-producer.js";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusActionContext, LocusActionOrigin } from "../../types/locus.types.js";
@@ -21,7 +21,10 @@ export function make_locus_action_context(map: LiveMap, assertReadable: () => vo
         snap: observe((path?: import("../../types/livemap.types.js").LivePath) => path === undefined ? selected.snap() : selected.snap(path)),
         hson: observe(() => selected.hson()),
         must: required_reads(observe(() => selected.snap()), observe(() => selected.hson())), schema: Object.freeze({ get: observe(() => selected.schema.get()) }),
-        at: observe((path: import("../../types/livemap.types.js").LivePath) => read_data_location(selected.at(path), assertReadable)),
+        at: observe((path: import("../../types/livemap.types.js").LivePath) => {
+          const location: DataLocationObservations = selected.at(path);
+          return read_data_location(location, assertReadable);
+        }),
       });
       return parts ? make_parts_facade(handle, observe((key: string) => selected.snap([key]) !== undefined)) : handle;
     }
