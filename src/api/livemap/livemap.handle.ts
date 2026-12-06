@@ -24,7 +24,7 @@ import {
   ordered_projected_value_equal,
   type OrderedProjectedValue,
 } from "../../core/ordered-projected-value.js";
-import { hson_data_text_from_value } from "../data/hson-data.js";
+import { hson_data_text_from_value } from "../data/hson-data-hson.js";
 
 
 type LiveMapPathHandleCore = Pick<LiveMapCore<JsonValue | undefined>, "snap" | "at" | "set" | "replace" | "setMany" | "delete" | "feed" | "splice" | "rev" | "capture">;

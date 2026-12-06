@@ -1,6 +1,7 @@
 import type { LocusClientMessage, LocusServerMessage } from "../../types/locus.types.js";
 import type { EchoSynchronizationRequest } from "../../types/echo.transport.types.js";
-import { decode_hson_data_internal, encode_hson_data_internal, admit_data_input } from "../data/hson-data.js";
+import { decode_hson_data_internal, admit_data_input } from "../data/hson-data.js";
+import { encode_hson_data_internal } from "../data/hson-data-state.js";
 import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "../locus/locus.aggregate.protocol.js";
 
 export type EchoWebSocketControlMessage = Extract<LocusServerMessage, { type: "session-fenced" }> | import("../../types/echo.transport.types.js").EchoFiniteOperationOutcome;

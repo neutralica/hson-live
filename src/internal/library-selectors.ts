@@ -1,5 +1,6 @@
 import { assert_hson_identifier_name } from "../core/hson-name.js";
-import { hson_schema_digest, type HsonSchema } from "../api/schema/hson-schema.js";
+import { hson_schema_digest } from "./hson-schema/compiled-handle.js";
+import type { HsonSchema } from "../api/schema/hson-schema.js";
 
 /** A current binding resolved by its existing authority; never a second registry. @internal */
 export type FamilySelection<T> = Readonly<{

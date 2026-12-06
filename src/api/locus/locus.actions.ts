@@ -1,5 +1,5 @@
 import type { HsonDataValue } from "../data/hson-data.js";
-import { encode_hson_data_internal } from "../data/hson-data.js";
+import { encode_hson_data_internal } from "../data/hson-data-state.js";
 import type {
   LocusActionDedupeDiagnostics,
   LocusActionDedupeOptions,

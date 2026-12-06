@@ -1,6 +1,7 @@
-import { hson_data_value, type HsonDataInput, type HsonDataValue } from "../api/data/hson-data.js";
+import type { HsonDataInput, HsonDataValue } from "../api/data/hson-data.js";
+import { hson_data_value } from "../api/data/hson-data-state.js";
 import { is_ordered_projected_object } from "../core/ordered-projected-value.js";
-import { compiled_hson_schema_of } from "../api/schema/hson-schema.js";
+import { compiled_hson_schema_of } from "./hson-schema/compiled-handle.js";
 import type { HsonSchema } from "../api/transform/transform.types.js";
 import { evaluate_canonical_projected_schema } from "./canonical-schema/evaluate.js";
 import type { VerifiedCanonicalSchemaGraph } from "./canonical-schema/graph.js";

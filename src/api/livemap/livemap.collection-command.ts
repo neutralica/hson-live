@@ -1,5 +1,5 @@
 import { part_object_arguments } from "../../core/part-css-authoring.js";
-import { is_hson_data_value } from "../data/hson-data.js";
+import { is_hson_data_value } from "../data/hson-data-state.js";
 import { must_ordered_projected_value } from "./livemap.guard.js";
 import type { JsonValue } from "../../core/types.js";
 import type { LivePath, LibraryArrayCommands, LibraryObjectCommands, LiveMapArrayMutationName, LiveMapObjectMutationName } from "../../types/livemap.types.js";

@@ -1,3 +1,4 @@
+import { emit_ordered_json } from "../../core/exact-data-codec.js";
 import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { HsonDataValue } from "./hson-data.js";
 
@@ -19,4 +20,9 @@ export function hson_data_value(value: HsonDataValue): OrderedProjectedValue {
   const carrier = hson_data_values.get(value);
   if (carrier === undefined) throw new TypeError("Expected an exact HsonDataValue value.");
   return carrier;
+}
+
+/** @internal Deterministic transport/fingerprint encoding for exact action data. */
+export function encode_hson_data_internal(value: HsonDataValue): string {
+  return emit_ordered_json(hson_data_value(value));
 }

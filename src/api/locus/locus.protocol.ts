@@ -25,9 +25,9 @@ import type {
 import { validate_document_path } from "../livemap/livemap.document.path.js";
 import {
   decode_hson_data_internal,
-  encode_hson_data_internal,
   admit_data_input,
 } from "../data/hson-data.js";
+import { encode_hson_data_internal } from "../data/hson-data-state.js";
 function ok<T>(value: T): LocusResult<T> {
   return { ok: true, value };
 }

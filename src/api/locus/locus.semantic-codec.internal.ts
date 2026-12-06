@@ -1,5 +1,5 @@
 import type { HsonDataValue } from "../data/hson-data.js";
-import { encode_hson_data_internal } from "../data/hson-data.js";
+import { encode_hson_data_internal } from "../data/hson-data-state.js";
 import { decode_locus_message } from "./locus.protocol.js";
 import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "./locus.aggregate.protocol.js";
 import type { LocusFiniteOperationRequest } from "./locus.transport.internal.js";

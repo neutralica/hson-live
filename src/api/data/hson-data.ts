@@ -9,15 +9,15 @@ import {
   type OrderedProjectedValue,
 } from "../../core/ordered-projected-value.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
-import { admit_data_source } from "../../core/data-source-admission.js";
 import { materialize_projected_value } from "../../core/projected-value-materialization.js";
 import type { HsonSchema, JsonFromSchema } from "../transform/transform.types.js";
 import type { HsonData as PublicHsonData } from "../transform/transform.types.js";
 import { emit_ordered_json, parse_ordered_json_text } from "../../core/exact-data-codec.js";
 import { assert_canonical_hson_data_value } from "../../core/projected-value-graph.js";
-import {
-  hson_data_value_to_hson,
-} from "./hson-data-hson.js";
+import { admit_hson_data_source, hson_data_value_to_hson } from "./hson-data-hson.js";
+/** @internal */
+export { hson_data_text_from_value } from "./hson-data-hson.js";
+export { encode_hson_data_internal } from "./hson-data-state.js";
 
 let wrap_hson_data: (value: OrderedProjectedValue) => HsonDataValue;
 const hson_data_construction_authority = Object.freeze({});
@@ -112,33 +112,15 @@ export class HsonDataValue<TSchema extends HsonSchema<unknown, "data"> = HsonSch
   }
 }
 
-/** @internal Stable source admission shared with encoded authored attributes. */
-export function admit_hson_data_source(source: string): OrderedProjectedValue {
-  if (typeof source !== "string") throw new TypeError("Hson.data.fromSource requires source text.");
-  try { return admit_data_source(source); }
-  catch (cause) { throw new TypeError("Hson.data.fromSource requires JSON or Hson Data; Document structure is not Data.", { cause }); }
-}
-
 /** @internal Construct a public data boundary around an already-validated carrier. */
 export function hson_data_from_value(value: OrderedProjectedValue): HsonDataValue {
   assert_canonical_hson_data_value(value);
   return wrap_hson_data(value);
 }
 
-/** @internal Project an exact carrier to the public canonical data string. */
-export function hson_data_text_from_value(value: OrderedProjectedValue): PublicHsonData {
-  assert_canonical_hson_data_value(value);
-  return hson_data_value_to_hson(value) as PublicHsonData;
-}
-
 /** @internal One value ingress; authenticate before ordinary-object reflection. */
 export function admit_data_input(value: unknown): HsonDataValue {
   return is_hson_data_value(value) ? value : hson_data_from_value(admit_projected_value(value));
-}
-
-/** @internal Deterministic transport/fingerprint encoding for exact action data. */
-export function encode_hson_data_internal(value: HsonDataValue): string {
-  return emit_ordered_json(hson_data_value(value));
 }
 
 /** @internal Strict direct decoder for exact action data. */

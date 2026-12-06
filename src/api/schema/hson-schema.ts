@@ -6,7 +6,7 @@ import type { CompiledHsonSchema, HsonSchemaCompilation } from "../../internal/h
 import { compile_hson_schema_declaration } from "../../internal/hson-schema/authored/compile-source.js";
 import { compile_portable_schema_definition, encode_schema_definition } from "../../internal/hson-schema/portable-definition.js";
 import { validate_hson_schema_graph, validate_hson_schema_data } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
-import { hson_data_value } from "../data/hson-data.js";
+import { hson_data_value } from "../data/hson-data-state.js";
 import { register_compiled_hson_schema, hson_schema_state, hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
 /** @internal */
 export { compiled_hson_schema_of, hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";

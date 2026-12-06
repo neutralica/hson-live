@@ -26,7 +26,7 @@ import type { PortableDocumentQuads, LiveMapGraphOp, LiveMapDocumentPath } from 
 import type { HsonData } from "../transform/transform.types.js";
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
-import { admit_hson_data_source } from "../data/hson-data.js";
+import { admit_hson_data_source } from "../data/hson-data-hson.js";
 import { materialize_projected_value } from "../../core/projected-value-materialization.js";
 import { document_css_subject_identities, omit_part_css_subjects } from "../../internal/css/css-identity-translation.js";
 import { scope_part_stylesheet } from "../../internal/css/part-stylesheet-authoring.js";

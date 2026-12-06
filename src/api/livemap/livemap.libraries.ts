@@ -76,13 +76,12 @@ import type {
   LiveMapWriteValue,
   LivePath,
 } from "../../types/livemap.types.js";
-import { hson_data_text_from_value } from "../data/hson-data.js";
 import { ANY_DATA, ANY_DOCUMENT, hson_schema_digest, hson_schema_source_digest, HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
 import { ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { admit_data_input, hson_data_value, hson_data_from_value, type HsonDataInput } from "../data/hson-data.js";
-import { admit_canonical_hson_data_value } from "../data/hson-data-hson.js";
+import { admit_canonical_hson_data_value, hson_data_text_from_value } from "../data/hson-data-hson.js";
 import { projected_value_from_hson_node, projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import { admit_portable_hson_node } from "../transform/utils/hson-utils/quid-ingress.js";
 import { clone_live_path } from "./livemap.path.js";
