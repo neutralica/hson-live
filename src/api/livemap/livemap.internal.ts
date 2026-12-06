@@ -353,8 +353,8 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     library: LiveMapLibraryIdentity,
     commit: LiveMapAggregateCommit,
   ) => LiveMapGraphCommit | undefined;
-  /** The accepted document root at this commit, even if later revisions were accepted during publication. */
-  documentRootFor: (library: LiveMapLibraryIdentity, commit: LiveMapAggregateCommit) => HsonNode | undefined;
+  /** The accepted Document state at this commit, even if later revisions were accepted during publication. */
+  documentStateFor: (library: LiveMapLibraryIdentity, commit: LiveMapAggregateCommit) => ReturnType<LiveMapAggregateRestore["documentState"]>;
   /** Recover the aggregate envelope that accepted one selected-document commit. */
   aggregateCommitForDocument: (commit: LiveMapGraphCommit) => LiveMapAggregateCommit | undefined;
   observe: (listener: (commit: LiveMapAggregateCommit) => void) => () => void;

@@ -51,10 +51,11 @@ export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow,
       || now.html.includes(SCOUT_LOADER_ATTRIBUTE) || /<hson-scout[\s>]/i.test(now.html)) {
       throw new Error("Scout delivery requires a complete captured HTML document without delivery infrastructure.");
     }
-    owner.assert();
-    return new Response(now.html.slice(0, -7) + html
+    const response = new Response(now.html.slice(0, -7) + html
       + `<script type="module" src="${module}" ${SCOUT_LOADER_ATTRIBUTE}="1"></script></html>`,
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "referrer-policy": "no-referrer" } });
+    owner.assertCurrent();
+    return response;
   } catch (cause) {
     try { if (claimed) session.revoke(); } catch { /* Keep the delivery failure primary. */ }
     throw cause;

@@ -385,7 +385,7 @@ function make_livemap_registry_engine(
   const aggregateRestoreObservers: Array<(event: LiveMapAggregateRestore) => void> = [];
   // Document roots are replaced on installation. Keep each root and its sparse
   // overlay together until its own notification is delivered.
-  const capture_restore_documents = (): LiveMapAggregateRestore["documentState"] => {
+  const capture_observed_documents = (): LiveMapAggregateRestore["documentState"] => {
     const documents = new Map<LiveMapLibraryIdentity, NonNullable<ReturnType<LiveMapAggregateRestore["documentState"]>>>();
     for (const { identity, root, documentOverlay } of libraryRegistry.all()) {
       if (documentOverlay !== undefined) documents.set(identity, Object.freeze({ root, overlay: documentOverlay }));
@@ -406,15 +406,8 @@ function make_livemap_registry_engine(
     LiveMapAggregateCommit,
     Map<LiveMapLibraryIdentity, LiveMapGraphCommit<LiveMapGraphOp>>
   >();
-  const documentRootByAggregate = new WeakMap<LiveMapAggregateCommit, Map<LiveMapLibraryIdentity, HsonNode>>();
+  const documentStateByAggregate = new WeakMap<LiveMapAggregateCommit, LiveMapAggregateRestore["documentState"]>();
   const aggregateByDocumentCommit = new WeakMap<LiveMapGraphCommit, LiveMapAggregateCommit>();
-  function retain_document_observation_roots(commit: LiveMapAggregateCommit): void {
-    let roots: Map<LiveMapLibraryIdentity, HsonNode> | undefined;
-    for (const library of libraryRegistry.all()) {
-      if (library.mode === "document") (roots ??= new Map()).set(library.identity, library.root);
-    }
-    if (roots !== undefined) documentRootByAggregate.set(commit, roots);
-  }
   let hostedRegistry: HostedRegistry | undefined;
   let hostedFence: HostedAuthorityFence | undefined;
   // An explicit authority replacement fences retained graph capabilities.
@@ -1856,7 +1849,7 @@ function make_livemap_registry_engine(
         if (receivingRevision !== undefined && clientComposition !== undefined) {
           clientComposition = Object.freeze({ ...clientComposition, revision: receivingRevision });
         }
-        retain_document_observation_roots(commit);
+        documentStateByAggregate.set(commit, capture_observed_documents());
         publishInstalledPosition();
       },
       notify: (acceptedCommit) => {
@@ -1890,7 +1883,7 @@ function make_livemap_registry_engine(
             deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
             publishAuthorityPosition(acceptedCommit.rev);
           } finally {
-            documentRootByAggregate.delete(acceptedCommit);
+            documentStateByAggregate.delete(acceptedCommit);
             releaseReplay();
           }
         });
@@ -2381,7 +2374,7 @@ function make_livemap_registry_engine(
           systemState.root = nextSystemRoot;
         }
         mapRevision = commit.rev;
-        retain_document_observation_roots(commit);
+        documentStateByAggregate.set(commit, capture_observed_documents());
       },
       notify: (acceptedCommit) => enqueuePublication(() => {
         try {
@@ -2389,7 +2382,7 @@ function make_livemap_registry_engine(
           aggregatePublications += 1;
           deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
           publishAuthorityPosition(acceptedCommit.rev);
-        } finally { documentRootByAggregate.delete(acceptedCommit); }
+        } finally { documentStateByAggregate.delete(acceptedCommit); }
       }),
     });
     // The transition controller diagnoses a stale revision before the remaining
@@ -2699,7 +2692,7 @@ function make_livemap_registry_engine(
     mapRevision = snapshot.revision;
     for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
     transitionController.invalidate();
-    const documentState = capture_restore_documents();
+    const documentState = capture_observed_documents();
     publishInstalledPosition();
     const restored = Object.freeze(candidates.map(({ state }) => state.identity));
     const correspondence = Object.freeze({ associations: Object.freeze(associations), assertCurrent: capture_fence() });
@@ -2873,7 +2866,7 @@ function make_livemap_registry_engine(
     mapRevision = snapshot.revision;
     transitionController.invalidate();
     for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
-    const documentState = capture_restore_documents();
+    const documentState = capture_observed_documents();
     publishInstalledPosition();
     // A hosted recovery snapshot is an atomic replacement boundary, not a
     // fabricated operation commit.  Selected document libraries use this to
@@ -3126,7 +3119,7 @@ function make_livemap_registry_engine(
     transitionController.invalidate();
     for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
     const revision = mapRevision;
-    const documentState = capture_restore_documents();
+    const documentState = capture_observed_documents();
     publishInstalledPosition();
     transitionController.runUnmanaged(() => afterTopologyInstall?.(Object.freeze(candidates.map((candidate) => Object.freeze({
       name: candidate.name, identity: candidate.state.identity,
@@ -3359,7 +3352,7 @@ function make_livemap_registry_engine(
       hostedFence = Object.freeze({ ...authority });
       authorityInstallation += 1;
       transitionController.invalidate();
-      const documentState = capture_restore_documents();
+      const documentState = capture_observed_documents();
       const continuity = sameAuthority ? "same-epoch" as const : "new-epoch" as const;
       const event = Object.freeze({ previousRevision: mapRevision, revision: mapRevision,
         libraries: Object.freeze(libraryRegistry.all().map((library) => library.identity)),
@@ -3628,7 +3621,7 @@ function make_livemap_registry_engine(
     commitDocumentOperation: (library, operation) => transitionController.runUnmanaged(
       () => commit_document_operation(library, operation)),
     documentCommitFor: (library, commit) => documentCommitByAggregate.get(commit)?.get(library),
-    documentRootFor: (library, commit) => documentRootByAggregate.get(commit)?.get(library),
+    documentStateFor: (library, commit) => documentStateByAggregate.get(commit)?.(library),
     aggregateCommitForDocument: (commit) => aggregateByDocumentCommit.get(commit),
     observe: (listener) => {
       aggregateObservers.push(listener);

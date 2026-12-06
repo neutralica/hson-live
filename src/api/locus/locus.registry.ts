@@ -24,11 +24,25 @@ import { cut_locus_libraries_internal } from "../livemap/livemap.libraries.js";
 import { create_locus_hosted_aggregate_authority_internal } from "./locus.aggregate.authority.js";
 import { cut_hosted_projection } from "../../internal/document-cut.js";
 import { capture_selected_authority_projection_snapshot } from "./locus.authority-projection-snapshot.js";
-import { LocusProjectionUnavailableError } from "./locus.projection.js";
-import { make_locus_hosted_projection_policy } from "./locus.projection.js";
+import {
+  LocusProjectionUnavailableError, make_locus_hosted_projection_policy, type LocusEffectiveProjection,
+} from "./locus.projection.js";
 import { register_locus_semantic_attachment_internal } from "./locus.transport.internal.js";
 import { make_locus_stage } from "./locus.stage.js";
 import { register_locus_map_internal } from "../../internal/governor-maps.js";
+
+// A graph revision can advance while this capture's full disclosure is still authorized.
+function authorizes_scout_capture(current: LocusEffectiveProjection, captured: LocusEffectiveProjection): boolean {
+  if (current === captured) return true;
+  return captured.libraries.every(entry => current.libraries.some(candidate =>
+    candidate.name === entry.name && candidate.mode === entry.mode && candidate.schema === entry.schema
+    && candidate.schemaDigest === entry.schemaDigest && candidate.rootCodec === entry.rootCodec
+    && candidate.validation === entry.validation))
+    && captured.local.every(entry => current.local.some(candidate =>
+      candidate.name === entry.name && candidate.fingerprint === entry.fingerprint))
+    && captured.systemFeatures.every(current.hasSystemFeature)
+    && captured.writableDocuments.every(current.canAuthorDocument);
+}
 
 function establish_authority_identity(
   map: LiveMap,
@@ -140,7 +154,7 @@ export function create_registry_locus_internal<
     (definitions, ownership, css) => authority.add_owned_libraries(definitions, ownership, css), assertStageSubmissionAllowed, assertReadable);
 
   function with_client_capture<TResult>(sessionId: LocusSessionId, key: object,
-    consume: (snapshot: AuthorityProjectionSnapshot, effective: import("./locus.projection.js").LocusEffectiveProjection) => TResult): TResult {
+    consume: (snapshot: AuthorityProjectionSnapshot, effective: LocusEffectiveProjection) => TResult): TResult {
     if (disposed || authority.sessions.key(sessionId) !== key) throw new LocusProjectionUnavailableError();
     const effective = authority.sessions.projection(sessionId);
     if (effective === undefined) throw new LocusProjectionUnavailableError();
@@ -177,7 +191,13 @@ export function create_registry_locus_internal<
         });
         if (html === undefined) return base;
         const captured = Object.freeze({ ...base, ...cut_hosted_projection(snapshot, html) });
-        register_scout_capture(captured, session);
+        register_scout_capture(captured, session, () => {
+          const current = authority.sessions.projection(sessionId);
+          if (disposed || authority.sessions.key(sessionId) !== key
+            || current === undefined || !authorizes_scout_capture(current, effective)) {
+            throw new LocusProjectionUnavailableError();
+          }
+        });
         return captured;
       });
     }
@@ -192,9 +212,6 @@ export function create_registry_locus_internal<
     });
     let deliveryStarted = false;
     register_scout_session(session, { map: options.map,
-      assert() {
-        if (disposed || authority.sessions.key(sessionId) !== key) throw new LocusProjectionUnavailableError();
-      },
       begin(claimed) {
         if (deliveryStarted) throw new Error("A session can own only one initial Scout delivery.");
         const diagnostic = authority.sessions.debug().sessions.find(item => item.sessionId === sessionId);

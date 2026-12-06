@@ -1,5 +1,4 @@
 import { ELEM_TAG, STR_TAG, VAL_TAG, HSON_META_QUID, ROOT_TAG } from "../../core/constants.js";
-import { clone_node } from "../../core/clone-node.js";
 import { canonical_hson_graph_difference } from "../../core/canonical-hson-equal.js";
 import { canonical_public_attrs_equal, decode_public_attrs } from "../../core/public-attrs.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
@@ -770,7 +769,7 @@ function reflect_document_binding_in_runtime(
     };
   };
 
-  const refresh_registration_at_path = (path: LiveMapDocumentPath): void => {
+  const refresh_registration_at_path = (path: LiveMapDocumentPath, overlay?: LiveMapDocumentIdentityOverlay): void => {
     const prior = byPath.get(path_key(path));
     if (prior === undefined) {
       throw new DocumentMirrorError(
@@ -782,7 +781,7 @@ function reflect_document_binding_in_runtime(
     registrations = registrations.filter((registration) => registration !== prior);
     byPath.delete(path_key(path));
     if (prior.persistedQuid !== undefined) byQuid.delete(prior.persistedQuid);
-    register(prior.node, path);
+    register(prior.node, path, overlay);
   };
 
   const preflight_identity_operations = (
@@ -949,6 +948,7 @@ function reflect_document_binding_in_runtime(
 
   const consume_identity_effects = (
     commit: LiveMapGraphCommit,
+    overlay: LiveMapDocumentIdentityOverlay,
   ): readonly LiveMapDocumentIdentityEffect[] => {
     const effects = livemap_document_identity_effects_for(commit);
     if (effects === undefined) {
@@ -1006,7 +1006,6 @@ function reflect_document_binding_in_runtime(
       expectedSize += 1;
     }
 
-    const overlay = livemap_document_identity_overlay_for(map.document);
     if (overlay.size !== expectedSize) {
       throw new DocumentMirrorError(
         DOCUMENT_MIRROR_QUID_MISMATCH_ERROR_CODE,
@@ -1033,6 +1032,7 @@ function reflect_document_binding_in_runtime(
 
   const reconcile_correspondence_incrementally = (
     operations: readonly LiveMapGraphOp[],
+    overlay: LiveMapDocumentIdentityOverlay,
   ): void => {
     type PendingRegistration = {
       registration: ProjectedRegistration;
@@ -1110,7 +1110,7 @@ function reflect_document_binding_in_runtime(
       byPath.set(path_key(registration.canonicalPath), registration);
       if (registration.persistedQuid !== undefined) byQuid.set(registration.persistedQuid, registration);
     }
-    for (const entry of moved) register(entry.registration.node, entry.path);
+    for (const entry of moved) register(entry.registration.node, entry.path, overlay);
 
     const introducedRoots = introducedPaths.filter((path, index, paths) =>
       !paths.some((candidate, candidateIndex) => candidateIndex !== index
@@ -1121,7 +1121,7 @@ function reflect_document_binding_in_runtime(
       const node = resolve_raw_node(projectedRoot, path);
       if (node === undefined) continue;
       const priorCount = registrations.length;
-      walk(node, path);
+      walk(node, path, overlay);
       introducedRegistrations += registrations.length - priorCount;
     }
 
@@ -1215,8 +1215,7 @@ function reflect_document_binding_in_runtime(
     for (const registration of registrations) validate_bound_registration(registration);
     const outgoingRoot = projectedRoot;
     const root = document_root_from_root(evidence.root);
-    const incomingRoot = evidence.restoreOverlay === undefined ? clone_node(root)
-      : clone_livemap_document_exact_view(root, "document", evidence.restoreOverlay);
+    const incomingRoot = clone_livemap_document_exact_view(root, "document", evidence.overlay);
     try {
       preflight_livetree_quid_epoch_replacement(
         incomingRoot,
@@ -1257,7 +1256,7 @@ function reflect_document_binding_in_runtime(
     tree = create_linked_livetree_in_runtime(incomingRoot, runtime);
     projectedRoot = active_subject_for_tree(tree);
     register_root_lifecycle();
-    walk(projectedRoot, [], evidence.restoreOverlay);
+    walk(projectedRoot, [], evidence.overlay);
     wholeCorrespondenceBuilds += 1;
     if (ownerDocument !== undefined) {
       const incomingElement = project_linked_livetree(
@@ -1284,7 +1283,7 @@ function reflect_document_binding_in_runtime(
   ): void => {
     for (const registration of registrations) validate_bound_registration(registration);
     const priorRootQuid = byPath.get(path_key([]))?.persistedQuid;
-    const overlay = evidence.restoreOverlay ?? livemap_document_identity_overlay_for(map.document);
+    const overlay = evidence.overlay;
     const exactRoot = clone_livemap_document_exact_view(evidence.root, "document", overlay);
     const convergence = plan_document_root_convergence(
       projectedRoot,
@@ -1353,7 +1352,7 @@ function reflect_document_binding_in_runtime(
       if (evidence.continuity === "new-epoch") {
         reconstruct_new_epoch(evidence);
       } else {
-        const rootQuid = (evidence.restoreOverlay ?? livemap_document_identity_overlay_for(map.document)).quidAtPath(validate_document_path([0]));
+        const rootQuid = (evidence.overlay).quidAtPath(validate_document_path([0]));
         if (borrowed && evidence.rootRebase === undefined) {
           assert_borrowed_root_continuity(evidence.root, active_subject_for_tree(tree), rootQuid);
         }
@@ -1389,8 +1388,8 @@ function reflect_document_binding_in_runtime(
       return;
     }
     if (borrowed) assert_borrowed_root_continuity(evidence.root, active_subject_for_tree(tree),
-      livemap_document_identity_overlay_for(map.document).quidAtPath(validate_document_path([0])));
-    const identityEffects = consume_identity_effects(commit);
+      evidence.overlay.quidAtPath(validate_document_path([0])));
+    const identityEffects = consume_identity_effects(commit, evidence.overlay);
     const hasIdentityRegistration = commit.ops.some((operation) => operation.op === "ensure-quid");
     const identityReservation = livemap_document_identity_reservation_for(commit);
     if (hasIdentityRegistration && identityReservation === undefined) {
@@ -1436,7 +1435,7 @@ function reflect_document_binding_in_runtime(
         clone_livemap_document_exact_view(
           document_root_from_root(evidence.root),
           "document",
-          livemap_document_identity_overlay_for(map.document),
+          evidence.overlay,
         ),
         commit.ops,
         (node) => {
@@ -1449,12 +1448,11 @@ function reflect_document_binding_in_runtime(
       const restoreCorrespondence = capture_correspondence();
       try {
         apply_document_structural_transaction(plan, () => {
-          // The final canonical overlay is already installed at publication.
-          // A structural reconciliation may re-register a moved subject against
-          // that overlay, so its preflighted runtime QUID must be present first.
+          // A moved subject may register against this commit's overlay,
+          // so its preflighted runtime QUID must already be present.
           appliedIdentityClaims = identityReservation?.apply() ?? Object.freeze([]);
-          reconcile_correspondence_incrementally(commit.ops);
-          for (const claim of appliedIdentityClaims) refresh_registration_at_path(claim.path);
+          reconcile_correspondence_incrementally(commit.ops, evidence.overlay);
+          for (const claim of appliedIdentityClaims) refresh_registration_at_path(claim.path, evidence.overlay);
           for (const registration of registrations) validate_bound_registration(registration);
         });
       } catch (cause) {
@@ -1470,7 +1468,7 @@ function reflect_document_binding_in_runtime(
     }
 
     const appliedIdentityClaims = identityReservation?.apply() ?? Object.freeze([]);
-    for (const claim of appliedIdentityClaims) refresh_registration_at_path(claim.path);
+    for (const claim of appliedIdentityClaims) refresh_registration_at_path(claim.path, evidence.overlay);
 
     const planned = new Map<ProjectedRegistration, CanonicalPublicAttrs>();
     for (const operation of commit.ops) {

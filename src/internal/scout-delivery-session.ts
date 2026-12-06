@@ -1,16 +1,21 @@
 import type { LocusSession, LocusSessionHtmlNow } from "../types/locus.core.types.js";
 import type { LiveMap } from "../types/livemap.types.js";
 
-const owners = new WeakMap<LocusSession, Readonly<{ map: LiveMap; begin: (claimed: () => void) => void; assert: () => void }>>();
-const captures = new WeakMap<object, LocusSession>();
+type ScoutSessionOwner = Readonly<{ map: LiveMap; begin: (claimed: () => void) => void }>;
 
-export function register_scout_session(session: LocusSession, owner: Readonly<{ map: LiveMap; begin: (claimed: () => void) => void; assert: () => void }>): void {
+const owners = new WeakMap<LocusSession, ScoutSessionOwner>();
+const captures = new WeakMap<LocusSessionHtmlNow, Readonly<{ session: LocusSession; assertCurrent: () => void }>>();
+
+export function register_scout_session(session: LocusSession, owner: ScoutSessionOwner): void {
   owners.set(session, owner);
 }
-export function register_scout_capture(capture: object, session: LocusSession): void { captures.set(capture, session); }
+export function register_scout_capture(capture: LocusSessionHtmlNow, session: LocusSession, assertCurrent: () => void): void {
+  captures.set(capture, { session, assertCurrent });
+}
 export function scout_delivery_session(session: LocusSession, capture: LocusSessionHtmlNow) {
   const owner = owners.get(session);
-  if (owner === undefined || captures.get(capture) !== session) throw new Error("Scout delivery requires this session's original HTML capture.");
-  owner.assert();
-  return owner;
+  const admitted = captures.get(capture);
+  if (owner === undefined || admitted?.session !== session) throw new Error("Scout delivery requires this session's original HTML capture.");
+  admitted.assertCurrent();
+  return { ...owner, assertCurrent: admitted.assertCurrent };
 }

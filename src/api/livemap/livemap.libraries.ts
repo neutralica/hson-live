@@ -1620,6 +1620,8 @@ function make_document_library(
     observe: (listener: (observation: LiveMapCommitObservation) => void) => {
       aggregate.librarySchema(library.identity);
       const stopCommit = live_subscription(aggregate.observe, () => { aggregate.librarySchema(library.identity); })((aggregateCommit) => {
+        const installed = aggregate.documentStateFor(library.identity, aggregateCommit);
+        if (installed === undefined) return;
         const mapped = aggregate.documentCommitFor(library.identity, aggregateCommit);
         const selectedOperations = aggregateCommit.operations
           .filter((entry) => entry.target.library === library.identity)
@@ -1639,7 +1641,8 @@ function make_document_library(
         register_livemap_document_observation_evidence(observation, Object.freeze({
           mode: "document" as const,
           revision: aggregateCommit.rev,
-          root: aggregate.documentRootFor(library.identity, aggregateCommit) ?? root(),
+          root: installed.root,
+          overlay: installed.overlay,
           continuity: "same-epoch" as const,
         }));
         listener(observation);
@@ -1664,7 +1667,7 @@ function make_document_library(
             mode: "document" as const,
             revision: event.revision,
             root: installed.root,
-            restoreOverlay: installed.overlay,
+            overlay: installed.overlay,
             continuity: event.continuity,
           }));
           listener(observation);
@@ -1679,7 +1682,7 @@ function make_document_library(
           mode: "document" as const,
           revision: event.revision,
           root: installed.root,
-          restoreOverlay: installed.overlay,
+          overlay: installed.overlay,
           continuity: event.continuity,
           rootRebase: (() => {
             const rebase = event.documentRootRebases?.find(entry => entry.library === library.identity);

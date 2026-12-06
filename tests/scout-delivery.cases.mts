@@ -1,3 +1,4 @@
+import { scout_delivery_session } from "../src/internal/scout-delivery-session.js";
 import { create_test_event_emitter } from "./test-events.mjs";
 import { bind_locus_http } from "../src/api/locus/locus.http.js";
 import { create_echo_http_transport } from "../src/api/echo/echo.http.js";
@@ -128,7 +129,25 @@ export async function scout_delivery_cases(): Promise<void> {
       } finally { large.dispose(); }
     }
     events.case_end("delivery-contract", "pass");
-    events.case_begin("lease-regressions", "Stale callbacks, disposal and scheduler failure");
+    events.case_begin("capture-current", "The capture guard checks current projection independently of the Session");
+  const scoped = hsonLiveMap.locus.create({
+    page: { document: '<html <head/> <body/>/>', access: 'shared' },
+    sibling: { json: null, access: 'shared' },
+  }, { authorizeProjection: () => ({ libraries: ['page', 'sibling'], systemFeatures: ['interactions'] }) });
+  try {
+    const session = await scoped.session.create({ libraries: ['page'], systemFeatures: ['interactions'] });
+    const captured = session.now({ html: 'page' });
+    const guard = scout_delivery_session(session, captured);
+    await session.update({ libraries: ['page', 'sibling'], systemFeatures: ['interactions'] });
+    assert.doesNotThrow(guard.assertCurrent, 'A strict expansion still authorizes the entire capture.');
+    await session.update({ libraries: ['page'] });
+    assert.equal(typeof session.credential, 'string', 'The retained Session is still valid.');
+    assert.throws(guard.assertCurrent, { code: 'LOCUS_PROJECTION_UNAVAILABLE' });
+    assert.throws(() => scout_delivery_session(session, captured), { code: 'LOCUS_PROJECTION_UNAVAILABLE' });
+    assert.doesNotThrow(() => scout_delivery_session(session, session.now({ html: 'page' })));
+  } finally { scoped.dispose(); }
+  events.case_end("capture-current", "pass");
+  events.case_begin("lease-regressions", "Stale callbacks, disposal and scheduler failure");
     await lease_regressions();
     events.case_end("lease-regressions", "pass");
     events.terminal("pass");

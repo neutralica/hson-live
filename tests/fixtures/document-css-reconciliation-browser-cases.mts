@@ -125,6 +125,53 @@ export async function document_css_reconciliation_browser_cases(): Promise<{ nam
   const reports: unknown[] = [];
   Object.defineProperty(globalThis, 'reportError', { configurable: true, value: (error: unknown) => reports.push(error) });
   try {
+    for (const reentrant of [false, true]) {
+      check(`Mirror realizes ${reentrant ? 'reentrant' : 'sequential'} moves of styled Event subjects`, () => {
+        const map = hsonLiveMap.create({
+          state: { json: { count: 0 } },
+          page: { document: '<html <head/> <body @:body <button @:first id="first"/> <button @:second id="second"/>/>/>' },
+        });
+        const page = map.doc.must('page');
+        page.css.sel('#first').setProp('color', 'red');
+        enable_interactions(map);
+        add_interaction(map, { id: 'move-click', kind: 'browser', key: 'click',
+          subject: { library: 'page', path: lookup_document_quad_internal(page, 'first')!.path },
+          listener: { event: 'click', target: 'element', capture: false, once: false, passive: false,
+            missingTarget: 'throw', preventDefault: false, stopPropagation: false, stopImmediatePropagation: false } });
+        const ownerPath = page.q('body')!.path();
+        const frame = document.createElement('iframe');
+        document.body.append(frame);
+        const doc = frame.contentDocument!, win = frame.contentWindow!;
+        doc.open(); doc.write(page.render()); doc.close();
+        const first = doc.querySelector<HTMLButtonElement>('#first')!, second = doc.querySelector<HTMLButtonElement>('#second')!;
+        let calls = 0;
+        map.actions.define('click', () => { calls++; });
+        const binding = continue_document({ map, document: page, root: doc.documentElement, interactions: {} });
+        const moveBack = () => map.batch(stage => stage.doc.must('page').at(ownerPath).asElement().move(1, 0));
+        const offWatch = map.data.must('state').at(['count']).watch(count => { if (reentrant && count === 1) moveBack(); });
+        const order: Element[][] = [];
+        const offCommit = page.commits.observe(() => { order.push(Array.from(doc.body.children)); });
+        try {
+          const rev = page.rev;
+          map.batch(stage => {
+            stage.data.must('state').at(['count']).set(1);
+            stage.doc.must('page').at(ownerPath).asElement().move(0, 1);
+          });
+          if (!reentrant) moveBack();
+          assert(binding.mirror.status === 'active' && binding.mirror.sourceRevision === rev + 2, 'Mirror did not realize both accepted revisions.');
+          assert(order.length === 2 && order[0]?.[0] === second && order[0]?.[1] === first
+            && order[1]?.[0] === first && order[1]?.[1] === second, 'Accepted moves failed to preserve native nodes in commit order.');
+          assert(win.getComputedStyle(first).color === 'rgb(255, 0, 0)', 'Style detached from its subject.');
+          second.click();
+          first.click();
+          assert(calls === 1, 'The moved Event binding dispatched against the wrong subject.');
+        } finally {
+          offWatch(); offCommit(); binding.dispose(); frame.remove();
+        }
+        first.click();
+        assert(calls === 1, 'Disposal left the moved listener installed.');
+      });
+    }
     const reuseName = 'styled disposal, failed interaction reuse, rollback and successful reuse retain exact ownership';
     await (async () => {
       const map: LiveMap = hsonLiveMap.create({ page: { document:

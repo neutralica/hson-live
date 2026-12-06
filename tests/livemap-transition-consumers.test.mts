@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hsonLiveMap } from "../src/index.ts";
+import { hsonLiveMap, hsonMirror } from "../src/index.ts";
 import type { PreparedLiveMapAuthorityTransition } from "../src/api/livemap/livemap.authority.ts";
 import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
 import { livemap_document_observation_evidence } from "../src/api/livemap/livemap.document.capture.ts";
@@ -39,7 +39,45 @@ test("a reentrant Data watch preserves delivery-time reads and commit-positioned
   assert.deepEqual(feeds, [[1, 2], [2, 2]]);
   assert.deepEqual(seen, [[1, "outer"], [2, "inner"]]);
   assert.deepEqual(commits.map(commit => commit.operations[0]?.submittedIndex), [0, 0]);
-  assert.equal(aggregate.documentRootFor(docId, commits[0]!), undefined);
+  assert.equal(aggregate.documentStateFor(docId, commits[0]!), undefined);
+});
+
+test("Mirror consumes structural identity evidence at each observed commit", () => {
+  for (const reentrant of [false, true]) {
+    const map = hsonLiveMap.create({
+      state: { json: { count: 0 } },
+      page: { document: '<main @:main <a @:one title="one"/> <a @:two title="two"/>/>' },
+    });
+    const page = map.doc.must("page"), state = map.data.must("state");
+    const subject = page.q("main");
+    assert.ok(subject);
+    const path = subject.path();
+    const mirror = hsonMirror(page);
+    const revisions: number[] = [];
+    const stopObserving = page.commits.observe(observation => {
+      if (observation.kind === "commit") revisions.push(observation.commit.rev);
+    });
+    const moveBack = () => map.batch(stage => stage.doc.must("page").at(path).asElement().move(1, 0));
+    const stopWatching = state.at(["count"]).watch(count => { if (reentrant && count === 1) moveBack(); });
+    try {
+      map.batch(stage => {
+        stage.data.must("state").at(["count"]).set(1);
+        stage.doc.must("page").at(path).asElement().move(0, 1);
+      });
+      if (!reentrant) moveBack();
+      assert.equal(map.rev, 2);
+      assert.deepEqual(revisions, [1, 2]);
+      assert.deepEqual(page.q("one")?.path(), [1, 0, 0]);
+      assert.deepEqual(page.q("two")?.path(), [1, 0, 1]);
+      assert.equal(mirror.failure, undefined);
+      assert.equal(mirror.status, "active");
+      assert.equal(mirror.sourceRevision, 2);
+    } finally {
+      stopWatching();
+      stopObserving();
+      mirror.dispose();
+    }
+  }
 });
 
 test("Locus requests the bounded publication while the candidate is pending", async () => {
