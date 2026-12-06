@@ -43,7 +43,7 @@ Paths are portable coordinates: data paths contain object keys and array indexes
 
 ## Construction
 
-`hsonLiveMap.create({ name: { data, schema? } })` admits a literal Data value or an explicit Data carrier. `hsonLiveMap.create({ name: { document, schema? } })` admits document Hson source text or a canonical Hson node. `map.admit(...)` accepts the same definition shape after construction. Omitting Schema uses `ANY_DATA` or `ANY_DOCUMENT`. Exactly one `data`, `document`, or `parts` field is required. Parts forbid a supplemental Schema; document definitions may include textual `stylesheet`.
+`hsonLiveMap.create({ name: { json, schema? } })` admits a literal Data value or an explicit Data carrier. `hsonLiveMap.create({ name: { document, schema? } })` admits document Hson source text or a canonical Hson node. `map.admit(...)` accepts the same definition shape after construction. Omitting Schema uses `ANY_DATA` or `ANY_DOCUMENT`. Exactly one `json`, `hson`, `document`, or `parts` field is required. Parts forbid a supplemental Schema; document definitions may include textual `stylesheet`.
 
 Data roots may be objects, arrays, strings, numbers, booleans, or null. For a string root, use `json: "hello"`. For encoded JSON or Hson source, use an explicit carrier such as `json: Hson.data.fromSource('"hello"')`. `ANY_DATA` and `ANY_DOCUMENT` are reusable broad Schemas for the complete valid data and document families.
 

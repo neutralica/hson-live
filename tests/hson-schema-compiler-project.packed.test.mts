@@ -460,15 +460,19 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
   const diagnostics = static_part_reference_diagnostics(collect_part_source_facts(ts, program))
     .filter(issue => issue.file === consumer);
   const partDiagnostics = diagnostics.filter(issue => issue.code.startsWith("HSON_PART_"));
-  const missingLocal = '"^{missing}"';
-  const start = source.indexOf(missingLocal);
+  function range(text: string, after = "") {
+    const anchor = source.indexOf(after);
+    const start = source.indexOf(text, anchor + after.length);
+    assert.ok(anchor >= 0 && start >= 0, "The diagnostic fixture contains its expected source range.");
+    return [start, start + text.length];
+  }
   assert.deepEqual(partDiagnostics.map(issue => [issue.code, issue.start, issue.end]), [
-    ["HSON_PART_LIBRARY_UNKNOWN", 122, 130],
-    ["HSON_PART_MEMBER_UNKNOWN", 244, 252],
-    ["HSON_PART_ARGUMENT_MISSING", 409, 459],
-    ["HSON_PART_ARGUMENT_UNKNOWN", 450, 455],
-    ["HSON_PART_ARGUMENT_INVALID", 683, 690],
-    ["HSON_PART_REFERENCE_INVALID", start, start + missingLocal.length],
+    ["HSON_PART_LIBRARY_UNKNOWN", ...range('"absent"', "lib=")],
+    ["HSON_PART_MEMBER_UNKNOWN", ...range('"absent"', 'lib="components" at=')],
+    ["HSON_PART_ARGUMENT_MISSING", ...range('<hson-part lib="components" at="heading" extra="x"/>')],
+    ["HSON_PART_ARGUMENT_UNKNOWN", ...range("extra", 'at="heading" ')],
+    ["HSON_PART_ARGUMENT_INVALID", ...range('"1e309"')],
+    ["HSON_PART_REFERENCE_INVALID", ...range('"^{missing}"')],
   ]);
   const numeric = partDiagnostics.find(issue => issue.code === "HSON_PART_ARGUMENT_INVALID" && issue.message.includes("finite JSON number"));
   assert.ok(numeric);
