@@ -6,14 +6,14 @@
       "brotli": 1730
     },
     "runtime": {
-      "minified": 1465566,
-      "gzip": 445586,
-      "brotli": 346531
+      "minified": 1428028,
+      "gzip": 433536,
+      "brotli": 337546
     },
     "total": {
-      "minified": 1470541,
-      "gzip": 447564,
-      "brotli": 348261
+      "minified": 1433003,
+      "gzip": 435514,
+      "brotli": 339276
     }
   },
   "staticClosure": [

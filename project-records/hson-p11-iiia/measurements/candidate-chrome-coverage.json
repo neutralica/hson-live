@@ -182,68 +182,68 @@
   },
   "resources": [
     {
+      "path": "/chunk-4DY7BMIX.js",
+      "encoded": 6276,
+      "decoded": 25925
+    },
+    {
       "path": "/chunk-5C7EBESN.js",
       "encoded": 137,
       "decoded": 253
     },
     {
-      "path": "/chunk-BQJAHC6N.js",
-      "encoded": 953,
-      "decoded": 2730
-    },
-    {
-      "path": "/chunk-FIZB4WYW.js",
-      "encoded": 349459,
-      "decoded": 1483125
-    },
-    {
-      "path": "/chunk-LHFKIYML.js",
-      "encoded": 4342,
+      "path": "/chunk-6VUJGCTG.js",
+      "encoded": 4340,
       "decoded": 16115
     },
     {
-      "path": "/chunk-MX62CWZ7.js",
-      "encoded": 6390,
+      "path": "/chunk-B62OGHQD.js",
+      "encoded": 424,
+      "decoded": 899
+    },
+    {
+      "path": "/chunk-FGF6BDDV.js",
+      "encoded": 6391,
       "decoded": 27759
     },
     {
-      "path": "/chunk-RP5WTH5E.js",
-      "encoded": 422,
-      "decoded": 867
+      "path": "/chunk-FV3WT56G.js",
+      "encoded": 952,
+      "decoded": 2730
     },
     {
-      "path": "/chunk-UMPADBN6.js",
-      "encoded": 6220,
-      "decoded": 25667
+      "path": "/chunk-MLZVKKBQ.js",
+      "encoded": 349512,
+      "decoded": 1483514
     },
     {
-      "path": "/chunk-Z6ECTF4Q.js",
-      "encoded": 135378,
+      "path": "/chunk-TEWXWFST.js",
+      "encoded": 135376,
       "decoded": 485281
     },
     {
-      "path": "/continue-hosted-document-GBOX2BCW.js",
-      "encoded": 7668,
+      "path": "/continue-hosted-document-RRGSBCSA.js",
+      "encoded": 7669,
       "decoded": 29051
     },
     {
       "path": "/deck-client.js",
-      "encoded": 65442,
+      "encoded": 65438,
       "decoded": 271491
     },
     {
-      "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+      "path": "/echo.aggregate-semantic-codec.internal-7GH5RZ3A.js",
       "encoded": 3555,
       "decoded": 15716
     },
     {
-      "path": "/echo.registry-XK4W2YQ3.js",
-      "encoded": 10889,
-      "decoded": 50640
+      "path": "/echo.registry-DELAHZSS.js",
+      "encoded": 10983,
+      "decoded": 51201
     }
   ],
   "transfers": {
-    "javascriptGzipBytes": 590855,
+    "javascriptGzipBytes": 591053,
     "javascriptChunks": 12,
     "ssrHtmlBytes": 951,
     "setupBytes": 25886
@@ -317,250 +317,250 @@
   "resourceSnapshots": {
     "confirmed": [
       {
+        "path": "/chunk-4DY7BMIX.js",
+        "encoded": 6276,
+        "decoded": 25925
+      },
+      {
         "path": "/chunk-5C7EBESN.js",
         "encoded": 137,
         "decoded": 253
       },
       {
-        "path": "/chunk-BQJAHC6N.js",
-        "encoded": 953,
-        "decoded": 2730
-      },
-      {
-        "path": "/chunk-FIZB4WYW.js",
-        "encoded": 349459,
-        "decoded": 1483125
-      },
-      {
-        "path": "/chunk-LHFKIYML.js",
-        "encoded": 4342,
+        "path": "/chunk-6VUJGCTG.js",
+        "encoded": 4340,
         "decoded": 16115
       },
       {
-        "path": "/chunk-MX62CWZ7.js",
-        "encoded": 6390,
+        "path": "/chunk-B62OGHQD.js",
+        "encoded": 424,
+        "decoded": 899
+      },
+      {
+        "path": "/chunk-FGF6BDDV.js",
+        "encoded": 6391,
         "decoded": 27759
       },
       {
-        "path": "/chunk-RP5WTH5E.js",
-        "encoded": 422,
-        "decoded": 867
+        "path": "/chunk-FV3WT56G.js",
+        "encoded": 952,
+        "decoded": 2730
       },
       {
-        "path": "/chunk-UMPADBN6.js",
-        "encoded": 6220,
-        "decoded": 25667
+        "path": "/chunk-MLZVKKBQ.js",
+        "encoded": 349512,
+        "decoded": 1483514
       },
       {
-        "path": "/chunk-Z6ECTF4Q.js",
-        "encoded": 135378,
+        "path": "/chunk-TEWXWFST.js",
+        "encoded": 135376,
         "decoded": 485281
       },
       {
-        "path": "/continue-hosted-document-GBOX2BCW.js",
-        "encoded": 7668,
+        "path": "/continue-hosted-document-RRGSBCSA.js",
+        "encoded": 7669,
         "decoded": 29051
       },
       {
         "path": "/deck-client.js",
-        "encoded": 65442,
+        "encoded": 65438,
         "decoded": 271491
       },
       {
-        "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+        "path": "/echo.aggregate-semantic-codec.internal-7GH5RZ3A.js",
         "encoded": 3555,
         "decoded": 15716
       },
       {
-        "path": "/echo.registry-XK4W2YQ3.js",
-        "encoded": 10889,
-        "decoded": 50640
+        "path": "/echo.registry-DELAHZSS.js",
+        "encoded": 10983,
+        "decoded": 51201
       }
     ],
     "connected-move": [
       {
+        "path": "/chunk-4DY7BMIX.js",
+        "encoded": 6276,
+        "decoded": 25925
+      },
+      {
         "path": "/chunk-5C7EBESN.js",
         "encoded": 137,
         "decoded": 253
       },
       {
-        "path": "/chunk-BQJAHC6N.js",
-        "encoded": 953,
-        "decoded": 2730
-      },
-      {
-        "path": "/chunk-FIZB4WYW.js",
-        "encoded": 349459,
-        "decoded": 1483125
-      },
-      {
-        "path": "/chunk-LHFKIYML.js",
-        "encoded": 4342,
+        "path": "/chunk-6VUJGCTG.js",
+        "encoded": 4340,
         "decoded": 16115
       },
       {
-        "path": "/chunk-MX62CWZ7.js",
-        "encoded": 6390,
+        "path": "/chunk-B62OGHQD.js",
+        "encoded": 424,
+        "decoded": 899
+      },
+      {
+        "path": "/chunk-FGF6BDDV.js",
+        "encoded": 6391,
         "decoded": 27759
       },
       {
-        "path": "/chunk-RP5WTH5E.js",
-        "encoded": 422,
-        "decoded": 867
+        "path": "/chunk-FV3WT56G.js",
+        "encoded": 952,
+        "decoded": 2730
       },
       {
-        "path": "/chunk-UMPADBN6.js",
-        "encoded": 6220,
-        "decoded": 25667
+        "path": "/chunk-MLZVKKBQ.js",
+        "encoded": 349512,
+        "decoded": 1483514
       },
       {
-        "path": "/chunk-Z6ECTF4Q.js",
-        "encoded": 135378,
+        "path": "/chunk-TEWXWFST.js",
+        "encoded": 135376,
         "decoded": 485281
       },
       {
-        "path": "/continue-hosted-document-GBOX2BCW.js",
-        "encoded": 7668,
+        "path": "/continue-hosted-document-RRGSBCSA.js",
+        "encoded": 7669,
         "decoded": 29051
       },
       {
         "path": "/deck-client.js",
-        "encoded": 65442,
+        "encoded": 65438,
         "decoded": 271491
       },
       {
-        "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+        "path": "/echo.aggregate-semantic-codec.internal-7GH5RZ3A.js",
         "encoded": 3555,
         "decoded": 15716
       },
       {
-        "path": "/echo.registry-XK4W2YQ3.js",
-        "encoded": 10889,
-        "decoded": 50640
+        "path": "/echo.registry-DELAHZSS.js",
+        "encoded": 10983,
+        "decoded": 51201
       }
     ],
     "replacement": [
       {
+        "path": "/chunk-4DY7BMIX.js",
+        "encoded": 6276,
+        "decoded": 25925
+      },
+      {
         "path": "/chunk-5C7EBESN.js",
         "encoded": 137,
         "decoded": 253
       },
       {
-        "path": "/chunk-BQJAHC6N.js",
-        "encoded": 953,
-        "decoded": 2730
-      },
-      {
-        "path": "/chunk-FIZB4WYW.js",
-        "encoded": 349459,
-        "decoded": 1483125
-      },
-      {
-        "path": "/chunk-LHFKIYML.js",
-        "encoded": 4342,
+        "path": "/chunk-6VUJGCTG.js",
+        "encoded": 4340,
         "decoded": 16115
       },
       {
-        "path": "/chunk-MX62CWZ7.js",
-        "encoded": 6390,
+        "path": "/chunk-B62OGHQD.js",
+        "encoded": 424,
+        "decoded": 899
+      },
+      {
+        "path": "/chunk-FGF6BDDV.js",
+        "encoded": 6391,
         "decoded": 27759
       },
       {
-        "path": "/chunk-RP5WTH5E.js",
-        "encoded": 422,
-        "decoded": 867
+        "path": "/chunk-FV3WT56G.js",
+        "encoded": 952,
+        "decoded": 2730
       },
       {
-        "path": "/chunk-UMPADBN6.js",
-        "encoded": 6220,
-        "decoded": 25667
+        "path": "/chunk-MLZVKKBQ.js",
+        "encoded": 349512,
+        "decoded": 1483514
       },
       {
-        "path": "/chunk-Z6ECTF4Q.js",
-        "encoded": 135378,
+        "path": "/chunk-TEWXWFST.js",
+        "encoded": 135376,
         "decoded": 485281
       },
       {
-        "path": "/continue-hosted-document-GBOX2BCW.js",
-        "encoded": 7668,
+        "path": "/continue-hosted-document-RRGSBCSA.js",
+        "encoded": 7669,
         "decoded": 29051
       },
       {
         "path": "/deck-client.js",
-        "encoded": 65442,
+        "encoded": 65438,
         "decoded": 271491
       },
       {
-        "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+        "path": "/echo.aggregate-semantic-codec.internal-7GH5RZ3A.js",
         "encoded": 3555,
         "decoded": 15716
       },
       {
-        "path": "/echo.registry-XK4W2YQ3.js",
-        "encoded": 10889,
-        "decoded": 50640
+        "path": "/echo.registry-DELAHZSS.js",
+        "encoded": 10983,
+        "decoded": 51201
       }
     ],
     "after-replacement-actions": [
       {
+        "path": "/chunk-4DY7BMIX.js",
+        "encoded": 6276,
+        "decoded": 25925
+      },
+      {
         "path": "/chunk-5C7EBESN.js",
         "encoded": 137,
         "decoded": 253
       },
       {
-        "path": "/chunk-BQJAHC6N.js",
-        "encoded": 953,
-        "decoded": 2730
-      },
-      {
-        "path": "/chunk-FIZB4WYW.js",
-        "encoded": 349459,
-        "decoded": 1483125
-      },
-      {
-        "path": "/chunk-LHFKIYML.js",
-        "encoded": 4342,
+        "path": "/chunk-6VUJGCTG.js",
+        "encoded": 4340,
         "decoded": 16115
       },
       {
-        "path": "/chunk-MX62CWZ7.js",
-        "encoded": 6390,
+        "path": "/chunk-B62OGHQD.js",
+        "encoded": 424,
+        "decoded": 899
+      },
+      {
+        "path": "/chunk-FGF6BDDV.js",
+        "encoded": 6391,
         "decoded": 27759
       },
       {
-        "path": "/chunk-RP5WTH5E.js",
-        "encoded": 422,
-        "decoded": 867
+        "path": "/chunk-FV3WT56G.js",
+        "encoded": 952,
+        "decoded": 2730
       },
       {
-        "path": "/chunk-UMPADBN6.js",
-        "encoded": 6220,
-        "decoded": 25667
+        "path": "/chunk-MLZVKKBQ.js",
+        "encoded": 349512,
+        "decoded": 1483514
       },
       {
-        "path": "/chunk-Z6ECTF4Q.js",
-        "encoded": 135378,
+        "path": "/chunk-TEWXWFST.js",
+        "encoded": 135376,
         "decoded": 485281
       },
       {
-        "path": "/continue-hosted-document-GBOX2BCW.js",
-        "encoded": 7668,
+        "path": "/continue-hosted-document-RRGSBCSA.js",
+        "encoded": 7669,
         "decoded": 29051
       },
       {
         "path": "/deck-client.js",
-        "encoded": 65442,
+        "encoded": 65438,
         "decoded": 271491
       },
       {
-        "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+        "path": "/echo.aggregate-semantic-codec.internal-7GH5RZ3A.js",
         "encoded": 3555,
         "decoded": 15716
       },
       {
-        "path": "/echo.registry-XK4W2YQ3.js",
-        "encoded": 10889,
-        "decoded": 50640
+        "path": "/echo.registry-DELAHZSS.js",
+        "encoded": 10983,
+        "decoded": 51201
       }
     ]
   },

@@ -1,17 +1,24 @@
 {
-  "positiveInputs": 367,
-  "authoring": {
+  "positiveInputs": 362,
+  "documentAuthoring": [],
+  "selectedInputs": {
+    "dist/core/exact-data-codec.js": {
+      "bytesInOutput": 3585
+    },
+    "dist/api/transform/parsers/tokenize-hson.js": {
+      "bytesInOutput": 55001
+    },
     "dist/internal/authored-events.js": {
       "bytesInOutput": 5865
     },
     "dist/internal/part-definition.js": {
-      "bytesInOutput": 8727
+      "bytesInOutput": 8736
     },
-    "dist/api/livemap/livemap.document.composition.js": {
-      "bytesInOutput": 31744
+    "node_modules/css-tree/dist/csstree.esm.js": {
+      "bytesInOutput": 192142
     },
-    "dist/api/livemap/livemap.document.authoring.js": {
-      "bytesInOutput": 951
+    "dist/internal/hson-schema/compiler.js": {
+      "bytesInOutput": 35007
     }
   }
 }

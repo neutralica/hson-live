@@ -206,9 +206,9 @@
     },
     "hosted": {
       "initial": {
-        "minified": 1282554,
-        "gzip": 392566,
-        "outputs": 4,
+        "minified": 1282613,
+        "gzip": 392802,
+        "outputs": 5,
         "positiveInputs": 327,
         "selectedContributions": {
           "node_modules/hson-live/dist/core/exact-data-codec.js": 3536,
@@ -227,10 +227,10 @@
         }
       },
       "active": {
-        "minified": 1415488,
-        "gzip": 434726,
-        "outputs": 9,
-        "positiveInputs": 356,
+        "minified": 1379630,
+        "gzip": 423713,
+        "outputs": 10,
+        "positiveInputs": 351,
         "selectedContributions": {
           "node_modules/hson-live/dist/core/exact-data-codec.js": 3536,
           "node_modules/hson-live/dist/internal/hson-schema/compiled-handle.js": 362,
@@ -244,16 +244,14 @@
           "node_modules/hson-live/dist/internal/hson-schema/authored/compile-source.js": 1421,
           "node_modules/hson-live/dist/internal/hson-schema/portable-definition.js": 498,
           "node_modules/hson-live/dist/internal/authored-events.js": 5772,
-          "node_modules/hson-live/dist/internal/part-definition.js": 8663,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.composition.js": 31003,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.authoring.js": 868
+          "node_modules/hson-live/dist/internal/part-definition.js": 8663
         }
       },
       "reachable": {
-        "minified": 1415488,
-        "gzip": 434726,
-        "outputs": 9,
-        "positiveInputs": 356,
+        "minified": 1379630,
+        "gzip": 423713,
+        "outputs": 10,
+        "positiveInputs": 351,
         "selectedContributions": {
           "node_modules/hson-live/dist/core/exact-data-codec.js": 3536,
           "node_modules/hson-live/dist/internal/hson-schema/compiled-handle.js": 362,
@@ -267,133 +265,7 @@
           "node_modules/hson-live/dist/internal/hson-schema/authored/compile-source.js": 1421,
           "node_modules/hson-live/dist/internal/hson-schema/portable-definition.js": 498,
           "node_modules/hson-live/dist/internal/authored-events.js": 5772,
-          "node_modules/hson-live/dist/internal/part-definition.js": 8663,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.composition.js": 31003,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.authoring.js": 868
-        }
-      }
-    },
-    "initialComposition": {
-      "initial": {
-        "minified": 936987,
-        "gzip": 273103,
-        "outputs": 1,
-        "positiveInputs": 221,
-        "selectedContributions": {
-          "node_modules/hson-live/dist/core/exact-data-codec.js": 3536,
-          "node_modules/hson-live/dist/api/data/hson-data-state.js": 300,
-          "node_modules/hson-live/dist/api/data/hson-data.js": 842,
-          "node_modules/hson-live/dist/api/transform/parsers/tokenize-hson.js": 54886,
-          "node_modules/hson-live/dist/core/hson-data-canonical-codec.js": 1281,
-          "node_modules/hson-live/dist/api/data/hson-data-hson.js": 458,
-          "node_modules/css-tree/dist/csstree.esm.js": 191400,
-          "node_modules/hson-live/dist/internal/hson-schema/compiler.js": 34930,
-          "node_modules/hson-live/dist/internal/hson-schema/authored/compile-source.js": 1421,
-          "node_modules/hson-live/dist/internal/hson-schema/portable-definition.js": 498,
-          "node_modules/hson-live/dist/internal/hson-schema/compiled-handle.js": 362,
-          "node_modules/hson-live/dist/internal/authored-events.js": 5772,
-          "node_modules/hson-live/dist/internal/part-definition.js": 8654,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.composition.js": 31511,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.authoring.js": 868
-        }
-      },
-      "active": {
-        "minified": 936987,
-        "gzip": 273103,
-        "outputs": 1,
-        "positiveInputs": 221,
-        "selectedContributions": {
-          "node_modules/hson-live/dist/core/exact-data-codec.js": 3536,
-          "node_modules/hson-live/dist/api/data/hson-data-state.js": 300,
-          "node_modules/hson-live/dist/api/data/hson-data.js": 842,
-          "node_modules/hson-live/dist/api/transform/parsers/tokenize-hson.js": 54886,
-          "node_modules/hson-live/dist/core/hson-data-canonical-codec.js": 1281,
-          "node_modules/hson-live/dist/api/data/hson-data-hson.js": 458,
-          "node_modules/css-tree/dist/csstree.esm.js": 191400,
-          "node_modules/hson-live/dist/internal/hson-schema/compiler.js": 34930,
-          "node_modules/hson-live/dist/internal/hson-schema/authored/compile-source.js": 1421,
-          "node_modules/hson-live/dist/internal/hson-schema/portable-definition.js": 498,
-          "node_modules/hson-live/dist/internal/hson-schema/compiled-handle.js": 362,
-          "node_modules/hson-live/dist/internal/authored-events.js": 5772,
-          "node_modules/hson-live/dist/internal/part-definition.js": 8654,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.composition.js": 31511,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.authoring.js": 868
-        }
-      },
-      "reachable": {
-        "minified": 936987,
-        "gzip": 273103,
-        "outputs": 1,
-        "positiveInputs": 221,
-        "selectedContributions": {
-          "node_modules/hson-live/dist/core/exact-data-codec.js": 3536,
-          "node_modules/hson-live/dist/api/data/hson-data-state.js": 300,
-          "node_modules/hson-live/dist/api/data/hson-data.js": 842,
-          "node_modules/hson-live/dist/api/transform/parsers/tokenize-hson.js": 54886,
-          "node_modules/hson-live/dist/core/hson-data-canonical-codec.js": 1281,
-          "node_modules/hson-live/dist/api/data/hson-data-hson.js": 458,
-          "node_modules/css-tree/dist/csstree.esm.js": 191400,
-          "node_modules/hson-live/dist/internal/hson-schema/compiler.js": 34930,
-          "node_modules/hson-live/dist/internal/hson-schema/authored/compile-source.js": 1421,
-          "node_modules/hson-live/dist/internal/hson-schema/portable-definition.js": 498,
-          "node_modules/hson-live/dist/internal/hson-schema/compiled-handle.js": 362,
-          "node_modules/hson-live/dist/internal/authored-events.js": 5772,
-          "node_modules/hson-live/dist/internal/part-definition.js": 8654,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.composition.js": 31511,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.authoring.js": 868
-        }
-      }
-    },
-    "finite": {
-      "initial": {
-        "minified": 175352,
-        "gzip": 51562,
-        "outputs": 4,
-        "positiveInputs": 65,
-        "selectedContributions": {
-          "node_modules/hson-live/dist/core/exact-data-codec.js": 3533,
-          "node_modules/hson-live/dist/api/data/hson-data-state.js": 332,
-          "node_modules/hson-live/dist/api/data/hson-data.js": 975,
-          "node_modules/hson-live/dist/api/transform/parsers/tokenize-hson.js": 54858,
-          "node_modules/hson-live/dist/core/hson-data-canonical-codec.js": 1277,
-          "node_modules/hson-live/dist/api/data/hson-data-hson.js": 458
-        }
-      },
-      "active": {
-        "minified": 175352,
-        "gzip": 51562,
-        "outputs": 4,
-        "positiveInputs": 65,
-        "selectedContributions": {
-          "node_modules/hson-live/dist/core/exact-data-codec.js": 3533,
-          "node_modules/hson-live/dist/api/data/hson-data-state.js": 332,
-          "node_modules/hson-live/dist/api/data/hson-data.js": 975,
-          "node_modules/hson-live/dist/api/transform/parsers/tokenize-hson.js": 54858,
-          "node_modules/hson-live/dist/core/hson-data-canonical-codec.js": 1277,
-          "node_modules/hson-live/dist/api/data/hson-data-hson.js": 458
-        }
-      },
-      "reachable": {
-        "minified": 1052234,
-        "gzip": 309164,
-        "outputs": 9,
-        "positiveInputs": 249,
-        "selectedContributions": {
-          "node_modules/hson-live/dist/core/exact-data-codec.js": 3533,
-          "node_modules/hson-live/dist/api/data/hson-data-state.js": 332,
-          "node_modules/hson-live/dist/api/data/hson-data.js": 975,
-          "node_modules/hson-live/dist/api/transform/parsers/tokenize-hson.js": 54858,
-          "node_modules/hson-live/dist/core/hson-data-canonical-codec.js": 1277,
-          "node_modules/hson-live/dist/api/data/hson-data-hson.js": 458,
-          "node_modules/css-tree/dist/csstree.esm.js": 191400,
-          "node_modules/hson-live/dist/internal/hson-schema/compiled-handle.js": 362,
-          "node_modules/hson-live/dist/internal/hson-schema/compiler.js": 34930,
-          "node_modules/hson-live/dist/internal/hson-schema/authored/compile-source.js": 1421,
-          "node_modules/hson-live/dist/internal/hson-schema/portable-definition.js": 498,
-          "node_modules/hson-live/dist/internal/authored-events.js": 5775,
-          "node_modules/hson-live/dist/internal/part-definition.js": 8654,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.composition.js": 31511,
-          "node_modules/hson-live/dist/api/livemap/livemap.document.authoring.js": 868
+          "node_modules/hson-live/dist/internal/part-definition.js": 8663
         }
       }
     }
