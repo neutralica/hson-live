@@ -1,0 +1,788 @@
+{
+  "browser": "Chrome/158.0.8127.108",
+  "node": "v22.20.0",
+  "esbuild": "0.28.2",
+  "serverAuthored": true,
+  "privateSourceAbsent": true,
+  "executions": [
+    "next",
+    "after-reset"
+  ],
+  "first": {
+    "rootRetained": true,
+    "connected": "attached",
+    "mirror": "active",
+    "revision": 0,
+    "value": null,
+    "title": "Initial",
+    "order": [
+      "left",
+      "right"
+    ],
+    "colors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "beforeColors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "originalLeft": true,
+    "originalInput": true,
+    "originalStyleOrder": true,
+    "styleCount": 5,
+    "stylePlacement": true,
+    "draftSource": "client-local",
+    "draft": 23,
+    "localStillIndependent": true,
+    "firstSubjectActive": true,
+    "currentSubjectActive": true,
+    "trusted": false,
+    "feeds": [
+      [
+        "recovery-plan",
+        "recovery-caught-up"
+      ]
+    ],
+    "failures": []
+  },
+  "moved": {
+    "rootRetained": true,
+    "connected": "attached",
+    "mirror": "active",
+    "revision": 1,
+    "value": "next",
+    "title": "Initial",
+    "order": [
+      "right",
+      "left"
+    ],
+    "colors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "beforeColors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "originalLeft": true,
+    "originalInput": true,
+    "originalStyleOrder": true,
+    "styleCount": 5,
+    "stylePlacement": true,
+    "draftSource": "client-local",
+    "draft": 23,
+    "localStillIndependent": true,
+    "firstSubjectActive": true,
+    "currentSubjectActive": true,
+    "trusted": true,
+    "feeds": [
+      [
+        "recovery-plan",
+        "recovery-caught-up",
+        "commit"
+      ]
+    ],
+    "failures": []
+  },
+  "recovered": {
+    "rootRetained": true,
+    "connected": "attached",
+    "mirror": "active",
+    "revision": 2,
+    "value": "next",
+    "title": "Current cut",
+    "order": [
+      "right",
+      "left"
+    ],
+    "colors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "beforeColors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "originalLeft": false,
+    "originalInput": false,
+    "originalStyleOrder": true,
+    "styleCount": 5,
+    "stylePlacement": true,
+    "draftSource": "client-local",
+    "draft": 23,
+    "localStillIndependent": true,
+    "firstSubjectActive": false,
+    "currentSubjectActive": true,
+    "trusted": true,
+    "feeds": [
+      [
+        "recovery-plan",
+        "recovery-caught-up",
+        "commit"
+      ],
+      [
+        "recovery-plan",
+        "recovery-snapshot",
+        "recovery-caught-up"
+      ]
+    ],
+    "failures": []
+  },
+  "beforeDispose": {
+    "rootRetained": true,
+    "connected": "attached",
+    "mirror": "active",
+    "revision": 3,
+    "value": "after-reset",
+    "title": "Current cut",
+    "order": [
+      "right",
+      "left"
+    ],
+    "colors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "beforeColors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "originalLeft": false,
+    "originalInput": false,
+    "originalStyleOrder": true,
+    "styleCount": 5,
+    "stylePlacement": true,
+    "draftSource": "client-local",
+    "draft": 23,
+    "localStillIndependent": true,
+    "firstSubjectActive": false,
+    "currentSubjectActive": true,
+    "trusted": true,
+    "feeds": [
+      [
+        "recovery-plan",
+        "recovery-caught-up",
+        "commit"
+      ],
+      [
+        "recovery-plan",
+        "recovery-snapshot",
+        "recovery-caught-up",
+        "commit"
+      ]
+    ],
+    "failures": [
+      "locus-invocation"
+    ]
+  },
+  "disposed": {
+    "mirror": "disposed",
+    "managedStyles": 0
+  },
+  "resources": [
+    {
+      "path": "/chunk-5C7EBESN.js",
+      "encoded": 137,
+      "decoded": 253
+    },
+    {
+      "path": "/chunk-BQJAHC6N.js",
+      "encoded": 953,
+      "decoded": 2730
+    },
+    {
+      "path": "/chunk-FIZB4WYW.js",
+      "encoded": 349459,
+      "decoded": 1483125
+    },
+    {
+      "path": "/chunk-LHFKIYML.js",
+      "encoded": 4342,
+      "decoded": 16115
+    },
+    {
+      "path": "/chunk-MX62CWZ7.js",
+      "encoded": 6390,
+      "decoded": 27759
+    },
+    {
+      "path": "/chunk-RP5WTH5E.js",
+      "encoded": 422,
+      "decoded": 867
+    },
+    {
+      "path": "/chunk-UMPADBN6.js",
+      "encoded": 6220,
+      "decoded": 25667
+    },
+    {
+      "path": "/chunk-Z6ECTF4Q.js",
+      "encoded": 135378,
+      "decoded": 485281
+    },
+    {
+      "path": "/continue-hosted-document-GBOX2BCW.js",
+      "encoded": 7668,
+      "decoded": 29051
+    },
+    {
+      "path": "/deck-client.js",
+      "encoded": 65442,
+      "decoded": 271491
+    },
+    {
+      "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+      "encoded": 3555,
+      "decoded": 15716
+    },
+    {
+      "path": "/echo.registry-XK4W2YQ3.js",
+      "encoded": 10889,
+      "decoded": 50640
+    }
+  ],
+  "transfers": {
+    "javascriptGzipBytes": 590855,
+    "javascriptChunks": 12,
+    "ssrHtmlBytes": 951,
+    "setupBytes": 25886
+  },
+  "protocol": [
+    {
+      "path": "/_hson",
+      "requestBytes": 119,
+      "responseBytes": 262,
+      "status": 200
+    },
+    {
+      "path": "/_hson/sync",
+      "requestBytes": 18,
+      "responseBytes": 17,
+      "status": 200
+    },
+    {
+      "path": "/_hson/sync",
+      "requestBytes": 618,
+      "responseBytes": 7319,
+      "status": 200
+    },
+    {
+      "path": "/_hson",
+      "requestBytes": 230,
+      "responseBytes": 209,
+      "status": 200
+    },
+    {
+      "path": "/_hson",
+      "requestBytes": 119,
+      "responseBytes": 262,
+      "status": 200
+    },
+    {
+      "path": "/_hson/sync",
+      "requestBytes": 18,
+      "responseBytes": 17,
+      "status": 200
+    },
+    {
+      "path": "/_hson/sync",
+      "requestBytes": 427,
+      "responseBytes": 27163,
+      "status": 200
+    },
+    {
+      "path": "/_hson",
+      "requestBytes": 237,
+      "responseBytes": 209,
+      "status": 200
+    },
+    {
+      "path": "/_hson",
+      "requestBytes": 232,
+      "responseBytes": 298,
+      "status": 200
+    }
+  ],
+  "selectedPositiveBundleInputs": [
+    "node_modules/hson-live/dist/api/transform/parsers/tokenize-hson.js",
+    "node_modules/css-tree/dist/csstree.esm.js",
+    "node_modules/hson-live/dist/internal/hson-schema/compiler.js",
+    "node_modules/hson-live/dist/internal/hson-schema/authored/compile-source.js",
+    "node_modules/hson-live/dist/internal/hson-schema/portable-definition.js",
+    "node_modules/hson-live/dist/internal/authored-events.js",
+    "node_modules/hson-live/dist/internal/part-definition.js",
+    "node_modules/hson-live/dist/api/livemap/livemap.document.composition.js"
+  ],
+  "resourceSnapshots": {
+    "confirmed": [
+      {
+        "path": "/chunk-5C7EBESN.js",
+        "encoded": 137,
+        "decoded": 253
+      },
+      {
+        "path": "/chunk-BQJAHC6N.js",
+        "encoded": 953,
+        "decoded": 2730
+      },
+      {
+        "path": "/chunk-FIZB4WYW.js",
+        "encoded": 349459,
+        "decoded": 1483125
+      },
+      {
+        "path": "/chunk-LHFKIYML.js",
+        "encoded": 4342,
+        "decoded": 16115
+      },
+      {
+        "path": "/chunk-MX62CWZ7.js",
+        "encoded": 6390,
+        "decoded": 27759
+      },
+      {
+        "path": "/chunk-RP5WTH5E.js",
+        "encoded": 422,
+        "decoded": 867
+      },
+      {
+        "path": "/chunk-UMPADBN6.js",
+        "encoded": 6220,
+        "decoded": 25667
+      },
+      {
+        "path": "/chunk-Z6ECTF4Q.js",
+        "encoded": 135378,
+        "decoded": 485281
+      },
+      {
+        "path": "/continue-hosted-document-GBOX2BCW.js",
+        "encoded": 7668,
+        "decoded": 29051
+      },
+      {
+        "path": "/deck-client.js",
+        "encoded": 65442,
+        "decoded": 271491
+      },
+      {
+        "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+        "encoded": 3555,
+        "decoded": 15716
+      },
+      {
+        "path": "/echo.registry-XK4W2YQ3.js",
+        "encoded": 10889,
+        "decoded": 50640
+      }
+    ],
+    "connected-move": [
+      {
+        "path": "/chunk-5C7EBESN.js",
+        "encoded": 137,
+        "decoded": 253
+      },
+      {
+        "path": "/chunk-BQJAHC6N.js",
+        "encoded": 953,
+        "decoded": 2730
+      },
+      {
+        "path": "/chunk-FIZB4WYW.js",
+        "encoded": 349459,
+        "decoded": 1483125
+      },
+      {
+        "path": "/chunk-LHFKIYML.js",
+        "encoded": 4342,
+        "decoded": 16115
+      },
+      {
+        "path": "/chunk-MX62CWZ7.js",
+        "encoded": 6390,
+        "decoded": 27759
+      },
+      {
+        "path": "/chunk-RP5WTH5E.js",
+        "encoded": 422,
+        "decoded": 867
+      },
+      {
+        "path": "/chunk-UMPADBN6.js",
+        "encoded": 6220,
+        "decoded": 25667
+      },
+      {
+        "path": "/chunk-Z6ECTF4Q.js",
+        "encoded": 135378,
+        "decoded": 485281
+      },
+      {
+        "path": "/continue-hosted-document-GBOX2BCW.js",
+        "encoded": 7668,
+        "decoded": 29051
+      },
+      {
+        "path": "/deck-client.js",
+        "encoded": 65442,
+        "decoded": 271491
+      },
+      {
+        "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+        "encoded": 3555,
+        "decoded": 15716
+      },
+      {
+        "path": "/echo.registry-XK4W2YQ3.js",
+        "encoded": 10889,
+        "decoded": 50640
+      }
+    ],
+    "replacement": [
+      {
+        "path": "/chunk-5C7EBESN.js",
+        "encoded": 137,
+        "decoded": 253
+      },
+      {
+        "path": "/chunk-BQJAHC6N.js",
+        "encoded": 953,
+        "decoded": 2730
+      },
+      {
+        "path": "/chunk-FIZB4WYW.js",
+        "encoded": 349459,
+        "decoded": 1483125
+      },
+      {
+        "path": "/chunk-LHFKIYML.js",
+        "encoded": 4342,
+        "decoded": 16115
+      },
+      {
+        "path": "/chunk-MX62CWZ7.js",
+        "encoded": 6390,
+        "decoded": 27759
+      },
+      {
+        "path": "/chunk-RP5WTH5E.js",
+        "encoded": 422,
+        "decoded": 867
+      },
+      {
+        "path": "/chunk-UMPADBN6.js",
+        "encoded": 6220,
+        "decoded": 25667
+      },
+      {
+        "path": "/chunk-Z6ECTF4Q.js",
+        "encoded": 135378,
+        "decoded": 485281
+      },
+      {
+        "path": "/continue-hosted-document-GBOX2BCW.js",
+        "encoded": 7668,
+        "decoded": 29051
+      },
+      {
+        "path": "/deck-client.js",
+        "encoded": 65442,
+        "decoded": 271491
+      },
+      {
+        "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+        "encoded": 3555,
+        "decoded": 15716
+      },
+      {
+        "path": "/echo.registry-XK4W2YQ3.js",
+        "encoded": 10889,
+        "decoded": 50640
+      }
+    ],
+    "after-replacement-actions": [
+      {
+        "path": "/chunk-5C7EBESN.js",
+        "encoded": 137,
+        "decoded": 253
+      },
+      {
+        "path": "/chunk-BQJAHC6N.js",
+        "encoded": 953,
+        "decoded": 2730
+      },
+      {
+        "path": "/chunk-FIZB4WYW.js",
+        "encoded": 349459,
+        "decoded": 1483125
+      },
+      {
+        "path": "/chunk-LHFKIYML.js",
+        "encoded": 4342,
+        "decoded": 16115
+      },
+      {
+        "path": "/chunk-MX62CWZ7.js",
+        "encoded": 6390,
+        "decoded": 27759
+      },
+      {
+        "path": "/chunk-RP5WTH5E.js",
+        "encoded": 422,
+        "decoded": 867
+      },
+      {
+        "path": "/chunk-UMPADBN6.js",
+        "encoded": 6220,
+        "decoded": 25667
+      },
+      {
+        "path": "/chunk-Z6ECTF4Q.js",
+        "encoded": 135378,
+        "decoded": 485281
+      },
+      {
+        "path": "/continue-hosted-document-GBOX2BCW.js",
+        "encoded": 7668,
+        "decoded": 29051
+      },
+      {
+        "path": "/deck-client.js",
+        "encoded": 65442,
+        "decoded": 271491
+      },
+      {
+        "path": "/echo.aggregate-semantic-codec.internal-4VPQ55MT.js",
+        "encoded": 3555,
+        "decoded": 15716
+      },
+      {
+        "path": "/echo.registry-XK4W2YQ3.js",
+        "encoded": 10889,
+        "decoded": 50640
+      }
+    ]
+  },
+  "profiling": {
+    "schemaDraft": true,
+    "coverage": {
+      "confirmed": {
+        "activate_document_interactions_internal": {
+          "calls": 1,
+          "ranges": 1
+        },
+        "compose_client_projection_internal": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compile_hson_schema_declaration": {
+          "calls": 2,
+          "ranges": 1
+        },
+        "compile_portable_schema_definition": {
+          "calls": 5,
+          "ranges": 1
+        },
+        "decode_exact_hson_value": {
+          "calls": 5,
+          "ranges": 1
+        },
+        "decode_portable_document_stylesheet": {
+          "calls": 70,
+          "ranges": 1
+        },
+        "expand_document_composition": {
+          "calls": 0,
+          "ranges": 1
+        },
+        "extract_event_arguments": {
+          "calls": 0,
+          "ranges": 1
+        },
+        "parse_authored_event": {
+          "calls": 0,
+          "ranges": 1
+        },
+        "tokenize_authored_document_library": {
+          "calls": 0,
+          "ranges": 1
+        },
+        "tokenize_authored_event": {
+          "calls": 0,
+          "ranges": 1
+        },
+        "tokenize_hson": {
+          "calls": 10,
+          "ranges": 1
+        },
+        "validate_data_library": {
+          "calls": 5,
+          "ranges": 1
+        }
+      },
+      "connected-move": {
+        "activate_document_interactions_internal": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compose_client_projection_internal": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compile_hson_schema_declaration": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compile_portable_schema_definition": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "decode_exact_hson_value": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "decode_portable_document_stylesheet": {
+          "calls": 169,
+          "ranges": 1
+        },
+        "expand_document_composition": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "extract_event_arguments": {
+          "calls": 1,
+          "ranges": 1
+        },
+        "parse_authored_event": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "tokenize_authored_document_library": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "tokenize_authored_event": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "tokenize_hson": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "validate_data_library": {
+          "calls": 0,
+          "ranges": 0
+        }
+      },
+      "replacement": {
+        "activate_document_interactions_internal": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compose_client_projection_internal": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compile_hson_schema_declaration": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compile_portable_schema_definition": {
+          "calls": 4,
+          "ranges": 1
+        },
+        "decode_exact_hson_value": {
+          "calls": 5,
+          "ranges": 1
+        },
+        "decode_portable_document_stylesheet": {
+          "calls": 36,
+          "ranges": 1
+        },
+        "expand_document_composition": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "extract_event_arguments": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "parse_authored_event": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "tokenize_authored_document_library": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "tokenize_authored_event": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "tokenize_hson": {
+          "calls": 9,
+          "ranges": 1
+        },
+        "validate_data_library": {
+          "calls": 3,
+          "ranges": 1
+        }
+      },
+      "after-replacement-actions": {
+        "activate_document_interactions_internal": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compose_client_projection_internal": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compile_hson_schema_declaration": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "compile_portable_schema_definition": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "decode_exact_hson_value": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "decode_portable_document_stylesheet": {
+          "calls": 90,
+          "ranges": 1
+        },
+        "expand_document_composition": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "extract_event_arguments": {
+          "calls": 2,
+          "ranges": 1
+        },
+        "parse_authored_event": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "tokenize_authored_document_library": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "tokenize_authored_event": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "tokenize_hson": {
+          "calls": 0,
+          "ranges": 0
+        },
+        "validate_data_library": {
+          "calls": 0,
+          "ranges": 0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "positiveInputs": 367,
+  "authoring": {
+    "dist/internal/authored-events.js": {
+      "bytesInOutput": 5865
+    },
+    "dist/internal/part-definition.js": {
+      "bytesInOutput": 8727
+    },
+    "dist/api/livemap/livemap.document.composition.js": {
+      "bytesInOutput": 31744
+    },
+    "dist/api/livemap/livemap.document.authoring.js": {
+      "bytesInOutput": 951
+    }
+  }
+}

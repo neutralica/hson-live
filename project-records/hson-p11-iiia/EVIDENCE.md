@@ -15,3 +15,31 @@ The current Scout builder enforces one relative import to a self-contained compa
 ## Shared installer checkpoint
 
 Startup admits `now`, keeps the action-only guard, transfers the owned projection to the same qualified installer used by recovery, and binds the same projection identity before claiming map management. Local seeds still install after the matching recovery fence. The expanded Echo initialization case retains a held path for a Schema-governed draft across replacement and confirms subsequent validation and writes. Focused verification used `node --import=tsx --test tests/echo-init.test.mts tests/echo-receiving-handoff.full.test.mts` from a disposable source checkout with locked dependencies.
+
+Independent review approved `a23a2f11ddf864eac01dd94b013e9aa3a2b0c945` (tree `d8eea445dae5b007171c9934c656d3d12a3bb9b7`). The reviewer rebuilt the exact archive, regenerated both Schema fixture projects, ran the full test TypeScript project, and verified the Echo initialization and 24 Node plus 24 actual Worker handoff cases. The scoped empty guard remains before map management. The first real local seed installation retains its existing admission and authoring boundaries.
+
+## Matched measurements
+
+The measured implementation checkpoint's packed SHA-256 is `6c0093b9a256154c698d65ffd0ec6e09baea077046b1c374f064f703424d7fec`. The baseline SHA-256 is recorded above. Both used Node 22.20.0, esbuild 0.28.2, zlib 1.3.1, and official build and pack. The official package excludes the project measurements and test fixture.
+
+| Installed workload | Initial gzip B | Activated gzip B | Reachable gzip B |
+| --- | ---: | ---: | ---: |
+| Standalone Data | 257,617 → 257,617 | 257,617 → 257,617 | 257,617 → 257,617 |
+| Editable authored Document | 269,326 → 269,326 | 269,326 → 269,326 | 269,326 → 269,326 |
+| Narrow assembled receiver | 257,781 → 257,781 | 257,781 → 257,781 | 257,781 → 257,781 |
+| Hosted continuation, supplied transport | 392,581 → 392,566 | 435,211 → 434,726 | 435,211 → 434,726 |
+
+The supplied-transport deferred remainder is 42,630 → 42,160 gzip bytes, using activated minus initial chunk sums. Activated contributing inputs remain 356, including 31,003 minified bytes of the composer and 868 minified bytes of its authoring module in the candidate. These are positive input contributions, not separately additive gzip figures. [Baseline](measurements/baseline-bundles.json) · [Candidate](measurements/candidate-bundles.json)
+
+| Native workload | Baseline JavaScript gzip B | Candidate JavaScript gzip B |
+| --- | ---: | ---: |
+| Explicit installed Deck journey through the public HTTP namespace | 498,735 | 498,247 |
+| Standard packaged Scout, actual browser resource timing | 447,925 | 447,564 |
+
+The explicit browser journey uses 12 distinct scripts through confirmation, connected move, current-cut replacement and later native Actions. Its separate HTTP bodies include 951 HTML bytes and 25,866 setup JSON bytes on each side. The Schema-governed profiling runs use the same source and preserve function names; their separate setup has 25,886 bytes. The raw receipts also retain finite and feed traffic sizes. The packaged Scout artifact and actual serving observations match per chunk. The loader is 1,978 gzip bytes on each side, with an activated companion of 445,947 → 445,586 gzip bytes. Its positive composer contribution is still 31,744 minified bytes. The companion is self-contained and the broad public HTTP namespace additionally retains the authored constructor and Locus facade. [Deck baseline](measurements/baseline-chrome-deck.json) · [Deck candidate](measurements/candidate-chrome-deck.json) · [Scout baseline](measurements/baseline-chrome-scout.json) · [Scout candidate](measurements/candidate-chrome-scout.json) · [Scout inputs](measurements/candidate-scout-positive.json)
+
+In the Schema-governed Chrome profile, the startup wrapper `compose_client_projection_internal` ran 1 → 0 times. Both runs showed zero calls to actual Document expansion and authored Event parsing. Confirmation and replacement each decoded five exact values. Portable Schema compilation ran five times at confirmation and four times at replacement in both runs. CSS decoding ran 70, 169, 36 and 90 times in the successive confirmation, move, replacement and later-action intervals. Native argument extraction ran once for the trusted move Action and twice across the two later native inputs. Runtime parity here leaves the current wire's admission active. The emitted composer remains applicable to existing supported seeds. [V8 baseline](measurements/baseline-chrome-coverage.json) · [V8 candidate](measurements/candidate-chrome-coverage.json)
+
+## Reproduction
+
+Use the exact archives and ordinary locked builds above with separate installed consumers. The four-entry harness is `project-records/hson-p11-receiving/measurements/bundles.mjs <consumer> <source-tree>`. The exact browser driver and browser entry are retained in `audit-reports/p11-browser-reception-phase-iii/deck-evidence/`. Copy both to each installed consumer and run `node deck-witness.mjs`. Run `HSON_WITNESS_SCHEMA=1 HSON_WITNESS_COVERAGE=1 node deck-witness.mjs` separately for function ranges. From each built archive run `node scripts/measure-scout-browser.mjs` and `HSON_P11_MEASURE_BROWSER=1 node scripts/run-scout-auto-browser.mjs`. The latter compares browser Resource Timing to the served gzip bodies. To reproduce positive Scout inputs, inspect `Object.values((await build_scout_browser()).runtime.metafile.outputs)[0].inputs` from `scripts/scout-browser-build.mjs` and retain entries with positive `bytesInOutput`.
