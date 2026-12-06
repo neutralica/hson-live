@@ -1,5 +1,6 @@
 // Run with: node bundles.mjs <installed-consumer-directory> <source-tree>
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -35,10 +36,13 @@ export const run = now => compose_client_projection_internal(now.libs, [], true)
   finite: 'import { echo } from "hson-live/livemap"; export const run = transport => echo.create({ transport });',
 };
 
+// The baseline encodes in the class module. Later cuts use the state owner directly.
+const stateOwnsEncoder = readFileSync(resolve(repository, "src/api/data/hson-data-state.ts"), "utf8")
+  .includes("export function encode_hson_data_internal(");
 const source = {
   actionContract: 'export { capture_action_args, action_args_error } from "./src/internal/action-args.ts";',
   librarySelectors: 'export { make_family_selectors } from "./src/internal/library-selectors.ts";',
-  encodeExactData: 'export { encode_hson_data_internal } from "./src/api/data/hson-data.ts";',
+  encodeExactData: `export { encode_hson_data_internal } from "./src/api/data/${stateOwnsEncoder ? "hson-data-state" : "hson-data"}.ts";`,
   extractEvent: 'export { extract_event_arguments } from "./src/internal/event-argument-plan.ts";',
   activation: 'export { activate_document_interactions_internal } from "./src/api/interactions/interactions.ts";',
 };

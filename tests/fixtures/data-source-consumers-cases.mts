@@ -1,8 +1,9 @@
+import { encode_hson_data_internal } from "../../src/api/data/hson-data-state.js";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
 import { ANY_DATA, ANY_DOCUMENT, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, hsonTransform, type HsonDataInput,
   type LiveHostActionAuthorizationContext, type LocusActionContext } from "../../src/index.js";
-import { admit_data_input, decode_hson_data_internal, encode_hson_data_internal, hson_data_value } from "../../src/api/data/hson-data.js";
+import { admit_data_input, decode_hson_data_internal, hson_data_value } from "../../src/api/data/hson-data.js";
 import { admit_echo_action_payload } from "../../src/api/echo/echo.request.js";
 import { decodeEndpointMessage, encodeEndpointMessage } from "../../src/api/echo/echo.semantic-codec.internal.js";
 import { decode_locus_message, encode_locus_client_message } from "../../src/api/locus/locus.protocol.js";

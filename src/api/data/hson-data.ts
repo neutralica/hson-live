@@ -15,9 +15,6 @@ import type { HsonData as PublicHsonData } from "../transform/transform.types.js
 import { emit_ordered_json, parse_ordered_json_text } from "../../core/exact-data-codec.js";
 import { assert_canonical_hson_data_value } from "../../core/projected-value-graph.js";
 import { admit_hson_data_source, hson_data_value_to_hson } from "./hson-data-hson.js";
-/** @internal */
-export { hson_data_text_from_value } from "./hson-data-hson.js";
-export { encode_hson_data_internal } from "./hson-data-state.js";
 
 let wrap_hson_data: (value: OrderedProjectedValue) => HsonDataValue;
 const hson_data_construction_authority = Object.freeze({});

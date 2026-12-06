@@ -1,3 +1,4 @@
+import { hson_data_text_from_value } from "../../src/api/data/hson-data-hson.js";
 import { snap_live_path as public_snap } from "../../src/api/livemap/index.js";
 import { hsonTransform } from "../../src/api/transform/index.js";
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { ARR_TAG, II_TAG, OBJ_TAG, ROOT_TAG, STR_TAG, VAL_TAG } from "../../src/
 import { ordered_projected_array, ordered_projected_object, ordered_projected_value_equal, type OrderedProjectedValue } from "../../src/core/ordered-projected-value.js";
 import { materialize_projected_hson_node, projected_value_from_hson_node, projected_value_to_hson_root } from "../../src/core/projected-value-graph.js";
 import { materialize_projected_value } from "../../src/core/projected-value-materialization.js";
-import { hson_data_text_from_value, hson_data_value } from "../../src/api/data/hson-data.js";
+import { hson_data_value } from "../../src/api/data/hson-data.js";
 import { kind_live_path, project_live_path, resolve_value_node, snap_live_path } from "../../src/api/livemap/livemap.editor.js";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.js";
 import { make_livemap_staged_writer } from "../../src/api/livemap/livemap.staged.js";

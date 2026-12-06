@@ -1,3 +1,4 @@
+import { hson_data_text_from_value } from "../api/data/hson-data-hson.js";
 import { is_part_scalar_value } from "./part-scalar.js";
 import { part_string_literal_sigils, record_part_literal_sigils } from "./part-scalar-source.js";
 import { serialize_primitive_hson } from "../api/transform/utils/primitive-utils/serialize-primitive.utils.js";
@@ -9,7 +10,7 @@ import { qualify_authored_document_source, serialize_authored_document } from ".
 import { is_part_scalar_qualifier, part_argument_name } from "./part-placeholder.js";
 import { is_public_attr_name } from "../core/public-attrs.js";
 import type { HsonNode } from "../core/types.js";
-import { admit_data_input, hson_data_value, hson_data_text_from_value } from "../api/data/hson-data.js";
+import { admit_data_input, hson_data_value } from "../api/data/hson-data.js";
 
 type Writer = (...input: readonly unknown[]) => HsonAuthored;
 const writers = new WeakMap<object, Writer>();

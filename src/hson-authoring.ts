@@ -1,6 +1,6 @@
 import { HSON_TAGGED_TEMPLATE_REQUIRED, reconstruct_hson_interpolated_template } from "./api/transform/hson-admission.js";
-import { HsonDataValue, hson_data_from_value, hson_data_text_from_value } from "./api/data/hson-data.js";
-import { admit_canonical_hson_data_value } from "./api/data/hson-data-hson.js";
+import { HsonDataValue, hson_data_from_value } from "./api/data/hson-data.js";
+import { admit_canonical_hson_data_value, hson_data_text_from_value } from "./api/data/hson-data-hson.js";
 import { ExactDocumentCarrier } from "./api/document/hson-document.js";
 import { qualify_authored_document_source, assemble_authored_document, serialize_authored_document } from "./api/document/hson-authored.js";
 import { ELEM_TAG, STR_TAG } from "./core/constants.js";
