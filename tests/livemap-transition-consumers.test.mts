@@ -91,7 +91,9 @@ test("Mirror keeps a synchronous local identity across pending attribute observa
   let quid: string | undefined;
   const stop = map.data.must("state").at(["count"]).watch(count => {
     if (count !== 1) return;
-    page.at([]).asElement().attrs.set("title", "inner");
+    const root = page.at([]).asElement();
+    assert.ok(root);
+    root.attrs.set("title", "inner");
     quid = anchor.quid;
   });
   try {
