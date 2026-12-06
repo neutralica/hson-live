@@ -22,7 +22,7 @@ import { decode_livemap_replay_payload, encode_livemap_replay_transport } from "
 import { admit_authority_projection_snapshot, capture_selected_authority_projection_snapshot } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT } from "../../src/api/locus/locus.live-projection.ts";
-import { local_initializers } from "../helpers/client-projection.mts";
+import { install_test_client_local_initializers, local_initializers } from "../helpers/client-projection.mts";
 import { decode_hosted_root, encode_hosted_root, registry_from_entries, type HostedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
 import { plan_browser_realization } from "../../src/internal/browser-realization/browser-realization-plan.ts";
 import { assertCanonicalClosure, assertCanonicalSerializedClosure, TransformOracleAssertionError } from "../../src/diagnostics/transform-test-oracle.ts";
@@ -1128,11 +1128,10 @@ async function document_event_cases() {
     client.map.doc.must("page").at([1, 0]).asElement()!.replace({ $_tag: "article", $_content: [] });
     remove_interaction(client.map, "document-event/page/shortcut");
     const before = client.map.capture();
-    const { install_client_local_initializers_internal } = await import("../../src/api/locus/locus.local-initializer.ts");
-    install_client_local_initializers_internal(client.map, seeds);
+    install_test_client_local_initializers(client.map, seeds);
     assert.deepEqual(client.map.capture(), before);
     const late = local_initializers({ late: { document: "<aside/>", events } });
-    install_client_local_initializers_internal(client.map, late);
+    install_test_client_local_initializers(client.map, late);
     assert.equal(state(client.map).length, 3);
   } finally { client.dispose(); }
   const hosted = hsonLiveMap.locus.create(input);

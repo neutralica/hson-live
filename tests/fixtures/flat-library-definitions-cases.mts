@@ -282,8 +282,8 @@ async function document_stylesheet_cases() {
 }
 
 async function local_correspondence_correction_cases() {
-  const { admit_locus_local_initializers, install_client_local_initializers_internal } = await import("../../src/api/locus/locus.local-initializer.js");
-  const { compose_client_projection_internal } = await import("../helpers/client-projection.mts");
+  const { admit_locus_local_initializers } = await import("../../src/api/locus/locus.local-initializer.js");
+  const { compose_client_projection_internal, install_test_client_local_initializers } = await import("../helpers/client-projection.mts");
   const { sha256_sync } = await import("../../src/core/sha256-sync.js");
   const { lookup_document_quad_internal } = await import("../../src/api/livemap/livemap.document.quad.js");
   const { authority_definitions_from_map_fixture, create_locus_fixture } = await import("../helpers/locus-definition-fixture.mts");
@@ -305,7 +305,7 @@ async function local_correspondence_correction_cases() {
   const rehash = (record: Record<string, unknown>) => { const { name, mode, schemaDigest, validation, rootCodec, root, quads, scopes, css } = record; const contract = { name, mode, schemaDigest, ...(validation === undefined ? {} : { validation }), rootCodec, root, quads, ...(scopes === undefined ? {} : { scopes }), ...(css === undefined ? {} : { css }) }; return { ...record, fingerprint: sha256_sync(JSON.stringify({ format: "hson-local-initializer", ...contract })) }; };
   const first = compose_client_projection_internal(a.libs, admitted);
   const later = compose_client_projection_internal(a.libs, admitted);
-  install_client_local_initializers_internal(later, admit_locus_local_initializers([rehash({ ...admitted[0], name: "later" })]));
+  install_test_client_local_initializers(later, admit_locus_local_initializers([rehash({ ...admitted[0], name: "later" })]));
   for (const map of [first, later]) {
     assert.ok(lookup_document_quad_internal(map.doc.must(map === first ? "ui" : "later"), "title"));
     const html = map.doc.must(map === first ? "ui" : "later").render(); assert.match(html, /blue/); assert.match(html, /red/); assert.doesNotMatch(html, /orange/);
@@ -315,7 +315,7 @@ async function local_correspondence_correction_cases() {
   for (const quads of [[{ name: "title", path: [999] }], [{ name: "bad/name", path: admitted[0]!.quads[0]!.path }], [...admitted[0]!.quads, ...admitted[0]!.quads], [{ ...admitted[0]!.quads[0], name: "other" }], []]) {
     const forged = rehash({ ...admitted[0], quads });
     assert.throws(() => admit_locus_local_initializers([forged]));
-    assert.throws(() => install_client_local_initializers_internal(later, [forged as never]));
+    assert.throws(() => install_test_client_local_initializers(later, [forged as never]));
     assert.deepEqual(later.capture(), before); assert.equal(owner.identityEpoch().issued(), issued);
   }
   const { quads: omitted, ...old } = admitted[0]!;
@@ -335,7 +335,7 @@ async function local_correspondence_correction_cases() {
   assert.ok(scopedMap.doc.must("scoped").render().length > 0);
   assert.deepEqual(scopedSeeds[0]!.scopes, scoped.scopes);
   assert.ok(scoped.scopes.occurrences.filter(scope => scope.bindings.some(binding => binding.name === "label")).length > 1);
-  install_client_local_initializers_internal(later, scopedSeeds);
+  install_test_client_local_initializers(later, scopedSeeds);
   assert.match(later.doc.must("scoped").render(), /display:grid/);
   const { document_scoped_libraries_semantically_equal } = await import("../../src/api/livemap/livemap.document.scoped-portable.js");
   const captureScoped = (map: typeof later) => {
