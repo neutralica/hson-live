@@ -47,3 +47,26 @@ Run `HSON_P11_MEASURE_BROWSER=1 node scripts/run-scout-auto-browser.mjs` after a
 | Fresh Document with a granted Event | 15 → 2 | 7 → 1 | 3 → 2 | 16 → 7 |
 
 The granted Event's descriptor plan validation ran once, down from twice. For the mixed fresh cut, the common HSON parser ran six times, down from 49. Replacement ran six times, down from 68. Subject translation still ran twice in both mixed journeys. See [baseline counts](measurements/baseline-receiving.json) and [candidate counts](measurements/candidate-receiving.json).
+
+Independent II-C review and integrated re-review both approved `057faae625e9dbe8b1030ad26934e85d23d720fd` (tree `34095e1948948c55650b636c8456a6a01254ca63`). The exact handoff fixture passed 24 Node and 24 Worker cases. The reviewer rebuilt the official package and checked all 554 emitted declaration files for the internal symbols. Integrated review independently checked inherited optional fields and payload, separate ownership of repeat same-cut installations, and equal-revision reconciliation. The broader receiving/replacement/interaction run passed 11 top-level TAP entries.
+
+### Installed comparison
+
+The candidate package SHA-256 is `62dbf5f2b05d1c5036b4d6193136410490d7dcd8a2a2241c6b1971c240c86ad5`. Values below are per-chunk gzip-9 sums. [Baseline inputs](measurements/baseline-bundles.json) · [Candidate inputs](measurements/candidate-bundles.json)
+
+| Installed workload | Initial gzip B | Active gzip B | Active contributing inputs |
+| --- | ---: | ---: | ---: |
+| Standalone Data | 257,020 → 257,617 | 257,020 → 257,617 | 212 → 213 |
+| Editable authored Document | 268,794 → 269,326 | 268,794 → 269,326 | 219 → 220 |
+| Narrow assembled receiver | 257,175 → 257,781 | 257,175 → 257,781 | 210 → 211 |
+| Hosted with supplied transport | 392,358 → 392,581 | 434,726 → 435,211 | 355 → 356 |
+
+The isolated Action contract fell from 128,403 to 4,766 gzip B, shared Library selectors from 128,281 to 583 B, and the exact encode-only path from 31,357 to 706 B. Those destination modules exclude the tokenizer and compiler. The isolated activation closure fell from 262,663 to 232,540 B while still emitting the tokenizer. The hosted closure still emits the composer, tokenizer, portable compiler and css-tree, so the isolated deltas do not predict its aggregate size.
+
+Chrome transferred 447,460 → 447,925 gzip bytes of Scout JavaScript. Both measurements include the same 1,978-byte loader and count the published runtime once. The two JavaScript transfers were complete at the authorized continuation, trusted native Action and recovered Action milestones. Packed asset files matched the actual served byte sources. [Chrome resource receipt](measurements/browser-resources.json)
+
+Production code under `src/` adds 431 lines and removes 236 for a net increase of 195. Source line accounting excludes tests, harnesses and records. The implementation replaces repeated conversion and processing on the ordinary Echo paths. The original narrow portable receiver remains available as an independent admission control, and source authoring and CSS/Schema wire roles remain on their existing surfaces.
+
+### Phase III implications
+
+Start with the activated installed workload. Its independently retained writable local Document path still pulls in the composer even when receiving an authoritative assembled cut with no local seeds. Isolate that path from ordinary delivery while preserving independently owned Data and an explicit decision about any surviving browser source workflows. A standalone compiled lookup or exact encoder cut cannot remove live hosted HSON or Schema decoding. Before working on CSS replacement, identify which HSON-specific identity, scope and placement work the browser must still do, and which can be removed under equivalent scoped moves, carrier order and revocation. Defer whole-engine ownership work and new public LiveHost authoring choices.

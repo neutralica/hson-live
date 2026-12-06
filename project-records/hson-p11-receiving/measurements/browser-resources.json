@@ -1,0 +1,97 @@
+{
+  "chrome": "158.0.8127.108",
+  "baseline": [
+    {
+      "milestone": "authorized-continuation",
+      "resources": [
+        {
+          "path": "/releases/v3.5.0/scout-auto.js",
+          "encoded": 1978,
+          "decoded": 4975
+        },
+        {
+          "path": "/releases/v3.5.0/scout-hosted.js",
+          "encoded": 445482,
+          "decoded": 1465460
+        }
+      ]
+    },
+    {
+      "milestone": "first-native-action",
+      "resources": [
+        {
+          "path": "/releases/v3.5.0/scout-auto.js",
+          "encoded": 1978,
+          "decoded": 4975
+        },
+        {
+          "path": "/releases/v3.5.0/scout-hosted.js",
+          "encoded": 445482,
+          "decoded": 1465460
+        }
+      ]
+    },
+    {
+      "milestone": "reconnected-action",
+      "resources": [
+        {
+          "path": "/releases/v3.5.0/scout-auto.js",
+          "encoded": 1978,
+          "decoded": 4975
+        },
+        {
+          "path": "/releases/v3.5.0/scout-hosted.js",
+          "encoded": 445482,
+          "decoded": 1465460
+        }
+      ]
+    }
+  ],
+  "candidate": [
+    {
+      "milestone": "authorized-continuation",
+      "resources": [
+        {
+          "path": "/releases/v3.5.0/scout-auto.js",
+          "encoded": 1978,
+          "decoded": 4975
+        },
+        {
+          "path": "/releases/v3.5.0/scout-hosted.js",
+          "encoded": 445947,
+          "decoded": 1466503
+        }
+      ]
+    },
+    {
+      "milestone": "first-native-action",
+      "resources": [
+        {
+          "path": "/releases/v3.5.0/scout-auto.js",
+          "encoded": 1978,
+          "decoded": 4975
+        },
+        {
+          "path": "/releases/v3.5.0/scout-hosted.js",
+          "encoded": 445947,
+          "decoded": 1466503
+        }
+      ]
+    },
+    {
+      "milestone": "reconnected-action",
+      "resources": [
+        {
+          "path": "/releases/v3.5.0/scout-auto.js",
+          "encoded": 1978,
+          "decoded": 4975
+        },
+        {
+          "path": "/releases/v3.5.0/scout-hosted.js",
+          "encoded": 445947,
+          "decoded": 1466503
+        }
+      ]
+    }
+  ]
+}

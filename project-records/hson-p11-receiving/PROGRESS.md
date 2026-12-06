@@ -6,3 +6,4 @@
 - II-A received independent approval after a bounded repair for a local QUID acquired during a reentrant notification. II-B implementation and focused source verification are complete. The retained bundle harness is ready for matched measurements.
 - II-B received independent approval after removing internal re-exports from declaration emit and updating the affected fixtures. The four committed baseline workload figures exactly match Phase I.
 - II-C implementation is ready for independent review. The candidate separates decoded material from its wire and registry contract, transfers it through the existing installer and retains current-cut and native checks.
+- II-C and integrated re-review approved the exact production checkpoint `057faae6` after bounded ownership, Event budget and declaration repairs. Retained matched package, receiving-count and Chrome resource receipts. The next gate is full exact-commit certification. Main has not been integrated.
