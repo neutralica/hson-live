@@ -7,6 +7,10 @@ import { pathToFileURL } from "node:url";
 const local = file => import(pathToFileURL(resolve(file)).href);
 const { receiving_handoff_fixture } = await local("tests/fixtures/echo-receiving-handoff-cases.mts");
 const { compose_client_projection_internal } = await local("src/api/echo/echo.projection.ts");
+const { create_echo_aggregate_replica_capability_internal } = await local("src/api/echo/echo.aggregate-replica.lifecycle.ts");
+const projection = await local("src/api/locus/locus.authority-projection-snapshot.ts");
+const prepareReplacement = projection.client_projection_installation_internal
+  ?? projection.authority_projection_as_client_composition_internal;
 const { hsonLiveMap } = await local("src/api/livemap/index.ts");
 
 const targets = {
@@ -40,16 +44,14 @@ const eventLocus = hsonLiveMap.locus.create({
 });
 const eventSession = await eventLocus.session.create({ libraries: ["page"], systemFeatures: ["interactions"] });
 
-async function count(cut) {
-  const snapshot = structuredClone(cut.libs);
+async function count(run) {
   const session = new Session();
   session.connect();
   try {
     await session.post("Profiler.enable");
     await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: true });
     await session.post("Profiler.takePreciseCoverage");
-    const received = compose_client_projection_internal(snapshot, [], true);
-    assert.ok(received.doc.must("page"));
+    run();
     const { result } = await session.post("Profiler.takePreciseCoverage");
     return Object.fromEntries(Object.entries(targets).map(([name, suffix]) => [name, result
       .filter(script => script.url.endsWith(suffix))
@@ -60,9 +62,24 @@ async function count(cut) {
     session.disconnect();
   }
 }
+function install(cut) {
+  const snapshot = structuredClone(cut.libs);
+  return count(() => assert.ok(compose_client_projection_internal(snapshot, [], true).doc.must("page")));
+}
+
 try {
-  console.log(JSON.stringify({ node: process.version, mixed: await count(mixed.cut),
-    grantedEvent: await count(eventSession.now({ html: "page" })) }, null, 2));
+  const initial = await install(mixed.cut);
+  const grantedEvent = await install(eventSession.now({ html: "page" }));
+  const receiving = compose_client_projection_internal(structuredClone(mixed.cut.libs), [], true);
+  const replica = create_echo_aggregate_replica_capability_internal(receiving);
+  try {
+    await mixed.locus.stage(writer => writer.data.must("data").at(["n"]).set(1));
+    const snapshot = structuredClone(mixed.session.now({ html: "page" }).libs);
+    const replacement = await count(() => replica.restoreHosted(prepareReplacement(snapshot, true)));
+    assert.equal(replica.clientProjection().revision, snapshot.revision);
+    assert.equal(receiving.data.must("data").snap(["n"]), 1);
+    console.log(JSON.stringify({ node: process.version, mixed: initial, grantedEvent, replacement }, null, 2));
+  } finally { replica.dispose(); }
 } finally {
   mixed.locus.dispose();
   eventLocus.dispose();

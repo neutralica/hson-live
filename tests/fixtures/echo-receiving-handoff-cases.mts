@@ -136,6 +136,19 @@ export async function receiving_handoff_cases(check: (name: string, run: () => P
       assert.equal(admit_authority_projection_snapshot(owned, true), owned);
     } finally { f.locus.dispose(); }
   });
+  await check("ambient payload does not change admitted graph recognition", async () => {
+    const f = await receiving_handoff_fixture();
+    const previous = Object.getOwnPropertyDescriptor(Object.prototype, "payload");
+    try {
+      Object.defineProperty(Object.prototype, "payload", { configurable: true, value: null });
+      const map = compose_client_projection_internal(structuredClone(f.cut.libs), [], true);
+      assert.equal(map.doc.must("page").mode, "document");
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(Object.prototype, "payload");
+      else Object.defineProperty(Object.prototype, "payload", previous);
+      f.locus.dispose();
+    }
+  });
   await check("original SSR labels, scoped namespaces and unmarked subjects authenticate to two independent public Echoes", async () => {
     const f = await receiving_handoff_fixture(), second = await f.locus.session.create({ libraries: ["page", "bare", "flat", "data"] });
     const first = await receiving_handoff_echo(f), other = await receiving_handoff_echo(f, second);

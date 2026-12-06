@@ -23,13 +23,14 @@ export type ClientProjectionInstallation = Readonly<Pick<PortableAggregateSnapsh
 
 const clientInstallations = new WeakSet<object>();
 
-/** Only the authority snapshot decoder supplies this internal installation input. */
+/** Only the authority snapshot decoder supplies this installation input. @internal */
 export function register_client_projection_installation(input: ClientProjectionInstallation): ClientProjectionInstallation {
   const installation = Object.freeze(input);
   clientInstallations.add(installation);
   return installation;
 }
 
+/** @internal */
 export function is_client_projection_installation(input: unknown): input is ClientProjectionInstallation {
   return typeof input === "object" && input !== null && clientInstallations.has(input);
 }

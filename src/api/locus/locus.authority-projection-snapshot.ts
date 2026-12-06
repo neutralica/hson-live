@@ -327,6 +327,7 @@ function projection_registry(admission: ProjectionAdmission): ClientProjectionIn
   })));
 }
 
+/** @internal */
 export function client_projection_registry_internal(input: unknown, scoped = false): ClientProjectionInstallation["registry"] {
   return projection_registry(admit_projection(input, scoped));
 }

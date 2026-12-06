@@ -448,10 +448,9 @@ function make_livemap_registry_engine(
       hsonSchema,
     };
     if (state.key === INTERACTION_RESERVED_LIBRARY_KEY) {
-      if (input === undefined || input.root !== qualifiedSystem) {
-        validate_interaction_state_internal(state.root);
-        if (input !== undefined) encode_hosted_root(state.root);
-      }
+      if (input === undefined || input.root !== qualifiedSystem) validate_interaction_state_internal(state.root);
+      // The installed interaction store has its own tighter transport budget.
+      if (input !== undefined) encode_hosted_root(state.root);
     } else must_hson_schema_root(hsonSchema, state.root);
     return state;
   }
@@ -2043,7 +2042,8 @@ function make_livemap_registry_engine(
     if (clientComposition !== undefined || clientManagementOwner !== undefined || mapRevision !== 0) {
       throw new Error("Client LiveMap ownership must be fixed before its first transition.");
     }
-    if (!is_client_projection_installation(snapshot)) assert_portable_aggregate_snapshot_shape(snapshot, scoped);
+    const admitted = is_client_projection_installation(snapshot) ? snapshot : undefined;
+    if (admitted === undefined) assert_portable_aggregate_snapshot_shape(snapshot, scoped);
     const hosted = portable_registry_state();
     const systemState = interaction_state();
     const projected = new Set<LiveMapLibraryIdentity>();
@@ -2066,7 +2066,7 @@ function make_livemap_registry_engine(
       const current = binding.scope === "hson-internal"
         ? systemState.root
         : require_library(binding.identity as LiveMapLibraryIdentity).root;
-      const expected = "payload" in root.root ? decode_hosted_root(root.root, HOSTED_MAX_SNAPSHOT_BYTES) : root.root;
+      const expected = admitted?.libraries[index]?.root ?? decode_hosted_root(root.root, HOSTED_MAX_SNAPSHOT_BYTES);
       if (current === undefined || !canonical_graph_equal(current, expected)) {
         throw new Error("Client projection initial root disagrees with the composed registry.");
       }
@@ -2962,7 +2962,8 @@ function make_livemap_registry_engine(
       || transitionController.managedExecutionOwner() !== clientManagementOwner) {
       throw new Error("Client projection restore requires Echo management.");
     }
-    const portable = !is_client_projection_installation(snapshot);
+    const admitted = is_client_projection_installation(snapshot) ? snapshot : undefined;
+    const portable = admitted === undefined;
     if (!is_client_projection_installation(snapshot)) {
       snapshot = own_portable_aggregate_snapshot(snapshot, scoped);
       assert_portable_aggregate_snapshot_shape(snapshot, scoped);
@@ -3034,7 +3035,7 @@ function make_livemap_registry_engine(
         throw new Error("Client-local Library collides with the authority projection.");
       }
       const schema = established ?? suppliedSchema ?? HsonSchemaHandle.fromHson(entry.schema);
-      const root = "payload" in encoded.root ? decode_hosted_root(encoded.root, HOSTED_MAX_SNAPSHOT_BYTES) : encoded.root;
+      const root = admitted?.libraries[index]?.root ?? decode_hosted_root(encoded.root, HOSTED_MAX_SNAPSHOT_BYTES);
       admit_portable_hson_node(root, "Client projection snapshot");
       const prepared = prepare_livemap_root(root, entry.mode === "document" ? "document" : "data");
       if (prepared.mode !== entry.mode) throw new Error("Client projection snapshot root mode is incompatible.");
