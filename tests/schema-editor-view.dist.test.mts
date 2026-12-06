@@ -1425,8 +1425,6 @@ check("unchanged production reference requests construct zero independent TypeSc
   } finally { counters.disable(); app.service.dispose(); }
 });
 
-events.terminal("pass"); console.log(JSON.stringify({ schemaEditorView: "passed", checks, typescript: ts.version }));
-
 check("the explicit authoring argument preserves local admission diagnostics", () => {
   const source = `import { Hson } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap/data";
@@ -1442,3 +1440,5 @@ map.admit({ next: { json: { count: "also wrong" }, schema: Count } }, documentAu
       messages(test.errors("index.ts")));
   } finally { test.service.dispose(); }
 });
+
+events.terminal("pass"); console.log(JSON.stringify({ schemaEditorView: "passed", checks, typescript: ts.version }));

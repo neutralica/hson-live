@@ -45,7 +45,7 @@ Paths are portable coordinates: data paths contain object keys and array indexes
 
 `hsonLiveMap.create({ name: { data, schema? } })` admits a literal Data value or an explicit Data carrier. `hsonLiveMap.create({ name: { document, schema? } })` admits document Hson source text or a canonical Hson node. `map.admit(...)` accepts the same definition shape after construction. Omitting Schema uses `ANY_DATA` or `ANY_DOCUMENT`. Exactly one `data`, `document`, or `parts` field is required. Parts forbid a supplemental Schema; document definitions may include textual `stylesheet`.
 
-Data roots may be objects, arrays, strings, numbers, booleans, or null. For a string root, use `data: "hello"`. For encoded JSON or Hson source, use an explicit carrier such as `data: Hson.data.fromSource('"hello"')`. `ANY_DATA` and `ANY_DOCUMENT` are reusable broad Schemas for the complete valid data and document families.
+Data roots may be objects, arrays, strings, numbers, booleans, or null. For a string root, use `json: "hello"`. For encoded JSON or Hson source, use an explicit carrier such as `json: Hson.data.fromSource('"hello"')`. `ANY_DATA` and `ANY_DOCUMENT` are reusable broad Schemas for the complete valid data and document families.
 
 Admission fixes a Library's governing Schema for its lifetime, including a
 family-top Schema. Unmanaged `.schema.use(...)` only accepts a canonically equal
@@ -58,7 +58,7 @@ body content; the API reference includes a complete-page Schema example.
 const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
 
 const map = hsonLiveMap.create({
-  state: { data: { count: 0 }, schema: StateSchema },
+  state: { json: { count: 0 }, schema: StateSchema },
   page: { document: "<main/>" },
 });
 

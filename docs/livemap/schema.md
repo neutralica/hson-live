@@ -204,11 +204,11 @@ bounded immutable source facts without executing application code:
 
 ```ts
 const map = hsonLiveMap.create({
-  state: { data: { user: { age: 37 } }, schema: UserSchema },
+  state: { json: { user: { age: 37 } }, schema: UserSchema },
 });
 ```
 
-A Library's `data` field accepts supported JavaScript values and authenticated carriers. Ordinary strings are literal Data. `Hson.data.fromSource(source)` explicitly admits JSON/Hson while preserving exact member order and signed zero; no materialization round trip is needed. Static analysis uses official binding identity and canonical admission for known producers. Unknown expressions retain advisory evidence.
+A Library's `json` field accepts supported JavaScript values and authenticated carriers. Ordinary strings are literal Data. `Hson.data.fromSource(source)` explicitly admits JSON/Hson while preserving exact member order and signed zero; no materialization round trip is needed. Static analysis uses official binding identity and canonical admission for known producers. Unknown expressions retain advisory evidence.
 
 Supported static Data analysis uses `HsonFromSchema<typeof DataSchema>` or
 `HsonDataValue<S>` annotations and the headless Schema analyzer without calling

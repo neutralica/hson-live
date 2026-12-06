@@ -5,9 +5,9 @@ Locus owns current authority state containing private and shared libraries, plus
 ```ts
 const locus = hsonLiveMap.locus.create({
   page: { document: "<main/>", schema: PageSchema, access: "shared" },
-  credentials: { data: { token: "secret" }, schema: CredentialsSchema },
+  credentials: { json: { token: "secret" }, schema: CredentialsSchema },
 }, {
-  local: [{ name: "ui", initializer: { data: { open: false }, schema: UiSchema } }],
+  local: [{ name: "ui", initializer: { json: { open: false }, schema: UiSchema } }],
   authorizeProjection: () => ({ libraries: ["page"], writableDocuments: [] }),
 });
 ```

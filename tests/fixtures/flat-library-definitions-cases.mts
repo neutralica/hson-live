@@ -56,7 +56,7 @@ export async function flat_library_definition_cases() {
   const minimal = hsonLiveMap.locus.create({ first: { json: 1 } });
   assert.equal(await minimal.admit({ page: { document: "<main/>" } }), undefined);
   assert.equal(minimal.doc.must("page").render(), "<!doctype html><html><head></head><body><main></main></body></html>");
-  assert.equal("admit" in minimal, false);
+  assert.equal("addLibraries" in minimal, false);
   assert.equal("batch" in minimal.admit, false);
   minimal.dispose();
 
@@ -111,7 +111,13 @@ export async function flat_library_definition_cases() {
     assert.equal(locus.data("earlier"), undefined);
   }
   await rejected(locus, { [Symbol("hidden")]: { json: 1 } });
-  await rejected(locus, {});
+  const beforeEmpty = capture(locus);
+  let emptyNotifications = 0;
+  const stopEmpty = locus.commits.observe(() => emptyNotifications++);
+  assert.equal(await locus.admit({}), undefined);
+  assert.deepEqual(capture(locus), beforeEmpty);
+  assert.equal(emptyNotifications, 0);
+  stopEmpty();
   let nested: Promise<void> | undefined;
   await locus.stage(() => { nested = assert.rejects(locus.admit({ nested: { json: 1 } }), /forbidden/i); });
   await nested;

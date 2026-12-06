@@ -4,8 +4,8 @@
 
 ```ts
 const map = hsonLiveMap.create({
-  state: { data: { count: 0 }, schema: StateSchema },
-  colors: { data: { primary: "blue" }, schema: ColorsSchema },
+  state: { json: { count: 0 }, schema: StateSchema },
+  colors: { json: { primary: "blue" }, schema: ColorsSchema },
   page: { document: "<main/>", schema: PageSchema },
 });
 
@@ -15,7 +15,8 @@ map.data.must("state").at([]).object.setKey("count", 1);
 
 Each entry has exactly one family discriminator:
 
-- `data` accepts a literal Data value or an explicit Data carrier. Ordinary JavaScript strings are literal Data: use `data: "hello"` for a string value. To interpret JSON or Hson source, use `data: Hson.data.fromSource('"hello"')`.
+- `json` accepts a literal Data value or an explicit Data carrier. Use `json: "hello"` for a literal string root, or `json: Hson.data.fromSource('"hello"')` to explicitly admit encoded JSON or HSON.
+- `hson` accepts authored HSON Data source.
 - `document` accepts authored Hson source text or a canonical Hson node, with optional `stylesheet` and named `events` declarations.
 - `parts` accepts keyed Part definitions governed intrinsically; it forbids a supplemental `schema` and a Library-level `stylesheet`.
 
@@ -100,8 +101,8 @@ Locus constructs its managed authoritative map from private and shared definitio
 
 ```ts
 const locus = hsonLiveMap.locus.create({
-  state: { data: { count: 0 }, schema: StateSchema, access: "shared" },
-  colors: { data: { primary: "blue" }, schema: ColorsSchema, access: "shared" },
+  state: { json: { count: 0 }, schema: StateSchema, access: "shared" },
+  colors: { json: { primary: "blue" }, schema: ColorsSchema, access: "shared" },
 }, {
   authorizeProjection: () => ({ libraries: ["state", "colors"] }),
   actions: {

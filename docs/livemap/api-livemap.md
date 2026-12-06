@@ -1,6 +1,6 @@
 # LiveMap API reference
 
-LiveMap is one registry with one global revision and named data, document, and governed Parts Libraries. A registry with one library uses the same API as a registry with many. Import the `/livemap` ESM namespace for a lean browser bundle:
+LiveMap is one registry with one global revision and named data, document, and governed Parts Libraries. A registry with one library uses the same API as a registry with many. Import the full `/livemap` namespace for mixed-family authoring.
 
 ```ts
 import { Hson } from "hson-live/hson";
@@ -10,7 +10,7 @@ const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
 const PageSchema = Hson.schema`<hson:schema:document any>`;
 
 const map = hsonLiveMap.create({
-  state: { data: { count: 0 }, schema: StateSchema },
+  state: { json: { count: 0 }, schema: StateSchema },
   page: { document: "<main/>", schema: PageSchema },
 });
 ```
@@ -63,7 +63,7 @@ complete governed page. See [detached Document representations](../transform/api
 const map = hsonLiveMap.create();
 const admission = map.admit({
   page: { document: Hson.document`<main "Hello"/>` },
-  state: { data: { count: 0 }, schema: StateSchema },
+  state: { json: { count: 0 }, schema: StateSchema },
 });
 
 const page = admission.libraries.page;
@@ -71,9 +71,9 @@ page.render();
 const commit = admission.commit;
 ```
 
-`map.admit(definitions)` accepts one keyed batch synchronously and returns a `LiveMapLibraryAdmission<D>` receipt: `{ commit, libraries }`. `admission.commit` is the `LiveMapCommit`; `admission.libraries` contains typed handles for the newly admitted literal names. Each entry states exactly one of `data`, `document`, or `parts`. The whole batch is validated before installation. One accepted nonempty batch advances `map.rev` once and publishes one map commit containing a portable `library-add` operation with the ordered names, modes, Schemas, and roots. A failed batch leaves state, identity accounting, revision, and observers unchanged. `map.admit({})` returns a receipt with an unchanged commit and publishes nothing. `create(...)` uses the same input grammar but establishes initial state at revision 0.
+`map.admit(definitions)` accepts one keyed batch synchronously and returns a `LiveMapLibraryAdmission<D>` receipt: `{ commit, libraries }`. `admission.commit` is the `LiveMapCommit`; `admission.libraries` contains typed handles for the newly admitted literal names. Each entry states exactly one of `json`, `hson`, `document`, or `parts`. The whole batch is validated before installation. One accepted nonempty batch advances `map.rev` once and publishes one map commit containing a portable `library-add` operation with the ordered names, modes, Schemas, and roots. A failed batch leaves state, identity accounting, revision, and observers unchanged. `map.admit({})` returns a receipt with an unchanged commit and publishes nothing. `create(...)` uses the same input grammar but establishes initial state at revision 0.
 
-A hosted Locus exposes `locus.admit(definitions)`, which returns `Promise<void>` and resolves without a receipt after governed admission. Locus requires a nonempty batch and has no `admit` method. Select newly admitted hosted libraries through `locus.data`, `locus.doc`, or `locus.parts`, using callable lookup or `.must(...)` for runtime-added names.
+A hosted Locus exposes `locus.admit(definitions)`, which returns `Promise<void>` and resolves without a receipt after governed admission. An empty batch takes its turn in the authority queue and leaves revision and observation unchanged. Select newly admitted hosted libraries through `locus.data`, `locus.doc`, or `locus.parts`, using callable lookup or `.must(...)` for runtime-added names.
 
 Individual Library names and governed Part member names cannot contain `/`. Ordinary Data keys, document content, and path values may contain `/`. Part selectors accept separate `lib="components" at="panel"` or qualified `at="components/panel"`; see [Part coordinates](../contracts/styled-part-composition.md).
 
@@ -95,7 +95,7 @@ page.at([]).snap();
 
 Data locations offer `set`, `replace`, `delete`, `update`, observation, and shape-specific object or array methods. An object handle's `.object` namespace can `setKey` or `setMany` to create Schema-permitted keys, `renameKey`, and delete keys. An array handle's `.array` namespace can insert, remove, move, and replace items. Optional or union-shaped locations require a runtime refinement such as `present()`, `asObject()`, or `asArray()` before shape-specific operations.
 
-Data library roots may be objects, arrays, strings, finite numbers, booleans, or null. A string passed as `data` is literal string Data: use `data: "hello"`. Other supported JavaScript values and authenticated `HsonDataValue` carriers use exact admission. JSON or Hson source requires explicit `Hson.data.fromSource(source)`. Primitive roots expose scalar handles, with no object or array mutation capabilities. The root mode is fixed at construction; a whole-root mutation that changes its kind fails before commit.
+Data library roots may be objects, arrays, strings, finite numbers, booleans, or null. Use `json: "hello"` for a literal string root. Other supported JavaScript values and authenticated `HsonDataValue` carriers use exact admission. Use `hson` for authored HSON Data or `Hson.data.fromSource(source)` to admit encoded JSON or HSON explicitly. Primitive roots expose scalar handles, with no object or array mutation capabilities. The root mode is fixed at construction; a whole-root mutation that changes its kind fails before commit.
 
 Document libraries expose `document.content`, `document.attrs`, `document.flags`, `document.byQuid`, logical `at(path)` locations, `q(name)`, commits, and `render()`. Document identity is local to the runtime; portable addresses and requests use paths.
 

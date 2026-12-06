@@ -360,7 +360,7 @@ const loc = hsonLiveMap.locus.create({
 });
 `;
     for (const [expression, present, absent] of [
-      ["loc.", ["doc", "data", "parts", "admit"], ["lib", "admit"]],
+      ["loc.", ["doc", "data", "parts", "admit"], ["lib", "addLibraries"]],
       ["loc.data.", ["deck", "must"], ["page", "components"]],
       ["loc.doc.", ["page"], ["deck"]],
       ["loc.parts.components.", ["submit", "snap", "hson"], ["render"]],
