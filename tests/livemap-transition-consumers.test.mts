@@ -80,6 +80,32 @@ test("Mirror consumes structural identity evidence at each observed commit", () 
   }
 });
 
+test("Mirror keeps a synchronous local identity across pending attribute observations", () => {
+  const map = hsonLiveMap.create({
+    state: { json: { count: 0 } },
+    page: { document: '<main id="main" <a id="one"/>/>' },
+  });
+  const page = map.doc.must("page"), mirror = hsonMirror(page);
+  const anchor = mirror.tree.find.byId("one");
+  assert.ok(anchor);
+  let quid: string | undefined;
+  const stop = map.data.must("state").at(["count"]).watch(count => {
+    if (count !== 1) return;
+    page.at([]).asElement().attrs.set("title", "inner");
+    quid = anchor.quid;
+  });
+  try {
+    map.batch(stage => {
+      stage.data.must("state").at(["count"]).set(1);
+      stage.doc.must("page").at([]).asElement().attrs.set("title", "outer");
+    });
+    assert.ok(quid);
+    assert.equal(anchor.quid, quid);
+    assert.equal(mirror.failure, undefined);
+    assert.equal(mirror.sourceRevision, 2);
+  } finally { stop(); mirror.dispose(); }
+});
+
 test("Locus requests the bounded publication while the candidate is pending", async () => {
   const map = hsonLiveMap.create({ state: { json: { count: 0 } } });
   const aggregate = internal_livemap_aggregate_authority(map);

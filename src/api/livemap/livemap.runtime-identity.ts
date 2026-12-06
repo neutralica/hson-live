@@ -6,6 +6,7 @@ export type LiveMapRuntimeIdentityReservation = Readonly<{
 }>;
 
 export type LiveMapRuntimeIdentityParticipant = Readonly<{
+  documentRevision?: () => number;
   preflight: () => LiveMapRuntimeIdentityReservation;
   realize: () => void;
   rollbackRealization: () => void;

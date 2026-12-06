@@ -1524,6 +1524,7 @@ function reflect_document_binding_in_runtime(
       listenerBinding,
       quidUnavailable: (quid: string) => runtime.issuedQuids.has(quid) || runtime.pendingQuidClaims.has(quid) || runtime.quidToNode.has(quid),
       preflight: (operations, introduced) => preflight_identity_operations(operations, undefined, introduced),
+      documentRevision: () => currentRevision,
       preflightLocalIdentity: (path: LiveMapDocumentPath, quid: string) =>
         preflight_identity_operations(Object.freeze([]), Object.freeze({ path, quid })),
       verifyExisting: verify_existing_identity,

@@ -55,6 +55,7 @@ export type LiveMapDocumentIdentityParticipant = Readonly<{
   /** Existing runtime namespace, including retired/pending identities. @internal */
   quidUnavailable?: (quid: string) => boolean;
   preflight: (operations: readonly LiveMapGraphOp[], introduced?: ReadonlySet<string>) => LiveMapDocumentIdentityCommitReservation;
+  documentRevision?: () => number;
   preflightLocalIdentity: (path: LiveMapDocumentPath, quid: string) => LiveMapDocumentIdentityCommitReservation;
   verifyExisting: (path: LiveMapDocumentPath, quid: string) => void;
   realize: (path: LiveMapDocumentPath) => void;
@@ -207,6 +208,7 @@ function acquire_livemap_document_canonical_identity(
     const runtimeParticipant: LiveMapRuntimeIdentityParticipant | undefined = participant === undefined
       ? undefined
       : Object.freeze({
+        documentRevision: participant.documentRevision,
         preflight: () => participant.preflightLocalIdentity(target.path, candidateQuid),
         realize: () => {
           participant.realize(target.path);
