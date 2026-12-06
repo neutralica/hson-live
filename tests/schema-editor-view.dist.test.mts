@@ -54,7 +54,9 @@ function project(name: string, files: Record<string, string>, extraOptions: ts.C
   writeFileSync(join(directory, "package.json"), '{"type":"module"}');
   for (const [file, source] of Object.entries(files)) { mkdirSync(dirname(join(directory, file)), { recursive: true }); writeFileSync(join(directory, file), source); }
   const options: ts.CompilerOptions = { strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, noEmit: true, target: typescript.ScriptTarget.ESNext, module: typescript.ModuleKind.NodeNext, moduleResolution: typescript.ModuleResolutionKind.NodeNext, types: [], baseUrl: directory,
-    paths: { "hson-live": [join(root, "dist/index.d.ts")], "hson-live/hson": [join(root, "dist/hson-authoring.d.ts")], "hson-live/livemap": [join(root, "dist/api/livemap/index.d.ts")] }, ...extraOptions };
+    paths: { "hson-live": [join(root, "dist/index.d.ts")], "hson-live/hson": [join(root, "dist/hson-authoring.d.ts")], "hson-live/livemap": [join(root, "dist/api/livemap/index.d.ts")],
+      "hson-live/livemap/data": [join(root, "dist/api/livemap/data.d.ts")],
+      "hson-live/livemap/authoring": [join(root, "dist/api/livemap/authoring.d.ts")] }, ...extraOptions };
   const live = new Map<string, string>(); const versions = new Map<string, number>(); let revision = 0;
   const roots = Object.keys(files).filter(file => /\.[cm]?tsx?$/.test(file)).map(file => join(directory, file));
   const host: ts.LanguageServiceHost = {
