@@ -1441,4 +1441,20 @@ map.admit({ next: { json: { count: "also wrong" }, schema: Count } }, documentAu
   } finally { test.service.dispose(); }
 });
 
+check("installed literal LiveMap constructor members preserve candidate diagnostics", () => {
+  const source = `import { Hson, hson } from "hson-live";
+import { hsonLiveMap } from "hson-live/livemap";
+import * as maps from "hson-live/livemap";
+const Count = Hson.schema\`<hson:schema:data <object <'count' <number>>>>\`;
+hsonLiveMap["create"]({ state: { json: { count: "named" }, schema: Count } });
+maps["hsonLiveMap"]["create"]({ state: { json: { count: "namespace" }, schema: Count } });
+hson["liveMap"]["create"]({ state: { json: { count: "umbrella" }, schema: Count } });
+`;
+  const test = project("literal-livemap-members", { "index.ts": source });
+  try {
+    const errors = test.errors("index.ts");
+    assert.deepEqual(errors.map(error => error.code), [95002, 95002, 95002], messages(errors));
+  } finally { test.service.dispose(); }
+});
+
 events.terminal("pass"); console.log(JSON.stringify({ schemaEditorView: "passed", checks, typescript: ts.version }));

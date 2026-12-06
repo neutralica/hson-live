@@ -162,7 +162,7 @@ export function official_library_constructor(expression: ts.Expression, checker:
   if (member === undefined || member.name !== "create") return undefined;
   // Do not instantiate generic constructor signatures just to recognize their origin.
   const declaration = checker.getTypeAtLocation(expression.expression).getSymbol()?.valueDeclaration
-    ?? checker.getSymbolAtLocation(expression.expression)?.declarations?.[0];
+    ?? checker.getPropertyOfType(checker.getTypeAtLocation(member.owner), member.name)?.declarations?.[0];
   const origin = declaration === undefined ? undefined : hson_package_declaration_path(declaration.getSourceFile().fileName);
   const localOrigin = ["livemap.creation", "livemap.facade", "livemap.public", "data"].some(file =>
     origin === `src/api/livemap/${file}.ts` || origin === `dist/api/livemap/${file}.d.ts`);
