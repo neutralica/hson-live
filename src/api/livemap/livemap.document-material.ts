@@ -5,7 +5,7 @@ import { assert_complete_document } from "../../internal/complete-document-valid
 import { document_css_subject_identities, remap_portable_document_css_identities } from "../../internal/css/css-identity-translation.js";
 import { merge_part_stylesheets } from "../../internal/css/part-stylesheet.js";
 import { decode_portable_document_stylesheet, encode_portable_document_stylesheet,
-  render_portable_document_stylesheet_carriers, type PortableDocumentStylesheetRecord } from "../../internal/css/portable-document-stylesheet.js";
+  render_portable_document_stylesheet_carriers, type PortableDocumentStylesheet, type PortableDocumentStylesheetRecord } from "../../internal/css/portable-document-stylesheet.js";
 import { compiled_hson_schema_of } from "../../internal/hson-schema/compiled-handle.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
@@ -22,6 +22,7 @@ import { admit_owned_livemap_root, admit_public_livemap_root } from "./livemap.n
 export type FlatDocumentCompanions = Readonly<{
   quads: PortableDocumentQuads | undefined;
   css: PortableDocumentStylesheetRecord | undefined;
+  stylesheet: PortableDocumentStylesheet | undefined;
 }>;
 
 export type QualifiedDocument = Readonly<{
@@ -114,12 +115,12 @@ export function qualify_document_material(input: DocumentMaterialInput, operatio
 /** Cook only canonical flat companion records. Destination identity is bound separately. @internal */
 export function qualify_flat_document_companions(root: HsonNode, input: unknown, css: unknown): FlatDocumentCompanions {
   const quads = decode_document_quads(input, root, "document");
-  if (css === undefined) return { quads, css: undefined };
+  if (css === undefined) return { quads, css: undefined, stylesheet: undefined };
   const stylesheet = decode_portable_document_stylesheet(css);
   const record = encode_portable_document_stylesheet(stylesheet);
   assert_document_css_subjects(quads, record);
   assert_complete_document(root, render_portable_document_stylesheet_carriers(stylesheet));
-  return { quads, css: record };
+  return { quads, css: record, stylesheet };
 }
 
 /** Take an owned admission once. The destination still supplies identity and cross-Library authority. @internal */

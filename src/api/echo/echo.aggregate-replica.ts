@@ -17,11 +17,10 @@ import type {
 import type { EchoReplicaTransport, EchoSynchronizationSubscription, EchoSynchronizationEnd } from "../../types/echo.transport.types.js";
 import type { EchoMapManagementLease } from "../../internal/echo-map-capability.js";
 import type { AuthorityProjectionSnapshot, LocusLocalInitializer } from "../../types/locus.projection.types.js";
-import { make_livemap_client_composition_from_portable_aggregate_internal } from "../livemap/livemap.libraries.js";
-import { make_livemap_libraries } from "../livemap/livemap.libraries.js";
+import { install_client_projection_internal } from "./echo.projection.js";
 import { admit_locus_local_initializers, install_client_local_initializers_internal, locus_local_initializer_digest } from "../locus/locus.local-initializer.js";
 import { decode_locus_live_projected_envelope_internal, type LocusLiveProjectedWireEnvelope } from "../locus/locus.live-projection.js";
-import { AUTHORITY_PROJECTION_SNAPSHOT_FORMAT, admit_authority_projection_snapshot, authority_projection_as_client_composition_internal, bind_client_projection_identity_internal, replace_client_projection_identity_internal, advance_client_projection_identity_internal, client_projection_identity_internal, client_projection_features_internal } from "../locus/locus.authority-projection-snapshot.js";
+import { AUTHORITY_PROJECTION_SNAPSHOT_FORMAT, admit_authority_projection_snapshot, client_projection_installation_internal, bind_client_projection_identity_internal, replace_client_projection_identity_internal, advance_client_projection_identity_internal, client_projection_identity_internal, client_projection_features_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { locus_projection_contract_digest } from "../locus/locus.projection.js";
 import {
   create_echo_semantic_connection_internal,
@@ -378,13 +377,13 @@ function create_registry_echo_semantic_client_internal<
       authority, revision: authorityRev, projectionDigest: digest, libraries: Object.freeze([]),
       systemFeatures: Object.freeze([]), writableDocuments: Object.freeze([]), system: null,
     }));
-    const composition = authority_projection_as_client_composition_internal(snapshot);
+    const composition = client_projection_installation_internal(snapshot);
     const assertManagement = replica.captureManagementFence();
     replica.restoreHosted(composition, assertManagement);
     assertManagement();
     replace_client_projection_identity_internal(map, projectionDigest, snapshot);
     projectionDigest = digest;
-    registryDigest = composition.registryDigest;
+    registryDigest = composition.registry.digest;
     projectionFeatures = snapshot.systemFeatures;
   }
 
@@ -735,12 +734,12 @@ function create_registry_echo_semantic_client_internal<
       || snapshot.authority.incarnationId !== endpoint.session.incarnationId) {
       throw new Error("Hosted projected snapshot fence is incompatible.");
     }
-    const composition = authority_projection_as_client_composition_internal(snapshot, true);
+    const composition = client_projection_installation_internal(snapshot, true);
     assertAcceptance();
-    if (active.registryDigest !== composition.registryDigest) throw new Error("Hosted projected snapshot registry is incompatible.");
+    if (active.registryDigest !== composition.registry.digest) throw new Error("Hosted projected snapshot registry is incompatible.");
     if (map === undefined) {
       if (composition.registry.libraries.length > 0 || local.length > 0 || initializers.length > 0) {
-        const created = make_livemap_client_composition_from_portable_aggregate_internal(composition, true);
+        const created = install_client_projection_internal(composition, true);
         install_client_local_initializers_internal(created, initializers);
         assertAcceptance();
         replica.attachMap(created);
@@ -761,7 +760,7 @@ function create_registry_echo_semantic_client_internal<
       if (installed !== undefined && (installed.revision !== snapshot.revision
         || installed.authority.logicalMapId !== snapshot.authority.logicalMapId
         || installed.authority.incarnationId !== snapshot.authority.incarnationId
-        || installed.registry.digest !== composition.registryDigest)) {
+        || installed.registry.digest !== composition.registry.digest)) {
         throw new Error("Hosted recovery advanced beyond its snapshot cut during installation.");
       }
     };
@@ -771,7 +770,7 @@ function create_registry_echo_semantic_client_internal<
       else replace_client_projection_identity_internal(map, projectionDigest, snapshot, true);
     }
     incarnationId = snapshot.authority.incarnationId;
-    registryDigest = composition.registryDigest;
+    registryDigest = composition.registry.digest;
     projectionDigest = snapshot.projectionDigest;
     projectionFeatures = snapshot.systemFeatures;
     if (map === undefined) authorityRev = snapshot.revision;
@@ -813,11 +812,11 @@ function create_registry_echo_semantic_client_internal<
         throw new Error("Hosted projection reconciliation is ambiguous.");
       }
       const snapshot = admit_authority_projection_snapshot(message.reconciliation, true);
-      const composition = authority_projection_as_client_composition_internal(snapshot, true);
+      const composition = client_projection_installation_internal(snapshot, true);
       if (snapshot.authority.logicalMapId !== clientLogicalMapId
         || snapshot.authority.incarnationId !== incarnationId
         || snapshot.revision !== authorityRev || snapshot.projectionDigest !== nextDigest
-        || composition.registryDigest !== message.registryDigest
+        || composition.registry.digest !== message.registryDigest
         || JSON.stringify(snapshot.libraries.map(({ root: _root, css: _css, schema: _schema, ...entry }) => { delete entry.quads; delete entry.scopes; return entry; }))
           !== JSON.stringify(message.libraries.map(({ schema: _schema, ...entry }) => entry))
         || JSON.stringify(snapshot.systemFeatures) !== JSON.stringify(message.systemFeatures)
@@ -826,7 +825,7 @@ function create_registry_echo_semantic_client_internal<
       }
       if (map === undefined) {
         if (composition.registry.libraries.length > 0 || initializers.length > 0) {
-          const created = make_livemap_client_composition_from_portable_aggregate_internal(composition, true);
+          const created = install_client_projection_internal(composition, true);
           install_client_local_initializers_internal(created, initializers);
           assertAcceptance();
           replica.attachMap(created);
@@ -893,9 +892,9 @@ function create_registry_echo_semantic_client_internal<
           revision: authorityRev, projectionDigest, libraries: Object.freeze([]),
           systemFeatures: Object.freeze([]), writableDocuments: Object.freeze([]), system: null,
         }));
-        const composition = authority_projection_as_client_composition_internal(empty);
-        if (composition.registryDigest !== registryDigest) throw new Error("Empty projected topology fence is incompatible.");
-        const created = make_livemap_libraries({}, [], composition);
+        const composition = client_projection_installation_internal(empty);
+        if (composition.registry.digest !== registryDigest) throw new Error("Empty projected topology fence is incompatible.");
+        const created = install_client_projection_internal(composition, false);
         assertAcceptance();
         replica.attachMap(created);
         map = created;

@@ -19,7 +19,7 @@ import type {
   LocusHostedAggregateSynchronizationRequest,
 } from "../locus/locus.aggregate.transport.internal.js";
 import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
-import { admit_authority_projection_snapshot, authority_projection_as_client_composition_internal } from "../locus/locus.authority-projection-snapshot.js";
+import { admit_authority_projection_snapshot, client_projection_registry_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
 import { HsonSchema } from "../schema/hson-schema.js";
 import type { LiveMapLibraryAddOperation, LiveMapRootMode } from "../../types/livemap.types.js";
@@ -248,11 +248,11 @@ function decode_projection_change(value: Record<string, unknown>, id: string): L
   if (Object.hasOwn(value, "reconciliation")) {
     if (topology !== undefined || system !== undefined) throw new Error("Hosted projection reconciliation is ambiguous.");
     reconciliation = admit_authority_projection_snapshot(value.reconciliation, true);
-    const composition = authority_projection_as_client_composition_internal(reconciliation, true);
+    const registry = client_projection_registry_internal(reconciliation, true);
     if (reconciliation.authority.logicalMapId !== logicalMapId
       || reconciliation.authority.incarnationId !== incarnationId
       || reconciliation.revision !== authorityRev || reconciliation.projectionDigest !== projectionDigest
-      || composition.registryDigest !== registryDigest
+      || registry.digest !== registryDigest
       || JSON.stringify(reconciliation.libraries.map(({ root: _root, css: _css, schema: _schema, ...entry }) => { delete entry.quads; delete entry.scopes; return entry; }))
         !== JSON.stringify(libraries.map(({ schema: _schema, ...entry }) => entry))
       || JSON.stringify(reconciliation.systemFeatures) !== JSON.stringify(systemFeatures)

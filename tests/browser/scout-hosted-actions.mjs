@@ -25,7 +25,7 @@ export const scoutActionPart = {
 };
 
 export async function exerciseScoutHostedActions({
-  locus, base, command, evaluate, until, requests, executions, responses, diagnostics, dropNextResponse,
+  locus, base, command, evaluate, until, requests, executions, responses, diagnostics, dropNextResponse, captureResources,
 }) {
   diagnostics.length = 0;
   async function expectDiagnostic(stage, operation) {
@@ -58,6 +58,7 @@ export async function exerciseScoutHostedActions({
   await until("location.pathname === '/action-authorized' && !!document.getElementById('scout-input') && !document.querySelector('hson-scout')", 'authorized Scout adoption');
   await locus.stage(w => w.doc.action.at([]).asElement().attrs.set('title', 'action-ready'));
   await until("document.documentElement.title === 'action-ready'", 'authorized Scout continuation');
+  await captureResources?.('authorized-continuation');
   await evaluate(`globalThis.originalInput = document.getElementById('scout-input');
     originalInput.addEventListener('input', event => { globalThis.trustedInput = event.isTrusted; }, { once: true });
     originalInput.focus(); true`);
@@ -71,6 +72,7 @@ export async function exerciseScoutHostedActions({
   assert.equal(await evaluate("originalInput === document.getElementById('scout-input')"), true);
   assert.deepEqual(executions, ['sample']);
   assert.deepEqual(requests, [action]);
+  await captureResources?.('first-native-action');
   // Repeated declaration cannot replace an active owner, and one input still dispatches once.
   assert.equal(await evaluate(`const duplicate = document.createElement('hson-scout');
     duplicate.hidden = true; document.body.append(duplicate); !duplicate.isConnected`), true);
@@ -115,6 +117,7 @@ export async function exerciseScoutHostedActions({
   assert.deepEqual(executions, ['sample', 'lost', 'reconnected']);
   assert.equal(diagnostics.length, preReconnectWarnings);
   assert.equal(await evaluate("reconnectedInput === document.getElementById('scout-input')"), true);
+  await captureResources?.('reconnected-action');
 
   await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); true");
   await enter('disposed');

@@ -212,7 +212,7 @@ export class HostedAggregateRepresentationError extends Error {
   }
 }
 
-export function make_hosted_registry(bindings: readonly HostedRegistryBinding[]): HostedRegistry {
+export function make_hosted_registry<T extends Omit<HostedRegistryBinding, "identity">>(bindings: readonly T[]): HostedRegistry {
   if (bindings.length > HOSTED_MAX_LIBRARIES) {
     throw new HostedAggregateRepresentationError("Hosted registry library count is outside its supported bound.");
   }

@@ -4,3 +4,5 @@
 - Baseline production build and separate locked root and editor dependency installs passed on macOS arm64 with Node 22.20.0 and npm 11.7.0. Standard sandbox blocked loopback bind. The scoped native Chrome run used an isolated profile and loopback.
 - II-A implementation prepared. The detached Mirror baseline reproduced the positioned identity mismatch. Candidate verification and independent review are recorded in Evidence.
 - II-A received independent approval after a bounded repair for a local QUID acquired during a reentrant notification. II-B implementation and focused source verification are complete. The retained bundle harness is ready for matched measurements.
+- II-B received independent approval after removing internal re-exports from declaration emit and updating the affected fixtures. The four committed baseline workload figures exactly match Phase I.
+- II-C implementation is ready for independent review. The candidate separates decoded material from its wire and registry contract, transfers it through the existing installer and retains current-cut and native checks.

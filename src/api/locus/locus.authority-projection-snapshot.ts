@@ -1,16 +1,16 @@
-import { decode_document_scoped_library, own_document_scopes } from "../livemap/livemap.document.scoped-portable.js";
+import { decode_document_scoped_library, own_document_scopes, qualify_document_scoped_companions } from "../livemap/livemap.document.scoped-portable.js";
 import { own_data_library_validation, validate_data_library } from "../livemap/livemap.parts.js";
 import { own_document_quads } from "../livemap/livemap.document.quad.js";
-import { assert_portable_document_css_correspondence, decode_document_quads } from "../livemap/livemap.document.quad.js";
+import { assert_document_css_subjects, decode_document_quads } from "../livemap/livemap.document.quad.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import { hson_schema_digest, hson_schema_source_digest } from "../schema/hson-schema.js";
-import type { PortableAggregateSnapshot } from "../livemap/livemap.hosted.internal.types.js";
+import { register_client_projection_installation, type ClientProjectionInstallation, type PortableAggregateSnapshot } from "../livemap/livemap.hosted.internal.types.js";
+import type { HsonNode } from "../../core/types.js";
 import type { HsonSchemaData } from "../transform/transform.types.js";
 import type { AuthorityProjectionSnapshot, LocusProjectionSystemFeature } from "../../types/locus.projection.types.js";
-import type { HostedRegistryEntry } from "../livemap/livemap.hosted.js";
 import type { LocusEffectiveProjection } from "./locus.projection.js";
 import { locus_projection_contract_digest } from "./locus.projection.js";
-import { decode_hosted_root, encode_hosted_root, registry_from_entries, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
+import { decode_hosted_root, encode_hosted_root, make_hosted_registry, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
 import { HsonSchema } from "../schema/hson-schema.js";
 import { classify_live_root_mode } from "../livemap/livemap.document.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
@@ -30,8 +30,13 @@ const clientProjectionIdentity = new WeakMap<LiveMap, Readonly<{
 }>>();
 /** Scoped admission view of the shared projection family. @internal */
 export type ScopedAuthorityProjectionSnapshot = AuthorityProjectionSnapshot;
-const admittedSnapshots = new WeakMap<object, ScopedAuthorityProjectionSnapshot>();
-const admittedScopedSnapshots = new WeakMap<object, ScopedAuthorityProjectionSnapshot>();
+type ProjectionAdmission = {
+  readonly snapshot: ScopedAuthorityProjectionSnapshot;
+  libraries: ClientProjectionInstallation["libraries"] | undefined;
+  registry?: ClientProjectionInstallation["registry"];
+};
+const admittedSnapshots = new WeakMap<object, ProjectionAdmission>();
+const admittedScopedSnapshots = new WeakMap<object, ProjectionAdmission>();
 
 /** @internal The client contract digest is independent of its local registry. */
 export function bind_client_projection_identity_internal(map: LiveMap, snapshot: AuthorityProjectionSnapshot, scoped = false): void {
@@ -124,14 +129,13 @@ function json_utf8_bytes(value: unknown): number {
   return 2 + Math.max(0, entries.length - 1)
     + entries.reduce((total, [key, item]) => total + json_utf8_bytes(key) + 1 + json_utf8_bytes(item), 0);
 }
-function root(value: unknown, schema: HsonSchema | undefined, mode: import("../../types/livemap.types.js").LiveMapRootMode): Root {
+function admit_root(value: unknown, mode: import("../../types/livemap.types.js").LiveMapRootMode): Readonly<{ encoded: Root; decoded: HsonNode }> {
   const raw = record(value, ["format", "payload"]);
   if (raw.format !== "hson-exact-value" || typeof raw.payload !== "string") return fail();
   const decoded = decode_hosted_root(raw, HOSTED_MAX_SNAPSHOT_BYTES);
   admit_portable_hson_node(decoded, "authority projection snapshot");
   if (classify_live_root_mode(decoded, mode === "document" ? "document" : "data") !== mode) return fail();
-  if (schema !== undefined) validate_hson_schema_graph(schema, decoded);
-  return Object.freeze({ format: "hson-exact-value", payload: raw.payload });
+  return { encoded: Object.freeze({ format: "hson-exact-value", payload: raw.payload }), decoded };
 }
 
 /** Only traverse decoder-owned portable CSS, never caller storage. */
@@ -146,12 +150,16 @@ export function admit_authority_projection_snapshot(input: unknown): AuthorityPr
 /** Private scoped admission does not widen the public flat contract. @internal */
 export function admit_authority_projection_snapshot(input: unknown, scoped: boolean): ScopedAuthorityProjectionSnapshot;
 export function admit_authority_projection_snapshot(input: unknown, scoped = false): ScopedAuthorityProjectionSnapshot {
+  return admit_projection(input, scoped).snapshot;
+}
+
+function admit_projection(input: unknown, scoped: boolean, forInstallation = false): ProjectionAdmission {
   const cache = scoped ? admittedScopedSnapshots : admittedSnapshots;
+  let prior: ProjectionAdmission | undefined;
   if (typeof input === "object" && input !== null) {
-    const admitted = cache.get(input);
-    // Only this decoder's fully owned frozen outputs are keys. A caller's
-    // original object (including a lookalike copy) always takes admission below.
-    if (admitted !== undefined) return admitted;
+    prior = cache.get(input);
+    // Only this decoder's fully owned frozen outputs are keys.
+    if (prior !== undefined && (!forInstallation || prior.libraries !== undefined)) return prior;
   }
   try {
     const value = record(input, ["format", "authority", "revision", "projectionDigest", "libraries", "systemFeatures", "writableDocuments", "system"]);
@@ -162,6 +170,8 @@ export function admit_authority_projection_snapshot(input: unknown, scoped = fal
     const digest = string(value.projectionDigest);
     if (!/^[a-f0-9]{64}$/.test(digest)) return fail();
     const names = new Set<string>();
+    const schemas = new Map<string, HsonSchema>();
+    const installed: Array<ClientProjectionInstallation["libraries"][number]> = [];
     const libraries = array(value.libraries).map((candidate): AuthorityProjectionLibrary => {
       const candidateMode = typeof candidate === "object" && candidate !== null && Object.hasOwn(candidate, "mode")
         ? Reflect.get(candidate, "mode") : undefined;
@@ -174,25 +184,34 @@ export function admit_authority_projection_snapshot(input: unknown, scoped = fal
       const mode = entry.mode;
       if (mode !== "data-object" && mode !== "data-array" && mode !== "data-string" && mode !== "data-number" && mode !== "data-boolean" && mode !== "data-null" && mode !== "document") return fail();
       const suppliedSchema = string(entry.schema);
-      const schema = HsonSchema.fromHson(suppliedSchema);
+      let schema = schemas.get(suppliedSchema);
+      if (schema === undefined) {
+        schema = HsonSchema.fromHson(suppliedSchema);
+        schemas.set(suppliedSchema, schema);
+      }
       const schemaSource: HsonSchemaData = schema.toHson();
-      if (entry.schemaDigest !== hson_schema_digest(schema) || entry.rootCodec !== "hson-exact-value") return fail();
-      if (Object.hasOwn(entry, "quads") && own_document_quads(entry) === undefined) return fail();
-      const qualifiedRoot = root(entry.root, schema, mode);
+      const schemaDigest = hson_schema_digest(schema);
+      if (entry.schemaDigest !== schemaDigest || entry.rootCodec !== "hson-exact-value") return fail();
+      const quadInput = own_document_quads(entry);
+      if (Object.hasOwn(entry, "quads") && quadInput === undefined) return fail();
+      const { encoded, decoded } = admit_root(entry.root, mode);
+      validate_hson_schema_graph(schema, decoded);
       const validation = own_data_library_validation(entry);
-      validate_data_library(decode_hosted_root(qualifiedRoot, HOSTED_MAX_SNAPSHOT_BYTES), mode, validation);
-      const quads = own_document_quads(entry) === undefined ? undefined
-        : decode_document_quads(own_document_quads(entry), decode_hosted_root(qualifiedRoot, HOSTED_MAX_SNAPSHOT_BYTES), mode);
+      if (validation !== undefined) validate_data_library(decoded, mode, validation);
+      const quads = quadInput === undefined ? undefined : decode_document_quads(quadInput, decoded, mode);
       const scopeInput = own_document_scopes(entry);
-      const scopedState = scopeInput === undefined ? undefined : decode_document_scoped_library({
-        root: decode_hosted_root(qualifiedRoot, HOSTED_MAX_SNAPSHOT_BYTES), scopes: scopeInput, css: entry.css });
-      if (scopedState === undefined && mode === "document") assert_portable_document_css_correspondence(
-        decode_hosted_root(qualifiedRoot, HOSTED_MAX_SNAPSHOT_BYTES), mode, quads,
-        encode_portable_document_stylesheet(decode_portable_document_stylesheet(entry.css)));
+      const scopedState = scopeInput === undefined ? undefined
+        : qualify_document_scoped_companions(decoded, scopeInput, entry.css);
       const css = mode === "document" ? encode_portable_document_stylesheet(decode_portable_document_stylesheet(entry.css)) : undefined;
+      if (scopedState === undefined && css !== undefined) assert_document_css_subjects(quads, css);
       freeze_owned_css(css);
-      return Object.freeze({ name, mode, schema: schemaSource, schemaDigest: hson_schema_digest(schema), rootCodec: "hson-exact-value",
-        root: qualifiedRoot,
+      installed.push(Object.freeze({ name, mode, schema, root: decoded,
+        ...(validation === undefined ? {} : { validation }),
+        ...(quads === undefined ? {} : { quads }),
+        ...(scopedState === undefined ? {} : { scopes: scopedState.scopes }),
+        ...(css === undefined ? {} : { css }) }));
+      return Object.freeze({ name, mode, schema: schemaSource, schemaDigest, rootCodec: "hson-exact-value",
+        root: encoded,
         ...(validation === undefined ? {} : { validation }),
         ...(quads === undefined ? {} : { quads }),
         ...(scopedState === undefined ? {} : { scopes: scopedState.scopes }),
@@ -214,10 +233,12 @@ export function admit_authority_projection_snapshot(input: unknown, scoped = fal
     let system: AuthorityProjectionSnapshot["system"] = null;
     if (systemFeatures.length === 1) {
       const state = record(value.system, ["interactions"]);
-      const validatedRoot = root(state.interactions, undefined, "data-object");
-      const projected = project_interaction_state_internal(decode_hosted_root(validatedRoot, HOSTED_MAX_SNAPSHOT_BYTES), includedDocuments);
-      if (encode_hosted_root(projected, HOSTED_MAX_SNAPSHOT_BYTES).payload !== validatedRoot.payload) return fail();
-      system = Object.freeze({ interactions: validatedRoot });
+      const { encoded, decoded } = admit_root(state.interactions, "data-object");
+      const projected = project_interaction_state_internal(decoded, includedDocuments);
+      if (encode_hosted_root(projected, HOSTED_MAX_SNAPSHOT_BYTES).payload !== encoded.payload) return fail();
+      system = Object.freeze({ interactions: encoded });
+      installed.push(Object.freeze({ name: INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME,
+        mode: "data-object", scope: "hson-internal", root: decoded, schema: interaction_schema_internal() }));
     } else if (value.system !== null) return fail();
     const contract = libraries.map(({ root: _root, css: _css, ...entry }) => { delete entry.quads; delete entry.scopes; return entry; });
     if (locus_projection_contract_digest(authority, contract, systemFeatures, writableDocuments) !== digest) return fail();
@@ -226,8 +247,13 @@ export function admit_authority_projection_snapshot(input: unknown, scoped = fal
       systemFeatures: Object.freeze(systemFeatures),
       writableDocuments: Object.freeze(writableDocuments), system });
     if (json_utf8_bytes(snapshot) > HOSTED_MAX_SNAPSHOT_BYTES) return fail();
-    cache.set(snapshot, snapshot);
-    return snapshot;
+    if (prior !== undefined) {
+      prior.libraries = Object.freeze(installed);
+      return prior;
+    }
+    const admission: ProjectionAdmission = { snapshot, libraries: Object.freeze(installed) };
+    cache.set(snapshot, admission);
+    return admission;
   } catch { return fail(); }
 }
 
@@ -293,28 +319,43 @@ export function capture_locus_session_authority_projection_snapshot(
   } catch { return fail(); }
 }
 
-/** Runtime-only adapter for the existing Step 6A.5 ownership machinery. @internal */
+function projection_registry(admission: ProjectionAdmission): ClientProjectionInstallation["registry"] {
+  return admission.registry ??= make_hosted_registry(admission.libraries!.map(({ name, mode, schema, validation, scope }) => ({
+    name, mode, schema,
+    ...(scope === undefined ? {} : { scope }),
+    ...(validation === undefined ? {} : { validation }),
+  })));
+}
+
+export function client_projection_registry_internal(input: unknown, scoped = false): ClientProjectionInstallation["registry"] {
+  return projection_registry(admit_projection(input, scoped));
+}
+
+/** Hand the decoded material to one installation. Keep only the wire and registry afterwards. @internal */
+export function client_projection_installation_internal(input: unknown, scoped = false): ClientProjectionInstallation {
+  const admission = admit_projection(input, scoped, true);
+  const { snapshot, libraries } = admission;
+  if (libraries === undefined) return fail();
+  const registry = projection_registry(admission);
+  admission.libraries = undefined;
+  return register_client_projection_installation({ authority: snapshot.authority, revision: snapshot.revision, registry, libraries });
+}
+
+/** Project the same admitted state for callers of the existing portable replacement path. @internal */
 export function authority_projection_as_client_composition_internal(input: AuthorityProjectionSnapshot, scoped = false): PortableAggregateSnapshot {
   const snapshot = admit_authority_projection_snapshot(input, scoped);
-  // Reuse LiveMap's authority-neutral subset registry builder. Admission has
-  // already validated these canonical contracts; no Schema resolver is needed.
-  const entries: HostedRegistryEntry[] = snapshot.libraries.map(({ root: _root, css: _css, ...entry }) => { delete entry.quads; delete entry.scopes; return entry; });
-  const systemSchema = interaction_schema_internal();
-  if (snapshot.system !== null) entries.push(Object.freeze({
-    name: INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME, scope: "hson-internal", mode: "data-object", schema: systemSchema.toHson(),
-    schemaDigest: hson_schema_digest(systemSchema), rootCodec: "hson-exact-value",
-  }));
-  const registry = registry_from_entries(entries);
+  const registry = client_projection_registry_internal(snapshot, scoped);
   const libraries = snapshot.libraries.map((entry) => Object.freeze({
     name: entry.name, mode: entry.mode, schema: entry.schema, schemaDigest: entry.schemaDigest, root: entry.root,
     ...(entry.scopes === undefined ? {} : { scopes: entry.scopes }),
     ...(own_document_quads(entry) === undefined ? {} : { quads: own_document_quads(entry) }),
     ...(entry.mode === "document" ? { css: entry.css } : {}),
   }));
-  if (snapshot.system !== null) libraries.push(Object.freeze({
-    name: INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME, mode: "data-object", schema: systemSchema.toHson(),
-    schemaDigest: hson_schema_digest(systemSchema), root: snapshot.system.interactions,
-  }));
+  if (snapshot.system !== null) {
+    const entry = registry.libraries.at(-1)!;
+    libraries.push(Object.freeze({ name: entry.name, mode: entry.mode, schema: entry.schema,
+      schemaDigest: entry.schemaDigest, root: snapshot.system.interactions }));
+  }
   return Object.freeze({ format: "hson-portable-aggregate-snapshot", authority: snapshot.authority,
     revision: snapshot.revision, registry, registryDigest: registry.digest, libraries: Object.freeze(libraries) });
 }

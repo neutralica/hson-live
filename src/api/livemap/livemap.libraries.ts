@@ -34,7 +34,7 @@ import { document_callback_listener } from "./livemap.document.native-listener.j
 import { render_portable_document_stylesheet_carriers, decode_portable_document_stylesheet, encode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import type { LiveMapCutOptions, LiveMapCut, LiveMapHtmlCut } from "../../types/livemap.types.js";
 import type { DataValueRead } from "../../core/data-value.types.js";
-import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
+import { is_client_projection_installation, type ClientProjectionInstallation, type PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 import { clone_node } from "../../core/clone-node.js";
 import { own_commit_description } from "./livemap.commit-description.js";
 import { apply_portable_document_css_op, canonical_portable_document_css_op } from "../../internal/css/portable-document-operations.js";
@@ -401,7 +401,7 @@ function reconcile_document_css(document: object): void {
   }
   if (failures.length) throw new AggregateError(failures, "Document CSS native reconciliation is incomplete.");
 }
-const CLIENT_PROJECTION_RECONCILE = new WeakMap<object, (owner: object, snapshot: PortableAggregateSnapshot, scoped?: boolean, assertAcceptance?: () => void) => void>();
+const CLIENT_PROJECTION_RECONCILE = new WeakMap<object, (owner: object, snapshot: PortableAggregateSnapshot | ClientProjectionInstallation, scoped?: boolean, assertAcceptance?: () => void) => void>();
 const CLIENT_LOCAL_LIBRARY_ADMISSION = new WeakMap<object, (definitions: readonly CanonicalLibraryDefinition[],
   css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>, installed?: () => void, assertAcceptance?: () => void, interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
   localAuthoring?: DocumentAuthoring) => LiveMapCommit>();
@@ -591,7 +591,7 @@ export function observe_client_library_retirement_internal(value: object, listen
 
 /** Reconcile only the managed authority partition of an existing composed map. @internal */
 export function reconcile_client_projection_snapshot_internal(
-  map: LiveMap, owner: object, snapshot: PortableAggregateSnapshot, scoped = false, assertAcceptance?: () => void,
+  map: LiveMap, owner: object, snapshot: PortableAggregateSnapshot | ClientProjectionInstallation, scoped = false, assertAcceptance?: () => void,
 ): void {
   const reconcile = CLIENT_PROJECTION_RECONCILE.get(map);
   if (reconcile === undefined) throw new Error("Client projection reconciliation requires a composed LiveMap.");
@@ -748,7 +748,7 @@ export function make_livemap_from_exact_libraries_internal<const T extends LiveM
 export function make_livemap_from_canonical_libraries_internal(
   definitions: readonly CanonicalLibraryDefinition[],
   systems: readonly InitialSystemState[] = [],
-  clientSnapshot?: PortableAggregateSnapshot,
+  clientSnapshot?: PortableAggregateSnapshot | ClientProjectionInstallation,
   initialCss: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>> = {},
   scoped = false,
   authoring?: DocumentAuthoring,
@@ -768,7 +768,7 @@ export function make_livemap_from_authored_libraries_internal(inputs: LiveMapDef
 
 function make_livemap_library_receiver(
   definitions: readonly OwnedLibraryDefinition[], systems: readonly InitialSystemState[],
-  clientSnapshot: PortableAggregateSnapshot | undefined,
+  clientSnapshot: PortableAggregateSnapshot | ClientProjectionInstallation | undefined,
   initialCss: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>,
   scoped = false,
   restoredDescriptors?: Readonly<{ saved: readonly OrderedProjectedValue[]; configured: readonly OrderedProjectedValue[] }>,
@@ -794,6 +794,9 @@ function make_livemap_library_receiver(
   )) {
     throw new Error("LiveMap requires the fixed canonical interaction binding.");
   }
+  const qualifiedSystem = clientSnapshot === undefined || !is_client_projection_installation(clientSnapshot) ? undefined
+    : clientSnapshot.libraries.find(entry => entry.scope === "hson-internal"
+      && entry.schema === initialSystem?.hsonSchema && entry.root === initialSystem.root)?.root;
   const built = install_livemap_registry(definitions.map((definition) => {
     const { name, root, schema, family } = definition;
     const quads = own_document_quads(definition);
@@ -823,7 +826,7 @@ function make_livemap_library_receiver(
     };
     const part = own_part_candidate(definition);
     return { kind: "definition" as const, definition: material, ...(part === undefined ? {} : { part }) };
-  }), systems, { names: definitions.map(definition => definition.name), authoring: () => authoring });
+  }), systems, { names: definitions.map(definition => definition.name), authoring: () => authoring, qualifiedSystem });
   const aggregate = built.aggregate;
   const namesByIdentity = new Map<LiveMapLibraryIdentity, string>();
   const named = new Map<string, NamedLibrary>();
@@ -843,7 +846,9 @@ function make_livemap_library_receiver(
     add(definition, identity);
   }
 
+  const clientRegistry = clientSnapshot?.registry;
   if (clientSnapshot !== undefined) aggregate.configureClientComposition(clientSnapshot, scoped);
+  clientSnapshot = undefined;
   // Admission has transferred graph ownership. This receiver's long-lived
   // closures must not retain complete Part admission values through the initial
   // definitions binding (which is also captured by the setup callbacks above).
@@ -954,7 +959,7 @@ function make_livemap_library_receiver(
     const facade = library.family === "data"
       ? make_data_library(library, aggregate, public_commit)
       : make_document_library(library, aggregate, public_commit);
-    if (clientSnapshot !== undefined) CLIENT_LIBRARY_SOURCES.set(facade,
+    if (clientRegistry !== undefined) CLIENT_LIBRARY_SOURCES.set(facade,
       aggregate.clientProjection()?.libraries.includes(name) ? "authority-projected" : "client-local");
     selectedFacades.set(name, facade);
     return facade;
@@ -1029,7 +1034,7 @@ function make_livemap_library_receiver(
   };
 
   const batch = (callback: (writer: LiveMapStagedWriter<LiveMap, void>) => unknown): LiveMapCommit => {
-    if (clientSnapshot !== undefined) throw new Error("LiveMap batch is unavailable on a client composition map.");
+    if (clientRegistry !== undefined) throw new Error("LiveMap batch is unavailable on a client composition map.");
     let writes: readonly LiveMapAggregateWrite[] = [];
     aggregate.withPublicBatch(() => {
       const staged = make_livemap_staged_writer<LiveMap>(aggregate);
@@ -1181,7 +1186,7 @@ function make_livemap_library_receiver(
     if (result.mode !== "document") throw new Error("Document composition lost its admitted document Library.");
     return result;
   });
-  if (clientSnapshot !== undefined) CLIENT_LOCAL_LIBRARY_ADMISSION.set(libraries,
+  if (clientRegistry !== undefined) CLIENT_LOCAL_LIBRARY_ADMISSION.set(libraries,
     (definitions, css, installed, assertAcceptance, interactionAdds, localAuthoring) =>
       addLibrariesInternal(definitions, css, true, assertAcceptance, () => {
         authoring ??= localAuthoring;
@@ -1191,7 +1196,7 @@ function make_livemap_library_receiver(
     revision: () => aggregate.revision(),
     documentMaps: () => Object.freeze([...named.values()]
       .filter((entry) => entry.family === "document"
-        && (clientSnapshot === undefined || clientSnapshot.registry.libraries.some((projected) => projected.name === entry.name)))
+        && (clientRegistry === undefined || clientRegistry.libraries.some((projected) => projected.name === entry.name)))
       .map((entry) => selected(entry.name))),
     acquire(owner: object) {
       aggregate.claimManagement(owner);
@@ -1248,9 +1253,9 @@ function make_livemap_library_receiver(
       },
     });
   });
-  if (clientSnapshot !== undefined) CLIENT_PROJECTION_RECONCILE.set(libraries, (owner, snapshot, scoped, assertAcceptance) => {
+  if (clientRegistry !== undefined) CLIENT_PROJECTION_RECONCILE.set(libraries, (owner, snapshot, scoped, assertAcceptance) => {
     const assertCurrent = aggregate.captureManagedRestorationFence(owner);
-    snapshot = own_portable_aggregate_snapshot(snapshot, scoped);
+    if (!is_client_projection_installation(snapshot)) snapshot = own_portable_aggregate_snapshot(snapshot, scoped);
     assertCurrent();
     const prior = aggregate.clientProjection();
     if (prior === undefined) throw new Error("Client projection is unavailable.");
@@ -1260,7 +1265,7 @@ function make_livemap_library_receiver(
     for (const entry of snapshot.libraries) {
       const contract = snapshot.registry.libraries.find((candidate) => candidate.name === entry.name);
       if (contract === undefined || contract.scope === "hson-internal") continue;
-      const schema = HsonSchemaHandle.fromHson(entry.schema);
+      const schema = typeof entry.schema === "string" ? HsonSchemaHandle.fromHson(entry.schema) : entry.schema;
       inputs.set(entry.name, { name: entry.name, family: entry.mode === "document" ? "document" : "data", schema });
     }
     assertCurrent();

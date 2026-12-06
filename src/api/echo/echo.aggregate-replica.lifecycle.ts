@@ -1,4 +1,4 @@
-import type { PortableAggregateSnapshot } from "../livemap/livemap.hosted.internal.types.js";
+import type { ClientProjectionInstallation, PortableAggregateSnapshot } from "../livemap/livemap.hosted.internal.types.js";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusDisposer } from "../../types/locus.types.js";
 import type { EchoMapManagementLease } from "../../internal/echo-map-capability.js";
@@ -14,7 +14,7 @@ export type EchoAggregateReplicaCapability = EchoReplicaCapability<LiveMap | und
   attachMap: (map: LiveMap) => void;
   hostedPosition: () => Readonly<{ authority: HostedAuthorityFence; revision: number; registryDigest: string }>;
   clientProjection: () => Readonly<{ authority: HostedAuthorityFence; registry: HostedRegistry; revision: number; libraries: readonly string[] }> | undefined;
-  restoreHosted: (snapshot: PortableAggregateSnapshot, assertAcceptance?: () => void) => void;
+  restoreHosted: (snapshot: PortableAggregateSnapshot | ClientProjectionInstallation, assertAcceptance?: () => void) => void;
   captureRestorationFence: () => () => void;
   captureManagementFence: () => () => void;
   replayHosted: (commit: Omit<PortableAggregateCommit, "operations"> & Pick<PrivateScopedAggregateCommit, "operations">, authorityRev?: number, assertAcceptance?: () => void) => number;

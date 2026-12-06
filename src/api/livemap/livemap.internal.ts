@@ -254,7 +254,8 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   /** Retain the grant across an installation that legitimately changes position. @internal */
   captureManagementFence: (owner: object) => () => void;
   /** Bind a fixed authority-projected subset of this client map. @internal */
-  configureClientComposition: (snapshot: import("./livemap.hosted.internal.types.js").PortableAggregateSnapshot, scoped?: boolean) => void;
+  configureClientComposition: (snapshot: import("./livemap.hosted.internal.types.js").PortableAggregateSnapshot
+    | import("./livemap.hosted.internal.types.js").ClientProjectionInstallation, scoped?: boolean) => void;
   clientProjection: () => Readonly<{
     authority: import("./livemap.hosted.js").HostedAuthorityFence;
     registry: HostedRegistry;
@@ -273,7 +274,8 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     currentTopologyOnly?: boolean) => void;
   restorePortableLibraries: (snapshot: LiveMapSnapshot) => void;
   /** QUID-free network snapshot; installs a fresh local identity epoch. @internal */
-  restoreClientHostedManaged: (owner: object, snapshot: import("./livemap.hosted.internal.types.js").PortableAggregateSnapshot,
+  restoreClientHostedManaged: (owner: object, snapshot: import("./livemap.hosted.internal.types.js").PortableAggregateSnapshot
+      | import("./livemap.hosted.internal.types.js").ClientProjectionInstallation,
     afterTopologyInstall?: (projected: readonly Readonly<{ name: string; identity: LiveMapLibraryIdentity }>[],
       retired: readonly LiveMapLibraryIdentity[]) => void, scoped?: boolean, assertAcceptance?: () => void) => void;
   /** Apply a transport snapshot while this aggregate is client-managed. @internal */

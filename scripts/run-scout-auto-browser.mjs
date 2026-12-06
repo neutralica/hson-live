@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
+import { gzipSync } from 'node:zlib';
 import { hsonLiveHost } from 'hson-live/livehost';
 import { hsonLiveMap } from '../dist/api/livemap/index.js';
 import { bind_locus_http } from '../dist/api/locus/index.js';
@@ -24,6 +25,18 @@ export async function runScoutAutoBrowser() {
   const asset = await readFile(new URL('../dist/scout-auto.js', import.meta.url));
   const runtimeAsset = await readFile(new URL('../dist/scout-hosted.js', import.meta.url));
   const deployment = '/releases/v3.5.0';
+  const measure = process.env.HSON_P11_MEASURE_BROWSER === '1';
+  const measuredAssets = new Map(measure ? [
+    [deployment + '/scout-auto.js', { raw: asset, gzip: gzipSync(asset, { level: 9 }) }],
+    [deployment + '/scout-hosted.js', { raw: runtimeAsset, gzip: gzipSync(runtimeAsset, { level: 9 }) }],
+  ] : []);
+  const browserSamples = [];
+  function serveAsset(req, res, bytes, cacheControl) {
+    const measured = measuredAssets.get(req.url);
+    res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': cacheControl,
+      ...(measured === undefined ? {} : { 'content-encoding': 'gzip' }) });
+    res.end(measured?.gzip ?? bytes);
+  }
   const faultDeployment = '/scout-startup-fault';
   const faultRuntime = await build({ stdin: { contents: `
 export * from './dist/api/scout/scout-hosted.js';
@@ -117,8 +130,20 @@ export async function start(root, gate) {
   try {
     server = createServer(async (req, res) => {
       try {
-        if (req.url === deployment + '/scout-hosted.js') { runtimeRequests++; await gate; res.writeHead(runtimeFailure ? 503 : 200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }); res.end(runtimeFailure ? '' : runtimeAsset); return; }
-        if (req.url === deployment + '/scout-auto.js') { assets++; res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'public, max-age=3600' }); res.end(asset); return; }
+        if (req.url === deployment + '/scout-hosted.js') {
+          runtimeRequests++;
+          await gate;
+          if (runtimeFailure) {
+            res.writeHead(503, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
+            res.end();
+          } else serveAsset(req, res, runtimeAsset, 'no-store');
+          return;
+        }
+        if (req.url === deployment + '/scout-auto.js') {
+          assets++;
+          serveAsset(req, res, asset, 'public, max-age=3600');
+          return;
+        }
         if (req.url.startsWith('/manual.js')) {res.writeHead(200,{'content-type':'text/javascript'});res.end(manual.outputFiles[0].text);return;}
         if (req.url === faultDeployment + '/scout-auto.js' || req.url === faultDeployment + '/scout-hosted.js') {
           res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
@@ -400,10 +425,25 @@ if (!globalThis.scoutLifecycleListeners) {
       if (name === 'mismatch') assert.deepEqual(diagnostics.slice(warningCount),
         [['[HSON Scout] [continuation] Could not adopt or attach the hosted Document.']]);
     }
+    const captureResources = !measure ? undefined : async milestone => {
+      const resources = await evaluate(`performance.getEntriesByType('resource').map(entry => ({
+        path: new URL(entry.name).pathname, encoded: entry.encodedBodySize, decoded: entry.decodedBodySize,
+      })).filter(entry => entry.path.startsWith(${JSON.stringify(deployment)}))`);
+      assert.equal(resources.length, measuredAssets.size, 'Both published Scout assets completed before the milestone.');
+      assert.equal(new Set(resources.map(entry => entry.path)).size, measuredAssets.size);
+      for (const entry of resources) {
+        const expected = measuredAssets.get(entry.path);
+        assert.ok(expected);
+        assert.equal(entry.encoded, expected.gzip.length);
+        assert.equal(entry.decoded, expected.raw.length);
+      }
+      browserSamples.push({ milestone, resources });
+    };
     await exerciseScoutHostedActions({
       locus, base, command, evaluate, until, requests: actionRequests, executions: actionExecutions,
-      responses: actionResponses, diagnostics, dropNextResponse() { dropNextActionResponse = true; },
+      responses: actionResponses, diagnostics, captureResources, dropNextResponse() { dropNextActionResponse = true; },
     });
+    if (measure) console.log('P11_BROWSER_RESOURCES ' + JSON.stringify(browserSamples));
     assert.deepEqual(exceptions, [], 'Hosted failures must not produce unhandled rejections');
     assert.ok(assets >= 1);
     console.log('Scout auto: blocked module, disabled JavaScript, invalid ignition and correspondence failure preserve SSR; no unauthorized attachment.');
