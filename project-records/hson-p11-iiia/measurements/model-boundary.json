@@ -1,0 +1,21 @@
+{
+  "empty": {
+    "state": "caught_up",
+    "locals": []
+  },
+  "draft": {
+    "state": "caught_up",
+    "locals": [
+      {
+        "name": "draft",
+        "mode": "data-object"
+      }
+    ]
+  },
+  "panel": {
+    "error": "Ordinary receiving model supports only independently owned Data seeds."
+  },
+  "collection": {
+    "error": "Ordinary receiving model supports only independently owned Data seeds."
+  }
+}

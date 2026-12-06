@@ -2,8 +2,13 @@ import type { LiveMap } from "../../types/livemap.types.js";
 import type { Echo, EchoReplicaOptions, LocusActionPayloads } from "../../types/locus.types.js";
 import { acquire_echo_map_management_internal } from "../../internal/echo-map-capability.js";
 import { create_lazy_replica_echo_internal } from "./echo.lazy.js";
-import { compose_client_projection_internal } from "./echo.projection.js";
-import { authority_projection_state_fingerprint_internal, client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
+import { install_client_projection_internal } from "./echo.projection.js";
+import {
+  authority_projection_state_fingerprint_internal,
+  bind_client_projection_identity_internal,
+  client_projection_identity_internal,
+  client_projection_installation_internal,
+} from "../locus/locus.authority-projection-snapshot.js";
 import { admit_locus_session_now } from "../locus/locus.local-initializer.js";
 import { internal_livemap_aggregate_authority, type ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
 
@@ -31,7 +36,12 @@ export function prepare_echo_replica_internal<TActions extends LocusActionPayloa
     throw new TypeError("Echo replica creation requires retained-session now state.");
   }
   const now = admit_locus_session_now(options.now);
-  const map = compose_client_projection_internal(now.libs, [], true);
+  if (now.libs.libraries.length === 0) {
+    throw new Error("An action-only client session has no LiveMap; use endpoint-only Echo.");
+  }
+  const installation = client_projection_installation_internal(now.libs, true);
+  const map = install_client_projection_internal(installation, true);
+  bind_client_projection_identity_internal(map, now.libs, true);
   const management = acquire_echo_map_management_internal(map);
   try {
     const digest = client_projection_identity_internal(map);

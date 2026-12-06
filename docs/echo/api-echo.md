@@ -35,8 +35,9 @@ const replica = await hsonLiveMap.echo.create({ now: sessionNow, credential, tra
 
 For a replica, `create` accepts retained-session `now` state, its separate
 credential, and a transport. It admits the shared authority state and authorized local
-initializers, constructs one composed client map, reattaches the session, and
-establishes the current authorized cut before resolving.
+initializers, installs the shared graph into one client map, and reattaches the session.
+Recovery confirms or replaces the shared cut. Echo installs missing local Libraries
+through the authorized recovery boundary before the replica becomes ready.
 The returned Echo exposes the endpoint capabilities plus `rev`, family selectors `data`, `doc`, and `parts`,
 `cut(...)`, `commits.observe(...)`, and read-only `sync` state: `appliedRev`,
 `status`, `failure`, and `debug()`. Locus can confirm an installed cut after

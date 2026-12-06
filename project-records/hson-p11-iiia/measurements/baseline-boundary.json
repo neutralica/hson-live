@@ -1,0 +1,35 @@
+{
+  "empty": {
+    "error": "An action-only client session has no LiveMap; use endpoint-only Echo."
+  },
+  "draft": {
+    "state": "caught_up",
+    "locals": [
+      {
+        "name": "draft",
+        "mode": "data-object"
+      }
+    ]
+  },
+  "panel": {
+    "state": "caught_up",
+    "locals": [
+      {
+        "name": "panel",
+        "mode": "document"
+      }
+    ],
+    "css": "aside{color:red}"
+  },
+  "collection": {
+    "state": "caught_up",
+    "locals": [
+      {
+        "name": "collection",
+        "mode": "data-object",
+        "validation": "hson-part-collection-v1"
+      }
+    ],
+    "added": "<p hson:part/>"
+  }
+}

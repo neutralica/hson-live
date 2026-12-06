@@ -186,10 +186,11 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
   // Content equality does not establish the retained session that produced now().
   {
+    const LocalSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
     const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_registry_locus_internal({ map, libraries: [
       { name: "state", ownership: "shared" },
-      { name: "ui", ownership: "local", initializer: { json: { value: 0 } } },
+      { name: "ui", ownership: "local", initializer: { json: { value: 0 }, schema: LocalSchema } },
     ], authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) }).locus;
     const a = await locus.session.create({ libraries: ["state", "ui"] });
     const b = await locus.session.create({ libraries: ["state", "ui"] });
@@ -217,7 +218,8 @@ await test("Echo admits and transports initial state, preserving ownership and C
     if (String(localA.mode) === "document" || String(localB.mode) === "document"
       || localA.source !== "client-local" || localB.source !== "client-local") throw new Error("Expected local data Libraries.");
     const beforeLocal = locus.rev;
-    localA.at(["value"]).set(12);
+    const heldDraft = localA.at(["value"]);
+    heldDraft.set(12);
     localB.at(["value"]).set(20);
     assert.equal(localA.snap(["value"]), 12);
     assert.equal(localB.snap(["value"]), 20);
@@ -236,6 +238,10 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.equal(validPair.snapshotFrames(), 1);
     assert.equal(secondPair.snapshotFrames(), 1);
     assert.equal(localA.snap(["value"]), 12);
+    assert.equal(heldDraft.snap(), 12);
+    assert.throws(() => heldDraft.set("invalid"));
+    heldDraft.set(13);
+    assert.equal(localA.snap(["value"]), 13);
     assert.equal(localB.snap(["value"]), 20);
     assert.equal(a.now().sessionBinding, bindingA, "reattachment retains logical session provenance");
     assert.equal(a.now().local[0]!.root.payload.includes("value 0>"), true);
