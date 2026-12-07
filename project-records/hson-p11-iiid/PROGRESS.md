@@ -4,4 +4,6 @@
 - Created the managed worktree and local `codex/hson-p11-iiid` branch. The offline baseline installed 18 packages. Node 22.20.0, npm 11.7.0, Chrome and Firefox are available.
 - Scout now checks base hrefs during final realization serialization. Exact checkpoint `4648dedf2cdd8c66f94a35579c63392b3a95dde2` passed the targeted server, Node worker, packed Scout and Chrome controls.
 - Reader qualification checkpoint `b3a414c2af7c68640a74299dd2e4d0091b4014da` covers the exact Saxe release on four hosts.
-- Consolidated conversion and removed the seven root parser-family lock records. Candidate review, matched measurements and release certification follow at the integrated commit.
+- Consolidated conversion and removed the seven root parser-family lock records. Native, Worker and headless witnesses exercise the same acceptance and graph rules.
+- Independent source, security, Scout delivery and integrated production reviews passed after targeted repairs. Retained the review and exact packed measurements in this project.
+- The final records commit is the certification target. The exact certification and promotion result is issued separately by the certification runner. Integration is an owner decision.
