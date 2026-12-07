@@ -17,7 +17,6 @@ export type DocumentCssSelectorStep = Readonly<
 
 export type DocumentCssDeclarationPairs = readonly (readonly [string, string])[];
 export type DocumentCssRuleRecord = Readonly<{
-  kind: "rule";
   ruleKey: string;
   selector: DocumentCssSelector;
   scopes: readonly string[];
@@ -30,7 +29,7 @@ export type DocumentCssKeyframesRecord = Readonly<{
 
 /** Each contribution has its own native position and optional occurrence owner. */
 export type DocumentCssOrderEntry = Readonly<{ owner?: DocumentCssSubject } & (
-  | DocumentCssRuleRecord
+  | ({ kind: "rule" } & DocumentCssRuleRecord)
   | { kind: "property"; definition: PropertyRegistration }
   | { kind: "keyframes"; definition: DocumentCssKeyframesRecord }
   | { kind: "text"; text: string }

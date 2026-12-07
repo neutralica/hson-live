@@ -1,7 +1,7 @@
 import { mediaToAtRule } from "./global-css-scopes.js";
 import { CSS_PSEUDOS, normalize_css_map, type NormalizedCssMap } from "../../core/css-map.js";
 import { document_stylesheet } from "./portable-document-stylesheet.js";
-import type { DocumentCssRecord, DocumentCssRuleRecord, DocumentCssSelector } from "../../types/document-css.types.js";
+import type { DocumentCssRecord, DocumentCssOrderEntry, DocumentCssSelector } from "../../types/document-css.types.js";
 import { append_css_selector_step, css_subject, relative_css_step } from "./relative-selector.js";
 import { managed_css_group_header } from "./managed-css-lexical.js";
 
@@ -41,7 +41,7 @@ export function visit_structured_css(
 }
 
 export function structured_part_stylesheet(input: unknown, names: ReadonlySet<string>, rootSelector?: string): DocumentCssRecord {
-  const rules: DocumentCssRuleRecord[] = [];
+  const rules: DocumentCssOrderEntry[] = [];
   visit_structured_css(normalize_css_map(input), rootSelector ?? { subject: "part-root", steps: [] }, [],
     (selector, scopes, property, value) => {
       if (value !== undefined) rules.push({ kind: "rule", ruleKey: "stylesheet:" + (rules.length + 1), selector, scopes, declarations: [[property, value]] });

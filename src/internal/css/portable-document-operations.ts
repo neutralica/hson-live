@@ -14,7 +14,7 @@ export function assert_subject_free_portable_css_operation(operation: LiveMapCss
   const units = operation.kind === "batch" ? operation.operations : [operation];
   for (const unit of units) {
     const css = unit.kind === "append" || unit.kind === "replace" ? unit.stylesheet
-      : unit.kind === "rule" && unit.rule !== undefined ? document_stylesheet([unit.rule]) : undefined;
+      : unit.kind === "rule" && unit.rule !== undefined ? document_stylesheet([{ kind: "rule", ...unit.rule }]) : undefined;
     if (css !== undefined && document_css_subject_identities(css, "outbound").length) {
       throw new TypeError("Portable incremental subject-owned CSS requires ordered correspondence.");
     }
@@ -32,10 +32,12 @@ function canonical_unit(input: unknown): LiveMapCssUnitOp {
     const value = read_css_record(input, ["domain", "kind", "ruleKey", "scopes"], ["rule"]);
     const address = document_css_rule_address(value.ruleKey, value.scopes);
     if (!Object.hasOwn(value, "rule")) return Object.freeze({ domain: "css", kind: "rule", ...address });
-    const rule = decode_document_css_entry(value.rule);
+    const supplied = read_css_record(value.rule, ["ruleKey", "selector", "scopes", "declarations"]);
+    const rule = decode_document_css_entry({ kind: "rule", ...supplied });
     if (rule.kind !== "rule" || rule.owner !== undefined || rule.ruleKey !== address.ruleKey
       || JSON.stringify(rule.scopes) !== JSON.stringify(address.scopes)) throw new TypeError("CSS rule address disagrees with its definition.");
-    return Object.freeze({ domain: "css", kind: "rule", ...address, rule });
+    const { kind: _entry, owner: _owner, ...definition } = rule;
+    return Object.freeze({ domain: "css", kind: "rule", ...address, rule: Object.freeze(definition) });
   }
   if (header.kind === "property" || header.kind === "keyframes") {
     const value = read_css_record(input, ["domain", "kind", "name"], ["definition"]);
@@ -88,7 +90,7 @@ function apply_css_unit(current: PortableDocumentStylesheet, operation: LiveMapC
   if (operation.kind === "rule") {
     const scopeKey = JSON.stringify(operation.scopes);
     match = entry => entry.kind === "rule" && entry.ruleKey === operation.ruleKey && JSON.stringify(entry.scopes) === scopeKey;
-    replacement = operation.rule;
+    if (operation.rule !== undefined) replacement = { kind: "rule", ...operation.rule };
   } else if (operation.kind === "property") {
     match = entry => entry.kind === "property" && entry.definition.name === operation.name;
     if (operation.definition !== undefined) replacement = { kind: "property", definition: operation.definition };

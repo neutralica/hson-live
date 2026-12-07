@@ -22,7 +22,7 @@ function is_plain_record(value: unknown): value is Readonly<Record<string, unkno
 
 function inspect_typed_css_value(value: unknown): InspectedTypedCssValue | undefined {
   if (!is_plain_record(value)) return undefined;
-  const keys = Reflect.ownKeys(value);
+  const keys = Object.getOwnPropertyNames(value);
   if (keys.some((key) => key !== "value" && key !== "unit")) return undefined;
 
   const inspectedValue = own_enumerable_data_property(value, "value");

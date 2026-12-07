@@ -47,7 +47,8 @@ export function make_livemap_document_css(
       units.push({ domain: "css", kind: "rule", ruleKey: prior.ruleKey, scopes: prior.scopes });
     }
     for (const next of newRules) if (JSON.stringify(oldByKey.get(rule_identity(next))) !== JSON.stringify(next)) {
-      units.push({ domain: "css", kind: "rule", ruleKey: next.ruleKey, scopes: next.scopes, rule: next });
+      const { kind: _kind, owner: _owner, ...rule } = next;
+      units.push({ domain: "css", kind: "rule", ruleKey: next.ruleKey, scopes: next.scopes, rule });
     }
     return units;
   };

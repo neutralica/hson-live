@@ -14,8 +14,6 @@ import { hsonLiveMap } from '../dist/api/livemap/index.js';
 import { bind_locus_http } from '../dist/api/locus/index.js';
 import { decode_ignition } from '../dist/api/scout/scout.ignition.js';
 import { deliver_scout } from '../dist/api/ssr/index.js';
-import { locus_map_internal } from '../dist/internal/governor-maps.js';
-import { internal_livemap_aggregate_authority } from '../dist/api/livemap/livemap.internal.js';
 
 import { chromeIsolationArgs } from './validation-host-flags.mjs';
 import { captured, exerciseScoutHostedActions, privateFailure, scoutActionPage, scoutActionPart } from '../tests/browser/scout-hosted-actions.mjs';
@@ -92,10 +90,7 @@ export async function start(root, gate) {
     },
   });
   application.bind(locus);
-  const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
-  const pageIdentity = authority.libraries()[authority.hostedRegistry().libraries.findIndex(entry => entry.name === 'page')];
-  const subject = authority.documentQuad(pageIdentity, 'message', undefined);
-  await locus.stage(w => w.doc.page.css.sel(`[hson\\:quid="${subject.quid}"]`).setProp('color', 'rgb(10, 20, 30)'));
+  await locus.stage(w => w.doc.page.css.sel("body").setMany({ "@:message": { color: "rgb(10, 20, 30)" } }));
   const binding = bind_locus_http(locus, { endpoint: '/_hson' });
   const recoveryResponses = new Set();
   const pages = new Map();
