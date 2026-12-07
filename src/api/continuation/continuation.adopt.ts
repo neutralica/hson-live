@@ -18,7 +18,6 @@ import {
   runtime_for_tree,
   runtime_owns_document,
   type LiveTreeRuntime,
-  type SilentRuntimeDocumentClaim,
   active_subject_for_tree,
   subject_for_tree,
   observe_livetree_realizations_internal,
@@ -74,6 +73,34 @@ type AdoptedRootEntry = {
 };
 
 const ADOPTED_ROOTS = new WeakMap<Element, AdoptedRootEntry>();
+const DOCUMENT_ADOPTIONS = new WeakMap<Document, Readonly<{
+  runtime: LiveTreeRuntime;
+  owned: boolean;
+  roots: Set<WeakRef<Element>>;
+}>>();
+
+function retain_adoption_root(runtime: LiveTreeRuntime, root: Element, owned: boolean): () => void {
+  const document = root.ownerDocument;
+  const previous = DOCUMENT_ADOPTIONS.get(document);
+  const group = previous?.runtime === runtime ? previous : { runtime, owned, roots: new Set<WeakRef<Element>>() };
+  DOCUMENT_ADOPTIONS.set(document, group);
+  const reference = new WeakRef(root);
+  group.roots.add(reference);
+  return () => {
+    group.roots.delete(reference);
+    for (const entry of group.roots) {
+      const element = entry.deref();
+      if (element === undefined || get_node_for_el(element) === undefined) group.roots.delete(entry);
+    }
+    if (group.roots.size !== 0 || DOCUMENT_ADOPTIONS.get(document) !== group) return;
+    DOCUMENT_ADOPTIONS.delete(document);
+    if (!group.owned) return;
+    release_runtime_document_claim(runtime, document);
+    if (runtime.quidToNode.size === 0 && runtime.pendingQuidClaims.size === 0
+      && runtime.ownerDisposables.size === 0 && runtime.ownerDisposableKinds.size === 0
+      && runtime.styleDocuments.size === 0 && runtime.silentStyleDocuments.size === 0) dispose_livetree_runtime(runtime);
+  };
+}
 
 function exact_managed_styles(root: Element, css: readonly string[]): readonly HTMLStyleElement[] {
   const marked: Element[] = [];
@@ -196,7 +223,7 @@ function cleanup_new_adoption(
   root: HsonNode,
   linkedNodes: readonly HsonNode[],
   runtime: LiveTreeRuntime,
-  claim: SilentRuntimeDocumentClaim,
+  releaseDocument: () => void,
 ): void {
   const nodes = [...new Set([...linkedNodes, ...collect_subtree_nodes(root, "post")])];
   for (const node of [...nodes].reverse()) unlinkNode(node);
@@ -210,7 +237,7 @@ function cleanup_new_adoption(
   }
   release_nodes_runtime(nodes, runtime);
   release_subtree_ownership(root);
-  claim.rollback();
+  releaseDocument();
 }
 
 /** Exact, no-write admission of one canonical document root into existing DOM. @internal */
@@ -268,6 +295,7 @@ export function adopt_exact_existing_document(
 
   const runtime = continuation_runtime_for_document(target.ownerDocument);
   const claim = claim_runtime_document_silently(runtime, target.ownerDocument);
+  const releaseDocument = retain_adoption_root(runtime, target, claim.ownedByAttempt);
   let tree: LiveTree | undefined;
   const linkedNodes: HsonNode[] = [];
   let finished = false;
@@ -296,7 +324,7 @@ export function adopt_exact_existing_document(
     tree = create_linked_livetree_in_runtime(projectedRoot, runtime);
     adoptionFaultHook?.("after-tree");
   } catch (cause) {
-    cleanup_new_adoption(projectedRoot, linkedNodes, runtime, claim);
+    cleanup_new_adoption(projectedRoot, linkedNodes, runtime, releaseDocument);
     throw cause;
   }
 
@@ -317,13 +345,7 @@ export function adopt_exact_existing_document(
       try { dispose_node_deep(currentRoot, runtime, true, "preserve"); }
       finally {
         release_subtree_ownership(currentRoot);
-        if (claim.ownedByAttempt) {
-          const document = target.ownerDocument;
-          release_runtime_document_claim(runtime, document);
-          if (runtime.quidToNode.size === 0 && runtime.pendingQuidClaims.size === 0
-            && runtime.ownerDisposables.size === 0 && runtime.ownerDisposableKinds.size === 0
-            && runtime.styleDocuments.size === 0 && runtime.silentStyleDocuments.size === 0) dispose_livetree_runtime(runtime);
-        }
+        releaseDocument();
       }
     },
     abort(currentTree = adoptedTree): void {
@@ -339,7 +361,7 @@ export function adopt_exact_existing_document(
           if (quid !== undefined && element?.getAttribute("hson:quid") === quid) element.removeAttribute("hson:quid");
         } catch (cause) { failures.push(cause); }
       }
-      try { cleanup_new_adoption(currentRoot, [...linkedNodes, ...currentNodes], runtime, claim); }
+      try { cleanup_new_adoption(currentRoot, [...linkedNodes, ...currentNodes], runtime, releaseDocument); }
       catch (cause) { failures.push(cause); }
       if (failures.length) throw new AggregateError(failures, "Exact document adoption cleanup failed.");
     },

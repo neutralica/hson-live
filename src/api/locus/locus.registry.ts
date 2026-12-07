@@ -1,4 +1,4 @@
-import { register_hosted_delivery_session, register_hosted_delivery_capture } from "../../internal/hosted-delivery-session.js";
+import { register_hosted_delivery_capture } from "../../internal/hosted-delivery-session.js";
 import type {
   LiveMap,
   LiveMapCutOptions,
@@ -190,15 +190,15 @@ export function create_registry_locus_internal<
           initializerDigest: effective.initializerDigest,
         });
         if (html === undefined) return base;
-        const { capture, baseVerified } = cut_hosted_projection(snapshot, html);
+        const { capture, baseVerified, hasIgnition } = cut_hosted_projection(snapshot, html);
         const captured = Object.freeze({ ...base, ...capture });
-        register_hosted_delivery_capture(captured, session, baseVerified, () => {
+        register_hosted_delivery_capture(captured, { session, begin: beginDelivery, baseVerified, hasIgnition, assertCurrent() {
           const current = authority.sessions.projection(sessionId);
           if (disposed || authority.sessions.key(sessionId) !== key
             || current === undefined || !authorizes_delivery_capture(current, effective)) {
             throw new LocusProjectionUnavailableError();
           }
-        });
+        } });
         return captured;
       });
     }
@@ -212,41 +212,39 @@ export function create_registry_locus_internal<
       revoke: () => !disposed && authority.sessions.revoke(sessionId, key),
     });
     let deliveryStarted = false;
-    register_hosted_delivery_session(session, {
-      begin(claimed) {
-        if (deliveryStarted) throw new Error("A session can own only one initial hosted delivery.");
-        if (!serverCreated.has(session)) {
-          throw new Error("Hosted delivery requires an unattached server-created session.");
-        }
-        authority.restrict_hosted_delivery(sessionId, key);
-        deliveryStarted = true;
-        claimed();
-        let pending = true;
-        let cancelTimer: (() => void) | undefined;
-        const cancel = () => {
-          if (!pending) return;
-          pending = false;
-          stop();
-          cancelTimer?.();
-        };
-        const stop = authority.sessions.onChange(event => {
-          const id = event.kind === "fenced" ? event.sessionId : event.session.sessionId;
-          if (id === sessionId && (event.kind === "attached" && event.attachment === "reattached"
-            || event.kind === "revoked" || event.kind === "expired")) cancel();
-        });
-        const expire = () => {
-          if (!pending) return;
-          cancel();
-          if (authority.sessions.key(sessionId) === key && authority.sessions.debug().sessions.some(item => item.sessionId === sessionId && item.activeConnectionEpoch === 1)) session.revoke();
-        };
-        try {
-          if (options.sessions?.schedule !== undefined) cancelTimer = options.sessions.schedule(30_000, expire);
-          else { const timer = setTimeout(expire, 30_000); cancelTimer = () => clearTimeout(timer); }
-          // A supplied scheduler may synchronously attach, dispose, or expire.
-          if (!pending) cancelTimer();
-        } catch (cause) { cancel(); throw cause; }
-      },
-    });
+    function beginDelivery(claimed: () => void): void {
+      if (deliveryStarted) throw new Error("A session can own only one initial hosted delivery.");
+      if (!serverCreated.has(session)) {
+        throw new Error("Hosted delivery requires an unattached server-created session.");
+      }
+      authority.restrict_hosted_delivery(sessionId, key);
+      deliveryStarted = true;
+      claimed();
+      let pending = true;
+      let cancelTimer: (() => void) | undefined;
+      const cancel = () => {
+        if (!pending) return;
+        pending = false;
+        stop();
+        cancelTimer?.();
+      };
+      const stop = authority.sessions.onChange(event => {
+        const id = event.kind === "fenced" ? event.sessionId : event.session.sessionId;
+        if (id === sessionId && (event.kind === "attached" && event.attachment === "reattached"
+          || event.kind === "revoked" || event.kind === "expired")) cancel();
+      });
+      const expire = () => {
+        if (!pending) return;
+        cancel();
+        if (authority.sessions.key(sessionId) === key && authority.sessions.debug().sessions.some(item => item.sessionId === sessionId && item.activeConnectionEpoch === 1)) session.revoke();
+      };
+      try {
+        if (options.sessions?.schedule !== undefined) cancelTimer = options.sessions.schedule(30_000, expire);
+        else { const timer = setTimeout(expire, 30_000); cancelTimer = () => clearTimeout(timer); }
+        // A supplied scheduler may synchronously attach, dispose, or expire.
+        if (!pending) cancelTimer();
+      } catch (cause) { cancel(); throw cause; }
+    }
     capabilities.set(sessionId, session);
     return session;
   }

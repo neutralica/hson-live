@@ -94,6 +94,7 @@ export type EchoAggregateClient = Readonly<{
   readonly incarnationId: string | undefined;
   readonly registryDigest: string | undefined;
   readonly lastAppliedRev: number | undefined;
+  readonly grantInvalidated: boolean;
   failEstablishment: (reason: Error) => void;
   captureCssActionPosition: () => Readonly<{ at: DocumentCssActionPosition; assertCurrent: () => void }>;
   observeAuthorityPosition: (listener: (revision: number) => void) => LocusDisposer;
@@ -1022,6 +1023,9 @@ function create_registry_echo_semantic_client_internal<
     get incarnationId() { return incarnationId; },
     get registryDigest() { return registryDigest; },
     get lastAppliedRev() { return authorityRev; },
+    get grantInvalidated() {
+      return grantInvalidated || (recovery?.projectionDigest !== undefined && recovery.projectionDigest !== projectionDigest);
+    },
     failEstablishment: failReplica,
     captureCssActionPosition() {
       const assertReplica = replica.captureRestorationFence();

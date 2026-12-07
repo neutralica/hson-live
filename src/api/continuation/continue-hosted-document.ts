@@ -193,17 +193,18 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   let stopActivation: (() => void) | undefined;
   let stopTerminal: (() => void) | undefined;
   let stopRetirement: (() => void) | undefined;
-  let published = false, disposed = false, suspended = false, withdrawn = false;
+  let published = false, closing = false, disposed = false, suspended = false, withdrawn = false;
   const hide = (event: PageTransitionEvent): void => {
+    if (closing) return;
     if (!published) context.cancel(new Error("Hosted Document navigation cancelled startup."));
-    else if (!event.persisted) disposeBrowserMount();
-    else if (!suspended && !disposed) {
+    else if (!event.persisted) closeBrowserMount();
+    else if (!suspended) {
       suspended = true;
       try { echo.disconnect(); } finally { browser?.suspend(); }
     }
   };
   const show = (event: PageTransitionEvent): void => {
-    if (event.persisted && suspended && !disposed) {
+    if (event.persisted && suspended && !closing) {
       suspended = false;
       echo.connect();
     }
@@ -214,14 +215,25 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     browser?.view.removeEventListener("pagehide", hide);
     browser?.view.removeEventListener("pageshow", show);
   };
-  // Lifecycle callbacks have no caller to receive a disposal exception.
-  function disposeBrowserMount(): void {
-    try { disposeMount(); }
-    catch { console.warn("[HSON hosted Document] Could not completely release the hosted Document."); }
+  function closeBrowserMount(): void {
+    if (closing) return;
+    closing = true;
+    withdrawn ||= prepared.grantInvalidated();
+    // A lifecycle signal can arrive in a native reaction during Mirror's
+    // current transaction. Fence Events now, then release at its boundary.
+    queueMicrotask(() => {
+      try { disposeMount(); }
+      catch {
+        try { console.warn("[HSON hosted Document] Could not completely release the hosted Document."); }
+        catch { /* Reporting is outside disposal. */ }
+      }
+    });
   }
   function disposeMount(): void {
     if (disposed) return;
     disposed = true;
+    closing = true;
+    withdrawn ||= browser !== undefined && prepared.grantInvalidated();
     const failures: unknown[] = [];
     const clean = (run: (() => void) | undefined): void => {
       try { run?.(); } catch (cause) { failures.push(cause); }
@@ -247,7 +259,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       browser.view.addEventListener("pagehide", hide);
       browser.view.addEventListener("pageshow", show);
       stopTerminal = observe_echo_terminal_internal(echo, () => {
-        if (published) disposeBrowserMount();
+        if (published) closeBrowserMount();
         else context.cancel(new Error("Hosted Session ended during startup."));
       });
     }
@@ -295,7 +307,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     assertHandoff();
     if (browser !== undefined) stopRetirement = observe_client_library_retirement_internal(resolved.selected, () => {
       withdrawn = true;
-      if (published) disposeBrowserMount();
+      if (published) closeBrowserMount();
       else context.cancel(new Error("The hosted Document was withdrawn during startup."));
     });
     try {
@@ -361,7 +373,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           // A retained rollback tree does not authorize live interaction work.
           if (reflect!.status !== "active") throw new Error("Document interaction binding is not active.");
           return reflect!.tree;
-        }, report_hosted_action_failure, () => echo.sync.status === "caught_up");
+        }, report_hosted_action_failure, () => published && !closing && echo.sync.status === "caught_up");
       } catch (cause) {
         throw new DocumentContinuationError("interactions", cause);
       }
@@ -379,13 +391,13 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     });
     startupFaultHook?.("publish", echo);
     stopActivation = schedule_continuation_runtime_activation(() => {
-      if (published && !disposed) adoption!.activateRuntimeManagers();
+      if (published && !closing) adoption!.activateRuntimeManagers();
     }, "promise-resolution");
+    activate_continuation_root(root);
     assertStarting();
     if (echo.session.status !== "attached" || echo.sync.status !== "caught_up") {
       throw new DocumentContinuationError("recover", new Error("Echo lost its current attachment before publication."));
     }
-    activate_continuation_root(root);
     adoption.commit(() => reflect!.tree, browser === undefined);
     context.settle(true);
     published = true;

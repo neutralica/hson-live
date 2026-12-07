@@ -189,5 +189,6 @@ export function create_registry_echo<
     },
   });
 
-  return Object.freeze({ sync, dispose, failEstablishment: endpoint.failEstablishment, ensureDocumentAuthority });
+  return Object.freeze({ sync, dispose, get grantInvalidated() { return endpoint.grantInvalidated; },
+    failEstablishment: endpoint.failEstablishment, ensureDocumentAuthority });
 }

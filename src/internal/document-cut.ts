@@ -6,6 +6,7 @@ import { plan_managed_document_css } from "./browser-realization/managed-documen
 import { decode_portable_document_stylesheet, render_portable_document_stylesheet_carriers } from "./css/portable-document-stylesheet.js";
 import { serialize_browser_realization, type ObserveRealizedElement } from "./browser-realization/browser-realization-serialize.js";
 import { DocumentSsrError } from "./document-cut.error.js";
+import { HOSTED_IGNITION_ATTRIBUTE } from "./hosted-ignition-attribute.js";
 import type { PortableDocumentQuads } from "../types/livemap.types.js";
 import { plan_portable_document_subjects } from "./browser-realization/portable-document-subjects.js";
 import { decode_hosted_root, HOSTED_MAX_SNAPSHOT_BYTES } from "../api/livemap/livemap.hosted.js";
@@ -59,6 +60,7 @@ export function cut_hosted_projection(
 ): Readonly<{
   capture: Readonly<{ html: BrowserRealizationHtml; libs: AuthorityProjectionSnapshot; document: string }>;
   baseVerified: boolean;
+  hasIgnition: boolean;
 }> {
   if (typeof selected !== "string") {
     throw new DocumentSsrError("select", "A session HTML document selection is required.");
@@ -68,12 +70,14 @@ export function cut_hosted_projection(
     throw new DocumentSsrError("select", "The requested session HTML document is unavailable.");
   }
   let baseVerified = true;
+  let hasIgnition = false;
   const html = realize_captured_document(library, element => {
+    hasIgnition ||= element.attrs.some(attr => attr.name.toLowerCase() === HOSTED_IGNITION_ATTRIBUTE);
     if (!baseVerified || element.localName.toLowerCase() !== "base") return;
     const href = element.attrs.find(attr => attr.name.toLowerCase() === "href")?.value;
     if (href !== undefined) baseVerified = base_preserves_origin(href);
   });
-  return Object.freeze({ capture: Object.freeze({ html, libs: snapshot, document: selected }), baseVerified });
+  return Object.freeze({ capture: Object.freeze({ html, libs: snapshot, document: selected }), baseVerified, hasIgnition });
 }
 
 // The response origin is unknown at capture. Verify that the origin-relative

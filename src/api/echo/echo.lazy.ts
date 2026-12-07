@@ -59,6 +59,7 @@ export type ReplicaStrategy = Readonly<{
     synchronize: () => Promise<EchoSyncResult>;
   }>;
   dispose: LocusDisposer;
+  readonly grantInvalidated: boolean;
   failEstablishment: (reason: Error) => void;
   ensureDocumentAuthority: (selected: LiveMapDocumentLibrary) => EchoDocumentAuthority;
 }>;
@@ -82,6 +83,7 @@ export function create_lazy_replica_echo_internal<
 ): Readonly<{
   echo: Echo<TMap, TActions>;
   rawSession: EchoSession;
+  grantInvalidated: () => boolean;
   onAttachmentLost: EchoEndpointConnection<TActions>["onAttachmentLost"];
   attach: () => Promise<EchoSessionResult>;
   detach: () => Promise<void>;
@@ -379,6 +381,12 @@ export function create_lazy_replica_echo_internal<
   return Object.freeze({
     echo: governedEcho,
     rawSession: echo.session,
+    grantInvalidated: () => {
+      const code = echo.session.failure?.code;
+      return strategy?.grantInvalidated === true || echo.session.status === "ended"
+        || code === "LOCUS_SESSION_CREDENTIAL_REVOKED" || code === "LOCUS_SESSION_CREDENTIAL_EXPIRED"
+        || code === "LOCUS_SESSION_ALREADY_GONE";
+    },
     onAttachmentLost: connection.onAttachmentLost,
     attach: () => echo.session.reattach(),
     async detach(): Promise<void> {

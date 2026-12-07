@@ -2,7 +2,8 @@ import type { LocusSession, LocusSessionHtmlNow } from "../../types/locus.core.t
 import { assert_hosted_projection_without_parts } from "../locus/locus.authority-projection-snapshot.js";
 import { assert_hosted_data_initializers_internal } from "../locus/locus.local-initializer.js";
 import { hosted_delivery_session } from "../../internal/hosted-delivery-session.js";
-import { encode_ignition, ignition_path, HOSTED_IGNITION_ATTRIBUTE } from "../continuation/hosted-ignition.js";
+import { encode_ignition, ignition_path } from "../continuation/hosted-ignition.js";
+import { HOSTED_IGNITION_ATTRIBUTE } from "../../internal/hosted-ignition-attribute.js";
 
 /** Deliver this Session's authorized HTML capture with its matched hosted bootstrap module.
  * The response contains a credential and is private and non-cacheable. */
@@ -22,7 +23,7 @@ export function deliver_hosted_document(
     const token = session.credential;
     if (token === undefined) throw new Error("Hosted delivery requires a retained Session credential.");
     if (!now.html.startsWith("<!doctype html><html") || !now.html.endsWith("</body></html>")
-      || now.html.includes(HOSTED_IGNITION_ATTRIBUTE)) {
+      || owner.hasIgnition) {
       throw new Error("Hosted delivery requires a complete captured HTML Document without delivery infrastructure.");
     }
     const payload = encode_ignition(now, now.document, token, endpoint);

@@ -1,7 +1,8 @@
 import { ContinuationRootReservedError } from "./continuation.common.js";
 import { DocumentContinuationError } from "./continuation.error.js";
 import { start_browser_hosted_document } from "./continue-hosted-document.js";
-import { HOSTED_IGNITION_ATTRIBUTE, decode_ignition, ignition_path } from "./hosted-ignition.js";
+import { decode_ignition, ignition_path } from "./hosted-ignition.js";
+import { HOSTED_IGNITION_ATTRIBUTE } from "../../internal/hosted-ignition-attribute.js";
 
 function bootstrap(doc: Document, moduleUrl: string): void {
   const carriers = doc.querySelectorAll(`[${HOSTED_IGNITION_ATTRIBUTE}]`);
@@ -32,7 +33,8 @@ function report_failure(cause: unknown): void {
   const message = primary instanceof DocumentContinuationError && primary.phase === "interactions"
     ? "[activation] Could not activate the hosted Event bindings."
     : "[startup] Could not start the hosted Document.";
-  console.warn(`[HSON hosted Document] ${message}`);
+  try { console.warn(`[HSON hosted Document] ${message}`); }
+  catch { /* Reporting must not change startup settlement. */ }
 }
 
 if (typeof document !== "undefined") {

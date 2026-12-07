@@ -25,7 +25,17 @@ export async function runHostedBootstrapBrowser() {
   const faultDeployment = '/startup-fault';
   const faultRuntime = await build({ stdin: { contents: `
 import { set_interaction_activation_initialization_materialization_hook_for_tests } from './dist/api/interactions/interactions.js';
-set_interaction_activation_initialization_materialization_hook_for_tests(() => globalThis.abortHostedStartup());
+import { set_hosted_startup_fault_hook_for_tests } from './dist/api/continuation/continue-hosted-document.js';
+if (location.pathname === '/action-fatal') {
+  set_interaction_activation_initialization_materialization_hook_for_tests(() => globalThis.abortHostedStartup());
+} else {
+  set_hosted_startup_fault_hook_for_tests(point => {
+    if (point !== 'publish') return;
+    const event = new Event('click', { cancelable: true });
+    document.getElementById('scout-once').dispatchEvent(event);
+    globalThis.beforeReadyPrevented = event.defaultPrevented;
+  });
+}
 await import('./dist/api/continuation/hosted-bootstrap.js');
 `, resolveDir: process.cwd(), sourcefile: 'hosted-fatal-startup.mjs' },
     bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, write: false });
@@ -77,6 +87,11 @@ export async function start(root, gate) {
         authorize: authorizeScoutAction,
         handler: () => assert.fail('Unadmitted handler executed'),
       },
+      SCOUT_ONCE: {
+        target: 'locus',
+        authorize: () => true,
+        handler({ stage }) { stage.doc.action.at([]).asElement().attrs.set('data-once', 'invoked'); },
+      },
     },
   });
   application.bind(locus);
@@ -85,7 +100,7 @@ export async function start(root, gate) {
   const recoveryResponses = new Set();
   const pages = new Map();
   const feedOutput = [];
-  for (const name of ['one', 'two', 'blocked', 'nojs', 'invalid', 'mismatch', 'credential', 'association', 'destination', 'bfcache', 'ambiguous', 'asset-failure', 'pending-hide', 'styled-dispose']) {
+  for (const name of ['one', 'two', 'blocked', 'nojs', 'invalid', 'mismatch', 'credential', 'association', 'destination', 'bfcache', 'ambiguous', 'asset-failure', 'pending-hide', 'styled-dispose', 'withdrawing', 'revoked-away']) {
     const session = await locus.session.create({ libraries: name === 'one' ? ['page', 'withdraw'] : ['page'] });
     sessionsByPage.set(name, session);
     const now = session.now({ html: 'page' });
@@ -137,17 +152,18 @@ export async function start(root, gate) {
           res.end(faultRuntime.outputFiles[0].text);
           return;
         }
-        if (['/action-authorized', '/action-no-grant', '/action-no-request', '/action-fatal'].includes(req.url)) {
+        if (['/action-authorized', '/action-no-grant', '/action-no-request', '/action-fatal', '/action-once'].includes(req.url)) {
           const doc = req.url === '/action-no-grant' ? 'actionDenied' : 'action';
           const features = req.url === '/action-no-request' ? [] : ['interactions'];
           const session = await locus.session.create({ libraries: [doc], systemFeatures: features });
           const now = session.now({ html: doc });
           const fatal = req.url === '/action-fatal';
-          const response = deliver_hosted_document(session, now, { endpoint: '/_hson', module: (fatal ? faultDeployment : deployment) + '/hosted-document.js' });
+          const once = req.url === '/action-once';
+          const response = deliver_hosted_document(session, now, { endpoint: '/_hson', module: (fatal || once ? faultDeployment : deployment) + '/hosted-document.js' });
           const html = await response.text();
           const payload = html.match(/data-hson-ignition="([^"]+)"/)[1];
           const { now: { libs } } = decode_ignition(payload);
-          const authorized = req.url === '/action-authorized' || fatal;
+          const authorized = req.url === '/action-authorized' || fatal || once;
           assert.deepEqual(libs.systemFeatures, authorized ? ['interactions'] : []);
           if (authorized) assert.ok(libs.system?.interactions, 'Authorized capture contains Event descriptors');
           else assert.equal(libs.system, null, 'Unadmitted descriptors are absent from the browser ignition');
@@ -170,6 +186,17 @@ export async function start(root, gate) {
           res.end(req.url === '/manual-page'?now.html:JSON.stringify({now,credential:session.credential,document:'manual'})); return;
         }
         if (req.url === '/canonical.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(`globalThis.canonicalScriptRuns = (globalThis.canonicalScriptRuns || 0) + 1;
+if (location.pathname === '/withdrawing') {
+  const fetcher = fetch;
+  globalThis.fetch = (input, init) => {
+    if (globalThis.holdFreshCut && new URL(input, location.href).pathname === '/_hson/sync'
+      && JSON.parse(init.body).type === 'recover') {
+      globalThis.freshCutHeld = true;
+      return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true }));
+    }
+    return fetcher(input, init);
+  };
+}
 if (!globalThis.scoutLifecycleListeners) {
  globalThis.scoutOrdering = [];
  let removed = false, yielded = false, linked = false, subjectLinked = false;
@@ -334,15 +361,32 @@ if (!globalThis.scoutLifecycleListeners) {
     console.log('Hosted bootstrap: cross-bundle active/preparing exclusion, release and terminal revocation/expiry cleanup passed.');
     await command('Page.navigate', { url: base + '/styled-dispose' });
     await until("location.pathname === '/styled-dispose' && document.documentElement.title === 'restored'", 'styled startup');
-    assert.equal(await evaluate(`(() => {
+    assert.equal(await evaluate(`(async () => {
       const root = document.documentElement, subject = document.getElementById('message');
       const style = document.querySelector('[data-hson-managed-document-css]');
       dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+      await Promise.resolve();
       return root === document.documentElement && subject === document.getElementById('message')
         && style === document.querySelector('style') && !style.hasAttribute('data-hson-managed-document-css')
         && getComputedStyle(subject).color === 'rgb(10, 20, 30)' && !subject.hasAttribute('hson:quid')
         && !rootMapping.has(root) && scoutLifecycleListeners.size === 0;
     })()`), true, 'Permanent disposal releases live management and preserves styled native presentation');
+    await command('Page.navigate', { url: base + '/withdrawing' });
+    await until("location.pathname === '/withdrawing' && document.documentElement.title === 'restored'", 'withdrawing mount');
+    await evaluate("globalThis.holdFreshCut = true; true");
+    await sessionsByPage.get('withdrawing').update({ libraries: [] });
+    await until("globalThis.freshCutHeld === true", 'grant invalidation triggered fresh-cut recovery');
+    assert.equal(await evaluate("document.getElementById('message') !== null"), true);
+    await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); true");
+    assert.equal(await evaluate("document.getElementById('message') === null && !document.querySelector('style')"), true,
+      'Disposal during a known grant invalidation cannot freeze the previous presentation');
+    await command('Page.navigate', { url: base + '/revoked-away' });
+    await until("location.pathname === '/revoked-away' && document.documentElement.title === 'restored'", 'revoked-away mount');
+    await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); true");
+    sessionsByPage.get('revoked-away').revoke();
+    await evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); true");
+    await until("scoutLifecycleListeners.size === 0", 'terminal suspension disposal');
+    assert.equal(await evaluate("document.getElementById('message') === null"), true);
     await command('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener('pageshow', e => { globalThis.wasRestored = e.persisted; });" });
     await command('Page.navigate', { url: base + '/bfcache' });
     await until("location.pathname === '/bfcache' && document.documentElement.title === 'restored'", 'BFCache initial continuation');
@@ -423,6 +467,17 @@ if (!globalThis.scoutLifecycleListeners) {
       locus, base, command, evaluate, until, requests: actionRequests, executions: actionExecutions,
       responses: actionResponses, diagnostics, dropNextResponse() { dropNextActionResponse = true; },
     });
+    const beforeOnce = actionRequests.length;
+    await command('Page.navigate', { url: base + '/action-once' });
+    await until("location.pathname === '/action-once' && globalThis.beforeReadyPrevented === false", 'startup Event is inert');
+    assert.equal(actionRequests.length, beforeOnce);
+    assert.deepEqual(await evaluate(`[1, 2].map(() => {
+      const event = new Event('click', { cancelable: true });
+      document.getElementById('scout-once').dispatchEvent(event);
+      return event.defaultPrevented;
+    })`), [true, false]);
+    await until("document.documentElement.getAttribute('data-once') === 'invoked'", 'ready once Event invoked');
+    assert.deepEqual(actionRequests.slice(beforeOnce), ['SCOUT_ONCE']);
     assert.deepEqual(exceptions, [], 'Hosted failures must not produce unhandled rejections');
     assert.ok(assets >= 1);
     console.log('Hosted bootstrap: blocked module, disabled JavaScript, invalid ignition and correspondence failure preserve SSR; no unauthorized attachment.');

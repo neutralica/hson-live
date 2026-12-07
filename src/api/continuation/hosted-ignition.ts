@@ -3,7 +3,6 @@ import type { LocusSessionNow } from "../../types/locus.core.types.js";
 
 // Delivery is bounded below the ordinary composition character cap, on both sides.
 export const MAX_IGNITION_BYTES = 3_000_000;
-export const HOSTED_IGNITION_ATTRIBUTE = "data-hson-ignition";
 
 export function ignition_path(value: unknown): string {
   if (typeof value !== "string" || value.length > 2048

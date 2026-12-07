@@ -281,7 +281,6 @@ export function register_runtime_document(runtime: LiveTreeRuntime, document: Do
 export type SilentRuntimeDocumentClaim = Readonly<{
   ownedByAttempt: boolean;
   activate: () => void;
-  rollback: () => void;
 }>;
 
 /** Claim a document without exposing it to managers until continuation publication. @internal */
@@ -290,25 +289,17 @@ export function claim_runtime_document_silently(
   document: Document,
 ): SilentRuntimeDocumentClaim {
   assert_runtime_document_available(runtime, document);
-  const current = RUNTIME_FOR_DOCUMENT.get(document);
-  if (current === runtime) {
-    return Object.freeze({ ownedByAttempt: false, activate: () => {}, rollback: () => {} });
+  const ownedByAttempt = RUNTIME_FOR_DOCUMENT.get(document) !== runtime;
+  if (ownedByAttempt) {
+    RUNTIME_FOR_DOCUMENT.set(document, runtime);
+    runtime.silentStyleDocuments.add(document);
   }
-  RUNTIME_FOR_DOCUMENT.set(document, runtime);
-  runtime.silentStyleDocuments.add(document);
-  let finished = false;
   return Object.freeze({
-    ownedByAttempt: true,
+    ownedByAttempt,
     activate(): void {
-      if (finished) return;
-      finished = true;
-      activate_runtime_document(runtime, document);
-    },
-    rollback(): void {
-      if (finished) return;
-      finished = true;
-      runtime.silentStyleDocuments.delete(document);
-      if (RUNTIME_FOR_DOCUMENT.get(document) === runtime) RUNTIME_FOR_DOCUMENT.delete(document);
+      if (runtime.silentStyleDocuments.has(document) && RUNTIME_FOR_DOCUMENT.get(document) === runtime) {
+        activate_runtime_document(runtime, document);
+      }
     },
   });
 }

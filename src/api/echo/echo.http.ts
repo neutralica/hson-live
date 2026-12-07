@@ -42,7 +42,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
   const syncEndpoint = endpoint === "/" ? "/sync" : `${endpoint}/sync`;
   const listeners = new Set<(event: EchoAttachmentEvent) => void>();
   const requests = new Set<AbortController>();
-  let detachRequest: AbortController | undefined;
+  let detachRequest: Readonly<{ controller: AbortController; stopDeadline: () => void; startDeadline: () => void }> | undefined;
   let capability: string | undefined;
   let sessionId: string | undefined;
   let epoch: number | undefined;
@@ -159,6 +159,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
     ownerReleased = true;
     stopPhysical(Object.freeze({ kind: "cancelled" }));
     if (controlRetry !== undefined) { clearTimeout(controlRetry); controlRetry = undefined; }
+    detachRequest?.stopDeadline();
     for (const controller of requests) controller.abort();
     requests.clear();
     capability = undefined;
@@ -175,7 +176,8 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
     if (controlRetry !== undefined) { clearTimeout(controlRetry); controlRetry = undefined; }
     // A finite detach can finish sending the Session into its disconnection
     // grace period. It cannot revive the suspended transport's attachment.
-    for (const controller of requests) if (controller !== detachRequest) controller.abort();
+    for (const controller of requests) if (controller !== detachRequest?.controller) controller.abort();
+    detachRequest?.startDeadline();
   }
 
   async function submit(request: EchoFiniteOperationRequest,
@@ -212,7 +214,12 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
       return Object.freeze({ kind: "not-submitted", cause: operationOptions?.signal?.reason });
     }
     requests.add(controller);
-    if (request.type === "session-detach") detachRequest = controller;
+    let detachDeadline: ReturnType<typeof setTimeout> | undefined;
+    if (request.type === "session-detach") detachRequest = {
+      controller,
+      stopDeadline: () => { clearTimeout(detachDeadline); },
+      startDeadline: () => { detachDeadline ??= setTimeout(() => controller.abort(), HEARTBEAT_TIMEOUT_MS); },
+    };
     try {
       const response = await fetcher(endpoint, init);
       if (response.status === 403) {
@@ -255,7 +262,8 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
       return Object.freeze({ kind: "uncertain", cause });
     } finally {
       requests.delete(controller);
-      if (detachRequest === controller) detachRequest = undefined;
+      clearTimeout(detachDeadline);
+      if (detachRequest?.controller === controller) detachRequest = undefined;
       operationOptions?.signal?.removeEventListener("abort", abort);
     }
   }

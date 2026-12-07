@@ -41,6 +41,7 @@ type RegistrationConfig = Readonly<{
   stopImmediatePropagation: boolean;
   actionOwner?: HsonNode;
   onNativeOnce?: () => void;
+  canInvoke?: () => boolean;
 }>;
 
 const TARGET_LISTENER_REG = new WeakMap<EventTarget, Set<() => void>>();
@@ -144,6 +145,7 @@ function addWithOff(
   onOff: (release: () => void) => void,
   actionOwner?: HsonNode,
   onNativeOnce?: () => void,
+  gate?: Readonly<{ canInvoke: () => boolean; once: boolean }>,
 ): (() => void) | undefined {
   const runtime = is_document_listener_binding(tree) ? tree.runtime : runtime_for_tree(tree);
   const additionalOwner = actionOwner === owner ? undefined : actionOwner;
@@ -162,17 +164,21 @@ function addWithOff(
   let installing = true;
   let removing = false;
   let released = false;
+  let consumed = false;
   const nativeHandler: EventListener = (event) => {
+    if (gate !== undefined && (installing || consumed || !gate.canInvoke())) return;
+    const once = opts.once || gate?.once;
+    if (once) consumed = true;
     if (opts.once) {
       // Native once removes the wrapper before invoking it.
       nativeRelease.detached = true;
-      onNativeOnce?.();
     }
+    if (once) onNativeOnce?.();
     if (nativeRelease.retired || (installing && actionOwner !== undefined)) return;
     try {
       handler(event);
     } finally {
-      if (opts.once && !installing) off();
+      if (once && !installing) off();
     }
   };
 
@@ -279,10 +285,11 @@ export function _listeners_debug_hard_reset(): void {
 /** Authored and canonical listeners use the same normalized native registration. @internal */
 export function install_livetree_listener(
   tree: NativeListenerSubject, listener: InteractionListener, handler: EventListener,
-  { actionOwner, owningListeners, onNativeOnce }: {
+  { actionOwner, owningListeners, onNativeOnce, canInvoke }: {
     actionOwner?: HsonNode;
     owningListeners?: Set<() => void>;
     onNativeOnce?: () => void;
+    canInvoke?: () => boolean;
   } = {},
 ): ListenerSub {
   assert_listener_subject(tree);
@@ -295,6 +302,7 @@ export function install_livetree_listener(
     stopImmediatePropagation: listener.stopImmediatePropagation,
     actionOwner,
     onNativeOnce,
+    canInvoke,
   }, owningListeners);
 }
 
@@ -320,9 +328,12 @@ function attachListener(
     return new ListenerSubscription(() => undefined);
   }
 
+  // A gated once listener is consumed only when its invocation is permitted.
+  // Remove its exact registration after invoking, with reentry fenced before the call.
+  const gate = config.canInvoke === undefined ? undefined : { canInvoke: config.canInvoke, once: !!config.opts.once };
   const options: AddEventListenerOptions = Object.freeze({
     capture: !!config.opts.capture,
-    once: !!config.opts.once,
+    once: gate === undefined && !!config.opts.once,
     passive: !!config.opts.passive,
   });
   const offs: Array<() => void> = [];
@@ -336,7 +347,7 @@ function attachListener(
       const off = addWithOff(target, String(type), wrapped, options, listener_owner(tree), tree, owningListeners, release => {
         const index = offs.indexOf(release);
         if (index >= 0) offs.splice(index, 1);
-      }, config.actionOwner, config.onNativeOnce);
+      }, config.actionOwner, config.onNativeOnce, gate);
       if (off !== undefined) offs.push(off);
     }
   } catch (error) {

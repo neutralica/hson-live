@@ -6,6 +6,7 @@ import { CssRuntimeManager } from "../src/api/livetree/managers/css-manager.ts";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
+import { bind_locus_http } from "../src/api/locus/locus.http.js";
 // @hson-live-external-test
 import { test_application_catalog } from "./helpers/hosted-catalog.mts";
 import assert from "node:assert/strict";
@@ -13,7 +14,8 @@ import { getEventListeners } from "node:events";
 import { DocumentContinuationError, Hson, activate_interactions, add_interaction, continue_document, continue_hosted_document, enable_interactions, hsonLiveMap, type HsonSchema, type InteractionDescriptor, type InteractionFailure, type InteractionLocalBehaviors, type LocalBehaviorContext, type LocusWebSocketLike } from "../src/index.ts";
 import type { LocusRequestedProjection } from "../src/types/locus.projection.types.ts";
 import { get_node_for_el } from "../src/api/livetree/utils/node-map-helpers.ts";
-import { runtime_for_tree, subject_for_tree } from "../src/api/livetree/runtime/livetree-runtime.ts";
+import { runtime_for_tree, runtime_owns_document, subject_for_tree } from "../src/api/livetree/runtime/livetree-runtime.ts";
+import { document_binding_for_node } from "../src/api/livetree/lifecycle/document-binding-state.js";
 import { prepare_hosted_document_internal, set_hosted_startup_fault_hook_for_tests } from "../src/api/continuation/continue-hosted-document.ts";
 import { set_document_adoption_fault_hook_for_tests } from "../src/api/continuation/continuation.adopt.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
@@ -44,6 +46,8 @@ import { reflect_existing_document_in_runtime } from "../src/api/mirror/mirror.d
 import { authority_projection_as_client_composition_internal } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { test } from "node:test";
 import { isMainThread } from "node:worker_threads";
+import { setTimeout as delay } from "node:timers/promises";
+import { node } from "./fixtures/locus-scoped-ssr-cases.mts";
 
 async function checkAcceptance() {
   install_fake_document();
@@ -52,6 +56,48 @@ async function checkAcceptance() {
     const root = new FakeElement("html"), head = new FakeElement("head"), body = new FakeElement("body"), button = new FakeElement("button");
     root.appendChild(head); root.appendChild(body); body.appendChild(button);
     return { root, head, body, button };
+  }
+
+  // Navigation during native publication must not resurrect registrations or
+  // dispose a separately owned exact root that shares the native Document.
+  {
+    const source = '<html <head/> <body <button/>/>/>';
+    const locus = hsonLiveMap.locus.create({ page: { document: source, access: "shared" } },
+      { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+    const binding = bind_locus_http(locus, { endpoint: "/edge" });
+    const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://probe.invalid/edge",
+      fetch: (input, init) => binding.handle(new Request(input, init), {}) });
+    const view = new EventTarget();
+    const { root, body, button } = native_button_page();
+    try {
+      const session = await locus.session.create({ libraries: ["page"] });
+      const mounted = await prepare_hosted_document_internal({
+        now: session.now({ html: "page" }), credential: session.credential!, transport, root: root as unknown as Element,
+      }, { view: view as unknown as Window, suspend() {} }).start();
+      const otherRoot = native_button_page().root as unknown as Element;
+      const independent = continue_document({ map: hsonLiveMap.create({ branch: { document: source } }), root: otherRoot });
+      try {
+        const runtime = runtime_for_tree(independent.tree);
+        assert.equal(runtime_for_tree(mounted.tree), runtime);
+        const linkedRoot = get_node_for_el(root as unknown as Element)!;
+        const linkedButton = get_node_for_el(button as unknown as Element)!;
+        body.beforeReplace = () => {
+          body.beforeReplace = undefined;
+          view.dispatchEvent(new Event("pagehide"));
+        };
+        await locus.stage(w => { w.doc.page.at([1]).asElement().insert(1, node("<i/>")); });
+        for (let i = 0; i < 100 && mounted.mirror.status !== "disposed"; i++) await delay(10);
+        assert.equal(mounted.mirror.status, "disposed");
+        assert.equal(document_binding_for_node(linkedRoot), undefined);
+        assert.equal(document_binding_for_node(linkedButton), undefined);
+        assert.equal(get_node_for_el(root as unknown as Element), undefined);
+        assert.equal(body.childNodes[0], button);
+        assert.equal(getEventListeners(view, "pagehide").length, 0);
+        assert.equal(runtime_owns_document(runtime, otherRoot.ownerDocument), true);
+        assert.equal(independent.tree.dom.el(), otherRoot);
+        assert.ok(independent.tree.find.byTag("button")?.quid);
+      } finally { independent.dispose(); }
+    } finally { transport.dispose(); binding.dispose(); locus.dispose(); install_fake_document(); }
   }
 
   // Scoped SSR still requires an exact native realization before attachment.
@@ -829,6 +875,30 @@ async function checkAcceptance() {
     assert.equal(get_node_for_el(disconnected.root as unknown as Element), undefined);
     disconnectedWire.transport.dispose();
     disconnectedWire.detach();
+
+    const stuckDetach = fixture();
+    const stuckWire = wire();
+    let detachSubmitted = false;
+    const stuckStart = prepare_hosted_document_internal({
+      ...options, root: stuckDetach.root as unknown as Element, interactions: {
+        registerActions() { throw new Error("Intentional startup failure"); },
+      },
+      transport: {
+        ...stuckWire.transport,
+        operations: { submit(request, operationOptions) {
+          if (request.type !== "session-detach") return stuckWire.transport.operations.submit(request, operationOptions);
+          detachSubmitted = true;
+          return new Promise(() => {});
+        } },
+      },
+    });
+    try {
+      await assert.rejects(Promise.race([
+        stuckStart.start(), delay(500, "rollback timeout").then(message => { throw new Error(message); }),
+      ]), error => error instanceof DocumentContinuationError && error.phase === "interactions");
+      assert.equal(detachSubmitted, true);
+      assert.equal(get_node_for_el(stuckDetach.root as unknown as Element), undefined);
+    } finally { stuckWire.transport.dispose(); stuckWire.detach(); }
 
     const stale = fixture();
     const staleWire = wire();

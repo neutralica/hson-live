@@ -327,6 +327,7 @@ function activate_with_tree_provider(
             const sub = install_livetree_listener(subject, listener, handler, {
               owningListeners,
               onNativeOnce: () => { state.consumed = true; },
+              ...(canInvoke === undefined ? {} : { canInvoke }),
             });
             let target: EventTarget | undefined;
             try {

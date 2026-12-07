@@ -244,10 +244,11 @@ function materialize_effective_projection(
 
 /** Intersect authorized scope with the ordinary hosted receiver's registered capabilities. */
 export function hosted_delivery_projection(effective: LocusEffectiveProjection): LocusEffectiveProjection {
-  const libraries = effective.libraries.filter(entry => entry.validation === undefined);
-  const local = effective.local.filter(entry => entry.validation === undefined && entry.mode !== "document");
-  if (libraries.length === effective.libraries.length && local.length === effective.local.length) return effective;
-  return materialize_contract(effective.authority, Object.freeze(libraries), Object.freeze(local),
+  const eligibleLibrary = (entry: LocusProjectedLibraryContract) => entry.validation === undefined;
+  const eligibleLocal = (entry: LocusLocalInitializer) => entry.validation === undefined && entry.mode !== "document";
+  if (effective.libraries.every(eligibleLibrary) && effective.local.every(eligibleLocal)) return effective;
+  return materialize_contract(effective.authority, Object.freeze(effective.libraries.filter(eligibleLibrary)),
+    Object.freeze(effective.local.filter(eligibleLocal)),
     effective.systemFeatures, effective.writableDocuments);
 }
 

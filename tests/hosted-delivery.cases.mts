@@ -13,7 +13,7 @@ export async function hosted_delivery_cases(): Promise<void> {
   const events = create_test_event_emitter("continuation.hosted-delivery");
   events.case_begin("delivery-contract", "Capture, privacy, Parts and ignition contract");
   const ordinary = hsonLiveMap.locus.create({
-    page: { document: '<html <head/> <body <p "Native content"/>/>/>', access: 'shared' },
+    page: { document: '<html <head/> <body <p "Native content includes data-hson-ignition as text"/>/>/>', access: 'shared' },
     literal: { json: '<aside hson:part/>', access: 'shared' },
     sharedParts: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'shared' },
   }, {
@@ -55,6 +55,15 @@ export async function hosted_delivery_cases(): Promise<void> {
     assert.deepEqual(session.now().libs.libraries.map(entry => entry.name), ['page']);
     assert.deepEqual(session.now().local, []);
   } finally { ordinary.dispose(); }
+  const collision = hsonLiveMap.locus.create({
+    page: { document: '<div data-hson-ignition="other"/>', access: 'shared' },
+  }, { authorizeProjection: () => ({ libraries: ['page'] }) });
+  try {
+    const session = await collision.session.create({ libraries: ['page'] });
+    assert.throws(() => deliver_hosted_document(session, session.now({ html: 'page' }),
+      { endpoint: '/_hson', module: '/hosted-document.js' }), /without delivery infrastructure/);
+    assert.equal(collision.session.debug().activeSessionCount, 0);
+  } finally { collision.dispose(); }
   let authorizeWithdrawal: (() => void) | undefined;
   const concurrent = hsonLiveMap.locus.create({
     page: { document: '<main/>', access: 'shared' },
