@@ -262,7 +262,8 @@ await check("diagnostics declaration exports match the reviewed allowlist", () =
   assert.deepEqual(declaration_exports("dist/diagnostics/index.d.ts"), DIAGNOSTICS_EXPORTS);
 });
 
-await check("Scout declaration exposes only its provider and configuration call", () => {
+await check("hosted browser bootstrap exposes no application API", () => {
+  assert.deepEqual(declaration_exports("dist/api/continuation/hosted-bootstrap.d.ts"), []);
 });
 
 await check("package exports match the reviewed allowlist", () => {
@@ -378,7 +379,8 @@ await check("Collection Mirror is absent from public declarations while Document
 });
 
 await check("retired entrypoints fail package resolution", () => {
-  for (const specifier of ["hson-live/reflect", "hson-live/types", "hson-live/diagnostics/test-exports"]) {
+  for (const specifier of ["hson-live/reflect", "hson-live/types", "hson-live/diagnostics/test-exports",
+    "hson-live/scout", "hson-live/scout/auto"]) {
     const child = spawnSync(process.execPath, ["--input-type=module", "--eval", `await import(${JSON.stringify(specifier)})`], {
       cwd: repositoryRoot,
       encoding: "utf8",
