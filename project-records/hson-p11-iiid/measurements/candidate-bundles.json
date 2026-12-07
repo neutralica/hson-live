@@ -1,0 +1,521 @@
+{
+  "kind": "candidate",
+  "node": "v22.20.0",
+  "esbuild": "0.28.2",
+  "zlib": "1.3.1-470d3a2",
+  "settings": {
+    "target": "es2022",
+    "minified": true,
+    "gzipLevel": 9,
+    "workerConditions": [
+      "worker"
+    ]
+  },
+  "direct": {
+    "@federicocarboni/saxe": "0.8.0",
+    "@types/ws": "^8.18.1",
+    "dompurify": "^3.4.15",
+    "ws": "^8.21.1"
+  },
+  "productionPackages": {
+    "node_modules/@federicocarboni/saxe": "0.8.0",
+    "node_modules/@types/node": "22.20.1",
+    "node_modules/@types/trusted-types": "2.0.7",
+    "node_modules/@types/ws": "8.18.1",
+    "node_modules/dompurify": "3.4.15",
+    "node_modules/undici-types": "6.21.0",
+    "node_modules/ws": "8.21.1"
+  },
+  "packedSourceCheck": {
+    "checkedFiles": 1640,
+    "retiredImports": []
+  },
+  "deliberate": {
+    "transformAuthor": {
+      "initial": {
+        "minified": 215284,
+        "gzip": 66824,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 83,
+        "family": [],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 0,
+        "readerMinifiedBytes": 0
+      },
+      "reachable": {
+        "minified": 215284,
+        "gzip": 66824,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 83,
+        "family": [],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 0,
+        "readerMinifiedBytes": 0
+      },
+      "inputs": {
+        "resolved": 96,
+        "family": [],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "transient-output/stdin.js": {}
+        }
+      }
+    },
+    "treeAuthor": {
+      "initial": {
+        "minified": 410371,
+        "gzip": 127094,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 188,
+        "family": [],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 0,
+        "readerMinifiedBytes": 0
+      },
+      "reachable": {
+        "minified": 410371,
+        "gzip": 127094,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 188,
+        "family": [],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 0,
+        "readerMinifiedBytes": 0
+      },
+      "inputs": {
+        "resolved": 308,
+        "family": [],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "transient-output/stdin.js": {}
+        }
+      }
+    }
+  },
+  "headless": {
+    "node": {
+      "initial": {
+        "minified": 213051,
+        "gzip": 62871,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 82,
+        "family": [],
+        "reader": [
+          "node_modules/@federicocarboni/saxe/lib/index.js"
+        ],
+        "headlessAdapter": [
+          "node_modules/hson-live/dist/api/transform/parsers/decode-html-headless.js",
+          "node_modules/hson-live/dist/api/transform/parsers/html-source.headless.js"
+        ],
+        "familyMinifiedBytes": 0,
+        "readerMinifiedBytes": 27189
+      },
+      "reachable": {
+        "minified": 213051,
+        "gzip": 62871,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 82,
+        "family": [],
+        "reader": [
+          "node_modules/@federicocarboni/saxe/lib/index.js"
+        ],
+        "headlessAdapter": [
+          "node_modules/hson-live/dist/api/transform/parsers/decode-html-headless.js",
+          "node_modules/hson-live/dist/api/transform/parsers/html-source.headless.js"
+        ],
+        "familyMinifiedBytes": 0,
+        "readerMinifiedBytes": 27189
+      },
+      "inputs": {
+        "resolved": 95,
+        "family": [],
+        "reader": [
+          "node_modules/@federicocarboni/saxe/lib/index.js"
+        ],
+        "headlessAdapter": [
+          "node_modules/hson-live/dist/api/transform/parsers/decode-html-headless.js",
+          "node_modules/hson-live/dist/api/transform/parsers/html-source.headless.js"
+        ],
+        "contributionFiles": {
+          "transient-output/stdin.js": {
+            "node_modules/@federicocarboni/saxe/lib/index.js": 27189,
+            "node_modules/hson-live/dist/api/transform/parsers/decode-html-headless.js": 977,
+            "node_modules/hson-live/dist/api/transform/parsers/html-source.headless.js": 19
+          }
+        }
+      }
+    },
+    "browserWorker": {
+      "initial": {
+        "minified": 213035,
+        "gzip": 62861,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 82,
+        "family": [],
+        "reader": [
+          "node_modules/@federicocarboni/saxe/lib/index.js"
+        ],
+        "headlessAdapter": [
+          "node_modules/hson-live/dist/api/transform/parsers/decode-html-headless.js",
+          "node_modules/hson-live/dist/api/transform/parsers/html-source.headless.js"
+        ],
+        "familyMinifiedBytes": 0,
+        "readerMinifiedBytes": 27189
+      },
+      "reachable": {
+        "minified": 213035,
+        "gzip": 62861,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 82,
+        "family": [],
+        "reader": [
+          "node_modules/@federicocarboni/saxe/lib/index.js"
+        ],
+        "headlessAdapter": [
+          "node_modules/hson-live/dist/api/transform/parsers/decode-html-headless.js",
+          "node_modules/hson-live/dist/api/transform/parsers/html-source.headless.js"
+        ],
+        "familyMinifiedBytes": 0,
+        "readerMinifiedBytes": 27189
+      },
+      "inputs": {
+        "resolved": 95,
+        "family": [],
+        "reader": [
+          "node_modules/@federicocarboni/saxe/lib/index.js"
+        ],
+        "headlessAdapter": [
+          "node_modules/hson-live/dist/api/transform/parsers/decode-html-headless.js",
+          "node_modules/hson-live/dist/api/transform/parsers/html-source.headless.js"
+        ],
+        "contributionFiles": {
+          "transient-output/stdin.js": {
+            "node_modules/@federicocarboni/saxe/lib/index.js": 27189,
+            "node_modules/hson-live/dist/api/transform/parsers/decode-html-headless.js": 977,
+            "node_modules/hson-live/dist/api/transform/parsers/html-source.headless.js": 19
+          }
+        }
+      }
+    }
+  },
+  "browserExports": {
+    "./hson": {
+      "initialGzip": 82688,
+      "reachableGzip": 82688,
+      "initialOutputs": 8,
+      "reachableOutputs": 8,
+      "positiveInputs": 85,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./transform": {
+      "initialGzip": 78688,
+      "reachableGzip": 78688,
+      "initialOutputs": 9,
+      "reachableOutputs": 9,
+      "positiveInputs": 90,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./number": {
+      "initialGzip": 828,
+      "reachableGzip": 828,
+      "initialOutputs": 2,
+      "reachableOutputs": 2,
+      "positiveInputs": 2,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./livetree": {
+      "initialGzip": 286958,
+      "reachableGzip": 286958,
+      "initialOutputs": 23,
+      "reachableOutputs": 23,
+      "positiveInputs": 302,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./livemap": {
+      "initialGzip": 342440,
+      "reachableGzip": 362447,
+      "initialOutputs": 39,
+      "reachableOutputs": 45,
+      "positiveInputs": 354,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./livemap/data": {
+      "initialGzip": 219645,
+      "reachableGzip": 219645,
+      "initialOutputs": 17,
+      "reachableOutputs": 17,
+      "positiveInputs": 215,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./livemap/authoring": {
+      "initialGzip": 140924,
+      "reachableGzip": 140924,
+      "initialOutputs": 12,
+      "reachableOutputs": 12,
+      "positiveInputs": 145,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./locus": {
+      "initialGzip": 162362,
+      "reachableGzip": 162362,
+      "initialOutputs": 19,
+      "reachableOutputs": 19,
+      "positiveInputs": 172,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./ssr": {
+      "initialGzip": 244001,
+      "reachableGzip": 244001,
+      "initialOutputs": 23,
+      "reachableOutputs": 23,
+      "positiveInputs": 228,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./echo": {
+      "initialGzip": 268,
+      "reachableGzip": 268,
+      "initialOutputs": 2,
+      "reachableOutputs": 2,
+      "positiveInputs": 1,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./livehost": {
+      "initialGzip": 102234,
+      "reachableGzip": 102234,
+      "initialOutputs": 14,
+      "reachableOutputs": 14,
+      "positiveInputs": 122,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./mirror": {
+      "initialGzip": 293926,
+      "reachableGzip": 293926,
+      "initialOutputs": 24,
+      "reachableOutputs": 24,
+      "positiveInputs": 298,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./scout": {
+      "initialGzip": 1966,
+      "reachableGzip": 362733,
+      "initialOutputs": 1,
+      "reachableOutputs": 45,
+      "positiveInputs": 342,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    ".": {
+      "initialGzip": 385817,
+      "reachableGzip": 408518,
+      "initialOutputs": 51,
+      "reachableOutputs": 58,
+      "positiveInputs": 391,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./diagnostics": {
+      "initialGzip": 1262,
+      "reachableGzip": 1262,
+      "initialOutputs": 3,
+      "reachableOutputs": 3,
+      "positiveInputs": 3,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./diagnostics/universal-circuit": {
+      "initialGzip": 83917,
+      "reachableGzip": 83917,
+      "initialOutputs": 10,
+      "reachableOutputs": 10,
+      "positiveInputs": 95,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./diagnostics/transform-test-oracle": {
+      "initialGzip": 82450,
+      "reachableGzip": 82450,
+      "initialOutputs": 10,
+      "reachableOutputs": 10,
+      "positiveInputs": 92,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./scout/auto": {
+      "initialGzip": 1992,
+      "reachableGzip": 300326,
+      "initialOutputs": 1,
+      "reachableOutputs": 2,
+      "positiveInputs": 2,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    }
+  },
+  "nodeServerExports": {
+    "./livehost/node": {
+      "initialGzip": 21153,
+      "reachableGzip": 21153,
+      "initialOutputs": 1,
+      "reachableOutputs": 1,
+      "resolvedInputs": 20,
+      "resolvedFamilyInputs": 0,
+      "resolvedReaderInputs": 0,
+      "resolvedHeadlessAdapters": 0
+    },
+    "./locus/node": {
+      "initialGzip": 48917,
+      "reachableGzip": 48917,
+      "initialOutputs": 1,
+      "reachableOutputs": 1,
+      "resolvedInputs": 187,
+      "resolvedFamilyInputs": 0,
+      "resolvedReaderInputs": 0,
+      "resolvedHeadlessAdapters": 0
+    }
+  },
+  "combinedBrowserExports": {
+    "initial": {
+      "minified": 1239547,
+      "gzip": 372109,
+      "outputs": [
+        "transient-output/stdin.js",
+        "transient-output/chunk-4BK2OWIK.js",
+        "transient-output/chunk-UYF2LUHZ.js",
+        "transient-output/chunk-HI3BFMHX.js",
+        "transient-output/chunk-LLFUOJRN.js",
+        "transient-output/chunk-DIIYIS4H.js",
+        "transient-output/chunk-ANRFNF2O.js",
+        "transient-output/chunk-TXDRRPBL.js",
+        "transient-output/chunk-A4XM7FXV.js",
+        "transient-output/chunk-WOT6VMZA.js"
+      ],
+      "positiveInputs": 403,
+      "family": [],
+      "reader": [],
+      "headlessAdapter": [],
+      "familyMinifiedBytes": 0,
+      "readerMinifiedBytes": 0
+    },
+    "reachable": {
+      "minified": 2323290,
+      "gzip": 693263,
+      "outputs": [
+        "transient-output/stdin.js",
+        "transient-output/chunk-4BK2OWIK.js",
+        "transient-output/chunk-UYF2LUHZ.js",
+        "transient-output/chunk-HI3BFMHX.js",
+        "transient-output/chunk-LLFUOJRN.js",
+        "transient-output/chunk-DIIYIS4H.js",
+        "transient-output/chunk-ANRFNF2O.js",
+        "transient-output/echo.aggregate-semantic-codec.internal-TMMCLECK.js",
+        "transient-output/chunk-WOT6VMZA.js",
+        "transient-output/chunk-TXDRRPBL.js",
+        "transient-output/chunk-A4XM7FXV.js",
+        "transient-output/echo.replica-preparation-VAN6DRYH.js",
+        "transient-output/chunk-BGNTK4R6.js",
+        "transient-output/chunk-PAUFZWRJ.js",
+        "transient-output/echo.registry-WG43QZZJ.js",
+        "transient-output/scout-hosted-K76MEO5R.js",
+        "transient-output/chunk-5C2CHQEF.js",
+        "transient-output/continue-hosted-document-HQN7IO7P.js",
+        "transient-output/scout-hosted-EZDURSZL.js"
+      ],
+      "positiveInputs": 417,
+      "family": [],
+      "reader": [],
+      "headlessAdapter": [],
+      "familyMinifiedBytes": 0,
+      "readerMinifiedBytes": 0
+    },
+    "inputs": {
+      "resolved": 425,
+      "family": [],
+      "reader": [],
+      "headlessAdapter": [],
+      "contributionFiles": {
+        "transient-output/stdin.js": {},
+        "transient-output/echo.registry-WG43QZZJ.js": {},
+        "transient-output/chunk-4BK2OWIK.js": {},
+        "transient-output/echo.replica-preparation-VAN6DRYH.js": {},
+        "transient-output/echo.aggregate-semantic-codec.internal-TMMCLECK.js": {},
+        "transient-output/chunk-HI3BFMHX.js": {},
+        "transient-output/continue-hosted-document-HQN7IO7P.js": {},
+        "transient-output/scout-hosted-K76MEO5R.js": {},
+        "transient-output/chunk-LLFUOJRN.js": {},
+        "transient-output/chunk-DIIYIS4H.js": {},
+        "transient-output/chunk-5C2CHQEF.js": {},
+        "transient-output/chunk-TXDRRPBL.js": {},
+        "transient-output/chunk-BGNTK4R6.js": {},
+        "transient-output/chunk-A4XM7FXV.js": {},
+        "transient-output/chunk-PAUFZWRJ.js": {},
+        "transient-output/chunk-ANRFNF2O.js": {},
+        "transient-output/chunk-UYF2LUHZ.js": {},
+        "transient-output/scout-hosted-EZDURSZL.js": {},
+        "transient-output/chunk-WOT6VMZA.js": {}
+      }
+    }
+  },
+  "scout": {
+    "bootstrap": {
+      "raw": 4975,
+      "gzip": 1978,
+      "sha256": "40892aa11c99e7e258f7b611c7b7e5f482a427a92dda750889b2d06fbca70044",
+      "inputs": {
+        "resolved": 2,
+        "family": [],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "dist/scout-auto.js": {}
+        }
+      }
+    },
+    "runtime": {
+      "raw": 1012352,
+      "gzip": 298407,
+      "sha256": "fad7114f1a331797f0107752a843b40f03f3f6b719fb9e88354f8284dc031b63",
+      "inputs": {
+        "resolved": 345,
+        "family": [],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "dist/scout-hosted.js": {}
+        }
+      }
+    }
+  }
+}

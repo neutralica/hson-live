@@ -1,0 +1,1019 @@
+{
+  "kind": "baseline",
+  "node": "v22.20.0",
+  "esbuild": "0.28.2",
+  "zlib": "1.3.1-470d3a2",
+  "settings": {
+    "target": "es2022",
+    "minified": true,
+    "gzipLevel": 9,
+    "workerConditions": [
+      "worker"
+    ]
+  },
+  "direct": {
+    "@types/ws": "^8.18.1",
+    "dompurify": "^3.4.15",
+    "htmlparser2": "^10.0.0",
+    "ws": "^8.21.1"
+  },
+  "productionPackages": {
+    "node_modules/@types/node": "22.20.1",
+    "node_modules/@types/trusted-types": "2.0.7",
+    "node_modules/@types/ws": "8.18.1",
+    "node_modules/dom-serializer": "2.0.0",
+    "node_modules/dom-serializer/node_modules/entities": "4.5.0",
+    "node_modules/domelementtype": "2.3.0",
+    "node_modules/domhandler": "5.0.3",
+    "node_modules/dompurify": "3.4.15",
+    "node_modules/domutils": "3.2.2",
+    "node_modules/entities": "6.0.1",
+    "node_modules/htmlparser2": "10.0.0",
+    "node_modules/undici-types": "6.21.0",
+    "node_modules/ws": "8.21.1"
+  },
+  "packedSourceCheck": {
+    "checkedFiles": 1667,
+    "retiredImports": [
+      {
+        "filename": "dist/api/ssr/scout-delivery.js",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "src/api/ssr/scout-delivery.ts",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "dist/api/transform/parsers/html-source-node.d.ts",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "dist/api/transform/parsers/html-source-node.js",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "dist/api/transform/parsers/parse-html-string.js",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "dist/api/transform/parsers/parse-html.js",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "src/api/transform/parsers/html-source-node.ts",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "src/api/transform/parsers/parse-html-string.ts",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "src/api/transform/parsers/parse-html.ts",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "dist/api/transform/utils/html-utils/decode-public-svg-source.js",
+        "specifier": "htmlparser2"
+      },
+      {
+        "filename": "src/api/transform/utils/html-utils/decode-public-svg-source.ts",
+        "specifier": "htmlparser2"
+      }
+    ]
+  },
+  "deliberate": {
+    "transformAuthor": {
+      "initial": {
+        "minified": 338527,
+        "gzip": 112447,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 94,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/domutils/lib/esm/helpers.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 158461,
+        "readerMinifiedBytes": 0
+      },
+      "reachable": {
+        "minified": 338527,
+        "gzip": 112447,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 94,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/domutils/lib/esm/helpers.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 158461,
+        "readerMinifiedBytes": 0
+      },
+      "inputs": {
+        "resolved": 117,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/encode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/dom-serializer/lib/esm/index.js",
+          "node_modules/domutils/lib/esm/stringify.js",
+          "node_modules/domutils/lib/esm/traversal.js",
+          "node_modules/domutils/lib/esm/manipulation.js",
+          "node_modules/domutils/lib/esm/querying.js",
+          "node_modules/domutils/lib/esm/legacy.js",
+          "node_modules/domutils/lib/esm/helpers.js",
+          "node_modules/domutils/lib/esm/feeds.js",
+          "node_modules/domutils/lib/esm/index.js",
+          "node_modules/htmlparser2/dist/esm/index.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "transient-output/stdin.js": {
+            "node_modules/entities/dist/esm/generated/decode-data-html.js": 47190,
+            "node_modules/entities/dist/esm/generated/decode-data-xml.js": 133,
+            "node_modules/entities/dist/esm/decode-codepoint.js": 605,
+            "node_modules/entities/dist/esm/decode.js": 4690,
+            "node_modules/htmlparser2/dist/esm/Tokenizer.js": 13980,
+            "node_modules/htmlparser2/dist/esm/Parser.js": 7692,
+            "node_modules/domelementtype/lib/esm/index.js": 540,
+            "node_modules/domhandler/lib/esm/node.js": 3003,
+            "node_modules/domhandler/lib/esm/index.js": 1799,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js": 47190,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js": 133,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js": 605,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js": 4953,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js": 23424,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js": 619,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js": 223,
+            "node_modules/dom-serializer/lib/esm/foreignNames.js": 1491,
+            "node_modules/domutils/lib/esm/helpers.js": 191
+          }
+        }
+      }
+    },
+    "treeAuthor": {
+      "initial": {
+        "minified": 580343,
+        "gzip": 189159,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 216,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/htmlparser2/dist/esm/index.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/domutils/lib/esm/helpers.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 158595,
+        "readerMinifiedBytes": 0
+      },
+      "reachable": {
+        "minified": 580343,
+        "gzip": 189159,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 216,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/htmlparser2/dist/esm/index.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/domutils/lib/esm/helpers.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 158595,
+        "readerMinifiedBytes": 0
+      },
+      "inputs": {
+        "resolved": 345,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/encode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/dom-serializer/lib/esm/index.js",
+          "node_modules/domutils/lib/esm/stringify.js",
+          "node_modules/domutils/lib/esm/traversal.js",
+          "node_modules/domutils/lib/esm/manipulation.js",
+          "node_modules/domutils/lib/esm/querying.js",
+          "node_modules/domutils/lib/esm/legacy.js",
+          "node_modules/domutils/lib/esm/helpers.js",
+          "node_modules/domutils/lib/esm/feeds.js",
+          "node_modules/domutils/lib/esm/index.js",
+          "node_modules/htmlparser2/dist/esm/index.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "transient-output/stdin.js": {
+            "node_modules/entities/dist/esm/generated/decode-data-html.js": 47190,
+            "node_modules/entities/dist/esm/generated/decode-data-xml.js": 133,
+            "node_modules/entities/dist/esm/decode-codepoint.js": 605,
+            "node_modules/entities/dist/esm/decode.js": 4690,
+            "node_modules/htmlparser2/dist/esm/Tokenizer.js": 13980,
+            "node_modules/htmlparser2/dist/esm/Parser.js": 7721,
+            "node_modules/htmlparser2/dist/esm/index.js": 73,
+            "node_modules/domelementtype/lib/esm/index.js": 556,
+            "node_modules/domhandler/lib/esm/node.js": 3016,
+            "node_modules/domhandler/lib/esm/index.js": 1802,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js": 47190,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js": 133,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js": 605,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js": 4953,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js": 23424,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js": 619,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js": 223,
+            "node_modules/dom-serializer/lib/esm/foreignNames.js": 1491,
+            "node_modules/domutils/lib/esm/helpers.js": 191
+          }
+        }
+      }
+    }
+  },
+  "headless": {
+    "node": {
+      "initial": {
+        "minified": 338543,
+        "gzip": 112451,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 94,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/domutils/lib/esm/helpers.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 158461,
+        "readerMinifiedBytes": 0
+      },
+      "reachable": {
+        "minified": 338543,
+        "gzip": 112451,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 94,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/domutils/lib/esm/helpers.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 158461,
+        "readerMinifiedBytes": 0
+      },
+      "inputs": {
+        "resolved": 117,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/encode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/dom-serializer/lib/esm/index.js",
+          "node_modules/domutils/lib/esm/stringify.js",
+          "node_modules/domutils/lib/esm/traversal.js",
+          "node_modules/domutils/lib/esm/manipulation.js",
+          "node_modules/domutils/lib/esm/querying.js",
+          "node_modules/domutils/lib/esm/legacy.js",
+          "node_modules/domutils/lib/esm/helpers.js",
+          "node_modules/domutils/lib/esm/feeds.js",
+          "node_modules/domutils/lib/esm/index.js",
+          "node_modules/htmlparser2/dist/esm/index.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "transient-output/stdin.js": {
+            "node_modules/entities/dist/esm/generated/decode-data-html.js": 47190,
+            "node_modules/entities/dist/esm/generated/decode-data-xml.js": 133,
+            "node_modules/entities/dist/esm/decode-codepoint.js": 605,
+            "node_modules/entities/dist/esm/decode.js": 4690,
+            "node_modules/htmlparser2/dist/esm/Tokenizer.js": 13980,
+            "node_modules/htmlparser2/dist/esm/Parser.js": 7692,
+            "node_modules/domelementtype/lib/esm/index.js": 540,
+            "node_modules/domhandler/lib/esm/node.js": 3003,
+            "node_modules/domhandler/lib/esm/index.js": 1799,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js": 47190,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js": 133,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js": 605,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js": 4953,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js": 23424,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js": 619,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js": 223,
+            "node_modules/dom-serializer/lib/esm/foreignNames.js": 1491,
+            "node_modules/domutils/lib/esm/helpers.js": 191
+          }
+        }
+      }
+    },
+    "browserWorker": {
+      "initial": {
+        "minified": 338527,
+        "gzip": 112447,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 94,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/domutils/lib/esm/helpers.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 158461,
+        "readerMinifiedBytes": 0
+      },
+      "reachable": {
+        "minified": 338527,
+        "gzip": 112447,
+        "outputs": [
+          "transient-output/stdin.js"
+        ],
+        "positiveInputs": 94,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/domutils/lib/esm/helpers.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "familyMinifiedBytes": 158461,
+        "readerMinifiedBytes": 0
+      },
+      "inputs": {
+        "resolved": 117,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/encode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/dom-serializer/lib/esm/index.js",
+          "node_modules/domutils/lib/esm/stringify.js",
+          "node_modules/domutils/lib/esm/traversal.js",
+          "node_modules/domutils/lib/esm/manipulation.js",
+          "node_modules/domutils/lib/esm/querying.js",
+          "node_modules/domutils/lib/esm/legacy.js",
+          "node_modules/domutils/lib/esm/helpers.js",
+          "node_modules/domutils/lib/esm/feeds.js",
+          "node_modules/domutils/lib/esm/index.js",
+          "node_modules/htmlparser2/dist/esm/index.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "transient-output/stdin.js": {
+            "node_modules/entities/dist/esm/generated/decode-data-html.js": 47190,
+            "node_modules/entities/dist/esm/generated/decode-data-xml.js": 133,
+            "node_modules/entities/dist/esm/decode-codepoint.js": 605,
+            "node_modules/entities/dist/esm/decode.js": 4690,
+            "node_modules/htmlparser2/dist/esm/Tokenizer.js": 13980,
+            "node_modules/htmlparser2/dist/esm/Parser.js": 7692,
+            "node_modules/domelementtype/lib/esm/index.js": 540,
+            "node_modules/domhandler/lib/esm/node.js": 3003,
+            "node_modules/domhandler/lib/esm/index.js": 1799,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js": 47190,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js": 133,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js": 605,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js": 4953,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js": 23424,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js": 619,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js": 223,
+            "node_modules/dom-serializer/lib/esm/foreignNames.js": 1491,
+            "node_modules/domutils/lib/esm/helpers.js": 191
+          }
+        }
+      }
+    }
+  },
+  "browserExports": {
+    "./hson": {
+      "initialGzip": 82822,
+      "reachableGzip": 82822,
+      "initialOutputs": 9,
+      "reachableOutputs": 9,
+      "positiveInputs": 85,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./transform": {
+      "initialGzip": 123397,
+      "reachableGzip": 123397,
+      "initialOutputs": 11,
+      "reachableOutputs": 11,
+      "positiveInputs": 102,
+      "positiveFamilyInputs": 19,
+      "positiveReaderInputs": 0
+    },
+    "./number": {
+      "initialGzip": 963,
+      "reachableGzip": 963,
+      "initialOutputs": 3,
+      "reachableOutputs": 3,
+      "positiveInputs": 2,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./livetree": {
+      "initialGzip": 348403,
+      "reachableGzip": 348403,
+      "initialOutputs": 25,
+      "reachableOutputs": 25,
+      "positiveInputs": 330,
+      "positiveFamilyInputs": 19,
+      "positiveReaderInputs": 0
+    },
+    "./livemap": {
+      "initialGzip": 391702,
+      "reachableGzip": 411731,
+      "initialOutputs": 41,
+      "reachableOutputs": 47,
+      "positiveInputs": 379,
+      "positiveFamilyInputs": 19,
+      "positiveReaderInputs": 0
+    },
+    "./livemap/data": {
+      "initialGzip": 218668,
+      "reachableGzip": 218668,
+      "initialOutputs": 18,
+      "reachableOutputs": 18,
+      "positiveInputs": 211,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./livemap/authoring": {
+      "initialGzip": 140155,
+      "reachableGzip": 140155,
+      "initialOutputs": 13,
+      "reachableOutputs": 13,
+      "positiveInputs": 141,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./locus": {
+      "initialGzip": 161580,
+      "reachableGzip": 161580,
+      "initialOutputs": 20,
+      "reachableOutputs": 20,
+      "positiveInputs": 168,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./ssr": {
+      "initialGzip": 300909,
+      "reachableGzip": 300909,
+      "initialOutputs": 25,
+      "reachableOutputs": 25,
+      "positiveInputs": 243,
+      "positiveFamilyInputs": 19,
+      "positiveReaderInputs": 0
+    },
+    "./echo": {
+      "initialGzip": 403,
+      "reachableGzip": 403,
+      "initialOutputs": 3,
+      "reachableOutputs": 3,
+      "positiveInputs": 1,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./livehost": {
+      "initialGzip": 101449,
+      "reachableGzip": 101449,
+      "initialOutputs": 15,
+      "reachableOutputs": 15,
+      "positiveInputs": 118,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./mirror": {
+      "initialGzip": 343254,
+      "reachableGzip": 343254,
+      "initialOutputs": 26,
+      "reachableOutputs": 26,
+      "positiveInputs": 323,
+      "positiveFamilyInputs": 19,
+      "positiveReaderInputs": 0
+    },
+    "./scout": {
+      "initialGzip": 2109,
+      "reachableGzip": 412094,
+      "initialOutputs": 2,
+      "reachableOutputs": 47,
+      "positiveInputs": 367,
+      "positiveFamilyInputs": 19,
+      "positiveReaderInputs": 0
+    },
+    ".": {
+      "initialGzip": 450311,
+      "reachableGzip": 473047,
+      "initialOutputs": 53,
+      "reachableOutputs": 60,
+      "positiveInputs": 420,
+      "positiveFamilyInputs": 19,
+      "positiveReaderInputs": 0
+    },
+    "./diagnostics": {
+      "initialGzip": 1398,
+      "reachableGzip": 1398,
+      "initialOutputs": 4,
+      "reachableOutputs": 4,
+      "positiveInputs": 3,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    },
+    "./diagnostics/universal-circuit": {
+      "initialGzip": 128635,
+      "reachableGzip": 128635,
+      "initialOutputs": 12,
+      "reachableOutputs": 12,
+      "positiveInputs": 107,
+      "positiveFamilyInputs": 19,
+      "positiveReaderInputs": 0
+    },
+    "./diagnostics/transform-test-oracle": {
+      "initialGzip": 127165,
+      "reachableGzip": 127165,
+      "initialOutputs": 12,
+      "reachableOutputs": 12,
+      "positiveInputs": 104,
+      "positiveFamilyInputs": 19,
+      "positiveReaderInputs": 0
+    },
+    "./scout/auto": {
+      "initialGzip": 1992,
+      "reachableGzip": 362039,
+      "initialOutputs": 1,
+      "reachableOutputs": 3,
+      "positiveInputs": 2,
+      "positiveFamilyInputs": 0,
+      "positiveReaderInputs": 0
+    }
+  },
+  "nodeServerExports": {
+    "./livehost/node": {
+      "initialGzip": 21153,
+      "reachableGzip": 21153,
+      "initialOutputs": 1,
+      "reachableOutputs": 1,
+      "resolvedInputs": 20,
+      "resolvedFamilyInputs": 0,
+      "resolvedReaderInputs": 0,
+      "resolvedHeadlessAdapters": 0
+    },
+    "./locus/node": {
+      "initialGzip": 48917,
+      "reachableGzip": 48917,
+      "initialOutputs": 1,
+      "reachableOutputs": 1,
+      "resolvedInputs": 183,
+      "resolvedFamilyInputs": 0,
+      "resolvedReaderInputs": 0,
+      "resolvedHeadlessAdapters": 0
+    }
+  },
+  "combinedBrowserExports": {
+    "initial": {
+      "minified": 1417755,
+      "gzip": 436853,
+      "outputs": [
+        "transient-output/stdin.js",
+        "transient-output/chunk-NIDHCGZO.js",
+        "transient-output/chunk-D2RXQGWE.js",
+        "transient-output/chunk-MLI7QI3V.js",
+        "transient-output/chunk-EJQAX6IQ.js",
+        "transient-output/chunk-DIIYIS4H.js",
+        "transient-output/chunk-6WU2IE3Y.js",
+        "transient-output/chunk-76LKVL5M.js",
+        "transient-output/chunk-WOT6VMZA.js",
+        "transient-output/chunk-A4XM7FXV.js"
+      ],
+      "positiveInputs": 432,
+      "family": [
+        "node_modules/entities/dist/esm/generated/decode-data-html.js",
+        "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+        "node_modules/entities/dist/esm/decode-codepoint.js",
+        "node_modules/entities/dist/esm/decode.js",
+        "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+        "node_modules/htmlparser2/dist/esm/Parser.js",
+        "node_modules/htmlparser2/dist/esm/index.js",
+        "node_modules/domelementtype/lib/esm/index.js",
+        "node_modules/domhandler/lib/esm/node.js",
+        "node_modules/domhandler/lib/esm/index.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+        "node_modules/dom-serializer/lib/esm/foreignNames.js",
+        "node_modules/domutils/lib/esm/helpers.js"
+      ],
+      "reader": [],
+      "headlessAdapter": [],
+      "familyMinifiedBytes": 158595,
+      "readerMinifiedBytes": 0
+    },
+    "reachable": {
+      "minified": 2669767,
+      "gzip": 819580,
+      "outputs": [
+        "transient-output/stdin.js",
+        "transient-output/chunk-NIDHCGZO.js",
+        "transient-output/chunk-D2RXQGWE.js",
+        "transient-output/chunk-MLI7QI3V.js",
+        "transient-output/chunk-EJQAX6IQ.js",
+        "transient-output/chunk-DIIYIS4H.js",
+        "transient-output/chunk-6WU2IE3Y.js",
+        "transient-output/echo.aggregate-semantic-codec.internal-RFTY3K37.js",
+        "transient-output/chunk-WOT6VMZA.js",
+        "transient-output/chunk-76LKVL5M.js",
+        "transient-output/chunk-A4XM7FXV.js",
+        "transient-output/echo.replica-preparation-UPBCHXHG.js",
+        "transient-output/chunk-YAFE5ML7.js",
+        "transient-output/chunk-EB6BAFG3.js",
+        "transient-output/echo.registry-YAXMAC2T.js",
+        "transient-output/scout-hosted-GV6KQPOB.js",
+        "transient-output/chunk-R37MOBHM.js",
+        "transient-output/continue-hosted-document-A4KR4NDR.js",
+        "transient-output/scout-hosted-NNYRSMQH.js"
+      ],
+      "positiveInputs": 446,
+      "family": [
+        "node_modules/entities/dist/esm/generated/decode-data-html.js",
+        "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+        "node_modules/entities/dist/esm/decode-codepoint.js",
+        "node_modules/entities/dist/esm/decode.js",
+        "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+        "node_modules/htmlparser2/dist/esm/Parser.js",
+        "node_modules/htmlparser2/dist/esm/index.js",
+        "node_modules/domelementtype/lib/esm/index.js",
+        "node_modules/domhandler/lib/esm/node.js",
+        "node_modules/domhandler/lib/esm/index.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+        "node_modules/dom-serializer/lib/esm/foreignNames.js",
+        "node_modules/domutils/lib/esm/helpers.js"
+      ],
+      "reader": [],
+      "headlessAdapter": [],
+      "familyMinifiedBytes": 158595,
+      "readerMinifiedBytes": 0
+    },
+    "inputs": {
+      "resolved": 463,
+      "family": [
+        "node_modules/entities/dist/esm/generated/decode-data-html.js",
+        "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+        "node_modules/entities/dist/esm/decode-codepoint.js",
+        "node_modules/entities/dist/esm/decode.js",
+        "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+        "node_modules/htmlparser2/dist/esm/Parser.js",
+        "node_modules/domelementtype/lib/esm/index.js",
+        "node_modules/domhandler/lib/esm/node.js",
+        "node_modules/domhandler/lib/esm/index.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/encode.js",
+        "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+        "node_modules/dom-serializer/lib/esm/foreignNames.js",
+        "node_modules/dom-serializer/lib/esm/index.js",
+        "node_modules/domutils/lib/esm/stringify.js",
+        "node_modules/domutils/lib/esm/traversal.js",
+        "node_modules/domutils/lib/esm/manipulation.js",
+        "node_modules/domutils/lib/esm/querying.js",
+        "node_modules/domutils/lib/esm/legacy.js",
+        "node_modules/domutils/lib/esm/helpers.js",
+        "node_modules/domutils/lib/esm/feeds.js",
+        "node_modules/domutils/lib/esm/index.js",
+        "node_modules/htmlparser2/dist/esm/index.js"
+      ],
+      "reader": [],
+      "headlessAdapter": [],
+      "contributionFiles": {
+        "transient-output/stdin.js": {},
+        "transient-output/echo.registry-YAXMAC2T.js": {},
+        "transient-output/chunk-NIDHCGZO.js": {},
+        "transient-output/echo.replica-preparation-UPBCHXHG.js": {},
+        "transient-output/echo.aggregate-semantic-codec.internal-RFTY3K37.js": {},
+        "transient-output/chunk-MLI7QI3V.js": {},
+        "transient-output/continue-hosted-document-A4KR4NDR.js": {},
+        "transient-output/scout-hosted-GV6KQPOB.js": {},
+        "transient-output/chunk-EJQAX6IQ.js": {},
+        "transient-output/chunk-DIIYIS4H.js": {},
+        "transient-output/chunk-R37MOBHM.js": {},
+        "transient-output/chunk-76LKVL5M.js": {
+          "node_modules/entities/dist/esm/generated/decode-data-html.js": 47190,
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js": 133,
+          "node_modules/entities/dist/esm/decode-codepoint.js": 605,
+          "node_modules/entities/dist/esm/decode.js": 4690,
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js": 13980,
+          "node_modules/htmlparser2/dist/esm/Parser.js": 7721,
+          "node_modules/htmlparser2/dist/esm/index.js": 73,
+          "node_modules/domelementtype/lib/esm/index.js": 556,
+          "node_modules/domhandler/lib/esm/node.js": 3016,
+          "node_modules/domhandler/lib/esm/index.js": 1802,
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js": 47190,
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js": 133,
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js": 605,
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js": 4953,
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js": 23424,
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js": 619,
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js": 223,
+          "node_modules/dom-serializer/lib/esm/foreignNames.js": 1491,
+          "node_modules/domutils/lib/esm/helpers.js": 191
+        },
+        "transient-output/chunk-YAFE5ML7.js": {},
+        "transient-output/chunk-A4XM7FXV.js": {},
+        "transient-output/chunk-EB6BAFG3.js": {},
+        "transient-output/chunk-6WU2IE3Y.js": {},
+        "transient-output/chunk-D2RXQGWE.js": {},
+        "transient-output/scout-hosted-NNYRSMQH.js": {},
+        "transient-output/chunk-WOT6VMZA.js": {}
+      }
+    }
+  },
+  "scout": {
+    "bootstrap": {
+      "raw": 4975,
+      "gzip": 1978,
+      "sha256": "40892aa11c99e7e258f7b611c7b7e5f482a427a92dda750889b2d06fbca70044",
+      "inputs": {
+        "resolved": 2,
+        "family": [],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "dist/scout-auto.js": {}
+        }
+      }
+    },
+    "runtime": {
+      "raw": 1180668,
+      "gzip": 360133,
+      "sha256": "509b09b41d1f791404e6535e2b9e7aa01fe6e46b5d2c2261c68c88622fb17862",
+      "inputs": {
+        "resolved": 379,
+        "family": [
+          "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "node_modules/entities/dist/esm/decode-codepoint.js",
+          "node_modules/entities/dist/esm/decode.js",
+          "node_modules/htmlparser2/dist/esm/Tokenizer.js",
+          "node_modules/htmlparser2/dist/esm/Parser.js",
+          "node_modules/domelementtype/lib/esm/index.js",
+          "node_modules/domhandler/lib/esm/node.js",
+          "node_modules/domhandler/lib/esm/index.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/encode.js",
+          "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js",
+          "node_modules/dom-serializer/lib/esm/foreignNames.js",
+          "node_modules/dom-serializer/lib/esm/index.js",
+          "node_modules/domutils/lib/esm/stringify.js",
+          "node_modules/domutils/lib/esm/traversal.js",
+          "node_modules/domutils/lib/esm/manipulation.js",
+          "node_modules/domutils/lib/esm/querying.js",
+          "node_modules/domutils/lib/esm/legacy.js",
+          "node_modules/domutils/lib/esm/helpers.js",
+          "node_modules/domutils/lib/esm/feeds.js",
+          "node_modules/domutils/lib/esm/index.js",
+          "node_modules/htmlparser2/dist/esm/index.js"
+        ],
+        "reader": [],
+        "headlessAdapter": [],
+        "contributionFiles": {
+          "dist/scout-hosted.js": {
+            "node_modules/entities/dist/esm/generated/decode-data-html.js": 47190,
+            "node_modules/entities/dist/esm/generated/decode-data-xml.js": 133,
+            "node_modules/entities/dist/esm/decode-codepoint.js": 605,
+            "node_modules/entities/dist/esm/decode.js": 4690,
+            "node_modules/htmlparser2/dist/esm/Tokenizer.js": 14131,
+            "node_modules/htmlparser2/dist/esm/Parser.js": 7721,
+            "node_modules/htmlparser2/dist/esm/index.js": 73,
+            "node_modules/domelementtype/lib/esm/index.js": 556,
+            "node_modules/domhandler/lib/esm/node.js": 3016,
+            "node_modules/domhandler/lib/esm/index.js": 1802,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-html.js": 47190,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/decode-data-xml.js": 133,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode_codepoint.js": 605,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/decode.js": 4955,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/generated/encode-html.js": 23424,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/escape.js": 619,
+            "node_modules/dom-serializer/node_modules/entities/lib/esm/index.js": 223,
+            "node_modules/dom-serializer/lib/esm/foreignNames.js": 1491,
+            "node_modules/domutils/lib/esm/helpers.js": 191
+          }
+        }
+      }
+    }
+  }
+}

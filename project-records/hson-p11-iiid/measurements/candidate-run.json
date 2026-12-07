@@ -1,0 +1,14 @@
+{
+  "commit": "36b7e06e2cdfecf92293a9d4ba24688a41e376e2",
+  "tree": "f03a8edc8532b98305d8a7fdd2b7861dca4af6df",
+  "packSHA256": "048aada28aacb03eed5e9b0a1aff3eaae9159e5c376487722bda80fe131c3b61",
+  "npm": "11.7.0",
+  "initialHostedGzip": 258450,
+  "activatedHostedGzip": 289299,
+  "actualScoutGzip": 300385,
+  "milestones": [
+    "authorized-continuation",
+    "first-native-action",
+    "reconnected-action"
+  ]
+}

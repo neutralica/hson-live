@@ -1,0 +1,253 @@
+{
+  "runtimes": {
+    "node": "v22.20.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "firefox": "Mozilla Firefox 161.0"
+  },
+  "results": {
+    "node": {
+      "domParser": "undefined",
+      "window": "undefined",
+      "workerScope": "undefined",
+      "trustedAndUntrusted": [
+        {
+          "$_tag": "_hson_root",
+          "$_content": [
+            {
+              "$_tag": "_hson_elem",
+              "$_content": [
+                {
+                  "$_tag": "p",
+                  "$_content": [
+                    {
+                      "$_tag": "_hson_elem",
+                      "$_content": [
+                        {
+                          "$_tag": "_hson_str",
+                          "$_content": [
+                            "ready"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "$_tag": "_hson_root",
+          "$_content": [
+            {
+              "$_tag": "_hson_elem",
+              "$_content": [
+                {
+                  "$_tag": "p",
+                  "$_content": [
+                    {
+                      "$_tag": "_hson_elem",
+                      "$_content": [
+                        {
+                          "$_tag": "_hson_str",
+                          "$_content": [
+                            "ready"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "safe": "<article id=\"safe\"><p>ready</p></article>",
+      "malformedRejected": true
+    },
+    "nodeWorker": {
+      "domParser": "undefined",
+      "window": "undefined",
+      "workerScope": "undefined",
+      "trustedAndUntrusted": [
+        {
+          "$_tag": "_hson_root",
+          "$_content": [
+            {
+              "$_tag": "_hson_elem",
+              "$_content": [
+                {
+                  "$_tag": "p",
+                  "$_content": [
+                    {
+                      "$_tag": "_hson_elem",
+                      "$_content": [
+                        {
+                          "$_tag": "_hson_str",
+                          "$_content": [
+                            "ready"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "$_tag": "_hson_root",
+          "$_content": [
+            {
+              "$_tag": "_hson_elem",
+              "$_content": [
+                {
+                  "$_tag": "p",
+                  "$_content": [
+                    {
+                      "$_tag": "_hson_elem",
+                      "$_content": [
+                        {
+                          "$_tag": "_hson_str",
+                          "$_content": [
+                            "ready"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "safe": "<article id=\"safe\"><p>ready</p></article>",
+      "malformedRejected": true
+    },
+    "chromeDedicatedWorker": {
+      "domParser": "undefined",
+      "window": "undefined",
+      "workerScope": "function",
+      "trustedAndUntrusted": [
+        {
+          "$_tag": "_hson_root",
+          "$_content": [
+            {
+              "$_tag": "_hson_elem",
+              "$_content": [
+                {
+                  "$_tag": "p",
+                  "$_content": [
+                    {
+                      "$_tag": "_hson_elem",
+                      "$_content": [
+                        {
+                          "$_tag": "_hson_str",
+                          "$_content": [
+                            "ready"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "$_tag": "_hson_root",
+          "$_content": [
+            {
+              "$_tag": "_hson_elem",
+              "$_content": [
+                {
+                  "$_tag": "p",
+                  "$_content": [
+                    {
+                      "$_tag": "_hson_elem",
+                      "$_content": [
+                        {
+                          "$_tag": "_hson_str",
+                          "$_content": [
+                            "ready"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "safe": "<article id=\"safe\"><p>ready</p></article>",
+      "malformedRejected": true
+    },
+    "firefoxDedicatedWorker": {
+      "domParser": "undefined",
+      "window": "undefined",
+      "workerScope": "function",
+      "trustedAndUntrusted": [
+        {
+          "$_tag": "_hson_root",
+          "$_content": [
+            {
+              "$_tag": "_hson_elem",
+              "$_content": [
+                {
+                  "$_tag": "p",
+                  "$_content": [
+                    {
+                      "$_tag": "_hson_elem",
+                      "$_content": [
+                        {
+                          "$_tag": "_hson_str",
+                          "$_content": [
+                            "ready"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "$_tag": "_hson_root",
+          "$_content": [
+            {
+              "$_tag": "_hson_elem",
+              "$_content": [
+                {
+                  "$_tag": "p",
+                  "$_content": [
+                    {
+                      "$_tag": "_hson_elem",
+                      "$_content": [
+                        {
+                          "$_tag": "_hson_str",
+                          "$_content": [
+                            "ready"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "safe": "<article id=\"safe\"><p>ready</p></article>",
+      "malformedRejected": true
+    }
+  }
+}
