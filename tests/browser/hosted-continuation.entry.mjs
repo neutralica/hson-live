@@ -7,7 +7,8 @@ globalThis.hostedCssQueueRevocation = hostedCssQueueRevocation;
 import { internal_livemap_aggregate_authority } from '../../src/api/livemap/livemap.internal.ts';
 import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { lookup_document_quad_internal } from "../../src/api/livemap/livemap.document.quad.ts";
-import { hsonLiveMap, continue_hosted_document } from '../../src/index.ts';
+import { continue_hosted_document } from '../../src/index.ts';
+import { echo } from '../../src/api/livemap/index.ts';
 import { get_node_for_el } from '../../src/api/livetree/utils/node-map-helpers.ts';
 import { echo_receiving_document_handoff_internal } from '../../src/api/echo/echo.receiving-replica.ts';
 import { document_css_state_internal } from '../../src/api/livemap/livemap.libraries.ts';
@@ -80,7 +81,7 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
     while (walker.nextNode()) text.push(walker.currentNode);
     const button = doc.querySelector('button'); let clicks = 0;
     button.addEventListener('click', () => clicks++);
-    let http = hsonLiveMap.echo.transport.http({ endpoint });
+    let http = echo.transport.http({ endpoint });
     let notify, stopInner = () => {}, resolveEnded;
     const feeds = [];
     const ended = new Promise(resolve => { resolveEnded = resolve; });
@@ -117,7 +118,7 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
     } }, dispose: () => http.dispose(),
       attachment: { observe(listener) { notify = listener; stopInner = observe(listener); return () => stopInner(); } } };
     const pause = () => { stopInner(); http.dispose(); notify({ kind: 'observation-interrupted' }); };
-    const resume = () => { http = hsonLiveMap.echo.transport.http({ endpoint }); stopInner = observe(notify); };
+    const resume = () => { http = echo.transport.http({ endpoint }); stopInner = observe(notify); };
     const options = { now: session.cut, credential: session.credential, transport, root };
     const c = await continue_hosted_document(options);
     const receiver = { c, host, doc, root, nodes, text, transport, options, scoped, notify, pause, resume, ended, feeds, listenerCheck() { const before = clicks; button.dispatchEvent(new Event('click')); assert(clicks === before + 1, 'Original listener retained through live move'); }, armReject, rejected: () => rejection };
@@ -359,7 +360,7 @@ globalThis.hostedTopologies = async ({ variants, endpoint }) => {
     const host = await frame(variant.url), doc = host.contentDocument;
     const root = doc.documentElement;
     const nodes = [root, ...root.querySelectorAll('*')];
-    const transport = hsonLiveMap.echo.transport.http({ endpoint });
+    const transport = echo.transport.http({ endpoint });
     const options = { now: variant.cut, credential: variant.credential, transport, root };
     const c = await continue_hosted_document(options);
     assert(c.mirror.status === 'active' && c.tree.dom.el() === root, 'Topology adopted');

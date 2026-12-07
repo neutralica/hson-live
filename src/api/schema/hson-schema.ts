@@ -2,7 +2,7 @@ import type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonSchemaDat
 import { HsonDataValue, admit_data_input, type HsonDataInputCheck } from "../data/hson-data.js";
 import { qualify_hson_document_source } from "../document/hson-document.js";
 import { serialize_hson_owned_document_content } from "../transform/serializers/serialize-hson.js";
-import type { CompiledHsonSchema, HsonSchemaCompilation } from "../../internal/hson-schema/compiler.js";
+import { compile_hson_schema_definition, type CompiledHsonSchema, type HsonSchemaCompilation } from "../../internal/hson-schema/compiler.js";
 import { compile_hson_schema_declaration } from "../../internal/hson-schema/authored/compile-source.js";
 import { compile_portable_schema_definition, encode_schema_definition } from "../../internal/hson-schema/portable-definition.js";
 import { validate_hson_schema_graph, validate_hson_schema_data } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
@@ -12,6 +12,8 @@ import { register_compiled_hson_schema, hson_schema_state, hson_schema_digest } 
 export { compiled_hson_schema_of, hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
 import type { HsonNode } from "../../core/types.js";
 import type { DataValueInput, DataValueRead } from "../../core/data-value.types.js";
+import { admit_projected_value } from "../../core/projected-value-admission.js";
+import type { HsonSchemaDefinitionSource } from "../../internal/hson-schema/definition-source.js";
 
 type Certified<TSchema extends HsonSchema, TCandidate> = TSchema extends HsonSchema<unknown, "data">
   ? HsonDataValue<Extract<TSchema, HsonSchema<unknown, "data">>>
@@ -80,13 +82,24 @@ export function admit_authored_hson_schema(source: string): HsonSchema {
   return issue_schema(compile_hson_schema_declaration(source));
 }
 
+const builtin_source: HsonSchemaDefinitionSource = Object.freeze({
+  kind: "data",
+  sourceRange: Object.freeze({ start: 0, end: 0 }),
+  range: () => undefined,
+});
+
+/** Compile a fixed internal definition, which has no declaration source. @internal */
+export function issue_builtin_hson_schema(definition: DataValueInput): HsonSchema {
+  return issue_schema(compile_hson_schema_definition(admit_projected_value(definition), builtin_source));
+}
+
 /** The ordinary broad Schema for every valid Hson data value. */
 export const ANY_DATA: HsonSchema<DataValueRead, "data", unknown, DataValueInput> =
-  admit_authored_hson_schema("<hson:schema:data>") as HsonSchema<DataValueRead, "data", unknown, DataValueInput>;
+  /* @__PURE__ */ issue_builtin_hson_schema({ type: "data", root: "any" }) as HsonSchema<DataValueRead, "data", unknown, DataValueInput>;
 
 /** The ordinary broad Schema for every valid Hson document. */
 export const ANY_DOCUMENT: HsonSchema<HsonNode, "document"> =
-  admit_authored_hson_schema("<hson:schema:document any>") as HsonSchema<HsonNode, "document">;
+  /* @__PURE__ */ issue_builtin_hson_schema({ type: "document" }) as HsonSchema<HsonNode, "document">;
 
 /** @internal Parse and fully validate transported source before comparing identity. */
 export function hson_schema_source_digest(source: string): string { return hson_schema_digest(HsonSchema.fromHson(source)); }

@@ -1,6 +1,5 @@
 import { parseDocument } from "htmlparser2";
-import { isComment, isTag, isText } from "domhandler";
-import type { Element as SourceElement } from "domhandler";
+import { isComment, isTag, isText, type HtmlSourceElement as SourceElement } from "../../parsers/html-source-node.js";
 import { _throw_transform_err } from "../../../../core/errors.js";
 import { is_svg_markup } from "../node-utils/node-from-svg.js";
 

@@ -1,4 +1,5 @@
-import { hsonLiveMap, continue_hosted_document } from '../../src/index.ts';
+import { continue_hosted_document } from '../../src/index.ts';
+import { echo } from '../../src/api/livemap/index.ts';
 import { echo_map_internal } from '../../src/internal/governor-maps.ts';
 import { internal_livemap_aggregate_authority } from '../../src/api/livemap/livemap.internal.ts';
 import { enumerate_livemap_issued_quids } from '../../src/api/livemap/livemap.identity-epoch.ts';
@@ -9,7 +10,7 @@ export async function hostedCssAdmission({ session, endpoint, url, ownerQuid }) 
   const frame = document.createElement('iframe');
   const loaded = new Promise((resolve, reject) => { frame.onload = resolve; frame.onerror = reject; });
   frame.src = url; document.body.append(frame); await loaded;
-  const transport = hsonLiveMap.echo.transport.http({ endpoint });
+  const transport = echo.transport.http({ endpoint });
   let c;
   try {
     const root = frame.contentDocument.documentElement;

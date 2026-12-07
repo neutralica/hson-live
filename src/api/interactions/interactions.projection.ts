@@ -1,5 +1,5 @@
 import { validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
-import { HsonSchema } from "../schema/hson-schema.js";
+import { issue_builtin_hson_schema, type HsonSchema } from "../schema/hson-schema.js";
 import type { HsonNode } from "../../core/types.js";
 import { projected_value_from_hson_node, projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
@@ -9,14 +9,33 @@ import { validate_descriptor_event_plan } from "../../internal/event-argument-pl
 
 function interaction_schema(): HsonSchema {
   // Exact subject alternatives and cross-field placement are checked below.
-  const common = `id "string" subject <object <library "string" path <optional <array <number <int true min 0>>>> kind <optional <exact "document">>>>
-    listener <object <event "string" target <union [<exact "element">, <exact "document">, <exact "window">]>
-      capture "boolean" once "boolean" passive "boolean" missingTarget <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
-      preventDefault "boolean" stopPropagation "boolean" stopImmediatePropagation "boolean">>`;
-  return HsonSchema.fromHson(`<schema "hson:schema" type "data" root <object <descriptors <array <union [
-    <object <${common} kind <exact "browser"> key "string" args <optional "any"> eventArgs <optional <array <array "any">>>>>,
-    <object <${common} kind <exact "locus"> key "string" payload <optional "any"> eventArgs <optional <array <array "any">>>>>
-  ]>>>>>`);
+  const common = {
+    id: "string",
+    subject: { object: {
+      library: "string",
+      path: { optional: { array: { number: { int: true, min: 0 } } } },
+      kind: { optional: { exact: "document" } },
+    } },
+    listener: { object: {
+      event: "string",
+      target: { union: [{ exact: "element" }, { exact: "document" }, { exact: "window" }] },
+      capture: "boolean",
+      once: "boolean",
+      passive: "boolean",
+      missingTarget: { union: [{ exact: "ignore" }, { exact: "warn" }, { exact: "throw" }] },
+      preventDefault: "boolean",
+      stopPropagation: "boolean",
+      stopImmediatePropagation: "boolean",
+    } },
+  };
+  const eventArgs = { optional: { array: { array: "any" } } };
+  return issue_builtin_hson_schema({
+    type: "data",
+    root: { object: { descriptors: { array: { union: [
+      { object: { ...common, kind: { exact: "browser" }, key: "string", args: { optional: "any" }, eventArgs } },
+      { object: { ...common, kind: { exact: "locus" }, key: "string", payload: { optional: "any" }, eventArgs } },
+    ] } } } },
+  });
 }
 
 // The registry digest fences the complete current canonical representation.

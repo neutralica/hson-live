@@ -9,7 +9,7 @@ import { parse_authored_document_library } from "../src/api/livemap/livemap.docu
 import { admit_public_livemap_definitions } from "../src/api/livemap/livemap.authored-libraries.js";
 import { HsonSchemaError } from "../src/api/livemap/livemap.error.js";
 import {
-  ANY_DOCUMENT, HsonSchema, admit_authored_hson_schema, compiled_hson_schema_of, hson_schema_digest,
+  ANY_DATA, ANY_DOCUMENT, HsonSchema, admit_authored_hson_schema, compiled_hson_schema_of, hson_schema_digest,
 } from "../src/api/schema/hson-schema.js";
 import type { HsonData, HsonSchemaData } from "../src/api/transform/transform.types.js";
 import { parse_canonical_hson_data } from "../src/core/hson-data-canonical-codec.js";
@@ -332,8 +332,22 @@ test("structured portable definitions retain existing rich internal Document con
   assert.throws(() => document.certify(Hson.document`<main <p/>/>`), HsonSchemaError);
 });
 
+test("built-in Schema definitions retain canonical text, digests and authentic handle semantics", () => {
+  for (const [fixed, authored, digest] of [
+    [ANY_DATA, Hson.schema`<hson:schema:data>`, "062837ac47e3a04f70c34b46f21f062498fc819f0f307165bf2ba557a8480950"],
+    [ANY_DOCUMENT, Hson.schema`<hson:schema:document any>`, "34bca931cddaad9f438444e4589345295ca52ce3a34d5a17adcdf4399cc7e6b0"],
+  ] as const) {
+    assert.ok(fixed instanceof HsonSchema);
+    assert.equal(fixed.toHson(), authored.toHson());
+    assert.equal(hson_schema_digest(fixed), digest);
+    assert.deepEqual(compiled_hson_schema_of(fixed).graph, compiled_hson_schema_of(authored).graph);
+  }
+});
+
 test("the reserved interaction Schema preserves its identity through portable reconstruction", () => {
   const incumbent = interaction_schema_internal();
+  assert.equal(interaction_schema_internal(), incumbent);
+  assert.equal(hson_schema_digest(incumbent), "6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438");
   const compiled = compiled_hson_schema_of(incumbent);
   const restored = Hson.schema.fromHson(incumbent.toHson());
   assert.deepEqual(compiled_hson_schema_of(restored).graph, compiled.graph);

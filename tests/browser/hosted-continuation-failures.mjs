@@ -1,4 +1,5 @@
-import { hsonLiveMap, continue_hosted_document } from '../../src/index.ts';
+import { continue_hosted_document } from '../../src/index.ts';
+import { echo } from '../../src/api/livemap/index.ts';
 import { set_hosted_startup_fault_hook_for_tests } from '../../src/api/continuation/continue-hosted-document.ts';
 import { set_document_adoption_fault_hook_for_tests } from '../../src/api/continuation/continuation.adopt.ts';
 import { get_node_for_el } from '../../src/api/livetree/utils/node-map-helpers.ts';
@@ -29,7 +30,7 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
     const frame = document.createElement('iframe');
     const loaded = new Promise(resolve => { frame.onload = resolve; });
     frame.src = url; document.body.append(frame); await loaded;
-    const doc = frame.contentDocument, root = doc.documentElement, http = hsonLiveMap.echo.transport.http({ endpoint });
+    const doc = frame.contentDocument, root = doc.documentElement, http = echo.transport.http({ endpoint });
     let attachments = 0, subscriptions = 0, inject = true, runtime, failedEcho, undo = () => {};
     const marked = [...root.querySelectorAll('*')].filter(e => e.hasAttribute('hson:quad'));
     if (['missing','duplicate','misplaced','forged'].includes(mode)) {

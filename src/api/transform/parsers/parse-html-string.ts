@@ -1,4 +1,4 @@
-import { isComment, isTag, isText, type ChildNode, type Element } from "domhandler";
+import { isComment, isTag, isText, type HtmlSourceNode as ChildNode, type HtmlSourceElement as Element } from "./html-source-node.js";
 import { DomHandler, Parser } from "htmlparser2";
 import { assert_invariants } from "../../../core/assert-invariants.js";
 import {

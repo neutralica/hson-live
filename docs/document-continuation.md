@@ -366,9 +366,9 @@ canonical document:
 
 ```ts
 import { configure_scout } from "hson-live/scout";
-import { hsonLiveMap } from "hson-live";
+import { echo } from "hson-live/livemap";
 
-const transport = hsonLiveMap.echo.transport.http({ endpoint: "/_hson" });
+const transport = echo.transport.http({ endpoint: "/_hson" });
 const continuationPromise = configure_scout(async (payload) => {
   // Application-owned helper: interpret and validate payload, or load a session.
   const { now, credential } = await loadApplicationSession(payload);

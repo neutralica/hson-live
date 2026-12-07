@@ -1,6 +1,6 @@
 // parse-html.ts
 import { parseDocument } from "htmlparser2";
-import { isComment, isTag, isText } from "domhandler";
+import { isComment, isTag, isText } from "./html-source-node.js";
 
 import { HsonNode } from "../../../core/types.js";
 import { ROOT_TAG, ELEM_TAG, STR_TAG, EVERY_VSN, VAL_TAG, OBJ_TAG, ARR_TAG, II_TAG, HSON_SYS_PREFIX, HTML_KEY_PREFIX } from "../../../core/constants.js";
