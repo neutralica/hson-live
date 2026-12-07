@@ -15,6 +15,7 @@ import { copy_transform_node, is_transform_snapshot } from '../node-exact.js';
 import { HsonNode } from '../../../core/types.js';
 import { _throw_transform_err } from '../utils/sys-utils/throw-transform-err.utils.js';
 import { encode_html_key_tag } from '../utils/html-utils/encode-html-tag.js';
+import { SVG_NS } from "../parsers/html-markup.js";
 import { can_melt_html_text_leaf, encode_html_raw_text, encode_html_text_leaf } from '../utils/html-utils/html-text-transport.js';
 
 const RAWTEXT = new Set(["style", "script"]);
@@ -154,7 +155,7 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
   } = node;
 
   const tag = member ? encode_html_key_tag(rawTag) : rawTag;
-  if (!XML_QNAME.test(tag)) {
+  if (!XML_QNAME.test(tag) || (!member && tag.startsWith(HTML_KEY_PREFIX))) {
     _throw_transform_err("element tag cannot be serialized as an XML name", "serialize_html");
   }
   const svg = inheritedSvg || tag.toLowerCase() === "svg";
@@ -232,6 +233,7 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
 
   let openAttrs = `<${tag}`;
   const attrs = build_wire_attrs(node);
+  if (tag === "svg" && !inheritedSvg && !Object.hasOwn(attrs, "xmlns")) attrs.xmlns = SVG_NS;
   for (const k of Object.keys(attrs).sort()) {
     const value = attrs[k];
     openAttrs += !svg && k.toLowerCase() !== "style" && value === k

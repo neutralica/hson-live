@@ -23,7 +23,7 @@ import {
 import { _throw_transform_err } from "../sys-utils/throw-transform-err.utils.js";
 import { is_valid_hson_attribute_name } from "../../../../core/hson-name.js";
 
-import type { MarkupElement } from "../../parsers/html-markup.js";
+import { SVG_NS, type MarkupElement } from "../../parsers/html-markup.js";
 
 const isPresenceAttr = (key: string, name: string, value: string): boolean => {
   return value === "" || value === name || value === key;
@@ -186,6 +186,9 @@ export function parse_html_attrs(
       attrs.style = v;
       continue;
     }
+
+    // A literal SVG root already supplies its standard namespace relationship.
+    if (nodeTag === "svg" && name === "xmlns" && v === SVG_NS) continue;
 
     // E) svg alias normalize
     if (svg && name.toLowerCase() === "xlink:href"

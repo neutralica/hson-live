@@ -137,7 +137,10 @@ The parser canonicalizes them:
 - HTML attribute names are lowercased.
 - SVG attribute spelling reported by the namespace-aware DOM is preserved.
 - Transform retains `style` as attribute text.
-- Authored namespace declarations and XML attributes are retained.
+- Authored namespace declarations and XML attributes are retained. An
+  `xmlns` equal to the standard SVG URI is implicit on a literal `svg` node.
+  HTML transport supplies that binding on entry to an SVG subtree so the same
+  representation can be read as XML.
 - SVG `xlink:href` is mapped to `href` when no `href` is already present.
 - Registered `hson:index` is routed to `$_meta`, not `$_attrs`, and is legal only on `_hson_ii`. Ordinary Transform input rejects `hson:quid`; local LiveTree realization handles runtime identity separately. Unknown `hson:*` names reject.
 - Private transit names are rejected at public ingress and never enter the canonical graph.

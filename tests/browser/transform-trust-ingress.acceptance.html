@@ -223,8 +223,8 @@ try {
     ['<svg><g xmlns:x="urn:x"><x:path/></g></svg>', branch('svg', {}, [branch('g', { 'xmlns:x': 'urn:x' }, [branch('x:path')])])],
     ['<svg><x:g xmlns:x="urn:x" x:id="kept"/></svg>', branch('svg', {}, [branch('x:g', { 'xmlns:x': 'urn:x', 'x:id': 'kept' })])],
     ['<svg xmlns:x="urn:outer"><g xmlns:x="urn:inner"><x:path/></g><x:circle/></svg>', branch('svg', { 'xmlns:x': 'urn:outer' }, [branch('g', { 'xmlns:x': 'urn:inner' }, [branch('x:path')]), branch('x:circle')])],
-    [`<svg xmlns="${SVG_NS}"><g/></svg>`, branch('svg', { xmlns: SVG_NS }, [branch('g')])],
-    [`<svg xmlns="${SVG_NS}"><g xmlns=""><path/></g></svg>`, branch('svg', { xmlns: SVG_NS }, [branch('g', { xmlns: '' }, [branch('path')])])],
+    [`<svg xmlns="${SVG_NS}"><g/></svg>`, branch('svg', {}, [branch('g')])],
+    [`<svg xmlns="${SVG_NS}"><g xmlns=""><path/></g></svg>`, branch('svg', {}, [branch('g', { xmlns: '' }, [branch('path')])])],
     ['<svg xml:lang="en"><g xml:space="preserve"/></svg>', branch('svg', { 'xml:lang': 'en' }, [branch('g', { 'xml:space': 'preserve' })])],
     ['<svg xmlns:xml="http://www.w3.org/XML/1998/namespace" xml:lang="en"/>', branch('svg', { 'xmlns:xml': 'http://www.w3.org/XML/1998/namespace', 'xml:lang': 'en' })],
     ['<svg xmlns:x="u"><x:g/></svg>', branch('svg', { 'xmlns:x': 'u' }, [branch('x:g')])],
@@ -379,6 +379,7 @@ try {
   const untrustedTree = hsonLiveTree.fromUntrustedHtml('<p id="kept" onclick="run()">x<script>bad()</scr' + 'ipt></p>');
   same(portableTree(untrustedTree), { ...n('p', e(t('x'))), $_attrs: { id: 'kept' } }, 'untrusted sanitizer');
   untrustedTree.remove();
+  rejects(() => hsonLiveTree.create.svg('<svg/><![CDATA[meaningful]]>'), "typed SVG rejects a CDATA sibling");
   const native = sourceElement('<svg><g/></svg>', true);
   const nativeTree = hsonLiveTree.fromTrustedHtml(native);
   native.firstElementChild.setAttribute('changed', 'caller');

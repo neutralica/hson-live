@@ -42,7 +42,7 @@ export function from_element_children(input: Element, sanitize: boolean): HsonNo
 export function from_svg_source(input: string, Parser: DomParserConstructor): HsonNode {
   const root = decode(input, false, Parser);
   const children = Array.from(root.childNodes).filter(child =>
-    is_markup_element(child) || (child.nodeType === 3 && child.textContent?.trim())
+    is_markup_element(child) || ((child.nodeType === 3 || child.nodeType === 4) && child.textContent?.trim())
     || (child.nodeType === 8 && child.textContent?.startsWith("hson-text")));
   const element = children[0];
   if (children.length !== 1 || !element || !is_markup_element(element) || !markup_element_is_svg(element, false)) {

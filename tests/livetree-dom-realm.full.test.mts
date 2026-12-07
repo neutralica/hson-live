@@ -245,7 +245,8 @@ check("mounted SVG creation resolves DOMParser from the mapped realm", () => {
   try {
     const document = new RealmDocument({ DOMParser: RealmParser });
     const tree = mappedTree("main", new RealmElement("MAIN", document));
-    assert.throws(() => tree.create.svg("<svg/>") , /local parser used/);
+    assert.throws(() => tree.create.svg("<svg/>"), error =>
+      error instanceof Error && error.cause instanceof Error && error.cause.message === "local parser used");
     tree.remove();
   } finally {
     if (priorParser === undefined) Reflect.deleteProperty(globalThis, "DOMParser");
