@@ -64,7 +64,7 @@ function verified(entry: "hson" | "json" | "html", source: string) {
 check("explicit Hson verifies through the universal boundary", () => {
   const result = verified("hson", HSON_SOURCE);
   assert.equal(result.status, "verified");
-  assert.equal(result.boundary, "universal-htmlparser2");
+  assert.equal(result.boundary, "universal-html-xml");
 });
 
 check("explicit JSON verifies without entry redispatch", () => {
@@ -73,10 +73,10 @@ check("explicit JSON verifies without entry redispatch", () => {
   assert.equal(result.entry, "json");
 });
 
-check("explicit HTML uses the htmlparser2 Transform path", () => {
+check("explicit HTML uses the common HTML/XML Transform path", () => {
   const result = verified("html", '<main data-phase="2">worker</main>');
   assert.equal(result.status, "verified");
-  assert.equal(result.boundary, "universal-htmlparser2");
+  assert.equal(result.boundary, "universal-html-xml");
 });
 
 check("fixed Phase 2 accounting remains exact", () => {

@@ -3,8 +3,9 @@
 <title>Transform trust ingress acceptance</title>
 <body>
 <script type="module">
-import { cut5_graft_reentrancy_browser_cases, cut5_repair_cases, cut5_nonfatal_reporting_cases, cut5_observable_identity_browser_cases, owned_mutation_browser_cases, hsonLiveTree, LiveTree, default_livetree_runtime, runtime_for_tree, runtime_for_node, subject_for_tree, historic_root_for_tree, hson, hsonTransform, node_from_svg, SVG_NS, canonical_hson_graph_equal, detach_hson_root_value,
-  htmlQuotingFixtures, invalidHtmlQuotingFixtures, scalarHtmlFixtures, memberHtmlFixtures, arrayHtmlFixtures, mixedSvgFixtures, invalidHtmlFixtures, invalidSvgFixtures, svgSourceFixtures } from "./bundle.js";
+import { cut5_graft_reentrancy_browser_cases, cut5_repair_cases, cut5_nonfatal_reporting_cases, cut5_observable_identity_browser_cases, owned_mutation_browser_cases, hsonLiveTree, LiveTree, default_livetree_runtime, runtime_for_tree, runtime_for_node, subject_for_tree, historic_root_for_tree, hson, hsonTransform, convert_html_branch, SVG_NS, _circuit_test, canonical_hson_graph_equal, detach_hson_root_value,
+  htmlQuotingFixtures, invalidHtmlQuotingFixtures, scalarHtmlFixtures, memberHtmlFixtures, arrayHtmlFixtures, mixedSvgFixtures, invalidHtmlFixtures, invalidSvgFixtures, svgSourceFixtures,
+  htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted } from "./bundle.js";
 
 function same(actual, expected, label) {
   if (!canonical_hson_graph_equal(actual, expected)) throw new Error(`raw graph mismatch: ${label}`);
@@ -50,6 +51,56 @@ try {
   if (hsonTransform.fromHson('<div class="column"/>').toHson().serialize() !== '<div class="column"/>') throw new Error('quoted authored Hson changed');
   for (const input of ['<div class=column></div>', '<div class="column"></div>']) {
     if (hsonLiveTree.fromTrustedHtml(input).node.$_attrs?.class !== 'column') throw new Error('LiveTree HTML quoting mismatch');
+  }
+
+  for (const transform of [hson, hsonTransform]) {
+    for (const [markup, graph] of htmlXmlTrusted) same(transform.fromTrustedHtml(markup).toNode(), graph, markup);
+    for (const [markup, graph] of htmlXmlUntrusted) same(transform.fromUntrustedHtml(markup).toNode(), graph, markup);
+    for (const markup of htmlXmlRejected) {
+      rejects(() => transform.fromTrustedHtml(markup), markup);
+      rejects(() => transform.fromUntrustedHtml(markup), markup);
+    }
+    for (const markup of htmlXmlRejectedIdentity) {
+      rejects(() => transform.fromTrustedHtml(markup), markup, "PORTABLE_RUNTIME_QUID_FORBIDDEN", "source-admission");
+      rejects(() => transform.fromUntrustedHtml(markup), markup, "PORTABLE_RUNTIME_QUID_FORBIDDEN", "source-admission");
+    }
+  }
+  const nativeLinearGradient = document.createElementNS(SVG_NS, 'linearGradient');
+  nativeLinearGradient.setAttribute('viewBox', '0 0 10 10');
+  same(hson.fromTrustedHtml(nativeLinearGradient).toNode(),
+    { $_tag: '_hson_root', $_content: [{ $_tag: '_hson_elem', $_content: [{
+      $_tag: 'linearGradient', $_attrs: { viewBox: '0 0 10 10' }, $_content: [],
+    }] }] }, 'detached native SVG element case');
+  const circuit = _circuit_test('{"a":1,"b":[true,"x"]}', { entry: 'json', times: 1, dual: true });
+  if (!circuit.ok || !circuit.dualFinals?.cw || !circuit.dualFinals.ccw) throw new Error("native legacy circuit failed");
+  const NativeParser = DOMParser;
+  let nativeCalls = 0;
+  globalThis.DOMParser = class extends NativeParser {
+    parseFromString(...args) {
+      nativeCalls++;
+      return super.parseFromString(...args);
+    }
+  };
+  try {
+    const result = _circuit_test("<main>hello</main>", { entry: "html", times: 1, dual: true });
+    if (!result.ok || nativeCalls === 0) throw new Error("legacy circuit did not use native XML in the Window");
+  } finally {
+    globalThis.DOMParser = NativeParser;
+  }
+
+
+  const worker = new Worker("./worker.js", { type: "module" });
+  let workerEvidence;
+  try {
+    workerEvidence = await new Promise((resolve, reject) => {
+      worker.addEventListener("message", (event) => {
+        if (event.data.error) reject(new Error(event.data.error));
+        else resolve(event.data);
+      }, { once: true });
+      worker.addEventListener("error", (event) => reject(new Error(event.message)), { once: true });
+    });
+  } finally {
+    worker.terminate();
   }
 
   const source = `<section id="kept" aria-label="safe" onclick="run()" style="color:red">`
@@ -107,6 +158,9 @@ try {
       // An explicit source ROOT Element owns all siblings; one SVG Element does not.
       const namespacedSource = fixture.source.replace(/<svg(?=[\s/>])/g, `<svg xmlns="${SVG_NS}"`);
       const owner = sourceElement(`<_hson_root>${namespacedSource}</_hson_root>`);
+      // The declaration is transport for fixture construction only. Native
+      // namespaceURI remains SVG after deleting this injected attribute.
+      for (const svg of owner.getElementsByTagNameNS(SVG_NS, 'svg')) svg.removeAttribute('xmlns');
       const captured = hson.fromTrustedHtml(owner);
       same(captured.toNode(), fixture.graph, `native owner ${fixture.id}`);
       const before = [captured.toHson().serialize(), captured.toJson().serialize(), captured.toHtml().serialize()];
@@ -117,8 +171,6 @@ try {
     }
   }
   for (const source of invalidSvgFixtures) {
-    const branch = node_from_svg(sourceElement(source, true));
-    same(branch, { $_tag: 'svg', $_content: [{ $_tag: source.includes('_hson_obj') ? '_hson_obj' : '_hson_arr', $_content: [] }] }, 'lower SVG branch relationship');
     for (const input of [source, sourceElement(source, true)]) {
       rejects(() => hson.fromTrustedHtml(input), 'SVG receiving context', 'HSON_CANONICAL_INVARIANT_VIOLATION', 'source-admission');
     }
@@ -191,21 +243,14 @@ try {
     admitted.toHson().serialize();
     same(hson.fromBinary(admitted.toBinary().serialize()).toNode(), expected.$_content[0], 'legal namespace Binary');
   }
-  const failedDocument = new DOMParser().parseFromString('<svg><x:g/></svg><?complete?>', 'image/svg+xml');
-  const diagnostic = failedDocument.documentElement.firstElementChild;
-  if (diagnostic?.localName !== 'parsererror' || diagnostic.namespaceURI !== 'http://www.w3.org/1999/xhtml'
-    || failedDocument.lastChild !== failedDocument.documentElement) throw new Error('Chromium diagnostic characterization changed: ' + JSON.stringify({root:failedDocument.documentElement.outerHTML, last:failedDocument.lastChild?.nodeName, namespace:diagnostic?.namespaceURI}));
-  // outerHTML synthesizes a namespace declaration for the generated node.
-  // Inherit that same namespace instead, matching its actual attributes too.
-  const authoredCopy = `<svg xmlns="http://www.w3.org/1999/xhtml">${diagnostic.outerHTML.replace(' xmlns="http://www.w3.org/1999/xhtml"', '')}</svg>`;
+  const authoredCopy = '<svg xmlns="http://www.w3.org/1999/xhtml"><parsererror>authored diagnostic-like subtree</parsererror></svg>';
   const authoredElement = sourceElement(authoredCopy);
-  if (!diagnostic.isEqualNode(authoredElement.firstElementChild)) throw new Error('authored diagnostic copy differs');
   const authoredOutput = hson.fromTrustedHtml(authoredCopy);
-  same(authoredOutput.toNode(), svgGraph(node_from_svg(authoredElement)), 'identical authored diagnostic is valid');
+  same(authoredOutput.toNode(), svgGraph(convert_html_branch(authoredElement, false)), 'authored diagnostic-like subtree is valid');
   authoredOutput.toHson().serialize(); authoredOutput.toBinary().serialize();
   for (const source of ['<svg><parsererror>authored</parsererror></svg>', '<svg><parsererror xmlns="http://www.w3.org/1999/xhtml">authored</parsererror></svg>', '<svg><?hson-svg-source-end?><g/></svg>']) {
     const admitted = hson.fromTrustedHtml(source);
-    same(admitted.toNode(), { $_tag: '_hson_root', $_content: [{ $_tag: '_hson_elem', $_content: [node_from_svg(sourceElement(source, true))] }] }, 'authored diagnostic-like element or PI');
+    same(admitted.toNode(), { $_tag: '_hson_root', $_content: [{ $_tag: '_hson_elem', $_content: [convert_html_branch(sourceElement(source, true), false)] }] }, 'authored diagnostic-like element or PI');
     admitted.toHson().serialize(); admitted.toBinary().serialize();
   }
   const siblingAttack = '<svg/><p hson:quid="000000001"/>';
@@ -227,12 +272,11 @@ try {
     }
   }
   const upper = '<svg xmlns:HSON="urn:hson-test" HSON:QUID="000000001"/>';
-  const upperGraph = hson.fromTrustedHtml(upper).toNode();
-  if (upperGraph.$_content[0].$_content[0].$_meta?.quid !== undefined) throw new Error('uppercase attribute gained identity authority');
+  rejects(() => hson.fromTrustedHtml(upper), 'standalone uppercase QUID', 'PORTABLE_RUNTIME_QUID_FORBIDDEN', 'source-admission');
   rejects(() => hson.fromTrustedHtml(`${upper}<p/>`), 'mixed uppercase QUID', 'PORTABLE_RUNTIME_QUID_FORBIDDEN', 'source-admission');
   for (const fixture of svgSourceFixtures) {
     const input = sourceElement(fixture.source, true);
-    const branch = node_from_svg(input);
+    const branch = convert_html_branch(input, false);
     same(branch, fixture.graph.$_content[0].$_content[0], `SVG branch ${fixture.id}`);
     rejects(() => hson.fromNode(branch), "bare SVG branch");
     for (const source of [hsonTransform.fromTrustedHtml(fixture.source), hson.fromTrustedHtml(fixture.source), hson.fromTrustedHtml(input)]) {
@@ -537,10 +581,10 @@ try {
   const identityEvidence = await cut5_observable_identity_browser_cases();
   repairCases += identityEvidence.cases;
   document.documentElement.dataset.status = "pass";
-  document.documentElement.dataset.detail = `${graftReentrancyReport.cases} graft/reentrancy cases; graft identity evidence ${JSON.stringify(graftReentrancyReport.evidence)}; ${repairCases} Cut 5 repair/fault-injection cases; native identity evidence ${JSON.stringify(identityEvidence.evidence)}; ${ownedMutationCases} native owned-mutation/occurrence cases; source-mapped trust, LiveTree public admission/creation/graft, HTML producer parity, SVG branch/ownership and snapshots; ${namespaceFailures.length} XML/namespace rejections and ${legalNamespaceSources.length + 1} namespace/PI/authored-diagnostic controls passed`;
+  document.documentElement.dataset.detail = `${graftReentrancyReport.cases} graft/reentrancy cases; graft identity evidence ${JSON.stringify(graftReentrancyReport.evidence)}; ${repairCases} Cut 5 repair/fault-injection cases; native identity evidence ${JSON.stringify(identityEvidence.evidence)}; ${ownedMutationCases} native owned-mutation/occurrence cases; source-mapped trust, LiveTree public admission/creation/graft, HTML producer parity, SVG branch/ownership and snapshots; ${namespaceFailures.length} XML/namespace rejections and ${legalNamespaceSources.length + 1} namespace/PI/authored-diagnostic controls passed; DedicatedWorker shared-contract checks ${workerEvidence.checks}`;
 } catch (cause) {
   document.documentElement.dataset.status = "fail";
-  document.documentElement.dataset.detail = cause instanceof Error ? cause.stack ?? cause.message : String(cause);
+  document.documentElement.dataset.detail = cause instanceof Error ? cause.message + "\n" + (cause.stack ?? "") : String(cause);
 }
 </script>
 </body>

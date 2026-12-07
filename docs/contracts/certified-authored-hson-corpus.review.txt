@@ -15397,7 +15397,7 @@ exact HTML output: —
 structured rejection:
 {
   "code": "TRANSFORM_ERROR",
-  "operation": "parse-html-string"
+  "operation": "parse-html"
 }
 source evidence: —
 path evidence: —
@@ -15429,7 +15429,7 @@ exact HTML output: —
 structured rejection:
 {
   "code": "TRANSFORM_ERROR",
-  "operation": "parse-html-string"
+  "operation": "parse-html"
 }
 source evidence: —
 path evidence: —
@@ -15461,7 +15461,7 @@ exact HTML output: —
 structured rejection:
 {
   "code": "TRANSFORM_ERROR",
-  "operation": "parse-html-string"
+  "operation": "parse-html"
 }
 source evidence: —
 path evidence: —
@@ -15493,7 +15493,7 @@ exact HTML output: —
 structured rejection:
 {
   "code": "TRANSFORM_ERROR",
-  "operation": "parse-html-string"
+  "operation": "parse-html"
 }
 source evidence: —
 path evidence: —
@@ -15525,7 +15525,7 @@ exact HTML output: —
 structured rejection:
 {
   "code": "TRANSFORM_ERROR",
-  "operation": "parse-html-string"
+  "operation": "parse-html"
 }
 source evidence: —
 path evidence: —
@@ -15557,7 +15557,7 @@ exact HTML output: —
 structured rejection:
 {
   "code": "TRANSFORM_ERROR",
-  "operation": "parse-html-string"
+  "operation": "parse-html"
 }
 source evidence: —
 path evidence: —
@@ -15589,7 +15589,7 @@ exact HTML output: —
 structured rejection:
 {
   "code": "TRANSFORM_ERROR",
-  "operation": "parse-html-string"
+  "operation": "parse-html"
 }
 source evidence: —
 path evidence: —
@@ -15621,7 +15621,7 @@ exact HTML output: —
 structured rejection:
 {
   "code": "TRANSFORM_ERROR",
-  "operation": "parse-html-string"
+  "operation": "parse-html"
 }
 source evidence: —
 path evidence: —

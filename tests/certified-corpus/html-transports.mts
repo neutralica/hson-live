@@ -127,14 +127,14 @@ function htmlRejection(id: string, claim: string, source: string, operation: str
 }
 
 export const structuralHtmlRejectedCases: readonly RejectedCorpusCase[] = [
-  htmlRejection("direct-element-value", "Structural HTML forbids a direct typed value beneath an Hson element carrier.", "<_hson_elem><_hson_val>1</_hson_val></_hson_elem>", "parse-html-string", "TRANSFORM_ERROR"),
-  htmlRejection("direct-element-true", "Structural HTML forbids typed true beneath an Hson element carrier.", "<_hson_elem><_hson_val>true</_hson_val></_hson_elem>", "parse-html-string", "TRANSFORM_ERROR"),
-  htmlRejection("direct-element-false", "Structural HTML forbids typed false beneath an Hson element carrier.", "<_hson_elem><_hson_val>false</_hson_val></_hson_elem>", "parse-html-string", "TRANSFORM_ERROR"),
-  htmlRejection("direct-element-null", "Structural HTML forbids typed null beneath an Hson element carrier.", "<_hson_elem><_hson_val>null</_hson_val></_hson_elem>", "parse-html-string", "TRANSFORM_ERROR"),
-  htmlRejection("direct-element-negative-number", "Structural HTML forbids a typed negative number beneath an Hson element carrier.", "<_hson_elem><_hson_val>-12.5</_hson_val></_hson_elem>", "parse-html-string", "TRANSFORM_ERROR"),
-  htmlRejection("direct-element-zero", "Structural HTML forbids typed zero beneath an Hson element carrier.", "<_hson_elem><_hson_val>0</_hson_val></_hson_elem>", "parse-html-string", "TRANSFORM_ERROR"),
-  htmlRejection("direct-element-negative-zero", "Structural HTML forbids typed negative zero beneath an Hson element carrier.", "<_hson_elem><_hson_val>-0</_hson_val></_hson_elem>", "parse-html-string", "TRANSFORM_ERROR"),
-  htmlRejection("nested-element-value", "Obsolete element carriers reject before nested content is interpreted.", "<_hson_elem><div><_hson_val>true</_hson_val></div></_hson_elem>", "parse-html-string", "TRANSFORM_ERROR"),
+  htmlRejection("direct-element-value", "Structural HTML forbids a direct typed value beneath an Hson element carrier.", "<_hson_elem><_hson_val>1</_hson_val></_hson_elem>", "parse-html", "TRANSFORM_ERROR"),
+  htmlRejection("direct-element-true", "Structural HTML forbids typed true beneath an Hson element carrier.", "<_hson_elem><_hson_val>true</_hson_val></_hson_elem>", "parse-html", "TRANSFORM_ERROR"),
+  htmlRejection("direct-element-false", "Structural HTML forbids typed false beneath an Hson element carrier.", "<_hson_elem><_hson_val>false</_hson_val></_hson_elem>", "parse-html", "TRANSFORM_ERROR"),
+  htmlRejection("direct-element-null", "Structural HTML forbids typed null beneath an Hson element carrier.", "<_hson_elem><_hson_val>null</_hson_val></_hson_elem>", "parse-html", "TRANSFORM_ERROR"),
+  htmlRejection("direct-element-negative-number", "Structural HTML forbids a typed negative number beneath an Hson element carrier.", "<_hson_elem><_hson_val>-12.5</_hson_val></_hson_elem>", "parse-html", "TRANSFORM_ERROR"),
+  htmlRejection("direct-element-zero", "Structural HTML forbids typed zero beneath an Hson element carrier.", "<_hson_elem><_hson_val>0</_hson_val></_hson_elem>", "parse-html", "TRANSFORM_ERROR"),
+  htmlRejection("direct-element-negative-zero", "Structural HTML forbids typed negative zero beneath an Hson element carrier.", "<_hson_elem><_hson_val>-0</_hson_val></_hson_elem>", "parse-html", "TRANSFORM_ERROR"),
+  htmlRejection("nested-element-value", "Obsolete element carriers reject before nested content is interpreted.", "<_hson_elem><div><_hson_val>true</_hson_val></div></_hson_elem>", "parse-html", "TRANSFORM_ERROR"),
 ] as const;
 
 export const structuralHtmlAcceptedCases: readonly AcceptedCorpusCase[] = [

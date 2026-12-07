@@ -1,6 +1,9 @@
 export { hson } from "../../src/hson.ts";
 export { hsonTransform } from "../../src/api/transform/transform.facade.ts";
-export { node_from_svg, SVG_NS } from "../../src/api/transform/utils/node-utils/node-from-svg.ts";
+export { SVG_NS } from "../../src/api/transform/parsers/html-markup.ts";
+export { convert_html_branch } from "../../src/api/transform/parsers/parse-html.ts";
+export { _circuit_test } from "../../src/diagnostics/test-circuit.ts";
+export { htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted } from "../fixtures/html-xml-contract.mts";
 export { canonical_hson_graph_equal } from "../../src/core/canonical-hson-equal.ts";
 export { detach_hson_root_value } from "../../src/api/transform/utils/node-utils/detach-hson-root-value.ts";
 export { htmlQuotingFixtures, invalidHtmlQuotingFixtures, scalarHtmlFixtures, memberHtmlFixtures, arrayHtmlFixtures, mixedSvgFixtures, invalidHtmlFixtures, invalidSvgFixtures, svgSourceFixtures } from "../fixtures/html-source-producer-fixtures.mts";

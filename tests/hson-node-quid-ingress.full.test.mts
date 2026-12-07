@@ -2,7 +2,6 @@ import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { create_test_event_emitter } from "./test-events.mjs";
 // @hson-live-external-test
 import assert from "node:assert/strict";
-import { parseDocument } from "htmlparser2";
 import { hson } from "../src/hson.ts";
 import { hsonTransform } from "../src/api/transform/index.ts";
 import { UNSAFE_TRANSFORM_SOURCE } from "../src/api/transform/transform.browser.ts";
@@ -13,8 +12,9 @@ import { hsonLiveTree } from "../src/api/livetree/livetree.facade.ts";
 import { make_branch_from_node } from "../src/api/livetree/creation/create-branch.ts";
 import { parse_hson } from "../src/api/transform/parsers/parse-hson.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
-import { parse_html, parse_html_exact_runtime } from "../src/api/transform/parsers/parse-html.ts";
-import { node_from_svg, node_from_svg_exact_runtime, SVG_NS } from "../src/api/transform/utils/node-utils/node-from-svg.ts";
+import { convert_html_element, convert_html_source, decode_html_source } from "../src/api/transform/parsers/parse-html.ts";
+import { decode_html_headless } from "../src/api/transform/parsers/decode-html-headless.ts";
+import { HTML_NS, SOURCE_ENVELOPE, SVG_NS } from "../src/api/transform/parsers/html-markup.ts";
 import {
   HsonNodeQuidValidationError,
   read_hson_node_quid,
@@ -209,21 +209,6 @@ function text_node(value: string): Record<string, unknown> {
   return { nodeType: 3, nodeValue: value, textContent: value };
 }
 
-function with_dom_node_constants(fn: () => void): void {
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Node");
-  Object.defineProperty(globalThis, "Node", {
-    configurable: true,
-    writable: true,
-    value: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-  });
-  try {
-    fn();
-  } finally {
-    if (descriptor === undefined) Reflect.deleteProperty(globalThis, "Node");
-    else Object.defineProperty(globalThis, "Node", descriptor);
-  }
-}
-
 function with_generated_candidates(
   finalBytes: readonly number[],
   fn: (calls: () => number) => void,
@@ -251,142 +236,20 @@ function with_generated_candidates(
   }
 }
 
-function prepare_parser_element(
-  node: Record<string, unknown>,
-  inheritedNamespace?: string,
-): void {
-  if (node.nodeType !== 1) return;
-  const tag = String(node.tagName);
-  const namespace = tag.toLowerCase() === "svg"
-    ? SVG_NS
-    : inheritedNamespace ?? "http://www.w3.org/1999/xhtml";
-  Object.defineProperty(node, "namespaceURI", {
-    configurable: true,
-    value: namespace,
-  });
-  Object.defineProperty(node, "hasAttribute", {
-    configurable: true,
-    value(name: string): boolean {
-      return (node.attributes as DomAttr[]).some((attr) => attr.name === name);
-    },
-  });
-  for (const child of node.childNodes as Record<string, unknown>[]) {
-    prepare_parser_element(child, namespace);
-  }
-}
-
-function parser_document(source: string): {
-  documentElement: Element;
-  querySelector(selector: string): null;
-} {
-  const parsed = parseDocument(source, {
-    xmlMode: true,
-    lowerCaseAttributeNames: false,
-    lowerCaseTags: false,
-    recognizeSelfClosing: true,
-  });
-  const root = parsed.childNodes.find((node) => node.nodeType === 1);
-  assert.ok(root, "test DOM parser expected one document element");
-  prepare_parser_element(root as unknown as Record<string, unknown>);
-  return {
-    documentElement: root as unknown as Element,
-    querySelector: () => null,
-  };
-}
-
-function browser_source_element(markup: string): Element {
-  const element = parser_document(markup).documentElement;
+function decoded_element(markup: string): Element {
+  const envelope = decode_html_headless(`<${SOURCE_ENVELOPE} xmlns="${HTML_NS}" xmlns:hson="urn:hson-test">${markup}</${SOURCE_ENVELOPE}>`);
+  const element = Array.from(envelope.childNodes).find((node) => node.nodeType === 1);
+  assert.ok(element, "expected one fixture element");
   const openingEnd = markup.indexOf(">");
   const closingStart = markup.lastIndexOf("</");
-  const inner = openingEnd === -1 || closingStart < openingEnd
-    ? ""
-    : markup.slice(openingEnd + 1, closingStart);
-  Object.defineProperties(element, {
-    outerHTML: {
-      configurable: true,
-      get: () => markup,
-    },
-    innerHTML: {
-      configurable: true,
-      get: () => inner,
-    },
-  });
-  return element;
+  const innerHTML = closingStart < openingEnd ? "" : markup.slice(openingEnd + 1, closingStart);
+  return Object.assign(element, { outerHTML: markup, innerHTML }) as unknown as Element;
 }
 
-function exact_browser_html(input: string | Element): HsonNode {
-  const source = typeof input === "string" ? input : input.outerHTML;
-  if (/^<\s*svg(?:\s|>)/i.test(source.trimStart())) {
-    return node_from_svg_exact_runtime(typeof input === "string" ? browser_source_element(input) : input);
-  }
-  return parse_html_exact_runtime(input);
-}
-
-function with_browser_ingress_dom(fn: () => void): void {
-  const descriptors = new Map<PropertyKey, PropertyDescriptor | undefined>();
-  for (const key of ["DOMParser", "Node", "document"] as const) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-  }
-
-  class TestDOMParser {
-    parseFromString(source: string): ReturnType<typeof parser_document> {
-      return parser_document(source);
-    }
-  }
-
-  Object.defineProperty(globalThis, "DOMParser", {
-    configurable: true,
-    writable: true,
-    value: TestDOMParser,
-  });
-  Object.defineProperty(globalThis, "Node", {
-    configurable: true,
-    writable: true,
-    value: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-  });
-
-  // The template branch is intentionally present so the parity test can be
-  // mutation-tested against the former Element-only QUID stripping helper.
-  Object.defineProperty(globalThis, "document", {
-    configurable: true,
-    writable: true,
-    value: {
-      createElement(tag: string): unknown {
-        assert.equal(tag, "template");
-        let markup = "";
-        return {
-          get innerHTML(): string {
-            return markup;
-          },
-          set innerHTML(value: string) {
-            markup = value;
-          },
-          content: {
-            querySelectorAll(): Array<{ removeAttribute(name: string): void }> {
-              return [{
-                removeAttribute(name: string): void {
-                  if (name !== QUID_ATTR) return;
-                  markup = markup.replace(
-                    /\shson:quid=(?:"[^"]*"|'[^']*')/gi,
-                    "",
-                  );
-                },
-              }];
-            },
-          },
-        };
-      },
-    },
-  });
-
-  try {
-    fn();
-  } finally {
-    for (const [key, descriptor] of descriptors) {
-      if (descriptor === undefined) Reflect.deleteProperty(globalThis, key);
-      else Object.defineProperty(globalThis, key, descriptor);
-    }
-  }
+function exact_html(input: string | Element): HsonNode {
+  return typeof input === "string"
+    ? convert_html_source(decode_html_source(input, decode_html_headless, true).childNodes, true)
+    : convert_html_element(input, true);
 }
 
 check("portable Hson rejects generated QUID claims with a source position", () => {
@@ -434,23 +297,19 @@ check("portable HTML rejects generated QUID metadata through trusted and untrust
 });
 
 check("portable DOM and SVG Element ingress rejects QUID claims", () => {
-  with_dom_node_constants(() => {
-    const html = dom_element({ tag: "main", attrs: [{ name: QUID_ATTR, value: Q1 }] });
-    const svg = dom_element({ tag: "svg", namespace: SVG_NS, attrs: [{ name: QUID_ATTR, value: Q1 }] });
-    assert.throws(() => parse_html(html), /runtime QUID metadata is invalid/);
-    assert.throws(() => node_from_svg(svg), /runtime QUID metadata is invalid/);
-    assert.equal(get_node_by_quid(Q1), undefined);
-  });
+  const html = dom_element({ tag: "main", attrs: [{ name: QUID_ATTR, value: Q1 }] });
+  const svg = dom_element({ tag: "svg", namespace: SVG_NS, attrs: [{ name: QUID_ATTR, value: Q1 }] });
+  assert.throws(() => convert_html_element(html), /runtime QUID metadata is invalid/);
+  assert.throws(() => convert_html_element(svg), /runtime QUID metadata is invalid/);
+  assert.equal(get_node_by_quid(Q1), undefined);
 });
 
 check("local exact DOM ingress retains QUIDs for runtime realization", () => {
-  with_dom_node_constants(() => {
-    const html = dom_element({ tag: "main", attrs: [{ name: QUID_ATTR, value: Q1 }] });
-    const svg = dom_element({ tag: "svg", namespace: SVG_NS, attrs: [{ name: QUID_ATTR, value: Q2 }] });
-    assert.equal(read_hson_node_quid(must_tag(parse_html_exact_runtime(html), "main")), Q1);
-    assert.equal(read_hson_node_quid(node_from_svg_exact_runtime(svg)), Q2);
-    assert.equal(get_node_by_quid(Q1), undefined);
-  });
+  const html = dom_element({ tag: "main", attrs: [{ name: QUID_ATTR, value: Q1 }] });
+  const svg = dom_element({ tag: "svg", namespace: SVG_NS, attrs: [{ name: QUID_ATTR, value: Q2 }] });
+  assert.equal(read_hson_node_quid(must_tag(convert_html_element(html, true), "main")), Q1);
+  assert.equal(read_hson_node_quid(must_tag(convert_html_element(svg, true), "svg")), Q2);
+  assert.equal(get_node_by_quid(Q1), undefined);
 });
 
 check("all portable graph facades reject serialized identity including raw nodes", () => {
@@ -488,69 +347,64 @@ check("public raw nodes reject QUIDs before exact runtime placement checks", () 
   assert.deepEqual(duplicate, beforeDuplicate);
 });
 
-check("browser HTML string and Element inputs preserve the supplied root and equivalent nested cold identity", () => {
-  with_browser_ingress_dom(() => {
-    const markup =
-      `<button hson:quid="${Q4}" data-_quid="application" data-user="kept">`
-      + `<span hson:quid="${Q5}" aria-label="child">Save</span>`
-      + `</button>`;
-    const sourceElement = browser_source_element(markup);
-    const sourceBefore = sourceElement.outerHTML;
+check("HTML string and decoded Element inputs preserve the supplied root and equivalent nested cold identity", () => {
+  const markup =
+    `<button hson:quid="${Q4}" data-_quid="application" data-user="kept">`
+    + `<span hson:quid="${Q5}" aria-label="child">Save</span>`
+    + `</button>`;
+  const sourceElement = decoded_element(markup);
+  const sourceBefore = sourceElement.outerHTML;
 
-    const fromString = exact_browser_html(markup);
-    const fromElement = exact_browser_html(sourceElement);
+  const fromString = exact_html(markup);
+  const fromElement = exact_html(sourceElement);
 
-    for (const graph of [fromString, fromElement]) {
-      assert.equal(graph.$_tag, "_hson_root");
-      const wrapper = graph.$_content[0];
-      assert.ok(wrapper !== undefined && is_node(wrapper));
-      assert.equal(wrapper.$_tag, "_hson_elem");
-      const structuralRoot = wrapper.$_content[0];
-      assert.ok(structuralRoot !== undefined && is_node(structuralRoot));
-      assert.equal(structuralRoot.$_tag, "button");
-      const button = must_tag(graph, "button");
-      const span = must_tag(graph, "span");
-      assert.equal(read_hson_node_quid(button), Q4);
-      assert.equal(read_hson_node_quid(span), Q5);
-      assert.equal(button.$_attrs?.[HSON_META_QUID], undefined);
-      assert.equal(span.$_attrs?.[HSON_META_QUID], undefined);
-      assert.equal(button.$_attrs?.["data-user"], "kept");
-      assert.equal(button.$_attrs?.["data-_quid"], "application");
-      assert.equal(span.$_attrs?.["aria-label"], "child");
-    }
-    assert.deepEqual(fromElement, fromString);
-    assert.equal(sourceElement.outerHTML, sourceBefore);
-    assert.equal(get_node_by_quid(Q4), undefined);
-    assert.equal(get_node_by_quid(Q5), undefined);
+  for (const graph of [fromString, fromElement]) {
+    assert.equal(graph.$_tag, "_hson_root");
+    const wrapper = graph.$_content[0];
+    assert.ok(wrapper !== undefined && is_node(wrapper));
+    assert.equal(wrapper.$_tag, "_hson_elem");
+    const structuralRoot = wrapper.$_content[0];
+    assert.ok(structuralRoot !== undefined && is_node(structuralRoot));
+    assert.equal(structuralRoot.$_tag, "button");
+    const button = must_tag(graph, "button");
+    const span = must_tag(graph, "span");
+    assert.equal(read_hson_node_quid(button), Q4);
+    assert.equal(read_hson_node_quid(span), Q5);
+    assert.equal(button.$_attrs?.[HSON_META_QUID], undefined);
+    assert.equal(span.$_attrs?.[HSON_META_QUID], undefined);
+    assert.equal(button.$_attrs?.["data-user"], "kept");
+    assert.equal(button.$_attrs?.["data-_quid"], "application");
+    assert.equal(span.$_attrs?.["aria-label"], "child");
+  }
+  assert.deepEqual(fromElement, fromString);
+  assert.equal(sourceElement.outerHTML, sourceBefore);
+  assert.equal(get_node_by_quid(Q4), undefined);
+  assert.equal(get_node_by_quid(Q5), undefined);
 
-    const arrayWire = hson.fromJson([{}]).toHtml().serialize();
-    const reparsedArray = exact_browser_html(arrayWire);
-    const reparsedArrayElement = exact_browser_html(browser_source_element(arrayWire));
-    assert.equal(must_tag(reparsedArray, "_hson_ii").$_meta?.[HSON_META_INDEX], "0");
-    assert.deepEqual(reparsedArrayElement, reparsedArray);
-  });
+  const arrayWire = hson.fromJson([{}]).toHtml().serialize();
+  const reparsedArray = exact_html(arrayWire);
+  const reparsedArrayElement = exact_html(decoded_element(arrayWire));
+  assert.equal(must_tag(reparsedArray, "_hson_ii").$_meta?.[HSON_META_INDEX], "0");
+  assert.deepEqual(reparsedArrayElement, reparsedArray);
 });
 
 check("Transform queryDOM and queryBody remain intentional child-only snapshot helpers", () => {
-  with_browser_ingress_dom(() => {
-    const selected = browser_source_element(
-      `<section data-root="selected">`
-      + `<span data-child="kept">value</span>`
-      + `</section>`,
-    );
-    const body = browser_source_element(
-      `<body><article>body</article></body>`,
-    );
-    const selectedBefore = selected.outerHTML;
-    const bodyBefore = body.outerHTML;
-    const currentDocument = globalThis.document as Document & {
-      body: Element;
-      querySelector(selector: string): Element | null;
-    };
-    currentDocument.body = body as HTMLElement;
-    currentDocument.querySelector = (selector: string): Element | null =>
-      selector === "#selected" ? selected : null;
-
+  const selected = decoded_element(
+    `<section data-root="selected">`
+    + `<span data-child="kept">value</span>`
+    + `</section>`,
+  );
+  const body = decoded_element(
+    `<body><article>body</article></body>`,
+  );
+  const selectedBefore = selected.outerHTML;
+  const bodyBefore = body.outerHTML;
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: { body, querySelector: (selector: string) => selector === "#selected" ? selected : null },
+  });
+  try {
     const selectedSnapshot = UNSAFE_TRANSFORM_SOURCE.queryDOM("#selected").toNode();
     assert.equal(nodes(selectedSnapshot).some((node) => node.$_tag === "section"), false);
     assert.equal(read_hson_node_quid(must_tag(selectedSnapshot, "span")), undefined);
@@ -559,81 +413,78 @@ check("Transform queryDOM and queryBody remain intentional child-only snapshot h
     const bodySnapshot = UNSAFE_TRANSFORM_SOURCE.queryBody().toNode();
     assert.equal(nodes(bodySnapshot).some((node) => node.$_tag === "body"), false);
     assert.equal(read_hson_node_quid(must_tag(bodySnapshot, "article")), undefined);
+  } finally {
+    if (descriptor === undefined) Reflect.deleteProperty(globalThis, "document");
+    else Object.defineProperty(globalThis, "document", descriptor);
+  }
 
-    assert.equal(selected.outerHTML, selectedBefore);
-    assert.equal(body.outerHTML, bodyBefore);
-    assert.equal(get_node_by_quid(Q4), undefined);
-    assert.equal(get_node_by_quid(Q5), undefined);
-    assert.equal(get_node_by_quid(Q6), undefined);
-  });
+  assert.equal(selected.outerHTML, selectedBefore);
+  assert.equal(body.outerHTML, bodyBefore);
+  assert.equal(get_node_by_quid(Q4), undefined);
+  assert.equal(get_node_by_quid(Q5), undefined);
+  assert.equal(get_node_by_quid(Q6), undefined);
 });
 
-check("browser SVG string and Element inputs preserve the supplied SVG root and equivalent protected identity", () => {
-  with_browser_ingress_dom(() => {
-    const markup =
-      `<svg hson:quid="${Q4}" viewBox="0 0 10 10">`
-      + `<path hson:quid="${Q5}" stroke-width="2"/>`
-      + `</svg>`;
-    const sourceElement = browser_source_element(markup);
-    const sourceBefore = sourceElement.outerHTML;
-    const fromString = exact_browser_html(markup);
-    const fromElement = exact_browser_html(sourceElement);
+check("SVG string and decoded Element inputs preserve the supplied SVG root and equivalent protected identity", () => {
+  const markup =
+    `<svg hson:quid="${Q4}" viewBox="0 0 10 10">`
+    + `<path hson:quid="${Q5}" stroke-width="2"/>`
+    + `</svg>`;
+  const sourceElement = decoded_element(markup);
+  const sourceBefore = sourceElement.outerHTML;
+  const fromString = must_tag(exact_html(markup), "svg");
+  const fromElement = must_tag(exact_html(sourceElement), "svg");
 
-    assert.deepEqual(fromElement, fromString);
-    assert.equal(fromElement.$_tag, "svg");
-    assert.equal(read_hson_node_quid(fromElement), Q4);
-    assert.equal(read_hson_node_quid(must_tag(fromElement, "path")), Q5);
-    assert.equal(fromElement.$_attrs?.[HSON_META_QUID], undefined);
-    assert.equal(must_tag(fromElement, "path").$_attrs?.[HSON_META_QUID], undefined);
-    assert.equal(fromElement.$_attrs?.viewBox, "0 0 10 10");
-    assert.equal(must_tag(fromElement, "path").$_attrs?.["stroke-width"], "2");
-    assert.equal(sourceElement.outerHTML, sourceBefore);
-    assert.equal(get_node_by_quid(Q4), undefined);
-    assert.equal(get_node_by_quid(Q5), undefined);
-  });
+  assert.deepEqual(fromElement, fromString);
+  assert.equal(fromElement.$_tag, "svg");
+  assert.equal(read_hson_node_quid(fromElement), Q4);
+  assert.equal(read_hson_node_quid(must_tag(fromElement, "path")), Q5);
+  assert.equal(fromElement.$_attrs?.[HSON_META_QUID], undefined);
+  assert.equal(must_tag(fromElement, "path").$_attrs?.[HSON_META_QUID], undefined);
+  assert.equal(fromElement.$_attrs?.viewBox, "0 0 10 10");
+  assert.equal(must_tag(fromElement, "path").$_attrs?.["stroke-width"], "2");
+  assert.equal(sourceElement.outerHTML, sourceBefore);
+  assert.equal(get_node_by_quid(Q4), undefined);
+  assert.equal(get_node_by_quid(Q5), undefined);
 });
 
 check("XML-shaped Element input retains its supplied root and matches equivalent string structure", () => {
-  with_browser_ingress_dom(() => {
-    const markup =
-      `<Catalog hson:quid="${Q4}" data-kind="root">`
-      + `<Entry hson:quid="${Q5}" key="A">value</Entry>`
-      + `</Catalog>`;
-    const sourceElement = browser_source_element(markup);
-    const sourceBefore = sourceElement.outerHTML;
-    const fromString = exact_browser_html(markup);
-    const fromElement = exact_browser_html(sourceElement);
+  const markup =
+    `<Catalog hson:quid="${Q4}" data-kind="root">`
+    + `<Entry hson:quid="${Q5}" key="A">value</Entry>`
+    + `</Catalog>`;
+  const sourceElement = decoded_element(markup);
+  const sourceBefore = sourceElement.outerHTML;
+  const fromString = exact_html(markup);
+  const fromElement = exact_html(sourceElement);
 
-    assert.deepEqual(fromElement, fromString);
-    assert.equal(must_tag(fromElement, "catalog").$_attrs?.["data-kind"], "root");
-    assert.equal(must_tag(fromElement, "entry").$_attrs?.key, "A");
-    assert.equal(read_hson_node_quid(must_tag(fromElement, "catalog")), Q4);
-    assert.equal(read_hson_node_quid(must_tag(fromElement, "entry")), Q5);
-    assert.equal(sourceElement.outerHTML, sourceBefore);
-  });
+  assert.deepEqual(fromElement, fromString);
+  assert.equal(must_tag(fromElement, "catalog").$_attrs?.["data-kind"], "root");
+  assert.equal(must_tag(fromElement, "entry").$_attrs?.key, "A");
+  assert.equal(read_hson_node_quid(must_tag(fromElement, "catalog")), Q4);
+  assert.equal(read_hson_node_quid(must_tag(fromElement, "entry")), Q5);
+  assert.equal(sourceElement.outerHTML, sourceBefore);
 });
 
 check("cold duplicate HTML string and Element graphs are equivalent but LiveTree admission rejects atomically", () => {
-  with_browser_ingress_dom(() => {
-    const markup =
-      `<section><button hson:quid="${Q6}">A</button>`
-      + `<button hson:quid="${Q6}">B</button></section>`;
-    const sourceElement = browser_source_element(markup);
-    const sourceBefore = sourceElement.outerHTML;
-    const fromString = exact_browser_html(markup);
-    const fromElement = exact_browser_html(sourceElement);
-    assert.deepEqual(fromElement, fromString);
-    assert.equal(
-      nodes(fromString).filter((node) => read_hson_node_quid(node) === Q6).length,
-      2,
-    );
-    assert.equal(get_node_by_quid(Q6), undefined);
+  const markup =
+    `<section><button hson:quid="${Q6}">A</button>`
+    + `<button hson:quid="${Q6}">B</button></section>`;
+  const sourceElement = decoded_element(markup);
+  const sourceBefore = sourceElement.outerHTML;
+  const fromString = exact_html(markup);
+  const fromElement = exact_html(sourceElement);
+  assert.deepEqual(fromElement, fromString);
+  assert.equal(
+    nodes(fromString).filter((node) => read_hson_node_quid(node) === Q6).length,
+    2,
+  );
+  assert.equal(get_node_by_quid(Q6), undefined);
 
-    assert.throws(() => hsonLiveTree.fromTrustedHtml(markup), /runtime QUID metadata is invalid/);
-    assert.throws(() => hsonLiveTree.fromTrustedHtml(sourceElement), /runtime QUID metadata is invalid/);
-    assert.equal(get_node_by_quid(Q6), undefined);
-    assert.equal(sourceElement.outerHTML, sourceBefore);
-  });
+  assert.throws(() => hsonLiveTree.fromTrustedHtml(markup), /runtime QUID metadata is invalid/);
+  assert.throws(() => hsonLiveTree.fromTrustedHtml(sourceElement), /runtime QUID metadata is invalid/);
+  assert.equal(get_node_by_quid(Q6), undefined);
+  assert.equal(sourceElement.outerHTML, sourceBefore);
 });
 
 check("LiveTree admission claims supplied descendants while preserving sparse absent descendants", () => {
@@ -734,68 +585,60 @@ check("unpublished generated collisions retry and exhaustion is atomic", () => {
 });
 
 check("public Element identity is rejected while absent identity is minted locally", () => {
-  with_browser_ingress_dom(() => {
-    const source = browser_source_element(
-      `<button hson:quid="${Q8}" data-user="kept">Save</button>`,
-    );
-    const parsed = exact_browser_html(source);
-    assert.equal(read_hson_node_quid(must_tag(parsed, "button")), Q8);
-    assert.equal(get_node_by_quid(Q8), undefined);
+  const source = decoded_element(
+    `<button hson:quid="${Q8}" data-user="kept">Save</button>`,
+  );
+  const parsed = exact_html(source);
+  assert.equal(read_hson_node_quid(must_tag(parsed, "button")), Q8);
+  assert.equal(get_node_by_quid(Q8), undefined);
 
-    assert.throws(() => hsonLiveTree.fromTrustedHtml(source), /runtime QUID metadata is invalid/);
-    assert.equal(get_node_by_quid(Q8), undefined);
+  assert.throws(() => hsonLiveTree.fromTrustedHtml(source), /runtime QUID metadata is invalid/);
+  assert.equal(get_node_by_quid(Q8), undefined);
 
-    const absentSource = browser_source_element(`<button data-user="kept">Save</button>`);
-    const coldAbsent = exact_browser_html(absentSource);
-    assert.equal(read_hson_node_quid(must_tag(coldAbsent, "button")), undefined);
-    const minted = hsonLiveTree.fromTrustedHtml(absentSource);
-    try {
-      const mintedQuid = read_hson_node_quid(retained_subject(minted));
-      assert.equal(is_persisted_quid(mintedQuid), true);
-      assert.equal(get_node_by_quid(mintedQuid!), retained_subject(minted));
-      assert.equal(minted.node.$_attrs?.["data-user"], "kept");
-    } finally {
-      destroy_subtree_quids(retained_subject(minted));
-    }
-  });
+  const absentSource = decoded_element(`<button data-user="kept">Save</button>`);
+  const coldAbsent = exact_html(absentSource);
+  assert.equal(read_hson_node_quid(must_tag(coldAbsent, "button")), undefined);
+  const minted = hsonLiveTree.fromTrustedHtml(absentSource);
+  try {
+    const mintedQuid = read_hson_node_quid(retained_subject(minted));
+    assert.equal(is_persisted_quid(mintedQuid), true);
+    assert.equal(get_node_by_quid(mintedQuid!), retained_subject(minted));
+    assert.equal(minted.node.$_attrs?.["data-user"], "kept");
+  } finally {
+    destroy_subtree_quids(retained_subject(minted));
+  }
 });
 
 check("public HTML rejects a claimed identity without mutating its Element", () => {
-  with_browser_ingress_dom(() => {
-    const source = browser_source_element(
-      `<button hson:quid="${Q9}" data-user="kept">Save</button>`,
-    );
-    const sourceBefore = source.innerHTML;
-    assert.throws(() => hsonLiveTree.fromTrustedHtml(source), /runtime QUID metadata is invalid/);
-    assert.throws(() => hsonLiveTree.fromTrustedHtml(source.outerHTML), /runtime QUID metadata is invalid/);
-    assert.equal(source.innerHTML, sourceBefore);
-    assert.equal(get_node_by_quid(Q9), undefined);
-  });
+  const source = decoded_element(
+    `<button hson:quid="${Q9}" data-user="kept">Save</button>`,
+  );
+  const sourceBefore = source.innerHTML;
+  assert.throws(() => hsonLiveTree.fromTrustedHtml(source), /runtime QUID metadata is invalid/);
+  assert.throws(() => hsonLiveTree.fromTrustedHtml(source.outerHTML), /runtime QUID metadata is invalid/);
+  assert.equal(source.innerHTML, sourceBefore);
+  assert.equal(get_node_by_quid(Q9), undefined);
 });
 
 check("cloneBranch keeps fresh identity semantics independently of Element ingestion", () => {
-  with_browser_ingress_dom(() => {
-    const source = hsonLiveTree.fromTrustedHtml(
-      `<button><span>Save</span></button>`,
-    );
-    const clone = source.cloneBranch();
-    try {
-      const sourceSpan = must_tag(retained_subject(source), "span");
-      const cloneSpan = must_tag(retained_subject(clone), "span");
-      assert.notEqual(read_hson_node_quid(retained_subject(clone)), read_hson_node_quid(retained_subject(source)));
-      assert.notEqual(read_hson_node_quid(cloneSpan), read_hson_node_quid(sourceSpan));
-      assert.equal(is_persisted_quid(read_hson_node_quid(retained_subject(clone))), true);
-      assert.equal(is_persisted_quid(read_hson_node_quid(cloneSpan)), true);
-      for (const wrapper of nodes(retained_subject(clone)).filter((node) => node.$_tag.startsWith("_hson_"))) {
-        assert.equal(read_hson_node_quid(wrapper), undefined);
-      }
-      assert.equal(is_persisted_quid(read_hson_node_quid(retained_subject(source))), true);
-      assert.equal(read_hson_node_quid(sourceSpan), undefined);
-    } finally {
-      destroy_subtree_quids(retained_subject(clone));
-      destroy_subtree_quids(retained_subject(source));
+  const source = hsonLiveTree.fromTrustedHtml(decoded_element("<button><span>Save</span></button>"));
+  const clone = source.cloneBranch();
+  try {
+    const sourceSpan = must_tag(retained_subject(source), "span");
+    const cloneSpan = must_tag(retained_subject(clone), "span");
+    assert.notEqual(read_hson_node_quid(retained_subject(clone)), read_hson_node_quid(retained_subject(source)));
+    assert.notEqual(read_hson_node_quid(cloneSpan), read_hson_node_quid(sourceSpan));
+    assert.equal(is_persisted_quid(read_hson_node_quid(retained_subject(clone))), true);
+    assert.equal(is_persisted_quid(read_hson_node_quid(cloneSpan)), true);
+    for (const wrapper of nodes(retained_subject(clone)).filter((node) => node.$_tag.startsWith("_hson_"))) {
+      assert.equal(read_hson_node_quid(wrapper), undefined);
     }
-  });
+    assert.equal(is_persisted_quid(read_hson_node_quid(retained_subject(source))), true);
+    assert.equal(read_hson_node_quid(sourceSpan), undefined);
+  } finally {
+    destroy_subtree_quids(retained_subject(clone));
+    destroy_subtree_quids(retained_subject(source));
+  }
 });
 
 check("VSN QUID eligibility has no projected-container exception", () => {

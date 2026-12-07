@@ -211,7 +211,7 @@ check("untrusted Worker parsing admits valid wrapper metadata and rejects malfor
   );
 });
 
-check("untrusted Worker parsing rejects metadata duplicates before htmlparser2", () => {
+check("untrusted Worker parsing rejects metadata duplicates before decoding", () => {
   for (const source of [
     `<main hson:quid="${Q1}" hson:quid="000000002"/>`,
     `<main Hson:QUID="${Q1}" hson:quid="000000002"/>`,

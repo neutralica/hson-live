@@ -1,12 +1,11 @@
 import { create_test_event_emitter } from "./test-events.mjs";
 import assert from "node:assert/strict";
 import { exact_tagged_payload, invalid_tagged_graphs, tagged_node, tagged_item } from "./helpers/tagged-codec-fixture.mts";
-import { parseDocument } from "htmlparser2";
 import { hson } from "../src/hson.ts";
 import { Hson, type HsonSchema } from "../src/index.ts";
 import { hsonTransform } from "../src/api/transform/index.ts";
-import { parse_html } from "../src/api/transform/parsers/parse-html.ts";
-import { node_from_svg, SVG_NS } from "../src/api/transform/utils/node-utils/node-from-svg.ts";
+import { convert_html_branch } from "../src/api/transform/parsers/parse-html.ts";
+import { HTML_NS, type MarkupElement } from "../src/api/transform/parsers/html-markup.ts";
 import {
   canonical_hson_graph_difference,
   canonical_hson_graph_equal,
@@ -105,73 +104,11 @@ function indexes(root: HsonNode): Array<string | undefined> {
   );
 }
 
-type DomAttr = Readonly<{ name: string; value: string }>;
-
-function prepare_parser_element(
-  node: Record<string, unknown>,
-  inheritedNamespace = "http://www.w3.org/1999/xhtml",
-): void {
-  if (node.nodeType !== 1) return;
-  Object.defineProperty(node, "namespaceURI", {
-    configurable: true,
-    value: inheritedNamespace,
-  });
-  Object.defineProperty(node, "hasAttribute", {
-    configurable: true,
-    value(name: string): boolean {
-      return (node.attributes as DomAttr[]).some((attr) => attr.name === name);
-    },
-  });
-  for (const child of node.childNodes as Record<string, unknown>[]) {
-    prepare_parser_element(child, inheritedNamespace);
-  }
-}
-
-function parser_document(source: string): {
-  documentElement: Element;
-  querySelector(selector: string): null;
-} {
-  const parsed = parseDocument(source, {
-    xmlMode: true,
-    lowerCaseAttributeNames: false,
-    lowerCaseTags: false,
-    recognizeSelfClosing: true,
-  });
-  const root = parsed.childNodes.find((node) => node.nodeType === 1);
-  assert.ok(root);
-  prepare_parser_element(root as unknown as Record<string, unknown>);
-  return {
-    documentElement: root as unknown as Element,
-    querySelector: () => null,
-  };
-}
-
-function with_browser_parser(fn: () => void): void {
-  const parserDescriptor = Object.getOwnPropertyDescriptor(globalThis, "DOMParser");
-  const nodeDescriptor = Object.getOwnPropertyDescriptor(globalThis, "Node");
-  class TestDOMParser {
-    parseFromString(source: string): ReturnType<typeof parser_document> {
-      return parser_document(source);
-    }
-  }
-  Object.defineProperty(globalThis, "DOMParser", {
-    configurable: true,
-    writable: true,
-    value: TestDOMParser,
-  });
-  Object.defineProperty(globalThis, "Node", {
-    configurable: true,
-    writable: true,
-    value: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-  });
-  try {
-    fn();
-  } finally {
-    if (parserDescriptor === undefined) Reflect.deleteProperty(globalThis, "DOMParser");
-    else Object.defineProperty(globalThis, "DOMParser", parserDescriptor);
-    if (nodeDescriptor === undefined) Reflect.deleteProperty(globalThis, "Node");
-    else Object.defineProperty(globalThis, "Node", nodeDescriptor);
-  }
+function structural_element(
+  tagName: string, childNodes: MarkupElement[] = [], index?: string,
+): MarkupElement {
+  return { nodeType: 1, tagName, namespaceURI: HTML_NS, childNodes, textContent: "",
+    attributes: index === undefined ? [] : [{ name: "hson:index", value: index }] };
 }
 
 const reversed = array_root([item("1", "b"), item("0", "a")]);
@@ -220,39 +157,21 @@ check("index metadata on the wrong node kind rejects", () => {
   }));
 });
 
-check("browser string and direct Element ingress use hson:index semantic order", () => {
+check("HTML source and decoded structural elements use hson:index semantic order", () => {
   const markup =
-    `<_hson_arr>`
-    + `<_hson_ii hson:index="1"><_hson_obj><b><_hson_obj/></b></_hson_obj></_hson_ii>`
-    + `<_hson_ii hson:index="0"><_hson_obj><a><_hson_obj/></a></_hson_obj></_hson_ii>`
-    + `</_hson_arr>`;
-  with_browser_parser(() => {
-    const fromString = parse_html(markup);
-    const fromElement = parse_html(parser_document(markup).documentElement);
-    assert.deepEqual(payload_tags(fromString), ["a", "b"]);
-    assert.deepEqual(indexes(fromString), ["0", "1"]);
-    assert.deepEqual(fromElement, fromString);
-  });
-});
-
-check("direct XML-shaped structural ingress canonicalizes explicit wrapper order", () => {
-  const markup =
-    `<_hson_arr>`
-    + `<_hson_ii hson:index="1"><_hson_obj><b><_hson_obj/></b></_hson_obj></_hson_ii>`
-    + `<_hson_ii hson:index="0"><_hson_obj><a><_hson_obj/></a></_hson_obj></_hson_ii>`
-    + `</_hson_arr>`;
-  const element = parser_document(markup).documentElement;
-  prepare_parser_element(
-    element as unknown as Record<string, unknown>,
-    SVG_NS,
-  );
-  let canonical: HsonNode | undefined;
-  with_browser_parser(() => {
-    canonical = node_from_svg(element);
-  });
-  assert.ok(canonical);
-  assert.deepEqual(payload_tags(canonical), ["a", "b"]);
-  assert.deepEqual(indexes(canonical), ["0", "1"]);
+    `<_hson_arr><_hson_ii hson:index="1"><_hson_obj><b><_hson_obj/></b></_hson_obj></_hson_ii>`
+    + `<_hson_ii hson:index="0"><_hson_obj><a><_hson_obj/></a></_hson_obj></_hson_ii></_hson_arr>`;
+  const member = (tag: string) => structural_element("_hson_obj", [
+    structural_element(tag, [structural_element("_hson_obj")]),
+  ]);
+  const decoded = structural_element("_hson_arr", [
+    structural_element("_hson_ii", [member("b")], "1"),
+    structural_element("_hson_ii", [member("a")], "0"),
+  ]);
+  const fromString = hsonTransform.fromTrustedHtml(markup).toNode();
+  assert.deepEqual(payload_tags(fromString), ["a", "b"]);
+  assert.deepEqual(indexes(fromString), ["0", "1"]);
+  assert.ok(canonical_hson_graph_equal(convert_html_branch(decoded, false), detach_hson_root_value(fromString)));
 });
 
 check("Worker-safe raw-node ingress preserves ordered arrays and rejects permutations and invalid sets", () => {
@@ -303,12 +222,10 @@ check("Transform serializers consume canonical order and reject noncanonical egr
   const elementCanonical = hsonTransform.fromNode(detach_hson_root_value(ordered)).toNode();
   const htmlWire = serialize_html(elementCanonical);
   assert.match(htmlWire, /hson:index="0"[\s\S]*hson:index="1"/);
-  with_browser_parser(() => {
-    assert.equal(
-      canonical_hson_graph_equal(detach_hson_root_value(parse_html(htmlWire)), elementCanonical),
-      true,
-    );
-  });
+  assert.equal(
+    canonical_hson_graph_equal(detach_hson_root_value(hsonTransform.fromTrustedHtml(htmlWire).toNode()), elementCanonical),
+    true,
+  );
   for (const serializer of [serialize_json, serialize_hson, serialize_html]) {
     assert.throws(() => serializer(reversed));
   }

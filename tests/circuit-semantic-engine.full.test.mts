@@ -71,7 +71,7 @@ check("explicit preparation admits once and records its boundary", () => {
   const result = prepare_explicit_entry(universalCircuitBoundary, "json", JSON_SOURCE, { now: () => 0 });
   assert.equal(result.failure, undefined);
   assert.equal(result.prepared?.entry, "json");
-  assert.equal(result.prepared?.boundaryIdentity, "universal-htmlparser2");
+  assert.equal(result.prepared?.boundaryIdentity, "universal-html-xml");
   assert.deepEqual(result.operations, { parses: 1, serializations: 0, strictComparisons: 0, laps: 0, directions: 0 });
 });
 
@@ -213,7 +213,7 @@ check("explicit Hson is resolved once before repeated laps", () => {
 check("explicit HTML uses the injected universal HTML boundary", () => {
   const result = execute_circuit(universalCircuitBoundary, "html", "<main>hello</main>", { times: 1, dual: false, direction: "ccw" }, { now: () => 0 });
   assert.equal(result.ok, true);
-  assert.equal(result.boundaryIdentity, "universal-htmlparser2");
+  assert.equal(result.boundaryIdentity, "universal-html-xml");
 });
 
 check("quiet uncaptured execution retains no lap or checkpoint structures", () => {

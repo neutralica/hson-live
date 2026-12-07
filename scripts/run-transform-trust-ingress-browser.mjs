@@ -4,45 +4,57 @@ import { createServer } from "node:http";
 import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { build } from "esbuild";
 import { chromeIsolationArgs } from "./validation-host-flags.mjs";
 
-await test("Native Chrome HTML trust ingress", async () => {
+const engine = process.env.HSON_TRANSFORM_TEST_BROWSER ?? "chrome";
+if (engine !== "chrome" && engine !== "firefox") throw new Error("Expected chrome or firefox");
+const firefox = engine === "firefox";
+
+await test("Native " + engine + " HTML trust ingress and DedicatedWorker", async () => {
   const repositoryRoot = resolve(import.meta.dirname, "..");
   const temporaryRoot = join(repositoryRoot, "tmp");
   await mkdir(temporaryRoot, { recursive: true });
   const fixtureRoot = await mkdtemp(join(temporaryRoot, "transform-trust-ingress-"));
 
-  function chromeExecutable() {
-    const candidates = [
-      process.env.HSON_CHROME_BIN,
-      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      "/Applications/Chromium.app/Contents/MacOS/Chromium",
-      "google-chrome",
-      "chromium",
-    ].filter((candidate) => candidate !== undefined);
+  function browserExecutable() {
+    const candidates = firefox
+      ? [process.env.HSON_FIREFOX_BIN, "/Applications/Firefox.app/Contents/MacOS/firefox", "firefox"]
+      : [process.env.HSON_CHROME_BIN, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium", "google-chrome", "chromium"];
     for (const candidate of candidates) {
-      if (candidate.includes("/") && !existsSync(candidate)) continue;
+      if (candidate === undefined || (candidate.includes("/") && !existsSync(candidate))) continue;
       if (spawnSync(candidate, ["--version"], { encoding: "utf8" }).status === 0) return candidate;
     }
-    throw new Error("Transform trust-ingress browser acceptance requires Chrome or Chromium.");
+    throw new Error("Transform trust-ingress acceptance requires " + engine + ".");
   }
 
   let server;
-  let chrome;
+  let browser;
   let timeoutId;
   try {
     await copyFile(
       resolve(repositoryRoot, "tests/browser/transform-trust-ingress.acceptance.html"),
       join(fixtureRoot, "index.html"),
     );
-    const bundle = spawnSync(resolve(repositoryRoot, "node_modules/.bin/esbuild"), [
-      resolve(repositoryRoot, "tests/browser/transform-trust-ingress.entry.mjs"),
-      "--bundle",
-      "--format=esm",
-      "--platform=browser",
-      `--outfile=${join(fixtureRoot, "bundle.js")}`,
-    ], { encoding: "utf8" });
-    if (bundle.status !== 0) throw new Error(bundle.stderr || "Transform trust-ingress browser bundle failed.");
+    const bundleOptions = { bundle: true, format: "esm", platform: "browser", metafile: true };
+    const [windowBuild, workerBuild] = await Promise.all([
+      build({
+        ...bundleOptions,
+        entryPoints: [resolve(repositoryRoot, "tests/browser/transform-trust-ingress.entry.mjs")],
+        outfile: join(fixtureRoot, "bundle.js"),
+      }),
+      build({
+        ...bundleOptions,
+        entryPoints: [resolve(repositoryRoot, "tests/browser/transform-trust-ingress.worker.mjs")],
+        outfile: join(fixtureRoot, "worker.js"), conditions: ["worker"],
+      }),
+    ]);
+    const hasReader = (result) => Object.keys(result.metafile.inputs)
+      .some((path) => /(?:^|\/)@federicocarboni\/saxe\//.test(path));
+    if (hasReader(windowBuild) || !hasReader(workerBuild)) {
+      throw new Error("Unexpected Window or worker XML reader condition");
+    }
 
     let reportResult;
     const browserResult = new Promise((resolveResult) => { reportResult = resolveResult; });
@@ -53,9 +65,9 @@ await test("Native Chrome HTML trust ingress", async () => {
         reportResult({ status: url.searchParams.get("status"), detail: url.searchParams.get("detail") });
         return;
       }
-      const source = url.pathname === "/bundle.js" ? join(fixtureRoot, "bundle.js") : join(fixtureRoot, "index.html");
-      let content = await readFile(source, "utf8");
-      if (url.pathname !== "/bundle.js") {
+      const script = url.pathname === "/bundle.js" || url.pathname === "/worker.js";
+      let content = await readFile(join(fixtureRoot, script ? url.pathname.slice(1) : "index.html"), "utf8");
+      if (!script) {
         content = content.replace("</body>", `<script>
         (() => {
           const report = () => {
@@ -68,7 +80,7 @@ await test("Native Chrome HTML trust ingress", async () => {
         })();
       </script></body>`);
       }
-      response.writeHead(200, { "content-type": url.pathname === "/bundle.js" ? "text/javascript" : "text/html" });
+      response.writeHead(200, { "content-type": script ? "text/javascript" : "text/html" });
       response.end(content);
     });
     await new Promise((resolveListen, rejectListen) => {
@@ -77,28 +89,32 @@ await test("Native Chrome HTML trust ingress", async () => {
     });
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("Transform trust-ingress server has no TCP address.");
-    chrome = spawn(chromeExecutable(), [
-      "--headless=new", ...chromeIsolationArgs, "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-      `--user-data-dir=${join(fixtureRoot, "chrome-profile")}`,
-      `http://127.0.0.1:${address.port}/`,
-    ]);
-    let stderr = "";
-    chrome.stderr.setEncoding("utf8");
-    chrome.stderr.on("data", (chunk) => { stderr += chunk; });
-    const timed = new Promise((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error(`Transform trust-ingress browser acceptance timed out.\n${stderr}`)), 30_000);
+    const profile = join(fixtureRoot, "profile");
+    await mkdir(profile);
+    const browserArgs = firefox
+      ? ["--headless", "--no-remote", "--profile", profile]
+      : ["--headless=new", ...chromeIsolationArgs, "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+        "--user-data-dir=" + profile];
+    browser = spawn(browserExecutable(), [...browserArgs, "http://127.0.0.1:" + address.port + "/"], {
+      env: firefox ? { ...process.env, MOZ_DISABLE_UPDATE_PROCESSING: "1" } : process.env,
     });
-    const exited = new Promise((_, reject) => chrome.once("close", (code) => {
-      reject(new Error(`Chrome exited ${code} before reporting Transform trust-ingress acceptance.\n${stderr}`));
+    let stderr = "";
+    browser.stderr.setEncoding("utf8");
+    browser.stderr.on("data", (chunk) => { stderr += chunk; });
+    const timed = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error("Transform trust-ingress browser acceptance timed out.\n" + stderr)), 30_000);
+    });
+    const exited = new Promise((_, reject) => browser.once("close", (code) => {
+      reject(new Error(engine + " exited " + code + " before reporting Transform trust-ingress acceptance.\n" + stderr));
     }));
     const result = await Promise.race([browserResult, timed, exited]);
     if (result.status !== "pass") throw new Error(result.detail || "Transform trust-ingress browser acceptance failed.");
     process.stdout.write(`Transform trust-ingress browser acceptance passed (${result.detail}).\n`);
   } finally {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
-    if (chrome !== undefined && chrome.exitCode === null) {
-      const closed = new Promise((resolveClose) => chrome.once("close", resolveClose));
-      chrome.kill("SIGTERM");
+    if (browser !== undefined && browser.exitCode === null) {
+      const closed = new Promise((resolveClose) => browser.once("close", resolveClose));
+      browser.kill("SIGTERM");
       await closed;
     }
     if (server !== undefined) await new Promise((resolveClose) => server.close(resolveClose));
