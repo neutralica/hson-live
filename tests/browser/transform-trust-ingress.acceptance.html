@@ -5,7 +5,7 @@
 <script type="module">
 import { cut5_graft_reentrancy_browser_cases, cut5_repair_cases, cut5_nonfatal_reporting_cases, cut5_observable_identity_browser_cases, owned_mutation_browser_cases, hsonLiveTree, LiveTree, default_livetree_runtime, runtime_for_tree, runtime_for_node, subject_for_tree, historic_root_for_tree, hson, hsonTransform, convert_html_branch, SVG_NS, _circuit_test, canonical_hson_graph_equal, detach_hson_root_value,
   htmlQuotingFixtures, invalidHtmlQuotingFixtures, scalarHtmlFixtures, memberHtmlFixtures, arrayHtmlFixtures, mixedSvgFixtures, invalidHtmlFixtures, invalidSvgFixtures, svgSourceFixtures,
-  htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted, UNSAFE_TRANSFORM_SOURCE,
+  htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted, structuralHtmlHostNames, UNSAFE_TRANSFORM_SOURCE,
 } from "./bundle.js";
 
 function same(actual, expected, label) {
@@ -55,6 +55,11 @@ try {
   }
 
   for (const transform of [hson, hsonTransform]) {
+    for (const key of structuralHtmlHostNames) {
+      const original = transform.fromJsonValue({ [key]: -0 });
+      const restored = transform.fromTrustedHtml(original.toHtml().serialize());
+      same(detach_hson_root_value(restored.toNode()), original.toNode(), `structural member ${key}`);
+    }
     for (const [markup, graph] of htmlXmlTrusted) same(transform.fromTrustedHtml(markup).toNode(), graph, markup);
     for (const [markup, graph] of htmlXmlUntrusted) same(transform.fromUntrustedHtml(markup).toNode(), graph, markup);
     for (const markup of htmlXmlRejected) {

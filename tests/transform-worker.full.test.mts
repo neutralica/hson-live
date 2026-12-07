@@ -268,6 +268,14 @@ check("trusted standalone SVG owns complete content while retaining branch attri
   assert.throws(() => hsonTransform.fromNode(branch));
 });
 
+check("HTML lexical host names preserve structural object member ownership", () => {
+  for (const key of ["br", "input", "script", "style", "svg", "textarea", "title"]) {
+    const original = hsonTransform.fromJsonValue({ [key]: -0 });
+    const restored = hsonTransform.fromTrustedHtml(original.toHtml().serialize());
+    assert.equal(canonical_hson_graph_equal(detach_hson_root_value(restored.toNode()), original.toNode()), true, key);
+  }
+});
+
 check("HTML transport validates literal XML names before serializing graph tags", () => {
   for (const name of ["img src=x onerror=probe()", "p><img src=x><p", "a:b:c", "p\n"]) {
     const graph: HsonNode = { $_tag: "_hson_elem", $_content: [{ $_tag: name, $_content: [] }] };

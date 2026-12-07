@@ -158,7 +158,7 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
   if (!XML_QNAME.test(tag) || (!member && tag.startsWith(HTML_KEY_PREFIX))) {
     _throw_transform_err("element tag cannot be serialized as an XML name", "serialize_html");
   }
-  const svg = inheritedSvg || tag.toLowerCase() === "svg";
+  const svg = !member && (inheritedSvg || tag.toLowerCase() === "svg");
   const childSvg = svg && tag.toLowerCase() !== "foreignobject";
 
   // correct origin label for error
@@ -233,7 +233,7 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
 
   let openAttrs = `<${tag}`;
   const attrs = build_wire_attrs(node);
-  if (tag === "svg" && !inheritedSvg && !Object.hasOwn(attrs, "xmlns")) attrs.xmlns = SVG_NS;
+  if (!member && tag === "svg" && !inheritedSvg && !Object.hasOwn(attrs, "xmlns")) attrs.xmlns = SVG_NS;
   for (const k of Object.keys(attrs).sort()) {
     const value = attrs[k];
     openAttrs += !svg && k.toLowerCase() !== "style" && value === k
@@ -244,9 +244,9 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
 
   // One reserved lexical mode keeps all nonempty RAWTEXT bodies unambiguous.
   let inner: string;
-  if (!svg && RAWTEXT.has(tag.toLowerCase())) {
+  if (!member && !svg && RAWTEXT.has(tag.toLowerCase())) {
     inner = encode_html_raw_text(raw_text_values(kids));
-  } else if (!svg && RCDATA.has(tag.toLowerCase())) {
+  } else if (!member && !svg && RCDATA.has(tag.toLowerCase())) {
     const values = raw_text_values(kids);
     const only = values.length === 1 ? values[0] : undefined;
     inner = only !== undefined && can_melt_html_text_leaf(only) && !only.startsWith("/*hson-raw:")

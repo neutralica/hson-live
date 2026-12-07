@@ -26,7 +26,8 @@ Hson/Binary egress. Generic raw `fromNode(ROOT)` continues to reject.
 The shared HTML/XML converter constructs scalar object-member relationships
 directly: `<_hson_obj><a><_hson_val>1</_hson_val></a></_hson_obj>` produces
 `ROOT[OBJ[a[OBJ[VAL(1)]]]]`. Existing OBJ and ARR member relationships remain
-single relationships, including empty containers.
+single relationships, including empty containers. Names owned by an object
+member remain data keys even when they spell an HTML void or raw-text tag.
 
 At a complete HTML source boundary, a singleton OBJ scalar spelling lowers to
 its universal primitive. For example,
@@ -120,7 +121,7 @@ Trusted Transform `style` and `script` RAWTEXT is never trimmed. Every nonempty 
 
 HsonDocument has narrower semantics: `<style/>` or one nonempty string leaf; `<script src="..."/>` with no content. An explicit empty style leaf, inline script, and structural content under either tag reject at document admission. Whole quoted string interpolation, such as ``<style "${css}"/>``, can supply multiline CSS without multiline Hson literal syntax. Browser realization is separate and rejects stylesheet text that actual HTML parsing cannot preserve exactly.
 
-SVG character data retains decoded whitespace. SVG CDATA, processing instructions and ordinary
+SVG text nodes retain decoded whitespace. SVG CDATA, processing instructions and ordinary
 comments are trivia and can separate text nodes. The HTML `title` and `textarea`
 bodies treat markup-shaped text literally and decode the supported references.
 Their HSON wire format uses the same token grammar when a plain body cannot

@@ -1,9 +1,15 @@
 import type { HsonNode } from "../../src/core/types.ts";
-import { elem, named, root, str } from "./html-source-producer-fixtures.mts";
+import { elem, named, obj, root, str, val } from "./html-source-producer-fixtures.mts";
 
 const script = 'const x = "<b/> &amp; <!DOCTYPE html> <p hson:quid=1>";';
 
+export const structuralHtmlHostNames = ["br", "input", "script", "style", "svg", "textarea", "title"] as const;
+
 export const htmlXmlTrusted: ReadonlyArray<readonly [string, HsonNode]> = [
+  ...structuralHtmlHostNames.map(name => [
+    `<_hson_obj><${name}><_hson_val>-0</_hson_val></${name}></_hson_obj>`,
+    root(obj(named(name, obj(val(-0))))),
+  ] as const),
   ['<svg/><input disabled>', root(elem(named("svg"), {
     ...named("input"), $_attrs: { disabled: "disabled" },
   }))],

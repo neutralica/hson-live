@@ -109,8 +109,9 @@ function convert(
     inheritedSvg = false,
 ): HsonNode {
     const baseTag = el.tagName;
-    const svg = (!allowHsonTransit && el.namespaceURI === SVG_NS)
-        || markup_element_is_svg(el, inheritedSvg);
+    const member = parentTag === OBJ_TAG;
+    const svg = !member && ((!allowHsonTransit && el.namespaceURI === SVG_NS)
+        || markup_element_is_svg(el, inheritedSvg));
     const tagLower = baseTag.toLowerCase();
     const encoded = tagLower.startsWith(HTML_KEY_PREFIX);
     const foreign = el.namespaceURI !== null && el.namespaceURI !== HTML_NS && el.namespaceURI !== SVG_NS;
@@ -159,7 +160,7 @@ function convert(
     }
 
     // Transform tokens and literal native RAWTEXT share the same leaf representation.
-    if (!svg && (dec === "style" || dec === "script")) {
+    if (!member && !svg && (dec === "style" || dec === "script")) {
         if (Array.from(markup_children(el)).some(is_markup_element)) {
             _throw_transform_err("RAWTEXT elements cannot own element children", "parse-html");
         }

@@ -1,6 +1,7 @@
 import {
   HSON_META_MARKUP_PREFIX,
   HSON_META_TRANSIT_PREFIX,
+  OBJ_TAG,
   _TRANSIT_PREFIX,
 } from "../../../../core/constants.js";
 import { is_valid_hson_attribute_name } from "../../../../core/hson-name.js";
@@ -219,10 +220,11 @@ export function normalize_html_source_attributes(source: string, exactRuntimeIde
       if (++elements > MAX_ELEMENTS || contexts.length >= MAX_DEPTH) invalid("HTML/XML source exceeds element limits");
       const lower = current.name.toLowerCase();
       const parent = contexts.at(-1);
+      const member = parent?.name.toLowerCase() === OBJ_TAG;
       const authoredDefault = current.attributes.find(({ name }) => name === "xmlns")?.value;
       const htmlParent = parent === undefined || parent.html || parent.name.toLowerCase() === "foreignobject";
-      const svg = lower === "svg" || authoredDefault === SVG_NS
-        || (parent?.svg === true && parent.name.toLowerCase() !== "foreignobject");
+      const svg = !member && (lower === "svg" || authoredDefault === SVG_NS
+        || (parent?.svg === true && parent.name.toLowerCase() !== "foreignobject"));
       const html = !svg && !current.name.includes(":")
         && (authoredDefault === undefined ? htmlParent : authoredDefault === HTML_NS);
       const attributes = [...normalize_attributes(current.attributes, !html, exactRuntimeIdentity)];
@@ -243,7 +245,7 @@ export function normalize_html_source_attributes(source: string, exactRuntimeIde
           : transit ? ordinary_attr_transit_name(name) : name;
         header.push(` ${parserName}="${escape_attribute(value, !metadata && !namespace && (html || transit))}"`);
       }
-      const empty = current.empty || (html && is_html_void_element(lower));
+      const empty = current.empty || (!member && html && is_html_void_element(lower));
       header.push(empty ? "/>" : ">");
       output.push(header.join(""));
       cursor = current.end;
@@ -252,7 +254,7 @@ export function normalize_html_source_attributes(source: string, exactRuntimeIde
       }
       if (!empty) {
         contexts.push({ name: current.name, svg, html, prefixes });
-        if (html && /^(?:script|style|title|textarea)$/.test(lower)) {
+        if (!member && html && /^(?:script|style|title|textarea)$/.test(lower)) {
           const close = new RegExp(`</${lower}(?=[\\t\\n\\r />])`, "gi");
           close.lastIndex = cursor;
           const match = close.exec(source);
