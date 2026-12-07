@@ -3,7 +3,7 @@ import { qualify_document_material, qualify_flat_document_companions, take_quali
 import type { LiveMapLibraryBinding } from "./livemap.library.js";
 import { classify_data_root_mode, qualify_data_material, take_qualified_data_material, type QualifiedDataMaterial } from "./livemap.data-installation.js";
 import { assert_complete_document } from "../../internal/complete-document-validation.js";
-import { selector_for_quid } from "../livetree/managers/css-render.js";
+import { css_subject } from "../../internal/css/relative-selector.js";
 import { canonical_flat_correspondence, flat_document_fingerprint, type DocumentFlatEffect } from "./livemap.document.flat-effects.js";
 import { own_commit_description } from "./livemap.commit-description.js";
 import { encode_scoped_effect_graph_operation } from "./livemap.hosted.js";
@@ -1278,7 +1278,7 @@ function make_livemap_registry_engine(
             const candidate = candidate_for(library.identity);
             if (!is_aggregate_document_candidate(candidate)) return undefined;
             const subject = resolve_document_quad(candidate.root, candidate.overlay, library.documentQuads, name, undefined);
-            return subject === undefined ? undefined : selector_for_quid(subject.quid);
+            return subject === undefined ? undefined : { subject: css_subject("runtime", subject.quid), steps: [] };
           });
           if (operation === undefined) continue;
           write = { ...write, operation };

@@ -307,7 +307,7 @@ export function serialize_html(node: HsonNode | Primitive): string {
   const xmlString = serialize_xml(clone);
 
   // HTML boolean attrs: key="key" → key
-  const htmlString = xmlString.replace(/\b([^\s=]+)="\1"/g, '$1');
+  const htmlString = xmlString.replace(/\b([^\s=]+)="\1"/g, (match, name: string) => name.toLowerCase() === "style" ? match : name);
 
   return htmlString;
 

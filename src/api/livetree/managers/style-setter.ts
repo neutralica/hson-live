@@ -237,7 +237,7 @@ export function make_style_setter<TReturn>(
       }
       const normalized = prepare_style_map(map, adapters);
       if (adapters.applyMany) {
-        const values: Record<string, string | undefined> = {};
+        const values: Record<string, string | undefined> = Object.create(null);
         for (const [key, value] of Object.entries(normalized)) {
           if (value !== undefined && typeof value !== "string") throw new TypeError("Inline CSS requires declarations.");
           values[adapters.normalizeKey?.(key) ?? normalize_css_key(key)] = value;

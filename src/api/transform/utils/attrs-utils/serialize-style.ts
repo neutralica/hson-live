@@ -1,69 +1,21 @@
-// serialize-style.ts
+import { render_css_declaration_value, is_typed_css_value } from "../../../../core/inline-style.js";
+import { css_property } from "../../../../core/css-property-name.js";
+import { assert_css_declaration_syntax } from "../../../../internal/css/declaration-syntax.js";
 
-import { render_css_declaration_value } from "../../../../core/inline-style.js";
-import { canon_to_css_prop } from "./normalize-css.js";
-
-type StyleFormat = "inline" | "multiline";
-
-interface StyleSerializeOptions {
-  format?: StyleFormat;
-  indent?: string;
-  baseIndent?: string;
-}
-
-/** Inline storage/native projection, distinct from authored CSS identifiers. */
-export function inline_css_native_name(key: string): string {
-  return canon_to_css_prop(key);
-}
-
-
-
-/*******
- * Serialize a style object into a CSS declaration list string.
- *
- * Purpose:
- * - Converts an internal `StyleObject` (dictionary of properties → values)
- *   into a browser-compatible declaration list suitable for `style=""`
- *   or for emitting inline styles.
- *
- * Output format:
- * - Uses `kebab-case` property names for non-custom properties.
- * - Preserves custom properties (`--foo`) verbatim as keys.
- * - Produces declarations in a deterministic order (sorted by final key).
- * - Produces a compact string with:
- *   - one space after `:`
- *   - declarations separated by `"; "`
- *   - no trailing semicolon at the end
- *
- * Normalization:
- * - Skips null/undefined values.
- * - Trims stringified values.
- * - Skips empty values after trimming.
- *
- * Nested rule maps are not inline declarations and are rejected.
- *
- * @param style - Style object mapping property names to values (or undefined).
- * @returns A CSS declaration list string, or `""` when there is nothing to emit.
- *******/
-export function serialize_style(style: object | undefined): string {
-  if (!style || !Object.keys(style).length) { return ""; }
-
-  // CHANGE: normalize entries BEFORE sorting/serializing
-  const entries: Array<[string, string]> = [];
-  for (const [prop, raw] of Object.entries(style)) {
-    const rendered = render_css_declaration_value(raw);
-    if (rendered === null) continue;
-    if (rendered === undefined) throw new Error("Inline style contains an invalid declaration value.");
-    let v = rendered;
-    if (!v) continue;
-    const outKey = inline_css_native_name(prop);
-
-    entries.push([outKey, v]);
+/** Lower a stored declaration bag in deterministic native-name and storage-key order. */
+export function serialize_style(style: object): string {
+  const declarations: Array<{ key: string; property: string; value: string }> = [];
+  for (const [key, leaf] of Object.entries(style)) {
+    const property = css_property(key);
+    const value = render_css_declaration_value(leaf);
+    if (value === undefined) throw new TypeError("Invalid inline declaration value.");
+    if (typeof leaf === "string") assert_css_declaration_syntax(property, leaf);
+    else if (is_typed_css_value(leaf) && typeof leaf.value === "string") assert_css_declaration_syntax(property, leaf.value);
+    if (!value) continue;
+    assert_css_declaration_syntax(property, value);
+    declarations.push({ key, property, value });
   }
-
-  // CHANGE: sort deterministically after normalization
-  entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-
-  // CHANGE: no trailing semicolon; single-space after colon; single "; " between decls
-  return entries.map(([k, v]) => `${k}: ${v}`).join("; ");
+  const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
+  declarations.sort((a, b) => compare(a.property, b.property) || compare(a.key, b.key));
+  return declarations.map(({ property, value }) => property + ": " + value).join("; ");
 }

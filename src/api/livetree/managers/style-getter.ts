@@ -24,6 +24,7 @@ export type StyleGetterAdapters = Readonly<{
    * omit this and get an empty object from getMany().
    */
   readMany?: () => StyleGetMany;
+  normalizeKey?: (property: string) => string;
 }>;
 
 type ReservedGetSurfaceKey = "property" | "var" | "vars";
@@ -81,7 +82,7 @@ export function make_style_get_many(adapters: StyleGetterAdapters): () => StyleG
  */
 export function make_style_getter(adapters: StyleGetterAdapters): StyleGetter {
   const getProp = (prop: CssKey): string | undefined => {
-    const canon = normalize_css_key(prop);
+    const canon = (adapters.normalizeKey ?? normalize_css_key)(prop);
     return adapters.read(canon);
   };
 

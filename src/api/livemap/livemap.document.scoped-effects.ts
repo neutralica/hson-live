@@ -223,7 +223,7 @@ function applyPortable(before: PortableDocumentScopedLibrary, effect: DocumentSc
 
   const retiredRoots = new Set(effect.retired.map(scope => key(scope.root)));
   const activeOwners = new Set(before.scopes.subjects.filter(subject => !retiredRoots.has(key(subject.path))
-    && movePath(subject.path, operation, true) !== undefined).map(subject => `[hson\\:quad="${subject.name}"]`));
+    && movePath(subject.path, operation, true) !== undefined).map(subject => subject.name));
   const css = encode_portable_document_stylesheet(retire_part_styles_by_owner(decode_portable_document_stylesheet(before.css), owner => activeOwners.has(owner)));
   const needed = new Set(document_css_subject_identities(css, "inbound"));
   const oldSubjects = before.scopes.subjects.filter(subject => needed.has(subject.name)).map(subject => {
@@ -236,15 +236,9 @@ function applyPortable(before: PortableDocumentScopedLibrary, effect: DocumentSc
     // The existing complete codec validates exact CSS demands and ownership;
     // it is used here only to validate an incremental contribution.
     decode_document_scoped_library({ root: planned.root, scopes: { ...scopes, subjects: style.subjects }, css: style.css });
-    const owners = new Set(style.subjects.filter(s => createdRoots.has(key(s.path))).map(s => `[hson\\:quad="${s.name}"]`));
-    const checkOwners = (entries: typeof style.css.order, inherited = false): void => {
-      for (const entry of entries) {
-        if (entry.owner !== undefined && !owners.has(entry.owner)) fail();
-        const owned = inherited || entry.owner !== undefined;
-        if (entry.kind === "group") checkOwners(entry.entries, owned); else if (!owned) fail();
-      }
-    };
-    checkOwners(style.css.order); contributions.push(style);
+    const owners = new Set(style.subjects.filter(subject => createdRoots.has(key(subject.path))).map(subject => subject.name));
+    if (style.css.entries.some(entry => entry.owner === undefined || !owners.has(entry.owner.name))) fail();
+    contributions.push(style);
   }
   const paths = new Map(contributions.flatMap(style => style.subjects.map(subject => [key(subject.path), subject.path] as const)));
   const subjects = [...paths.values()].sort(compare_document_paths).map((path, index) => ({ path, name: scoped_disposable_subject_label(index), disposition: "disposable" as const }));

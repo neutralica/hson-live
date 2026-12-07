@@ -1,4 +1,3 @@
-import { selector_for_quid } from "../livetree/managers/css-render.js";
 import type { HsonNode } from "../../core/types.js";
 import { document_css_subject_identities, remap_portable_document_css_identities,
   translate_document_css_identities } from "../../internal/css/css-identity-translation.js";
@@ -49,28 +48,29 @@ export function qualify_document_scoped_companions(root: HsonNode, scopeInput: u
   if (demanded.size !== scopes.subjects.length || scopes.subjects.some(subject => !demanded.has(subject.name))) {
     throw new TypeError("Scoped CSS requires exact transport-subject correspondence.");
   }
-  // Normalize only subject references through the existing CSS parser. Authored
-  // scope names never participate, even when they textually equal these labels.
-  const canonicalCss = remap_portable_document_css_identities(css, new Map(scopes.subjects.map(subject => [subject.name, subject.name])));
-  assert_scoped_stylesheet_owners(scopes.occurrences, scopes.subjects, canonicalCss);
-  return Object.freeze({ root, scopes, css: canonicalCss });
+  assert_scoped_stylesheet_owners(scopes.occurrences, scopes.subjects, css);
+  return Object.freeze({ root, scopes, css });
 }
 
 /** Check explicit stylesheet owners against declared occurrence roots. @internal */
 export function assert_scoped_stylesheet_owners(occurrences: DocumentScopedQuadRecord["occurrences"],
   subjects: readonly Readonly<{ path: readonly number[]; name: string }>[], css: PortableDocumentStylesheetRecord): void {
-  const roots = new Set(occurrences.map(scope => JSON.stringify(scope.root)));
-  const owners = new Set(subjects.filter(subject => roots.has(JSON.stringify(subject.path)))
-    .map(subject => `[hson\\:quad="${subject.name}"]`));
-  assert_stylesheet_owners(css, owners);
-}
-
-function assert_stylesheet_owners(css: PortableDocumentStylesheetRecord, owners: ReadonlySet<string>): void {
-  const pending = [...css.order];
-  while (pending.length) {
-    const entry = pending.pop()!;
-    if (entry.owner !== undefined && !owners.has(entry.owner)) throw new TypeError("Part CSS owner must be a declared occurrence root.");
-    if (entry.kind === "group") pending.push(...entry.entries);
+  const roots = new Map(occurrences.map(scope => [JSON.stringify(scope.root), scope]));
+  const paths = new Map(subjects.map(subject => [subject.name, subject.path]));
+  for (const entry of css.entries) {
+    if (entry.owner === undefined) continue;
+    const owner = paths.get(entry.owner.name);
+    const occurrence = owner === undefined ? undefined : roots.get(JSON.stringify(owner));
+    if (occurrence === undefined) throw new TypeError("Part CSS owner must be a declared occurrence root.");
+    if (entry.kind !== "rule") continue;
+    if (typeof entry.selector === "string") throw new TypeError("A managed Part rule requires a structural subject.");
+    const target = entry.selector.subject;
+    const path = target === "part-root" ? undefined : paths.get(target.name);
+    const coordinate = JSON.stringify(path);
+    if (path === undefined || coordinate !== JSON.stringify(occurrence.root)
+      && !occurrence.bindings.some(binding => JSON.stringify(binding.path) === coordinate)) {
+      throw new TypeError("Part CSS subject must belong to its declared occurrence.");
+    }
   }
 }
 
@@ -78,8 +78,13 @@ function assert_stylesheet_owners(css: PortableDocumentStylesheetRecord, owners:
 export function assert_runtime_scoped_stylesheet(candidate: PreparedDocumentScopedLibrary,
   css = encode_portable_document_stylesheet(candidate.stylesheet)): void {
   const demanded = document_css_subject_identities(css, "outbound");
-  encode_document_scoped_quads(candidate.scopes, candidate, demanded);
-  assert_stylesheet_owners(css, new Set(candidate.scopes.occurrences.map(scope => selector_for_quid(scope.rootQuid))));
+  const scopes = encode_document_scoped_quads(candidate.scopes, candidate, demanded);
+  const subjects = scopes.subjects.map(subject => {
+    const name = candidate.overlay.quidAtPath(subject.path);
+    if (name === undefined) throw new TypeError("Unknown runtime CSS subject.");
+    return { name, path: subject.path };
+  });
+  assert_scoped_stylesheet_owners(scopes.occurrences, subjects, css);
 }
 
 /** Rename already qualified capture subjects independently of runtime issuance. @internal */

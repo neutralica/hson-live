@@ -160,7 +160,7 @@ function interpret_part_source(key: string, fields: ReadonlyMap<string, OrderedP
   const css = records.length ? encode_portable_document_stylesheet(merge_part_stylesheets(records)) : undefined;
   const rawEvents = fields.get("events");
   const events = rawEvents === undefined ? undefined : read_part_events(rawEvents, parseEvent);
-  if (css !== undefined) for (const name of document_css_subject_identities(css, "inbound")) {
+  if (css !== undefined) for (const name of document_css_subject_identities(css, "inbound", true)) {
     if (!names.has(name)) throw new TypeError(`Part stylesheet references missing local QUAD ${name}.`);
   }
   return Object.freeze({ key, root, ...(quads === undefined ? {} : { quads }), ...(css === undefined ? {} : { css }),

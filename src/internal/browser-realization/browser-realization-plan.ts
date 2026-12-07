@@ -244,8 +244,7 @@ export function lower_browser_attribute_value(
   const loweredName = namespace === "svg" ? canonical_svg_attr_name(name) : name.toLowerCase();
   if (value === true) return Object.freeze({ name: loweredName, value: "" });
   if (name === "style" && typeof value === "object") {
-    const cssText = serialize_style(value);
-    return cssText === "" ? undefined : Object.freeze({ name: loweredName, value: cssText });
+    return Object.freeze({ name: loweredName, value: serialize_style(value) });
   }
   return Object.freeze({ name: loweredName, value: String(value) });
 }

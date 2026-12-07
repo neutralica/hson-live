@@ -12,7 +12,6 @@ import {
 import { HsonAttrs, HsonMeta } from "../../../../core/types.js";
 import { define_materialized_property } from "../../../../core/projected-value-materialization.js";
 import { normalize_attr_ws } from "../attrs-utils/normalize_attrs_ws.js";
-import { parse_style_string } from "../attrs-utils/parse-style.js";
 import {
   decode_ordinary_attr_transit_name,
   is_ordinary_attr_transit_name,
@@ -56,7 +55,7 @@ const isPresenceAttr = (key: string, name: string, value: string): boolean => {
  *   path and rejects externally authored private names.
  * - Decodes generic ordinary-attribute transit names only for the string parser
  *   path and rejects externally authored private names.
- * - Normalizes style into a structured object via `parse_style_string`.
+ * - Preserves the native style attribute as text.
  * - Ignores XML namespace noise (`xmlns`, `xmlns:*`, `xml:*`) so HTML/SVG/XML
  *   sources don’t leak parser plumbing into Hson.
  * - Preserves SVG attribute names exactly as the DOM reports them. This keeps
@@ -195,9 +194,9 @@ export function parse_html_attrs(
       );
     }
 
-    // C) style → structured object
+    // C) style → opaque attribute text
     if (key === "style") {
-      (attrs as any).style = parse_style_string(v);
+      attrs.style = v;
       continue;
     }
 

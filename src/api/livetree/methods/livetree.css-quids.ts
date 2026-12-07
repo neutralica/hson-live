@@ -4,7 +4,7 @@ import { lookup_document_quad_internal } from "../../livemap/livemap.document.qu
 import { selector_for_quid } from "../managers/css-render.js";
 import { css_declaration } from "../../../core/css-map.js";
 import { normalizeName, normalizeSpec } from "./anim.js";
-import { scope_css_selector } from "../../../internal/css/relative-selector.js";
+import { scope_css_selector, render_css_selector } from "../../../internal/css/relative-selector.js";
 import { assert_mutation_publication_available } from "../lifecycle/mutation-publication.js";
 // css-for-quid.ts
 
@@ -58,7 +58,8 @@ function prepare_tree_css(
   scopeKey = "", ruleApi: CssRuleFacade = api_for_host(host),
 ): () => void {
   const writes: (() => void)[] = [];
-  visit_structured_css(map, selector, [], (target, scopes, property, value) => {
+  visit_structured_css(map, selector, [], (targetSelector, scopes, property, value) => {
+    const target = render_css_selector(targetSelector);
     if (target === selector && scopes.length === 0) { writes.push(() => apply(property, value)); return; }
     let api = ruleApi, key = scopeKey;
     for (const header of scopes) {

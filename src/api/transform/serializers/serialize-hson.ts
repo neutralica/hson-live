@@ -22,11 +22,12 @@ import { is_persisted_quid } from "../../../core/persisted-quid.js";
 import { is_valid_hson_attribute_name } from "../../../core/hson-name.js";
 import { hson_metadata_policy } from "../../../core/hson-metadata.js";
 import type { HsonMeta, HsonNode, Primitive } from "../../../core/types.js";
-import { serialize_style } from "../utils/attrs-utils/serialize-style.js";
 import { serialize_hson_tag_name } from "../utils/hson-utils/hson-tag-helpers.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
 import { _throw_transform_err } from "../utils/sys-utils/throw-transform-err.utils.js";
 import type { HsonCanonical } from "../transform.types.js";
+import { canonical_inline_style, is_typed_css_value } from "../../../core/inline-style.js";
+import { ordered_projected_object } from "../../../core/ordered-projected-value.js";
 import { serialize_canonical_hson_data } from "../../../core/hson-data-canonical-codec.js";
 import { is_document_quad_name } from "../../../internal/document-quad-name.js";
 import { is_projected_value_hson_node, projected_value_from_hson_node } from "../../../core/projected-value-graph.js";
@@ -125,9 +126,22 @@ function serializeAttribute(name: string, value: unknown, literalSigils?: Readon
       "serialize_hson.serializeAttribute",
     );
   }
-  if (name === "style" && value && typeof value === "object" && !Array.isArray(value)) {
-    const css = serialize_style(value as Record<string, string>);
-    return `${name}="${escape_hson_quoted_attr_value(css)}"`;
+  if (name === "style" && typeof value !== "string") {
+    const style = canonical_inline_style(value);
+    if (style === undefined) throw new TypeError("Invalid structured inline style.");
+    const object = ordered_projected_object(Object.entries(style).map(([key, leaf]) => {
+      if (is_typed_css_value(leaf)) {
+        if (Object.hasOwn(leaf, "unit") && leaf.unit === undefined) {
+          throw new TypeError("An explicit undefined CSS unit has no readable HSON representation.");
+        }
+        return [key, ordered_projected_object(leaf.unit === undefined
+          ? [["value", leaf.value]]
+          : [["value", leaf.value], ["unit", leaf.unit]])];
+      }
+      if (leaf === undefined || typeof leaf === "object" && leaf !== null) throw new TypeError("Invalid inline declaration.");
+      return [key, leaf];
+    }));
+    return name + "=" + serialize_canonical_hson_data(object, { noBreak: true });
   }
 
   if (typeof value !== "string") {
@@ -158,7 +172,7 @@ function emitAttrsAndMeta(
   const entries = Object.entries(node.$_attrs ?? {});
   const connector = node.$_tag.toLowerCase() === "hson-part";
   const isFlag = ([key, value]: readonly [string, unknown]): boolean =>
-    is_event_attachment_attribute(key) ? event_attachment_position(node, key) !== undefined : value === key && !(connector && is_part_scalar_qualifier(part_argument_name(key)?.kind));
+    is_event_attachment_attribute(key) ? event_attachment_position(node, key) !== undefined : key !== "style" && value === key && !(connector && is_part_scalar_qualifier(part_argument_name(key)?.kind));
   const valued = entries.filter(entry => !isFlag(entry)).sort(compareKeys);
   const flags = entries.filter(isFlag).sort(compareKeys);
   const terms = valued.map(([key, value]) => serializeAttribute(key, value, part_literal_sigils(node.$_attrs, key))).concat(flags.map(([key]) => key));

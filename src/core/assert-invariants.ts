@@ -526,8 +526,8 @@ export function assertNewShapeQuick(n: unknown, where: string): void {
 
     for (const [key, value] of attrsEntries) {
       const validPrimitive = value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean";
-      const validStyle = key === "style" && is_valid_inline_style(value);
-      if (!validPrimitive && !validStyle) {
+      const valid = key === "style" ? typeof value === "string" || is_valid_inline_style(value) : validPrimitive;
+      if (!valid) {
         throw new Error(`[NEW-only] malformed attribute value for "${key}" in ${where} at <${tag}>`);
       }
     }

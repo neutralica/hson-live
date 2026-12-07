@@ -29,7 +29,7 @@ import { ordered_projected_value_at } from "../../core/ordered-projected-value-m
 import { admit_hson_data_source } from "../data/hson-data-hson.js";
 import { materialize_projected_value } from "../../core/projected-value-materialization.js";
 import { document_css_subject_identities, omit_part_css_subjects } from "../../internal/css/css-identity-translation.js";
-import { scope_part_stylesheet } from "../../internal/css/part-stylesheet-authoring.js";
+import { scope_part_stylesheet } from "../../internal/css/part-stylesheet.js";
 import { DOCUMENT_SCOPED_QUAD_LIMITS, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import type { DocumentCssRecord } from "../../types/document-css.types.js";
 
@@ -330,7 +330,7 @@ export function expand_document_composition(
           try { if (argument.kind === "data") admit_hson_data_source(value); else documentInput(node, raw, value); }
           catch (cause) { throw new TypeError(`Invalid Part ${argument.kind} parameter ${JSON.stringify(argument.name)}.`, { cause }); }
         }
-      } else if (!parameter_scalar(value)) throw new TypeError("Part parameters require scalar values.");
+      } else if (raw === "style" || !parameter_scalar(value)) throw new TypeError("Part parameters require scalar values at unreserved attribute names.");
     }
     if (!inspectInterface) return;
     if (inspectInterface === "literal" && [attrs.lib ?? collection, attrs.at].some(value =>
@@ -454,7 +454,7 @@ export function expand_document_composition(
     let style: Occurrence["style"];
     if (coordinate !== null && source.css !== undefined) {
       charge(JSON.stringify(source.css));
-      for (const name of document_css_subject_identities(source.css, "inbound")) {
+      for (const name of document_css_subject_identities(source.css, "inbound", true)) {
         if (!landmarks.has(name)) throw new TypeError(`Enclosing exact-QUAD CSS cannot target an iterated subtree: ${JSON.stringify(name)}.`);
       }
       const demanded = new Map<HsonNode, string>();
@@ -682,7 +682,7 @@ export function expand_document_composition(
           if (operand.kind !== "literal" && typeof resolved === "string") charge(resolved);
           parameters.set(argument.name, { kind, value: resolved });
         } else if (argument.kind === "scalar") {
-          if (!parameter_scalar(value)) throw new TypeError(`Invalid hson-part parameter ${JSON.stringify(raw)}: expected a scalar.`);
+          if (raw === "style" || !parameter_scalar(value)) throw new TypeError(`Invalid hson-part parameter ${JSON.stringify(raw)}: expected a scalar at an unreserved attribute name.`);
           parameters.set(argument.name, { kind: "scalar", value });
         } else {
           if (typeof value !== "string") throw new TypeError(`Part data parameter ${JSON.stringify(raw)} requires serialized HsonData in ${context}.`);

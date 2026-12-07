@@ -1,5 +1,5 @@
 import { css_declaration } from "../../../core/css-map.js";
-import { canonical_css_selector, parse_style_selector } from "../../../internal/css/relative-selector.js";
+import { canonical_runtime_css_selector as canonical_css_selector, canonical_runtime_css_selector as parse_style_selector, render_css_selector } from "../../../internal/css/relative-selector.js";
 // global-css.ts
 
 import { CssGlobalsApi, CssRuleFacade, CssValue, GlobalRule, GlobalRuleHandle, GlobalVarFacade, MediaQueryInput, SupportsQueryInput } from "../../../types/css.types.js";
@@ -209,7 +209,8 @@ export class GlobalCss {
     const setter = make_style_setter<void>(undefined, {
       prepareStructured: map => {
         const writes: (() => void)[] = [];
-        visit_structured_css(map, selector, scopes, (target, context, property, value) => {
+        visit_structured_css(map, selector, scopes, (targetSelector, context, property, value) => {
+          const target = render_css_selector(targetSelector);
           const key = canonical_css_selector(target) === canonical_css_selector(selector) ? ruleKey : `sel:${canonical_css_selector(target)}`;
           const handle = this.rule(key, target, context);
           writes.push(() => handle.setProp(property, value));

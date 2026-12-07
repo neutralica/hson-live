@@ -1,3 +1,4 @@
+import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from "../../internal/browser-realization/document-css-anchors.js";
 import { ELEM_TAG, STR_TAG, VAL_TAG, HSON_META_QUID, ROOT_TAG } from "../../core/constants.js";
 import { canonical_hson_graph_difference } from "../../core/canonical-hson-equal.js";
 import { canonical_public_attrs_equal, decode_public_attrs } from "../../core/public-attrs.js";
@@ -1884,7 +1885,7 @@ function validate_dom_attrs(
     }
   }
   for (const name of element.getAttributeNames()) {
-    if (name === HSON_QUID_MARKUP_NAME) continue;
+    if (name === HSON_QUID_MARKUP_NAME || name === DOCUMENT_CSS_ANCHOR && document_css_anchor_matches(element)) continue;
     if (!expectedNames.has(name)) {
       throw new DocumentMirrorError(
         DOCUMENT_MIRROR_UPDATE_FAILED_ERROR_CODE,

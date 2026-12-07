@@ -1,33 +1,45 @@
-import type { CssMap, CssMapInputCheck, CssDeclarationValue } from "../core/style.types.js";
+import type { CssMap, CssMapInputCheck, CssDeclarationValue, AllowedStyleKey } from "../core/style.types.js";
 import type { PropertyManager } from "./at-property.types.js";
 import type { KeyframesManager } from "./keyframes.types.js";
 import type { PropertyRegistration } from "./at-property.types.js";
 import type { KeyframeSelector } from "./keyframes.types.js";
 
-/** Structural wrapper occurrence; identity is its position, never a runtime identifier. */
-export type DocumentCssOrderEntry = Readonly<{
-  /** Exact subject selector owning this generated contribution; translated with CSS. */
-  owner?: string;
-} & (
-  | { kind: "rule"; ruleKey: string; scopes: readonly string[] }
-  | { kind: "property"; name: string }
-  | { kind: "keyframes"; name: string }
+/** Graph correspondence supplies these references. Ordinary selector text carries no subjects. */
+export type DocumentCssSubject = Readonly<{ space: "portable" | "runtime"; name: string }>;
+export type DocumentCssSelector = string | Readonly<{
+  subject: DocumentCssSubject | "part-root";
+  steps: readonly DocumentCssSelectorStep[];
+}>;
+export type DocumentCssSelectorStep = Readonly<
+  | { kind: "pseudo"; value: string }
+  | { kind: "self" | "child" | "descendant"; value: string }
+>;
+
+export type DocumentCssDeclarationPairs = readonly (readonly [string, string])[];
+export type DocumentCssRuleRecord = Readonly<{
+  kind: "rule";
+  ruleKey: string;
+  selector: DocumentCssSelector;
+  scopes: readonly string[];
+  declarations: DocumentCssDeclarationPairs;
+}>;
+export type DocumentCssKeyframesRecord = Readonly<{
+  name: string;
+  steps: readonly Readonly<{ at: KeyframeSelector; declarations: DocumentCssDeclarationPairs }>[];
+}>;
+
+/** Each contribution has its own native position and optional occurrence owner. */
+export type DocumentCssOrderEntry = Readonly<{ owner?: DocumentCssSubject } & (
+  | DocumentCssRuleRecord
+  | { kind: "property"; definition: PropertyRegistration }
+  | { kind: "keyframes"; definition: DocumentCssKeyframesRecord }
   | { kind: "text"; text: string }
-  | { kind: "group"; header: string; entries: readonly DocumentCssOrderEntry[] }
 )>;
 
-/** Structured, DOM-free capture and commit payload; ordinary authors use the facade. */
+/** Versioned, ordered, DOM-free capture and commit payload. */
 export type DocumentCssRecord = Readonly<{
-  rules: readonly Readonly<{
-    ruleKey: string; selector: string; scopes: readonly string[];
-    declarations: readonly (readonly [string, string])[];
-  }>[];
-  properties: readonly PropertyRegistration[];
-  keyframes: readonly Readonly<{
-    name: string;
-    steps: readonly Readonly<{ at: KeyframeSelector; declarations: readonly (readonly [string, string])[] }>[];
-  }>[];
-  order: readonly DocumentCssOrderEntry[];
+  format: "hson-document-css-2";
+  entries: readonly DocumentCssOrderEntry[];
 }>;
 
 /** Browser-independent value vocabulary used by document stylesheet authoring. */
@@ -41,7 +53,7 @@ export type DocumentCssMediaQuery = string | Readonly<{
 export type DocumentCssSupportsQuery = string | Readonly<Record<string, string | number | boolean>>;
 
 /** The proxy supports arbitrary CSS property spellings, with a var helper. */
-export type DocumentCssSetSurface = Readonly<Record<string, (value: DocumentCssValue) => void>
+export type DocumentCssSetSurface = Readonly<Record<AllowedStyleKey | (string & {}), (value: DocumentCssValue) => void>
   & { var: (name: string, value: DocumentCssValue) => void }>;
 
 export type DocumentCssRuleHandle = Readonly<{

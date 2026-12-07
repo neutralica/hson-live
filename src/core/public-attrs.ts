@@ -25,8 +25,8 @@ export function decode_public_attr_value(
   name: string,
   value: unknown,
 ): CanonicalPublicAttrValue | undefined {
-  if (is_finite_primitive(value)) return value;
-  return name === "style" ? canonical_inline_style(value) : undefined;
+  if (name === "style") return typeof value === "string" ? value : canonical_inline_style(value);
+  return is_finite_primitive(value) ? value : undefined;
 }
 
 /** Validate, detach, freeze, and deterministically order a complete attrs bag. */

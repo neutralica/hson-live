@@ -1571,6 +1571,25 @@ class HsonScanner {
       this.rejectLegacyBacktick();
     }
 
+    if (!startsWithSlot && name === "style" && this.peek() === "<") {
+      const valueStart = this.position();
+      const boundary = this.structuralBoundary(valueStart);
+      if (boundary.kind !== CLOSE_KIND.obj) {
+        this.fail("Expected a HSON object for structured style.", valueStart, "HSON_ELEMENT_ATTRIBUTE_VALUE_INVALID");
+      }
+      const nextSlot = this.templateSlots[this.nextSlot]?.offset;
+      if (nextSlot !== undefined && nextSlot < boundary.end) this.rejectSlot("a structured style attribute");
+      while (this.index < boundary.end) this.consume();
+      const end = this.previousPosition();
+      const attr: RawAttr = { name, value: { text: this.source.slice(valueStart.index, boundary.end), quoted: false, styleObject: true }, start, end };
+      this.collector?.recordAttribute(attr, {
+        coverage: { start: start.index, end: boundary.end },
+        name: { start: start.index, end: start.index + name.length },
+        value: { start: valueStart.index, end: boundary.end },
+      });
+      return attr;
+    }
+
     const operand = classifyAttributeOperand(this.source, this.index, { tag, name });
     if (!startsWithSlot && operand.kind === "quoted") {
       const valueStart = this.position();

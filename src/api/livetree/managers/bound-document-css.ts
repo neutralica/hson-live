@@ -1,3 +1,5 @@
+import { DOCUMENT_CSS_ANCHOR, project_document_css_anchor, release_document_css_anchor } from "../../../internal/browser-realization/document-css-anchors.js";
+import { get_el_for_node } from "../utils/node-map-helpers.js";
 import type { LiveMapDocumentBindingSource } from "../../../types/livemap.types.js";
 import type { CssGlobalHandle, CssGlobalRuleHandle, CssRuleFacade, CssMap } from "../../../types/css.types.js";
 import type { DocumentCssRuleFacade, DocumentCssRuleHandle, DocumentCssValue } from "../../../types/document-css.types.js";
@@ -64,6 +66,9 @@ export function bind_document_css_tree(
   styles.forEach(mark_runtime_infrastructure);
   // Previous demand is only a derived projection checkpoint, never identity authority.
   let subjects = new Set<string>();
+  const anchorNamespace = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const anchorToken = (quid: string): string => anchorNamespace + "-" + quid;
+  const anchors = new Map<string, Element>();
   const projectSubject = (quid: string, required: boolean): void => {
     const node = runtime.quidToNode.get(quid);
     const registration = node === undefined ? undefined : document_binding_for_node(node);
@@ -73,6 +78,13 @@ export function bind_document_css_tree(
     }
     if (registration.projectCssIdentity === undefined) throw new Error("Document CSS subject cannot project native identity.");
     registration.projectCssIdentity(required);
+    const element = node === undefined ? undefined : get_el_for_node(node);
+    if (required && element !== undefined) {
+      const previous = anchors.get(quid);
+      if (previous !== undefined && previous !== element) release_document_css_anchor(previous, anchorToken(quid));
+      anchors.set(quid, element);
+      project_document_css_anchor(element, anchorToken(quid));
+    }
   };
   let lifecycle: "active" | "disposing" | "disposed" = "active";
   let pending = false, running = false, requested = false, queued = false;
@@ -81,7 +93,8 @@ export function bind_document_css_tree(
   const reconcilePass = (): void => {
     const phase = lifecycle;
     const state = phase === "active" ? document_css_state_internal(document) : undefined;
-    const next = state === undefined ? [] : render_portable_document_stylesheet_carriers(state);
+    const next = state === undefined ? [] : render_portable_document_stylesheet_carriers(state,
+      subject => "[" + DOCUMENT_CSS_ANCHOR.replace(":", "\\:") + '="' + anchorToken(subject.name) + '"]');
     const demanded = new Set(state === undefined ? [] : document_css_subject_identities(encode_portable_document_stylesheet(state), "outbound"));
     const current = (): boolean => phase === lifecycle;
     // Add before switching styles; remove obsolete identity only after the old
@@ -133,7 +146,15 @@ export function bind_document_css_tree(
     if (current() && !matches()) failures.push(new Error("Owned CSS carriers do not match the accepted stylesheet."));
     if (failures.length) throw new AggregateError(failures, "Document CSS carrier reconciliation is incomplete.");
     if (!current()) return;
-    for (const quid of subjects) if (!demanded.has(quid) && lifecycle === "active") projectSubject(quid, false);
+    for (const quid of subjects) {
+      if (demanded.has(quid)) continue;
+      const element = anchors.get(quid);
+      if (element !== undefined) {
+        release_document_css_anchor(element, anchorToken(quid));
+        anchors.delete(quid);
+      }
+      if (lifecycle === "active") projectSubject(quid, false);
+    }
     // Identity removal invokes custom-element reactions too. Consult authority
     // and verify native state AFTER the final mutation, before clearing demand.
     if (!current() || phase === "active" && state !== document_css_state_internal(document)) {
@@ -226,6 +247,13 @@ export function bind_document_css_tree(
     offRetry();
     offRetirement?.();
     deactivate();
+    const failures: unknown[] = [cause];
+    for (const [quid, element] of anchors) {
+      try { release_document_css_anchor(element, anchorToken(quid)); }
+      catch (error) { failures.push(error); }
+    }
+    anchors.clear();
+    if (failures.length > 1) throw new AggregateError(failures, "Document CSS startup rollback failed.");
     throw cause;
   }
   binding.prepareReuse = (selected, root, assertCurrent) => {

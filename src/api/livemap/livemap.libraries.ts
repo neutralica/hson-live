@@ -9,7 +9,7 @@ import type { DocumentAuthoring } from "./livemap.document.authoring.js";
 import { read_live_map_authoring, type LiveMapAuthoring } from "./livemap.authoring-capability.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
-import { selector_for_quid } from "../livetree/managers/css-render.js";
+import { css_subject } from "../../internal/css/relative-selector.js";
 import { assert_part_public_path } from "../../core/part-css-access.js";
 import { normalize_part_css_authoring, part_object_boundary } from "../../core/part-css-authoring.js";
 import { document_markup, document_hson } from "../../internal/document-representation.js";
@@ -1160,7 +1160,7 @@ function make_livemap_library_receiver(
       if (entry === undefined) throw new Error(`Unknown composition source Library ${JSON.stringify(sourceName)}.`);
       if (entry.family !== "document") throw new TypeError(`Composition source Library ${JSON.stringify(sourceName)} is not a document.`);
       const css = aggregate.stylesheet(entry.identity);
-      if (css.rules.length || css.properties.length || css.keyframes.length || css.order.length) {
+      if (css.entries.length) {
         throw new Error(`Composition source Library ${JSON.stringify(sourceName)} has a managed stylesheet; transfer is not supported.`);
       }
       if (aggregate.documentScopes(entry.identity) !== undefined) {
@@ -2050,7 +2050,7 @@ function make_document_library(
       commitCss,
       name => {
         const subject = aggregate.documentQuad(library.identity, name, undefined);
-        return subject === undefined ? undefined : selector_for_quid(subject.quid);
+        return subject === undefined ? undefined : { subject: css_subject("runtime", subject.quid), steps: [] };
       },
     ),
     root: () => clone_node(root()),

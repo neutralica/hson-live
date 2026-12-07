@@ -1,4 +1,4 @@
-import { managed_css_priority, trim_managed_css } from "./managed-css-lexical.js";
+import { trim_managed_css } from "./managed-css-lexical.js";
 import { canon_to_css_prop } from "../../api/transform/utils/attrs-utils/normalize-css.js";
 
 /** Order is assigned on first rule write by the owning stylesheet. */
@@ -29,9 +29,8 @@ export function render_global_css_rule(selector: string, decls: Readonly<Record<
       const value = decls[key] === undefined ? undefined : trim_managed_css(decls[key]);
       if (value === undefined) return "";
       const property = canon_to_css_prop(key);
-      const { important, value: plain } = managed_css_priority(value);
       // Declaration values are authored CSS, including content expressions.
-      return `${property}:${plain}${important ? " !important" : ""};`;
+      return property + ":" + value + ";";
     }).join("");
   return body ? `${selector}{${body}}` : "";
 }

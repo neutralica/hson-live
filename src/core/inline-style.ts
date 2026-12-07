@@ -1,5 +1,7 @@
 import { trim_css_value_boundary } from "./css-value-boundary.js";
 import type { HsonAttrs } from "./types.js";
+
+type InlineStyleMap = Exclude<HsonAttrs["style"], string | undefined>;
 import type { CssValue } from "./style.types.js";
 import {
   has_inherited_property,
@@ -20,7 +22,7 @@ function is_plain_record(value: unknown): value is Readonly<Record<string, unkno
 
 function inspect_typed_css_value(value: unknown): InspectedTypedCssValue | undefined {
   if (!is_plain_record(value)) return undefined;
-  const keys = Object.keys(value);
+  const keys = Reflect.ownKeys(value);
   if (keys.some((key) => key !== "value" && key !== "unit")) return undefined;
 
   const inspectedValue = own_enumerable_data_property(value, "value");
@@ -52,12 +54,14 @@ export function is_css_declaration_value(value: unknown): value is CssValue | bo
 }
 
 /** Validate and detach the flat canonical inline-style domain. */
-export function canonical_inline_style(value: unknown): HsonAttrs["style"] {
+export function canonical_inline_style(value: unknown): InlineStyleMap | undefined {
   if (!is_plain_record(value)) return undefined;
-  const style: NonNullable<HsonAttrs["style"]> = {};
-  for (const key of Object.keys(value).sort()) {
+  const keys = Reflect.ownKeys(value);
+  if (!keys.every(key => typeof key === "string")) return undefined;
+  const style: InlineStyleMap = {};
+  for (const key of keys.sort()) {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (descriptor === undefined || !Object.hasOwn(descriptor, "value")) return undefined;
+    if (descriptor === undefined || !descriptor.enumerable || !Object.hasOwn(descriptor, "value")) return undefined;
     const item = descriptor.value;
     if (item === undefined || !is_css_declaration_value(item)) return undefined;
     const typed = inspect_typed_css_value(item);

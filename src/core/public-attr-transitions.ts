@@ -19,7 +19,7 @@ export function canonical_attr_is_flag(
   attrs: CanonicalPublicAttrs,
   name: string,
 ): boolean {
-  return Object.prototype.hasOwnProperty.call(attrs, name) && attrs[name] === name;
+  return name !== "style" && Object.hasOwn(attrs, name) && attrs[name] === name;
 }
 
 /** Plan one complete canonical bag after setting one attribute. */

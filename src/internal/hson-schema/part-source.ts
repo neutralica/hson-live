@@ -833,7 +833,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const ranges = attributeRanges.get(attr), name = ranges?.name === undefined ? undefined : map(ranges.name);
             if (name === undefined) return [];
             const valueRange = ranges?.value === undefined ? undefined : map(ranges.value);
-            const value = attr.name.toLowerCase() === PART_DECLARATION ? undefined : split_attrs_meta([attr]).attrs[attr.name];
+            const reservedStyle = attr.name === "style";
+            const value = reservedStyle || attr.name.toLowerCase() === PART_DECLARATION ? undefined : split_attrs_meta([attr]).attrs[attr.name];
             const argument = part_argument_name(attr.name);
             const directSlots = attr.value?.direct === true && attr.value.text === "" && argument?.kind === "data"
               ? slots.filter(slot => attr.start.index <= slot.offset && slot.offset <= attr.end.index) : [];
@@ -847,7 +848,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 scalarLiteral = part_scalar_operand(kind, value, attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined).kind === "literal";
               } catch (cause) { scalarIssue = cause instanceof Error ? cause.message : String(cause); }
             }
-            const dynamicValue: true | undefined = attr.value?.direct === true || typeof value === "string" && (scalarLiteral === undefined ? has_part_reference(value) : !scalarLiteral) ? true : undefined;
+            const dynamicValue: true | undefined = !reservedStyle && (attr.value?.direct === true
+              || typeof value === "string" && (scalarLiteral === undefined ? has_part_reference(value) : !scalarLiteral)) ? true : undefined;
             const references = attr.value?.direct !== true && typeof value === "string" && (attr.name === "at" || attr.name === "lib")
               && has_part_reference(value) ? part_placeholder_matches(value) : undefined;
             return [{ name: attr.name, nameLocation: name, ...(valueRange === undefined ? {} : { valueLocation: valueRange }),

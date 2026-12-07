@@ -1,3 +1,4 @@
+import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from "./document-css-anchors.js";
 import type { HsonNode } from "../../core/types.js";
 import {
   BROWSER_HTML_NAMESPACE,
@@ -246,6 +247,7 @@ function validate_attrs(plan: BrowserRealizationElement | BrowserRealizationWrap
     }
   }
   for (const name of element.getAttributeNames()) {
+    if (ignoreRuntimeQuid && name === DOCUMENT_CSS_ANCHOR && document_css_anchor_matches(element)) continue;
     if ((!ignoreRuntimeQuid || name !== "hson:quid") && !expected.has(name)) {
       throw new Error(`Existing <${plan.localName}> contains unplanned attribute ${JSON.stringify(name)}.`);
     }

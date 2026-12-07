@@ -1,40 +1,45 @@
-import { managed_css_rule_key, structured_managed_property, trim_managed_css } from "../../internal/css/managed-css-lexical.js";
+import { managed_css_rule_key, managed_css_group_header, trim_managed_css } from "../../internal/css/managed-css-lexical.js";
 import type { CssMap } from "../../types/css.types.js";
 import { css_declaration, css_property, normalize_css_map } from "../../core/css-map.js";
 import { visit_structured_css } from "../../internal/css/structured-css.js";
-import type { DocumentCssHandle, DocumentCssRuleFacade, DocumentCssRuleHandle, DocumentCssValue } from "../../types/document-css.types.js";
+import type { DocumentCssHandle, DocumentCssRuleFacade, DocumentCssRuleHandle, DocumentCssValue, DocumentCssSelector } from "../../types/document-css.types.js";
 import type { LiveMapCssOp, LiveMapCssUnitOp } from "../../types/livemap.types.js";
 import type { PropertyInput, PropertyRegistration, CssCustomPropName } from "../../types/at-property.types.js";
 import type { KeyframesInput, KeyframesDef } from "../../types/keyframes.types.js";
 import { normalize_css_var_name } from "../../internal/css/css-var-name.js";
-import { canonical_css_selector, parse_style_selector } from "../../internal/css/relative-selector.js";
+import { canonical_css_selector } from "../../internal/css/relative-selector.js";
 import { mediaToAtRule, convertSupportsToAt as convertSupportsToAtRule } from "../../internal/css/global-css-scopes.js";
 import { canonical_property_registration } from "../../internal/css/property-registration.js";
 import { canonical_keyframes_definition } from "../../internal/css/keyframes-definition.js";
-import { render_scoped_global_css_rule } from "../../internal/css/global-css-text.js";
 import { opaque_document_stylesheet } from "../../internal/css/opaque-stylesheet.js";
 import {
-  encode_portable_document_stylesheet,
+  decode_document_keyframes,
+  document_stylesheet_rules,
+  render_document_css_rule,
+  encode_document_keyframes,
   render_portable_document_stylesheet,
   set_portable_document_declaration,
-  drop_portable_document_rule,
   type PortableDocumentStylesheet,
-  type PortableDocumentStylesheetRecord,
+  type PortableDocumentRule,
 } from "../../internal/css/portable-document-stylesheet.js";
 
 const VAR_RULE_KEY = "global-vars::root";
-type RuleRecord = PortableDocumentStylesheetRecord["rules"][number];
+type RuleRecord = PortableDocumentRule;
 
 /** LiveMap owns the state and transition; this facade owns no revision or CSS cache. */
 export function make_livemap_document_css(
   read: () => PortableDocumentStylesheet,
   commit: (operation: LiveMapCssOp) => void,
-  resolveSubject?: (name: string) => string | undefined,
+  resolveSubject?: (name: string) => DocumentCssSelector | undefined,
 ): DocumentCssHandle {
+  const rules = (state: PortableDocumentStylesheet = read()) => document_stylesheet_rules(state).filter(item => item.owner === undefined);
+  const properties = () => read().entries.flatMap(item => item.kind === "property" && item.owner === undefined ? [item.definition] : []);
+  const frames = () => read().entries.flatMap(item => item.kind === "keyframes" && item.owner === undefined ? [item.definition] : []);
+  const varDeclarations = () => rules().find(item => item.ruleKey === VAR_RULE_KEY && !item.scopes.length)?.declarations ?? [];
   const rule_identity = (rule: RuleRecord): string => JSON.stringify([rule.scopes, rule.ruleKey]);
   const changed_units = (before: PortableDocumentStylesheet, after: PortableDocumentStylesheet): LiveMapCssUnitOp[] => {
-    const oldRules = encode_portable_document_stylesheet(before).rules;
-    const newRules = encode_portable_document_stylesheet(after).rules;
+    const oldRules = rules(before);
+    const newRules = rules(after);
     const oldByKey = new Map(oldRules.map((rule) => [rule_identity(rule), rule]));
     const newByKey = new Map(newRules.map((rule) => [rule_identity(rule), rule]));
     const units: LiveMapCssUnitOp[] = [];
@@ -51,24 +56,12 @@ export function make_livemap_document_css(
     if (units.length === 1) commit(units[0]!);
     else if (units.length > 1) commit({ domain: "css", kind: "batch", operations: units });
   };
-  // Portable identity translation preserves opaque rule keys. Reuse the
-  // receiving record selected by the canonical selector/scopes, including
-  // selector-generated keys whose subject spelling belongs to its source runtime.
-  const selector_key = (state: PortableDocumentStylesheet, selector: string, scopes: readonly string[]): string => {
-    const canonical = canonical_css_selector(selector), context = JSON.stringify(scopes);
-    const key = `sel:${canonical}`;
-    if (state.rules.some(rule => rule.ruleKey === key && JSON.stringify(rule.scopes) === context)) return key;
-    const matches = state.rules.filter(rule => rule.ruleKey.startsWith("sel:")
-      && JSON.stringify(rule.scopes) === context && canonical_css_selector(rule.selector) === canonical);
-    if (matches.length > 1) throw new TypeError("Ambiguous canonical CSS selector rule.");
-    return matches[0]?.ruleKey ?? key;
-  };
+  const selector_key = (selector: string): string => "sel:" + canonical_css_selector(selector);
   const rule = (rawKey: string, rawSelector: string, scopes: readonly string[]): DocumentCssRuleHandle => {
     const ruleKey = managed_css_rule_key(rawKey);
-    const selector = trim_managed_css(rawSelector);
+    const selector = canonical_css_selector(rawSelector);
     if (!ruleKey || !selector) throw new TypeError("Document CSS rule key and selector must be nonempty.");
-    parse_style_selector(selector);
-    if (ruleKey.startsWith("stylesheet:")) throw new TypeError("The stylesheet: rule key prefix is reserved for parsed CSS rules.");
+    if ((ruleKey.startsWith("stylesheet:") || ruleKey.startsWith("nested:"))) throw new TypeError("The stylesheet: rule key prefix is reserved for parsed CSS rules.");
     const write = (property: string, value: DocumentCssValue): void => {
       const before = read();
       const after = set_portable_document_declaration(before, ruleKey, selector, css_property(property),
@@ -92,8 +85,8 @@ export function make_livemap_document_css(
         const normalized = normalize_css_map(map);
         const before = read();
         let after = before;
-        visit_structured_css(normalized, selector, scopes, (target, context, property, value) => {
-          const key = canonical_css_selector(target) === canonical_css_selector(selector) ? ruleKey : selector_key(after, target, context);
+        visit_structured_css(normalized, selector, scopes, (target, context, property, value, address) => {
+          const key = address.length === 0 ? ruleKey : typeof target === "string" ? selector_key(target) : "nested:" + JSON.stringify([ruleKey, ...address]);
           after = set_portable_document_declaration(after, key, target, property, value, context);
         }, resolveSubject);
         publish_rules(before, after);
@@ -114,22 +107,22 @@ export function make_livemap_document_css(
     },
     value: (name) => {
       const normalized = normalize_css_var_name(name);
-      return normalized === undefined ? undefined : read().rules.find((item) => item.ruleKey === VAR_RULE_KEY && item.scopes.length === 0)?.declarations[normalized];
+      return normalized === undefined ? undefined : varDeclarations().find(([key]) => key === normalized)?.[1];
     },
     remove: (name) => {
       const normalized = normalize_css_var_name(name);
       if (normalized) rule(VAR_RULE_KEY, ":root", []).remove(normalized);
     },
     clear: () => { commit({ domain: "css", kind: "rule", ruleKey: VAR_RULE_KEY, scopes: [] }); },
-    list: () => Object.keys(read().rules.find((item) => item.ruleKey === VAR_RULE_KEY && item.scopes.length === 0)?.declarations ?? {}).sort() as `--${string}`[],
+    list: () => varDeclarations().map(([key]) => key).sort() as `--${string}`[],
   };
   const scoped = (scopes: readonly string[]): DocumentCssRuleFacade => ({
     rule: (key, selector) => rule(key, selector, scopes),
-    sel: (selector) => rule(selector_key(read(), selector, scopes), selector, scopes),
+    sel: (selector) => rule(selector_key(selector), selector, scopes),
     var: vars,
-    scope: (_name, atRule) => scoped([...scopes, trim_managed_css(atRule)]),
-    media: (query) => scoped([...scopes, mediaToAtRule(query)]),
-    supports: (condition) => scoped([...scopes, convertSupportsToAtRule(condition)]),
+    scope: (_name, atRule) => scoped([...scopes, managed_css_group_header(atRule)]),
+    media: (query) => scoped([...scopes, managed_css_group_header(mediaToAtRule(query))]),
+    supports: (condition) => scoped([...scopes, managed_css_group_header(convertSupportsToAtRule(condition))]),
     layer: (name) => scoped([...scopes, `@layer ${trim_managed_css(name)}`]),
   });
   const root = scoped([]);
@@ -144,46 +137,44 @@ export function make_livemap_document_css(
         ({ domain: "css", kind: "property", name: definition.name, definition })) });
     },
     unregister: (name: CssCustomPropName) => { commit({ domain: "css", kind: "property", name }); },
-    has: (name: CssCustomPropName) => read().properties.some((item) => item.name === name),
-    get: (name: CssCustomPropName): PropertyRegistration | undefined => read().properties.find((item) => item.name === name),
+    has: (name: CssCustomPropName) => properties().some((item) => item.name === name),
+    get: (name: CssCustomPropName): PropertyRegistration | undefined => properties().find((item) => item.name === name),
   };
   const keyframes: DocumentCssHandle["keyframes"] = {
     set: (input: KeyframesInput) => {
-      const definition = canonical_keyframes_definition(input);
-      const encoded = { name: definition.name, steps: definition.steps.map((step) => ({ at: step.at,
-        declarations: Object.entries(step.decls).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, value]): readonly [string, string] => [structured_managed_property(key), value]) })) };
-      commit({ domain: "css", kind: "keyframes", name: definition.name, definition: encoded });
+      const definition = encode_document_keyframes(canonical_keyframes_definition(input));
+      commit({ domain: "css", kind: "keyframes", name: definition.name, definition });
     },
     setMany: (inputs: readonly KeyframesInput[]) => {
-      const definitions = inputs.map(canonical_keyframes_definition);
-      if (definitions.length) commit({ domain: "css", kind: "batch", operations: definitions.map((definition) => {
-        const encoded = { name: definition.name, steps: definition.steps.map((step) => ({ at: step.at,
-          declarations: Object.entries(step.decls).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, value]): readonly [string, string] => [structured_managed_property(key), value]) })) };
-        return { domain: "css", kind: "keyframes", name: definition.name, definition: encoded };
-      }) });
+      const definitions = inputs.map(input => encode_document_keyframes(canonical_keyframes_definition(input)));
+      if (definitions.length) commit({ domain: "css", kind: "batch", operations: definitions.map(definition =>
+        ({ domain: "css", kind: "keyframes", name: definition.name, definition })) });
     },
     delete: (name: string) => { commit({ domain: "css", kind: "keyframes", name: trim_managed_css(name) }); },
-    has: (name: string) => read().keyframes.some((item) => item.name === trim_managed_css(name)),
-    get: (name: string): KeyframesDef | undefined => read().keyframes.find((item) => item.name === trim_managed_css(name)),
+    has: (name: string) => frames().some((item) => item.name === trim_managed_css(name)),
+    get: (name: string): KeyframesDef | undefined => {
+      const definition = frames().find(item => item.name === trim_managed_css(name));
+      return definition === undefined ? undefined : decode_document_keyframes(definition);
+    },
   };
   return Object.freeze({ ...root, var: vars, atProperty, keyframes,
     stylesheet: (cssText: string): void => {
       commit({ domain: "css", kind: "replace", stylesheet: opaque_document_stylesheet(cssText) });
     },
     drop: (ruleKey: string) => {
-      const units = read().rules.filter((item) => item.ruleKey === managed_css_rule_key(ruleKey)).map((item): LiveMapCssUnitOp =>
+      const units = rules().filter((item) => item.ruleKey === managed_css_rule_key(ruleKey)).map((item): LiveMapCssUnitOp =>
         ({ domain: "css", kind: "rule", ruleKey: item.ruleKey, scopes: item.scopes }));
       if (units.length === 1) commit(units[0]!);
       else if (units.length > 1) commit({ domain: "css", kind: "batch", operations: units });
     },
     clearAll: () => { commit({ domain: "css", kind: "clear-all" }); },
-    has: (ruleKey: string) => read().rules.some((item) => item.ruleKey === managed_css_rule_key(ruleKey)),
-    list: () => [...new Set(read().rules.map((item) => item.ruleKey))].sort(),
+    has: (ruleKey: string) => rules().some((item) => item.ruleKey === managed_css_rule_key(ruleKey)),
+    list: () => [...new Set(rules().map((item) => item.ruleKey))].sort(),
     get: (ruleKey: string) => {
-      const rules = read().rules;
-      const item = rules.find((rule) => rule.ruleKey === managed_css_rule_key(ruleKey) && rule.scopes.length === 0)
-        ?? rules.find((rule) => rule.ruleKey === managed_css_rule_key(ruleKey));
-      return item === undefined ? undefined : render_scoped_global_css_rule(item.selector, item.declarations, item.scopes, true);
+      const matches = rules();
+      const item = matches.find((rule) => rule.ruleKey === managed_css_rule_key(ruleKey) && rule.scopes.length === 0)
+        ?? matches.find((rule) => rule.ruleKey === managed_css_rule_key(ruleKey));
+      return item === undefined ? undefined : render_document_css_rule(item);
     },
     snapshot: () => render_portable_document_stylesheet(read()),
   });

@@ -1,10 +1,11 @@
 // split-attrs-meta.ts
 
 import { HsonAttrs, HsonMeta } from "../../../../core/types.js";
-import { define_materialized_property } from "../../../../core/projected-value-materialization.js";
+import { define_materialized_property, materialize_projected_value } from "../../../../core/projected-value-materialization.js";
 import type { RawAttr } from "../../token.types.js";
 import { unescape_hson_string } from "./unescape-hson.js";
-import { parse_style_string } from "../attrs-utils/parse-style.js";
+import { canonical_inline_style } from "../../../../core/inline-style.js";
+import { parse_canonical_hson_data } from "../../../../core/hson-data-canonical-codec.js";
 import { PART_DECLARATION, part_declaration_issue } from "../../../../internal/part-placeholder.js";
 
 /*******
@@ -45,11 +46,8 @@ function decode_hson_value(text: string, quoted: boolean | undefined): string {
  * - No HTML entity decoding is performed at this stage; this path assumes Hson
  *   source, not external HTML.
  *
- * Special cases:
- * - `style`:
- *   - If present, decode (if quoted) and parse using `parse_style_string` to
- *     produce an object form stored at `attrs.style`.
- *   - If present but valueless (`style` as a bare key), stores `{}`.
+ * Style accepts quoted CSS text and a Hson object of structured declarations.
+ * A bare style attribute retains its meaning as an empty declaration bag.
  * - Flags:
  *   - If the attribute has no value (bare key), it is treated as a boolean-present
  *     flag and stored as `attrs[k] = k`.
@@ -71,14 +69,15 @@ export function split_attrs_meta(raw: RawAttr[]): { attrs: HsonAttrs; meta: Hson
       throw new TypeError(part_declaration_issue(undefined, true));
     }
 
-    // style → decode (if quoted) → parse to object
     if (k === "style") {
-      if (ra.value) {
-        // decode first, then parse; keeps parity with other sources
-        const decoded: string = ra.value.direct ? ra.value.text : decode_hson_value(ra.value.text, ra.value.quoted);
-        attrs.style = parse_style_string(decoded);
+      const value = ra.value;
+      if (value?.styleObject) {
+        const style = canonical_inline_style(materialize_projected_value(parse_canonical_hson_data(value.text)));
+        if (style === undefined) throw new TypeError("Expected a HSON object of inline style declarations.");
+        attrs.style = style;
       } else {
-        attrs.style = {};
+        if (value !== undefined && !value.quoted) throw new TypeError("Inline CSS text requires a quoted HSON string.");
+        attrs.style = value === undefined ? {} : value.direct ? value.text : decode_hson_value(value.text, value.quoted);
       }
       continue;
     }

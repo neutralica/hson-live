@@ -1328,9 +1328,9 @@ export type LiveMapLibraryOperation<
 
 /** Portable local document stylesheet transition. One operation changes one bounded CSS unit. */
 export type LiveMapCssUnitOp = Readonly<
-  | { domain: "css"; kind: "rule"; ruleKey: string; scopes: readonly string[]; rule?: import("./document-css.types.js").DocumentCssRecord["rules"][number] }
+  | { domain: "css"; kind: "rule"; ruleKey: string; scopes: readonly string[]; rule?: import("./document-css.types.js").DocumentCssRuleRecord }
   | { domain: "css"; kind: "property"; name: string; definition?: import("./at-property.types.js").PropertyRegistration }
-  | { domain: "css"; kind: "keyframes"; name: string; definition?: import("./document-css.types.js").DocumentCssRecord["keyframes"][number] }
+  | { domain: "css"; kind: "keyframes"; name: string; definition?: import("./document-css.types.js").DocumentCssKeyframesRecord }
   | { domain: "css"; kind: "clear-all" }
 >;
 export type LiveMapCssOp = LiveMapCssUnitOp

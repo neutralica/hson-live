@@ -1,7 +1,7 @@
 import { assert_css_declaration_syntax } from "../internal/css/declaration-syntax.js";
-import { is_known_css_property, css_property_identity } from "./css-properties.js";
 import { is_typed_css_value, render_css_declaration_value } from "./inline-style.js";
-import { normalize_css_key, canon_to_css_prop } from "../api/transform/utils/attrs-utils/normalize-css.js";
+import { css_property, css_property_identity } from "./css-property-name.js";
+export { css_property } from "./css-property-name.js";
 import { is_document_quad_name } from "../internal/document-quad-name.js";
 
 export const CSS_PSEUDOS: Readonly<Record<string, string>> = Object.freeze({
@@ -9,7 +9,6 @@ export const CSS_PSEUDOS: Readonly<Record<string, string>> = Object.freeze({
   _focusVisible: ':focus-visible', _visited: ':visited', _checked: ':checked',
   _disabled: ':disabled', __before: '::before', __after: '::after',
 });
-const CSS_UNITS: ReadonlySet<string> = new Set(('px cm mm q in pc pt em ex cap ch ic lh rlh rem rex rcap rch ric vw vh vi vb vmin vmax svw svh svi svb svmin svmax lvw lvh lvi lvb lvmin lvmax dvw dvh dvi dvb dvmin dvmax cqw cqh cqi cqb cqmin cqmax deg grad rad turn s ms hz khz dpi dpcm dppx x fr % _').split(' '));
 /** Own string leaves set declarations; own undefined leaves delete; absent keys do nothing. */
 export type NormalizedCssMap = { readonly [key: string]: string | undefined | NormalizedCssMap };
 
@@ -26,20 +25,13 @@ export function css_data_entries(value: unknown): readonly (readonly [string, un
   });
 }
 
-export function css_property(key: string): string {
-  if (!key.startsWith("--") && !/^[A-Za-z-][A-Za-z0-9-]*$/.test(key)) throw new TypeError(`Invalid CSS property: ${key}`);
-  const property = canon_to_css_prop(normalize_css_key(key));
-  if (!is_known_css_property(property)) throw new TypeError(`Unsupported CSS property: ${key}`);
-  return property;
-}
-
 /** Defined declaration values exclude null and boolean coercion. */
 export function css_declaration(value: unknown): string {
   if (typeof value === 'object' && value !== null) {
     const fields = css_data_entries(value);
     if (!is_typed_css_value(value) || fields.some(([key]) => key !== 'value' && key !== 'unit')) throw new TypeError('Invalid typed CSS value.');
     const unit = fields.find(([key]) => key === 'unit')?.[1];
-    if (unit !== undefined && (typeof unit !== 'string' || unit !== "" && !CSS_UNITS.has(unit.toLowerCase()))) throw new TypeError('Invalid CSS unit.');
+    if (unit !== undefined && (typeof unit !== 'string' || !/^(?:[a-zA-Z]*|%|_)$/.test(unit))) throw new TypeError('Invalid CSS unit.');
   } else if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) {
     throw new TypeError('CSS declarations require strings, finite numbers, or typed values.');
   }

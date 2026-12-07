@@ -181,6 +181,7 @@ export function assert_portable_document_css_correspondence(root: HsonNode, mode
 
 /** Check CSS against already qualified flat Document associations. @internal */
 export function assert_document_css_subjects(entries: PortableDocumentQuads | undefined, css: PortableDocumentStylesheetRecord): void {
+  if (css.entries.some(entry => entry.owner !== undefined)) throw new TypeError("Flat Document CSS cannot claim a Part occurrence owner.");
   const names = new Set(entries?.map(entry => entry.name));
   for (const name of document_css_subject_identities(css, "inbound")) {
     if (!names.has(name)) throw new Error("Portable CSS requires a corresponding ordinary Library subject.");

@@ -1,4 +1,5 @@
-import { canonical_css_selector } from "./css/relative-selector.js";
+import { canonical_css_selector, css_subject } from "./css/relative-selector.js";
+import type { DocumentCssSelector } from "../types/document-css.types.js";
 import { live_observation } from "./library-observation.js";
 import { managed_css_rule_key, trim_managed_css } from "./css/managed-css-lexical.js";
 import type { DocumentCssCommands, DocumentCssRuleCommands, DocumentCssRead, DocumentCssHandle, DocumentCssValue } from "../types/document-css.types.js";
@@ -25,11 +26,11 @@ export function dispatch_document_css_command(css: DocumentCssHandle | DocumentC
 /** Capture arguments now; validate with the same authoring normalization as local CSS. */
 export function capture_document_css_command(command: DocumentCssCommand): DocumentCssCommand {
   const captured = capture_plain_instruction(command);
-  dispatch_document_css_command(make_livemap_document_css(empty_portable_document_stylesheet, () => {}, name => `[hson\\:quad="${name}"]`), captured);
+  dispatch_document_css_command(make_livemap_document_css(empty_portable_document_stylesheet, () => {}, name => ({ subject: css_subject("portable", name), steps: [] })), captured);
   return captured;
 }
 
-export function lower_document_css_command(current: PortableDocumentStylesheet, command: DocumentCssCommand, resolveSubject?: (name: string) => string | undefined): LiveMapCssOp | undefined {
+export function lower_document_css_command(current: PortableDocumentStylesheet, command: DocumentCssCommand, resolveSubject?: (name: string) => DocumentCssSelector | undefined): LiveMapCssOp | undefined {
   const operations: LiveMapCssOp[] = [];
   dispatch_document_css_command(make_livemap_document_css(() => current, operation => operations.push(operation), resolveSubject), command);
   if (operations.length > 1) throw new Error("A CSS authoring command must publish one semantic operation.");

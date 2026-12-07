@@ -24,7 +24,6 @@ import { CREATE_NODE } from "../../../core/factories.js";
 import { is_Node, is_indexed } from "../../../core/node-guards.js";
 import type { HsonAttrs, HsonMeta, HsonNode, Primitive } from "../../../core/types.js";
 import { normalize_attr_ws } from "../utils/attrs-utils/normalize_attrs_ws.js";
-import { parse_style_string } from "../utils/attrs-utils/parse-style.js";
 import { decode_html_key_tag } from "../utils/html-utils/encode-html-tag.js";
 import { coerce } from "../utils/primitive-utils/coerce-string.utils.js";
 import { _throw_transform_err } from "../utils/sys-utils/throw-transform-err.utils.js";
@@ -147,7 +146,7 @@ function attributes_from_element(
     }
 
     if (lower === "style") {
-      attrs.style = parse_style_string(value);
+      attrs.style = value;
       continue;
     }
 

@@ -45,7 +45,7 @@ export function build_wire_attrs(n: HsonNode): Record<string, string> {
       if (k === "style") {
         if (v && typeof v === "object" && !Array.isArray(v)) {
           //  object → CSS text
-          out.style = serialize_style(v as Record<string, string>);
+          out.style = serialize_style(v);
         } else if (typeof v === "string") {
           //  already a CSS string; pass through
           out.style = v;

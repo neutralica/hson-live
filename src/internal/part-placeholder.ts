@@ -252,6 +252,7 @@ export function part_placeholder_placement_issue(contentTags: readonly string[],
   if (attribute !== undefined) {
     const argument = tag?.toLowerCase() === "hson-part" ? part_argument_name(attribute.name) : undefined;
     if ((argument === undefined || argument.kind === "scalar") && /^on/i.test(attribute.name) && typeof attribute.value === "string") return "Part placeholders in event-handler attributes are unsupported.";
+    if (attribute.name === "style") return "Part placeholders in style attributes are unsupported.";
     if (typeof attribute.value === "object" && attribute.value !== null) return "Part placeholders in structured attributes are unsupported.";
   }
   return undefined;

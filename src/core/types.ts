@@ -53,10 +53,10 @@ export interface ReadonlyHsonNode {
 
 export type NodeContent = (HsonNode | Primitive)[];
 
-/** Ordinary attributes plus the one structured `style` attribute. */
+/** Ordinary attributes plus the one text-or-structured `style` attribute. */
 export interface HsonAttrs {
   [key: string]: Primitive | CanonicalStyleMap | undefined;
-  style?: CanonicalStyleMap;
+  style?: string | CanonicalStyleMap;
 }
 export type AttrValue = Primitive | undefined;
 export type AttrMap = Readonly<Record<string, AttrValue>>;

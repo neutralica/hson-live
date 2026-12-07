@@ -1,3 +1,4 @@
+import { canonical_inline_style } from "../../../core/inline-style.js";
 // parse-json.ts
 
 import { is_Primitive, is_string } from "../../../core/value-guards.js";
@@ -9,8 +10,6 @@ import { JsonValue } from "../../../core/types.js";
 import { assert_invariants } from "../../../core/assert-invariants.js";
 import { _snip } from "../utils/sys-utils/snip.utils.js";
 import { make_string } from "../../../core/stringify.js";
-import { parse_style_string } from "../utils/attrs-utils/parse-style.js";
-import { serialize_style } from "../utils/attrs-utils/serialize-style.js";
 import { _throw_transform_err } from "../utils/sys-utils/throw-transform-err.utils.js";
 import { normalize_hson_graph } from "../../../core/normalize-hson-graph.js";
 import { assert_user_key_allowed } from "../utils/json-utils/key-prefix-guard.js";
@@ -290,8 +289,7 @@ function complete_json_source_content(node: HsonNode): HsonNode {
  *           - Requires exactly one non-underscore tag key.
  *           - Hoists `$_attrs` and `$_meta` onto the created element node.
  *           - Normalizes `$_attrs.style`, accepting:
- *             - style object → `serialize_style` → `parse_style_string`,
- *             - style string → `parse_style_string`,
+ *             - structured declaration bag or opaque CSS text,
  *             - null/undefined → dropped.
  *           - Recursively builds the child subtree from `payload` using
  *             `nodeFromJson(...)`, constructing an ELEM relationship for text.
@@ -468,19 +466,12 @@ export function nodeFromJson(
                         ) as HsonMeta | undefined
                         : undefined;
 
-                    if (hoistedAttrs && Object.prototype.hasOwnProperty.call(hoistedAttrs, "style")) {
-                        const sv = hoistedAttrs.style;
-
-                        if (sv && typeof sv === "object" && !Array.isArray(sv)) {
-                            // JSON gave a style object ⇒ canonicalize 
-                            const css = serialize_style(sv as Record<string, string>);      // kebab/trim/sort
-                            hoistedAttrs.style = parse_style_string(css);        // lower→camel done here
-                        } else if (typeof sv === "string") {
-                            // JSON gave style as text ⇒ parse to canonical object
-                            hoistedAttrs.style = parse_style_string(sv);
-                        } else {
-                            // null/undefined ⇒ drop
-                            delete hoistedAttrs.style;
+                    if (hoistedAttrs && Object.hasOwn(hoistedAttrs, "style")) {
+                        const style = hoistedAttrs.style;
+                        if (typeof style !== "string") {
+                            const map = canonical_inline_style(style);
+                            if (map === undefined) throw new TypeError("Invalid structural JSON inline style.");
+                            hoistedAttrs.style = map;
                         }
                     }
 
