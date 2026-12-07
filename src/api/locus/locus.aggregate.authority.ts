@@ -422,6 +422,7 @@ export function create_locus_hosted_aggregate_authority_internal<
   // Server-created sessions have an attachment fence, but require no transport.
   const serverSessionContexts = new Map<LocusSessionId, LocusConnectionContext | undefined>();
   const hostedDelivery = new WeakSet<object>();
+  const deliveryNarrowedFrom = new WeakMap<LocusEffectiveProjection, LocusEffectiveProjection>();
 
   function restrict_hosted_delivery(sessionId: LocusSessionId, key: object): void {
     const previous = sessions.projection(sessionId);
@@ -429,7 +430,9 @@ export function create_locus_hosted_aggregate_authority_internal<
       || !serverSessionContexts.has(sessionId) || !sessions.is_active(sessionId, 1)) {
       throw new LocusProjectionUnavailableError();
     }
-    sessions.update_projection(sessionId, previous, hosted_delivery_projection(previous), sessions.requested_projection(sessionId));
+    const restricted = hosted_delivery_projection(previous);
+    sessions.update_projection(sessionId, previous, restricted, sessions.requested_projection(sessionId));
+    if (restricted !== previous) deliveryNarrowedFrom.set(restricted, previous);
     hostedDelivery.add(key);
   }
 
@@ -485,7 +488,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         && candidate.sessionEpoch !== undefined && !candidate.closed
         && !candidate.fenced && sessions.is_active(sessionId, candidate.sessionEpoch));
       if (connection !== enteredConnection) throw new LocusProjectionUnavailableError();
-      const previous = sessions.projection(sessionId);
+      const enteredProjection = sessions.projection(sessionId);
       const retainedEpoch = sessions.epoch(sessionId);
       const hasTransport = () => [...connections].some(candidate => candidate.sessionId === sessionId
         && candidate.sessionEpoch !== undefined && !candidate.closed && !candidate.fenced
@@ -498,8 +501,8 @@ export function create_locus_hosted_aggregate_authority_internal<
       }
       const disconnected = connection === undefined && suppliedContext !== undefined
         && sessions.disconnected_with_principal(sessionId, suppliedContext);
-      if (previous === undefined || (!serverOwned && !disconnected && (connection === undefined
-        || connection.effectiveProjection !== previous || (!attachedCapability && connection.subscription.recoveryId === undefined)
+      if (enteredProjection === undefined || (!serverOwned && !disconnected && (connection === undefined
+        || connection.effectiveProjection !== enteredProjection || (!attachedCapability && connection.subscription.recoveryId === undefined)
         || connection.sessionEpoch === undefined))) {
         throw new LocusProjectionUnavailableError();
       }
@@ -508,6 +511,11 @@ export function create_locus_hosted_aggregate_authority_internal<
       const authorizationContext = connection === undefined ? suppliedContext ?? serverContext
         : attachedContext ?? authorization_context_snapshot(connection.context);
       const authorized = await normalize_locus_effective_projection(projectionPolicy, requested, authorizationContext);
+      const current = sessions.projection(sessionId);
+      // The first delivery claim can narrow this exact grant during an async
+      // authorizer. That change must not discard a pending authority withdrawal.
+      const previous = serverOwned && current !== undefined && deliveryNarrowedFrom.get(current) === enteredProjection
+        ? current : enteredProjection;
       if (sessions.projection(sessionId) !== previous || sessions.epoch(sessionId) !== retainedEpoch
         || (expectedKey !== undefined && sessions.key(sessionId) !== expectedKey)
         || (serverOwned ? !serverSessionContexts.has(sessionId) || hasTransport()
