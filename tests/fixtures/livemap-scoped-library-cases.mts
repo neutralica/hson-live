@@ -15,7 +15,7 @@ import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../
 import { encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { structured_part_stylesheet } from "../../src/internal/css/structured-css.ts";
 import { merge_part_stylesheets } from "../../src/internal/css/part-stylesheet.ts";
-import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import { document_scoped_quads_equal, prepare_document_scoped_operations } from "../../src/api/livemap/livemap.document.scoped-composition.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 import type { LiveMapGraphOp } from "../../src/types/livemap.types.ts";
@@ -94,7 +94,7 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
     const f = fixture(), c = f.initial(), root = at(c, [0, 0, 1, 0, 0, 0, 0]);
     unpublished(f, () => {
       const stylesheet = merge_part_stylesheets([encode_portable_document_stylesheet(c.stylesheet),
-        structured_css_fixture(`[hson\\:quid="${root.rootQuid}"]{opacity:.5}`)]);
+        structured_css_fixture(ruleFixture(cssSubject(root.rootQuid), { opacity: ".5" }))]);
       const before = { ...c, stylesheet };
       const candidate = prepare_document_scoped_operations(before, before.scopes, [remove([0, 0, 1, 0, 0, 0], 0)], {
         identityOwner: f.aggregate.identityEpoch().owner, assertCurrent: c.assertCurrent,
@@ -196,7 +196,7 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
       finally { allocator(f.aggregate.identityEpoch().owner, undefined); }
       const styles = [{ ...c.initialStyles[0]!, subjects: [] }];
       assert.throws(() => prepare_document_scoped_library_styles({ ...c, initialStyles: styles }, c.stylesheet), /Unresolved/);
-      assert.throws(() => prepare_document_scoped_library_styles({ ...c, initialStyles: [{ css: { rules: [], properties: [], keyframes: [], order: [{ kind: "group", header: "invalid", entries: [] }] }, subjects: [] }] }, c.stylesheet));
+      assert.throws(() => prepare_document_scoped_library_styles({ ...c, initialStyles: [{ css: { format: "hson-document-css-2" as const, entries: [{ kind: "rule", ruleKey: "invalid", selector: "p", scopes: ["invalid"], declarations: [["color", "red"]] }] }, subjects: [] }] }, c.stylesheet));
     });
   });
   check("foreign and stale candidates cannot continue under another authority", () => {

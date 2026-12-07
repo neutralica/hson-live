@@ -1,6 +1,6 @@
 import { receive_test_scoped_successor, capture_current_test_snapshot, open_test_managed_replica as replica, project_test_transition } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
-import { replace_structured_fixture } from "../helpers/structured-css-fixture.mts";
+import { cssSubject, ruleFixture, replace_structured_fixture } from "../helpers/structured-css-fixture.mts";
 import { read_document_quad } from "../../src/internal/governed-document.ts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform, enable_interactions, add_interaction } from "../../src/index.ts";
@@ -47,7 +47,7 @@ async function fixture() {
   const a = authority(map), library = a.libraries()[1]!;
   const footer = a.documentOverlay(library).quidAtPath(path([0, 0, 1, 0, 0, 0, 0]))!;
   enable_interactions(map);
-  replace_structured_fixture(map.doc.must("page"), `main{padding:7px} [hson\\:quid="${footer}"]{border:0}`);
+  replace_structured_fixture(map.doc.must("page"), ruleFixture("main", { padding: "7px" }), ruleFixture(cssSubject(footer), { border: "0" }));
   add_interaction(map, { id: "shared-footer", subject: { library: "page", path: [0, 0, 1, 0, 0, 0, 0] }, listener, kind: "browser", key: "footer", args: null });
   const initial = capture_current_test_snapshot(a);
   const policy = make_locus_hosted_projection_policy(initial.registry, initial.authority,

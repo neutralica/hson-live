@@ -11,13 +11,13 @@ import { create_test_event_emitter } from "./test-events.mjs";
 const cases = {
   narrowExport: "actual /hson export resolves to the narrow authoring module",
   aggregateBoundary: "authoring does not traverse aggregate or full LiveMap core",
-  dependencyBoundary: "authoring permits only the temporary inline-CSS parser dependency",
-  dependencyNegativeControl: "temporary CSS allowance rejects other parsers and unexpected import routes",
+  dependencyBoundary: "authoring has no third-party dependency",
+  dependencyNegativeControl: "dependency control rejects third-party inputs",
   mutationMachinery: "tree-shaken authoring retains no mutation history or session machinery",
   d5Tooling: "D5 tooling never enters the ordinary authoring graph",
   d6Tooling: "D6 completion query/provider machinery never enters production Hson",
   schemaValidators: "same-object certify retains real Schema validators in tag-only bundle",
-  bundleSize: "authoring bounds its temporary CSS-inclusive bundle and retains a narrow core",
+  bundleSize: "authoring retains a narrow bundle",
   certifyGraph: "referencing certify does not unexpectedly import another subsystem",
   nodeExecution: "production authoring bundle executes without a browser",
   alphabet: "browser-targeted authoring executes alphabet semantics",
@@ -32,7 +32,6 @@ const testEvents = create_test_event_emitter("core.hson-authoring-package", Obje
 const root = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 const editor = resolve(root, "editors/vscode-hson");
 const editorRequire = createRequire(resolve(editor, "package.json"));
-const rootRequire = createRequire(resolve(root, "package.json"));
 
 function requireLocal(resolver, specifier, directory) {
   const path = realpathSync(resolver.resolve(specifier));
@@ -43,9 +42,8 @@ function requireLocal(resolver, specifier, directory) {
   return path;
 }
 
-// Keep the editor's established bundler and the production parser inside this checkout.
+// Keep the editor's established bundler inside this checkout.
 const { build } = editorRequire(requireLocal(editorRequire, "esbuild", resolve(editor, "node_modules/esbuild")));
-requireLocal(rootRequire, "css-tree/dist/csstree.esm", resolve(root, "node_modules/css-tree"));
 const sources = {
   tag: 'import { Hson } from "hson-live/hson"; export const value = Hson.canonical`<foo/>`;',
   validation: 'import { Hson } from "hson-live/hson"; export const value = Hson.schema`<hson:schema:data <string>>`.certify(Hson.data.parse`"hello"`);',
@@ -84,25 +82,12 @@ function check(name, run) {
 const narrow = results.tag;
 check(cases.narrowExport, () => assert.ok(narrow.inputs.some(path => path.endsWith("dist/hson-authoring.js"))));
 check(cases.aggregateBoundary, () => assert.ok(narrow.parsed.every(path => !/(?:dist\/hson\.js|livemap\.(?:core|document\.composition)\.js|\/part-definition\.js|\/livetree\/|\/livehost\/|\/locus\/|\/reflect\/|\/inspect\/)/.test(path))));
-// Temporary owner-approved dependency for synchronous inline-style validation.
-// Remove this exception when css-tree is retired; no other package or route is allowed.
-const temporaryCssTreeInput = "node_modules/css-tree/dist/csstree.esm.js";
 function assertAuthoringDependencies(graph) {
-  for (const [path, input] of Object.entries(graph)) {
-    assert.doesNotMatch(path, /(?:transform\.browser|\/safety\/)/);
-    if (path.includes("node_modules")) assert.equal(path, temporaryCssTreeInput);
-    for (const dependency of input.imports) if (dependency.path === temporaryCssTreeInput) {
-      assert.equal(path, "dist/internal/css/inline-css.js", "Unexpected css-tree importer");
-    }
-  }
+  for (const path of Object.keys(graph)) assert.doesNotMatch(path, /(?:node_modules|transform\.browser|\/safety\/)/);
 }
 check(cases.dependencyBoundary, () => assertAuthoringDependencies(narrow.graph));
 check(cases.dependencyNegativeControl, () => {
-  for (const path of ["node_modules/postcss/lib/parse.js", "node_modules/css-tree/lib/parser/index.js"]) {
-    assert.throws(() => assertAuthoringDependencies({ ...narrow.graph, [path]: { imports: [] } }));
-  }
-  assert.throws(() => assertAuthoringDependencies({ ...narrow.graph,
-    "dist/hson-authoring.js": { imports: [{ path: temporaryCssTreeInput }] } }));
+  assert.throws(() => assertAuthoringDependencies({ ...narrow.graph, "node_modules/postcss/lib/parse.js": { imports: [] } }));
 });
 check(cases.mutationMachinery, () => assert.ok(narrow.inputs.every(path => !/livemap\.(?:mutation|replay|history|session|store|install)/.test(path))));
 // The Hson Schema compiler uses source provenance for exact authored diagnostics.
@@ -117,27 +102,9 @@ check(cases.schemaValidators, () => {
   assert.ok(narrow.inputs.some(path => path.endsWith("internal/canonical-schema/verify.js")));
   assert.ok(narrow.inputs.some(path => path.endsWith("internal/schema-hson-validation/validate-canonical-hson.js")));
 });
-// The original 115,000-byte CSS-inclusive cap was an intentional authoring
-// regression guard. Audited baseline: 116,415 gzip bytes; reviewed candidate:
-// 116,520 (+105), with unchanged module count and dependency composition.
-// The owner-approved 130,000-byte cap includes Round 1 Event authoring.
-// Schema 2.0 adds the production authored Schema reader and lowerer. With
-// identical build settings the baseline is 127,182 gzip bytes and this
-// candidate is 132,498; 135,000 retains a bounded authoring budget.
-// Part control-token classification shares the existing scanner; the iteration
-// composer and editor analysis must remain outside this graph.
-// Inspect and execute the real bundle above; externalize only css-tree for the
-// relative comparison in both artifacts so the shared parser cost is excluded.
-const coreSizeOptions = { absWorkingDir: root, stdin: { contents: sources.tag, resolveDir: root, sourcefile: "tag.js" },
-  bundle: true, write: false, format: "esm", platform: "browser", target: "es2022", treeShaking: true,
-  legalComments: "none", minify: true, external: ["css-tree/dist/csstree.esm"] };
-const authoringCore = await build(coreSizeOptions);
-const aggregateCore = await build({ ...coreSizeOptions, stdin: { ...coreSizeOptions.stdin, contents: sources.aggregate, sourcefile: "aggregate.js" } });
-const aggregateCoreGzip = gzipSync(aggregateCore.outputFiles[0].contents, { level: 9 }).length;
-const authoringCoreGzip = gzipSync(authoringCore.outputFiles[0].contents, { level: 9 }).length;
 check(cases.bundleSize, () => {
-  assert.ok(narrow.gzip < 135_000, `CSS-inclusive gzip=${narrow.gzip}`);
-  assert.ok(authoringCoreGzip < aggregateCoreGzip / 4, `core gzip=${authoringCoreGzip}, aggregate core gzip=${aggregateCoreGzip}`);
+  assert.ok(narrow.gzip < 135_000);
+  assert.ok(narrow.gzip < results.aggregate.gzip / 4);
 });
 check(cases.certifyGraph, () => assert.deepEqual(results.validation.inputs.filter(path => path.startsWith("dist/")), narrow.inputs.filter(path => path.startsWith("dist/"))));
 const execution = await import('data:text/javascript;base64,' + Buffer.from(narrow.code).toString('base64'));

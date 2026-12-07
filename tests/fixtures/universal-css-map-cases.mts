@@ -6,6 +6,13 @@ import type { CssMap } from '../../src/types/css.types.ts';
 import { install_libraries_snapshot } from '../../src/api/livemap/index.ts';
 import { document_css_state_internal } from '../../src/api/livemap/livemap.libraries.ts';
 import { lookup_document_quad_internal } from '../../src/api/livemap/livemap.document.quad.ts';
+import type { DocumentCssHandle } from '../../src/types/document-css.types.ts';
+
+function nativeRule(css: DocumentCssHandle, selector: string) {
+  const rule = css.list().find(key => key.startsWith('sel:') && key.includes(selector));
+  assert.ok(rule, selector);
+  return rule.slice('sel:'.length);
+}
 
 export async function universal_css_map_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {
   await check('async governed Document commands share CssMap media resolution deletion and no-op revisions', async () => {
@@ -37,7 +44,9 @@ export async function universal_css_map_cases(check: (name: string, run: () => v
       page.css.sel('.row').setMany(css);
       assert.equal(map.rev, rev + 1); assert.equal(commits, 1);
       assert.match(page.css.snapshot(), /margin:1px;margin-left:2px;color:red/);
-      assert.match(page.css.snapshot(), /\.row:hover>a:focus::before\{color:gold/);
+      const pseudo = page.css.list().find(key => key.startsWith('sel:') && key.endsWith('::before'));
+      assert.ok(pseudo);
+      assert.match(page.css.get(pseudo) ?? '', /:hover.*:focus.*::before\{color:gold/);
       assert.doesNotMatch(page.css.snapshot(), /content:/);
       const subject = lookup_document_quad_internal(page, 'label'); assert.ok(subject);
       assert.ok(page.css.snapshot().includes(`[hson\\:quid="${subject.quid}"]{opacity:0.5;}`));
@@ -45,14 +54,20 @@ export async function universal_css_map_cases(check: (name: string, run: () => v
       page.css.sel('.row').setMany(css);
       assert.equal(map.rev, rev + 1); assert.equal(commits, 1);
       assert.equal(document_css_state_internal(page), state);
-      page.css.sel('.row:hover > a:focus::before').setMany({ color: 'purple' });
-      assert.equal(document_css_state_internal(page).rules.length, state.rules.length);
-      assert.doesNotMatch(page.css.snapshot(), /color:gold/);
+      const authored = page.css.sel('.row:hover > a:focus::before');
+      authored.setMany({ color: 'purple' });
+      assert.notEqual(authored.ruleKey, pseudo);
+      assert.match(page.css.get(pseudo) ?? '', /color:gold/);
+      const count = page.css.list().length;
+      page.css.sel(pseudo.slice('sel:'.length)).setMany({ color: 'coral' });
+      assert.equal(page.css.list().length, count);
+      assert.match(page.css.get(pseudo) ?? '', /color:coral/);
+      assert.match(page.css.get(authored.ruleKey) ?? '', /color:purple/);
       const capture = map.capture(), before = map.rev;
       for (const input of [
         { color: 'black', _hover: { '& > a': { color: null } } },
         { color: 'black', '& > b': { _focus: { color: true } } },
-        { color: 'black', '& > b, & > c': { color: 'red' } },
+        { color: 'black', '& > b {': { color: 'red' } },
         { color: 'black', '@:missing': { color: 'red' } },
         { color: 'black', _hover: { '--escape': 'red;}.escape{color:red' } },
       ]) {
@@ -63,36 +78,41 @@ export async function universal_css_map_cases(check: (name: string, run: () => v
       const restoredSubject = lookup_document_quad_internal(restored, 'label'); assert.ok(restoredSubject);
       assert.notEqual(restoredSubject.quid, subject.quid);
       assert.equal(restored.css.snapshot().replaceAll(restoredSubject.quid, subject.quid), page.css.snapshot());
-      const restoredRevision = restored.rev, restoredRules = document_css_state_internal(restored).rules.length;
+      const restoredRevision = restored.rev, restoredRules = document_css_state_internal(restored).entries.filter(entry => entry.kind === "rule").length;
       restored.css.sel('.row').setMany({ $media: { screen: { '@:label': { opacity: .5 } } } });
       assert.equal(restored.rev, restoredRevision);
       restored.css.sel('.row').setMany({ $media: { screen: { '@:label': { opacity: .7 } } } });
-      assert.equal(document_css_state_internal(restored).rules.length, restoredRules);
+      assert.equal(document_css_state_internal(restored).entries.filter(entry => entry.kind === "rule").length, restoredRules);
     } finally { off(); }
   });
-  await check('Document deletion missing values empty branches and scopes use canonical rules', () => {
+  await check('Document deletion and no-ops use exact nested and scoped rule addresses', () => {
     const map: LiveMap = hsonLiveMap.create({ page: { document: '<main/>' } }); const page = map.doc.must('page');
     const scope = page.css.layer('theme').supports('(display:grid)').media('screen');
     scope.sel('.row').setMany({ '& > a': { _hover: { color: 'red', opacity: .5 } } });
-    const count = document_css_state_internal(page).rules.length;
+    const address = nativeRule(page.css, ':hover');
+    const before = map.rev;
     scope.sel('.row > a:hover').setMany({ color: undefined });
-    assert.equal(document_css_state_internal(page).rules.length, count);
-    assert.match(page.css.snapshot(), /opacity:0.5/); assert.doesNotMatch(page.css.snapshot(), /color:/);
+    assert.equal(map.rev, before);
+    assert.match(page.css.snapshot(), /color:red/);
+    scope.sel(address).setMany({ color: undefined });
+    assert.equal(page.css.list().length, 1);
+    assert.match(page.css.snapshot(), /opacity:0.5/);
+    assert.doesNotMatch(page.css.snapshot(), /color:/);
     scope.sel('.row').setMany({ '& > a': { _hover: { opacity: undefined } } });
     assert.equal(page.css.snapshot(), '');
     const rev = map.rev;
     scope.sel('.row').setMany({ __before: {}, '& > a': { color: undefined }, $media: { print: { opacity: undefined } } });
     assert.equal(map.rev, rev); assert.equal(page.css.snapshot(), '');
     page.css.sel('.row').setMany({ $media: { screen: { _hover: { color: 'red' } } } });
-    page.css.media('screen').sel('.row:hover').setMany({ color: undefined });
+    page.css.media('screen').sel(nativeRule(page.css, ':hover')).setMany({ color: undefined });
     assert.equal(page.css.snapshot(), '');
     page.css.sel('.row').setMany({ $media: { '(min-width: 1px)': { _hover: { color: 'red' } } } });
-    page.css.media({ minWidth: 1 }).sel('.row:hover').setMany({ color: undefined });
+    page.css.media({ minWidth: 1 }).sel(nativeRule(page.css, ':hover')).setMany({ color: undefined });
     assert.equal(page.css.snapshot(), '');
     map.batch(writer => writer.doc.must('page').css.sel('.row').setMany({ '@:missing': undefined, color: 'future-token' }));
     assert.match(page.css.snapshot(), /color:future-token/);
   });
-  await check('all runtime stylesheet handles implement the portable map with media and canonical identity', () => {
+  await check('runtime handles edit structured media and retain exact selector addresses', () => {
     const tree = hsonLiveTree.fromHson('<main/>', { isolated: true });
     const css: CssMap = { color: 'red', '& > a': { _hover: { color: 'blue' } },
       $media: { screen: { '& > b': { __before: { color: 'gold' } } } } };
@@ -107,17 +127,30 @@ export async function universal_css_map_cases(check: (name: string, run: () => v
       }
       const global = tree.css.global;
       global.sel('.canonical').setMany({ '& > a': { _hover: { color: 'red' } } });
+      const generated = global.list().find(key => key.startsWith('sel:') && key.includes('.canonical') && key.endsWith(':hover'));
+      assert.ok(generated);
       const count = global.list().length;
-      global.sel('.canonical > a:hover').setMany({ color: 'blue' });
-      assert.equal(global.list().length, count);
+      const equivalent = '.canonical > a:hover';
+      global.sel(equivalent).setMany({ color: 'blue' });
+      assert.equal(global.list().length, count + 1);
+      assert.match(global.get(generated) ?? '', /color:red/);
+      global.sel(generated.slice('sel:'.length)).setMany({ color: 'gold' });
+      assert.equal(global.list().length, count + 1);
+      assert.match(global.get(generated) ?? '', /color:gold/);
       global.sel('.canonical').setMany({ '& > a': { _hover: { color: undefined } } });
-      assert.equal(global.has('sel:.canonical>a:hover'), false);
+      assert.equal(global.has(generated), false);
+      assert.equal(global.has(`sel:${equivalent}`), true);
       for (const handle of [tree.css, tree.css.supports('(display:grid)').layer('nested')]) {
-        handle.setMany({ $media: { '(min-width: 1px)': { '& > .canonical-media': { _hover: { color: 'red' } } } } });
+        const patch = (color: string | undefined) => ({ $media: { '(min-width: 1px)': { '& > .media-nested': { _hover: { color } } } } });
+        handle.setMany(patch('red'));
         const keys = global.list().length;
-        handle.media({ minWidth: 1 }).selector('& > .canonical-media:hover').setMany({ color: 'blue' });
+        handle.setMany(patch('blue'));
         assert.equal(global.list().length, keys);
-        handle.media('@media (min-width: 1px)').selector('& > .canonical-media:hover').setMany({ color: undefined });
+        handle.setMany(patch(undefined));
+        assert.equal(global.list().length, keys - 1);
+        handle.media({ minWidth: 1 }).selector('& > .media-exact:hover').set.color('red');
+        assert.equal(global.list().length, keys);
+        handle.media('@media (min-width: 1px)').selector('& > .media-exact:hover').remove('color');
         assert.equal(global.list().length, keys - 1);
       }
       const before = tree.css.snapshot();

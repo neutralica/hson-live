@@ -81,9 +81,7 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
   await check("Library rendering is observational before any hosted session exists", async () => {
     const locus = hsonLiveMap.locus.create(definition[0], definition[1]);
     const map = locus_map_internal(locus), aggregate = internal_livemap_aggregate_authority(map);
-    const pageOwner = aggregate.inspect().libraries.find(entry => entry.mode === "document" && aggregate.documentQuad(entry.identity, "outside", undefined))!.identity;
-    const subject = aggregate.documentQuad(pageOwner, "outside", undefined)!;
-    await locus.stage(w => { w.doc.must("page").css.sel(`[hson\\:quid="${subject.quid}"]`).setProp("background-color", "orange"); });
+    await locus.stage(w => w.doc.must("page").css.sel("body").setMany({ "@:outside": { "background-color": "orange" } }));
     let publications = 0, allocations = 0;
     const stops = [map.commits.observe(() => publications++), aggregate.observe(() => publications++),
       aggregate.observeAuthorityPosition(() => publications++), locus.doc.must("page").commits.observe(() => publications++)];

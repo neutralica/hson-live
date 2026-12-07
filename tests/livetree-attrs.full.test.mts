@@ -258,14 +258,14 @@ check("inline style edits preserve unrelated canonical string and structured dec
   });
   value.style.set.backgroundColor("black");
   assert.deepEqual(value.attrs.get("style"), {
-    backgroundColor: "black",
+    "background-color": "black",
     color: "red",
     opacity: 0.5,
     width: { value: 2, unit: "px" },
   });
   value.style.remove("color");
   assert.deepEqual(value.attrs.get("style"), {
-    backgroundColor: "black",
+    "background-color": "black",
     opacity: 0.5,
     width: { value: 2, unit: "px" },
   });

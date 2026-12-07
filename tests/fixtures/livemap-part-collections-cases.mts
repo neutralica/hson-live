@@ -296,8 +296,8 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   await check("CSS keeps the full owned stylesheet including ordering-only layers properties and keyframes", () => {
     const map = fixture(), part = read(map, "collection", "firstβ");
     assert.deepEqual(part.css, opaque_document_stylesheet(css));
-    assert.equal(part.css!.properties.length, 0); assert.equal(part.css!.keyframes.length, 0);
-    assert.ok(part.css!.order!.length > 0);
+    assert.equal(part.css!.entries.filter(entry => entry.kind === "property").map(entry => entry.definition).length, 0); assert.equal(part.css!.entries.filter(entry => entry.kind === "keyframes").map(entry => entry.definition).length, 0);
+    assert.ok(part.css!.entries!.length > 0);
     const ordering = '@layer reset{}@layer theme{}'; data(map).at([]).asObject()!.object.setKey('ordering', { ...parts()["二"], stylesheet: ordering });
     assert.deepEqual(read(map, "collection", "ordering").css, opaque_document_stylesheet(ordering));
     assert.match(render_portable_document_stylesheet(decode_portable_document_stylesheet(read(map, "collection", "ordering").css)), /@layer reset/);

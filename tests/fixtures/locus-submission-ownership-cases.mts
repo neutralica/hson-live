@@ -525,9 +525,9 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
     const aggregate = create_locus_hosted_aggregate_internal({ map });
     try {
       const value = Proxy.revocable({ n: -0 }, {});
-      const css = { page: { rules: [], properties: [], keyframes: [], order: [{ kind: "text" as const, text: "p{color:red}" }] } };
+      const css = { page: { format: "hson-document-css-2" as const, entries: [{ kind: "text" as const, text: "p{color:red}" }] } };
       const adding = aggregate.add_libraries_internal({ added: { json: value.proxy }, page: { document: "<p/>" } }, undefined, css);
-      value.revoke(); css.page.order[0]!.text = "p{color:blue}"; await adding;
+      value.revoke(); css.page.entries[0]!.text = "p{color:blue}"; await adding;
       assert.ok(Object.is(map.data.must("added").snap(["n"]), -0)); assert.equal(map.doc.must("page").css.snapshot(), "p{color:red}");
       const before = map.capture(); await rejected(() => Reflect.apply(aggregate.add_libraries_internal, aggregate, [{ bad: { json: new Date() } }]));
       assert.deepEqual(map.capture(), before);

@@ -1,3 +1,4 @@
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import assert from "node:assert/strict";
@@ -47,10 +48,11 @@ function unchanged(f: ReturnType<typeof receiver>, run: () => void) {
   assert.equal(commits, 0);
 }
 function cssEffect(before: PreparedDocumentScopedLibrary, ordinal = 0) {
-  // One carrier demands the whole population, exercising portable effect encoding too.
-  const selector = before.scopes.occurrences.map(s => `[hson\\:quid="${s.rootQuid}"]`).join(',');
-  return prepare_document_scoped_css_operation(before, { domain: "css", kind: "rule", ruleKey: "dense", scopes: [],
-    rule: { ruleKey: "dense", selector, scopes: [], declarations: [["opacity", ".5"]] } }, ordinal);
+  const css = encode_portable_document_stylesheet(before.stylesheet);
+  const rules = before.scopes.occurrences.map((scope, index) =>
+    ruleFixture(cssSubject(scope.rootQuid), { opacity: ".5" }, [], "dense:" + index));
+  return prepare_document_scoped_css_operation(before,
+    { domain: "css", kind: "replace", stylesheet: structured_css_fixture(...css.entries, ...rules) }, ordinal);
 }
 const main = { kind: "path" as const, path: path([0, 0, 1, 0, 0, 0]) };
 function validLabels(value: PortableDocumentScopedLibrary, count: number) {
@@ -123,24 +125,23 @@ export function scoped_label_cases(check: (name: string, run: () => void) => voi
     const replayed = scoped_candidate_fixture(r.a).receive(r.before, scoped_candidate_fixture(f.a).serializeEffects(next));
     assert.ok(equal(capture(next), capture(replayed)));
     assert.equal(next.scopes.occurrences.length, 124); validLabels(normalize(capture(next)), 124);
-    const owners = new Set(encode_portable_document_stylesheet(next.stylesheet).order.map(entry => entry.owner));
+    const owners = new Set(encode_portable_document_stylesheet(next.stylesheet).entries.map(entry => entry.owner?.name));
     assert.equal(owners.size, 124);
     for (const scope of f.before.scopes.occurrences.slice(0, 4)) {
       assert.equal(next.overlay.pathForQuid(scope.rootQuid), undefined);
-      assert.ok(next.issued.has(scope.rootQuid)); assert.ok(!owners.has(`[hson\\:quid="${scope.rootQuid}"]`));
+      assert.ok(next.issued.has(scope.rootQuid)); assert.ok(!owners.has(scope.rootQuid));
     }
     for (const scope of f.before.scopes.occurrences.slice(4)) {
       assert.ok(next.scopes.occurrences.some(s => s.lifetime === scope.lifetime && s.rootQuid === scope.rootQuid));
-      assert.ok(owners.has(`[hson\\:quid="${scope.rootQuid}"]`));
+      assert.ok(owners.has(scope.rootQuid));
     }
   });
-  check("existing dense-to-small replay digest bytes remain stable", () => {
+  check("dense-to-small replay digest is stable within the current companion format", () => {
     const f = fixture(20, false);
     const next = scoped_candidate_fixture(f.a).edit(f.before, [{ domain: "graph", op: "remove-content", target: main, index: 4 }]);
     const effect = next.effects![0]!;
-    // Captured from the unchanged implementation before the repair.
-    assert.equal(effect.before, '8368ffb953f6b9b9a552b7750a118051290086f4dbd86a54bffc89587ed437aa');
-    assert.equal(effect.after, '25de8515ce50dff96261bbc6637411f4a14501baa2ff0ae39a67a4cec1ee4c28');
+    assert.equal(effect.before, 'c5ecf973e4dc90b8faf19ea90e8fe0f47631aa008beec89d95974515c5369d29');
+    assert.equal(effect.after, 'db5242bbfe40a0d0d3d65a4369ad158f87a669bbaad5033a5fe9191f69c0e156');
   });
   for (const invalid of ['_00000000i', '_00000000l', '_00000000o', '_00000000u', '_00000000I', '_0000000', '_0000000000', 'duplicate']) {
     check(`dense restoration and later effect reject ${invalid} atomically before issuance`, () => {

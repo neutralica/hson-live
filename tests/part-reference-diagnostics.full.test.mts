@@ -261,7 +261,8 @@ check("runtime parameter validation remains the authority, including coordinates
     assert.deepEqual(result.codes, body.includes("%{bad!}") ? ["HSON_PART_REFERENCE_INVALID"] : [], body);
     assert.equal(result.facts.batches[0]!.libraries[1]!.members[0]!.documents[0]!.parameterCompleteness, "unknown");
   }
-  for (const body of ['<hson-part lib="components" at="heading" style="color:red"/>', '<hson-part lib="components" at="heading" bad.name="x"/>']) {
+  assert.throws(() => hsonLiveMap.create({ components, page: { document: valid.replace('/>', ' style="color:red"/>') } }), /Invalid hson-part parameter "style"/);
+  for (const body of ['<hson-part lib="components" at="heading" style="color:red"/>', '<hson-part lib="components" at="heading" style=<color "red">/>', '<hson-part lib="components" at="heading" bad.name="x"/>']) {
     assert.deepEqual(inspect(application(body)).codes, body.includes("bad.name") ? ["HSON_PART_ARGUMENT_INVALID"] : [], body);
   }
   const reserved = inspect(application('<hson-part lib="components" at="heading"/>', '{ heading: { kind: "document", document: Hson.document`<h1 hson:part "%{lib} %{at}"/>` } }'));

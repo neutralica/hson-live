@@ -188,7 +188,7 @@ await check('nested mutable semantic records exclude inherited metadata and attr
     const first = source.toNode(); const second = source.toNode();
     const copiedElement = first.$_content[0] as HsonNode;
     const attrs = copiedElement.$_attrs!;
-    assert.ok(attrs.style);
+    assert.ok(typeof attrs.style === "object");
     assert.equal(Object.getPrototypeOf(first), null); assert.equal(Object.getPrototypeOf(copiedElement), null);
     assert.equal(Object.getPrototypeOf(attrs), null); assert.equal(Object.getPrototypeOf(attrs.style), null);
     const width: unknown = Reflect.getOwnPropertyDescriptor(attrs.style, 'width')!.value;
@@ -197,7 +197,7 @@ await check('nested mutable semantic records exclude inherited metadata and attr
     assert.equal(Reflect.getOwnPropertyDescriptor(width, 'unit')?.value, 'px');
     assert.equal(Object.is(Reflect.getOwnPropertyDescriptor(width, 'value')?.value, -0), true);
     const undefinedAttrs = (undefinedUnitSource.toNode().$_content[0] as HsonNode).$_attrs!;
-    assert.ok(undefinedAttrs.style);
+    assert.ok(typeof undefinedAttrs.style === "object");
     const undefinedWidth: unknown = Reflect.getOwnPropertyDescriptor(undefinedAttrs.style, 'width')!.value;
     assert.ok(typeof undefinedWidth === 'object' && undefinedWidth !== null);
     assert.equal(Object.getPrototypeOf(undefinedWidth), null);

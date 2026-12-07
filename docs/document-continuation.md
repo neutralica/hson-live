@@ -48,6 +48,14 @@ An application `<main>` descendant cannot realize that root. Selectors, selector
 strings, implicit global-document lookup, and `TreeSelector` are intentionally
 not part of this API.
 
+
+P11 III-B changes the Document stylesheet companion used by capture, replay,
+and browser startup. Deploy the host and its browser assets from the same
+build. Serve both Scout assets together under a release-specific path so a
+cached asset from the previous release cannot join a new connection. Receivers
+reject obsolete Document companions as a complete unit. A caller can reload
+with compatible assets and request current state from the matching host.
+
 ## Local continuation
 
 ```ts

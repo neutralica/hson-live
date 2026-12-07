@@ -228,7 +228,7 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
       pass: !CSS.supports('color', 'future-color-token') && css.get.color() === 'future-color-token' });
     css.setMany({ color: undefined, __before: { content: undefined }, __after: {} });
     checks.push({ name: 'browser deletion-only pseudo branches synthesize no content or rules', pass: css.snapshot() === '' });
-    css.selector(':enabled,:disabled').set.color('red');
+    css.selector('&:is(:enabled,:disabled)').set.color('red');
     tree.css.global.sel('.scope').set.color('blue');
     await flushRuntime();
     checks.push({ name: 'native singleton-QUID lists preserve direct specificity and exclude neighboring subjects',
@@ -239,32 +239,32 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
       [String.raw`.a\&b`, 'escaped literal ampersand'],
       [String.raw`.escaped\,comma`, 'escaped comma'],
     ]) {
-      a.css.selector(pattern).set.color('green');
+      a.css.selector('&' + pattern).set.color('green');
       await flushRuntime();
       checks.push({ name: `native separate ${name} targeting`, pass: color(ae) === 'rgb(0, 128, 0)' });
       a.css.clear();
       await flushRuntime();
     }
-    css.media('screen').selector(':enabled,:disabled').setMany({ __before: { color: 'purple' }, __after: { color: 'orange' } });
+    css.media('screen').selector('&:is(:enabled,:disabled)').setMany({ __before: { color: 'purple' }, __after: { color: 'orange' } });
     await flushRuntime();
     checks.push({ name: 'native scoped singleton list pseudo-elements apply only to their subject', pass:
       color(ae, '::before') === 'rgb(128, 0, 128)' && color(ae, '::after') === 'rgb(255, 165, 0)'
       && win.getComputedStyle(be, '::before').content === 'none'
       && win.getComputedStyle(outsider, '::before').content === 'none' });
     css.media('screen').clear();
-    css.selector('&:is(:enabled,:disabled),&.scope').setMany({ _focus: { __before: { color: 'red' } } });
+    css.selector('&:is(:enabled,:disabled,.scope)').setMany({ _focus: { __before: { color: 'red' } } });
     (ae as HTMLElement).focus(); await flushRuntime();
     checks.push({ name: 'native anchored functional lists and recursive pseudos keep pseudo-elements scoped',
       pass: color(ae, '::before') === 'rgb(255, 0, 0)' && win.getComputedStyle(outsider, '::before').content === 'none' });
     const before = tree.css.snapshot();
     let rejected = 0;
-    for (const pattern of [':enabled,', ',:disabled', '&.scope,.escape', '[data-x="broken]', '.a >']) {
+    for (const pattern of ['&[data-x="broken]', '& .a{', '& .a/*', '&:is(.a', '& > @layer only']) {
       try { css.selector(pattern).set.color('gold'); } catch { rejected++; }
     }
     await flushRuntime();
-    checks.push({ name: 'native invalid selector publication leaves scoped stylesheet unchanged', pass: rejected === 5 && tree.css.snapshot() === before });
+    checks.push({ name: 'unsafe selector slots leave the native scoped stylesheet unchanged', pass: rejected === 5 && tree.css.snapshot() === before });
     css.clear(); tree.css.global.clearAll();
-    css.media('screen').selector(':enabled,#unmatched').setMany({
+    css.media('screen').selector('&:is(:enabled,#unmatched)').setMany({
       '&:focus': { '&': { __before: { color: 'red' }, __after: { color: 'purple' } } },
     });
     tree.css.global.sel('#a::before').set.color('blue');
@@ -287,7 +287,7 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
       && [ae, be].every(el => color(el, '::after') === 'rgb(255, 165, 0)') });
     css.clear(); tree.css.global.clearAll();
     for (const pattern of [':is(:enabled,:disabled)', ':where(:enabled,:disabled)', ':not(:disabled)', ':has(+ button)', ':nth-child(1 of button,span)']) {
-      css.selector(pattern).set.color('red'); await flushRuntime();
+      css.selector('&' + pattern).set.color('red'); await flushRuntime();
       checks.push({ name: `native functional internal commas keep one subject: ${pattern}`, pass:
         color(ae) === 'rgb(255, 0, 0)' && color(be) !== 'rgb(255, 0, 0)' && color(outsider) !== 'rgb(255, 0, 0)' });
       css.clear(); await flushRuntime();
@@ -302,17 +302,17 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
     await flushRuntime();
     checks.push({ name: 'native runtime global ::part(label) targets a real shadow part', pass: color(label) === 'rgb(255, 215, 0)' });
     checks.push({ name: 'native opaque escaped ampersand part argument targets literally', pass: color(literal) === 'rgb(0, 128, 0)' });
-    tree.css.media('screen').selector('::part(label)').set.color('orange');
+    tree.css.media('screen').selector('&::part(label)').set.color('orange');
     await flushRuntime();
     checks.push({ name: 'native scoped singleton ::part(label) targets its shadow part', pass: color(label) === 'rgb(255, 165, 0)' });
     const structuralBefore = tree.css.snapshot(), ids = JSON.stringify([...runtime.issuedQuids]);
     const style = doc.querySelector('style'), text = style?.textContent;
     let structuredRejected = 0;
-    for (const pattern of ['& .a,& .b', '& + &', '&:future(&)', '&:future(:scope)']) {
+    for (const pattern of ['& .a{', '& .a/*', '&:is(.a', '& > @layer only']) {
       try { css.setMany({ color: 'red', [pattern]: { color: 'blue' } } as never); } catch { structuredRejected++; }
     }
     await flushRuntime();
-    checks.push({ name: 'native unsupported structured composition publishes no CSS or identity', pass:
+    checks.push({ name: 'unsafe structured composition publishes no CSS or identity', pass:
       structuredRejected === 4 && tree.css.snapshot() === structuralBefore && JSON.stringify([...runtime.issuedQuids]) === ids
       && doc.querySelector('style') === style && style?.textContent === text });
   } finally { tree.remove(); frame.remove(); }
@@ -359,16 +359,22 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
         pass: win.getComputedStyle(label).color === 'rgb(255, 215, 0)' && page.css.snapshot().includes('.host:state(open)') });
       const before = JSON.stringify(map.capture()), rev = map.rev, text = native!.textContent;
       let rejected = 0;
-      for (const pattern of ['.a,', ',.b', '.a,,.b', '[data-x="broken]', '.a >']) {
+      for (const pattern of ['[data-x="broken]', '.a{', '.a/*', ':is(.a', '@layer only']) {
         try {
           const declarations = { color: 'red', _hover: { color: 'blue' } };
           if (adopted) adopted.tree.css.global.sel(pattern).setMany(declarations);
           else page.css.sel(pattern).setMany(declarations);
         } catch { rejected++; }
       }
-      checks.push({ name: `${bound ? 'bound global' : 'Document'} malformed input has no publication`, pass:
+      checks.push({ name: `${bound ? 'bound global' : 'Document'} unsafe generated selector has no publication`, pass:
         rejected === 5 && map.rev === rev && JSON.stringify(map.capture()) === before
         && doc.head.querySelector('style') === native && native!.textContent === text });
+      const oldColor = win.getComputedStyle(b).color;
+      css.sel('.b >').set.color('gold');
+      flush();
+      checks.push({ name: `${bound ? 'bound global' : 'Document'} safe invalid selector receives native treatment`, pass:
+        map.rev === rev + 1 && page.css.snapshot().includes('.b >{color:gold;}')
+        && win.getComputedStyle(b).color === oldColor });
     } finally { adopted?.dispose(); frame.remove(); }
   }
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));

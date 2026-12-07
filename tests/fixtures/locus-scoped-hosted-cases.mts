@@ -382,7 +382,7 @@ export async function hosted_scoped_rejection_cases(check: (name: string, run: (
           e => { e.scopes.subjects.push(e.scopes.subjects[0]); },
           e => { e.scopes.subjects.pop(); },
           e => { e.scopes.document.push(e.scopes.document[0]); },
-          e => { e.css.order[0].owner = '[hson\\:quad="_999999999"]'; },
+          e => { e.css.entries[0].owner = '[hson\\:quad="_999999999"]'; },
           e => { delete e.scopes; },
         ];
         for (const corrupt of corruptions) {

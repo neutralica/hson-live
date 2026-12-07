@@ -16,7 +16,7 @@ import { install_test_client_local_initializers as install_client_local_initiali
 import { encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.js";
 import { merge_part_stylesheets } from "../../src/internal/css/part-stylesheet.js";
 import { local_initializers } from "../helpers/client-projection.mts";
-import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
+import { ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import type { LiveMapCut } from "../../src/types/livemap.types.js";
 import type { DocumentCssRecord } from "../../src/types/document-css.types.js";
 import type { LocusActionContext } from "../../src/types/locus.core.types.js";
@@ -295,24 +295,29 @@ export async function data_watch_preparation_cases() {
 }
 
 export async function projection_snapshot_integrity_cases() {
-  const extra = structured_css_fixture('@property --tone{syntax:"<color>";inherits:false;initial-value:red}'
-    + '@keyframes pulse{from{opacity:0}to{opacity:1}}@layer base{@media screen{main{color:red}}}');
+  const extra = structured_css_fixture(
+    { kind: "property", definition: { name: "--tone", syn: "<color>", inh: false, init: "red" } },
+    { kind: "keyframes", definition: { name: "pulse", steps: [{ at: "from", declarations: [["opacity", "0"]] }, { at: "to", declarations: [["opacity", "1"]] }] } },
+    ruleFixture("main", { color: "red" }, ["@layer base", "@media screen"]));
   const mutations: readonly [string, (css: DocumentCssRecord) => boolean][] = [
-    ["CSS field", css => Reflect.set(css, "rules", [])],
-    ["rule array", css => Reflect.set(css.rules, 0, {})],
-    ["rule record", css => Reflect.set(css.rules[0]!, "selector", "")],
-    ["scope array", css => Reflect.set(css.rules[0]!.scopes, 0, 7)],
-    ["declaration array", css => Reflect.set(css.rules[0]!.declarations, 0, ["color"])],
-    ["declaration pair", css => Reflect.set(css.rules[0]!.declarations[0]!, 1, 7)],
-    ["property record", css => Reflect.set(css.properties[0]!, "inh", "invalid")],
-    ["keyframe record", css => Reflect.set(css.keyframes[0]!, "name", "")],
-    ["keyframe step", css => Reflect.set(css.keyframes[0]!.steps[0]!, "at", "invalid")],
-    ["keyframe declarations", css => Reflect.set(css.keyframes[0]!.steps[0]!.declarations[0]!, 1, 7)],
-    ["order array", css => Reflect.set(css.order, css.order.length, { kind: "invalid" })],
-    ["nested order", css => {
-      const group = css.order.find(entry => entry.kind === "group")!;
-      assert.equal(group.kind, "group");
-      return Reflect.set(group.entries, group.entries.length, { kind: "invalid" });
+    ["CSS format", css => Reflect.set(css, "format", "obsolete")],
+    ["entry array", css => Reflect.set(css.entries, 0, {})],
+    ["rule record", css => Reflect.set(css.entries[2]!, "selector", "")],
+    ["nested scopes", css => {
+      const rule = css.entries[2]; assert.ok(rule?.kind === "rule");
+      return Reflect.set(rule.scopes, 0, 7);
+    }],
+    ["declaration pair", css => {
+      const rule = css.entries[2]; assert.ok(rule?.kind === "rule");
+      return Reflect.set(rule.declarations[0]!, 1, 7);
+    }],
+    ["property definition", css => {
+      const entry = css.entries[0]; assert.ok(entry?.kind === "property");
+      return Reflect.set(entry.definition, "inh", "invalid");
+    }],
+    ["keyframe step", css => {
+      const entry = css.entries[1]; assert.ok(entry?.kind === "keyframes");
+      return Reflect.set(entry.definition.steps[0]!, "at", "invalid");
     }],
   ];
   for (const scoped of [false, true]) {
@@ -324,8 +329,8 @@ export async function projection_snapshot_integrity_cases() {
       const session = await loc.session.create({ libraries: ["page"] });
       const publicSnapshot = session.now().libs, publicCss = publicSnapshot.libraries[0]!.css!;
       const publicBytes = JSON.stringify(publicSnapshot);
-      assert.throws(() => Reflect.apply(Array.prototype.push, publicCss.order, [{ kind: "invalid" }]), TypeError);
-      assert.equal(Reflect.set(publicCss.order, publicCss.order.length, { kind: "invalid" }), false);
+      assert.throws(() => Reflect.apply(Array.prototype.push, publicCss.entries, [{ kind: "invalid" }]), TypeError);
+      assert.equal(Reflect.set(publicCss.entries, publicCss.entries.length, { kind: "invalid" }), false);
       assert.equal(admit(publicSnapshot, true), publicSnapshot);
       assert.equal(JSON.stringify(admit(publicSnapshot, true)), publicBytes);
 
@@ -344,9 +349,9 @@ export async function projection_snapshot_integrity_cases() {
         assert.throws(() => JSON.stringify(admit(invalid, scoped)), /malformed/, name);
       }
       // Callers can still edit their detached inputs; admission owns a fresh copy.
-      assert.equal(Reflect.set(entry.css!.rules[0]!.declarations[0]!, 1, "blue"), true);
+      assert.equal(Reflect.set(entry.css!.entries.filter(entry => entry.kind === "rule")[0]!.declarations[0]!, 1, "blue"), true);
       const changed = admit(supplied, scoped);
-      assert.equal(changed.libraries[0]!.css!.rules[0]!.declarations[0]![1], "blue");
+      assert.equal(changed.libraries[0]!.css!.entries.filter(entry => entry.kind === "rule")[0]!.declarations[0]![1], "blue");
       assert.equal(JSON.stringify(owned), encoded);
       assert.equal(JSON.stringify(session.now().libs), publicBytes);
     } finally { loc.dispose(); }

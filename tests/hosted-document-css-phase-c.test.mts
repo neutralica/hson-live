@@ -111,7 +111,7 @@ word"; font-family:var(--x); } } }
   assert.equal(wire.sent.length,rejectedWireCount+1);
   assert.match(wire.sent.at(-1) ?? "",/hson-document-css-op/);
   for(const snapshot of [locus.session.get(sessionId)!.now({html:"page"}).libs,client.capture()]) {
-    assert.deepEqual(snapshot.libraries.find(entry=>entry.name==="page")?.css?.rules.find(rule=>rule.ruleKey==="batch-proof")?.declarations,[["color","blue"]]);
+    assert.deepEqual(snapshot.libraries.find(entry=>entry.name==="page")?.css?.entries.filter(entry => entry.kind === "rule").find(rule=>rule.ruleKey==="batch-proof")?.declarations,[["color","blue"]]);
   }
   assert.equal(rejectedCodeInvocations,0);
   const append = (css: string, existing: readonly string[] = []) => ({ domain: "css" as const, kind: "append" as const,
@@ -259,7 +259,7 @@ word"; font-family:var(--x); } } }
   restartLocal.css.stylesheet("body { color: lime; }");
   const restartLocalCss = restartLocal.css.snapshot();
   const restartGroupRecord = restartClient.capture().libraries.find(entry => entry.name === "page")?.css;
-  assert.equal(restartGroupRecord?.order[0]?.kind, "text");
+  assert.equal(restartGroupRecord?.entries[0]?.kind, "text");
   restartEcho.disconnect(); stopRestart();
   await firstAuthority.stage((draft) => { draft.doc.must("page").css(append("body { background: silver; }", managedRestartPage.css.list())); });
   const restartCut = firstAuthority.cut();
@@ -270,7 +270,7 @@ word"; font-family:var(--x); } } }
   const resumedEcho = create_echo_aggregate_client_internal({ transport: test_echo_transport(restartWire.client), map: restartClient,
     logicalMapId: restarted.logicalMapId });
   assert.equal((await resumedEcho.connect()).outcome, "reconcile");
-  assert.deepEqual(restartClient.capture().libraries.find(entry => entry.name === "page")?.css?.order.slice(0,restartGroupRecord?.order.length), restartGroupRecord?.order);
+  assert.deepEqual(restartClient.capture().libraries.find(entry => entry.name === "page")?.css?.entries.slice(0,restartGroupRecord?.entries.length), restartGroupRecord?.entries);
   const restartedProjected = restartClient.doc.must("page");
   if (restartedProjected.mode !== "document") throw new Error("Expected restarted projected document.");
   assert.match(restartedProjected.css.snapshot(), /color: maroon/);

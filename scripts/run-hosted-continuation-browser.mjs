@@ -17,12 +17,17 @@ import { lookup_document_quad_internal } from '../src/api/livemap/livemap.docume
 import { internal_livemap_aggregate_authority as owner } from '../src/api/livemap/livemap.internal.ts';
 import { validate_document_path } from '../src/api/livemap/livemap.document.path.ts';
 import { hosted_flat_subject_fixture } from '../tests/fixtures/hosted-styled-part-ssr-cases.mts';
-import { structured_css_fixture } from '../tests/helpers/structured-css-fixture.mts';
+import { cssSubject, ruleFixture, structured_css_fixture } from '../tests/helpers/structured-css-fixture.mts';
+import { document_css_state_internal } from '../src/api/livemap/livemap.libraries.ts';
 import { chromeIsolationArgs } from "./validation-host-flags.mjs";
 
 await test("Native Chrome hosted adoption, current cut replacement and revocation", async () => {
-  // These cases exercise governed subject references, not opaque stylesheet text.
-  const replaceSubjectCss = (document, text) => document.css({ domain: 'css', kind: 'replace', stylesheet: structured_css_fixture(text) });
+  const setSubjectColor = (document, ruleKey, quid, color) => {
+    const scopes = [];
+    document.css({ domain: 'css', kind: 'rule', ruleKey, scopes,
+      rule: { ruleKey, scopes, selector: cssSubject(quid), declarations: [['color', color]] } });
+  };
+  const removeSubjectColor = (document, ruleKey) => document.css({ domain: 'css', kind: 'rule', ruleKey, scopes: [] });
 
   async function topology_fixture() {
     const locus = hsonLiveMap.locus.create({ "parts": { parts: { bare: { kind: 'document', document: '<aside hson:part "Bare"/>' } }, access: "private" }, "page": { document: '<html <head/> <body <hson-part lib="parts" at="bare"/>/>/>', access: "shared" }, "flat": { document: '<html <head/> <body <p "Flat"/>/>/>', access: "shared" }, "live": { document: '<main <hson-part lib="parts" at="bare"/>/>', access: "shared" } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, writableDocuments: ['flat', 'page', 'live'] }) });
@@ -35,7 +40,7 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
     const fixture = await hosted_flat_subject_fixture('<button @:a id="hosted-a" "Styled"/> <button @:b id="hosted-b" "Styled"/> <em id="hosted-disposable" "Disposable"/>' + (rollback ? parents : ''), !rollback);
     const aggregate = owner(locus_map_internal(fixture.locus)), identity = aggregate.libraries()[aggregate.hostedRegistry().libraries.findIndex(e => e.name === 'page')];
     aggregate.acquireLocalDocumentIdentity(identity, validate_document_path([0,0,1,0,2]), '123456789');
-    await fixture.locus.stage(w => w.doc.must('page').css.sel('[hson\\:quid="123456789"]').setProp('color','rgb(90,80,70)'));
+    await fixture.locus.stage(w => setSubjectColor(w.doc.must('page'), 'continuation-disposable', '123456789', 'rgb(90,80,70)'));
     return { ...fixture, cut: fixture.session.now({ html: 'page' }) };
   }
   async function cardinality_fixture() {
@@ -138,7 +143,9 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
           w.doc.must('page').at([1,0,0]).replace('Recovered text');
           w.doc.must('page').at([1,2]).delete();
           w.doc.must('page').at([1]).asElement().insert(2,node('<p id="recovery-insert" "Inserted during recovery"/>'));
-          replaceSubjectCss(w.doc.must('page'), '[hson\\:quid="444444444"]{color:rgb(77,88,99)}');
+          w.doc.must('page').css({ domain: 'css', kind: 'replace', stylesheet: structured_css_fixture(
+            ruleFixture(cssSubject('444444444'), { color: 'rgb(77,88,99)' }),
+          ) });
         });
         await page.locus.stage(w => {
           for (const [index, id] of [[3, 'p'], [4, 'q']]) {
@@ -233,26 +240,27 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
         w.doc.must('page').at([1,0]).asElement().attrs.set('title','authoritative');
         w.doc.must('page').at(i !== 1 ? [1,0,0] : [1,0]).asElement().flags.set('disabled');
       }));
-      let flatDemand = false;
-      const subject = lookup_document_quad_internal(locus_map_internal(page.locus).doc.must('page'), i !== 1 ? 'left' : 'a');
+      const ownerDocument = locus_map_internal(page.locus).doc.must('page');
+      const subject = lookup_document_quad_internal(ownerDocument, i !== 1 ? 'left' : 'a');
+      const subjectRuleKey = i === 1 ? document_css_state_internal(ownerDocument).entries.find(entry =>
+        entry.kind === 'rule' && typeof entry.selector !== 'string' && entry.selector.subject.name === subject.quid).ruleKey
+        : 'continuation-left';
       await changed('content', () => page.locus.stage(w => {
         w.doc.must('page').at(i !== 1 ? [1,0,0,0,0] : [1,0,0]).replace('Changed');
         w.doc.must('page').at([1]).asElement().insert(2, node('<p id="inserted" "Inserted"/>'));
-        if (i === 1) replaceSubjectCss(w.doc.must('page'), `[hson\\:quid="${subject.quid}"]{color:rgb(21,43,65)}[hson\\:quid="${lookup_document_quad_internal(locus_map_internal(page.locus).doc.must('page'), 'b').quid}"]{color:rgb(12,34,56)}[hson\\:quid="123456789"]{color:rgb(90,80,70)}${flatDemand ? '[hson\\:quid="222222222"]{color:rgb(22,44,66)}' : ''}`);
-        else w.doc.must('page').css.sel(`[hson\\:quid="${subject.quid}"]`).setProp('color','rgb(21,43,65)');
+        setSubjectColor(w.doc.must('page'), subjectRuleKey, subject.quid, 'rgb(21,43,65)');
       }));
       if (i === 1) {
         const aggregate = owner(locus_map_internal(page.locus));
         const before = page.locus.rev;
         aggregate.acquireLocalDocumentIdentity(aggregate.libraries()[aggregate.hostedRegistry().libraries.findIndex(e => e.name === 'page')], validate_document_path([0,0,1,0,2]), '222222222');
         assert.equal(page.locus.rev, before);
-        flatDemand = true;
-        await changed('demand', () => page.locus.stage(w => w.doc.must('page').css.sel('[hson\\:quid="222222222"]').setProp('color','rgb(22,44,66)')));
+        await changed('demand', () => page.locus.stage(w =>
+          setSubjectColor(w.doc.must('page'), 'continuation-inserted', '222222222', 'rgb(22,44,66)')));
       }
       await changed('move', () => page.locus.stage(w => w.doc.must('page').at([1]).asElement().move(0,1)));
       await changed('remove', () => page.locus.stage(w => {
-        if (i === 1) replaceSubjectCss(w.doc.must('page'), `[hson\\:quid="${lookup_document_quad_internal(locus_map_internal(page.locus).doc.must('page'), 'b').quid}"]{color:rgb(12,34,56)}[hson\\:quid="123456789"]{color:rgb(90,80,70)}${flatDemand ? '[hson\\:quid="222222222"]{color:rgb(22,44,66)}' : ''}`);
-        else w.doc.must('page').css.sel(`[hson\\:quid="${subject.quid}"]`).drop();
+        removeSubjectColor(w.doc.must('page'), subjectRuleKey);
         w.doc.must('page').at([1,1]).delete();
       }));
       await changed('replace', () => page.locus.stage(w => w.doc.must('page').at([1]).asElement().insert(1,
@@ -260,7 +268,7 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
       if (i === 1) {
         await changed('graph-first-cleanup', () => page.locus.stage(w => {
           w.doc.must('page').at([1,3]).delete();
-          replaceSubjectCss(w.doc.must('page'), `[hson\\:quid="${lookup_document_quad_internal(locus_map_internal(page.locus).doc.must('page'), 'b').quid}"]{color:rgb(12,34,56)}[hson\\:quid="222222222"]{color:rgb(22,44,66)}`);
+          removeSubjectColor(w.doc.must('page'), 'continuation-disposable');
         }));
         assert.deepEqual(await evaluate('hostedArmRejection()'), [true, false]);
         await page.locus.stage(w => w.doc.must('page').at([1,0]).asElement().attrs.set('data-rejected', 'accepted-authority'));

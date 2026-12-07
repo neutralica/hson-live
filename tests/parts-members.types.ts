@@ -352,7 +352,7 @@ for (const commit of [ordinaryCommit, replacementCommit]) for (const { operation
   // @ts-expect-error CSS and topology operations do not have graph op discriminants.
   operation.op;
   if ('domain' in operation && operation.domain === 'css') {
-    if (operation.kind === 'replace') operation.stylesheet.rules;
+    if (operation.kind === 'replace') operation.stylesheet.entries;
     // @ts-expect-error A CSS operation cannot masquerade as a graph replacement.
     operation.replacement;
   } else if ('domain' in operation && operation.domain === 'graph') {

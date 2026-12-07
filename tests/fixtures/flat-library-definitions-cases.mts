@@ -204,11 +204,11 @@ async function document_stylesheet_cases() {
     const page = map.doc.must(name), sheet = page.css.snapshot(), record = map.capture().libraries.find(entry => entry.name === name)!.css!;
     assert.match(sheet, /:root\{color:red;\}/); assert.match(sheet, /:root\{--Tone:purple;\}/);
     assert.match(sheet, /:root\{width:20px;\}/); assert.doesNotMatch(sheet, /margin-top/);
-    assert.match(sheet, /:root>body\{padding:2em;\}/); assert.match(sheet, /:hover\{color:green;\}/);
-    assert.match(sheet, /::before\{content:"prefix";\}/); assert.match(sheet, /@media\s*\(min-width:1px\)/);
+    assert.match(sheet, /:is\(:root\) > :is\(body\)\{padding:2em;\}/); assert.match(sheet, /:hover\{color:green;\}/);
+    assert.match(sheet, /::before\{content:"prefix";\}/); assert.match(sheet, /@media\s*\(min-width: 1px\)/);
     assert.match(sheet, /font-size:15px/); assert.doesNotMatch(sheet, /@scope/);
-    assert.deepEqual(record.rules.slice(0, 4).map(rule => rule.declarations[0]), [["color", "red"], ["--Tone", "purple"], ["width", "20px"], ["padding", "2em"]]);
-    assert.match(record.rules[4]!.selector, /hson\\:quad="title"/);
+    assert.deepEqual(record.entries.filter(entry => entry.kind === "rule").slice(0, 4).map(rule => rule.declarations[0]), [["color", "red"], ["--Tone", "purple"], ["width", "20px"], ["padding", "2em"]]);
+    assert.ok(record.entries.filter(entry => entry.kind === "rule").some(rule => typeof rule.selector !== "string"));
     assert.match(page.render(), /data-hson-managed-document-css/);
     assert.match(page.render(), /hson:quad="title"/); // SSR subjects and their stylesheet correspond before any browser code.
     const restored = install_libraries_snapshot(map.capture()).map;
@@ -222,9 +222,9 @@ async function document_stylesheet_cases() {
     assertSheet(map, "page");
     const before = map.capture(), owner = internal_livemap_aggregate_authority(map), issued = owner.identityEpoch().issued();
     let observations = 0; map.commits.observe(() => observations++);
-    const invalid = [{ unknownProperty: "red" }, { "@:missing": { color: "red" } }, { "& >": { color: "red" } },
-      { color: "red", CoLoR: "blue" }, { padding: { value: 2, unit: "bogus" } }, { color: false },
-      { $media: { "screen,": { color: "red" } } }, { color: "red; background:blue" }];
+    const invalid = [{ "unsafe;name": "red" }, { "@:missing": { color: "red" } }, { "& >": { color: "red" } },
+      { backgroundColor: "red", "background-color": "blue" }, { padding: { value: 2, unit: "bad;unit" } }, { color: false },
+      { $media: { "screen {": { color: "red" } } }, { color: "red; background:blue" }];
     for (const stylesheet of invalid) {
       assert.throws(() => Reflect.apply(map.admit, map, [{ first: { json: 1 }, invalid: { document, stylesheet } }]));
       assert.deepEqual(map.capture(), before); assert.strictEqual(owner.identityEpoch().issued(), issued); assert.equal(observations, 0);
@@ -250,8 +250,8 @@ async function document_stylesheet_cases() {
     const now = (await locus.session.create({ libraries: ["page", "ui"] })).now();
     assert.match(JSON.stringify(now.local), /red/); assert.doesNotMatch(JSON.stringify(now.local), /orange/);
     const localRecord = now.local.find(entry => entry.name === "ui")!.css!;
-    assert.ok(localRecord.rules.some(rule => rule.selector === ":root"));
-    assert.ok(localRecord.rules.some(rule => rule.selector === ":root>body"));
+    assert.ok(localRecord.entries.filter(entry => entry.kind === "rule").some(rule => rule.selector === ":root"));
+    assert.ok(localRecord.entries.filter(entry => entry.kind === "rule").some(rule => rule.selector === ":is(:root) > :is(body)"));
   } finally { locus.dispose(); }
 
   let sourceReads = 0;

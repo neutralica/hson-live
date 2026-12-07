@@ -1,5 +1,6 @@
+import type { DocumentCssRecord } from "../../src/types/document-css.types.ts";
 import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
-import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import assert from "node:assert/strict";
 import { Hson, hsonLiveMap } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
@@ -14,8 +15,8 @@ import { validate_document_path } from "../../src/api/livemap/livemap.document.p
 import type { LocusLocalInitializer } from "../../src/types/locus.projection.types.ts";
 import type { LiveMap } from "../../src/types/livemap.types.ts";
 
-function with_css(seed: LocusLocalInitializer, source: string, structured = false): LocusLocalInitializer {
-  const { fingerprint: _fingerprint, ...base } = { ...seed, css: structured ? structured_css_fixture(source) : opaque_document_stylesheet(source) };
+function with_css(seed: LocusLocalInitializer, source: string | DocumentCssRecord): LocusLocalInitializer {
+  const { fingerprint: _fingerprint, ...base } = { ...seed, css: typeof source === "string" ? opaque_document_stylesheet(source) : source };
   const { schema: _schema, ...contract } = base;
   return { ...base, fingerprint: sha256_sync(JSON.stringify({ format: "hson-local-initializer", ...contract })) };
 }
@@ -61,8 +62,8 @@ export function local_initializer_css_cases(check: (name: string, run: () => voi
   check("invalid local initializer subject CSS rejects before any publication and permits a different valid retry", () => {
     const snapshot = capture_current_test_snapshot(owner(hsonLiveMap.create()));
     for (const [selector, reason] of [
-      ['[hson\\:quid="123456789"]', /Unsupported or mixed CSS identity attribute selector/],
-      ['[hson\\:quad="_123456789"]', /Portable CSS requires a corresponding ordinary Library subject/],
+      [cssSubject("123456789"), /Wrong CSS subject correspondence space/],
+      [cssSubject("_123456789", "portable"), /Portable CSS requires a corresponding ordinary Library subject/],
     ] as const) {
       const client = compose(snapshot, local_initializers({ ui: { json: { value: 0 } }, existing: { document: "<main/>" } }));
       const aggregate = owner(client), existing = client.doc.must("existing");
@@ -78,15 +79,15 @@ export function local_initializer_css_cases(check: (name: string, run: () => voi
       const stop = client.commits.observe(() => commits++), stopPosition = aggregate.observeAuthorityPosition(() => positions++);
       try {
         const valid = local_initializers({ panel: { document: "<aside/>" } })[0]!;
-        const invalid = with_css(valid, `${selector}{color:red}`, true);
+        const invalid = with_css(valid, structured_css_fixture(ruleFixture(selector, { color: "red" })));
         assert.throws(() => admit_locus_local_initializers([invalid]), reason);
         assert.throws(() => compose(snapshot, [invalid]), reason);
         assert.throws(() => make_locus_application_catalog(hsonLiveMap.create(), [{ name: "panel", ownership: "local",
           initializer: { document: "<aside/>" }, css: invalid.css }]), reason);
         const sibling = local_initializers({ alpha: { document: "<main/>" } })[0]!;
         assert.throws(() => install(client, [sibling, invalid]), reason);
-        const declarationInjection = structuredClone(with_css(valid, "aside{color:red}", true));
-        (declarationInjection.css!.rules[0]!.declarations[0] as unknown as [string, string])[1] = "red; color: blue";
+        const declarationInjection = structuredClone(with_css(valid, structured_css_fixture(ruleFixture("aside", { color: "red" }))));
+        (declarationInjection.css!.entries.filter(entry => entry.kind === "rule")[0]!.declarations[0] as unknown as [string, string])[1] = "red; color: blue";
         assert.throws(() => admit_locus_local_initializers([declarationInjection]), /declaration|CSS|syntax/i);
         assert.throws(() => compose(snapshot, [declarationInjection]), /declaration|CSS|syntax/i);
         assert.throws(() => make_locus_application_catalog(hsonLiveMap.create(), [{ name: "panel", ownership: "local",

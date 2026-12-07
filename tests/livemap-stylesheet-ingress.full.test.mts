@@ -20,6 +20,6 @@ await test("Opaque stylesheet ingress, replay and clearing", async () => {
   assert.equal(install_libraries_snapshot(map.capture()).map.doc.must('page').css.snapshot(),page.css.snapshot());
   const replay=hsonLiveMap.create({page:{document}});for(const commit of commits)replay.replay(commit);
   assert.deepEqual(replay.capture(),map.capture());
-  page.css.clearAll();assert.equal(page.css.snapshot(),'');assert.deepEqual(map.capture().libraries[0]!.css!.order,[]);
+  page.css.clearAll();assert.equal(page.css.snapshot(),'');assert.deepEqual(map.capture().libraries[0]!.css!.entries,[]);
   console.log('Opaque stylesheet ingress passed.');
 });

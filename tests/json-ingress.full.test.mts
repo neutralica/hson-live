@@ -501,7 +501,7 @@ check("raw-node and JSON ingress both reject root metadata", () => {
     (error) => error instanceof TransformError && error.path === '$["$_meta"]');
 });
 
-check("structured style normalizes only after a detached copy", () => {
+check("structural JSON style preserves exact declaration leaves after a detached copy", () => {
   const input = {
     _hson_elem: [{
       div: "",
@@ -525,9 +525,9 @@ check("structured style normalizes only after a detached copy", () => {
     id: "7",
     "data-user": "application",
     style: {
-      backgroundColor: "red",
+      backgroundColor: " red ",
       marginTop: "1px",
-      opacity: "0.5",
+      opacity: 0.5,
     },
   });
   assert.equal(div.$_meta?.quid, undefined);
@@ -551,13 +551,10 @@ check("nested element styles and ordinary attrs do not mutate caller input", () 
   const before = structuredClone(input);
   const result = parse_json(input);
   assert.deepEqual(input, before);
-  assert.deepEqual(only_standard(result, "section").$_attrs?.style, {
-    color: "blue",
-    marginTop: "3px",
-  });
+  assert.equal(only_standard(result, "section").$_attrs?.style, " color: blue; margin-top: 3px ");
   assert.deepEqual(only_standard(result, "span").$_attrs, {
     title: " kept ",
-    style: { float: "left", paddingTop: "2px" },
+    style: { cssFloat: " left ", paddingTop: { value: 2, unit: "px" } },
   });
 });
 

@@ -31,7 +31,7 @@ await test("Document CSS state, transitions, capture, replay and rendering in No
   assert.equal("global" in page.css, false);
   assert.equal(page.css.snapshot(), "");
   assert.deepEqual(map.capture().libraries.find((item) => item.name === "page")?.css,
-    { rules: [], properties: [], keyframes: [], order: [] });
+    { format: "hson-document-css-2" as const, entries: [] });
   assert.equal("css" in (map.capture().libraries.find((item) => item.name === "data") ?? {}), false);
   assert.doesNotMatch(document_html(map.doc.must("page")), /data-hson-managed-document-css/);
   assert.throws(() => hsonLiveMap.create({ data: { json: 1, stylesheet: {} } } as never), /Initial CSS requires a document/);
@@ -117,7 +117,7 @@ await test("Document CSS state, transitions, capture, replay and rendering in No
     /semantic stylesheet change/);
   assert.throws(() => fresh.replay({ kind: "map", changed: true, prevRev: replayRev, rev: replayRev + 1,
     operations: [{ library: "page", operation: { domain: "css", kind: "clear-all", extra: true } }] } as never),
-    /Invalid document CSS operation fields/);
+    /Invalid stylesheet field/);
   assert.equal(fresh.rev, replayRev);
   assert.deepEqual(fresh.capture(), styled);
 

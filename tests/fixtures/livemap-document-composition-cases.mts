@@ -460,7 +460,7 @@ export function document_composition_cases(check: (name: string, run: () => void
   check("optional Parts: omitted QUAD subjects never acquire identity or CSS correspondence", () => {
     const map = hsonLiveMap.create({ parts: { parts: {
       x: { ...part('<section hson:part @:root data:d="%{payload}" <b @:gone part:optional "^{d.missing}"/> <hson-part @:child at="empty"/> <i @:kept "Keep"/>/>'),
-        css: { '@:gone': { color: 'red' }, '&:not([hson\\:quad="gone"])': { color: 'blue' },
+        css: { '@:gone': { color: 'red' },
           '@:child': { color: 'pink' }, '@:kept': { color: 'green' } } },
       empty: { ...part('<span hson:part part:optional/>'), css: { color: 'orange' } },
     } }, page: { document: '<hson-part lib="parts" at="x" payload:data="<>"/>' } });
@@ -472,8 +472,8 @@ export function document_composition_cases(check: (name: string, run: () => void
     assert.equal(a.identityEpoch().issued().size, 2);
     assert.doesNotMatch(JSON.stringify([state.root, state.scopes]), /part:optional|gone|child/);
     assert.doesNotMatch(JSON.stringify(state.css), /gone|orange/);
-    assert.match(doc(map).css.snapshot(), /:nth-child\(0\)/);
-    assert.match(doc(map).css.snapshot(), /:not\(:nth-child\(0\)\)/);
+    assert.match(doc(map).css.snapshot(), /color:green/);
+    assert.doesNotMatch(doc(map).css.snapshot(), /color:(?:red|pink|orange)/);
   });
 
   check("optional Parts: dynamic same-batch insertion, omission, retirement and late failure are atomic", () => {
@@ -833,8 +833,8 @@ export function document_composition_cases(check: (name: string, run: () => void
   check("Part replacement retires its old QUAD while retaining independent ancestor CSS", () => {
     const map = hsonLiveMap.create({ parts: { parts: { styled: part('<button hson:part/>', 'button{color:red}') } },
       page: { document: '<main @:ancestor <button @:keep/>/>' } });
-    const page = doc(map), ancestor = page.q("ancestor")!, old = page.q("keep")!, quid = lookup(page, "ancestor")!.quid;
-    page.css.sel(`[hson\\:quid="${quid}"]`).setProp("border-top", "5px solid red");
+    const page = doc(map), ancestor = page.q("ancestor")!, old = page.q("keep")!;
+    page.css.sel("main").setMany({ "@:ancestor": { "border-top": "5px solid red" } });
     page.document.content.replace({ kind: "path", path: [0,0,1,0,0, 0] }, 0, element('<hson-part lib="parts" at="styled"/>'));
     assert.equal(old.active, false); assert.equal(ancestor.active, true); assert.match(page.css.snapshot(), /color:red/);
     assert.match(page.css.snapshot(), /border-top:5px solid red/);
@@ -924,7 +924,9 @@ export function document_composition_cases(check: (name: string, run: () => void
     for (const source of ['<hson-part lib="parts" at="x"/>', '<hson-part lib="parts" at="x" required="ok" extra="x"/>',
       '<hson-part lib="parts" at="malformed"/>',
       '<hson-part lib="parts" at="x" required="ok" "content"/>', '<hson-part lib="parts" at="script" code="bad"/>', '<hson-part lib="parts" at="handler" code="bad"/>']) atomic(map, () => map.admit({ bad: { document: source } }).commit);
-    assert.throws(() => hsonLiveMap.create({ parts: collection({ style: part('<p hson:part style="color:%{color}"/>') }) }));
+    const style = hsonLiveMap.create({ parts: collection({ style: part('<p hson:part style="color:%{color}"/>') }) });
+    atomic(style, () => style.admit({ bad: { document: '<hson-part lib="parts" at="style" color="red"/>' } }),
+      /placeholders in style attributes/);
     const opaque: HsonNode = { $_tag: "hson-part", $_attrs: { lib: "parts", at: "x", style: { color: "red" } }, $_content: [] };
     atomic(map, () => map.admit({ bad: { document: { $_tag: ROOT_TAG, $_content: [opaque] } } }).commit, /parameter/);
   });

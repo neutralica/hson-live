@@ -155,8 +155,10 @@ const css: CssMap = {
 };
 ```
 
-A structured relative key contains one selector with one leading `&`; use `:is(...)`
-for alternatives. Selector-list keys, bare nested selectors, and `@media` keys reject.
+A structured relative key uses `&` to specify its relationship to the current
+subject. Use the root declarations, an explicit root qualifier, `& > .item` for
+children, or `& .item` for descendants. Alternatives under one relationship
+use the native specificity of `:is(...)`.
 Supported pseudos are `_hover`, `_active`, `_focus`, `_focusWithin`,
 `_focusVisible`, `_visited`, `_checked`, `_disabled`, `__before`, and `__after`.
 Before/after shorthand does not supply `content`; author `content: '""'` when needed.
@@ -165,23 +167,19 @@ existing name declared in this Part, never a nested Part's namespace. It is allo
 at the root and inside a root `$media` group's body, not beneath a selector, pseudo,
 or another local target. `$media` itself is root-only.
 
-Properties use the maintained known-property inventory, native names, camelCase,
-`cssFloat`, supported vendor aliases, or custom-property names. Normalization
-collisions reject. Values are strings, finite numbers, or `{ value, unit? }` with
-supported units. Declarative null and booleans reject. Authored `undefined` entries
-are omitted, including nested entries and `unit: undefined`, before canonical data
-admission; they do not delete retained declarations. CSS-significant Unicode
-whitespace, escapes, strings, and token boundaries survive projection. Own-data
-inspection rejects accessors, symbols, cycles, and unsupported prototypes.
+Properties use native names, camelCase, `cssFloat`, vendor aliases, or
+custom-property names. Normalization collisions reject. Values are strings,
+finite numbers, or `{ value, unit? }`. TypeScript offers property and unit
+completions. The browser determines support for emitted declarations.
+Authored `undefined` entries are omitted, including nested entries and
+`unit: undefined`, before canonical data admission. Own-data inspection
+rejects accessors, symbols, cycles, and unsupported prototypes.
 
-Grammar, selector/media syntax, local targets, and complete stylesheet compilation
-validate atomically with the whole candidate, before runtime identity issuance or
-publication. Structured source is then governed by the same occurrence CSS and
-retirement machinery as textual `stylesheet`. LiveTree stylesheet `setMany()` handles
-accept the shared structured grammar, including `$media`. Local `"@:name"` targets
-require a receiving namespace resolver; standalone handles cannot resolve them.
-Imperative property removal and inline style storage have separate contracts in the
-[LiveTree CSS reference](../livetree/api-css-manager.md).
+Generated selector and declaration slots, local targets, and complete graph
+correspondence validate before publication. Local `"@:name"` targets require
+a receiving namespace resolver. See the [LiveTree CSS reference](../livetree/api-css-manager.md)
+for property removal and inline style storage.
+
 
 ## Parameters
 
@@ -286,8 +284,7 @@ separate exact selector handles or write the complete native rule as text.
 The managed stylesheet's existing ordered entries carry an optional `owner`:
 an explicit occurrence-root reference. Wire capture uses cut-relative subject labels and realization resolves them through exact graph correspondence.
 This is CSS/document state, not an independent registry, graph or runtime ledger.
-Each contributed raw text entry or generated top-level group carries its occurrence
-root owner. Rendering ignores this metadata; portable capture retains and translates
+Each raw text contribution or generated entry carries its occurrence root owner. Rendering ignores this metadata; portable capture retains and translates
 it using the existing authored/disposable correspondence envelope.
 
 Moving a root keeps its contribution. Retiring a root removes only entries with
@@ -296,8 +293,7 @@ Replacement retires old contributions before admitting the new contributions.
 Independently authored rules are not inferred to be owned from their selectors:
 remaining references to retired subjects still reject the complete mutation.
 Explicit granular replacement of an owned contribution rejects; complete
-stylesheet replacement can explicitly take over stylesheet ownership. Direct local
-Structural stylesheet writes use the
+stylesheet replacement can explicitly take over stylesheet ownership. Local structural stylesheet writes use the
 [staged Library writer](../livemap/api-livemap.md#selection-and-reads) for local replacement.
 Hosted writes use the existing document authority path.
 

@@ -157,7 +157,7 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
     assert.notDeepEqual(original.scopes.subjects, once.scopes.subjects);
     assert.notDeepEqual(once.scopes.subjects, twice.scopes.subjects);
     const f = receiver(), c = f.restore(twice), text = render(c.stylesheet);
-    for (const token of ["@scope", "@media", "@supports", "@keyframes glow", "@property --tone", "margin:7px", "display:grid"]) assert.ok(text.includes(token), token);
+    for (const token of ["@media", "@supports", "@keyframes glow", "@property --tone", "margin:7px", "display:grid"]) assert.ok(text.includes(token), token);
     for (const subject of twice.scopes.subjects) {
       assert.ok(JSON.stringify(css(c.stylesheet)).includes(c.overlay.quidAtPath(subject.path)!));
       assert.equal(text.includes(subject.name), false);
@@ -185,7 +185,7 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
     assert.deepEqual(topology.root, copy(a.root)); assert.equal(equal(a, topology), false);
     const graph = copy(a); graph.root.$_content[0].$_tag = "article";
     assert.equal(equal(a, graph), false);
-    const styles = copy(a); styles.css.rules[0].declarations[0][1] = "8px";
+    const styles = copy(a); styles.css.entries[0].declarations[0][1] = "8px";
     assert.equal(equal(a, styles), false);
     const relationship = copy(a), subjects = relationship.scopes.subjects;
     const labels = subjects.filter((s: { path: number[] }) => s.path.length === 13);
@@ -225,7 +225,7 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
   check("reconstruction detaches graph, scope and CSS coordinates before invoking the receiving allocator", () => {
     const original = scoped_portable_fixture_capture(), input = copy(original), f = receiver(); let calls = 0;
     allocator(f.aggregate.identityEpoch().owner, () => {
-      input.root.$_content.length = 0; input.scopes.occurrences.length = 0; input.css.rules.length = 0;
+      input.root.$_content.length = 0; input.scopes.occurrences.length = 0; input.css.entries.length = 0;
       return `e${(++calls).toString(36).padStart(8, "0")}`;
     });
     try { unchanged(f, () => assert.ok(equal(original, scoped_candidate_fixture(f.aggregate).capture(f.restore(input))))); }
@@ -273,8 +273,8 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
     ["authored transport disposition", p => { p.scopes.subjects[0].disposition = "authored"; }],
     ["unresolved CSS subject", p => { p.scopes.subjects.shift(); }],
     ["undemanded CSS subject", p => { p.scopes.subjects.unshift({ name: "_z00000001", path: [0], disposition: "disposable" }); }],
-    ["invalid CSS", p => { p.css.order.push({ kind: "group", header: "invalid", entries: [] }); }],
-    ["ordinary subject claiming occurrence CSS ownership", p => { p.css.order[0].owner = '[hson\\:quad="_000000002"]'; p.scopes.occurrences.shift(); p.scopes.document = p.scopes.document.filter((b: { name: string }) => b.name !== "left"); p.scopes.occurrences[0].parent = null; }],
+    ["invalid CSS", p => { p.css.entries.push({ kind: "group", header: "invalid", entries: [] }); }],
+    ["ordinary subject claiming occurrence CSS ownership", p => { p.css.entries[0].owner = '[hson\\:quad="_000000002"]'; p.scopes.occurrences.shift(); p.scopes.document = p.scopes.document.filter((b: { name: string }) => b.name !== "left"); p.scopes.occurrences[0].parent = null; }],
     ["runtime QUID claim", p => { p.root.$_content[0].$_meta = { quid: "d00000001" }; }],
     ["unknown runtime authority field", p => { p.issued = []; }],
     ["accessor payload", p => { Object.defineProperty(p, "root", { enumerable: true, get() { throw Error("getter executed"); } }); }],

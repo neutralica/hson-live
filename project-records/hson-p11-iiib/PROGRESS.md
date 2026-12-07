@@ -1,8 +1,9 @@
 # P11 III-B progress
 
-- Verified clean main at `7cb22d987e6c6dea06ab0414b082f8bd3f66ea71`, tree `82c8e75f4780d2afcd077544dc2b47c52ab89eec`. The retained 72-phase receipt passes the repository promotion check.
-- Created the managed isolated worktree and installed the exact baseline lock from the local npm cache.
-
-- Replaced runtime property recognition with a type-only completion inventory and kept declaration containment. Independent review checked 716 previous completion spellings and both fluent setter forms in a headless LiveMap.
-- Introduced the contextual inline style slot and retired CSS-to-map conversion. Repaired empty-bag preservation, prototype-safe assignment and exact property reads. Bounded Part and editor repairs are underway.
-- Introduced ordered v2 stylesheet contributions and explicit subject references. Removed the production parser and locked dependencies. Independent review identified ownership and carrier issues, which are undergoing bounded repair and re-review.
+- Verified the owner’s clean III-A checkout and the existing 72-phase receipt. Implementation uses the managed `codex/hson-p11-iiib-css` worktree.
+- A. Replaced runtime property recognition with type-only completion and safe spelling conversion. Independent review checked 716 completion spellings and both fluent setter forms.
+- B. Implemented exact inline text and declaration bags. Independent verification covered Transform, Binary, HTML, Part, Schema, editor, Node, Worker, native Chrome, and first paint with page scripts disabled.
+- C. Implemented explicit subject and occurrence ownership, ordered contributions, and bounded native selector generation. Reviews prompted bounded fixes for repeated Part labels, foreign subjects, reserved selector slots, and async subject resolution.
+- D. Cut over capture, replay, Locus saves, Scout and native realization to the ordered companion. Verified flat and scoped connected successors, confirmation, replacement, local Data ownership, malformed input, authorization, rollback, and disposal. A stale stylesheet fixture uses the real restore entry point.
+- E. Removed the seven direct parser import paths plus the generator, shim, lock entries and parser-only fixtures. Source review approved the production checkpoint `6fbc065d6b3f9063f8c900b3abee4c3866476b21`.
+- Retained matched Chrome and installed closure measurements, plus packed Chrome and Firefox cascade witnesses. The gate schedule and promotion procedure are documented in [Evidence](EVIDENCE.md).

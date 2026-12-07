@@ -21,7 +21,7 @@ export const CSS_DECLARATION_ESCAPES = [
   '/* unterminated',
   'url(unfinished',
   'trailing\\',
-  // Chrome and CSSTree disagree about escaped URL-function tokenization.
+  // Escaped URL-function names can otherwise bypass the generated declaration boundary.
   ...['u\\72l', '\\75rl', '\\000075rl', 'u\\000072l', 'ur\\6c', 'u\\72 l', 'U\\52 L'].flatMap(name => [
     `${name}(x"); } .escape { /*"*/)`,
     `${name}(x"); color: red; /*"*/)`,

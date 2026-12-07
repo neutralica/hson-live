@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { canonical_inline_style } from "../src/core/inline-style.ts";
 import { decode_locus_document_attribute_value } from "../src/api/locus/locus.protocol.ts";
-import { parse_style_string } from "../src/api/transform/utils/attrs-utils/parse-style.ts";
+import { hsonTransform } from "../src/api/transform/index.ts";
+import { serialize_style } from "../src/api/transform/utils/attrs-utils/serialize-style.ts";
 import { test } from "node:test";
 
 await test("Arbitrary object keys stay safe and CSS names must project unchanged", async () => {
@@ -48,18 +49,15 @@ await test("Arbitrary object keys stay safe and CSS names must project unchanged
   assert.equal(nested.constructor, "nested-constructor");
   assert.equal(nested.prototype, "nested-prototype");
 
-  // Object decoders accept arbitrary keys; CSS text must also project unchanged.
-  assert.throws(
-    () => parse_style_string("ordinary: red; __proto__: safe; constructor: own-constructor; prototype: own-prototype"),
-    { code: "INLINE_CSS_UNSUPPORTED", message: "CSS property name would change during projection." },
-  );
-  const parsed = parse_style_string("--__proto__: safe; constructor: own-constructor; prototype: own-prototype");
-  assert.equal(Object.getPrototypeOf(parsed), Object.prototype);
-  assert.equal(Object.hasOwn(parsed, "--__proto__"), true);
-  assert.equal(parsed["--__proto__"], "safe");
-  assert.equal(parsed.constructor, "own-constructor");
-  assert.equal(parsed.prototype, "own-prototype");
-  assert.equal(Object.hasOwn(parsed, "__proto__"), false);
+  assert.equal(serialize_style(flat), "__proto__: safe; constructor: own-constructor; ordinary: red; prototype: own-prototype");
+  const source = '<p style=<__proto__ "safe" constructor "own-constructor" prototype "own-prototype">/>';
+  const parsed = hsonTransform.fromHson(source).toNode().$_content[0];
+  assert.ok(parsed !== null && typeof parsed === "object");
+  assert_safe_record(structuredClone(parsed.$_attrs?.style));
+  const opaque = 'ordinary: red; __proto__: safe; constructor: own-constructor; prototype: own-prototype';
+  const text = hsonTransform.fromHson(`<p style=${JSON.stringify(opaque)}/>`).toNode().$_content[0];
+  assert.ok(text !== null && typeof text === "object");
+  assert.equal(text.$_attrs?.style, opaque);
   assert.equal(({} as Record<string, unknown>).polluted, undefined);
 
   process.stdout.write("ok 1 - arbitrary object keys stay safe and CSS names must project unchanged\n1..1\n");

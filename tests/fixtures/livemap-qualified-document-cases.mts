@@ -57,7 +57,7 @@ export function qualified_document_cases(check: (name: string, run: () => void) 
     const retained = oldScopes.occurrences[1]!;
     assert.deepEqual(right.path(), [1, 0, 1]);
     assert.deepEqual(oldEvents.map(event => event.path), [first, second]);
-    assert.equal(before.css.order.length, 2);
+    assert.equal(before.css.entries.length, 2);
     assert.deepEqual(aggregate.documentOverlay(document).pathForQuid(retained.rootQuid), second);
 
     const observed: unknown[] = [];
@@ -67,7 +67,7 @@ export function qualified_document_cases(check: (name: string, run: () => void) 
       survivor: right.path(),
       occurrence: aggregate.documentScopes(document)?.occurrences[0],
       identityPath: aggregate.documentOverlay(document).pathForQuid(retained.rootQuid),
-      css: aggregate.scopedDocumentState(document).css.order,
+      css: aggregate.scopedDocumentState(document).css.entries,
       events: events(aggregate, system),
     });
     const stop = map.commits.observe(() => observed.push(effect()));
@@ -81,7 +81,7 @@ export function qualified_document_cases(check: (name: string, run: () => void) 
     assert.equal(committed.occurrence?.lifetime, retained.lifetime);
     assert.equal(committed.occurrence?.rootQuid, retained.rootQuid);
     assert.deepEqual(committed.identityPath, first);
-    assert.deepEqual(committed.css, [before.css.order[1]]);
+    assert.deepEqual(committed.css, [before.css.entries[1]]);
     assert.deepEqual(committed.events, [{ id: oldEvents[1]?.id, path: first }]);
     assert.ok(aggregate.identityEpoch().issued().has(oldScopes.occurrences[0]!.rootQuid));
     assert.deepEqual(observed, [committed]);
@@ -187,7 +187,7 @@ export function qualified_document_cases(check: (name: string, run: () => void) 
     assert.equal(graph.revision(), 1);
     assert.equal(graph.documentScopes(id)?.occurrences[0]?.lifetime, retained.lifetime);
     assert.deepEqual(graph.documentOverlay(id).pathForQuid(retained.rootQuid), first);
-    assert.equal(graph.stylesheet(id).order.length, 1);
+    assert.equal(graph.stylesheet(id).entries.length, 1);
     const installedSystem = graph.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
     assert.deepEqual(events(graph, installedSystem), [{ id: events(aggregate, system)[1]?.id, path: first }]);
   });

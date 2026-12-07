@@ -71,14 +71,16 @@ export function observation_cases(check: (name: string, run: () => void) => void
       assert.equal(Object.isFrozen(owner), false);
     } finally { tree.remove(); }
   });
-  check("scalar styles remain observable and unrealized forms preserve canonical storage", () => {
+  check("opaque style text remains observable and other scalar claims fail atomically", () => {
     const tree = new LiveTree(n("select"));
     try {
-      for (const value of [2, -0, true, null, "color: red"]) {
-        tree.attrs.set("style", value);
-        assert.ok(Object.is(tree.node.$_attrs?.style, value));
-      }
+      tree.attrs.set("style", "color: red");
+      assert.equal(tree.node.$_attrs?.style, "color: red");
       const before = tree.node;
+      for (const value of [2, -0, true, null]) {
+        assert.throws(() => tree.attrs.set("style", value), /not canonical/);
+        assert.deepEqual(tree.node, before);
+      }
       assert.throws(() => tree.form.setSelected(["a", "b"]), /missing native control/);
       assert.throws(() => tree.form.setValue("new"), /missing native control/);
       assert.throws(() => tree.form.setChecked(true), /missing native control/);

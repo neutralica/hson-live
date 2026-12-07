@@ -61,7 +61,7 @@ export async function universal_css_map_browser_cases() {
       await emptyAsync.setMany(css);
       assert(map.rev === revision + 1, 'Async empty value must publish.');
       const state = document_css_state_internal(page);
-      assert(state.rules.some(rule => Object.values(rule.declarations).includes('')), 'Canonical empty declaration must survive.');
+      assert(state.entries.filter(entry => entry.kind === "rule").some(rule => rule.declarations.map(([, value]) => value).includes('')), 'Canonical empty declaration must survive.');
       assert(page.css.snapshot().includes('color:;'), 'Serialized empty declaration must survive.');
       assert([...doc.querySelectorAll('style[data-hson-managed-document-css]')].some(style => style.textContent?.includes('color:;')), 'Native carrier must retain empty text.');
       emptyRule.setMany({}); emptyRule.setMany(css); await emptyAsync.setMany(css);
@@ -80,6 +80,22 @@ export async function universal_css_map_browser_cases() {
       await emptyAsync.setMany(deletion); assert(map.rev === revision + 2, 'Repeated deletion must be a no-op.');
     }
     checks.push({ name: 'bound and async empty declarations survive canonical publication and native carriers', pass: true });
+
+    const spacedSelector = '.row > .label', compactSelector = '.row>.label';
+    const spaced = global.sel(spacedSelector), compact = global.sel(compactSelector);
+    const property = '--selected-address';
+    const selectedAddress = () => win.getComputedStyle(label).getPropertyValue(property).trim();
+    spaced.setProp(property, 'first');
+    compact.setProp(property, 'second');
+    assert(global.list().includes(`sel:${spacedSelector}`) && global.list().includes(`sel:${compactSelector}`), 'Equivalent native selectors need separate exact rule addresses.');
+    assert(selectedAddress() === 'second', 'Later equally specific native carrier must win.');
+    spaced.setProp(property, 'updated');
+    assert(selectedAddress() === 'second', 'Editing the first exact address must keep its carrier position.');
+    compact.drop();
+    assert(selectedAddress() === 'updated', 'Dropping one exact address must leave its equivalent rule active.');
+    spaced.drop();
+    assert(selectedAddress() === '' && label === doc.querySelector('.label'), 'Dropping stylesheet rules must preserve native subject identity.');
+    checks.push({ name: 'bound exact selector addresses preserve separate entries and ordinary cascade', pass: true });
 
     continuation.dispose();
     const revoked = map.rev;

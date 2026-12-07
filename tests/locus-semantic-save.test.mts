@@ -110,6 +110,11 @@ test("an application-selected cut restores exact Data and independent scoped Doc
       assert.throws(() => hsonLiveMap.locus.create(replacement, { restore: brokenCss }), /scoped CSS requires exact transport-subject correspondence/i);
       assert.equal(JSON.stringify(source.cut(scope)), sourceBytes);
 
+      const staleCss = { ...page, css: { rules: [], properties: [], keyframes: [], order: [] } };
+      const stale = JSON.parse(JSON.stringify({ libs: { ...portable.libs, libraries: [libraries[0]!, staleCss, system] } }));
+      assert.throws(() => hsonLiveMap.locus.create(replacement, { restore: stale }), /stylesheet|incompatible/i);
+      assert.equal(JSON.stringify(source.cut(scope)), sourceBytes);
+
       assert.equal([...system.root.payload.matchAll(/"page"/g)].length, 1);
       const absentDocument = { ...system, root: { ...system.root, payload: system.root.payload.replace('"page"', '"absent"') } };
       const brokenEvent = { libs: { ...portable.libs, libraries: [libraries[0]!, page, absentDocument] } };

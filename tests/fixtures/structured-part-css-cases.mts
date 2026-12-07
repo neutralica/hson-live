@@ -6,8 +6,8 @@ import { hsonLiveMap } from '../../src/api/livemap/index.ts';
 import { hsonLiveTree } from '../../src/api/livetree/livetree.facade.ts';
 import { internal_livemap_aggregate_authority as authority } from '../../src/api/livemap/livemap.internal.ts';
 import { set_livemap_quid_candidate_source_for_tests as allocator } from '../../src/api/livemap/livemap.quid-allocation.ts';
-import { structured_part_stylesheet, relative_css_selector } from '../../src/internal/css/structured-css.ts';
-import { encode_portable_document_stylesheet } from '../../src/internal/css/portable-document-stylesheet.ts';
+import { structured_part_stylesheet } from '../../src/internal/css/structured-css.ts';
+import { document_stylesheet_rules, encode_portable_document_stylesheet } from '../../src/internal/css/portable-document-stylesheet.ts';
 import { locus_map_internal } from '../../src/internal/governor-maps.ts';
 import type { CssMap } from '../../src/core/style.types.ts';
 
@@ -29,40 +29,35 @@ function realized() {
 }
 export async function structured_css_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {
   await check('structured roots, functions, pseudos, local targets and media preserve source order', () => {
-    const css = sheet(style);
-    assert.equal(css.rules[0]!.selector, ':scope');
-    assert.deepEqual(css.rules[0]!.declarations, [['color','red']]);
-    assert.ok(css.rules.some(r => r.selector === ':scope :is(a,span)'));
-    assert.ok(css.rules.some(r => r.selector.includes('quad="current"')));
-    assert.ok(css.rules.every(r => r.declarations.every(([k]) => k !== 'content')));
-    assert.ok(css.rules.some(r => r.scopes.includes('@media (max-width:480px)')));
-    assert.ok(css.rules.some(r => r.scopes.includes('@media (prefers-reduced-motion:reduce)')));
-    assert.equal(relative_css_selector('& :is(a,b)', '[data-owner="x"]'), '[data-owner="x"] :is(a,b)');
-    assert.throws(() => relative_css_selector('& a, & b', ':scope'));
-    assert.throws(() => relative_css_selector('& a, body', ':scope'));
-    assert.throws(() => relative_css_selector(':is(&,body)', ':scope'));
+    const css = sheet(style), rules = document_stylesheet_rules(css);
+    assert.deepEqual(rules[0]!.selector, { subject: "part-root", steps: [] });
+    assert.deepEqual(rules[0]!.declarations, [["color", "red"]]);
+    assert.ok(rules.some(rule => typeof rule.selector !== "string" && rule.selector.steps.some(step => step.kind === "descendant")));
+    assert.ok(rules.some(rule => typeof rule.selector !== "string" && rule.selector.subject !== "part-root" && rule.selector.subject.name === "current"));
+    assert.ok(rules.some(rule => rule.scopes.includes("@media (max-width: 480px)")));
+    assert.ok(rules.some(rule => rule.scopes.includes("@media (prefers-reduced-motion: reduce)")));
     const m = realized(), cssText = m.doc.must('page').css.snapshot();
     assert.ok(cssText.indexOf('color:blue') < cssText.indexOf('color:red'));
     const html = m.doc.must('page').render();
     assert.match(html, /<style data-hson-managed-document-css="managed">/);
-    assert.match(html, /@scope \(\[hson\\:quad=/); assert.doesNotMatch(html, /hson:quid|<script/);
+    assert.match(html, /\[hson\\:quad=/); assert.doesNotMatch(html, /hson:quid|<script|@scope/);
     const a = authority(m), id = a.libraries()[a.hostedRegistry().libraries.findIndex(x => x.name === 'page')]!;
     const state = encode_portable_document_stylesheet(a.stylesheet(id));
-    const owners = new Set(state.order.map(e => e.owner)); assert.equal(owners.size, 3);
+    const owners = new Set(state.entries.map(e => e.owner?.name)); assert.equal(owners.size, 3);
   });
   await check('known modern, vendor, custom and normalized keys share strict declaration validation', () => {
     assert.doesNotThrow(() => sheet({color:'red!important'}));
     const result = sheet({ backgroundColor:'red', '-webkit-user-select':'none', msTransform:'none',
       anchorName:'--a', positionArea:'top', viewTransitionName:'item', '--1':'literal', '--\\31 foo':'escaped', width:{value:2,unit:'rem'} });
-    assert.ok(result.rules.some(r => r.declarations.some(([k]) => k === '-webkit-user-select')));
-    for (const css of [{colour:'red'}, {backgroundColor:'red','background-color':'blue'}, {'--\\31 foo':'red','--1foo':'blue'}, {cssFloat:'left',float:'right'},
-      {a:{color:'red'}}, {'@media screen':{color:'red'}}, {_future:{color:'red'}}, {'& a, body':{color:'red'}},
-      {color:null}, {color:true}, {color:NaN}, {color:Infinity}, {width:{value:1,unit:'potato'}},
+    assert.ok(result.entries.filter(entry => entry.kind === "rule").some(r => r.declarations.some(([k]) => k === '-webkit-user-select')));
+    for (const css of [{'bad:name':'red'}, {backgroundColor:'red','background-color':'blue'}, {'--\\31 foo':'red','--1foo':'blue'}, {cssFloat:'left',float:'right'},
+      {a:{color:'red'}}, {'@media screen':{color:'red'}}, {_future:{color:'red'}}, {'& a}':{color:'red'}},
+      {color:null}, {color:true}, {color:NaN}, {color:Infinity}, {width:{value:1,unit:'p;x'}},
       {color:{value:1,extra:true}}, {color:['red']}, {color:'red;display:block'}, {color:'red}body{display:none'},
       {'@:bad/name':{color:'red'}}, {'@:missing':{color:'red'}}, {'@:current':{'@:next':{color:'red'}}},
-      {'& a':{'@:current':{color:'red'}}}, {$media:{$media:{color:'red'}}},
+      {'& a':{'@:current':{color:'red'}}},
       {$media:{'(width:1px)':{$media:{screen:{color:'red'}}}}}, {$media:{'screen{}body':{color:'red'}}},
-      {$media:{'':{color:'red'}}}, {$media:{screen:false}}]) assert.throws(() => admit(css), JSON.stringify(css));
+      {$media:{screen:false}}]) assert.throws(() => admit(css), JSON.stringify(css));
   });
   await check('own-data inspection rejects accessors, cycles, prototypes and symbols without coercion', () => {
     let calls = 0; const accessor = Object.defineProperty({}, 'color', {enumerable:true,get(){calls++;return 'red';}});
@@ -113,7 +108,7 @@ export async function structured_css_cases(check: (name: string, run: () => void
   await check('atomic late CSS failures and definition/occurrence replacement preserve ownership', () => {
     const m = realized(), page=m.doc.must('page'), before=page.css.snapshot(), rev=m.rev, ledger=authority(m).identityEpoch().issued();
     assert.throws(()=>m.batch(w=>{w.doc.must('page').at([]).asElement().attrs.set('title','unpublished');
-      w.parts.must('parts').at(['nav']).replace(part({colour:'red'}) as never);}));
+      w.parts.must('parts').at(['nav']).replace(part({'bad:name':'red'}) as never);}));
     assert.equal(m.rev,rev);assert.equal(page.css.snapshot(),before);
     assert.throws(()=>m.admit({bad:{document:'<main <hson-part lib="parts" at="nav"/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0])}} as never));
     assert.equal(page.css.snapshot(),before);assert.equal(authority(m).identityEpoch().issued(),ledger);
@@ -138,7 +133,7 @@ export async function structured_css_cases(check: (name: string, run: () => void
     t.css.setMany({color:'red','& :is(a,b)':{fontSize:2},_hover:{color:'blue'}});
     t.css.setMany({$media:{screen:{color:'red'}}});
     for(const css of [{'@:label':{color:'red'}},
-      {color:null},{color:true},{colour:'red'},{a:{color:'red'}},{'& a, body':{color:'red'}}]) {
+      {color:null},{color:true},{'bad:name':'red'},{a:{color:'red'}},{'& a}':{color:'red'}}]) {
       const before=t.css.snapshot();assert.throws(()=>t.css.setMany(css as never));assert.equal(t.css.snapshot(),before);
     }
     assert.throws(() => Reflect.apply(t.css.setProp, t.css, ['color', null]));

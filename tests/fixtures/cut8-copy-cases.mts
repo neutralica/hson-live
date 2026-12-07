@@ -36,11 +36,11 @@ function record(value: unknown): Record<string, unknown> {
   return value;
 }
 export function style_leaf(root: HsonNode, name: string): Record<string, unknown> {
-  return record(root.$_attrs?.style?.[name]);
+  return record(record(root.$_attrs?.style)[name]);
 }
 export function assert_style_fidelity(root: HsonNode): void {
   assert.ok(Object.is(root.$_attrs?.count, -0));
-  assert.ok(Object.is(root.$_attrs?.style?.opacity, -0));
+  assert.ok(Object.is(record(root.$_attrs?.style).opacity, -0));
   const width = style_leaf(root, "width"), height = style_leaf(root, "height"), left = style_leaf(root, "left");
   assert.ok(Object.is(width.value, -0));
   assert.ok(Object.hasOwn(width, "unit"));
@@ -49,7 +49,7 @@ export function assert_style_fidelity(root: HsonNode): void {
   assert.ok(Object.is(height.value, 0));
   assert.equal(left.unit, "px");
   assert.ok(Object.is(left.value, -0));
-  assert.equal(root.$_attrs?.style?.nullable, null);
+  assert.equal(record(root.$_attrs?.style).nullable, null);
 }
 
 export function cut8_copy_cases(check: (name: string, run: () => void) => void): void {

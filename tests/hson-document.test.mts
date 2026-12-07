@@ -94,7 +94,7 @@ check("all tokenless authored document sources reject consistently", () => {
 
 check("attrs and structured style retain portable document closure", () => {
   const document = Hson.document.fromHson(
-    Hson.canonical`<main class="shell" hidden style="color: red; margin-top: 2px" <span "ready"/>/>`,
+    Hson.canonical`<main class="shell" hidden style=<color "red" marginTop "2px"> <span "ready"/>/>`,
   );
   const first = Hson.document.toNode(document).$_content[0];
   assert.ok(typeof first === "object" && first !== null);
@@ -163,7 +163,11 @@ check("fromNode rejects valid runtime graphs that are not exact notation values"
   });
   const zeroStyle = root({ $_tag: "main", $_attrs: { style: { width: 0 } }, $_content: [] });
   const negativeZeroStyle = root({ $_tag: "main", $_attrs: { style: { width: -0 } }, $_content: [] });
-  for (const input of [runtimeAttrs, rawStyle, typedStyle, zeroStyle, negativeZeroStyle]) {
+  for (const input of [rawStyle, typedStyle, zeroStyle, negativeZeroStyle]) {
+    assert.ok(canonical_hson_graph_equal(input, Hson.document.toNode(Hson.document.fromNode(input))));
+  }
+  const runtimeStyle = root({ $_tag: "main", $_attrs: { style: { width: { value: 2, unit: undefined } } }, $_content: [] });
+  for (const input of [runtimeAttrs, runtimeStyle]) {
     assert.throws(
       () => Hson.document.fromNode(input),
       /notation|attribute|style|closure/i,
@@ -234,13 +238,13 @@ check("construction owns and deeply freezes a graph without freezing caller stat
   style.color = "blue";
   child.$_content.length = 0;
   input.$_content.length = 0;
-  assert.equal(document, `<main id="original" style="color: red" "before"/>`);
+  assert.equal(document, `<main id="original" style=<color "red"> "before"/>`);
   assert.equal(typeof document, "string");
   assert.equal(Object.isFrozen(document), true);
 });
 
 check("toNode returns independent mutable deep clones", () => {
-  const document = Hson.document.fromHson(Hson.canonical`<main style="color: red" <span "ready"/>/>`);
+  const document = Hson.document.fromHson(Hson.canonical`<main style=<color "red"> <span "ready"/>/>`);
   const first = Hson.document.toNode(document);
   const second = Hson.document.toNode(document);
   assert.notEqual(first, second);
@@ -253,13 +257,16 @@ check("toNode returns independent mutable deep clones", () => {
   assert.ok(typeof secondMainBefore === "object" && secondMainBefore !== null);
   assert.notEqual(firstMain.$_attrs, secondMainBefore.$_attrs);
   assert.notEqual(firstMain.$_attrs?.style, secondMainBefore.$_attrs?.style);
-  if (firstMain.$_attrs?.style) Reflect.set(firstMain.$_attrs.style, "color", "blue");
-  assert.equal(secondMainBefore.$_attrs?.style?.color, "red");
+  assert.equal(typeof firstMain.$_attrs?.style, "object");
+  assert.equal(typeof secondMainBefore.$_attrs?.style, "object");
+  if (typeof firstMain.$_attrs?.style === "object") Reflect.set(firstMain.$_attrs.style, "color", "blue");
+  const secondStyle = secondMainBefore.$_attrs?.style;
+  assert.equal(typeof secondStyle === "object" ? secondStyle.color : undefined, "red");
   first.$_content.length = 0;
   const secondMain = second.$_content[0];
   assert.ok(typeof secondMain === "object" && secondMain !== null);
   secondMain.$_tag = "changed";
-  assert.equal(document, `<main style="color: red"\n  <span "ready"/>\n/>`);
+  assert.equal(document, `<main style=<color "red">\n  <span "ready"/>\n/>`);
   assert.equal(Hson.document.fromHson(document), document);
 });
 

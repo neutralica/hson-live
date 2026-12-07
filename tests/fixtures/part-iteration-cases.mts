@@ -121,7 +121,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     assert.ok(state.occurrences[0]!.bindings.some(binding => binding.name === 'tail'));
     assert.match(doc(map).css.snapshot(), /color:red/);
     for (const items of [{}, { a: { title: 'A' } }, { a: { title: 'A' }, b: { title: 'B' } }]) {
-      assert.throws(() => fixture(body, items, { '& [hson\\:quad="row"]': { color: 'red' } }), /Enclosing exact-QUAD CSS/);
+      assert.throws(() => fixture(body, items, { '& [hson\\:quad="row"]': { color: 'red' } }), /reserved native attributes|Enclosing exact-QUAD CSS/);
     }
   });
   check("object connector iteration: key selection and scalar keys with repeated selected Parts", () => {
@@ -133,7 +133,10 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     assert.deepEqual(leaves(doc(map).root()), ['a/b:k1:v1', ':k2:v2']);
     assert.equal(scopes(map).occurrences.length, 3);
     assert.equal(new Set(scopes(map).occurrences.map(scope => scope.rootQuid)).size, 3);
-    assert.equal((doc(map).css.snapshot().match(/@scope/g) ?? []).length, 2);
+    const stylesheet = doc(map).css.snapshot();
+    const styledRoots = scopes(map).occurrences.filter(scope => scope.bindings.some(binding => binding.name === "root"));
+    assert.equal(styledRoots.length, 2);
+    for (const occurrence of styledRoots) assert.ok(stylesheet.includes(occurrence.rootQuid + '"]{color:red;}'));
     const byKey = hsonLiveMap.create({ parts: { parts: {
       list: part('<main hson:part data:items="%{items}" <hson-part per:name="^{items}" at="^{name}"/>/>'),
       first: part('<b hson:part "one"/>'), second: part('<i hson:part "two"/>'),
@@ -231,7 +234,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     assert.equal(rows.length, 2); assert.notEqual(rows[0]!.rootQuid, rows[1]!.rootQuid);
     assert.notEqual(rows[0]!.bindings.find(binding => binding.name === "label")!.quid, rows[1]!.bindings.find(binding => binding.name === "label")!.quid);
     assert.ok(state.occurrences[0]!.bindings.some(binding => binding.name === "tail"));
-    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li for:item="^{items}" @:row "^{item}"/>/>', [1, 2], { '& [hson\\:quad="row"]': { color: 'red' } }), /Enclosing exact-QUAD CSS/);
+    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li for:item="^{items}" @:row "^{item}"/>/>', [1, 2], { '& [hson\\:quad="row"]': { color: 'red' } }), /reserved native attributes|Enclosing exact-QUAD CSS/);
     const styled = fixture('<ul hson:part data:items="%{items}" <li for:item="^{items}" "^{item}"/>/>', [1, 2], { '& li': { color: 'red' } });
     assert.match(doc(styled).css.snapshot(), /li/);
   });
@@ -359,7 +362,8 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
         assert.equal(row.bindings.find(binding => binding.name === 'row')!.quid, row.rootQuid);
       }
       const initialCss = p.css.snapshot(); assert.match(initialCss, /color:blue/); assert.match(initialCss, /color:red/); assert.match(initialCss, /font-weight:bold/);
-      assert.equal((initialCss.match(/@scope/g) ?? []).length, 3);
+      for (const occurrence of before.occurrences) assert.ok(initialCss.includes(occurrence.rootQuid + '"]'));
+      assert.doesNotMatch(initialCss, /@scope/);
       const authority = owner(map), manager = {}, library = authority.libraries()[0]!;
       authority.claimManagement(manager);
       try {

@@ -1,3 +1,4 @@
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import { hsonLiveMap } from '../../src/api/livemap/index.ts';
 import { Hson } from '../../src/index.ts';
 import { add_interaction, enable_interactions, set_interaction_activation_initialization_materialization_hook_for_tests } from '../../src/api/interactions/interactions.ts';
@@ -20,17 +21,12 @@ import { validate_document_path } from '../../src/api/livemap/livemap.document.p
 import { enumerate_livemap_issued_quids } from '../../src/api/livemap/livemap.identity-epoch.ts';
 
 const markup = '<html <head/> <body <button class="target"/>/>/>';
-const record = (color: string): DocumentCssRecord => ({
-  rules: [
-    { ruleKey: 'managed', selector: '.target', scopes: [], declarations: [['color', color]] },
-    { ruleKey: 'tail', selector: '.target', scopes: [], declarations: [['opacity', '.7']] },
-  ], properties: [], keyframes: [], order: [
-    { kind: 'text', text: `/* ${color} */ .target{color:red} /* unclosed` },
-    { kind: 'rule', ruleKey: 'managed', scopes: [] },
-    { kind: 'text', text: `.target{padding-left:11px} /* ${color} */` },
-    { kind: 'rule', ruleKey: 'tail', scopes: [] },
-  ],
-});
+const record = (color: string): DocumentCssRecord => structured_css_fixture(
+  { kind: "text", text: "/* " + color + " */ .target{color:red} /* unclosed" },
+  ruleFixture(".target", { color }, [], "managed"),
+  { kind: "text", text: ".target{padding-left:11px} /* " + color + " */" },
+  ruleFixture(".target", { opacity: ".7" }, [], "tail"),
+);
 function assert(value: unknown, message: string): asserts value {
   if (!value) throw Error(message);
 }
@@ -301,7 +297,7 @@ export async function document_css_reconciliation_browser_cases(): Promise<{ nam
         replace(f.map, record('blue'));
         check(`accepted mixed replacement reports ${after ? 'after' : 'before'} write fault at carrier ${index + 1}`, () => {
           assert(f.map.rev === before + 1 && reports.length === count + 1, 'Accepted commit/error visibility changed.');
-          assert(JSON.stringify(document_css_state_internal(f.page).order) === JSON.stringify(record('blue').order), 'Canonical replacement was undone.');
+          assert(JSON.stringify(document_css_state_internal(f.page).entries) === JSON.stringify(record('blue').entries), 'Canonical replacement was undone.');
         });
         await tick();
         check('automatic retry reaches accepted CSS without another semantic change and reuses carriers', () => {
@@ -347,7 +343,7 @@ export async function document_css_reconciliation_browser_cases(): Promise<{ nam
       try {
         f.page.css.clearAll();
         check(`clear attempts every owned carrier despite ${after ? 'after' : 'before'} first-removal failure`, () => {
-          assert(f.map.rev === before + 1 && document_css_state_internal(f.page).order.length === 0, 'Clear was not accepted.');
+          assert(f.map.rev === before + 1 && document_css_state_internal(f.page).entries.length === 0, 'Clear was not accepted.');
           assert(reports.length === count + 1, 'Clear failure was hidden.');
           assert(old.slice(1).every(style => style.parentNode === null), 'Later carriers were not attempted.');
         });
@@ -446,12 +442,9 @@ export async function document_css_reconciliation_browser_cases(): Promise<{ nam
   return checks;
 }
 
-const raw = (color: string): DocumentCssRecord => ({ rules: [], properties: [], keyframes: [],
-  order: [{ kind: 'text', text: `.target{color:${color}}` }] });
-const subject = (color: string): DocumentCssRecord => ({
-  rules: [{ ruleKey: 'subject', selector: '[hson\\:quid="123456789"]', scopes: [], declarations: [['color', color]] }],
-  properties: [], keyframes: [], order: [{ kind: 'rule', ruleKey: 'subject', scopes: [] }],
-});
+const raw = (color: string): DocumentCssRecord => ({ format: "hson-document-css-2" as const, entries: [{ kind: 'text', text: `.target{color:${color}}` }] });
+const subject = (color: string): DocumentCssRecord =>
+  structured_css_fixture(ruleFixture(cssSubject("123456789"), { color }, [], "subject"));
 function subject_fixture(demanded: boolean) {
   const map = hsonLiveMap.create({ page: { document: '<html <head/> <body <x-css-reaction class="target"/>/>/>' } });
   const authority = internal_livemap_aggregate_authority(map), library = authority.libraries()[0]!;

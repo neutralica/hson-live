@@ -1,3 +1,4 @@
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import assert from "node:assert/strict";
 import { bind_locus_http, continue_hosted_document, hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { admit_data_input } from "../../src/api/data/hson-data.ts";
@@ -69,7 +70,8 @@ export async function hosted_css_subject_rejection_cases() {
     payload.subjectContext.at.revision = f.locus.rev;
     const bad = structuredClone(payload.operation);
     bad.ruleKey = bad.rule.ruleKey = "late-bad";
-    bad.rule.selector = '[hson\\:quad="_123456789"]';
+    const unmapped = payload.subjectContext.subjects[0].name === "_123456789" ? "_999999999" : "_123456789";
+    bad.rule.selector = cssSubject(unmapped, "portable");
     payload.operation = { domain: "css", kind: "batch", operations: [payload.operation, bad] };
     const before = f.state(), native = f.native();
     assert.equal((await f.continuation.echo.action("document.css", payload)).type, "error");
@@ -79,7 +81,7 @@ export async function hosted_css_subject_rejection_cases() {
     const quid = lookup_document_quad_internal(f.owner.doc.must("page"), "label")!.quid;
     collision.subjectContext.at.revision = f.locus.rev;
     collision.operation.ruleKey = collision.operation.rule.ruleKey = "collision";
-    collision.operation.rule.selector = `[hson\\:quad="_${quid}"]`;
+    collision.operation.rule.selector = cssSubject("_" + quid, "portable");
     collision.subjectContext.subjects[0].name = `_${quid}`;
     assert.equal((await f.continuation.echo.action("document.css", collision)).type, "ack");
   } finally { f.close(); }
@@ -151,7 +153,7 @@ export async function queued_fixture(scoped = false, subjects = 1, native = fals
 
 function subject_operation(quid: string, color: string, key = "subject"): LiveMapCssOp {
   return { domain: "css", kind: "rule", ruleKey: key, scopes: [],
-    rule: { ruleKey: key, selector: `[hson\\:quid="${quid}"]`, scopes: [], declarations: [["color", color]] } };
+    rule: { ruleKey: key, selector: cssSubject(quid), scopes: [], declarations: [["color", color]] } };
 }
 
 export async function hosted_css_subject_ordering_cases() {
@@ -174,7 +176,7 @@ export async function hosted_css_subject_ordering_cases() {
     assert.equal(f.locus.rev, 2, "A fresh request after synchronization succeeds");
     // Retained request recovery bypasses freshness without republishing.
     const portable = { library: "page", operation: { domain: "css", kind: "rule", ruleKey: "retry", scopes: [],
-      rule: { ruleKey: "retry", selector: '[hson\\:quad="_123456789"]', scopes: [], declarations: [["color", "blue"]] } },
+      rule: { ruleKey: "retry", selector: cssSubject("_123456789", "portable"), scopes: [], declarations: [["color", "blue"]] } },
       subjectContext: { at: { logicalMapId: f.locus.logicalMapId, incarnationId: f.locus.incarnationId,
         sessionId: f.echo.session.sessionId!, revision: f.locus.rev, projectionSequence: 0 },
         subjects: [{ name: "_123456789", path: [...r.overlay.pathForQuid(quid)!], disposition: "disposable" }] } };
@@ -261,28 +263,31 @@ export async function hosted_css_scoped_subject_cases() {
     for (const [index, color] of ["red", "blue"].entries()) {
       let operation: LiveMapCssOp | undefined;
       const css = make_livemap_document_css(empty_portable_document_stylesheet, op => { operation = op; },
-        name => name === "label" ? `[hson\\:quid="${labels[index]}"]` : undefined);
-      css.sel(".part").setMany({ "@:label": { _hover: { "& > i": { color } } }, $media: { screen: { "@:label": { opacity: .5 } } } });
+        name => name === "label" ? cssSubject(labels[index]!) : undefined);
+      css.rule("occurrence-" + index, ".part").setMany({ "@:label": { _hover: { "& > i": { color } } }, $media: { screen: { "@:label": { opacity: .5 } } } });
       assert.ok(operation); await f.page.css(operation);
     }
     const owner = document_css_subjects_internal(f.map.doc.must("page"));
     const ownerLabels = owner.scopes!.occurrences.map(scope => scope.bindings.find(binding => binding.name === "label")!.quid);
     const css = f.map.doc.must("page").css.snapshot();
-    assert.ok(css.includes(`[hson\\:quid="${ownerLabels[0]}"]:hover>i{color:red;}`), css);
-    assert.ok(css.includes(`[hson\\:quid="${ownerLabels[1]}"]:hover>i{color:blue;}`), css);
+    assert.ok(css.includes(`[hson\\:quid="${ownerLabels[0]}"]:hover > :is(i){color:red;}`), css);
+    assert.ok(css.includes(`[hson\\:quid="${ownerLabels[1]}"]:hover > :is(i){color:blue;}`), css);
     assert.deepEqual(f.state().issued, before.issued); assert.deepEqual(f.state().receivingIssued, before.receivingIssued);
     assert.equal(f.locus.rev, 2);
-    const scope = `@scope ([hson\\:quid="${labels[0]}"])`;
-    await f.page.css({ domain: "css", kind: "rule", ruleKey: "group-demand", scopes: [scope],
-      rule: { ruleKey: "group-demand", selector: "i", scopes: [scope], declarations: [["color", "green"]] } });
-    await f.page.css({ domain: "css", kind: "rule", ruleKey: "group-demand", scopes: [scope] });
-    assert.equal(f.locus.rev, 4, "Deletion translates subject-bearing scopes without a rule body");
+    const oldGroup = { domain: "css", kind: "rule", ruleKey: "group-demand", scopes: ['@scope ([hson:quid="local"])'] } as const;
+    await assert.rejects(f.page.css(oldGroup), /structural CSS subject/);
+    const scope = "@media screen";
+    const scopedOperation = { domain: "css", kind: "rule", ruleKey: "group-demand", scopes: [scope] } as const;
+    await f.page.css({ ...scopedOperation, rule: {
+      ruleKey: "group-demand", selector: cssSubject(labels[0]!), scopes: [scope], declarations: [["color", "green"]],
+    } });
+    await f.page.css(scopedOperation);
+    assert.equal(f.locus.rev, 4, "Deletion retains the scoped rule address");
     const stylesheet = encode_portable_document_stylesheet(document_css_state_internal(f.receiver.doc.must("page")));
     await f.page.css({ domain: "css", kind: "replace", stylesheet });
     assert.equal(f.locus.rev, 4, "Complete translated stylesheet replacement preserves no-op semantics");
-    const addedRule = { ruleKey: "append-demand", selector: `[hson\\:quid="${labels[1]}"]`, scopes: [], declarations: [["--append", "yes"] as const] };
-    await f.page.css({ domain: "css", kind: "append", stylesheet: { rules: [addedRule], properties: [], keyframes: [],
-      order: [{ kind: "rule", ruleKey: addedRule.ruleKey, scopes: [] }] } });
+    const added = structured_css_fixture(ruleFixture(cssSubject(labels[1]!), { "--append": "yes" }, [], "append-demand"));
+    await f.page.css({ domain: "css", kind: "append", stylesheet: added });
     assert.equal(f.locus.rev, 5); assert.match(f.map.doc.must("page").css.snapshot(), /--append:yes/);
     assert.equal(JSON.stringify(f.session.now()).includes("subjectContext"), false);
   } finally { f.close(); }

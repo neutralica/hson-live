@@ -1,3 +1,5 @@
+import type { DocumentCssSelector } from "../../src/types/document-css.types.ts";
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import assert from "node:assert/strict";
 import { admit_data_input } from "../../src/api/data/hson-data.ts";
 import type { LiveMapCssOp } from "../../src/types/livemap.types.ts";
@@ -16,13 +18,12 @@ import { deferred, hosted_css_authority_fixture } from "../helpers/hosted-css-au
 
 const wire = (payload: unknown) => admit_data_input(payload);
 
-function rule(selector: string, key = "admission", scopes: readonly string[] = []): Extract<LiveMapCssOp, { kind: "rule" }> {
+function rule(selector: DocumentCssSelector, key = "admission", scopes: readonly string[] = []): Extract<LiveMapCssOp, { kind: "rule" }> {
   return { domain: "css", kind: "rule", ruleKey: key, scopes,
     rule: { ruleKey: key, scopes, selector, declarations: [["color", "red"]] } };
 }
 function stylesheet(operation: ReturnType<typeof rule>) {
-  return { rules: [operation.rule!], properties: [], keyframes: [],
-    order: [{ kind: "rule" as const, ruleKey: operation.ruleKey, scopes: operation.scopes }] };
+  return structured_css_fixture({ kind: "rule", ...operation.rule! });
 }
 
 export async function hosted_css_missing_correspondence_cases() {
@@ -46,15 +47,29 @@ export async function hosted_css_missing_correspondence_cases() {
         f.unchanged(before); assert.deepEqual(f.native(), native); assert.equal(commits, count);
       }
     }
+    // A structurally valid subject requires an exact context through every operation carrier.
+    for (const address of [cssSubject(local.quid), cssSubject(owner.quid), cssSubject("_123456789", "portable")]) {
+      const subject = rule(address);
+      const operations: LiveMapCssOp[] = [subject, { domain: "css", kind: "batch", operations: [rule(".ordinary"), subject] },
+        { domain: "css", kind: "append", stylesheet: stylesheet(subject) },
+        { domain: "css", kind: "replace", stylesheet: stylesheet(subject) },
+        rule({ ...address, steps: [{ kind: "pseudo", value: ":hover" }, { kind: "child", value: "i" }] }, "nested")];
+      for (const operation of operations) {
+        const before = f.state(), native = f.native(), count = commits;
+        const result = await f.continuation.echo.action("document.css", wire({ library: "page", operation }));
+        assert.equal(result.type, "error", operation.kind);
+        f.unchanged(before); assert.deepEqual(f.native(), native); assert.equal(commits, count);
+      }
+    }
     const position = { logicalMapId: f.locus.logicalMapId, incarnationId: f.locus.incarnationId,
       sessionId: f.continuation.echo.session.sessionId!, revision: f.locus.rev, projectionSequence: 0 };
     const subjectContext = { at: position, subjects: [{ name: "_123456789", path: [...owner.path], disposition: "disposable" }] };
-    const verified = rule('[hson\\:quad="_123456789"]');
+    const verified = rule(cssSubject("_123456789", "portable"));
     // A valid first rule never licenses a client-supplied owner or Echo QUID later in the batch.
     for (const quid of [local.quid, owner.quid]) {
       const before = f.state(), native = f.native(), count = commits;
       const result = await f.continuation.echo.action("document.css", wire({ library: "page", subjectContext,
-        operation: { domain: "css", kind: "batch", operations: [verified, rule(`[hson\\:quid="${quid}"]`, "unverified")] } }));
+        operation: { domain: "css", kind: "batch", operations: [verified, rule(cssSubject(quid), "unverified")] } }));
       assert.equal(result.type, "error"); f.unchanged(before); assert.deepEqual(f.native(), native); assert.equal(commits, count);
     }
     assert.equal((await f.continuation.echo.action("document.css", wire({ library: "page", subjectContext, operation: verified }))).type, "ack");
@@ -86,7 +101,7 @@ export async function hosted_css_execution_authorization_cases() {
       await entered.promise;
       if (revoked === "write") f.writable(false);
       const update = f.session.update({ libraries: revoked === "projection" ? ["state"] : ["page", "state"] });
-      const settled = subject ? assert.rejects(f.page.css(rule(`[hson\\:quid="${local.quid}"]`)), /unavailable|unauthorized|projection/)
+      const settled = subject ? assert.rejects(f.page.css(rule(cssSubject(local.quid))), /unavailable|unauthorized|projection/)
         : f.echo.action("document.css", wire({ library: "page", operation: rule(".ordinary") })).then(result => assert.equal(result.type, "error"));
       await f.waitForAdmission();
       const before = state(), native = f.native(false);
@@ -121,7 +136,9 @@ export async function hosted_css_subject_count_cases() {
       const owner = document_css_subjects_internal(f.map.doc.must("page"));
       const quids = Array.from({ length: count }, (_, index) => lookup_document_quad_internal(f.receiver.doc.must("page"), index === 0 ? "label" : `subject${index}`)!.quid);
       assert.ok(quids.every(is_persisted_quid));
-      const operation = rule(quids.map(quid => `[hson\\:quid="${quid}"]`).join(","), `count-${count}`);
+      const operation: LiveMapCssOp = { domain: "css", kind: "replace", stylesheet: structured_css_fixture(
+        ...quids.map((quid, index) => ruleFixture(cssSubject(quid), { color: "red" }, [], "count-" + count + "-" + index)),
+      ) };
       const at = { logicalMapId: f.locus.logicalMapId, incarnationId: f.locus.incarnationId,
         sessionId: f.echo.session.sessionId!, revision: f.locus.rev, projectionSequence: 0 };
       const prepared = prepare_document_css_action_subjects(operation, local, () => ({ at, assertCurrent() {} }));
@@ -137,9 +154,7 @@ export async function hosted_css_subject_count_cases() {
       await f.page.css(operation);
       assert.equal(f.locus.rev, revision + 1);
       const installed = encode_portable_document_stylesheet(document_css_state_internal(f.map.doc.must("page")));
-      const references = document_css_subject_identities({ ...installed,
-        rules: installed.rules.filter(item => item.ruleKey === operation.ruleKey),
-        order: installed.order.filter(item => item.kind === "rule" && item.ruleKey === operation.ruleKey) }, "outbound");
+      const references = document_css_subject_identities(installed, "outbound");
       assert.equal(references.length, count);
       assert.deepEqual(new Set(references), new Set(Array.from({ length: count }, (_, index) => lookup_document_quad_internal(f.map.doc.must("page"), index === 0 ? "label" : `subject${index}`)!.quid)));
     }

@@ -12,6 +12,7 @@ import { get_node_for_el } from '../../src/api/livetree/utils/node-map-helpers.t
 import { echo_receiving_document_handoff_internal } from '../../src/api/echo/echo.receiving-replica.ts';
 import { document_css_state_internal } from '../../src/api/livemap/livemap.libraries.ts';
 import { render_portable_document_stylesheet_carriers } from '../../src/internal/css/portable-document-stylesheet.ts';
+import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from '../../src/internal/browser-realization/document-css-anchors.ts';
 
 const assert = (value, message) => { if (!value) throw Error(message); };
 const readOnlyQuad = subject => {
@@ -24,15 +25,22 @@ function checkCarriers(c, doc, previous) {
   // Derive the target from accepted receiver authority, independently of native styles.
   const state = document_css_state_internal(echo_map_internal(c.echo).doc.must('page'));
   const expected = render_portable_document_stylesheet_carriers(state);
-  const count = state.order.reduce((total, entry, index) => total
-    + (entry.kind === 'text' || index === 0 || state.order[index - 1].kind === 'text' ? 1 : 0), 0);
+  const count = state.entries.reduce((total, entry, index) => total
+    + (entry.kind === 'text' || index === 0 || state.entries[index - 1].kind === 'text' ? 1 : 0), 0);
   assert(expected.length === count, 'Each raw contribution and contiguous structured run has its own carrier');
   assert(c.map.css.snapshot() === expected.join('\n\n'), 'Accepted stylesheet snapshot retains contribution order');
+  const native = render_portable_document_stylesheet_carriers(state, subject => {
+    const element = c.tree.find.byQuid(subject.name)?.dom.el();
+    assert(element?.ownerDocument === doc && document_css_anchor_matches(element), 'Receiving subject has its exact owned native anchor');
+    const anchor = element.getAttribute(DOCUMENT_CSS_ANCHOR);
+    assert(/^[0-9a-f]{32}-/.test(anchor) && anchor.endsWith('-' + subject.name), 'Native anchor is namespaced by realization owner');
+    return '[' + DOCUMENT_CSS_ANCHOR.replace(':', '\\:') + '=' + JSON.stringify(anchor) + ']';
+  });
   const styles = [...doc.querySelectorAll(managedSelector)];
   assert(styles.length === count, 'Exact accepted managed carrier count');
   styles.forEach((style, index) => {
     assert(style.parentElement === doc.head && style.getAttribute('data-hson-managed-document-css') === 'managed', 'Managed carrier ownership and head placement');
-    assert(style.textContent === expected[index], 'Exact ordered receiving contribution text');
+    assert(style.textContent === native[index], 'Exact ordered receiving native contribution text');
     if (index) assert(styles[index - 1].nextSibling === style, 'Managed carriers are contiguous and ordered');
     if (index < previous.length) assert(style === previous[index], 'Surviving owned carrier retained in order');
   });
@@ -137,7 +145,7 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
     reviewTokenParity();
     assert(!nodes.some(n => n.hasAttribute('hson:quad')), 'Portable markers consumed');
     const sourceCss = session.cut.libs.libraries.find(entry => entry.name === 'page').css;
-    const rawTexts = css => css.order.filter(entry => entry.kind === 'text').map(entry => entry.text);
+    const rawTexts = css => css.entries.filter(entry => entry.kind === 'text').map(entry => entry.text);
     assert(JSON.stringify(rawTexts(document_css_state_internal(echo_map_internal(c.echo).doc.must('page')))) === JSON.stringify(rawTexts(sourceCss)), 'Accepted raw contributions preserve exact authored text and order');
     receiver.carriers = checkCarriers(c, doc, originalManagedStyles);
     assert(receiver.carriers.length === originalManagedStyles.length && originalManagedStyles.every(style => style.isConnected), 'Every original owned carrier preserved during adoption');
@@ -158,6 +166,12 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
   await rejects(() => continue_hosted_document({ ...receivers[1].options, root: receivers[0].root }), 'Another session cannot acquire an owned DOM root');
   const ids = receivers.map(r => r.nodes.flatMap(n => n.getAttribute('hson:quid') ?? []));
   assert(ids[0].every(id => !ids[1].includes(id)), 'Independent receivers never share identity authority');
+  const namespaces = receivers.map(r => new Set(r.nodes.flatMap(node => {
+    const anchor = node.getAttribute(DOCUMENT_CSS_ANCHOR);
+    return anchor === null ? [] : [anchor.slice(0, 32)];
+  })));
+  assert(namespaces.every(values => values.size === 1)
+    && [...namespaces[0]].every(value => !namespaces[1].has(value)), 'Independent receivers have distinct native stylesheet namespaces');
   return { receivers: receivers.length, elements: receivers[0].nodes.length, identities: ids[0].length };
 };
 globalThis.hostedContinuationDispose = () => {
@@ -304,7 +318,8 @@ globalThis.hostedReduced = () => {
   const r = receivers[0];
   assert(r.c.mirror.status === 'failed' || r.c.mirror.status === 'disposed', 'Projection loss retires Mirror');
   assert(!r.right.active, 'Projection loss retires authored handles');
-  assert(r.doc.querySelectorAll('[data-hson-managed-document-css]').length === 0, 'Projection loss removes owned CSS');
+  assert(r.doc.querySelectorAll(managedSelector).length === 0 && r.nodes.every(node => !node.hasAttribute(DOCUMENT_CSS_ANCHOR)),
+    'Projection loss removes owned stylesheets and native anchors');
   assert(receivers[1].c.mirror.status === 'active', 'Other authorized receiver unaffected');
   return [r.c.mirror.status, receivers[1].c.mirror.status];
 };
@@ -370,13 +385,14 @@ globalThis.hostedRevoked = async () => {
   const r = receivers[1], owned = new Set(r.carriers);
   const authoredStyle = r.doc.createElement('style');
   authoredStyle.textContent = '/* authored revocation sentinel */'; r.doc.head.prepend(authoredStyle);
-  // Exclude only the known owned carriers; every other node, including text,
-  // must survive with its exact identity, attributes, order and native mapping.
-  const capture = node => ({ node, value: node.nodeValue,
-    attrs: node.nodeType === 1 ? [...node.attributes].map(attr => [attr.name, attr.value]) : undefined,
+  // Ignore only derived anchors on the revoked receiver and its known carriers.
+  // Every authored node and graph correspondence must survive exactly.
+  const capture = (node, ignoreAnchors = false) => ({ node, value: node.nodeValue,
+    attrs: node.nodeType === 1 ? [...node.attributes].filter(attr => !ignoreAnchors || attr.name !== DOCUMENT_CSS_ANCHOR)
+      .map(attr => [attr.name, attr.value]) : undefined,
     mapped: node.nodeType === 1 ? get_node_for_el(node) : undefined,
-    children: [...node.childNodes].filter(child => !owned.has(child)).map(capture) });
-  const before = capture(r.root), unrelated = capture(receivers[0].root);
+    children: [...node.childNodes].filter(child => !owned.has(child)).map(child => capture(child, ignoreAnchors)) });
+  const before = capture(r.root, true), unrelated = capture(receivers[0].root);
   const button = r.doc.querySelector(r.scoped ? '#right button' : '#hosted-b');
   let clicks = 0; const listener = () => clicks++;
   button.addEventListener('click', listener);
@@ -404,6 +420,7 @@ globalThis.hostedRevoked = async () => {
     expected.children.forEach((child, index) => preserved(child, node.childNodes[index]));
   };
   assert(r.doc.querySelectorAll(managedSelector).length === 0 && [...owned].every(style => !style.isConnected), 'Revocation disposal retires every owned managed carrier');
+  assert([r.root, ...r.root.querySelectorAll('*')].every(node => !node.hasAttribute(DOCUMENT_CSS_ANCHOR)), 'Revocation disposal retires every native CSS anchor');
   assert(r.doc.documentElement === r.root && r.root.isConnected && receivers[0].doc.documentElement === receivers[0].root, 'Adopted and unrelated document roots remain mounted');
   preserved(before, r.root); preserved(unrelated, receivers[0].root);
   button.dispatchEvent(new Event('click')); assert(clicks === 1, 'Surviving authored listener remains attached after revocation disposal');

@@ -79,8 +79,8 @@ export async function hosted_css_queue_revocation_cases() {
           { domain: "css", kind: "rule", ruleKey: "sel:.ordered", scopes: [], rule: {
             ruleKey: "sel:.ordered", selector: ".ordered", scopes: [], declarations: [["color", color]],
           } },
-          { domain: "css", kind: "rule", ruleKey: "sel:.ordered:hover>p", scopes: [], rule: {
-            ruleKey: "sel:.ordered:hover>p", selector: ".ordered:hover>p", scopes: [], declarations: [["color", color]],
+          { domain: "css", kind: "rule", ruleKey: "sel::is(:is(.ordered):hover) > :is(p)", scopes: [], rule: {
+            ruleKey: "sel::is(:is(.ordered):hover) > :is(p)", selector: ":is(:is(.ordered):hover) > :is(p)", scopes: [], declarations: [["color", color]],
           } },
           { domain: "css", kind: "rule", ruleKey: "sel:.ordered", scopes: ["@media screen"], rule: {
             ruleKey: "sel:.ordered", selector: ".ordered", scopes: ["@media screen"], declarations: [["color", color]],
@@ -88,12 +88,12 @@ export async function hosted_css_queue_revocation_cases() {
         ] } });
       }
       const state = f.owner.capture().libraries.find(entry => entry.name === "page")!.css!;
-      assert.equal(state.rules.length, 3);
-      assert.ok(state.rules.every(rule => rule.declarations.some(([name, value]) => name === "color" && value === "blue")));
-      const keys = state.rules.map(rule => rule.ruleKey);
+      assert.equal(state.entries.filter(entry => entry.kind === "rule").length, 3);
+      assert.ok(state.entries.filter(entry => entry.kind === "rule").every(rule => rule.declarations.some(([name, value]) => name === "color" && value === "blue")));
+      const keys = state.entries.filter(entry => entry.kind === "rule").map(rule => rule.ruleKey);
       await rule.setMany(values("blue"));
       assert.equal(f.locus.rev, revision + 2);
-      assert.deepEqual(f.owner.capture().libraries.find(entry => entry.name === "page")!.css!.rules.map(rule => rule.ruleKey), keys);
+      assert.deepEqual(f.owner.capture().libraries.find(entry => entry.name === "page")!.css!.entries.filter(entry => entry.kind === "rule").map(rule => rule.ruleKey), keys);
       assert.ok(f.head.childNodes.length > 0);
       assert.match(f.continuation.map.css.snapshot(), /color:blue/);
       const after = f.state();

@@ -21,7 +21,7 @@ import { projected_registry_digest } from "../../src/api/locus/locus.live-projec
 import { compose_client_projection_internal } from "../helpers/client-projection.mts";
 import { make_locus_session_manager } from "../../src/api/locus/locus.session.ts";
 import { local_initializers } from "../helpers/client-projection.mts";
-import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 
 const parts = { parts: {
   leaf: { kind: "document", document: '<button hson:part @:root <span @:label "Visible"/>/>',
@@ -31,7 +31,7 @@ const parts = { parts: {
   secret: { kind: "document", document: '<p hson:part "PRIVATE_UNUSED_PART"/>' },
 } } as const;
 const page = { document: '<main @:root <hson-part @:left lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/> <hson-part lib="parts" at="global"/> <footer @:footer/>/>' };
-const css = structured_css_fixture('[hson\\:quad="footer"]{color:purple}main{display:block}');
+const css = structured_css_fixture(ruleFixture(cssSubject("footer", "portable"), { color: "purple" }), ruleFixture("main", { display: "block" }));
 const initialCatalog = [{ name: "parts", ownership: "private" }, { name: "initial", ownership: "shared" }, { name: "hidden", ownership: "private" }] as const;
 const additions = [{ name: "page", ownership: "shared" }, { name: "data", ownership: "shared" }] as const;
 const catalog = [...initialCatalog, ...additions];
@@ -124,7 +124,7 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
     const map = hsonLiveMap.create();
     map.admit({ page: { document: '<main @:root <hson-part @:slot lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>' },
       parts: { parts: { panel: { kind: "document", document: '<section hson:part @:root <hson-part at="leaf"/>/>' }, leaf: { kind: "document", document: '<button hson:part @:root/>' } } } });
-    assert.equal(state(map).scopes.occurrences.length, 4); assert.equal(state(map).css.order.length, 0);
+    assert.equal(state(map).scopes.occurrences.length, 4); assert.equal(state(map).css.entries.length, 0);
     const doc = map.doc.must("page"); if (doc.mode !== "document") throw Error(); assert.doesNotMatch(doc.render(), /hson-part|hson:quid/);
   });
   await check("H0b invalid final definitions, duplicate names, missing Parts and schema failures preserve the complete map", async () => {

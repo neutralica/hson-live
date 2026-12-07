@@ -347,10 +347,10 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const session = await locus.session.create({ libraries: ["page"] });
     const cut = session.now();
     const forged = { ...cut, libs: { ...cut.libs, libraries: cut.libs.libraries.map((entry) => entry.css === undefined
-      ? entry : { ...entry, css: { ...entry.css, rules: entry.css.rules.map((rule) => ({
+      ? entry : { ...entry, css: { ...entry.css, entries: entry.css.entries.map(rule => rule.kind === "rule" ? {
         ...rule, declarations: rule.declarations.map(([name, value]): readonly [string, string] =>
           [name, value === "red" ? "blue" : value]),
-      })) } }) } };
+      } : rule) } }) } };
     const pair = socket_pair(); const detach = pair.bind(locus);
     const echo = await hsonLiveMap.echo.create({ now: forged, credential: session.credential!, transport: test_echo_transport(pair.client) });
     assert.equal(pair.snapshotFrames(), 1);
@@ -550,20 +550,20 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.doesNotThrow(() => localDocument(validCss));
     const callerCss = structuredClone(validCss);
     const detachedCatalog = localDocument(callerCss);
-    (callerCss.rules[0]!.declarations[0] as unknown as string[])[1] = "blue";
+    (callerCss.entries.filter(entry => entry.kind === "rule")[0]!.declarations[0] as unknown as string[])[1] = "blue";
     assert.match(JSON.stringify(detachedCatalog.local.get("panel")!.css), /red/);
     assert.throws(() => cssSource.doc.must("panel").css.sel("aside").set.color("red; color: blue"),
       /CSS|selector|declaration|syntax/i);
     const malformedSelector = structuredClone(validCss);
-    (malformedSelector.rules[0] as { selector: string }).selector = ":not(";
+    (malformedSelector.entries.filter(entry => entry.kind === "rule")[0] as { selector: string }).selector = ":not(";
     assert.throws(() => localDocument(malformedSelector), /selector|CSS|syntax/i,
       "local initializer admission rejects malformed structured selectors");
     const injectedDeclaration = structuredClone(validCss);
-    (injectedDeclaration.rules[0]!.declarations[0] as unknown as string[])[1] = "red; color: blue";
+    (injectedDeclaration.entries.filter(entry => entry.kind === "rule")[0]!.declarations[0] as unknown as string[])[1] = "red; color: blue";
     assert.throws(() => localDocument(injectedDeclaration), /declaration|CSS|syntax/i,
       "local initializer admission rejects declaration structure inside a value");
     const unsafeRawText = structuredClone(validCss);
-    (unsafeRawText.rules[0]!.declarations[0] as unknown as string[])[1] = "\"</style>\"";
+    (unsafeRawText.entries.filter(entry => entry.kind === "rule")[0]!.declarations[0] as unknown as string[])[1] = "\"</style>\"";
     // TODO (HIGH PRIORITY — CSS HTML RAWTEXT safety): Reconsider structured CSS
     // declaration values containing `</style>` and related HTML style-end
     // sequences. Decide whether admission must reject them, or whether the
@@ -598,7 +598,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     assert.deepEqual(immutableB.now().local, originalLocal);
     assert.equal(immutableB.now().initializerDigest, originalDigest);
     assert.doesNotThrow(() => admit_locus_session_now(immutableB.now()));
-    const cssRule = first.local.find((entry) => entry.name === "panel")!.css!.rules[0]!;
+    const cssRule = first.local.find((entry) => entry.name === "panel")!.css!.entries.filter(entry => entry.kind === "rule")[0]!;
     assert.throws(() => { (cssRule.declarations[0] as unknown as string[])[1] = "green"; }, TypeError);
     assert.match(JSON.stringify(immutableB.now().local), /red/);
     assert.throws(() => locus.data.must("ui"), /unknown/i, "local definitions never enter locus_map_internal(locus)");
@@ -838,7 +838,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     try {
       const pending = hsonLiveMap.echo.create({ now: revoke ? proxy.proxy : caller, credential: session.credential!, transport: test_echo_transport(pair.client) });
       caller.local[0].quads[0].path[0] = 999;
-      caller.local[0].css.rules[0].declarations[0][1] = "blue";
+      caller.local[0].css.entries[0].declarations[0][1] = "blue";
       caller.local[0].fingerprint = "tampered";
       proxy.revoke();
       const echo = await pending;
@@ -882,7 +882,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const transport = { ...original, operations: { ...original.operations, async submit() { submitted = true; throw Error("scoped-capture-reached-attachment"); } } };
     const pending = hsonLiveMap.echo.create({ now, credential: session.credential!, transport });
     now.local[0].scopes.occurrences[0].bindings[0].path = [999];
-    now.local[0].css.rules.length = 0;
+    now.local[0].css.entries.length = 0;
     await assert.rejects(pending);
     assert.equal(submitted, true, "original scoped graph/CSS was admitted before execution reached transport");
     locus.dispose();

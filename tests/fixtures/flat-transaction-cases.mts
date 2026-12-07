@@ -8,13 +8,13 @@ import { internal_livemap_aggregate_authority as owner } from "../../src/api/liv
 import { enumerate_livemap_issued_quids as issued } from "../../src/api/livemap/livemap.identity-epoch.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
 import { encode_authoritative_scoped_commit } from "../../src/api/livemap/livemap.hosted.ts";
-import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import type { LiveMap, LiveMapStagedWriter } from "../../src/types/livemap.types.ts";
 
 type Writer = LiveMapStagedWriter<LiveMap, void>;
 const document = '<main <b @:a title="same" disabled "Same"/> <i/>/>';
-const css = '[hson\\:quad="a"]{color:red}';
+const css = ruleFixture(cssSubject("a", "portable"), { color: "red" });
 function page(w: Writer, name = "page") {
   const lib = w.doc.must(name); assert.equal(lib.mode, "document");
   if (lib.mode !== "document") throw Error("document"); return lib;
@@ -143,7 +143,9 @@ export async function flat_transaction_cases(check: (name: string, run: () => Pr
     } finally { stops.forEach(stop => stop()); f.locus.dispose(); }
   });
   await check("styled flat Echo accepts no-op participants alongside scoped and data progress", async () => {
-    const locus = hsonLiveMap.locus.create({ "parts": { parts: { p: { kind: "document", document: '<i hson:part "Scoped"/>' } }, access: "private" }, "page": { document, stylesheet: css, access: "shared" }, "data": { json: { n: 0 }, access: "shared" }, "scoped": { document: '<aside <hson-part lib="parts" at="p"/>/>', access: "shared" } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+    const locus = hsonLiveMap.locus.create({ "parts": { parts: { p: { kind: "document", document: '<i hson:part "Scoped"/>' } }, access: "private" }, "page": { document, access: "shared" }, "data": { json: { n: 0 }, access: "shared" }, "scoped": { document: '<aside <hson-part lib="parts" at="p"/>/>', access: "shared" } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+    await locus.stage(writer => page(writer).css.sel("main").setMany({ "@:a": { color: "red" } }));
+    const initialRev = locus.rev;
     const session = await locus.session.create({ libraries: ["page", "data", "scoped"] });
     const binding = bind_locus_http(locus, { endpoint: "/flat-noop" });
     const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://flat.test/flat-noop", fetch: (input, init) => binding.handle(new Request(input, init), {}) });
@@ -156,7 +158,7 @@ export async function flat_transaction_cases(check: (name: string, run: () => Pr
       const stop = echo.commits.observe(() => events++);
       try {
         await locus.stage(w => noops.forEach(noop => noop(w)));
-        assert.deepEqual(session.now(), now); unchanged(map, before); assert.equal(echo.sync.appliedRev, 0);
+        assert.deepEqual(session.now(), now); unchanged(map, before); assert.equal(echo.sync.appliedRev, initialRev);
         assert.equal(a.documentOverlay(id), overlay); assert.equal(a.identityEpoch().issued(), ledger); assert.equal(events, 0);
       } finally { stop(); }
       for (const kind of ["scoped", "data"] as const) {

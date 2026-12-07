@@ -731,7 +731,7 @@ try {
     && cssFrame.contentWindow.getComputedStyle(hostedTarget).color === "rgb(1, 2, 3)");
   const hostedLayer=hostedCssRoot.querySelector("#hosted-layer-target");
   check("hosted anonymous-group source first paint", cssFrame.contentWindow.getComputedStyle(hostedLayer).color === "rgb(0, 0, 255)");
-  const groupRecord=state.cssCut.libs.libraries.find(entry => entry.name === "page").css.order[0];
+  const groupRecord=state.cssCut.libs.libraries.find(entry => entry.name === "page").css.entries[0];
   check("hosted cut contains one explicit anonymous occurrence with two members", groupRecord.kind === "text" && groupRecord.text.includes("@layer"));
   const cssBootstrap = decode_ssr_bootstrap(encode_ssr_bootstrap(state.cssCut));
   const cssTransport = hsonLiveMap.echo.transport.websocket({ url: state.cssSocketUrl });

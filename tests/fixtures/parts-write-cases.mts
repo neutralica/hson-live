@@ -228,5 +228,7 @@ export async function parts_write_cases() {
   assert.equal(new Set(occurrences.map(item => item.rootQuid)).size, 4);
   assert.equal(new Set(occurrences.flatMap(item => item.bindings.filter(binding => binding.name === "root").map(binding => binding.quid))).size, 4);
   assert.equal(occurrences.filter(item => item.parent !== null).length, 2);
-  assert.equal((styled.doc.must("page").css.snapshot().match(/@scope/g) ?? []).length, 4);
+  const stylesheet = styled.doc.must("page").css.snapshot();
+  for (const occurrence of occurrences) assert.ok(stylesheet.includes(occurrence.rootQuid + '"]'));
+  assert.doesNotMatch(stylesheet, /@scope/);
 }

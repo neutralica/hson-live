@@ -1,4 +1,3 @@
-import { replace_structured_fixture, structured_css_fixture as fixture_sheet } from "../helpers/structured-css-fixture.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { capture_document_ssr_internal as capture, render_document_ssr_internal as render, cut_document_ssr_internal as cut } from "../../src/api/livemap/livemap.libraries.ts";
@@ -8,7 +7,7 @@ import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/l
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocation } from "../../src/api/livemap/livemap.quid-allocation.ts";
 import { decode_hosted_root } from "../../src/api/livemap/livemap.hosted.ts";
-import { decode_portable_document_stylesheet, render_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
+import { decode_portable_document_stylesheet, render_portable_document_stylesheet, render_portable_document_stylesheet_carriers } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { realize_document } from "../../src/internal/document-cut.ts";
 import { DocumentSsrError } from "../../src/internal/document-cut.error.ts";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../src/internal/interaction-storage.ts";
@@ -18,6 +17,8 @@ import type { InternalLiveMapAggregateAuthority } from "../../src/api/livemap/li
 import type { LiveMapLibraryIdentity } from "../../src/api/livemap/livemap.library.ts";
 import { canonical_hson_graph_equal } from "../../src/core/canonical-hson-equal.ts";
 import { document_subject_ownership_cases } from "./document-subject-ownership-cases.mts";
+
+import { cssSubject, replace_structured_fixture as replaceRules, ruleFixture as rule } from "../helpers/structured-css-fixture.mts";
 
 type DocumentSsrSubjectFixture = {
   map: LiveMap;
@@ -44,14 +45,19 @@ export function ssr_subject_fixture(): DocumentSsrSubjectFixture {
   const demanded = ["012345678", "123456789"];
   aggregate.acquireLocalDocumentIdentity(library, path([0, 0, 1, 0, 0, 0, 1]), demanded[0]!);
   aggregate.acquireLocalDocumentIdentity(library, path([0, 0, 1, 0, 1, 0, 1]), demanded[1]!);
-  const selector = (name: string) => `[hson\\:quid="${lookup(page, name)!.quid}"]`;
-  replace_structured_fixture(page, `@layer before{}@layer{${selector("firstChild")}{padding-left:7px}${selector("secondChild")}{padding-left:9px}}
-    ${selector("_987654321")}{background-color:rgb(1,2,3)}
-    ${selector("first")},${selector("second")}{border-top:3px solid rgb(4,5,6)}
-    :is(${selector("firstChild")}){color:rgb(11,22,33)}
-    ${selector("second")} > ${selector("secondChild")}{color:rgb(44,55,66)}
-    [hson\\:quid="012345678"]{color:rgb(70,80,90)}[hson\\:quid="123456789"]{color:rgb(100,110,120)}
-    .ordinary{color:red}.ordinary{color:rgb(130,140,150)}`);
+  const named = (name: string) => cssSubject(lookup(page, name)!.quid);
+  replaceRules(page,
+    rule(named("firstChild"), { "padding-left": "7px" }, ["@layer before"]),
+    rule(named("secondChild"), { "padding-left": "9px" }, ["@layer after"]),
+    rule(named("_987654321"), { "background-color": "rgb(1,2,3)" }),
+    rule(named("first"), { "border-top": "3px solid rgb(4,5,6)" }),
+    rule(named("second"), { "border-top": "3px solid rgb(4,5,6)" }),
+    rule(named("firstChild"), { color: "rgb(11,22,33)" }),
+    rule({ ...named("second"), steps: [{ kind: "child", value: "#second-child" }] }, { color: "rgb(44,55,66)" }),
+    rule(cssSubject(demanded[0]!), { color: "rgb(70,80,90)" }),
+    rule(cssSubject(demanded[1]!), { color: "rgb(100,110,120)" }),
+    rule(".ordinary", { color: "red" }),
+    rule(".ordinary", { color: "rgb(130,140,150)" }));
   return { map, page, aggregate, library, demanded };
 }
 
@@ -72,7 +78,7 @@ export function flat_final_subject_fixture(): DocumentSsrSubjectFixture {
   const demanded = ["345678901", "456789012"];
   aggregate.acquireLocalDocumentIdentity(library, path([0,0,1,0,0]), demanded[0]!);
   aggregate.acquireLocalDocumentIdentity(library, path([0,0,1,0,1]), demanded[1]!);
-  replace_structured_fixture(page, '[hson\\:quid="345678901"]{color:red}[hson\\:quid="456789012"]{color:blue}');
+  replaceRules(page, rule(cssSubject(demanded[0]!), { color: "red" }), rule(cssSubject(demanded[1]!), { color: "blue" }));
   return { map, page, aggregate, library, demanded };
 }
 
@@ -82,7 +88,7 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
     const map = authored({ page: { document: '<html @:page <head/> <body <p @:firstChild "Flat"/>/>/>' } });
     const page = map.doc.must("page"), aggregate = owner(map), library = aggregate.libraries()[0]!;
     if (page.mode !== "document") throw Error("document");
-    replace_structured_fixture(page, `[hson\\:quid="${lookup(page,"firstChild")!.quid}"]{color:red}`);
+    page.css.sel("p").setMany({ "@:firstChild": { color: "red" } });
     assert.equal(aggregate.documentScopes(library), undefined);
     const snapshot = map.capture(), result = map.cut({ html: "page" });
     assert.deepEqual(result.libs, snapshot);
@@ -177,7 +183,7 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
         mutated = true;
         TextEncoder.prototype.encode = encode;
         page.at([0]).asElement()!.attrs.set("data-after-capture","yes");
-        replace_structured_fixture(page, "p{color:red}");
+        page.css.stylesheet("p{color:red}");
       }
       return encode.call(this,input);
     };
@@ -190,18 +196,22 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
   });
   check("identity-free CSS keeps selectors layer occurrences and ordering", () => {
     const map = hsonLiveMap.create({page:{document:'<html <head/> <body <p class="ordinary"/>/>/>'}}), page = map.doc.must("page");
-    replace_structured_fixture(page, '@layer before{}@layer{.ordinary:is(.x,.y){color:red}}@layer{.ordinary{color:blue}}.ordinary{color:red}.ordinary{color:green}');
-    const before = page.css.snapshot(), candidate = capture(page, []);
-    assert.equal(render_portable_document_stylesheet(decode_portable_document_stylesheet(candidate.css)), before);
+    const native = '@layer before{}@layer{.ordinary:is(.x,.y){color:red}}@layer{.ordinary{color:blue}}.ordinary{color:red}.ordinary{color:green}';
+    page.css.stylesheet(native);
+    const candidate = capture(page, []);
+    assert.equal(render_portable_document_stylesheet(decode_portable_document_stylesheet(candidate.css)), native);
     assert.equal(render(page, []), page.render()); assert.deepEqual(candidate.correspondence, []);
-    replace_structured_fixture(page, ':future("literal"){color:red}[title=\'[hson\\:quid="012345678"]\']{color:blue}');
-    assert.equal(render(page, []), page.render(), "Identity-free future selectors keep their established serialization.");
+    const future = String.raw`:future("literal"){color:red}[title='[hson\:quid="012345678"]']{color:blue}`;
+    replaceRules(page, { kind: "text", text: native }, { kind: "text", text: "" }, { kind: "text", text: future });
+    assert.deepEqual(render_portable_document_stylesheet_carriers(capture(page, []).css), [native, "", future]);
+    assert.equal(render(page, []), page.render());
   });
   check("independent Library instances keep distinct addressed roots and descendants", () => {
     const map = authored({one:{document:'<html @:one <head/> <body <p @:oneChild/>/>/>'},two:{document:'<html @:two <head/> <body <p @:twoChild/>/>/>'}});
     for (const [library, rootName, childName] of [["one","one","oneChild"],["two","two","twoChild"]]) {
       const page = map.doc.must(library!); if (page.mode !== "document") throw Error("document");
-      replace_structured_fixture(page, `[hson\\:quid="${lookup(page,rootName!)!.quid}"]{color:red}[hson\\:quid="${lookup(page,childName!)!.quid}"]{color:blue}`);
+      replaceRules(page, rule(cssSubject(lookup(page, rootName!)!.quid), { color: "red" }),
+        rule(cssSubject(lookup(page, childName!)!.quid), { color: "blue" }));
       const html = render(page, []);
       assert.match(html, new RegExp(`<html hson:quad="${rootName}">`));
       assert.ok(html.includes(`[hson\\:quad="${childName}"]`));
@@ -220,35 +230,38 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
     assert.equal(output,undefined); assert.deepEqual(map.capture(),before);
     assert.equal(aggregate.identityEpoch().issued(),ledger); assert.equal(aggregate.documentOverlay(library),overlay);
   });
-  check("unsupported unresolved mixed and foreign references reject at their exact guards", () => {
+  check("reserved native selectors and unissued structural subjects reject without publication", () => {
     const { map, page, aggregate, library, demanded } = ssr_subject_fixture();
-    for (const { selector, name, message } of [
-      {selector:'[hson\\:quid^="012345678"]',name:"SyntaxError",message:/^Unsupported or mixed CSS identity attribute selector\.$/},
-      {selector:'[hson\\:quid="012345678" i]',name:"SyntaxError",message:/^Unsupported or mixed CSS identity attribute selector\.$/},
-      {selector:'[hson\\:quid="999999999"]',name:"TypeError",message:/^Unresolved CSS identity selector reference\.$/},
-      {selector:'[hson\\:quad="first"]',name:"SyntaxError",message:/^Unsupported or mixed CSS identity attribute selector\.$/},
-    ]) {
-      const before = map.capture(), ledger = aggregate.identityEpoch().issued(), overlay = aggregate.documentOverlay(library);
-      assert.throws(() => replace_structured_fixture(page, `${selector}{color:red}`), selector.includes("999999999") ? /owner-issued QUID/ : {name,message});
-      assert.deepEqual(map.capture(),before); assert.equal(aggregate.identityEpoch().issued(),ledger); assert.equal(aggregate.documentOverlay(library),overlay);
+    const before = map.capture(), ledger = aggregate.identityEpoch().issued(), overlay = aggregate.documentOverlay(library);
+    for (const selector of [String.raw`[hson\:quid^="012345678"]`, String.raw`[hson\:quad="first"]`,
+      String.raw`:future([hson\3a quid="012345678"])`]) {
+      assert.throws(() => page.css.sel(selector).setProp("color", "red"), /reserved native attributes/);
     }
-    assert.throws(() => capture(page,["999999999"]), /^Error: Correspondence requires an owner-issued QUID\.$/);
+    assert.throws(() => replaceRules(page, rule(cssSubject("999999999"), { color: "red" })), /owner-issued QUID/);
+    assert.throws(() => replaceRules(page, rule(cssSubject(demanded[0]!), { color: "rgb(1, 2, 3" })), /inside one declaration/);
+    assert.throws(() => capture(page, ["999999999"]), /Correspondence requires an owner-issued QUID/);
+    assert.deepEqual(map.capture(), before); assert.equal(aggregate.identityEpoch().issued(), ledger);
+    assert.equal(aggregate.documentOverlay(library), overlay);
   });
   check("omitted live anonymous demand rejects unresolved correspondence in otherwise admissible CSS", () => {
     const map = hsonLiveMap.create({page:{document:'<html <head/> <body <p/>/>/>'}}), page = map.doc.must("page"), aggregate = owner(map);
     aggregate.acquireLocalDocumentIdentity(aggregate.libraries()[0]!, path([0,0,1,0,0]), "012345678");
-    replace_structured_fixture(page, '[hson\\:quid="012345678"]{color:red}');
+    replaceRules(page, rule(cssSubject("012345678"), { color: "red" }));
     assert.match(render(page,["012345678"]), /hson:quad="_012345678"/);
     const before = map.capture(), ledger = aggregate.identityEpoch().issued();
     for (const attempt of [() => render(page,[]), () => cut(map,{html:"page"},[])]) {
-      assert.throws(attempt, {name:"TypeError",message:/^Unresolved CSS identity selector reference\.$/});
+      assert.throws(attempt, {name:"TypeError",message:/Invalid CSS subject reference/});
     }
     assert.deepEqual(map.capture(),before); assert.equal(aggregate.identityEpoch().issued(),ledger);
   });
-  check("opaque identity selector rejects at the translator opaque-syntax guard", () => {
-    const { map, page, demanded } = ssr_subject_fixture();
-    assert.throws(() => replace_structured_fixture(page, ':future([hson\\:quid="012345678"]){color:red}'),
-      {name:"SyntaxError",message:/^Opaque CSS selector or group prelude cannot be identity-translated\.$/});
+  check("opaque CSS that resembles a native subject selector contributes no correspondence", () => {
+    const map = authored({page:{document:'<html <head/> <body <p/>/>/>'}}), page = map.doc.must("page");
+    const source = String.raw`:future([hson\:quid="012345678"]){color:red}`;
+    page.css.stylesheet(source);
+    const captured = capture(page, []);
+    assert.deepEqual(captured.correspondence, []);
+    assert.equal(page.css.snapshot(), source);
+    assert.equal(render_portable_document_stylesheet(decode_portable_document_stylesheet(captured.css)), source);
   });
   check("lowercase portable carrier rejects at exact Library node admission", () => {
     assert.throws(() => hsonLiveMap.create({page:{document:{$_tag:"_hson_root",$_content:[
@@ -260,14 +273,14 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
     const candidate = capture(page,[]);
     assert.doesNotThrow(() => hsonLiveMap.create({page:{document:candidate.root}}));
     for (const css of ["", "p{color:red}"]) {
-      replace_structured_fixture(page, css);
+      page.css.stylesheet(css);
       rejects_realization_at(() => render(page,[]), /^Authored markup uses the reserved portable document subject carrier\.$/);
     }
   });
   check("managed marker collision reaches managed CSS planning", () => {
     const map = hsonLiveMap.create({page:{document:'<html data-hson-managed-document-css="authored" <head/> <body/>/>'}}), page = map.doc.must("page");
     const before = map.capture();
-    assert.throws(() => replace_structured_fixture(page, 'p{color:red}'), /reserved managed document CSS marker/);
+    assert.throws(() => page.css.stylesheet('p{color:red}'), /reserved managed document CSS marker/);
     assert.deepEqual(map.capture(), before);
   });
   check("unsafe style sentinel rejects CSS admission and rawtext SSR realization", () => {
@@ -296,7 +309,7 @@ export function document_ssr_subject_cases(check: (name: string, run: () => void
         if (key === "0" && !mutated) {
           mutated = true;
           if (kind === "identity") aggregate.acquireLocalDocumentIdentity(library,path([0,0,1,0,2]),"234567890");
-          else if (kind === "css") replace_structured_fixture(page, "p{color:red}");
+          else if (kind === "css") page.css.stylesheet("p{color:red}");
           else page.at([0]).asElement()!.attrs.set("data-reentrant","yes");
         }
         return get(target,key);

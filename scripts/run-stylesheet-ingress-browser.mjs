@@ -54,7 +54,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   const entry = `
   import { hsonLiveMap } from "./src/api/livemap/index.ts";
   import { hsonLiveTree } from "./src/api/livetree/index.ts";
-  import { restore_portable_document_receiver_internal } from "./src/api/livemap/livemap.libraries.ts";
+  import { document_css_state_internal, restore_portable_document_receiver_internal } from "./src/api/livemap/livemap.libraries.ts";
   import { internal_livemap_aggregate_authority } from "./src/api/livemap/livemap.internal.ts";
   import { continue_portable_document_internal } from "./src/api/continuation/continue-document.ts";
   import { continue_document } from "./src/api/continuation/continue-document.ts";
@@ -174,12 +174,12 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   continuation.push({name:'non-text continued stylesheet publishes nothing',pass:rejected&&continuedMap.rev===rev&&style.textContent===native&&JSON.stringify(continuedMap.capture())===record});
 
   let restoreInvocations=0;
-  const getterItems=[];Object.defineProperty(getterItems,"0",{get(){restoreInvocations++;return {kind:"group",header:"@layer",entries:[]}},enumerable:true});
+  const getterItems=[];Object.defineProperty(getterItems,"0",{get(){restoreInvocations++;return {kind:"text",text:"ignored"}},enumerable:true});
   for(const entries of [Array(1),getterItems,Object.assign([],{map(){restoreInvocations++;return []}})]) {
     const snapshot=continuedMap.capture();
-    const malformed={...snapshot,libraries:snapshot.libraries.map(library=>({...library,css:{rules:[],properties:[],keyframes:[],order:[{kind:"group",header:"@layer",entries}]}}))};
+    const malformed={...snapshot,libraries:snapshot.libraries.map(library=>({...library,css:{format:"hson-document-css-2",entries}}))};
     let rejected=false;try{continuedMap.restore(malformed)}catch{rejected=true}
-    continuation.push({name:'malformed recursive array restore has no native or identity effect',pass:rejected&&continuedMap.rev===rev&&style.textContent===native&&JSON.stringify(continuedMap.capture())===record&&doc.querySelector('button')===button&&runtime.issuedQuids.size===issued&&restoreInvocations===0});
+    continuation.push({name:'malformed ordered stylesheet restore has no native or identity effect',pass:rejected&&continuedMap.rev===rev&&style.textContent===native&&JSON.stringify(continuedMap.capture())===record&&doc.querySelector('button')===button&&runtime.issuedQuids.size===issued&&restoreInvocations===0});
   }
   adopted.tree.css.global.stylesheet(replacement);
   button.click();
@@ -201,12 +201,22 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   continuation.push({name:'late multi-carrier handoff failure restores every carrier and portable identity',pass:faulted && rejectedHandoff && JSON.stringify(texts())===JSON.stringify(firstTexts) && !Array.from(md.querySelectorAll('*')).some(el=>el.hasAttribute('hson:quid'))});
   const mixedContinuation=continue_portable_document_internal({map:mixed,document:mpage,root:md.documentElement},handoff);
   continuation.push({name:'mixed continuation exactly adopts every raw and structured carrier',pass:texts().length===firstTexts.length && texts()[1]===firstTexts[1] && targets().every(el=>color(el)==='rgb(0, 128, 0)')});
-  const preserved=targets()[1];mpage.q('one').delete();
-  continuation.push({name:'Part retirement preserves sibling contribution order and native element',pass:texts().length===3 && targets()[0]===preserved && color(preserved)==='rgb(0, 128, 0)'});
+  const cleanupFirstFlatOccurrence = () => {
+    const state=document_css_state_internal(mpage);
+    const entries=[...state.entries];
+    entries.splice(1,2); // The first flat occurrence contributed its own opaque and typed entries.
+    mixed.batch(draft => {
+      const page=draft.doc.must('page');
+      page.at([1,0]).delete();
+      page.css({domain:'css',kind:'replace',stylesheet:{format:state.format,entries}});
+    });
+  };
+  const preserved=targets()[1];cleanupFirstFlatOccurrence();
+  continuation.push({name:'Flat graph and CSS cleanup preserve sibling order and native identity',pass:texts().length===3 && targets()[0]===preserved && color(preserved)==='rgb(0, 128, 0)'});
   mpage.css.rule('late','.target').set.color('blue!important');
-  continuation.push({name:'structured append stays after opaque and owned contributions',pass:color(preserved)==='rgb(0, 0, 255)' && texts().length===3});
-  mpage.css.drop('late');mpage.q('two').delete();
-  continuation.push({name:'retiring all Parts leaves independent Document raw carrier',pass:texts().length===1 && texts()[0]==='.target { color:red; }'});
+  continuation.push({name:'structured append follows the retained opaque and subject contributions',pass:color(preserved)==='rgb(0, 0, 255)' && texts().length===3});
+  mpage.css.drop('late');cleanupFirstFlatOccurrence();
+  continuation.push({name:'cleaning up both flat occurrences leaves independent Document raw carrier',pass:texts().length===1 && texts()[0]==='.target { color:red; }'});
   mpage.css.stylesheet('/* malformed');mpage.css.sel('.target').set.color('purple');
   continuation.push({name:'malformed replacement cannot consume later structured carrier',pass:texts().length===2 && color(md.querySelector('#outside'))==='rgb(128, 0, 128)'});
   mpage.css.stylesheet('');
@@ -269,7 +279,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
     assert.equal(actual.mapCss, expected.mapCss);
     assert.equal(actual.treeCss, expected.treeCss);
     assert.equal(actual.managedStyle, expected.treeCss);
-    console.log("Native browser stylesheet parser, LiveMap/LiveTree parity, and style synchronization passed.");
+    console.log("Native stylesheet interpretation, LiveMap/LiveTree parity, and style synchronization passed.");
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }

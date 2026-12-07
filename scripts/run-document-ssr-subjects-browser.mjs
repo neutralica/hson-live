@@ -11,8 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { WebSocket } from "ws";
 import { ssr_subject_fixture } from "../tests/fixtures/document-ssr-subjects-cases.mts";
 import { cut_document_ssr_internal } from "../src/api/livemap/livemap.libraries.ts";
-import { optional_subject_fixture, second_repair_fixture, selector_fixture, styled_fixture } from "../tests/fixtures/livemap-styled-composition-cases.mts";
-import { install_libraries_snapshot } from "../src/api/livemap/index.ts";
+import { optional_subject_definitions, second_repair_fixture, selector_definitions, styled_fixture } from "../tests/fixtures/livemap-styled-composition-cases.mts";
 import { document_css_subject_identities } from "../src/internal/css/css-identity-translation.ts";
 import { encode_portable_document_stylesheet, decode_portable_document_stylesheet, render_portable_document_stylesheet_carriers } from "../src/internal/css/portable-document-stylesheet.ts";
 import { fixture as scoped_fixture, node as scoped_node } from "../tests/fixtures/locus-scoped-ssr-cases.mts";
@@ -28,22 +27,31 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
     const fixture = ssr_subject_fixture();
     const cut = cut_document_ssr_internal(fixture.map, { html: "page" }, fixture.demanded);
     assert.doesNotMatch(cut.html, /hson:quid|hson\\:quid/);
-    const components = styled_fixture();
+    const components = styled_fixture(3, "flat");
     const componentOwner = internal_livemap_aggregate_authority(components), finalIdentity = componentOwner.libraries().at(-1);
     const componentDemand = document_css_subject_identities(encode_portable_document_stylesheet(componentOwner.stylesheet(finalIdentity)), "outbound");
     const componentCut = components.cut({html:"page", documents:["page"], data:[]});
-    const selectors = selector_fixture(), selectorPage = selectors.doc.must("page");
-    const selectorCut = selectors.cut({html:"page", documents:["page"], data:[]});
-    const selectorPages = new Map([["/selectors", selectorCut]]);
-    const optionalCut = optional_subject_fixture().cut({html:"page",documents:["page"],data:[]});
-    const optionalPages = new Map([["/optional", optionalCut], ["/optional-restored",
-      install_libraries_snapshot(install_libraries_snapshot(optionalCut.libs).map.cut({documents:["page"],data:[]}).libs).map.cut({html:"page",documents:["page"],data:[]})]]);
+    const selectors = hsonLiveMap.create(selector_definitions()), selectorPage = selectors.doc.must("page");
+    const selectorPages = new Map([["/selectors", { html: selectorPage.render() }]]);
+    function restored_render(definitions, map) {
+      const saved = JSON.parse(JSON.stringify(cut_locus_libraries_internal(map)));
+      const restored = hsonLiveMap.locus.create(definitions, { restore: saved });
+      try { return { html: restored.doc.must("page").render() }; }
+      finally { restored.dispose(); }
+    }
+    selectorPages.set("/selectors-restored", restored_render(selector_definitions(), selectors));
     selectorPage.document.content.move({kind:"path",path:[0,0,1,0,0,0]},2,0);
-    selectorPages.set("/selectors-moved", selectors.cut({html:"page", documents:["page"], data:[]}));
-    const restoredSelectors = install_libraries_snapshot(install_libraries_snapshot(selectorCut.libs).map.cut({data:[],documents:["page"]}).libs).map;
-    selectorPages.set("/selectors-restored", restoredSelectors.cut({html:"page", documents:["page"], data:[]}));
+    selectorPages.set("/selectors-moved", { html: selectorPage.render() });
     selectorPage.q("ancestor").delete();
-    selectorPages.set("/selectors-retired", selectors.cut({html:"page", documents:["page"], data:[]}));
+    selectorPages.set("/selectors-retired", { html: selectorPage.render() });
+    const optionalPages = new Map();
+    for (const present of [false, true]) {
+      const definitions = optional_subject_definitions(present);
+      const map = hsonLiveMap.create(definitions);
+      const path = present ? "/optional-present" : "/optional-absent";
+      optionalPages.set(path, { html: map.doc.must("page").render() });
+      optionalPages.set(path + "-restored", restored_render(definitions, map));
+    }
     // Current replacement retains scopes; Library rendering supports scoped SSR
     // without routing through the flat-only local snapshot/bootstrap contract.
     const secondRepair={html:second_repair_fixture().doc.must("page").render()};
@@ -197,16 +205,19 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
         if (loaded) break; await delay(50);
       }
       assert.equal(loaded,true);
-      const optionalEvidence=await evaluate(`(() => {
-      const elements=[...document.querySelectorAll('*')];
-      return {colors:Object.fromEntries(['not','is','where','has','positive','list','multi','nth','outside'].map(name=>[name,getComputedStyle(document.getElementById('optional-'+name)).color])),
-        matches:document.querySelectorAll(':nth-child(0)').length,
-        positiveHits:elements.filter(e=>getComputedStyle(e).getPropertyValue('--omitted-hit')).length,
-        omitted:document.querySelectorAll('b,hson-part,[part\\\\:optional]').length,
-        foreign:elements.some(e=>e.hasAttribute('hson:quid')),executed:document.documentElement.dataset.executed??null};
-    })()`);
-      console.log(`Chrome omitted subject specificity ${path}: ${JSON.stringify(optionalEvidence)}`);
-      assert.deepEqual(optionalEvidence,{colors:{not:'rgb(255, 0, 0)',is:'rgb(255, 0, 0)',where:'rgb(0, 0, 255)',has:'rgb(255, 0, 0)',positive:'rgb(0, 0, 255)',list:'rgb(255, 0, 0)',multi:'rgb(255, 0, 0)',nth:'rgb(255, 0, 0)',outside:'rgb(0, 0, 0)'},matches:0,positiveHits:0,omitted:0,foreign:false,executed:null});
+      const optionalEvidence = await evaluate(`(() => {
+        const label = document.getElementById('optional-label');
+        return { label: label ? { text: label.textContent, color: getComputedStyle(label).color, marked: label.hasAttribute('hson:quad') } : null,
+          neighbor: getComputedStyle(document.getElementById('optional-neighbor')).color,
+          outside: getComputedStyle(document.getElementById('optional-outside')).color,
+          subjects: [...document.querySelectorAll('*')].filter(element => element.hasAttribute('hson:quad')).length,
+          controls: !!document.querySelector('hson-part') || [...document.querySelectorAll('*')].some(element => element.hasAttribute('part:optional') || element.hasAttribute('hson:quid')),
+          executed: document.documentElement.dataset.executed ?? null };
+      })()`);
+      const present = path.includes('-present');
+      assert.deepEqual(optionalEvidence, { label: present ? { text: 'Visible', color: 'rgb(255, 0, 0)', marked: true } : null,
+        neighbor: 'rgb(0, 128, 0)', outside: 'rgb(0, 0, 0)', subjects: present ? 2 : 1, controls: false, executed: null });
+      console.log(`Chrome typed optional subject ${path}: ${JSON.stringify(optionalEvidence)}`);
     }
     await command("Page.navigate",{url});
     let ready = false;
@@ -237,9 +248,9 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
     assert.equal(evidence.unrelated.color,"rgb(99, 99, 99)"); assert.equal(evidence.unrelated.quad,null);
     assert.equal(evidence.ordinary.color,"rgb(130, 140, 150)"); assert.equal(evidence.ordinary.quad,null);
     assert.equal(evidence.carriers,7); assert.equal(evidence.matched,1); assert.equal(evidence.foreignClaims,0);
-    assert.equal(evidence.executed,null); assert.deepEqual(evidence.styles.map(style=>style.managed),[false,true]);
-    assert.ok(evidence.styles[1].text.includes('[hson\\:quad="_012345678"]'));
-    const managedCss = evidence.styles[1].text;
+    assert.equal(evidence.executed,null); assert.deepEqual(evidence.styles.map(style=>style.managed),[false,...render_portable_document_stylesheet_carriers(decode_portable_document_stylesheet(cut.libs.libraries[0].css)).map(()=>true)]);
+    const managedCss = evidence.styles.filter(style => style.managed).map(style => style.text).join("\n\n");
+    assert.ok(managedCss.includes('[hson\\:quad="_012345678"]'));
     assert_ordinary_rule_order(managedCss);
     assert.throws(() => assert_ordinary_rule_order(managedCss.replace(".ordinary{color:red;}", "")), /Missing prior ordinary rule/);
     assert.throws(() => assert_ordinary_rule_order(managedCss.replace(".ordinary{color:rgb(130,140,150);}", "")), /Missing winning ordinary rule/);
@@ -260,7 +271,7 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
   })()`);
     console.log(`Chrome flat hosted-subject JavaScript-disabled first paint: ${JSON.stringify(hostedEvidence)}`);
     assert.deepEqual(hostedEvidence, {a:{color:'rgb(12, 34, 56)',quad:'a'},b:{color:'rgb(12, 34, 56)',quad:'b'},
-      outside:{color:'rgb(0, 0, 0)',quad:null},carriers:2,foreign:0,styles:1,executed:null});
+      outside:{color:'rgb(0, 0, 0)',quad:null},carriers:2,foreign:0,styles:render_portable_document_stylesheet_carriers(decode_portable_document_stylesheet(hosted.cut.libs.libraries[0].css)).length,executed:null});
     for (const [path, captured] of scopedPages) {
       await command("Page.navigate", {url: new URL(path, url).href});
       let loaded = false;
@@ -302,7 +313,7 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
       carriers:document.querySelectorAll('[hson\\\\:quad]').length,foreign:document.querySelectorAll('[hson\\\\:quid]').length,
       styles:document.querySelectorAll('[data-hson-managed-document-css]').length,executed:document.documentElement.dataset.executed??null};
   })()`);
-    assert.deepEqual(composedEvidence, {instances:Array(3).fill(['3px','rgb(10, 20, 30)','7px']),control:['0px','rgb(0, 0, 0)','0px'],buttons:[...Array(3).fill(['rgb(60, 70, 80)','11px']),['rgb(0, 0, 0)','6px']],connectors:0,carriers:3,foreign:0,styles:1,executed:null});
+    assert.deepEqual(composedEvidence, {instances:Array(3).fill(['3px','rgb(10, 20, 30)','7px']),control:['0px','rgb(0, 0, 0)','0px'],buttons:[...Array(3).fill(['rgb(60, 70, 80)','11px']),['rgb(0, 0, 0)','6px']],connectors:0,carriers:3,foreign:0,styles:render_portable_document_stylesheet_carriers(decode_portable_document_stylesheet(componentCut.libs.libraries[0].css)).length,executed:null});
     console.log(`Chrome styled composition JavaScript-disabled first paint passed: ${JSON.stringify(composedEvidence)}`);
     for (const path of selectorPages.keys()) {
       await command("Page.navigate", {url:new URL(path,url).href});
@@ -320,9 +331,9 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
         carriers:document.querySelectorAll('[hson\\\\:quad]').length,foreign:document.querySelectorAll('[hson\\\\:quid]').length,executed:document.documentElement.dataset.executed??null};
     })()`);
       for(const id of ['bare0','bare1']) {
-        assert.equal(evidence.values[id].color,'rgb(10, 20, 30)',`${path}: ordinary button selector matches root`);
+        assert.equal(evidence.values[id].color,'rgb(10, 20, 30)',`${path}: structured rule styles the root`);
         assert.equal(evidence.values[id].padding,'13px');assert.equal(evidence.values[id].border,'2px');assert.equal(evidence.values[id].before,'"ok"');
-        assert.equal(evidence.values[id].paddingRight,'24px','ordinary selector lists retain per-matching-selector specificity');
+        assert.equal(evidence.values[id].paddingRight,'24px','root padding stays at the authored value');
       }
       assert.equal(evidence.values.explicit.color,'rgb(70, 80, 90)');assert.equal(evidence.values.explicit.padding,'19px');
       assert.equal(evidence.values.sibling.border,'8px');assert.equal(evidence.values['sibling-child'].color,'rgb(70, 80, 90)');assert.equal(evidence.values['sibling-child'].padding,'21px');
@@ -331,22 +342,22 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
       const retired=path==='/selectors-retired';
       if(retired) {assert.equal(evidence.values.ancestor,null);assert.equal(evidence.local,null);}
       else {
-        assert.equal(evidence.values.ancestor.border,'5px',`${path}: ordinary section selector matches root`);
+        assert.equal(evidence.values.ancestor.border,'5px',`${path}: structured rule styles the root`);
         for(const id of ['ancestor-child','ancestor-deep','ancestor-nested']) {
           const s=evidence.values[id];assert.equal(s.color,'rgb(40, 50, 60)',`${path}: section button includes root ancestor and nested Part descendants`);
-          assert.equal(s.padding,'14px','implicit type nesting');assert.equal(s.margin,'17px');assert.equal(s.paddingRight,'15px','implicit-first mixed list');
-          assert.equal(s.top,'16px','explicit-first mixed list');assert.equal(s.bottom,'18px','implicit nesting in media/supports');
+          assert.equal(s.padding,'14px','explicit descendant rule');assert.equal(s.margin,'17px');assert.equal(s.paddingRight,'15px','explicit descendant padding');
+          assert.equal(s.top,'16px','explicit descendant margin');assert.equal(s.bottom,'18px','explicit descendant rule in a media condition');
         }
-        assert.equal(evidence.values['ancestor-child'].border,'4px','implicit class nesting');
-        assert.equal(evidence.values['ancestor-child'].paddingTop,'19px','condition mixed list');
-        assert.equal(evidence.values['ancestor-child'].right,'23px','nesting uses maximum parent-list specificity');
-        assert.equal(evidence.values['ancestor-deep'].word,'6px','nested selector lists');
-        assert.equal(evidence.values['ancestor-deep'].letter,'3px','inner scope root ancestor selector');
-        assert.equal(evidence.local,'7px','inner scope includes its own root');
+        assert.equal(evidence.values['ancestor-child'].border,'4px','explicit class descendant');
+        assert.equal(evidence.values['ancestor-child'].paddingTop,'19px','explicit class descendant in a media condition');
+        assert.equal(evidence.values['ancestor-child'].right,'23px','distinct class descendant rule');
+        assert.equal(evidence.values['ancestor-deep'].word,'6px','explicit descendant selector');
+        assert.equal(evidence.values['ancestor-deep'].letter,'3px','explicit descendant selector');
+        assert.equal(evidence.local,'7px','local descendant rule');
       }
       assert.deepEqual(evidence.order,retired?['bare0','bare1','sibling','explicit']:path==='/selectors-moved'?['ancestor','bare0','bare1','sibling','explicit']:['bare0','bare1','ancestor','sibling','explicit']);
       assert.equal(evidence.carriers,retired?4:5);assert.equal(evidence.foreign,0);assert.equal(evidence.connectors,0);assert.equal(evidence.executed,null);
-      console.log(`Chrome root-inclusive/implicit nesting JavaScript-disabled ${path} passed: ${JSON.stringify(evidence)}`);
+      console.log(`Chrome explicit root and descendant styles JavaScript-disabled ${path} passed: ${JSON.stringify(evidence)}`);
     }
     await command("Page.navigate",{url:new URL('/second-repair',url).href});
     let secondReady=false;

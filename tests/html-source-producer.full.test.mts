@@ -228,7 +228,7 @@ await check("HTML text boundaries, UTF-16 and existing attribute/style construct
   same(hsonTransform.fromTrustedHtml(source).toNode(), root(completeValue));
   with_browser_parser(() => same(UNSAFE_TRANSFORM_SOURCE.fromHtml(source).toNode(), root(completeValue)));
   const markup = '<p title="  kept  " style="color:red">x</p>';
-  const expected = root(elem({ ...named("p", elem(str("x"))), $_attrs: { title: "kept", style: { color: "red" } } }));
+  const expected = root(elem({ ...named("p", elem(str("x"))), $_attrs: { title: "kept", style: "color:red" } }));
   for (const admitted of sources(markup)) same(admitted.toNode(), expected);
 });
 await check("public HTML/SVG QUID claims and unsafe SVG on the safe pipeline remain rejected", () => {

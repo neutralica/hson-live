@@ -330,7 +330,7 @@ function expanded_fixture(count: number, schema?: HsonSchema, interaction = fals
   const a = authority(map), ids = a.libraries();
   const system = project_live_path(a.systemRoot(a.systemState(systemName)!), []); assert.ok(system);
   const snapshot = capture_current_test_snapshot(a);
-  const css = { rules: [], properties: [], keyframes: [], order: [] };
+  const css = { format: "hson-document-css-2" as const, entries: [] };
   const names = ["page", "second", "third"].slice(0, count);
   const before = ids.slice(1, count + 1).map(id => structuredClone(a.root(id)));
   const writes: LiveMapAggregateWrite[] = names.flatMap((_name, index): LiveMapAggregateWrite[] => [
@@ -872,7 +872,7 @@ async function final_validation_cases(check: Check): Promise<void> {
     if (route !== "hosted") await check(`${route} final validation retains provenance across filtered ordinary and zero-graph Document effects`, () => {
       const f = expanded_fixture(3, nonnegative), operations = [...f.expanded.operations];
       const zero = operations[1]; assert.ok(zero?.domain === "document" && is_flat_document_effect(zero.effect));
-      const css = { rules: [], properties: [], keyframes: [], order: [{ kind: "text" as const, text: "aside { color: navy; }" }] };
+      const css = { format: "hson-document-css-2" as const, entries: [{ kind: "text" as const, text: "aside { color: navy; }" }] };
       operations[1] = { ...zero, effect: { ...zero.effect, graphs: [], css,
         after: flat_document_fingerprint(f.before[1]!, css, []) } };
       // Ordinary Data is filtered out of the private Document decoding pass.

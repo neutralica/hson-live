@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import type { DocumentCssActionSubjectContext } from "../../src/internal/css/document-css-action-subjects.ts";
+import type { LiveMapCssOp } from "../../src/types/livemap.types.ts";
 import { lookup_document_quad_internal } from "../../src/api/livemap/livemap.document.quad.ts";
 import { admit_data_input } from "../../src/api/data/hson-data.ts";
 import { hosted_css_authority_fixture } from "../helpers/hosted-css-authority-fixture.mts";
@@ -29,11 +31,23 @@ export async function hosted_css_subject_boundary_cases() {
       const action = f.actions.at(-1)!;
       assert.equal(action.type, "action");
       if (action.type !== "action") throw Error("Expected action");
-      const payload = admit_data_input(action.payload).materialize() as any;
+      const payload = admit_data_input(action.payload).materialize() as {
+        operation: LiveMapCssOp;
+        subjectContext: DocumentCssActionSubjectContext;
+      };
       assert.equal(payload.subjectContext.at.revision, before);
       assert.equal(payload.subjectContext.at.sessionId, f.continuation.echo.session.sessionId);
       assert.equal(payload.subjectContext.subjects.length, "@:other" in values ? 2 : 1);
-      assert.ok(JSON.stringify(payload.operation).includes("hson\\\\:quad"));
+      const units = payload.operation.kind === "batch" ? payload.operation.operations : [payload.operation];
+      const mappedNames = new Set<string>();
+      for (const unit of units) {
+        assert.ok(unit.kind === "rule" && unit.rule !== undefined);
+        const selected = unit.rule.selector;
+        assert.ok(typeof selected !== "string" && selected.subject !== "part-root");
+        assert.equal(selected.subject.space, "portable");
+        mappedNames.add(selected.subject.name);
+      }
+      assert.deepEqual(mappedNames, new Set(payload.subjectContext.subjects.map(({ name }) => name)));
       assert.ok(f.owner.doc.must("page").css.snapshot().includes(owner.quid));
       assert.ok(f.continuation.map.css.snapshot().includes(receiver.quid));
       assert.equal(f.owner.doc.must("page").css.snapshot().includes(receiver.quid), false);
@@ -59,7 +73,7 @@ export async function hosted_css_subject_boundary_cases() {
     if (first?.type !== "action" || second?.type !== "action") throw Error("Expected action attempts");
     assert.equal(JSON.stringify(first.payload), JSON.stringify(second.payload), "Retry preserves the frozen portable payload");
     await f.continuation.tree.async.css.global.sel(".declaration-order").setMany({ "@:label": { "--z": "first", "--a": "second" } });
-    const declarations = f.owner.capture().libraries.find(library => library.name === "page")!.css!.rules
+    const declarations = f.owner.capture().libraries.find(library => library.name === "page")!.css!.entries.filter(entry => entry.kind === "rule")
       .find(rule => rule.scopes.length === 0 && rule.declarations.some(([name]) => name === "--z"))!.declarations;
     assert.ok(declarations.findIndex(([name]) => name === "--z") < declarations.findIndex(([name]) => name === "--a"));
   } finally { f.close(); }

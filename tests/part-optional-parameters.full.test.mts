@@ -430,13 +430,13 @@ async function checkAcceptance() {
     } } });
     map.admit({ absent: { document: map.parts.components.x.write() } });
     assert.match(map.doc.must('absent').css.snapshot(), /color.*red/);
-    assert.match(map.doc.must('absent').css.snapshot(), /:nth-child\(0\)/);
+    assert.doesNotMatch(map.doc.must('absent').css.snapshot(), /color:blue/);
     const authority = internal_livemap_aggregate_authority(map), absent = authority.documentScopes(authority.libraries()[1]!)!;
     assert.ok(absent.occurrences.every(occurrence => occurrence.bindings.every(binding => binding.name !== 'slot')));
     assert.doesNotMatch(map.doc.must('absent').hson(), /hson-part|\^\{/);
     map.admit({ present: { document: map.parts.components.x.write({ content: '<b "Body"/>' }) } });
     assert.match(map.doc.must('present').css.snapshot(), /color.*blue/);
-    assert.doesNotMatch(map.doc.must('present').css.snapshot(), /:nth-child\(0\)/);
+    assert.equal((map.doc.must('present').css.snapshot().match(/color:/g) ?? []).length, 2);
   });
 
   check("optional omission preserves atomicity, CSS ownership and identity lifecycle", () => {

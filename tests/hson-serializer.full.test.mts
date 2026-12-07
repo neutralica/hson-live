@@ -673,7 +673,7 @@ check("quoted ordinary attributes are unchanged for structured block content", (
   );
 });
 
-check("structured style serialization remains normalized and string-valued", () => {
+check("structured style serialization retains exact declaration leaves", () => {
   const node: HsonNode = {
     $_tag: "_hson_elem",
     $_content: [{
@@ -683,27 +683,28 @@ check("structured style serialization remains normalized and string-valued", () 
     }],
   };
   const wire = readable(node);
-  assert.equal(wire, `<tag style="color: red; margin-top: 2px; width: 2px"/>`);
+  assert.equal(wire, `<tag style=<color "red" marginTop <value 2 unit "px"> width <value 2 unit "px">>/>`);
   const reparsedTag = parse(wire).$_content[0] as HsonNode;
-  assert.deepEqual(reparsedTag.$_attrs?.style, { color: "red", marginTop: "2px", width: "2px" });
+  assert.deepEqual(reparsedTag.$_attrs?.style, { color: "red", marginTop: { value: 2, unit: "px" }, width: { value: 2, unit: "px" } });
 });
 
 check("typed style admission preserves all ordinary own unit states", () => {
   const cases = [
-    [{ value: 2 }, false, undefined, `<tag style="width: 2"/>`],
-    [{ value: 2, unit: undefined }, true, undefined, `<tag style="width: 2"/>`],
-    [{ value: 2, unit: "px" }, true, "px", `<tag style="width: 2px"/>`],
-    [{ value: 2, unit: "" }, true, "", `<tag style="width: 2"/>`],
+    [{ value: 2 }, false, undefined, '<tag style=<width <value 2>>/>'],
+    [{ value: 2, unit: undefined }, true, undefined, undefined],
+    [{ value: 2, unit: "px" }, true, "px", '<tag style=<width <value 2 unit "px">>/>'],
+    [{ value: 2, unit: "" }, true, "", '<tag style=<width <value 2 unit "">>/>'],
   ] as const;
 
   for (const [typed, hasUnit, expectedUnit, expectedWire] of cases) {
     const source = elementWithTypedStyle(typed);
     assert.doesNotThrow(() => assert_invariants(source, "typed style own-data admission"));
-    assert.equal(readable(source), expectedWire);
+    if (expectedWire === undefined) assert.throws(() => readable(source), /undefined CSS unit/);
+    else assert.equal(readable(source), expectedWire);
 
     const detached = hsonTransform.fromNode(source).toNode();
     const style = onlyElement(detached).$_attrs?.style;
-    const width = style?.width;
+    const width = typeof style === "object" ? style.width : undefined;
     assert.equal(typeof width, "object");
     assert.notEqual(width, null);
     if (typeof width !== "object" || width === null) throw new Error("missing detached typed style");
@@ -1118,7 +1119,7 @@ check("ordinary attrs and metadata preserve portable data semantics", () => {
   onlyElement(graph).$_meta = meta;
   assert.doesNotThrow(() => assert_invariants(graph, "portable attr/meta records"));
   assert.throws(() => readable(graph));
-  assert.equal(serialize_hson(graph), `<tag id="x" style="width: 2px"/>`);
+  assert.equal(serialize_hson(graph), `<tag id="x" style=<width <value 2 unit "px">>/>`);
   assert.match(serialize_html(graph), /id="x"/);
   assert.doesNotMatch(serialize_json(graph), /"quid"/);
 
@@ -1128,7 +1129,9 @@ check("ordinary attrs and metadata preserve portable data semantics", () => {
   const detached = hsonTransform.fromNode(portable).toNode();
   const detachedElement = onlyElement(detached);
   assert.equal(detachedElement.$_attrs?.id, "x");
-  const detachedWidth = detachedElement.$_attrs?.style?.width;
+  const detachedStyle = detachedElement.$_attrs?.style;
+  assert.ok(typeof detachedStyle === "object");
+  const detachedWidth = detachedStyle.width;
   assert.equal(typeof detachedWidth, "object");
   if (typeof detachedWidth !== "object" || detachedWidth === null) throw new Error("missing detached width");
   assert.equal(Object.hasOwn(detachedWidth, "unit"), true);

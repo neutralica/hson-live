@@ -156,7 +156,7 @@ await check("batch return and observer descriptions own every accepted operation
 });
 
 const content = (): HsonNode => {
-  const node = hsonTransform.fromHson('<p title="admitted" style="opacity:0" <span title="child" "accepted"/>/>').toNode().$_content[0];
+  const node = hsonTransform.fromHson('<p title="admitted" style=<opacity "0"> <span title="child" "accepted"/>/>').toNode().$_content[0];
   assert.ok(is_Node(node));
   return node;
 };
@@ -230,10 +230,10 @@ await check("Document Library addition protects opaque stylesheet contributions 
     const operation = commit.operations[0]?.operation;
     assert.ok(operation !== undefined && "kind" in operation && operation.kind === "library-add");
     const css = operation.libraries[0]?.css;
-    assert.ok(css !== undefined && css.order[0]?.kind === "text");
-    assert.deepEqual(css, { rules: [], properties: [], keyframes: [], order: [{ kind: "text", text: "main { color: red; }" }] });
-    attempt(() => Reflect.set(css.order[0], "text", "corrupted"));
-    attempt(() => Array.prototype.splice.call(css.order, 0, css.order.length));
+    assert.ok(css !== undefined && css.entries[0]?.kind === "text");
+    assert.deepEqual(css, { format: "hson-document-css-2" as const, entries: [{ kind: "text", text: "main { color: red; }" }] });
+    attempt(() => Reflect.set(css.entries[0], "text", "corrupted"));
+    attempt(() => Array.prototype.splice.call(css.entries, 0, css.entries.length));
     attack(css);
   });
   map.commits.observe(commit => { publications += 1; later = commit; });

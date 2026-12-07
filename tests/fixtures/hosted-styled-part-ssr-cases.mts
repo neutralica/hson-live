@@ -1,4 +1,4 @@
-import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, hsonTransform, encode_ssr_bootstrap, decode_ssr_bootstrap } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
@@ -35,8 +35,8 @@ export function hosted_styled_part_fixture() {
 export async function hosted_flat_subject_fixture(document = '<button @:a id="hosted-a" "Styled"/> <button @:b id="hosted-b" "Styled"/>', writable = false) {
   const fixture = await hosted_subject_fixture(`<html <head/> <body ${document} <button id="hosted-outside" "Outside"/>/>/>`, undefined, writable);
   const map=locus_map_internal(fixture.locus), a=owner(map), id=a.libraries()[a.hostedRegistry().libraries.findIndex(entry=>entry.name==='page')]!;
-  const scope=(name:string)=>`@scope ([hson\\:quid="${a.documentQuad(id,name,undefined)!.quid}"]){:scope{color:rgb(12,34,56)}}`;
-  await fixture.locus.stage(w=>w.doc.must('page').css({domain:'css',kind:'replace',stylesheet:structured_css_fixture(scope('a')+scope('b'))}));
+  const scope = (name: string) => ruleFixture(cssSubject(a.documentQuad(id, name, undefined)!.quid), { color: "rgb(12,34,56)" });
+  await fixture.locus.stage(w=>w.doc.must('page').css({domain:'css',kind:'replace',stylesheet:structured_css_fixture(scope('a'), scope('b'))}));
   try { return { ...fixture, cut: fixture.session.now({ html: "page" }) }; }
   catch (cause) { fixture.locus.dispose(); throw cause; }
 }
@@ -67,7 +67,8 @@ export async function hosted_styled_part_ssr_cases(check: (name: string, run: ()
       }
       const css = locus.doc.must("page").css.snapshot();
       assert.equal((css.match(/color:rgb\(12,34,56\)/g) ?? []).length, 2);
-      for (const scope of scopes.occurrences) assert.ok(css.includes(`@scope ([hson\\:quid="${scope.rootQuid}"])`));
+      for (const scope of scopes.occurrences) assert.ok(css.includes("[hson" + String.fromCharCode(92) + ":quid=" + JSON.stringify(scope.rootQuid) + "]"));
+      assert.doesNotMatch(css, /@scope/);
       const now = session.now(), page = now.libs.libraries[0]!;
       assert.equal("html" in now, false);
       assert.deepEqual(now.libs.libraries.map(entry => entry.name), ["page"]);
@@ -79,8 +80,8 @@ export async function hosted_styled_part_ssr_cases(check: (name: string, run: ()
       assert.equal(page.quads, undefined);
       assert.ok(page.scopes);
       assert.deepEqual(page.scopes.subjects.map(subject => subject.path), state.scopes.occurrences.map(scope => scope.root));
-      assert.deepEqual(page.css?.order.map(entry => entry.owner),
-        page.scopes.subjects.map(subject => `[hson\\:quad="${subject.name}"]`));
+      assert.deepEqual(page.css?.entries.map(entry => entry.owner?.name),
+        page.scopes.subjects.map(subject => subject.name));
       assert.doesNotMatch(JSON.stringify(now), /PRIVATE_PARTS_SENTINEL|PRIVATE_UNUSED_SENTINEL|UNGRANTED_DOCUMENT_SENTINEL/);
       const rendered = session.now({ html: "page" });
       assert.deepEqual(rendered.libs, now.libs);
@@ -128,7 +129,7 @@ export async function hosted_styled_part_ssr_cases(check: (name: string, run: ()
       assert.deepEqual(page.quads, local.libs.libraries[0]!.quads);
       assert.equal(cut.html, local.html);
       for (const name of ["a", "b"]) {
-        assert.ok(cut.html.includes(`@scope ([hson\\:quad="${name}"])`));
+        assert.ok(cut.html.includes("[hson" + String.fromCharCode(92) + ":quad=" + JSON.stringify(name) + "]"));
         assert.ok(cut.html.includes(`<button hson:quad="${name}" id="hosted-${name}">`));
       }
       assert.match(cut.html, /<button id="hosted-outside">Outside<\/button>/);

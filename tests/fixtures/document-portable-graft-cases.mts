@@ -70,8 +70,8 @@ export function document_portable_graft_cases(check: (name: string, run: () => v
     for (const selector of ['[hson\\:quad="absent"]', '[hson\\:quad^="first"]', '[hson\\:quid="012345678"]', ':future([hson\\:quad="first"])']) {
       const f = fixture();
       const snapshot: LiveMapSnapshot = { ...f.cut.libs, libraries: f.cut.libs.libraries.map(entry => entry.mode === "document" ? { ...entry, css: {
-        rules: [{ ruleKey: "test", selector, scopes: [], declarations: [["color", "red"]] }],
-        properties: [], keyframes: [], order: [{ kind: "rule", ruleKey: "test", scopes: [] }],
+        format: "hson-document-css-2" as const,
+        entries: [{ kind: "rule" as const, ruleKey: "test", selector, scopes: [], declarations: [["color", "red"] as const] }],
       } } : entry) };
       const before = f.map.capture();
       assert.throws(() => f.aggregate.restorePortableLibrariesWithCorrespondence(snapshot));

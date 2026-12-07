@@ -4,7 +4,7 @@ import { Hson, hsonLiveMap, type InteractionDescriptor } from "../src/index.ts";
 import { node_to_json_value } from "../src/api/livemap/livemap.editor.ts";
 import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import { authority_definitions_from_catalog_fixture, create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
-import { structured_css_fixture } from "./helpers/structured-css-fixture.mts";
+import { ruleFixture, structured_css_fixture } from "./helpers/structured-css-fixture.mts";
 import { test } from "node:test";
 
 await test("Flat Locus construction, local initializers, CSS and interactions", async () => {
@@ -15,12 +15,12 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
   const descriptor: InteractionDescriptor = { id: "save", kind: "browser", key: "save", args: null,
     subject: { library: "page", path: [0, 0, 1, 0, 0] }, listener };
   const css: string = "main { color: red; }";
-  const structuredRecord = structured_css_fixture(".fixture-fidelity{color:teal}");
+  const structuredRecord = structured_css_fixture(ruleFixture(".fixture-fidelity", { color: "teal" }));
   const fidelityLocus = create_locus_fixture({ ...authority_definitions_from_catalog_fixture([
     { name: "page", ownership: "shared", definition: { document: "<main/>" }, css: structuredRecord },
   ] as const), logicalMapId: "structured-css-fixture-map", interactions: [descriptor] });
   const fidelityPage = locus_map_internal(fidelityLocus).capture().libraries.find(entry => entry.name === "page");
-  assert.ok(fidelityPage?.css?.order.some(entry => entry.kind === "rule"), "Fixture transport keeps structured CSS rules structured");
+  assert.ok(fidelityPage?.css?.entries.some(entry => entry.kind === "rule"), "Fixture transport keeps structured CSS rules structured");
   assert.deepEqual(fidelityPage?.css, structuredRecord, "Fixture transport preserves the canonical structured CSS record");
   assert.equal(fidelityLocus.logicalMapId, "structured-css-fixture-map");
   assert.equal(fidelityLocus.rev, 1, "Initial structured CSS stays at revision zero and the interaction is one transition");
@@ -229,22 +229,22 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
     bare.doc.must("page").css.stylesheet(first);
     assert.deepEqual(bare.capture().libraries[0]?.css, locus_map_internal(governed).capture().libraries[0]?.css);
     assert.deepEqual(bare.capture().libraries[0]?.css,
-      { rules: [], properties: [], keyframes: [], order: [{ kind: "text", text: first }] });
+      { format: "hson-document-css-2" as const, entries: [{ kind: "text", text: first }] });
     bare.doc.must("page").css.stylesheet(second);
     await governed.doc.must("page").css.stylesheet(second);
     assert.deepEqual(bare.capture().libraries[0]?.css, locus_map_internal(governed).capture().libraries[0]?.css);
     assert.deepEqual(bare.capture().libraries[0]?.css,
-      { rules: [], properties: [], keyframes: [], order: [{ kind: "text", text: second }] });
+      { format: "hson-document-css-2" as const, entries: [{ kind: "text", text: second }] });
     assert.equal(bare.doc.must("page").css.snapshot(), second);
     assert.equal(governed.doc.must("page").css.snapshot(), second);
     assert.deepEqual(governed.doc.must("page").css.list(), []);
     bare.doc.must("page").css.sel("main").setMany({ color: "green" });
     await governed.doc.must("page").css.sel("main").setMany({ color: "green" });
     assert.deepEqual(bare.capture().libraries[0]?.css, locus_map_internal(governed).capture().libraries[0]?.css);
-    assert.deepEqual(bare.capture().libraries[0]?.css?.order.map((entry) => entry.kind),
+    assert.deepEqual(bare.capture().libraries[0]?.css?.entries.map((entry) => entry.kind),
       ["text", "rule"]);
-    assert.deepEqual(bare.capture().libraries[0]?.css?.order[0], { kind: "text", text: second });
-    assert.deepEqual(bare.capture().libraries[0]?.css?.rules.map((rule) => rule.declarations), [[["color", "green"]]]);
+    assert.deepEqual(bare.capture().libraries[0]?.css?.entries[0], { kind: "text", text: second });
+    assert.deepEqual(bare.capture().libraries[0]?.css?.entries.filter(entry => entry.kind === "rule").map((rule) => rule.declarations), [[["color", "green"]]]);
     assert.equal(bare.doc.must("page").css.snapshot(), `${second}\n\nmain{color:green;}`);
     assert.equal(governed.doc.must("page").css.snapshot(), bare.doc.must("page").css.snapshot());
     governed.dispose();
@@ -300,7 +300,7 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
   const localStyled = hsonLiveMap.locus.create({  }, { local: [{ name: "localPage", initializer: { document: "<html <head/> <body/>/>" }, stylesheet: sheet }], defaultProjection: { libraries: ["localPage"] }, authorizeProjection: () => ({ libraries: ["localPage"] }) });
   const localSession = await localStyled.session.create({ libraries: ["localPage"] });
   assert.deepEqual(localSession.now().local.find((entry) => entry.name === "localPage")?.css,
-    { rules: [], properties: [], keyframes: [], order: [{ kind: "text", text: sheet }] });
+    { format: "hson-document-css-2" as const, entries: [{ kind: "text", text: sheet }] });
   localStyled.dispose();
 
   assert.throws(() => hsonLiveMap.locus.create({ "count": { json: { value: "wrong" }, schema: Count, access: "shared" } }),

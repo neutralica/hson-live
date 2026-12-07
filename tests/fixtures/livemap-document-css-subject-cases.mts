@@ -1,7 +1,6 @@
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.ts";
 
 import { restore_test_semantic_state } from "../helpers/semantic-restore.mts";
-import { replace_structured_fixture, structured_css_fixture as fixture_sheet } from "../helpers/structured-css-fixture.mts";
 import assert from "node:assert/strict";
 import { bind_locus_http, hsonLiveMap } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
@@ -10,16 +9,26 @@ import { make_livemap_from_authored_libraries_internal as authored } from "../..
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocations } from "../../src/api/livemap/livemap.quid-allocation.ts";
-import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
-import { decode_portable_document_stylesheet, encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
+import { cssSubject as subject, replace_structured_fixture as replaceRules, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
+import { encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { document_css_subject_identities } from "../../src/internal/css/css-identity-translation.ts";
-import { assert_subject_free_portable_css_operation } from "../../src/internal/css/portable-document-operations.ts";
+import { assert_subject_free_portable_css_operation, canonical_portable_document_css_op } from "../../src/internal/css/portable-document-operations.ts";
 import { create_registry_locus_internal } from "../../src/api/locus/locus.registry.ts";
 import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { decode_portable_aggregate_commit } from "../../src/api/livemap/livemap.hosted.ts";
 import type { LiveMap } from "../../src/types/livemap.types.ts";
+import type { DocumentCssOrderEntry, DocumentCssSelector } from "../../src/types/document-css.types.ts";
 
-const selector = (quid: string) => `[hson\\:quid="${quid}"]`;
+const opaque = (text: string): DocumentCssOrderEntry => ({ kind: "text", text });
+
+function rule(ruleKey: string, selector: DocumentCssSelector, value: string, scopes: readonly string[] = []): Extract<DocumentCssOrderEntry, { kind: "rule" }> {
+  return ruleFixture(selector, { color: value }, scopes, ruleKey);
+}
+
+function replacement(...entries: DocumentCssOrderEntry[]) {
+  return { domain: "css" as const, kind: "replace" as const, stylesheet: structured_css_fixture(...entries) };
+}
+
 const target = (...segments: number[]) => ({ kind: "path" as const, path: path([0, 0, 1, 0, ...segments]) });
 function page(map: LiveMap, name = "page") {
   const result = map.doc.must(name); if (result.mode !== "document") throw Error("document"); return result;
@@ -28,7 +37,7 @@ function fixture(full = false) {
   const map = hsonLiveMap.create({ page: { document: full ? '<html <head/> <body <button/> <aside/> <span/>/>/>' : '<main <button/> <aside/> <span/>/>' } });
   const aggregate = owner(map), library = aggregate.libraries()[0]!;
   aggregate.acquireLocalDocumentIdentity(library, path(full ? [0, 0, 1, 0, 0] : [0, 0, 1, 0, 0, 0, 0]), "123456789");
-  replace_structured_fixture(page(map), `${selector("123456789")}{color:red}.ordinary{color:blue}`);
+  replaceRules(page(map), rule("button-color", subject("123456789"), "red"), rule("ordinary-color", ".ordinary", "blue"));
   return map;
 }
 function assertCurrentCss(map: LiveMap, expectedPaths: readonly (readonly number[])[] = [[0, 0, 1, 0, 0, 0, 0]]) {
@@ -60,7 +69,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     const ordinary = '::part(hson\\:quid){color:red}.hson\\:quid{color:red}:future(foo){color:blue}';
     for (const styled of [false, true]) {
       let map: LiveMap = styled ? fixture() : hsonLiveMap.create({ page: { document: '<main <button/>/>' } });
-      replace_structured_fixture(page(map), `${ordinary}${styled ? `${selector("123456789")}::part(hson\\:quad){color:green}` : ""}`);
+      replaceRules(page(map), opaque(ordinary), ...(styled ? [rule("button-color", subject("123456789"), "green")] : []));
       const initial = page(map).css.snapshot();
       for (let cycle = 0; cycle < 3; cycle++) {
         const snapshot = map.capture();
@@ -72,7 +81,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
         }
         map = install_libraries_snapshot(snapshot).map;
       }
-      atomic(map, () => replace_structured_fixture(page(map), ':future([hson\\:quid="123456789"]){color:red}'));
+      atomic(map, () => page(map).css.sel(String.raw`:future([hson\:quid="123456789"])`).setProp("color", "red"));
     }
   });
   await check("ordinary CSS subjects survive recurring fresh restore without retained disposable bindings or issuance on observation", () => {
@@ -102,8 +111,10 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     let map = authored({ page: { document: '<main <button @:named/> <aside @:_123456789/> <span/>/>' } });
     const aggregate = owner(map), library = aggregate.libraries()[0]!;
     aggregate.acquireLocalDocumentIdentity(library, path([0, 0, 1, 0, 0, 0, 2]), "987654321");
-    replace_structured_fixture(page(map), [lookup(page(map), "named")!.quid, lookup(page(map), "_123456789")!.quid, "987654321"]
-      .map(quid => `${selector(quid)}{color:red}`).join(""));
+    const styled = page(map);
+    styled.css.sel("main").setMany({ "@:named": { color: "red" }, "@:_123456789": { color: "red" } });
+    const initial = aggregate.stylesheet(library);
+    replaceRules(styled, ...initial.entries, rule("anonymous", subject("987654321"), "red"));
     const receiving = hsonLiveMap.create({ page: { document: '<main <button/> <aside/> <span/>/>' } });
     const receiver = owner(receiving), candidates = ["123456789", "aaaaaaaaa", "bbbbbbbbb"];
     let calls = 0; allocations(receiver.identityEpoch().owner, () => candidates[calls++] ?? "ccccccccc");
@@ -124,7 +135,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     const map = fixture(), document = page(map);
     map.batch(draft => { const selected = draft.doc.must("page");
       selected.attrs.set(target(0), "title", "atomic");
-      selected.css({domain:"css",kind:"replace",stylesheet:fixture_sheet(`${selector("123456789")}{color:green}.ordinary{color:blue}`)});
+      selected.css(replacement(rule("button-color", subject("123456789"), "green"), rule("ordinary-color", ".ordinary", "blue")));
     });
     document.document.content.move(target(0, 0), 0, 1);
     assertCurrentCss(map, [[0, 0, 1, 0, 0, 0, 1]]);
@@ -132,7 +143,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     atomic(map, () => document.document.content.replace(target(0, 0), 1, { $_tag: "section", $_content: [] }));
     atomic(map, () => map.batch(draft => {
       draft.doc.must("page").at([1, 0, 1]).delete();
-      draft.doc.must("page").css({domain:"css",kind:"replace",stylesheet:fixture_sheet(`${selector("999999999")}{color:red}`)});
+      draft.doc.must("page").css(replacement(rule("unissued", subject("999999999"), "red")));
     }));
     for (const cssFirst of [false, true]) {
       const candidate = install_libraries_snapshot(map.capture()).map, aggregate = owner(candidate);
@@ -141,53 +152,53 @@ export async function document_css_subject_cases(check: (name: string, run: () =
       try { candidate.batch(draft => {
         const selected = draft.doc.must("page");
         if (selected.mode !== "document") throw Error("document");
-        if (cssFirst) selected.css({domain:"css",kind:"replace",stylesheet:fixture_sheet(".ordinary{color:blue}")});
+        if (cssFirst) selected.css(replacement(rule("ordinary-color", ".ordinary", "blue")));
         selected.at([1, 0, 1]).delete();
-        if (!cssFirst) selected.css({domain:"css",kind:"replace",stylesheet:fixture_sheet(".ordinary{color:blue}")});
+        if (!cssFirst) selected.css(replacement(rule("ordinary-color", ".ordinary", "blue")));
       }); } finally { stop(); }
       assert.equal(events, 1); assert.equal(aggregate.documentOverlay(aggregate.libraries()[0]!).pathForQuid(quid), undefined);
       assert.equal(aggregate.identityEpoch().issued().has(quid), true);
       assert.equal(candidate.capture().libraries[0]!.quads, undefined);
     }
   });
-  await check("unissued foreign retired mixed ambiguous and opaque CSS candidates reject before publication", () => {
-    const map = fixture(), foreign = fixture(), foreignMap = install_libraries_snapshot(foreign.capture()).map;
+  await check("unissued foreign retired mixed and ambiguous structural subjects reject before publication", () => {
+    const map = fixture(), foreignMap = install_libraries_snapshot(fixture().capture()).map;
     const foreignQuid = assertCurrentCss(foreignMap)[0]!;
-    for (const reference of [selector("999999999"), selector(foreignQuid), '[hson\\:quad="_123456789"]',
-      '[hson\\:quid]', '[hson\\:quid^="123456789"]', '[hson\\:quid="123456789" i]',
-      '[HSON\\:QUID="123456789"]', '[ns|hson\\:quid="123456789"]', ':future([hson\\:quid="123456789"])']) {
-      atomic(map, () => replace_structured_fixture(page(map), `${reference}{color:red}`));
+    for (const reference of [subject("999999999"), subject(foreignQuid), subject("_123456789", "portable")]) {
+      atomic(map, () => replaceRules(page(map), rule("foreign", reference, "red")));
     }
-    const scopes = structured_css_fixture(`@scope (${selector("123456789")}){.a{color:red}}@scope ([hson\\3a quid="123456789"]){.b{color:blue}}`, []);
-    const collision = { ...scopes, rules: scopes.rules.map(rule => ({ ...rule, ruleKey: "same" })),
-      order: scopes.order.map(entry => entry.kind === "group" ? { ...entry,
-        entries: entry.entries.map(child => child.kind === "rule" ? { ...child, ruleKey: "same" } : child) } : entry) };
-    atomic(map, () => map.batch(draft => draft.doc.must("page").css({ domain: "css", kind: "replace", stylesheet: collision })));
-    map.batch(draft => { draft.doc.must("page").css({domain:"css",kind:"replace",stylesheet:fixture_sheet("")}); draft.doc.must("page").at([1, 0, 0]).delete(); });
-    atomic(map, () => replace_structured_fixture(page(map), `${selector("123456789")}{color:red}`));
+    for (const reference of [String.raw`[hson\:quid]`, String.raw`[hson\:quid^="123456789"]`,
+      String.raw`[HSON\:QUID="123456789"]`, String.raw`[ns|hson\3a quid="123456789"]`]) {
+      atomic(map, () => page(map).css.sel(reference).setProp("color", "red"), /reserved native attributes/);
+    }
+    const collision = rule("same", subject("123456789"), "red");
+    atomic(map, () => replaceRules(page(map), collision, { ...collision, declarations: [["color", "blue"]] }), /Duplicate addressed/);
+    map.batch(draft => { draft.doc.must("page").css(replacement()); draft.doc.must("page").at([1, 0, 0]).delete(); });
+    atomic(map, () => replaceRules(page(map), rule("retired", subject("123456789"), "red")));
+    const snapshot = foreignMap.capture(), document = snapshot.libraries[0]!;
+    const assertedOwner = { space: "portable" as const, name: document.quads![0]!.name };
+    const claimed = structured_css_fixture({ ...rule("forged-owner", ".ordinary", "red"), owner: assertedOwner });
+    assert.throws(() => install_libraries_snapshot({ ...snapshot, libraries: [{ ...document, css: claimed }] }),
+      /Flat Document CSS cannot claim a Part occurrence owner/);
     const names = authored({ page: { document: '<main <button @:_123456789/> <aside/>/>' } });
-    const aggregate = owner(names); aggregate.acquireLocalDocumentIdentity(aggregate.libraries()[0]!, path([0, 0, 1, 0, 0, 0, 1]), "123456789");
-    atomic(names, () => replace_structured_fixture(page(names), `${selector("123456789")}{color:red}`));
+    const aggregate = owner(names);
+    aggregate.acquireLocalDocumentIdentity(aggregate.libraries()[0]!, path([0, 0, 1, 0, 0, 0, 1]), "123456789");
+    atomic(names, () => replaceRules(page(names), rule("collision", subject("123456789"), "red")));
   });
-  await check("negative selector lists and scope boundaries retain strict demands while syntax feature tests and declared lookalikes do not", () => {
-    const map = fixture();
-    for (const source of [`:not(${selector("123456789")}),.ordinary{color:red}`,
-      `@scope (${selector("123456789")}) to (:not(${selector("123456789")})){.ordinary{color:red}}`]) {
-      replace_structured_fixture(page(map), source); assertCurrentCss(map);
-      atomic(map, () => page(map).document.content.remove(target(0, 0), 0));
-      assertCurrentCss(install_libraries_snapshot(map.capture()).map);
-    }
+  await check("opaque native scopes, feature tests and lookalikes stay literal without subject demand", () => {
     const ordinary = hsonLiveMap.create({ page: { document: '<main <button/> <aside/>/>' } });
-    replace_structured_fixture(page(ordinary), `@supports selector(${selector("999999999")}){.ordinary{color:red}}.x{content:'[hson\\:quid="123456789"]'}`);
+    const source = String.raw`@scope ([hson\:quid="123456789"]) to (:not([hson\:quid="123456789"])){.ordinary{color:red}}
+      @supports selector([hson\:quid="999999999"]){.ordinary{color:red}}.x{content:'[hson\:quid="123456789"]'}`;
+    page(ordinary).css.stylesheet(source);
     const snapshot = ordinary.capture();
     assert.equal(snapshot.libraries[0]!.quads, undefined);
     assert.deepEqual(install_libraries_snapshot(snapshot).map.capture(), snapshot);
-    const featureRule = snapshot.libraries[0]!.css!.rules[0]!;
-    assert.doesNotThrow(() => assert_subject_free_portable_css_operation({ domain: "css", kind: "rule",
-      ruleKey: featureRule.ruleKey, scopes: featureRule.scopes, rule: featureRule }));
+    assert.equal(page(ordinary).css.snapshot(), source);
+    const stylesheet = snapshot.libraries[0]!.css!;
+    assert.doesNotThrow(() => assert_subject_free_portable_css_operation({ domain: "css", kind: "replace", stylesheet }));
     page(ordinary).document.content.remove(target(0, 0), 0);
     assert.equal(owner(ordinary).identityEpoch().issued().size, 0);
-    atomic(ordinary, () => replace_structured_fixture(page(ordinary), `@supports selector(:future(${selector("999999999")})){.x{color:red}}`));
+    assert.equal(page(ordinary).css.snapshot(), source);
   });
   await check("ordinary same-topology topology-changing exact and whole-cut restoration rebind before publication", () => {
     const source = fixture(), snapshot = source.capture();
@@ -221,8 +232,8 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     const source = fixture(), aggregate = owner(source);
     source.admit({ other: { document: '<main <button/> <aside/>/>' } });
     const other = aggregate.libraries()[1]!; aggregate.acquireLocalDocumentIdentity(other, path([0, 0, 1, 0, 0, 0, 0]), "987654321");
-    replace_structured_fixture(page(source, "other"), `${selector("987654321")}{color:blue}`);
-    atomic(source, () => replace_structured_fixture(page(source), `${selector("987654321")}{color:red}`));
+    replaceRules(page(source, "other"), rule("other-button", subject("987654321"), "blue"));
+    atomic(source, () => replaceRules(page(source), rule("foreign-button", subject("987654321"), "red")));
     const receiver = hsonLiveMap.create(), receiving = owner(receiver), candidates = ["987654321", "123456789", "aaaaaaaaa", "bbbbbbbbb"];
     let calls = 0; allocations(receiving.identityEpoch().owner, () => candidates[calls++] ?? "ccccccccc");
     try { receiving.restorePortableLibraries(source.capture()); } finally { allocations(receiving.identityEpoch().owner, undefined); }
@@ -254,7 +265,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
     JSON.stringify = function(value, replacer, space) {
       if (value?.format === "hson-livemap-libraries-snapshot" && !mutated) {
         mutated = true;
-        map.batch(draft => { draft.doc.must("page").at([1, 0, 0]).delete(); draft.doc.must("page").css({domain:"css",kind:"replace",stylesheet:fixture_sheet("")}); });
+        map.batch(draft => { draft.doc.must("page").at([1, 0, 0]).delete(); draft.doc.must("page").css(replacement()); });
       }
       return Reflect.apply(stringify, JSON, [value, replacer, space]);
     };
@@ -306,8 +317,7 @@ export async function document_css_subject_cases(check: (name: string, run: () =
       assert.throws(() => client.doc.must("extra")); assertCurrentCss(client);
       assert.equal(sent.join("").includes("PRIVATE_PART_SENTINEL"), false);
       const aggregate = owner(client), registry = aggregate.hostedRegistry();
-      const css = { domain: "css" as const, kind: "replace" as const,
-        stylesheet: structured_css_fixture(`${selector(sourceQuid)}{color:red}`, []) };
+      const css = canonical_portable_document_css_op(replacement(rule("authoritative-button", subject(sourceQuid), "red")));
       assert.throws(() => decode_portable_aggregate_commit({ format: "hson-portable-aggregate-commit",
         authority: aggregate.hostedPosition().authority, registryDigest: registry.digest,
         prevRev: 0, rev: 1, operations: [{ library: "page", domain: "css", kind: "replace", format: "hson-document-css-op", payload: JSON.stringify(css) }] },

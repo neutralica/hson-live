@@ -57,7 +57,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
       const rev = map.rev;
       rule.setMany(css); assert.equal(map.rev, rev + 1);
       const record = encode_portable_document_stylesheet(document_css_state_internal(page));
-      assert.equal(record.rules.length, 1); assert.deepEqual(record.rules[0]!.declarations, [['color', '']]);
+      assert.equal(record.entries.filter(entry => entry.kind === "rule").length, 1); assert.deepEqual(record.entries.filter(entry => entry.kind === "rule")[0]!.declarations, [['color', '']]);
       assert.deepEqual(encode_portable_document_stylesheet(decode_portable_document_stylesheet(JSON.parse(JSON.stringify(record)))), record);
       assert.match(page.css.snapshot(), /color:;/);
       const restored = install_libraries_snapshot(JSON.parse(JSON.stringify(map.capture()))).map.doc.must('page');
@@ -71,7 +71,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
       const deletion = css.color !== undefined ? { color: undefined } : css.__before !== undefined
         ? { __before: { color: undefined } } : { $media: { screen: { '& > a': { color: undefined } } } };
       rule.setMany(deletion); assert.equal(map.rev, rev + 2);
-      assert.equal(document_css_state_internal(page).rules.length, 0); assert.equal(page.css.snapshot(), '');
+      assert.equal(document_css_state_internal(page).entries.filter(entry => entry.kind === "rule").length, 0); assert.equal(page.css.snapshot(), '');
       rule.setMany(deletion); assert.equal(map.rev, rev + 2);
     }
   });
@@ -81,7 +81,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     css.keyframes.set({ name: 'empty', steps: { from: { color: '' } } });
     assert.equal(css.keyframes.get('empty')?.steps[0]?.decls.color, '');
     const record = encode_portable_document_stylesheet(document_css_state_internal(map.doc.must('page')));
-    assert.deepEqual(record.keyframes[0]?.steps[0]?.declarations, [['color', '']]);
+    assert.deepEqual(record.entries.filter(entry => entry.kind === "keyframes").map(entry => entry.definition)[0]?.steps[0]?.declarations, [['color', '']]);
     assert.deepEqual(encode_portable_document_stylesheet(decode_portable_document_stylesheet(record)), record);
     assert.match(css.snapshot(), /color:\s*;/);
   });
@@ -89,8 +89,8 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     const css = { color: '', __before: { content: '' }, '@:label': { color: '' },
       $media: { screen: { '& > a': { color: '' } } }, opacity: undefined };
     const record = structured_part_stylesheet(css, new Set(['label']));
-    assert.equal(record.rules.length, 4);
-    assert.ok(record.rules.every(rule => rule.declarations.every(([, value]) => value === '')));
+    assert.equal(record.entries.filter(entry => entry.kind === "rule").length, 4);
+    assert.ok(record.entries.filter(entry => entry.kind === "rule").every(rule => rule.declarations.every(([, value]) => value === '')));
     const decoded = decode_portable_document_stylesheet(JSON.parse(JSON.stringify(record)));
     assert.deepEqual(encode_portable_document_stylesheet(decoded), record);
     assert.match(render_portable_document_stylesheet(decoded), /color:;/);
@@ -425,6 +425,25 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
       assert.equal(tree.css.snapshot(), '');
     } finally { tree.remove(); }
   });
+  check('native properties with numeric segments retain exact spelling through single and bulk scoped edits', () => {
+    const tree = hsonLiveTree.fromHson('<main/>', { isolated: true });
+    const single = 'future-2bar', bulk = '-future-layout-3axis';
+    try {
+      for (const handle of [tree.style, tree.css, tree.css.selector('& > .child'), tree.css.media('screen')]) {
+        handle.setProp(single, 'first');
+        Reflect.apply(handle.setMany, handle, [{ [bulk]: 'second' }]);
+        assert.equal(handle.get.property(single), 'first');
+        assert.equal(handle.get.property(bulk), 'second');
+        const projected = handle === tree.style ? Object.keys(tree.node.$_attrs?.style ?? {}).join(' ') : tree.css.snapshot();
+        assert.ok(projected.includes(single) && projected.includes(bulk), projected);
+        handle.remove(single);
+        Reflect.apply(handle.setMany, handle, [{ [bulk]: undefined }]);
+        assert.equal(handle.get.property(single), undefined);
+        assert.equal(handle.get.property(bulk), undefined);
+      }
+      assert.equal(tree.css.snapshot(), '');
+    } finally { tree.remove(); }
+  });
   check('deletion-only and empty recursive branches allocate neither rules nor subject identity', () => {
     const runtime = create_livetree_runtime();
     const tree = create_staged_livetree_in_runtime({ $_tag: 'main', $_content: [] }, runtime);
@@ -461,8 +480,8 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
     const css = { color: undefined, __before: { content: undefined }, __after: {},
       '@:label': { color: undefined, width: { value: 2, unit: 'rem' } } };
     const sheet = structured_part_stylesheet(css, new Set(['label']));
-    assert.equal(sheet.rules.length, 1); assert.deepEqual(sheet.rules[0]!.declarations, [['width', '2rem']]);
-    assert.equal(structured_part_stylesheet({ __before: { content: '"explicit"' } }, new Set()).rules[0]!.declarations[0]![1], '"explicit"');
+    assert.equal(sheet.entries.filter(entry => entry.kind === "rule").length, 1); assert.deepEqual(sheet.entries.filter(entry => entry.kind === "rule")[0]!.declarations, [['width', '2rem']]);
+    assert.equal(structured_part_stylesheet({ __before: { content: '"explicit"' } }, new Set()).entries.filter(entry => entry.kind === "rule")[0]!.declarations[0]![1], '"explicit"');
     const map: LiveMap = hsonLiveMap.create({ parts: { parts: { sample: { kind: 'document', document: '<p hson:part @:label/>', css } } } });
     assert.deepEqual(map.parts.must('parts').at(['sample']).snap()?.css, { __before: {}, __after: {}, '@:label': { width: { value: 2, unit: 'rem' } } });
     const before = map.capture(), rev = map.rev;

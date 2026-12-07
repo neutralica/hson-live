@@ -253,14 +253,14 @@ check("bound style edits preserve unrelated structured canonical declarations", 
   const mainTree = document_element_tree(binding);
   mainTree.style.set.backgroundColor("black");
   assert.deepEqual(map.document.attrs.get(path(), "style"), {
-    backgroundColor: "black",
+    "background-color": "black",
     color: "red",
     opacity: 0.5,
     width: { value: 2, unit: "px" },
   });
   mainTree.style.remove("color");
   assert.deepEqual(map.document.attrs.get(path(), "style"), {
-    backgroundColor: "black",
+    "background-color": "black",
     opacity: 0.5,
     width: { value: 2, unit: "px" },
   });

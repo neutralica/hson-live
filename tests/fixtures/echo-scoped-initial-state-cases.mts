@@ -20,7 +20,7 @@ import { DOCUMENT_SCOPED_QUAD_LIMITS } from "../../src/api/livemap/livemap.docum
 import { validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../src/api/livemap/livemap.quid-allocation.ts";
-import { structured_css_fixture } from "../helpers/structured-css-fixture.mts";
+import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 import { encode_hosted_root, decode_hosted_root, type PrivateScopedAggregateCommit } from "../../src/api/livemap/livemap.hosted.ts";
 import { assign_hson_node_quid } from "../../src/core/hson-node-quid.ts";
 import { local_initializers } from "../helpers/client-projection.mts";
@@ -44,7 +44,7 @@ async function fixture(flat = false, structural = false) {
   }), page: { document: flat ? '<main @:page <footer @:footer/>/>' : '<main @:page ' + invocation.replace('<hson-part ', '<hson-part @:left ') + ' ' + invocation + ' <footer @:footer/>/>' },
   data: { json: { n: 0 } }, zpage: { document: flat ? '<aside/>' : '<aside <hson-part lib="parts" at="leaf"/>/>' },
   hidden: { document: '<p "PRIVATE_LIBRARY_SENTINEL"/>' } }, [], undefined,
-  { page: structured_css_fixture(flat ? 'main{margin:7px}' : 'main{margin:7px} [hson\\:quad="footer"]{border:0}') });
+  { page: structured_css_fixture(ruleFixture("main", { margin: "7px" }), ...(flat ? [] : [ruleFixture(cssSubject("footer", "portable"), { border: "0" })])) });
   const a = authority(map);
   enable_interactions(map);
   const pageId = a.libraries()[1]!;
@@ -184,7 +184,7 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
       ["missing CSS correspondence", e => { e.scopes.subjects.pop(); }],
       ["excess CSS correspondence", e => { e.scopes.subjects.unshift({ name: "_defghjkmn", path: [0], disposition: "disposable" }); }],
       ["duplicate correspondence", e => { e.scopes.subjects.push(copy(e.scopes.subjects[0])); }],
-      ["bad CSS owner", e => { e.css.order[0].owner = '[hson\\:quad="_defghjkmn"]'; }],
+      ["bad CSS owner", e => { e.css.entries[0].owner = '[hson\\:quad="_defghjkmn"]'; }],
       ["unknown Library field", e => { e.extra = true; }],
       ["undefined scope evidence", e => { e.scopes = undefined; }],
       ["flat/scoped conflict", e => { e.quads = []; }],

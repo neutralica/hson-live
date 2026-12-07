@@ -152,14 +152,14 @@ test("standalone scoped CSS publishes the owned operation it admitted", () => {
   const aggregate = internal_livemap_aggregate_authority(map);
   const id = aggregate.libraryBindings().find(entry => entry.name === "page")!.identity;
   const page = map.doc.must("page");
-  const css = { rules: [], properties: [], keyframes: [], order: [{ kind: "text" as const, text: "button { color: blue; }" }] };
+  const css = { format: "hson-document-css-2" as const, entries: [{ kind: "text" as const, text: "button { color: blue; }" }] };
   const supplied = new Proxy({ domain: "css" as const, kind: "replace" as const, stylesheet: css }, {});
   const commit = aggregate.commit([{ target: aggregate.target(id, []), kind: "css", operation: supplied }]);
-  css.order[0]!.text = "changed by caller";
+  css.entries[0]!.text = "changed by caller";
   assert.equal(commit.rev, 1);
   assert.equal("hosted" in commit, false);
   assert.deepEqual(commit.operations[0]?.operation, { domain: "css", kind: "replace", stylesheet: {
-    rules: [], properties: [], keyframes: [], order: [{ kind: "text", text: "button { color: blue; }" }],
+    format: "hson-document-css-2" as const, entries: [{ kind: "text", text: "button { color: blue; }" }],
   } });
   assert.match(page.css.snapshot(), /button \{ color: blue; \}/);
 });

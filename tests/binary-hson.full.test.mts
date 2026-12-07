@@ -83,7 +83,9 @@ function assertTypedStyleGolden(
   assert.equal(typeof cluster, "object");
   assert.notEqual(cluster, null);
   if (typeof cluster !== "object" || cluster === null) throw new Error("missing decoded element");
-  const width = cluster.$_attrs?.style?.width;
+  const style = cluster.$_attrs?.style;
+  assert.ok(typeof style === "object");
+  const width = style.width;
   assert.equal(typeof width, "object");
   assert.notEqual(width, null);
   if (typeof width !== "object" || width === null) throw new Error("missing decoded typed style");

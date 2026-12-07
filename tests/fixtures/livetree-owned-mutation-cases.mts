@@ -167,7 +167,7 @@ export function owned_mutation_cases(check: (name: string, run: () => void) => v
       tree.text.add(""); tree.text.insert(1, "x"); const root = subject_for_tree(tree), old = at(root, 0, 0), relation = at(root, 0);
       assert.equal(parent_for_node(old), relation); assert.equal(runtime_for_node(old), runtime_for_tree(tree)); assert.equal(runtime_for_node(relation), runtime_for_tree(tree));
       tree.text.set("next"); assert.equal(runtime_for_node(old), undefined); assert.equal(parent_for_node(old), undefined);
-      tree.attrs.set("style", 2);
+      tree.attrs.set("style", "color: green");
       assert.throws(() => tree.form.setSelected(["a"]), /missing native control/);
       tree.text.add("still valid");
     } finally { tree.remove(); }

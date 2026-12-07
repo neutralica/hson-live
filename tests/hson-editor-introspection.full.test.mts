@@ -270,9 +270,12 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
     }
     const placement: Pick<typeof import('../src/internal/part-definition.ts'), 'transform_part_parameter_strings'> = await import(baselineModule('src/internal/part-placeholder.ts'));
     for (const source of ['<script src="/a.js" type="%{Kind}"/>', '<style media=%{Media}/>', '<main title="%{Mixed-name}" "%{text}"/>',
-      '<script <p title="%{bad}"/>/>', '<style <p "%{bad}"/>/>', '<p onclick="%{bad}"/>', '<p style="color:%{bad}"/>']) {
+      '<script <p title="%{bad}"/>/>', '<style <p "%{bad}"/>/>', '<p onclick="%{bad}"/>']) {
       const apply = (transform: typeof transform_part_parameter_strings) => { const node = parse_hson(source); transform(node, value => value.replace(/%\{[A-Za-z_-]+\}/g, 'filled')); return node; };
       assert.deepEqual(observed(() => apply(transform_part_parameter_strings)), observed(() => apply(placement.transform_part_parameter_strings)), source);
+    }
+    for (const source of ['<p style="color:%{bad}"/>', '<p style=<color "%{bad}">/>']) {
+      assert.throws(() => transform_part_parameter_strings(parse_hson(source), () => 'filled'), /Part placeholders in style attributes/);
     }
     console.log('ok - pinned runtime scanner and governed placeholder placement parity');
   } finally { rmSync(baselineDirectory, { recursive: true, force: true }); }
