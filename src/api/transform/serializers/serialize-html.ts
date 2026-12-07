@@ -20,6 +20,13 @@ import { can_melt_html_text_leaf, encode_html_raw_text, encode_html_text_leaf } 
 const RAWTEXT = new Set(["style", "script"]);
 const RCDATA = new Set(["title", "textarea"]);
 
+// XML 1.0 Fifth Edition NameStartChar and NameChar, with colons reserved
+// for the single QName separator. Canonical HSON tags can be arbitrary data.
+const XML_NAME_START = String.raw`A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u{10000}-\u{effff}`;
+const XML_NAME = String.raw`[${XML_NAME_START}][${XML_NAME_START}0-9.\u00b7\u0300-\u036f\u203f-\u2040-]*`;
+const XML_QNAME = new RegExp(String.raw`^(?:${XML_NAME}:)?${XML_NAME}(?![\s\S])`, "u");
+
+
 /** Extract canonical RAWTEXT string leaves without merging their boundaries. */
 function raw_text_values(nodes: readonly (HsonNode | Primitive)[]): string[] {
   const content = nodes.length === 1 && is_Node(nodes[0]) && nodes[0].$_tag === ELEM_TAG
@@ -147,6 +154,9 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
   } = node;
 
   const tag = member ? encode_html_key_tag(rawTag) : rawTag;
+  if (!XML_QNAME.test(tag)) {
+    _throw_transform_err("element tag cannot be serialized as an XML name", "serialize_html");
+  }
   const svg = inheritedSvg || tag.toLowerCase() === "svg";
   const childSvg = svg && tag.toLowerCase() !== "foreignobject";
 

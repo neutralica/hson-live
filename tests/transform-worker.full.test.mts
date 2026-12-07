@@ -268,6 +268,22 @@ check("trusted standalone SVG owns complete content while retaining branch attri
   assert.throws(() => hsonTransform.fromNode(branch));
 });
 
+check("HTML transport validates literal XML names before serializing graph tags", () => {
+  for (const name of ["img src=x onerror=probe()", "p><img src=x><p", "a:b:c", "p\n"]) {
+    const graph: HsonNode = { $_tag: "_hson_elem", $_content: [{ $_tag: name, $_content: [] }] };
+    assert.throws(() => hsonTransform.fromNode(graph).toHtml().serialize(), /element tag cannot be serialized as an XML name/);
+  }
+  for (const source of [
+    '<svg><linearGradient/></svg>',
+    '<x:グラフ xmlns:x="urn:test"><x:子/></x:グラフ>',
+  ]) {
+    const accepted = hsonTransform.fromTrustedHtml(source);
+    const serialized = accepted.toHtml().serialize();
+    const roundTrip = hsonTransform.fromTrustedHtml(serialized);
+    assert.equal(canonical_hson_graph_equal(roundTrip.toNode(), accepted.toNode()), true);
+  }
+});
+
 check("fully rejected untrusted markup reports sanitization failure", () => {
   assert.throws(
     () => hsonTransform.fromUntrustedHtml(`<script>alert(1)</script>`),

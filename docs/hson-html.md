@@ -120,7 +120,7 @@ Trusted Transform `style` and `script` RAWTEXT is never trimmed. Every nonempty 
 
 HsonDocument has narrower semantics: `<style/>` or one nonempty string leaf; `<script src="..."/>` with no content. An explicit empty style leaf, inline script, and structural content under either tag reject at document admission. Whole quoted string interpolation, such as ``<style "${css}"/>``, can supply multiline CSS without multiline Hson literal syntax. Browser realization is separate and rejects stylesheet text that actual HTML parsing cannot preserve exactly.
 
-SVG text retains decoded whitespace. Processing instructions and ordinary
+SVG character data retains decoded whitespace. SVG CDATA, processing instructions and ordinary
 comments are trivia and can separate text nodes. The HTML `title` and `textarea`
 bodies treat markup-shaped text literally and decode the supported references.
 Their HSON wire format uses the same token grammar when a plain body cannot
@@ -166,7 +166,7 @@ canonical conversion and validation.
   `copy`, `nbsp` and `eacute`. Bare ampersands in ordinary text and literal
   unknown names in ordinary HTML attribute values retain their bounded
   conveniences. An unknown complete named reference in XML text rejects.
-- One leading plain HTML doctype or supported XML 1.0 declaration is treated as
+- A leading supported XML 1.0 declaration and a bare HTML doctype are treated as
   framing. DTD subsets, external IDs, declarations within the fragment, and
   external entities reject.
 - Names and bindings must be legal after normalization. This includes
@@ -223,7 +223,7 @@ SSR separately qualify the browser realization plan.
 
 ## Round-trip contract
 
-Serializer-owned node -> HTML -> node transport preserves structural mode, typed values, ordered and empty text items, attributes, metadata, and `-0` on supported canonical graphs. Generic Transform RAWTEXT nodes with child elements or object/array/value content remain outside this HTML transport; the serializer rejects them rather than silently flattening their structure. HsonDocument admission excludes those shapes for `style` and `script`. Arbitrary authored HTML still passes through the documented HTML normalization rules and does not promise:
+Serializer-owned node -> HTML -> node transport preserves structural mode, typed values, ordered and empty text items, attributes, metadata, and `-0` on supported canonical graphs. Ordinary literal tag names must be XML qualified names. Object member keys can use their registered encoded spelling. Generic Transform RAWTEXT nodes with child elements or object/array/value content remain outside this HTML transport; the serializer rejects them rather than silently flattening their structure. HsonDocument admission excludes those shapes for `style` and `script`. Arbitrary authored HTML still passes through the documented HTML normalization rules and does not promise:
 
 - the original source string;
 - comments or layout-only whitespace;
