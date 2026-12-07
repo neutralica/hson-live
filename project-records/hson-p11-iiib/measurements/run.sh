@@ -55,5 +55,5 @@ measure() {
   )
 }
 
-measure baseline "$baseline"
+if [[ ${HSON_MEASURE_CANDIDATE_ONLY:-0} != 1 ]]; then measure baseline "$baseline"; fi
 measure candidate "$ref"

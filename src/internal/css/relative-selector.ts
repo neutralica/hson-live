@@ -7,6 +7,7 @@ import { assert_css_declaration_syntax } from "./declaration-syntax.js";
 import { read_css_record, css_array_items } from "./structured-css-data.js";
 
 const PSEUDO = /^(?:::[A-Za-z][A-Za-z0-9-]*|:[A-Za-z][A-Za-z0-9-]*)$/;
+const IDENT_PSEUDO_ELEMENT = /^::[A-Za-z][A-Za-z0-9-]*\([ \t\r\n\f]*[A-Za-z_-][\w-]*(?:[ \t\r\n\f]+[A-Za-z_-][\w-]*)*[ \t\r\n\f]*\)$/;
 const RESERVED_ATTRIBUTE = /(?:hson:(?:quid|quad|style)|data-hson-style-anchor)/i;
 
 /** Bound one generated selector or condition slot. The browser interprets the prelude. */
@@ -56,10 +57,14 @@ export function decode_css_selector(input: unknown): DocumentCssSelector {
     steps: Object.freeze(decoded.map(decode_css_step)) });
 }
 
+function is_direct_pseudo(value: string): boolean {
+  return PSEUDO.test(value) || IDENT_PSEUDO_ELEMENT.test(value);
+}
+
 function decode_css_step(input: unknown): DocumentCssSelectorStep {
   const { kind, value } = read_css_record(input, ["kind", "value"]);
   if (typeof value !== "string") throw new TypeError("Invalid CSS selector step.");
-  if (kind === "pseudo" && PSEUDO.test(value)) return Object.freeze({ kind, value });
+  if (kind === "pseudo" && is_direct_pseudo(value)) return Object.freeze({ kind, value });
   if (kind === "child" || kind === "descendant" || kind === "self") {
     return Object.freeze({ kind, value: canonical_css_selector(value) });
   }
@@ -81,7 +86,7 @@ export function relative_css_step(source: string): DocumentCssSelectorStep | und
   if (source === "&") return;
   if (!source.startsWith("&")) throw new TypeError("Expected an explicit CSS root relationship.");
   const suffix = source.slice(1);
-  if (PSEUDO.test(suffix)) return { kind: "pseudo", value: suffix };
+  if (is_direct_pseudo(suffix)) return { kind: "pseudo", value: suffix };
   const text = trim_css_value_boundary(suffix);
   const kind = text.startsWith(">") ? "child" : /^[ \t\r\n\f]/.test(suffix) ? "descendant" : "self";
   if (kind === "self" && !/^[.#[:]/.test(text)) throw new TypeError("Expected a CSS subject qualifier.");
