@@ -2,7 +2,8 @@ import type { GraftConstructor } from "../../types/constructor.types.js";
 import type { JsonValue } from "../../core/types.js";
 import type { HsonNode } from "../../types/node.types.js";
 import { UNSAFE_TRANSFORM_SOURCE } from "../transform/transform.browser.js";
-import { parse_external_html } from "../transform/parsers/parse-external-html.transform.js";
+import { html_reader, from_untrusted_element } from "../transform/parsers/html-source.window.js";
+import { parse_html_string } from "../transform/parsers/parse-html.js";
 import { create_livetree, create_livetree_in_runtime } from "./creation/create-livetree.js";
 import { admit_public_livetree_source } from "./livetree.node-admission.js";
 import { graft } from "./creation/graft.js";
@@ -17,7 +18,7 @@ type LiveTreeConstructionOptions = Readonly<{ isolated?: boolean }>;
 export const hsonLiveTree = Object.freeze({
   fromUntrustedHtml(input: string | Element): LiveTree {
     return create_livetree(admit_public_livetree_source(
-      parse_external_html(typeof input === "string" ? input : input.outerHTML), "LiveTree.fromUntrustedHtml"));
+      (typeof input === "string" ? parse_html_string(input, true, html_reader) : from_untrusted_element(input)), "LiveTree.fromUntrustedHtml"));
   },
   fromTrustedHtml(input: string | Element): LiveTree {
     return create_livetree(admit_public_livetree_source(

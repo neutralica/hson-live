@@ -3,7 +3,6 @@
  * See licenses/federicocarboni-saxe.txt in the hson-live package.
  */
 import { SaxNamespaceParser } from "@federicocarboni/saxe";
-import { _throw_transform_err } from "../utils/sys-utils/throw-transform-err.utils.js";
 import { HTML_NS, SOURCE_ENVELOPE, type MarkupElement, type MarkupNode } from "./html-markup.js";
 
 type DecodedElement = MarkupElement & { childNodes: MarkupNode[] };
@@ -83,20 +82,12 @@ export function decode_html_headless(envelope: string): MarkupElement {
     maxNameLength: envelope.length,
     maxAttributesLength: envelope.length,
     maxTextLength: envelope.length,
-    maxNamespacePrefixes: envelope.length,
+    maxNamespacePrefixes: 64,
   });
 
-  try {
-    parser.parse(envelope);
-  } catch (cause) {
-    _throw_transform_err("HTML/XML parsing failed", "parse-html", undefined, cause, {
-      stage: "source-decoding",
-    });
-  }
+  parser.parse(envelope);
   if (documentElement?.tagName !== SOURCE_ENVELOPE || documentElement.namespaceURI !== HTML_NS) {
-    _throw_transform_err("HTML/XML document element is missing", "parse-html", undefined, undefined, {
-      stage: "source-decoding",
-    });
+    throw new Error("HTML/XML document element is missing");
   }
   return documentElement;
 }

@@ -5,23 +5,14 @@ import {
 } from "../../../../core/constants.js";
 import { is_valid_hson_attribute_name } from "../../../../core/hson-name.js";
 import { _throw_transform_err } from "../sys-utils/throw-transform-err.utils.js";
+import { HTML_NS, SVG_NS } from "../../parsers/html-markup.js";
+import { is_html_void_element } from "../../../../core/html-void-elements.js";
+import { decode_html_raw_text, decode_html_text_boundary, encode_html_raw_text, encode_html_text_leaf } from "../html-utils/html-text-transport.js";
+import { hson_metadata_transit_name } from "./hson-metadata-transit.js";
 import { expand_entities } from "./expand-entities.js";
 
-const XML_NAME =
-  /^[A-Za-z_:\u00C0-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD][\w.\-:\u00B7\u0300-\u036F\u203F-\u2040]*$/u;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
-
-type AttributeToken = {
-  name: string;
-  value: string;
-  valueSource: string;
-};
-
-type KeptAttribute = AttributeToken & {
-  comparisonKey: string;
-  classTokens?: string[];
-};
 
 function encode_hex(value: string): string {
   return Array.from(textEncoder.encode(value), (byte) =>
@@ -69,241 +60,218 @@ export function is_ordinary_attr_transit_name(name: string): boolean {
   return name.toLowerCase().startsWith(_TRANSIT_PREFIX);
 }
 
-function is_namespace_plumbing(name: string): boolean {
-  const lower = name.toLowerCase();
-  return lower === "xmlns" || lower.startsWith("xmlns:") || lower.startsWith("xml:");
+
+const SPACE = /[\t\n\r ]/;
+const TAG_START = /[A-Za-z_:/!?\u0080-\uffff]/;
+const XML_CHARACTER = /[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/u;
+const MAX_SOURCE = 2 ** 22;
+const MAX_DEPTH = 127;
+const MAX_ELEMENTS = 100_000;
+const INITIAL_PREFIXES = new Set(["xml"]);
+
+type Attribute = { name: string; value: string };
+type Context = { name: string; svg: boolean; html: boolean; prefixes: ReadonlySet<string> };
+
+function invalid(message: string): never {
+  return _throw_transform_err(message, "parse-html", undefined, undefined, { stage: "source-decoding" });
 }
 
-function needs_private_transit(name: string): boolean {
-  return name.includes(":") || !XML_NAME.test(name);
-}
-
-function find_tag_end(source: string, start: number): number {
-  let quote: "'" | '"' | undefined;
-  for (let index = start + 1; index < source.length; index += 1) {
-    const char = source[index];
-    if (quote !== undefined) {
-      if (char === quote) quote = undefined;
-    } else if (char === "'" || char === '"') {
-      quote = char;
-    } else if (char === ">") {
-      return index;
-    }
-  }
-  return -1;
-}
-
-function is_start_tag(tag: string): boolean {
-  return !tag.startsWith("</")
-    && !tag.startsWith("<!")
-    && !tag.startsWith("<?");
-}
-
-function read_attributes(tag: string): {
-  head: string;
-  close: string;
-  attributes: AttributeToken[];
-} | undefined {
-  let index = 1;
-  while (/[\t\n\f\r ]/.test(tag[index] ?? "")) index += 1;
-  while (index < tag.length && !/[\t\n\f\r />]/.test(tag[index] ?? "")) index += 1;
-  if (index <= 1) return undefined;
-  const head = tag.slice(0, index);
-  const attributes: AttributeToken[] = [];
-
-  while (index < tag.length) {
-    while (/[\t\n\f\r ]/.test(tag[index] ?? "")) index += 1;
-    if (tag[index] === ">" || (tag[index] === "/" && tag[index + 1] === ">")) {
-      return {
-        head,
-        close: tag.slice(index),
-        attributes,
-      };
-    }
-
-    const nameStart = index;
-    while (index < tag.length && !/[\t\n\f\r =/>]/.test(tag[index] ?? "")) index += 1;
-    const name = tag.slice(nameStart, index);
-    if (name.length === 0) {
-      _throw_transform_err("malformed opening-tag attribute token", "ordinary-attribute-transit");
-    }
-
-    while (/[\t\n\f\r ]/.test(tag[index] ?? "")) index += 1;
-    if (tag[index] !== "=") {
-      attributes.push({ name, value: name, valueSource: `"${name}"` });
-      continue;
-    }
-    index += 1;
-    while (/[\t\n\f\r ]/.test(tag[index] ?? "")) index += 1;
-    const quote = tag[index];
-    if (quote !== "'" && quote !== '"') {
-      const valueStart = index;
-      // HTML's unquoted-value delimiters are ASCII whitespace and `>`.
-      // In particular, a trailing slash belongs to the value in `src=x/>`.
-      while (index < tag.length && !/[\t\n\f\r >]/.test(tag[index])) index += 1;
-      const value = tag.slice(valueStart, index);
-      if (value.length === 0 || (value === "/" && tag[index] === ">")) {
-        _throw_transform_err(
-          `attribute "${name}" has no value`,
-          "ordinary-attribute-transit",
-        );
-      }
-      attributes.push({ name, value, valueSource: `"${value}"` });
-      continue;
-    }
-    index += 1;
-    const valueStart = index;
-    while (index < tag.length && tag[index] !== quote) index += 1;
-    if (index >= tag.length) {
-      _throw_transform_err(
-        `attribute "${name}" has an unterminated quoted value`,
-        "ordinary-attribute-transit",
-      );
-    }
-    const value = tag.slice(valueStart, index);
-    index += 1;
-    attributes.push({
-      name,
-      value,
-      valueSource: `${quote}${value}${quote}`,
-    });
-  }
-  return undefined;
-}
-
-function escape_quoted(value: string): string {
+function escape_text(value: string): string {
   return expand_entities(value)
-    .replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos);)/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/"/g, "&quot;");
+    .replace(/&(?!(?:#[^&;<>\s]*|[A-Za-z_:\p{L}][\w.:\p{L}-]*);)/gu, "&amp;")
+    .replace(/</g, "&lt;");
 }
 
-function normalize_attributes(attributes: readonly AttributeToken[]): KeptAttribute[] {
-  const kept = new Map<string, KeptAttribute>();
-  const order: string[] = [];
+function escape_attribute(value: string, literalUnknown: boolean): string {
+  const escaped = escape_text(value).replace(/"/g, "&quot;");
+  return literalUnknown
+    ? escaped.replace(/&(?!(?:#(?:\d+|x[0-9a-fA-F]+)|amp|lt|gt|quot|apos);)/g, "&amp;")
+    : escaped;
+}
 
-  for (const attribute of attributes) {
-    const lower = attribute.name.toLowerCase();
-    if (lower.startsWith(HSON_META_TRANSIT_PREFIX)) {
-      _throw_transform_err(
-        `externally authored private Hson metadata transit name "${attribute.name}" is forbidden`,
-        "ordinary-attribute-transit",
-      );
-    }
-    if (lower.startsWith(_TRANSIT_PREFIX)) {
-      _throw_transform_err(
-        `externally authored private ordinary-attribute transit name "${attribute.name}" is forbidden`,
-        "ordinary-attribute-transit",
-      );
-    }
+function read_opening(source: string, start: number) {
+  let index = start + 1;
+  while (index < source.length && !/[\t\n\r />]/.test(source[index])) index++;
+  const name = source.slice(start + 1, index);
+  const attributes: Attribute[] = [];
 
-    const metadata = lower.startsWith(HSON_META_MARKUP_PREFIX);
-    if (!metadata && !is_valid_hson_attribute_name(attribute.name)) {
-      _throw_transform_err(
-        `invalid Hson attribute name "${attribute.name}"`,
-        "ordinary-attribute-transit",
-      );
-    }
-    if (metadata && kept.has(lower)) {
-      _throw_transform_err(
-        `duplicate Hson metadata attribute "${attribute.name}"`,
-        "ordinary-attribute-transit",
-      );
-    }
+  while (index < source.length) {
+    const beforeSpace = index;
+    while (SPACE.test(source[index] ?? "")) index++;
+    if (source[index] === ">") return { name, attributes, end: index + 1, empty: false };
+    if (source.startsWith("/>", index)) return { name, attributes, end: index + 2, empty: true };
+    if (index === beforeSpace) invalid("missing opening-tag attribute separator");
+    if (attributes.length >= 256) invalid("too many attributes on an element");
 
-    if (!kept.has(lower)) order.push(lower);
-    if (lower === "class" && !metadata) {
-      const existing = kept.get(lower);
-      const classTokens = existing?.classTokens ?? [];
-      for (const token of attribute.value.split(/\s+/).filter(Boolean)) {
-        if (!classTokens.includes(token)) classTokens.push(token);
-      }
-      kept.set(lower, {
-        ...attribute,
-        name: existing?.name ?? attribute.name,
-        comparisonKey: lower,
-        value: classTokens.join(" "),
-        valueSource: `"${escape_quoted(classTokens.join(" "))}"`,
-        classTokens,
-      });
+    const keyStart = index;
+    while (index < source.length && !/[\t\n\r =/>]/.test(source[index])) index++;
+    const key = source.slice(keyStart, index);
+    if (!is_valid_hson_attribute_name(key)) invalid(`invalid Hson attribute name "${key}"`);
+
+    const afterKey = index;
+    while (SPACE.test(source[index] ?? "")) index++;
+    if (source[index] !== "=") {
+      attributes.push({ name: key, value: key });
+      index = afterKey;
       continue;
     }
-
-    kept.set(lower, {
-      ...attribute,
-      name: metadata ? lower : (kept.get(lower)?.name ?? attribute.name),
-      comparisonKey: lower,
-    });
+    index++;
+    while (SPACE.test(source[index] ?? "")) index++;
+    const quote = source[index];
+    if (quote === '"' || quote === "'") {
+      const end = source.indexOf(quote, index + 1);
+      if (end < 0) invalid(`attribute "${key}" has an unterminated quoted value`);
+      attributes.push({ name: key, value: source.slice(index + 1, end) });
+      index = end + 1;
+    } else {
+      const valueStart = index;
+      // A slash adjacent to an unquoted value belongs to that value.
+      while (index < source.length && !/[\t\n\r >]/.test(source[index])) index++;
+      const value = source.slice(valueStart, index);
+      if (value === "" || (value === "/" && source[index] === ">") || /["'<`]/.test(value)) {
+        invalid(`attribute "${key}" has an invalid unquoted value`);
+      }
+      attributes.push({ name: key, value });
+    }
   }
-
-  return order.map((key) => kept.get(key)!);
+  return invalid("unterminated opening tag");
 }
 
-function rewrite_start_tag(tag: string, encodeTransit: boolean): string {
-  const parsed = read_attributes(tag);
-  if (parsed === undefined) return tag;
-  const attributes = normalize_attributes(parsed.attributes);
-  let output = parsed.head;
-
+function normalize_attributes(attributes: Attribute[], svg: boolean, exactRuntimeIdentity: boolean) {
+  const kept = new Map<string, Attribute>();
+  const classes = new Set<string>();
   for (const attribute of attributes) {
     const lower = attribute.name.toLowerCase();
+    if (lower.startsWith(HSON_META_TRANSIT_PREFIX) || lower.startsWith(_TRANSIT_PREFIX)) {
+      const family = lower.startsWith(HSON_META_TRANSIT_PREFIX) ? "Hson metadata" : "ordinary-attribute";
+      invalid(`externally authored private ${family} transit name "${attribute.name}" is forbidden`);
+    }
     const metadata = lower.startsWith(HSON_META_MARKUP_PREFIX);
-    const namespace = is_namespace_plumbing(attribute.name);
-    const outputName =
-      encodeTransit && !metadata && !namespace && needs_private_transit(attribute.name)
-        ? ordinary_attr_transit_name(attribute.name)
-        : attribute.name;
-    output += ` ${outputName}=${attribute.valueSource}`;
+    const namespace = lower === "xmlns" || lower.startsWith("xmlns:");
+    const key = metadata || namespace || !svg ? lower : attribute.name;
+    const existing = kept.get(key);
+    if (metadata && existing) invalid(`duplicate Hson metadata attribute "${attribute.name}"`);
+    if ((namespace || svg) && existing) invalid(`duplicate XML attribute "${attribute.name}"`);
+    if (!svg && key === "class") {
+      for (const token of attribute.value.split(/\s+/)) {
+        if (token) classes.add(token);
+      }
+    }
+    kept.set(key, { name: metadata ? lower : (existing?.name ?? attribute.name), value: attribute.value });
   }
-  return `${output}${parsed.close}`;
+  if (!exactRuntimeIdentity && kept.has("hson:quid")) {
+    _throw_transform_err(
+      "generated runtime QUID metadata is invalid in portable Transform input",
+      "parse-html", undefined, undefined, { code: "PORTABLE_RUNTIME_QUID_FORBIDDEN", stage: "source-admission" },
+    );
+  }
+  const classAttr = kept.get("class");
+  if (!svg && classAttr) classAttr.value = [...classes].join(" ");
+  return kept.values();
 }
 
 /**
- * Quote HTML values and apply the established duplicate policy while original
- * semantic names are still visible, then optionally encode XML-hostile names.
- * Preserve value source spelling so the receiving parser decodes entities once.
+ * Normalize the supported HTML spellings before handing XML syntax to the
+ * platform reader. The stack supplies lexical namespace/HTML context only.
  */
-export function normalize_html_source_attributes(
-  source: string,
-  options: Readonly<{ encodeTransit?: boolean }> = {},
-): string {
-  let output = "";
+export function normalize_html_source_attributes(source: string, exactRuntimeIdentity = false): string {
+  if (source.length > MAX_SOURCE) invalid("HTML/XML source exceeds the code unit limit");
+  // A bare HTML doctype is an HTML serialization convention and never reaches
+  // the XML parser. DTD subsets, external IDs and declarations are forbidden.
+  source = source.replace(/^\ufeff?(?:<\?xml[\t\r\n ]+version=(?:"1\.0"|'1\.0')(?:[\t\r\n ]+encoding=(?:"UTF-8"|'UTF-8'|"utf-8"|'utf-8'))?[\t\r\n ]*\?>)?/, "");
+  source = source.replace(/^[\t\n\r ]*<!doctype[\t\n\r ]+html[\t\n\r ]*>/i, "");
+  if (XML_CHARACTER.test(source)) invalid("invalid XML character");
+
+  const contexts: Context[] = [];
+  const output: string[] = [];
+  let elements = 0;
   let cursor = 0;
+  let textStart = 0;
   while (cursor < source.length) {
     const lt = source.indexOf("<", cursor);
-    if (lt < 0) return output + source.slice(cursor);
-    output += source.slice(cursor, lt);
-    if (source.startsWith("<!--", lt)) {
-      const end = source.indexOf("-->", lt + 4);
-      if (end < 0) return output + source.slice(lt);
-      output += source.slice(lt, end + 3);
-      cursor = end + 3;
-      continue;
+    if (lt < 0) break;
+    cursor = lt + 1;
+    if (!TAG_START.test(source[cursor] ?? "")) continue;
+    output.push(escape_text(source.slice(textStart, lt)));
+
+    const comment = source.startsWith("<!--", lt);
+    const cdata = source.startsWith("<![CDATA[", lt);
+    const instruction = source.startsWith("<?", lt);
+    if (comment || cdata || instruction) {
+      const first = lt + (comment ? 4 : cdata ? 9 : 2);
+      const closer = comment ? "-->" : cdata ? "]]>" : "?>";
+      const end = source.indexOf(closer, first);
+      if (end < 0) invalid("unterminated XML comment, CDATA or processing instruction");
+      if (instruction && /^xml(?:[\t\r\n ]|$)/i.test(source.slice(first, end))) invalid("unsupported XML declaration");
+      if (comment) decode_html_text_boundary(source.slice(first, end), "parse-html");
+      cursor = end + closer.length;
+      output.push(source.slice(lt, cursor));
+    } else if (source[cursor] === "!") {
+      invalid("unsupported HTML/XML declaration");
+    } else if (source[cursor] === "/") {
+      const match = /^<\/([^\t\n\r />]+)[\t\n\r ]*>/.exec(source.slice(lt, source.indexOf(">", cursor) + 1));
+      if (!match || contexts.at(-1)?.name !== match[1]) invalid("unmatched or malformed closing tag");
+      contexts.pop();
+      cursor = lt + match[0].length;
+      output.push(match[0]);
+    } else {
+      const current = read_opening(source, lt);
+      if (++elements > MAX_ELEMENTS || contexts.length >= MAX_DEPTH) invalid("HTML/XML source exceeds element limits");
+      const lower = current.name.toLowerCase();
+      const parent = contexts.at(-1);
+      const authoredDefault = current.attributes.find(({ name }) => name === "xmlns")?.value;
+      const htmlParent = parent === undefined || parent.html || parent.name.toLowerCase() === "foreignobject";
+      const svg = lower === "svg" || authoredDefault === SVG_NS
+        || (parent?.svg === true && parent.name.toLowerCase() !== "foreignobject");
+      const html = !svg && !current.name.includes(":")
+        && (authoredDefault === undefined ? htmlParent : authoredDefault === HTML_NS);
+      const attributes = [...normalize_attributes(current.attributes, !html, exactRuntimeIdentity)];
+      const inheritedPrefixes = parent?.prefixes ?? INITIAL_PREFIXES;
+      const declarations = attributes.filter(({ name }) => name.startsWith("xmlns:"));
+      const prefixes = declarations.length
+        ? new Set([...inheritedPrefixes, ...declarations.map(({ name }) => name.slice(6))])
+        : inheritedPrefixes;
+      if (prefixes.size > 64) invalid("too many in-scope XML namespace prefixes");
+      const header = [`<${current.name}`];
+      for (const { name, value } of attributes) {
+        const colon = name.indexOf(":");
+        const hasPrefix = colon >= 0 && prefixes.has(name.slice(0, colon));
+        const metadata = name.startsWith(HSON_META_MARKUP_PREFIX);
+        const namespace = name === "xmlns" || name.startsWith("xmlns:");
+        const transit = colon >= 0 && !hasPrefix && !namespace && (html || (svg && name === "xlink:href"));
+        const parserName = metadata ? hson_metadata_transit_name(name)
+          : transit ? ordinary_attr_transit_name(name) : name;
+        header.push(` ${parserName}="${escape_attribute(value, !metadata && !namespace && (html || transit))}"`);
+      }
+      const empty = current.empty || (html && is_html_void_element(lower));
+      header.push(empty ? "/>" : ">");
+      output.push(header.join(""));
+      cursor = current.end;
+      if (!current.empty && empty && source.startsWith(`</${current.name}>`, cursor)) {
+        cursor += current.name.length + 3;
+      }
+      if (!empty) {
+        contexts.push({ name: current.name, svg, html, prefixes });
+        if (html && /^(?:script|style|title|textarea)$/.test(lower)) {
+          const close = new RegExp(`</${lower}(?=[\\t\\n\\r />])`, "gi");
+          close.lastIndex = cursor;
+          const match = close.exec(source);
+          if (!match) invalid(`unclosed ${lower} element`);
+          const body = source.slice(cursor, match.index);
+          output.push(lower === "script" || lower === "style"
+            ? encode_html_raw_text(decode_html_raw_text(body, "parse-html"))
+            : body.startsWith("/*hson-raw:")
+              ? decode_html_raw_text(body, "parse-html").map(encode_html_text_leaf).join("")
+              : escape_text(body));
+          cursor = match.index;
+        }
+      }
     }
-    // A text comparison such as `1 < 2` does not begin a tag header.
-    if (!/[A-Za-z_:/!?]/.test(source[lt + 1] ?? "")) {
-      output += "<";
-      cursor = lt + 1;
-      continue;
-    }
-    const end = find_tag_end(source, lt);
-    if (end < 0) return output + source.slice(lt);
-    const tag = source.slice(lt, end + 1);
-    const rewritten = is_start_tag(tag)
-      ? rewrite_start_tag(tag, options.encodeTransit === true)
-      : tag;
-    output += rewritten;
-    cursor = end + 1;
-    const rawTag = /^<(script|style|title|textarea)(?=[\t\n\f\r />])/i.exec(tag)?.[1];
-    if (rawTag !== undefined && !rewritten.endsWith("/>")) {
-      // RAWTEXT/RCDATA bodies are source content, even when they look like tags.
-      const close = new RegExp(`</${rawTag}(?=[\\t\\n\\f\\r />])`, "gi");
-      close.lastIndex = cursor;
-      const match = close.exec(source);
-      if (match === null) return output + source.slice(cursor);
-      output += source.slice(cursor, match.index);
-      cursor = match.index;
-    }
+    textStart = cursor;
   }
-  return output;
+  if (contexts.length) invalid("unclosed HTML/XML element");
+  output.push(escape_text(source.slice(textStart)));
+  const normalized = output.join("");
+  if (normalized.length > MAX_SOURCE * 4) invalid("normalized HTML/XML exceeds the code unit limit");
+  return normalized;
 }

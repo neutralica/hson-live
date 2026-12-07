@@ -45,7 +45,7 @@ export type UniversalCircuitProgress = Readonly<{
 export type UniversalCircuitVerificationResult = Readonly<{
   status: "verified" | "failed" | "cancelled";
   entry: UniversalCircuitEntry;
-  boundary: "universal-htmlparser2";
+  boundary: "universal-html-xml";
   operationCounts: UniversalCircuitOperationCounts;
   durationMs: number;
   failure?: UniversalCircuitFailure;
@@ -62,7 +62,7 @@ export type UniversalCircuitVerificationHooks = Readonly<{
 }>;
 
 const UNIVERSAL_CIRCUIT_BOUNDARY = create_circuit_transform_boundary(
-  "universal-htmlparser2",
+  "universal-html-xml",
   {
     parseJson: (text) => hsonTransform.fromJson(text).toNode(),
     parseHtml: (text) => hsonTransform.fromTrustedHtml(text).toNode(),
@@ -217,7 +217,7 @@ export function verify_universal_circuit(
     return Object.freeze({
       status: failure?.stage === "cancel" ? "cancelled" : "failed",
       entry: request.entry,
-      boundary: "universal-htmlparser2",
+      boundary: "universal-html-xml",
       operationCounts: counts,
       durationMs,
       failure: failure === undefined ? fallback : detach_failure(failure),
@@ -230,7 +230,7 @@ export function verify_universal_circuit(
     return Object.freeze({
       status: "failed",
       entry: request.entry,
-      boundary: "universal-htmlparser2",
+      boundary: "universal-html-xml",
       operationCounts: counts,
       durationMs,
       failure: Object.freeze({
@@ -245,7 +245,7 @@ export function verify_universal_circuit(
     return Object.freeze({
       status: "verified",
       entry: request.entry,
-      boundary: "universal-htmlparser2",
+      boundary: "universal-html-xml",
       operationCounts: counts,
       durationMs: Math.max(0, now() - began),
       baselineHson: UNIVERSAL_CIRCUIT_BOUNDARY.serialize("hson", result.prepared.node),
@@ -257,7 +257,7 @@ export function verify_universal_circuit(
     return Object.freeze({
       status: "failed",
       entry: request.entry,
-      boundary: "universal-htmlparser2",
+      boundary: "universal-html-xml",
       operationCounts: counts,
       durationMs: Math.max(0, now() - began),
       failure: Object.freeze({

@@ -237,7 +237,7 @@ See `api-css-manager.md` for ownership, global-rule, rendering, and reset detail
 
 LiveTree preserves the transform API's source distinction:
 
-- `fromUntrustedHtml` sanitizes external HTML and rejects external SVG;
+- `fromUntrustedHtml` sanitizes supported external HTML, removing SVG subtrees and rejecting input that leaves no content;
 - `fromTrustedHtml` accepts raw trusted HTML/SVG;
 - JSON, Hson, and node sources are data paths and are not sanitized.
 

@@ -37,12 +37,12 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   const rootInstall = full ? await install("install-root", ".") : installed("install-root", ".");
   const editorInstall = full ? await install("install-editor", editor) : installed("install-editor", editor);
   await family("standalone", []);
-  if (!full) await family("source", [rootInstall]);
   await projects("check:source", "typescript", ["tsconfig.json"], [rootInstall]);
   await projects("check:tooling", "typescript", ["scripts/tsconfig.json"], [rootInstall]);
 
   const dist = await script("build", [rootInstall], ["dist/index.js", "dist/index.d.ts", "dist/hson-schema.mjs",
     ".hson/compiler-input/tsconfig.json/manifest.json"]);
+  if (!full) await family("source", [rootInstall, dist]);
   const tarball = await script("pack:validation", [dist], ["tmp/validation-artifacts/hson-live.tgz"]);
   const schemaProjects = ["tests/fixtures/hson-schema-mvp/tsconfig.json", "tests/fixtures/hson-schema-document/tsconfig.json"];
   const fixtures = await script("build:schema-fixtures", [dist], schemaProjects.map(path => path.replace("tsconfig.json", "out/producer.d.ts")));
@@ -56,7 +56,7 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
     editorTests = await host("build:editor-tests", editor + "/scripts/build-tests.mjs", [rootInstall, editorInstall]);
     await host("Editor keyboard typing", integration + ".mjs", [vscode, editorTests, dist, extension, loopback],
       { args: ["typing"], env: { HSON_REQUIRE_NATIVE_TYPING: "1" }, timeout: 240_000 });
-    await family("source", [rootInstall]);
+    await family("source", [rootInstall, dist]);
   }
 
   await projects("check:tests", "typescript", ["tests/tsconfig.json"], [fixtures]);
@@ -76,7 +76,7 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   if (!full) return hosts;
 
   await projects("hson-schema:check", "schema", ["tsconfig.json"], [dist]);
-  await family("full", [rootInstall]);
+  await family("full", [rootInstall, dist]);
   await family("fixtures-full", [fixtures]);
   await family("dist-full", [dist]);
   await family("dist-slow", [dist], { timeout: 240_000 });
@@ -91,7 +91,7 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
     await host("HTTP " + name, "tests/" + name + ".acceptance.mts", [dist, loopback], { typescript: true });
   }
   await host("Stylesheet ingress", "scripts/run-stylesheet-ingress-browser.mjs", [rootInstall, chrome], { typescript: true });
-  await host("Chrome transform trust ingress", "scripts/run-transform-trust-ingress-browser.mjs", [rootInstall, chrome, loopback]);
+  await host("Chrome transform trust ingress", "scripts/run-transform-trust-ingress-browser.mjs", [dist, chrome, loopback]);
   for (const name of ["inline-style", "document-ssr-subjects", "document-css", "echo-receiving-handoff", "hosted-continuation"]) {
     await host("Chrome " + name, "scripts/run-" + name + "-browser.mjs", [rootInstall, chrome, loopback], { typescript: true });
   }

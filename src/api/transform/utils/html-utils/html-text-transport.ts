@@ -78,9 +78,6 @@ export function encode_html_raw_text(values: readonly string[]): string {
 export function decode_html_raw_text(raw: string, operation: string): readonly string[] {
   if (raw === "") return [];
   if (!raw.startsWith(RAW_PREFIX)) {
-    if (raw.includes("/*hson-raw:")) {
-      _throw_transform_err("malformed or misplaced reserved Hson raw-text token", operation);
-    }
     // Trusted ingress also accepts native HTML source with literal RAWTEXT.
     return [raw];
   }

@@ -23,22 +23,7 @@ import {
 import { _throw_transform_err } from "../sys-utils/throw-transform-err.utils.js";
 import { is_valid_hson_attribute_name } from "../../../../core/hson-name.js";
 
-const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
-
-const isSvgElement = (el: Element): boolean => el.namespaceURI === SVG_NAMESPACE;
-
-const isNamespaceNoise = (name: string): boolean => {
-  const lower = name.toLowerCase();
-  return lower === "xmlns" || lower.startsWith("xmlns:") || lower.startsWith("xml:");
-};
-
-const attrKeyForElement = (el: Element, name: string): string => {
-  // changed: SVG attrs are case-sensitive in practice; preserve DOM/authored spelling.
-  if (isSvgElement(el)) return name;
-
-  // HTML attrs remain normalized to lowercase for Hson stability.
-  return name.toLowerCase();
-};
+import type { MarkupElement } from "../../parsers/html-markup.js";
 
 const isPresenceAttr = (key: string, name: string, value: string): boolean => {
   return value === "" || value === name || value === key;
@@ -56,8 +41,7 @@ const isPresenceAttr = (key: string, name: string, value: string): boolean => {
  * - Decodes generic ordinary-attribute transit names only for the string parser
  *   path and rejects externally authored private names.
  * - Preserves the native style attribute as text.
- * - Ignores XML namespace noise (`xmlns`, `xmlns:*`, `xml:*`) so HTML/SVG/XML
- *   sources don’t leak parser plumbing into Hson.
+ * - Retains authored namespace declarations and XML attributes.
  * - Preserves SVG attribute names exactly as the DOM reports them. This keeps
  *   case-sensitive SVG names such as `viewBox`, `stdDeviation`, and
  *   `preserveAspectRatio` intact instead of relying on an incomplete repair map.
@@ -75,12 +59,14 @@ const isPresenceAttr = (key: string, name: string, value: string): boolean => {
  *          separately captured protected QUID value.
  */
 export function parse_html_attrs(
-  el: Element,
+  el: MarkupElement,
   nodeTag: string,
   options: Readonly<{
     allowHsonTransit?: boolean;
     allowOrdinaryTransit?: boolean;
     exactRuntimeIdentity?: boolean;
+    svg?: boolean;
+    xmlNames?: boolean;
   }> = {},
 ): {
   attrs: HsonAttrs;
@@ -90,7 +76,7 @@ export function parse_html_attrs(
   const attrs: HsonAttrs = {};
   let meta: HsonMeta | undefined;
   let quid: string | undefined;
-  const svg = isSvgElement(el);
+  const svg = options.svg === true;
   const admittedKeys = new Set<string>();
 
   // walk all DOM attributes verbatim
@@ -124,7 +110,8 @@ export function parse_html_attrs(
       }
       name = decoded;
     }
-    const key = attrKeyForElement(el, name);
+    const namespaceAttribute = name === "xmlns" || name.startsWith("xmlns:") || name.startsWith("xml:");
+    const key = options.xmlNames || namespaceAttribute || a.namespaceURI ? name : name.toLowerCase();
     const v = a.value ?? "";
 
     // A) decode dedicated Hson metadata transit or admit a literal DOM name.
@@ -143,8 +130,8 @@ export function parse_html_attrs(
           "parse-html-attrs",
         );
       }
-    } else if (key.startsWith(HSON_META_MARKUP_PREFIX)) {
-      metadataMarkupName = key;
+    } else if (key.toLowerCase().startsWith(HSON_META_MARKUP_PREFIX)) {
+      metadataMarkupName = key.toLowerCase();
     }
 
     if (metadataMarkupName !== undefined) {
@@ -200,12 +187,10 @@ export function parse_html_attrs(
       continue;
     }
 
-    // D) ignore xmlns / xml:* noise
-    if (isNamespaceNoise(name)) continue;
-
     // E) svg alias normalize
-    if (svg && name.toLowerCase() === "xlink:href") {
-      if (!el.hasAttribute("href")) {
+    if (svg && name.toLowerCase() === "xlink:href"
+      && (!a.namespaceURI || a.namespaceURI === "http://www.w3.org/1999/xlink")) {
+      if (!Array.from(el.attributes).some(attribute => attribute.name === "href")) {
         if (admittedKeys.has("href")) {
           _throw_transform_err(
             `attribute name collision after canonicalization: "${name}"`,
@@ -213,7 +198,7 @@ export function parse_html_attrs(
           );
         }
         admittedKeys.add("href");
-        (attrs as any).href = v;
+        attrs.href = v;
       }
       continue;
     }
@@ -226,7 +211,7 @@ export function parse_html_attrs(
     }
     admittedKeys.add(key);
 
-    define_materialized_property(attrs, key, isPresenceAttr(key, name, v) ? key : normalize_attr_ws(v));
+    define_materialized_property(attrs, key, options.xmlNames || namespaceAttribute || a.namespaceURI ? v : isPresenceAttr(key, name, v) ? key : normalize_attr_ws(v));
   }
 
   return {

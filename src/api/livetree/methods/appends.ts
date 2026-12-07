@@ -19,7 +19,7 @@ import { LiveTree } from "../livetree.js";
 import { normalize_ix } from "../../transform/utils/json-utils/normalize-ix.js";
 import { SVG_TAGS, HTML_TAGS } from "../../../core/all-html-tags.js";
 import { SvgTag } from "../../../types/livetree.types.js";
-import { SVG_NS } from "../../transform/utils/node-utils/node-from-svg.js";
+import { SVG_NS } from "../../transform/parsers/html-markup.js";
 import { get_node_by_quid, get_quid } from "../quid/data-quid.js";
 import { is_livetree_node_disposed } from "../livetree-state.js";
 import {

@@ -1,6 +1,7 @@
 import type { HsonNode, JsonValue } from "../../core/types.js";
 import { parse_hson } from "./parsers/parse-hson.js";
-import { parse_html_string } from "./parsers/parse-html-string.js";
+import { html_reader } from "#hson-html-source";
+import { parse_html_string } from "./parsers/parse-html.js";
 import { parse_json, parse_json_value } from "./parsers/parse-json.js";
 import { construct_output_2 } from "./constructors/construct-output-2.js";
 import type {
@@ -110,7 +111,7 @@ export function transform_from_trusted_html(
 ): TransformOutput {
   const frame: TransformFrame = {
     input,
-    node: parse_html_string(input, false),
+    node: parse_html_string(input, false, html_reader),
     meta: {
       ...frame_meta("html", true),
       rawInput: input,
@@ -124,7 +125,7 @@ export function transform_from_untrusted_html(
 ): TransformOutput {
   const frame: TransformFrame = {
     input,
-    node: parse_html_string(input, true),
+    node: parse_html_string(input, true, html_reader),
     meta: {
       origin: "html",
       unsafePipeline: false,

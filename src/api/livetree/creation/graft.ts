@@ -12,7 +12,7 @@ import type { HsonNode, Primitive } from "../../../core/types.js";
 import { parse_html_with_element_provenance } from "../../transform/parsers/parse-html.js";
 import { admit_portable_hson_node } from "../../transform/utils/hson-utils/quid-ingress.js";
 import { _throw_transform_err } from "../../transform/utils/sys-utils/throw-transform-err.utils.js";
-import { SVG_NS } from "../../transform/utils/node-utils/node-from-svg.js";
+import { SVG_NS } from "../../transform/parsers/html-markup.js";
 import { LiveTree } from "../livetree.js";
 import {
   HSON_QUID_MARKUP_NAME,

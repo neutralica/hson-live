@@ -1,5 +1,7 @@
 # Hson diagnostic circuit and LiveHost worker audit
 
+This is a historical audit of the previous Transform architecture. The current HTML/XML acceptance and resolution contract is in [HTML transport](../hson-html.md).
+
 > Historical audit/plan record. Numbered-format and compatibility recommendations
 > below are superseded by the pre-epoch hard cut: current Hson-owned formats use
 > one unversioned identity, with no generation negotiation or migration. This

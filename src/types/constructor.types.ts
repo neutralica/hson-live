@@ -175,11 +175,11 @@ export interface SourceConstructor_1 {
      * those lexical distinctions cannot be recovered from an `Element`.
      *
      * SAFE pipeline (`pipelineOptions.unsafe === false`):
-     * - `options.sanitize !== false` → sanitize and parse via `parse_external_html`
-     * - `options.sanitize === false` → parse raw HTML via `parse_html`
+     * - `options.sanitize !== false` → parse and sanitize on the selected platform
+     * - `options.sanitize === false` → parse trusted HTML/XML
      *
      * UNSAFE pipeline (`pipelineOptions.unsafe === true`):
-     * - parses raw HTML via `parse_html`
+     * - parses trusted HTML/XML
      * - external SVG markup is allowed and is converted through the SVG path
      *
      * This stage does not create `LiveTree` instances. It only prepares the

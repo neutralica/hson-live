@@ -1,3 +1,5 @@
+import { is_html_void_element } from "../../core/html-void-elements.js";
+export { is_html_void_element };
 import {
   ARR_TAG,
   ELEM_TAG,
@@ -139,11 +141,6 @@ const ATOMIC_CONTEXT = new Map<string, BrowserParserContext>([
   ["script", "rawtext"],
 ]);
 
-const HTML_VOID_ELEMENTS = new Set([
-  "area", "base", "basefont", "bgsound", "br", "col", "command", "embed", "hr", "img", "input", "link",
-  "meta", "param", "source", "track", "wbr",
-]);
-
 const P_IMPLIED_END_STARTS = new Set([
   "address", "article", "aside", "blockquote", "center", "details", "dialog", "dir", "div", "dl", "fieldset", "figcaption", "figure",
   "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "main", "menu",
@@ -227,11 +224,6 @@ export function plan_browser_snapshot(
 function snapshot_parser_context(namespace: BrowserNamespace, name: string): BrowserParserContext {
   return namespace !== "html" ? "ordinary"
     : ATOMIC_CONTEXT.get(name) ?? (UNSUPPORTED_RAWTEXT_HOSTS.has(name) || name === "plaintext" ? "rawtext" : "ordinary");
-}
-
-/** Standards-defined HTML voidness shared by planning and serialization. @internal */
-export function is_html_void_element(localName: string): boolean {
-  return HTML_VOID_ELEMENTS.has(localName);
 }
 
 /** Shared canonical-value to native DOM attribute lowering. @internal */

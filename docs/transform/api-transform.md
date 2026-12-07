@@ -195,15 +195,12 @@ type HsonNode = {
 
 ### `hson.fromUntrustedHtml(input: string | Element)`
 
-Parses external HTML through the safe HTML path.
-
-- Applies source-aware duplicate/reserved-name checks, sanitizes unsafe markup   behavior with DOMPurify, then performs canonical node conversion.
-- Accepts a string or an existing `Element`.
-- A supplied `Element` is the source root. The canonical graph includes that   element itself, its attributes and metadata, and its descendants.
-- Syntactic `hson:*` candidates remain observable after sanitization and are   admitted or rejected by the same metadata registry used for trusted input.
-- Serialized `hson:quid` is rejected as runtime-local identity metadata. Unknown or malformed metadata also rejects rather than disappearing.
-- `data-*` remains application-owned and is never reinterpreted as Hson   metadata.
-- External SVG markup is rejected on this safe path.
+Admits supported HTML/XML source, then sanitizes it before canonical installation.
+Strings use the same acceptance contract on Window, Node and Workers. An
+existing `Element` supplies its own root and descendants in a Window.
+HSON transport and identity claims are checked before filtering. Standalone SVG
+rejects, and mixed SVG subtrees are removed from surviving HTML. Window adds
+DOMPurify to the shared portable policy. [HTML/XML acceptance and trust](../hson-html.md)
 
 This is the default choice for user-authored or third-party HTML. A receiving runtime establishes its own generated identity when needed.
 

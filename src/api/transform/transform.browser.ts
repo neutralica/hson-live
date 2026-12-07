@@ -1,5 +1,4 @@
 import type { TransformOutput } from "./transform.types.js";
-import { parse_external_html } from "./parsers/parse-external-html.transform.js";
 import { construct_source_1 } from "./constructors/construct-source-1.js";
 
 export const SAFE_TRANSFORM_SOURCE = construct_source_1({ unsafe: false });

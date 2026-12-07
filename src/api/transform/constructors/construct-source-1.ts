@@ -4,21 +4,15 @@ import { HsonNode } from "../../../core/types.js";
 import { HsonSourceConstructor_2 } from "../../../types/constructor.types.js";
 import { JsonValue } from "../../../core/types.js";
 import { _throw_transform_err } from "../utils/sys-utils/throw-transform-err.utils.js";
-import { CREATE_NODE } from "../../../core/factories.js";
-import { ELEM_TAG, ROOT_TAG } from "../../../core/constants.js";
-import { parse_external_html } from "../parsers/parse-external-html.transform.js";
+import { html_reader } from "#hson-html-source";
+import { parse_html_string } from "../parsers/parse-html.js";
+import { from_element_children, from_untrusted_element, parse_html_input } from "../parsers/html-source.window.js";
 import { parse_hson } from "../parsers/parse-hson.js";
-import { parse_html } from "../parsers/parse-html.js";
 import { parse_json } from "../parsers/parse-json.js";
 import { construct_output_2 } from "./construct-output-2.js";
 import { SourceConstructor_1 } from "../../../types/constructor.types.js";
 import type { TransformFrame, TransformOutput } from "../transform.types.js";
 
-import {
-  node_from_svg,
-  SVG_NS,
-} from "../utils/node-utils/node-from-svg.js";
-import { decode_public_svg_source, standalone_svg_source } from "../utils/html-utils/decode-public-svg-source.js";
 import { admit_exact_portable_node } from "../node-exact.js";
 import { detach_hson_root_value } from "../utils/node-utils/detach-hson-root-value.js";
 
@@ -29,11 +23,11 @@ export interface HtmlSourceOptions {
   /** Per-call override for HTML sanitization.
    *
    * SAFE pipeline (`pipelineOptions.unsafe === false`):
-   *  - `sanitize !== false` → DOMPurify via `parse_external_html`.
-   *  - `sanitize === false` → raw HTML via `parse_html` (no DOMPurify).
+   *  - `sanitize !== false` → the platform sanitizer.
+   *  - `sanitize === false` → raw HTML via the common HTML/XML decoder (no DOMPurify).
    *
    * UNSAFE pipeline (`pipelineOptions.unsafe === true`):
-   *  - This flag is ignored; HTML is always parsed via `parse_html`.
+   *  - This flag is ignored; HTML is always parsed via the common HTML/XML decoder.
    */
   sanitize?: boolean;
 }
@@ -50,12 +44,12 @@ export interface HtmlSourceOptions {
  *
  * Trust model:
  * - `pipelineOptions.unsafe === false` (SAFE pipeline):
- *   - HTML sources are sanitized by default (DOMPurify via `parse_external_html`).
+ *   - HTML sources are sanitized by default (the platform sanitizer).
  *   - You may override per-call with `{ sanitize: false }` if the HTML is
  *     truly internal / trusted. Doing that on untrusted content is a security risk.
  *
  * - `pipelineOptions.unsafe === true` (UNSAFE pipeline):
- *   - HTML sources bypass sanitization and go through `parse_html` verbatim.
+ *   - HTML sources bypass sanitization and go through the common HTML/XML decoder.
  *   - Intended only for trusted, developer-authored content (fixtures, demos).
  *
  * Non-HTML sources (JSON / Hson / Node):
@@ -70,68 +64,27 @@ export interface HtmlSourceOptions {
 export function construct_source_1(
   pipelineOptions: { unsafe: boolean } = { unsafe: false }
 ): SourceConstructor_1 {
+  function html_output(node: HsonNode, input: string, sanitized: boolean): TransformOutput {
+    // The complete child is portable. Retain the source root in the frame.
+    if (node.$_content.length === 1) admit_exact_portable_node(node.$_content[0], "fromHtml");
+    const frame: TransformFrame = {
+      input, node,
+      meta: { origin: "html", unsafePipeline: pipelineOptions.unsafe, sanitized, rawInput: input },
+    };
+    return construct_output_2(frame);
+  }
+
   return {
     fromHtml(
       input: string | Element,
       options: HtmlSourceOptions = { sanitize: true }
     ): TransformOutput {
-      // An Element is the source root. `outerHTML` is needed only when the
-      // untrusted browser sanitizer must cross its string-based security
-      // boundary; trusted HTML and direct SVG Elements retain the DOM object.
-      const isElementInput = typeof input !== "string";
-      const raw = isElementInput ? input.outerHTML : input;
-      const isSvgInput = isElementInput
-        ? input.namespaceURI === SVG_NS
-        : standalone_svg_source(raw) !== undefined;
-      let node: HsonNode;
-      let sanitized = false;
+      const raw = typeof input === "string" ? input : "[Element]";
+      const sanitized = !pipelineOptions.unsafe && options.sanitize !== false;
+      const node = typeof input === "string" ? parse_html_string(input, sanitized, html_reader)
+        : sanitized ? from_untrusted_element(input) : parse_html_input(input);
 
-      // 1) SVG special case (UNSAFE only)
-      if (isSvgInput) {
-        if (!pipelineOptions.unsafe) {
-          _throw_transform_err(
-            "fromHtml(): external SVG is only allowed on the UNSAFE pipeline or via internal VSN→SVG nodes.",
-            "fromHtml",
-            raw.slice(0, 200)
-          );
-        }
-
-        let el: Element;
-        if (isElementInput) el = input;
-        else {
-          el = decode_public_svg_source(raw, DOMParser, "fromHtml");
-        }
-        node = CREATE_NODE({
-          $_tag: ROOT_TAG,
-          $_content: [CREATE_NODE({ $_tag: ELEM_TAG, $_content: [node_from_svg(el)] })],
-        });
-        sanitized = false; // no DOMPurify here
-      } else {
-        // 2) Normal HTML path: safe vs unsafe, with DOMPurify when appropriate
-        const shouldSanitize: boolean =
-          !pipelineOptions.unsafe && options.sanitize !== false;
-
-        node = shouldSanitize
-          ? parse_external_html(raw) // DOMPurify + HTML semantics
-          : parse_html(input);       // raw HTML/DOM→Node, no DOMPurify
-
-        sanitized = shouldSanitize;
-      }
-
-      // Qualify the semantic child in its complete receiving context, while
-      // retaining source ROOT ownership (including ROOT[]) outside that role.
-      if (node.$_content.length === 1) admit_exact_portable_node(node.$_content[0], "fromHtml");
-
-      const meta: Record<string, unknown> = {
-        // Both routes establish HTML source ownership, including SVG branches.
-        origin: "html",
-        unsafePipeline: pipelineOptions.unsafe,
-        sanitized,
-        rawInput: raw,
-      };
-
-      const frame: TransformFrame = { input: raw, node, meta };
-      return construct_output_2(frame);
+      return html_output(node, raw, sanitized);
     },
 
     /**
@@ -248,9 +201,7 @@ export function construct_source_1(
      * `document.querySelector(selector).innerHTML` → Hson Node.
      *
      * Snapshot helper for existing DOM. Semantics:
-     * - Reads `innerHTML` of the matched element.
-     * - Delegates to `.fromHtml(html)` using the *current pipeline*’s
-     *   safe/unsafe mode:
+     * - Traverses the matched element's children using the current trust mode:
      *     - if `pipelineOptions.unsafe === true` → no sanitization,
      *     - if `pipelineOptions.unsafe === false` → sanitize by default.
      *
@@ -271,8 +222,7 @@ export function construct_source_1(
         );
       }
 
-      const html: string = element.innerHTML;
-      return this.fromHtml(html);
+      return html_output(from_element_children(element, !pipelineOptions.unsafe), "[Element children]", !pipelineOptions.unsafe);
     },
 
     /**
@@ -299,8 +249,7 @@ export function construct_source_1(
         );
       }
 
-      const html: string = body.innerHTML;
-      return this.fromHtml(html);
+      return html_output(from_element_children(body, !pipelineOptions.unsafe), "[Body children]", !pipelineOptions.unsafe);
     },
   };
 }

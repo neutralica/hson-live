@@ -8,13 +8,11 @@ import { create_staged_livetree_in_runtime } from "../../creation/create-livetre
 import { qualify_exact_hson_graph } from "../../../../internal/exact-node-qualification.js";
 import { ELEM_TAG } from "../../../../core/constants.js";
 import { is_svg_context_tag } from "../../../../core/all-html-tags.js";
-import { parse_html } from "../../../transform/parsers/parse-html.js";
+import { from_svg_source, parse_html_input } from "../../../transform/parsers/html-source.window.js";
 import { TagName, HtmlTag, SvgTag, HtmlCreateHelper } from "../../../../types/livetree.types.js";
 import { SvgLiveTree } from "../../../../types/svg.types.js";
 import { HsonNode } from "../../../../core/types.js";
 import { admit_public_livetree_branch, admit_public_livetree_source } from "../../livetree.node-admission.js";
-import { decode_public_svg_source, standalone_svg_source } from "../../../transform/utils/html-utils/decode-public-svg-source.js";
-import { node_from_svg } from "../../../transform/utils/node-utils/node-from-svg.js";
 import { is_Node } from "../../../../core/node-guards.js";
 import {
   runtime_for_tree,
@@ -96,10 +94,7 @@ function parse_trusted_markup_to_hson(
   source: string,
   parserForTree: () => DomParserConstructor,
 ): HsonNode {
-  if (standalone_svg_source(source)) {
-    return node_from_svg(decode_public_svg_source(source, parserForTree(), "LiveTree.create"));
-  }
-  return parse_html(source);
+  return parse_html_input(source, false, parserForTree());
 }
 
 export function make_create_core(tree: LiveTree): CreateCore {
@@ -224,7 +219,7 @@ export function make_tree_create(tree: LiveTree): HtmlCreateHelper {
 }
 
 function parse_svg_fragment_to_hson(source: string, Parser: DomParserConstructor): HsonNode {
-  return node_from_svg(decode_public_svg_source(source, Parser, "LiveTree.create.svg"));
+  return from_svg_source(source, Parser);
 }
 
 /** Source preparation precedes any owner construction, including detached creation. @internal */

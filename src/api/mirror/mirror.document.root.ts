@@ -3,7 +3,7 @@ import { is_ordinary_element_node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
 import type { LiveMapDocumentMode } from "../../types/livemap.types.js";
 import { canonical_graph_equal } from "../livemap/livemap.document.install.js";
-import { SVG_NS } from "../transform/utils/node-utils/node-from-svg.js";
+import { SVG_NS } from "../transform/parsers/html-markup.js";
 import { get_el_for_node } from "../livetree/utils/node-map-helpers.js";
 import {
   DOCUMENT_MIRROR_DOM_MAPPING_MISMATCH_ERROR_CODE,

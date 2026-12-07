@@ -1,5 +1,6 @@
 // encode-html-tag.ts
 
+import { _throw_transform_err } from "../sys-utils/throw-transform-err.utils.js";
 import { EVERY_VSN, HTML_KEY_PREFIX } from "../../../../core/constants.js";
 
 
@@ -44,6 +45,8 @@ export function decode_html_key_tag(tag: string): string {
   const body = tag.slice(HTML_KEY_PREFIX.length);
 
   return body.replace(/_x([0-9A-Fa-f]+)-/g, (_m, hex: string) => {
-    return String.fromCodePoint(Number.parseInt(hex, 16));
+    const code = Number.parseInt(hex, 16);
+    if (code > 0x10ffff) _throw_transform_err("invalid encoded HTML key code point", "parse-html");
+    return String.fromCodePoint(code);
   });
 }

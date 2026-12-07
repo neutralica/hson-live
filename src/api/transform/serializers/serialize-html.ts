@@ -18,6 +18,7 @@ import { encode_html_key_tag } from '../utils/html-utils/encode-html-tag.js';
 import { can_melt_html_text_leaf, encode_html_raw_text, encode_html_text_leaf } from '../utils/html-utils/html-text-transport.js';
 
 const RAWTEXT = new Set(["style", "script"]);
+const RCDATA = new Set(["title", "textarea"]);
 
 /** Extract canonical RAWTEXT string leaves without merging their boundaries. */
 function raw_text_values(nodes: readonly (HsonNode | Primitive)[]): string[] {
@@ -117,8 +118,7 @@ function primitive_to_xml(p: Primitive): string {
  *
  * Default path (all other tags, including `_hson_arr`, `_hson_ii`, and normal HTML):
  * - Builds an opening tag `<tag ...>`:
- *   - Attributes come from `build_wire_attrs(node)`; for `<svg>`,
- *     ensures `xmlns` is set if missing.
+ *   - Attributes come from `build_wire_attrs(node)`.
  *   - Attribute values are escaped via `escape_attr`.
  * - Children:
  *   - RAWTEXT tags (`style`, `script`) use the reserved lexical codec for
@@ -135,7 +135,7 @@ function primitive_to_xml(p: Primitive): string {
  * @param node - Node or primitive to serialize.
  * @returns XML string representation of the node.
  */
-function serialize_xml_node(node: HsonNode | Primitive | undefined): string {
+function serialize_xml_node(node: HsonNode | Primitive | undefined, member = false, inheritedSvg = false): string {
   if (is_Primitive(node)) return primitive_to_xml(node);
   if (node === undefined) {
     _throw_transform_err('undefined node received', 'serialize_html', node);
@@ -146,8 +146,9 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined): string {
     $_content: content = [],
   } = node;
 
-  // NEW: wire-format tag for XML output
-  const tag = encode_html_key_tag(rawTag);
+  const tag = member ? encode_html_key_tag(rawTag) : rawTag;
+  const svg = inheritedSvg || tag.toLowerCase() === "svg";
+  const childSvg = svg && tag.toLowerCase() !== "foreignobject";
 
   // correct origin label for error
   if (
@@ -192,7 +193,7 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined): string {
             && !(is_Node(previous) && previous.$_tag === STR_TAG)
             && !(is_Node(next) && next.$_tag === STR_TAG)) return escape_html_text(value);
         }
-        return serialize_xml_node(child);
+        return serialize_xml_node(child, false, inheritedSvg);
       }).join("");
     }
 
@@ -212,7 +213,7 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined): string {
     // object cluster → each property becomes an HTML element
     case OBJ_TAG: {
       const props = (content as HsonNode[]) ?? [];
-      const inner = props.map(serialize_xml_node).join('\n');
+      const inner = props.map(prop => serialize_xml_node(prop, true)).join('\n');
       return `<${OBJ_TAG}>\n${inner}\n</${OBJ_TAG}>`;
     }
 
@@ -221,24 +222,25 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined): string {
 
   let openAttrs = `<${tag}`;
   const attrs = build_wire_attrs(node);
-  if (tag === "svg") {
-    // ensure default SVG ns on the root svg element if not present
-    if (!("xmlns" in attrs)) attrs.xmlns = "http://www.w3.org/2000/svg";
-  }
-
   for (const k of Object.keys(attrs).sort()) {
-    openAttrs += ` ${k}="${escape_attr(attrs[k])}"`;
+    const value = attrs[k];
+    openAttrs += !svg && k.toLowerCase() !== "style" && value === k
+      ? ` ${k}` : ` ${k}="${escape_attr(value)}"`;
   }
 
   const kids = (content as (HsonNode | Primitive)[]) ?? [];
 
   // One reserved lexical mode keeps all nonempty RAWTEXT bodies unambiguous.
   let inner: string;
-  if (RAWTEXT.has(tag.toLowerCase())) {
+  if (!svg && RAWTEXT.has(tag.toLowerCase())) {
     inner = encode_html_raw_text(raw_text_values(kids));
+  } else if (!svg && RCDATA.has(tag.toLowerCase())) {
+    const values = raw_text_values(kids);
+    const only = values.length === 1 ? values[0] : undefined;
+    inner = only !== undefined && can_melt_html_text_leaf(only) && !only.startsWith("/*hson-raw:")
+      ? escape_html_text(only) : encode_html_raw_text(values);
   } else {
-    inner = kids.map(ch => is_Node(ch) ? serialize_xml_node(ch as HsonNode)
-      : primitive_to_xml(ch as Primitive))
+    inner = kids.map(ch => serialize_xml_node(ch, false, childSvg))
       .join("");
   }
 
@@ -271,8 +273,7 @@ export function serialize_xml(node: HsonNode | Primitive | undefined): string {
  *      `_hson_arr`, `_hson_ii`, etc.).
  *
  * 4. HTML normalization:
- *    - Converts boolean attributes from `key="key"` to `key` using a regex
- *      replacement; this matches standard HTML boolean attribute semantics.
+ *    - Writes standalone presence flags in opening tags.
  *
  * 5. Finalization:
  *    - Returns the transport string without altering text data.
@@ -304,11 +305,5 @@ export function serialize_html(node: HsonNode | Primitive): string {
   // tree assertions throw if structure is off
   assert_invariants(clone, 'serialize_html');
 
-  const xmlString = serialize_xml(clone);
-
-  // HTML boolean attrs: key="key" → key
-  const htmlString = xmlString.replace(/\b([^\s=]+)="\1"/g, (match, name: string) => name.toLowerCase() === "style" ? match : name);
-
-  return htmlString;
-
+  return serialize_xml(clone);
 }

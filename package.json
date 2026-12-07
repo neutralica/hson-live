@@ -215,7 +215,6 @@
     "@federicocarboni/saxe": "0.8.0",
     "@types/ws": "^8.18.1",
     "dompurify": "^3.4.15",
-    "htmlparser2": "^10.0.0",
     "ws": "^8.21.1"
   }
 }
