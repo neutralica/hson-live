@@ -36,9 +36,9 @@
     "styleTexts": [
       "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"95ba3012585887b9127007191b24524f-m5exmpzd7\"]{color:var(--slide-color);}",
+      "[hson\\:style=\"88cde3340a5fd3a935edb0eb2f0e38eb-672g23pjy\"]{color:var(--slide-color);}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"95ba3012585887b9127007191b24524f-6ge8dz1sq\"]{color:var(--slide-color);}"
+      "[hson\\:style=\"88cde3340a5fd3a935edb0eb2f0e38eb-rf2d44a6w\"]{color:var(--slide-color);}"
     ],
     "stylePlacement": true,
     "draftSource": "client-local",
@@ -81,9 +81,9 @@
     "styleTexts": [
       "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"95ba3012585887b9127007191b24524f-m5exmpzd7\"]{color:var(--slide-color);}",
+      "[hson\\:style=\"88cde3340a5fd3a935edb0eb2f0e38eb-672g23pjy\"]{color:var(--slide-color);}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"95ba3012585887b9127007191b24524f-6ge8dz1sq\"]{color:var(--slide-color);}"
+      "[hson\\:style=\"88cde3340a5fd3a935edb0eb2f0e38eb-rf2d44a6w\"]{color:var(--slide-color);}"
     ],
     "stylePlacement": true,
     "draftSource": "client-local",
@@ -127,9 +127,9 @@
     "styleTexts": [
       "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"95ba3012585887b9127007191b24524f-eqxnhpf1d\"]{color:var(--slide-color);}",
+      "[hson\\:style=\"88cde3340a5fd3a935edb0eb2f0e38eb-gxcv8phej\"]{color:var(--slide-color);}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"95ba3012585887b9127007191b24524f-1j2hk7wj8\"]{color:var(--slide-color);}"
+      "[hson\\:style=\"88cde3340a5fd3a935edb0eb2f0e38eb-nfyebq92y\"]{color:var(--slide-color);}"
     ],
     "stylePlacement": true,
     "draftSource": "client-local",
@@ -178,9 +178,9 @@
     "styleTexts": [
       "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"95ba3012585887b9127007191b24524f-eqxnhpf1d\"]{color:var(--slide-color);}",
+      "[hson\\:style=\"88cde3340a5fd3a935edb0eb2f0e38eb-gxcv8phej\"]{color:var(--slide-color);}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"95ba3012585887b9127007191b24524f-1j2hk7wj8\"]{color:var(--slide-color);}"
+      "[hson\\:style=\"88cde3340a5fd3a935edb0eb2f0e38eb-nfyebq92y\"]{color:var(--slide-color);}"
     ],
     "stylePlacement": true,
     "draftSource": "client-local",

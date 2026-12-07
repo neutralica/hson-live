@@ -7,15 +7,15 @@ that directory. This worktree retains the implementation evidence and harness be
 ## Baseline and review
 
 - Integrated III-A `7cb22d987e6c6dea06ab0414b082f8bd3f66ea71`, tree `82c8e75f4780d2afcd077544dc2b47c52ab89eec`. The repository promotion check accepted the 72-phase receipt at `.git/validation-reports/2026-12-06T21-21-52.523Z-AvFuIv/certification.json`.
-- Approved production source `6fbc065d6b3f9063f8c900b3abee4c3866476b21`, tree `db674d9b56ea16dafb8a2cc36c672d4c55749b20`. Independent review recomputed SHA-256 `29ba6693301bba29c8ab03c5816db6f6deadda2f05b247ee653b9da777376f04` over the binary diff from III-A for `src`, `package.json`, and `package-lock.json`. Including `editors/vscode-hson/src` gives `1d9332652ccbc14f0bd685739cf00723816e065536383e68f7a68388c1a03861`.
-- Focused native controls include 47 inline Chrome assertions and script-disabled first paint, 44 reconciliation/reentrancy assertions, all hosted continuation cases, stylesheet ingress, and Document CSS. Node and actual Worker runs include 31 SSR subject cases, 43 portable QUAD cases, 56 scoped effect cases, 30 hosted H3B cases, and 11 hosted CSS authority cases in each engine.
+- Approved production source `320230f026bfa61fd33917d3f2ca8283ce48b25a`, tree `689fd7125dcc4abbda42f7e711f692fd6e370cf5`. Independent review recomputed SHA-256 `ba801a16c6824c51017082b33686ac04b87f3ce33454b3390321db67a0a8b997` over the binary diff from III-A for `src`, `package.json`, and `package-lock.json`. Including `editors/vscode-hson/src` gives `18c7de08aac3f969b17727012eedce8675b51d5eed32d468cb907046b7feebb7`.
+- Focused native controls include 47 inline Chrome assertions and script-disabled first paint, 44 reconciliation/reentrancy assertions, all hosted continuation cases, stylesheet ingress, and Document CSS. Node and actual Worker runs include 31 SSR subject cases, 43 portable QUAD cases, 56 scoped effect cases, 30 hosted H3B cases, and 11 hosted CSS authority cases in each engine. The packed public entrypoint control passed 17 checks including both exact inline forms, both fluent setters, and private declaration isolation.
 - The matching installed package receivers ran the actual Chrome Scout and Deck journeys. The candidate also ran overlapping structured rules in Chrome 158 and Firefox 161. Both native engines retained the exact moved element and accepted trusted input before and after current-cut replacement. The independently owned Data value survived. Both disposed their managed carriers.
 - Firefox’s installed app invoked a stalled updater on early preflight launches. An APFS copy with a fresh profile reached the loopback page and exposed WebDriver BiDi. This launch method passed the production package witness. Safari 18.6 refused the WebDriver session because remote automation is disabled. Safari acceptance was unexecuted. The repository’s native browser certification schedule uses Chrome.
 
 ## Production changes
 
-Git line accounting from III-A for `src` is +1,691 / −2,874, net −1,183.
-Including editor production source gives +1,694 / −2,876, net −1,182.
+Git line accounting from III-A for `src` is +1,692 / −2,874, net −1,182.
+Including editor production source gives +1,695 / −2,876, net −1,181.
 Declared dependencies fell from six to five, including the retained type package
 `@types/ws`. Executable direct dependencies fell from five to four. Runtime
 lock entries fell from sixteen to thirteen. The platform’s locked root install

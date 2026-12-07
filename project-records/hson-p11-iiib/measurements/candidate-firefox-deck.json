@@ -36,9 +36,9 @@
     "styleTexts": [
       "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"1409f2fde4bf09330d874dba2d871a20-40ghk8b9m\"]{color:var(--slide-color);}",
+      "[hson\\:style=\"93dd158b4fd84c167a5b7fabb1a915f4-014syh6a6\"]{color:var(--slide-color);}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"1409f2fde4bf09330d874dba2d871a20-8e5mxd99j\"]{color:var(--slide-color);}\n\n#left{--slide-color:rgb(9, 8, 7);}\n\n#left{--slide-color:rgb(10, 20, 30);}"
+      "[hson\\:style=\"93dd158b4fd84c167a5b7fabb1a915f4-txkyh0sjm\"]{color:var(--slide-color);}\n\n#left{--slide-color:rgb(9, 8, 7);}\n\n#left{--slide-color:rgb(10, 20, 30);}"
     ],
     "stylePlacement": true,
     "draftSource": "client-local",
@@ -81,9 +81,9 @@
     "styleTexts": [
       "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"1409f2fde4bf09330d874dba2d871a20-40ghk8b9m\"]{color:var(--slide-color);}",
+      "[hson\\:style=\"93dd158b4fd84c167a5b7fabb1a915f4-014syh6a6\"]{color:var(--slide-color);}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"1409f2fde4bf09330d874dba2d871a20-8e5mxd99j\"]{color:var(--slide-color);}\n\n#left{--slide-color:rgb(9, 8, 7);}\n\n#left{--slide-color:rgb(10, 20, 30);}"
+      "[hson\\:style=\"93dd158b4fd84c167a5b7fabb1a915f4-txkyh0sjm\"]{color:var(--slide-color);}\n\n#left{--slide-color:rgb(9, 8, 7);}\n\n#left{--slide-color:rgb(10, 20, 30);}"
     ],
     "stylePlacement": true,
     "draftSource": "client-local",
@@ -127,9 +127,9 @@
     "styleTexts": [
       "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"1409f2fde4bf09330d874dba2d871a20-qg45gdfbq\"]{color:var(--slide-color);}",
+      "[hson\\:style=\"93dd158b4fd84c167a5b7fabb1a915f4-c8hx5qajc\"]{color:var(--slide-color);}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"1409f2fde4bf09330d874dba2d871a20-qdj92bw5d\"]{color:var(--slide-color);}\n\n#left{--slide-color:rgb(9, 8, 7);}\n\n#left{--slide-color:rgb(10, 20, 30);}"
+      "[hson\\:style=\"93dd158b4fd84c167a5b7fabb1a915f4-n4ynqmz45\"]{color:var(--slide-color);}\n\n#left{--slide-color:rgb(9, 8, 7);}\n\n#left{--slide-color:rgb(10, 20, 30);}"
     ],
     "stylePlacement": true,
     "draftSource": "client-local",
@@ -178,9 +178,9 @@
     "styleTexts": [
       "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"1409f2fde4bf09330d874dba2d871a20-qg45gdfbq\"]{color:var(--slide-color);}",
+      "[hson\\:style=\"93dd158b4fd84c167a5b7fabb1a915f4-c8hx5qajc\"]{color:var(--slide-color);}",
       ":scope { border: 3px solid black }",
-      "[hson\\:style=\"1409f2fde4bf09330d874dba2d871a20-qdj92bw5d\"]{color:var(--slide-color);}\n\n#left{--slide-color:rgb(9, 8, 7);}\n\n#left{--slide-color:rgb(10, 20, 30);}"
+      "[hson\\:style=\"93dd158b4fd84c167a5b7fabb1a915f4-n4ynqmz45\"]{color:var(--slide-color);}\n\n#left{--slide-color:rgb(9, 8, 7);}\n\n#left{--slide-color:rgb(10, 20, 30);}"
     ],
     "stylePlacement": true,
     "draftSource": "client-local",
