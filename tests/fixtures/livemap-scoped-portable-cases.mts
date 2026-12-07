@@ -191,7 +191,7 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
     const labels = subjects.filter((s: { path: number[] }) => s.path.length === 13);
     assert.equal(labels.length, 2);
     [labels[0].name, labels[1].name] = [labels[1].name, labels[0].name];
-    assert.equal(equal(a, relationship), false);
+    assert.throws(() => equal(a, relationship), /must belong to its declared occurrence/);
   });
   check("sender payload, receiving issued identities and allocation exhaustion cannot acquire authority", () => {
     const input = scoped_portable_fixture_capture(), f = receiver();

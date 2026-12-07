@@ -60,6 +60,7 @@ export function remap_portable_document_css_identities(input: PortableDocumentSt
   return map_refs(input, subject => css_subject("portable", subject === "part-root" ? undefined : names.get(subject.name)));
 }
 
+/** Translate explicit subject records under the Library correspondence fence. @internal */
 export function translate_document_css_identities(input: PortableDocumentStylesheetRecord,
   direction: "outbound" | "inbound", correspondence: CssIdentityCorrespondence,
   _subjectsOnly = true, sameRuntime = false): PortableDocumentStylesheetRecord {

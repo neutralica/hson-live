@@ -408,6 +408,34 @@ await check("packed consumer resolves only curated package entrypoints", () => {
         }
         await import(entrypoint);
       }
+      const { default: assert } = await import("node:assert/strict");
+      const { hsonTransform, hsonLiveMap } = await import("hson-live");
+      const inline = [
+        ['<p style=""/>', true],
+        ['<p style=<>/>', false],
+        ['<p style=' + JSON.stringify(' color:red; color:blue; --content:"A & B" ') + '/>', true],
+        ['<p style=<backgroundColor "red" width <value -0 unit "px"> empty "">/>', false],
+      ];
+      function styleOf(transform) {
+        const node = transform.toNode().$_content[0];
+        return (node.$_tag === "_hson_elem" ? node.$_content[0] : node).$_attrs.style;
+      }
+      for (const [source, opaque] of inline) {
+        const transform = hsonTransform.fromHson(source);
+        const style = styleOf(transform);
+        assert.equal(typeof style === "string", opaque);
+        assert.deepEqual(styleOf(hsonTransform.fromHson(transform.toHson().serialize())), style);
+        assert.deepEqual(styleOf(hsonTransform.fromBinary(transform.toBinary().serialize())), style);
+        const htmlStyle = styleOf(hsonTransform.fromTrustedHtml(transform.toHtml().serialize()));
+        assert.equal(typeof htmlStyle, "string");
+        if (opaque) assert.equal(htmlStyle, style);
+      }
+      const structured = hsonTransform.fromHson('<p style=<color "red" width <value 2 unit "px">>/>');
+      assert.equal(styleOf(hsonTransform.fromTrustedHtml(structured.toHtml().serialize())), "color: red; width: 2px");
+      const page = hsonLiveMap.create({ page: { document: "<nav/>" } }).doc.must("page");
+      page.css.sel("nav").setProp("background-color", "red");
+      page.css.sel("nav").set.backgroundColor("blue");
+      assert.ok(page.css.snapshot().includes("nav{background-color:blue;}"));
       const { locus } = await import("hson-live/livemap");
       if (typeof locus.create !== "function" || "resume" in locus || "checkpoint" in locus) {
         throw new Error("Packed Locus namespace has the wrong construction operations");
