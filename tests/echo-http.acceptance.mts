@@ -101,15 +101,23 @@ try {
   echo.dispose();
 
   // The borrowed transport can be retried immediately after continuation
-  // rolls back. Hold the old detach reply while admitting the reattachment.
-  {
+  // rolls back, under either ordering at the HTTP authority.
+  for (const order of ["detach first", "attach first", "cancel retry"] as const) {
     const session = await locus.session.create({ libraries: ["state"] },
       { connection: { principalId: "development-anonymous" } });
+    const detachSent = Promise.withResolvers<void>(), allowDetach = Promise.withResolvers<void>();
     const detachArrived = Promise.withResolvers<void>(), releaseDetach = Promise.withResolvers<void>();
     const reattachArrived = Promise.withResolvers<void>(), releaseReattach = Promise.withResolvers<void>();
+    const signal = new AbortController();
     const transport = hsonLiveMap.echo.transport.http({ endpoint, fetch: async (input, init) => {
-      const response = await fetch(input, init);
       const request = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      if (request?.id === "detach-in-flight") {
+        detachSent.resolve();
+        if (order === "attach first") await allowDetach.promise;
+      }
+      const wireRequest = order === "cancel retry" && request?.id === "attach-in-flight"
+        ? { ...init, signal: undefined } : init;
+      const response = await fetch(input, wireRequest);
       if (request?.id === "detach-in-flight") {
         detachArrived.resolve();
         await releaseDetach.promise;
@@ -126,21 +134,26 @@ try {
       });
       assert.equal(attached.kind === "response" && attached.outcome.type, "session-attached");
       const detaching = transport.operations.submit({ type: "session-detach", id: "detach-in-flight" });
-      await detachArrived.promise;
+      await (order === "attach first" ? detachSent.promise : detachArrived.promise);
       const reattaching = transport.operations.submit({
         type: "session-attach", id: "attach-in-flight", credential: session.credential!,
-      });
+      }, { signal: signal.signal });
       await reattachArrived.promise;
+      allowDetach.resolve();
+      await detachArrived.promise;
       releaseDetach.resolve();
       const detached = await detaching;
-      assert.equal(detached.kind === "response" && detached.outcome.type, "session-detached");
+      assert.equal(detached.kind === "response" ? detached.outcome.type : detached.kind,
+        order === "attach first" ? "uncertain" : "session-detached");
+      if (order === "cancel retry") signal.abort();
       releaseReattach.resolve();
       const reattached = await reattaching;
-      assert.equal(reattached.kind === "response" && reattached.outcome.type, "session-attached");
+      assert.equal(reattached.kind === "response" ? reattached.outcome.type : reattached.kind,
+        order === "cancel retry" ? "uncertain" : "session-attached");
       const ready = await transport.operations.submit({ type: "action-status", id: "after-attach",
         clientId: "client", requestId: "request" });
-      assert.equal(ready.kind, "response");
-    } finally { releaseDetach.resolve(); releaseReattach.resolve(); transport.dispose(); session.revoke(); }
+      assert.equal(ready.kind, order === "cancel retry" ? "not-submitted" : "response");
+    } finally { allowDetach.resolve(); releaseDetach.resolve(); releaseReattach.resolve(); transport.dispose(); session.revoke(); }
   }
 
   const retained = await locus.session.create({ libraries: ["state", "ui"] },

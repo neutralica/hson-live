@@ -42,14 +42,15 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
   const syncEndpoint = endpoint === "/" ? "/sync" : `${endpoint}/sync`;
   const listeners = new Set<(event: EchoAttachmentEvent) => void>();
   const requests = new Set<AbortController>();
-  let detachRequest: Readonly<{ controller: AbortController; stopDeadline: () => void; startDeadline: () => void }> | undefined;
+  let detachRequest: Readonly<{
+    controller: AbortController; generation: number; stopDeadline: () => void; startDeadline: () => void;
+  }> | undefined;
   let capability: string | undefined;
   let sessionId: string | undefined;
   let epoch: number | undefined;
   let physical: Physical | undefined;
   let generation = 0;
   let attachmentGeneration = 0;
-  let acknowledgedDetachGeneration: number | undefined;
   let disposed = false;
   let ownerReleased = false;
   let controlRetry: ReturnType<typeof setTimeout> | undefined;
@@ -64,13 +65,16 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
   };
   const currentAttachment = (token: string, expectedGeneration: number): boolean =>
     !disposed && !ownerReleased && capability === token && attachmentGeneration === expectedGeneration;
-  const fence = (explicit = false): void => {
-    if (capability === undefined) return;
-    const fencedSession = sessionId, fencedEpoch = epoch;
+  const retireAttachment = (): void => {
     capability = undefined;
     attachmentGeneration += 1;
     stopHeartbeat();
     stopPhysical(Object.freeze({ kind: "cancelled" }));
+  };
+  const fence = (explicit = false): void => {
+    if (capability === undefined) return;
+    const fencedSession = sessionId, fencedEpoch = epoch;
+    retireAttachment();
     if (explicit && fencedSession !== undefined && fencedEpoch !== undefined) {
       emit(Object.freeze({ kind: "fenced", sessionId: fencedSession, epoch: fencedEpoch }));
     } else {
@@ -170,10 +174,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
   }
 
   function suspendOwner(): void {
-    capability = undefined;
-    attachmentGeneration += 1;
-    stopPhysical(Object.freeze({ kind: "cancelled" }));
-    stopHeartbeat();
+    retireAttachment();
     if (controlRetry !== undefined) { clearTimeout(controlRetry); controlRetry = undefined; }
     // A finite detach can finish sending the Session into its disconnection
     // grace period. It cannot revive the suspended transport's attachment.
@@ -189,7 +190,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
     const establishing = request.type === "session-create" || request.type === "session-attach";
     if (!establishing && capability === undefined) return Object.freeze({ kind: "not-submitted" });
     const sentToken = capability;
-    const sentGeneration = attachmentGeneration;
+    let sentGeneration = attachmentGeneration;
     let body: string;
     try {
       body = encodeEndpointMessage(request);
@@ -214,15 +215,29 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
       operationOptions?.signal?.removeEventListener("abort", abort);
       return Object.freeze({ kind: "not-submitted", cause: operationOptions?.signal?.reason });
     }
+    if (request.type === "session-attach" && sentToken !== undefined && detachRequest?.generation === sentGeneration
+      && currentAttachment(sentToken, sentGeneration)) {
+      // A caller can reuse this transport after starting an earlier detach.
+      // Retire the exact previous capability before sending the new attach,
+      // so neither a late acknowledgment nor a rejection can fence the retry.
+      sentGeneration += 1;
+      retireAttachment();
+      if (disposed || ownerReleased || controller.signal.aborted || attachmentGeneration !== sentGeneration) {
+        operationOptions?.signal?.removeEventListener("abort", abort);
+        return Object.freeze({ kind: "not-submitted", cause: controller.signal.reason });
+      }
+    }
     requests.add(controller);
     let detachDeadline: ReturnType<typeof setTimeout> | undefined;
     if (request.type === "session-detach") detachRequest = {
       controller,
+      generation: sentGeneration,
       stopDeadline: () => { clearTimeout(detachDeadline); },
       startDeadline: () => { detachDeadline ??= setTimeout(() => controller.abort(), HEARTBEAT_TIMEOUT_MS); },
     };
     try {
       const response = await fetcher(endpoint, init);
+      if (controller.signal.aborted) throw controller.signal.reason;
       if (response.status === 403) {
         if (!establishing && sentToken !== undefined && currentAttachment(sentToken, sentGeneration)
           && response.headers.get("x-hson-attachment-state") === "invalid") fence();
@@ -232,22 +247,21 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
         cause: new Error(`HTTP Echo request failed (${response.status}).`) });
       if (responseType(response) !== "application/json") throw new Error("HTTP Echo finite response has an invalid content type.");
       const raw = await boundedText(response);
+      if (controller.signal.aborted) throw controller.signal.reason;
       const outcome = decodeEndpointMessage(raw, LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT);
       if (outcome === undefined || outcome.type === "session-fenced" || outcome.id !== request.id) {
         throw new Error("HTTP Echo finite response is malformed.");
       }
       if (outcome.type === "session-created" || outcome.type === "session-attached") {
-        // An acknowledged detach of the exact prior attachment can arrive
-        // while its reattachment is in flight. It does not fence the new one.
-        const followedDetach = request.type === "session-attach" && outcome.type === "session-attached"
-          && capability === undefined && acknowledgedDetachGeneration === sentGeneration
-          && attachmentGeneration === sentGeneration + 1;
-        if (disposed || ownerReleased || (attachmentGeneration !== sentGeneration && !followedDetach)) {
+        if (disposed || ownerReleased || attachmentGeneration !== sentGeneration) {
           throw new Error("HTTP Echo attachment response is no longer current.");
         }
         const token = response.headers.get(CAPABILITY_HEADER);
         if (token === null || !/^[a-f0-9]{64}$/u.test(token)) throw new Error("HTTP Echo attachment capability is missing.");
         stopPhysical(Object.freeze({ kind: "cancelled" }));
+        if (disposed || ownerReleased || controller.signal.aborted || attachmentGeneration !== sentGeneration) {
+          throw new Error("HTTP Echo attachment was displaced while releasing its previous stream.");
+        }
         capability = token;
         attachmentGeneration += 1;
         sessionId = outcome.sessionId;
@@ -257,11 +271,11 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
         void startControl();
       } else if (outcome.type === "session-detached" || outcome.type === "session-ended") {
         if (sentToken !== undefined && currentAttachment(sentToken, sentGeneration)) {
-          if (outcome.type === "session-detached") acknowledgedDetachGeneration = sentGeneration;
-          capability = undefined;
-          attachmentGeneration += 1;
-          stopHeartbeat();
-          stopPhysical(Object.freeze({ kind: "cancelled" }));
+          const expectedRequest = outcome.type === "session-detached" ? "session-detach" : "session-goodbye";
+          if (request.type !== expectedRequest || outcome.sessionId !== sessionId || outcome.epoch !== epoch) {
+            throw new Error("HTTP Echo attachment release response is incompatible.");
+          }
+          retireAttachment();
         }
       }
       return Object.freeze({ kind: "response", outcome });

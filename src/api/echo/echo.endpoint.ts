@@ -239,7 +239,11 @@ export function create_echo_endpoint_internal<TActions extends LocusActionPayloa
     active = false;
     const stop = stopAttachmentEvents;
     stopAttachmentEvents = undefined;
-    try { stop?.(); } finally { interrupt(); }
+    const failures: unknown[] = [];
+    try { stop?.(); } catch (cause) { failures.push(cause); }
+    try { interrupt(); } catch (cause) { failures.push(cause); }
+    if (failures.length > 1) throw new AggregateError(failures, "Echo disconnect cleanup failed.");
+    if (failures.length === 1) throw failures[0];
   }
 
   function interrupt(cause?: unknown): void {
