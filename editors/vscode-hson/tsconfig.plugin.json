@@ -1,3 +1,8 @@
 {
-  "extends": "./src/tsserver-plugin/tsconfig.json"
+  "extends": "./src/tsserver-plugin/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "#hson-html-source": ["../../src/api/transform/parsers/html-source.headless.ts"]
+    }
+  }
 }

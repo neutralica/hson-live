@@ -6,4 +6,5 @@
 - Reader qualification checkpoint `b3a414c2af7c68640a74299dd2e4d0091b4014da` covers the exact Saxe release on four hosts.
 - Consolidated conversion and removed the seven root parser-family lock records. Native, Worker and headless witnesses exercise the same acceptance and graph rules.
 - Independent source, security, Scout delivery and integrated production reviews passed after targeted repairs. Retained the review and exact packed measurements in this project.
-- The final records commit is the certification target. The exact certification and promotion result is issued separately by the certification runner. Integration is an owner decision.
+- The first exact run exposed a legacy editor type-check resolver gap for the private package import. The repository-only plugin type-check config now maps that internal specifier to its capability type. Both editor type projects and the HSON diagnostic gate passed on rerun.
+- The final candidate commit is the certification target. The exact certification and promotion result is issued separately by the certification runner. Integration is an owner decision.
