@@ -7,12 +7,14 @@ import type {
 } from "./browser-realization-plan.js";
 import { is_html_void_element } from "./browser-realization-plan.js";
 
+export type ObserveRealizedElement = (element: BrowserRealizationElement | BrowserRealizationWrapper) => void;
+
 /** Serialize only derived browser realization data; this module has no DOM dependency. @internal */
-export function serialize_browser_realization(plan: BrowserRealizationPlan): string {
+export function serialize_browser_realization(plan: BrowserRealizationPlan, observe?: ObserveRealizedElement): string {
   if (plan.parserClosure !== "verified") {
     throw new Error("Internal invariant: SSR serialization requires a parser-closed browser realization plan.");
   }
-  const body = plan.roots.map(node => serialize_node(node)).join("");
+  const body = plan.roots.map(node => serialize_node(node, false, observe)).join("");
   const root = plan.roots.length === 1 ? plan.roots[0] : undefined;
   return root?.kind === "element" && root.namespace === "html" && root.localName === "html"
     ? `<!doctype html>${body}`
@@ -24,13 +26,15 @@ export function serialize_browser_snapshot(nodes: readonly BrowserRealizationNod
   return nodes.map(node => serialize_node(node, true)).join("");
 }
 
-function serialize_node(node: BrowserRealizationNode, snapshot = false): string {
+function serialize_node(node: BrowserRealizationNode, snapshot: boolean, observe?: ObserveRealizedElement): string {
   if (node.kind === "text") return serialize_text(node);
   if (node.kind === "marker") return `<!--${node.value}-->`;
-  return serialize_element(node, snapshot);
+  observe?.(node);
+  return serialize_element(node, snapshot, observe);
 }
 
-function serialize_element(node: BrowserRealizationElement | BrowserRealizationWrapper, snapshot: boolean): string {
+function serialize_element(node: BrowserRealizationElement | BrowserRealizationWrapper,
+  snapshot: boolean, observe: ObserveRealizedElement | undefined): string {
   const attrs = node.attrs.map((attr) => ` ${attr.name}="${escape_attr(attr.value)}"`).join("");
   const open = `<${node.localName}${attrs}>`;
   if (node.namespace === "html" && is_html_void_element(node.localName)) {
@@ -39,7 +43,7 @@ function serialize_element(node: BrowserRealizationElement | BrowserRealizationW
     }
     return open;
   }
-  const body = node.children.map(child => serialize_node(child, snapshot)).join("");
+  const body = node.children.map(child => serialize_node(child, snapshot, observe)).join("");
   // HTML suppresses one initial LF in these hosts, even when character-referenced.
   const first = node.children.find(child => child.kind !== "text" || child.value !== "");
   const leading = snapshot && node.namespace === "html" && ["textarea", "pre", "listing"].includes(node.localName)

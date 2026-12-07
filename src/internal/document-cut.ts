@@ -4,7 +4,7 @@ import type { BrowserRealizationHtml } from "../api/ssr/ssr.types.js";
 import { plan_browser_realization } from "./browser-realization/browser-realization-plan.js";
 import { plan_managed_document_css } from "./browser-realization/managed-document-css.js";
 import { decode_portable_document_stylesheet, render_portable_document_stylesheet_carriers } from "./css/portable-document-stylesheet.js";
-import { serialize_browser_realization } from "./browser-realization/browser-realization-serialize.js";
+import { serialize_browser_realization, type ObserveRealizedElement } from "./browser-realization/browser-realization-serialize.js";
 import { DocumentSsrError } from "./document-cut.error.js";
 import type { PortableDocumentQuads } from "../types/livemap.types.js";
 import { plan_portable_document_subjects } from "./browser-realization/portable-document-subjects.js";
@@ -17,7 +17,7 @@ export function realize_captured_document(library: Readonly<{
   css?: AuthorityProjectionSnapshot["libraries"][number]["css"];
   quads?: PortableDocumentQuads;
   scopes?: AuthorityProjectionSnapshot["libraries"][number]["scopes"];
-}>): BrowserRealizationHtml {
+}>, observe?: ObserveRealizedElement): BrowserRealizationHtml {
   let root: HsonNode;
   try {
     root = decode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES);
@@ -30,10 +30,11 @@ export function realize_captured_document(library: Readonly<{
   const quads = library.scopes === undefined ? library.quads
     : [...library.scopes.subjects].sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
   return realize_document(root, css,
-    document_css_subject_identities(library.css!, "inbound").length ? { quads } : undefined);
+    document_css_subject_identities(library.css!, "inbound").length ? { quads } : undefined, observe);
 }
 
-export function realize_document(root: HsonNode, css: readonly string[] = [], subjects?: Readonly<{ quads?: PortableDocumentQuads }>): BrowserRealizationHtml {
+export function realize_document(root: HsonNode, css: readonly string[] = [],
+  subjects?: Readonly<{ quads?: PortableDocumentQuads }>, observe?: ObserveRealizedElement): BrowserRealizationHtml {
   try {
     const browser = plan_browser_realization(root);
     const addressed = subjects === undefined ? browser : plan_portable_document_subjects(browser, root, subjects.quads);
@@ -41,7 +42,7 @@ export function realize_document(root: HsonNode, css: readonly string[] = [], su
     if (plan.roots.length !== 1 || plan.roots[0]?.kind !== "element") {
       throw new Error("Document SSR requires exactly one ordinary canonical document root.");
     }
-    return serialize_browser_realization(plan) as BrowserRealizationHtml;
+    return serialize_browser_realization(plan, observe) as BrowserRealizationHtml;
   } catch (cause) {
     throw new DocumentSsrError(
       "realize",
@@ -55,7 +56,10 @@ export function realize_document(root: HsonNode, css: readonly string[] = [], su
 export function cut_hosted_projection(
   snapshot: AuthorityProjectionSnapshot,
   selected: string,
-): Readonly<{ html: BrowserRealizationHtml; libs: AuthorityProjectionSnapshot; document: string }> {
+): Readonly<{
+  capture: Readonly<{ html: BrowserRealizationHtml; libs: AuthorityProjectionSnapshot; document: string }>;
+  scoutBaseVerified: boolean;
+}> {
   if (typeof selected !== "string") {
     throw new DocumentSsrError("select", "A session HTML document selection is required.");
   }
@@ -63,6 +67,20 @@ export function cut_hosted_projection(
   if (library === undefined) {
     throw new DocumentSsrError("select", "The requested session HTML document is unavailable.");
   }
-  return Object.freeze({ html: realize_captured_document(library),
-    libs: snapshot, document: selected });
+  let scoutBaseVerified = true;
+  const html = realize_captured_document(library, element => {
+    if (!scoutBaseVerified || element.localName.toLowerCase() !== "base") return;
+    const href = element.attrs.find(attr => attr.name.toLowerCase() === "href")?.value;
+    if (href !== undefined) scoutBaseVerified = scout_base_preserves_origin(href);
+  });
+  return Object.freeze({ capture: Object.freeze({ html, libs: snapshot, document: selected }), scoutBaseVerified });
+}
+
+// The response origin is unknown at capture. Verify that the origin-relative
+// loader and endpoint remain same-origin for each lowered base in the final plan.
+function scout_base_preserves_origin(href: string): boolean {
+  if (href.startsWith("//") || /[^A-Za-z0-9_./?#=&%\-]/.test(href)) return false;
+  const origin = "https://scout.invalid";
+  try { return new URL(href, origin).origin === origin; }
+  catch { return false; }
 }

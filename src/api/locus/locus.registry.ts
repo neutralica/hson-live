@@ -190,8 +190,9 @@ export function create_registry_locus_internal<
           initializerDigest: effective.initializerDigest,
         });
         if (html === undefined) return base;
-        const captured = Object.freeze({ ...base, ...cut_hosted_projection(snapshot, html) });
-        register_scout_capture(captured, session, () => {
+        const { capture, scoutBaseVerified } = cut_hosted_projection(snapshot, html);
+        const captured = Object.freeze({ ...base, ...capture });
+        register_scout_capture(captured, session, scoutBaseVerified, () => {
           const current = authority.sessions.projection(sessionId);
           if (disposed || authority.sessions.key(sessionId) !== key
             || current === undefined || !authorizes_scout_capture(current, effective)) {

@@ -170,6 +170,7 @@ export async function scout_delivery_cases(): Promise<void> {
       assert.throws(() => scout_delivery_session(session, captured), { code: 'LOCUS_PROJECTION_UNAVAILABLE' });
       assert.doesNotThrow(() => scout_delivery_session(session, session.now({ html: 'page' })));
     } finally { scoped.dispose(); }
+    await base_capture_regressions();
     events.case_end("capture-current", "pass");
     events.case_begin("lease-regressions", "Stale callbacks, disposal and scheduler failure");
     await lease_regressions();
@@ -226,11 +227,43 @@ async function lease_regressions(): Promise<void> {
       assert.equal(cancelled, 1);
     } finally { transport?.dispose(); binding?.dispose(); authority.dispose(); }
   }
-  for (const href of ['https://foreign.invalid/', '//foreign.invalid/', 'https://same-origin-unknown.test/']) {
-    const authority = hsonLiveMap.locus.create({page:{document:`<html <head <base href="${href}"/>/> <body/>/>`,access:'shared'},ui:{parts:{scout:{kind:'document',document:'<hson-scout hson:part hidden "%{payload}"/>'}},access:'private'}},{authorizeProjection:()=>({libraries:['page']})});
-    try { const session = await authority.session.create({libraries:['page']});
-      assert.throws(()=>deliver_scout(session,session.now({html:'page'}),authority.parts.ui.scout,{endpoint:'/_hson',module:'/scout-auto.js'}), /relative base/);
-      assert.equal(authority.session.debug().activeSessionCount,0);
+}
+
+async function base_capture_regressions(): Promise<void> {
+  const paths = { endpoint: '/_hson', module: '/scout-auto.js' };
+  for (const [bases, unsafeIndex] of [
+    ['<base href="https://foreign.invalid/"/>', 0],
+    ['<base href="//foreign.invalid/"/>', 0],
+    ['<base href="//scout.invalid/"/>', 0],
+    ['<base href="https://same-origin-unknown.test/"/>', 0],
+    ['<base href="/prior-safe/"/> <base href="//foreign.invalid/"/>', 1],
+  ] as const) {
+    const authority = hsonLiveMap.locus.create({
+      page: { document: `<html <head ${bases}/> <body/>/>`, access: 'shared' },
+    }, { authorizeProjection: () => ({ libraries: ['page'] }) });
+    try {
+      const session = await authority.session.create({ libraries: ['page'] });
+      const unsafe = session.now({ html: 'page' });
+      await authority.stage(writer => {
+        writer.doc.page.at([0, unsafeIndex]).asElement().attrs.set('href', '/now-safe/');
+      });
+      assert.throws(() => deliver_scout(session, unsafe, paths), /relative base/);
+      assert.equal(authority.session.debug().activeSessionCount, 0, 'Refusal revokes the claimed session');
     } finally { authority.dispose(); }
   }
+
+  const authority = hsonLiveMap.locus.create({
+    page: { document: '<html <head <base href="/assets/?a=1&b=2"/>/> <body <p "<base href=//foreign.invalid/>"/>/>/>', access: 'shared' },
+  }, { authorizeProjection: () => ({ libraries: ['page'] }) });
+  try {
+    const session = await authority.session.create({ libraries: ['page'] });
+    const safe = session.now({ html: 'page' });
+    assert.match(safe.html, /<base href="\/assets\/\?a=1&amp;b=2">/);
+    assert.match(safe.html, /&lt;base href=\/\/foreign\.invalid\/>/);
+    assert.equal(Object.hasOwn(safe, 'scoutBaseVerified'), false);
+    await authority.stage(writer => writer.doc.page.at([0, 0]).asElement().attrs.set('href', '//foreign.invalid/'));
+    const ongoing = await deliver_scout(session, safe, paths).text();
+    assert.ok(ongoing.startsWith(safe.html.slice(0, -7)));
+    assert.doesNotMatch(ongoing, /<base href="\/\/foreign/);
+  } finally { authority.dispose(); }
 }

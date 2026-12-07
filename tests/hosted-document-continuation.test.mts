@@ -80,7 +80,7 @@ async function checkAcceptance() {
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, writableDocuments: ["page"] }) });
     const sessionId = await locus.create_session({ libraries: ["page"] });
     const effective = locus.sessions.projection(sessionId)!;
-    const now = Object.freeze({ ...cut_hosted_projection(capture_selected_authority_projection_snapshot(map, effective), "page"),
+    const now = Object.freeze({ ...cut_hosted_projection(capture_selected_authority_projection_snapshot(map, effective), "page").capture,
       format: "hson-locus-session-now", sessionBinding: locus.sessions.binding(sessionId)!,
       local: [], initializerDigest: locus_local_initializer_digest([]) });
     assert.doesNotMatch(now.html, /hson:quid/);

@@ -1,4 +1,3 @@
-import { Parser } from "htmlparser2";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusSession, LocusSessionHtmlNow } from "../../types/locus.core.types.js";
 import type { HsonAuthored } from "../transform/transform.types.js";
@@ -32,18 +31,9 @@ export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow,
   let claimed = false;
   try {
     owner.begin(() => { claimed = true; });
-    // Without a trusted response origin an absolute base cannot be proved safe.
-    // Relative bases preserve the document origin for our origin-relative loader.
-    const parser = new Parser({ onopentag(name, attrs) {
-      if (name === "base" && Object.hasOwn(attrs, "href")) {
-        const href = attrs.href;
-        if (!/^[A-Za-z0-9_./?#=&%\-]*$/.test(href)
-          || new URL(href, "https://scout.invalid/").origin !== "https://scout.invalid") {
-          throw new Error("Scout delivery cannot verify an absolute or foreign HTML base; use a relative base href for standard delivery.");
-        }
-      }
-    } });
-    parser.end(now.html);
+    if (!owner.scoutBaseVerified) {
+      throw new Error("Scout delivery cannot verify an absolute or foreign HTML base; use a relative base href for standard delivery.");
+    }
     const paths = delivery.length === 1 ? delivery[0] : delivery[1];
     const endpoint = ignition_path(paths.endpoint), module = ignition_path(paths.module);
     const token = session.credential;

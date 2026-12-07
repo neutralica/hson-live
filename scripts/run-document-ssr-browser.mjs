@@ -184,7 +184,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures, writableDocuments: ["page"] }) });
     const quadSessionId = await quadLocus.create_session({ libraries: ["page"], systemFeatures: ["interactions"] });
     const quadHostedCut = { ...cut_hosted_projection(capture_selected_authority_projection_snapshot(quadMap,
-      quadLocus.sessions.projection(quadSessionId)), "page"), format: "hson-locus-session-now",
+      quadLocus.sessions.projection(quadSessionId)), "page").capture, format: "hson-locus-session-now",
       sessionBinding: quadLocus.sessions.binding(quadSessionId), local: [], initializerDigest: locus_local_initializer_digest([]) };
     const quadServerQuids = ["root", "target"].map(name => lookup_document_quad_internal(quadMap.doc.must("page"), name).quid);
     // Ordinary retained history is available. Recovery must still reconcile this
@@ -229,7 +229,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
       if (url.pathname === "/__quad-current") {
         response.writeHead(200, { "content-type": "application/json" });
         response.end(JSON.stringify({ ...quadHostedCut, ...cut_hosted_projection(capture_selected_authority_projection_snapshot(quadMap,
-          quadLocus.sessions.projection(quadSessionId)), "page") }));
+          quadLocus.sessions.projection(quadSessionId)), "page").capture }));
         return;
       }
       if (url.pathname === "/__quad-incompatible") {
