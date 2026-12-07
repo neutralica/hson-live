@@ -216,7 +216,10 @@ try {
       for (let recovery = 0; recovery < 2; recovery++) {
         const previousTree = currentBinding.tree;
         await fetch("/__quad-reconcile");
-        for (let attempt = 0; attempt < 100 && currentBinding.tree === previousTree; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+        for (let attempt = 0; attempt < 100
+          && (currentBinding.tree === previousTree || quadGrafted.echo.sync.status !== "caught_up"); attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
         check(`binding ${bindingRound} recovery ${recovery} retires old handle and keeps Element`, currentBinding.mirror.status === "active"
           && previousTree.isDisposed && currentBinding.tree !== previousTree && currentBinding.tree.dom.el() === quadRoot
           && get_node_for_el(quadRoot) === subject_for_tree(currentBinding.tree)
