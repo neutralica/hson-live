@@ -1,0 +1,595 @@
+{
+  "mode": "managed",
+  "browser": "Chrome/158.0.8127.108",
+  "overlap": false,
+  "node": "v22.20.0",
+  "esbuild": "0.28.2",
+  "serverAuthored": true,
+  "privateSourceAbsent": true,
+  "executions": [
+    "next",
+    "after-reset"
+  ],
+  "first": {
+    "rootRetained": true,
+    "connected": "attached",
+    "mirror": "active",
+    "revision": 0,
+    "value": null,
+    "title": "Initial",
+    "order": [
+      "left",
+      "right"
+    ],
+    "colors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "beforeColors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "originalLeft": true,
+    "originalInput": true,
+    "originalStyleOrder": true,
+    "styleCount": 5,
+    "styleTexts": [
+      "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
+      ":scope { border: 3px solid black }",
+      "[hson\\:style=\"34c815b5cf2f96ce5f49cdb63fb9f008-nkzhd71ef\"]{color:var(--slide-color);}",
+      ":scope { border: 3px solid black }",
+      "[hson\\:style=\"34c815b5cf2f96ce5f49cdb63fb9f008-3ej594ty6\"]{color:var(--slide-color);}"
+    ],
+    "stylePlacement": true,
+    "draftSource": "client-local",
+    "draft": 23,
+    "localStillIndependent": true,
+    "firstSubjectActive": true,
+    "currentSubjectActive": true,
+    "trusted": false,
+    "feeds": [
+      [
+        "recovery-plan",
+        "recovery-caught-up"
+      ]
+    ],
+    "failures": []
+  },
+  "moved": {
+    "rootRetained": true,
+    "connected": "attached",
+    "mirror": "active",
+    "revision": 1,
+    "value": "next",
+    "title": "Initial",
+    "order": [
+      "right",
+      "left"
+    ],
+    "colors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "beforeColors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "originalLeft": true,
+    "originalInput": true,
+    "originalStyleOrder": true,
+    "styleCount": 5,
+    "styleTexts": [
+      "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
+      ":scope { border: 3px solid black }",
+      "[hson\\:style=\"34c815b5cf2f96ce5f49cdb63fb9f008-nkzhd71ef\"]{color:var(--slide-color);}",
+      ":scope { border: 3px solid black }",
+      "[hson\\:style=\"34c815b5cf2f96ce5f49cdb63fb9f008-3ej594ty6\"]{color:var(--slide-color);}"
+    ],
+    "stylePlacement": true,
+    "draftSource": "client-local",
+    "draft": 23,
+    "localStillIndependent": true,
+    "firstSubjectActive": true,
+    "currentSubjectActive": true,
+    "trusted": true,
+    "feeds": [
+      [
+        "recovery-plan",
+        "recovery-caught-up",
+        "commit"
+      ]
+    ],
+    "failures": []
+  },
+  "recovered": {
+    "rootRetained": true,
+    "connected": "attached",
+    "mirror": "active",
+    "revision": 2,
+    "value": "next",
+    "title": "Current cut",
+    "order": [
+      "right",
+      "left"
+    ],
+    "colors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "beforeColors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "originalLeft": false,
+    "originalInput": false,
+    "originalStyleOrder": true,
+    "styleCount": 5,
+    "styleTexts": [
+      "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
+      ":scope { border: 3px solid black }",
+      "[hson\\:style=\"34c815b5cf2f96ce5f49cdb63fb9f008-ewvhj7e51\"]{color:var(--slide-color);}",
+      ":scope { border: 3px solid black }",
+      "[hson\\:style=\"34c815b5cf2f96ce5f49cdb63fb9f008-fb1h7k2nw\"]{color:var(--slide-color);}"
+    ],
+    "stylePlacement": true,
+    "draftSource": "client-local",
+    "draft": 23,
+    "localStillIndependent": true,
+    "firstSubjectActive": false,
+    "currentSubjectActive": true,
+    "trusted": true,
+    "feeds": [
+      [
+        "recovery-plan",
+        "recovery-caught-up",
+        "commit"
+      ],
+      [
+        "recovery-plan",
+        "recovery-snapshot",
+        "recovery-caught-up"
+      ]
+    ],
+    "failures": []
+  },
+  "beforeDispose": {
+    "rootRetained": true,
+    "connected": "attached",
+    "mirror": "active",
+    "revision": 3,
+    "value": "after-reset",
+    "title": "Current cut",
+    "order": [
+      "right",
+      "left"
+    ],
+    "colors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "beforeColors": [
+      "rgb(10, 20, 30)",
+      "rgb(40, 50, 60)"
+    ],
+    "originalLeft": false,
+    "originalInput": false,
+    "originalStyleOrder": true,
+    "styleCount": 5,
+    "styleTexts": [
+      "#left{--slide-color:rgb(10,20,30)} #right{--slide-color:rgb(40,50,60)}",
+      ":scope { border: 3px solid black }",
+      "[hson\\:style=\"34c815b5cf2f96ce5f49cdb63fb9f008-ewvhj7e51\"]{color:var(--slide-color);}",
+      ":scope { border: 3px solid black }",
+      "[hson\\:style=\"34c815b5cf2f96ce5f49cdb63fb9f008-fb1h7k2nw\"]{color:var(--slide-color);}"
+    ],
+    "stylePlacement": true,
+    "draftSource": "client-local",
+    "draft": 23,
+    "localStillIndependent": true,
+    "firstSubjectActive": false,
+    "currentSubjectActive": true,
+    "trusted": true,
+    "feeds": [
+      [
+        "recovery-plan",
+        "recovery-caught-up",
+        "commit"
+      ],
+      [
+        "recovery-plan",
+        "recovery-snapshot",
+        "recovery-caught-up",
+        "commit"
+      ]
+    ],
+    "failures": [
+      "locus-invocation"
+    ]
+  },
+  "disposed": {
+    "mirror": "disposed",
+    "managedStyles": 0
+  },
+  "resources": [
+    {
+      "path": "/chunk-2FMRXX47.js",
+      "encoded": 4363,
+      "decoded": 13714
+    },
+    {
+      "path": "/chunk-2WVXEZTH.js",
+      "encoded": 5265,
+      "decoded": 16358
+    },
+    {
+      "path": "/chunk-5NLKP4ZP.js",
+      "encoded": 472,
+      "decoded": 928
+    },
+    {
+      "path": "/chunk-5QGTWV6V.js",
+      "encoded": 194601,
+      "decoded": 668879
+    },
+    {
+      "path": "/chunk-B2IJ7SWI.js",
+      "encoded": 331,
+      "decoded": 521
+    },
+    {
+      "path": "/chunk-DIIYIS4H.js",
+      "encoded": 80,
+      "decoded": 60
+    },
+    {
+      "path": "/chunk-J3EXHVBM.js",
+      "encoded": 5383,
+      "decoded": 16812
+    },
+    {
+      "path": "/chunk-URIUT5JM.js",
+      "encoded": 123519,
+      "decoded": 362417
+    },
+    {
+      "path": "/continue-hosted-document-U4YZLPIT.js",
+      "encoded": 6472,
+      "decoded": 18184
+    },
+    {
+      "path": "/deck-client.js",
+      "encoded": 7714,
+      "decoded": 25361
+    },
+    {
+      "path": "/echo.aggregate-semantic-codec.internal-AXGQVCQT.js",
+      "encoded": 3223,
+      "decoded": 11364
+    },
+    {
+      "path": "/echo.registry-NV3Q3NXL.js",
+      "encoded": 10740,
+      "decoded": 36343
+    }
+  ],
+  "transfers": {
+    "javascriptGzipBytes": 362163,
+    "javascriptChunks": 12,
+    "ssrHtmlBytes": 874,
+    "setupBytes": 25596
+  },
+  "protocol": [
+    {
+      "path": "/_hson",
+      "requestBytes": 119,
+      "responseBytes": 262,
+      "status": 200
+    },
+    {
+      "path": "/_hson/sync",
+      "requestBytes": 18,
+      "responseBytes": 17,
+      "status": 200
+    },
+    {
+      "path": "/_hson/sync",
+      "requestBytes": 618,
+      "responseBytes": 7319,
+      "status": 200
+    },
+    {
+      "path": "/_hson",
+      "requestBytes": 230,
+      "responseBytes": 209,
+      "status": 200
+    },
+    {
+      "path": "/_hson",
+      "requestBytes": 119,
+      "responseBytes": 262,
+      "status": 200
+    },
+    {
+      "path": "/_hson/sync",
+      "requestBytes": 18,
+      "responseBytes": 17,
+      "status": 200
+    },
+    {
+      "path": "/_hson/sync",
+      "requestBytes": 427,
+      "responseBytes": 26956,
+      "status": 200
+    },
+    {
+      "path": "/_hson",
+      "requestBytes": 237,
+      "responseBytes": 209,
+      "status": 200
+    },
+    {
+      "path": "/_hson",
+      "requestBytes": 232,
+      "responseBytes": 298,
+      "status": 200
+    }
+  ],
+  "selectedPositiveBundleInputs": [
+    "node_modules/hson-live/dist/api/livemap/livemap.document.composition.js",
+    "node_modules/hson-live/dist/api/transform/parsers/tokenize-hson.js",
+    "node_modules/hson-live/dist/internal/hson-schema/compiler.js",
+    "node_modules/hson-live/dist/internal/hson-schema/portable-definition.js",
+    "node_modules/hson-live/dist/internal/authored-events.js",
+    "node_modules/hson-live/dist/internal/part-definition.js"
+  ],
+  "resourceSnapshots": {
+    "confirmed": [
+      {
+        "path": "/chunk-2FMRXX47.js",
+        "encoded": 4363,
+        "decoded": 13714
+      },
+      {
+        "path": "/chunk-2WVXEZTH.js",
+        "encoded": 5265,
+        "decoded": 16358
+      },
+      {
+        "path": "/chunk-5NLKP4ZP.js",
+        "encoded": 472,
+        "decoded": 928
+      },
+      {
+        "path": "/chunk-5QGTWV6V.js",
+        "encoded": 194601,
+        "decoded": 668879
+      },
+      {
+        "path": "/chunk-B2IJ7SWI.js",
+        "encoded": 331,
+        "decoded": 521
+      },
+      {
+        "path": "/chunk-DIIYIS4H.js",
+        "encoded": 80,
+        "decoded": 60
+      },
+      {
+        "path": "/chunk-J3EXHVBM.js",
+        "encoded": 5383,
+        "decoded": 16812
+      },
+      {
+        "path": "/chunk-URIUT5JM.js",
+        "encoded": 123519,
+        "decoded": 362417
+      },
+      {
+        "path": "/continue-hosted-document-U4YZLPIT.js",
+        "encoded": 6472,
+        "decoded": 18184
+      },
+      {
+        "path": "/deck-client.js",
+        "encoded": 7714,
+        "decoded": 25361
+      },
+      {
+        "path": "/echo.aggregate-semantic-codec.internal-AXGQVCQT.js",
+        "encoded": 3223,
+        "decoded": 11364
+      },
+      {
+        "path": "/echo.registry-NV3Q3NXL.js",
+        "encoded": 10740,
+        "decoded": 36343
+      }
+    ],
+    "connected-move": [
+      {
+        "path": "/chunk-2FMRXX47.js",
+        "encoded": 4363,
+        "decoded": 13714
+      },
+      {
+        "path": "/chunk-2WVXEZTH.js",
+        "encoded": 5265,
+        "decoded": 16358
+      },
+      {
+        "path": "/chunk-5NLKP4ZP.js",
+        "encoded": 472,
+        "decoded": 928
+      },
+      {
+        "path": "/chunk-5QGTWV6V.js",
+        "encoded": 194601,
+        "decoded": 668879
+      },
+      {
+        "path": "/chunk-B2IJ7SWI.js",
+        "encoded": 331,
+        "decoded": 521
+      },
+      {
+        "path": "/chunk-DIIYIS4H.js",
+        "encoded": 80,
+        "decoded": 60
+      },
+      {
+        "path": "/chunk-J3EXHVBM.js",
+        "encoded": 5383,
+        "decoded": 16812
+      },
+      {
+        "path": "/chunk-URIUT5JM.js",
+        "encoded": 123519,
+        "decoded": 362417
+      },
+      {
+        "path": "/continue-hosted-document-U4YZLPIT.js",
+        "encoded": 6472,
+        "decoded": 18184
+      },
+      {
+        "path": "/deck-client.js",
+        "encoded": 7714,
+        "decoded": 25361
+      },
+      {
+        "path": "/echo.aggregate-semantic-codec.internal-AXGQVCQT.js",
+        "encoded": 3223,
+        "decoded": 11364
+      },
+      {
+        "path": "/echo.registry-NV3Q3NXL.js",
+        "encoded": 10740,
+        "decoded": 36343
+      }
+    ],
+    "replacement": [
+      {
+        "path": "/chunk-2FMRXX47.js",
+        "encoded": 4363,
+        "decoded": 13714
+      },
+      {
+        "path": "/chunk-2WVXEZTH.js",
+        "encoded": 5265,
+        "decoded": 16358
+      },
+      {
+        "path": "/chunk-5NLKP4ZP.js",
+        "encoded": 472,
+        "decoded": 928
+      },
+      {
+        "path": "/chunk-5QGTWV6V.js",
+        "encoded": 194601,
+        "decoded": 668879
+      },
+      {
+        "path": "/chunk-B2IJ7SWI.js",
+        "encoded": 331,
+        "decoded": 521
+      },
+      {
+        "path": "/chunk-DIIYIS4H.js",
+        "encoded": 80,
+        "decoded": 60
+      },
+      {
+        "path": "/chunk-J3EXHVBM.js",
+        "encoded": 5383,
+        "decoded": 16812
+      },
+      {
+        "path": "/chunk-URIUT5JM.js",
+        "encoded": 123519,
+        "decoded": 362417
+      },
+      {
+        "path": "/continue-hosted-document-U4YZLPIT.js",
+        "encoded": 6472,
+        "decoded": 18184
+      },
+      {
+        "path": "/deck-client.js",
+        "encoded": 7714,
+        "decoded": 25361
+      },
+      {
+        "path": "/echo.aggregate-semantic-codec.internal-AXGQVCQT.js",
+        "encoded": 3223,
+        "decoded": 11364
+      },
+      {
+        "path": "/echo.registry-NV3Q3NXL.js",
+        "encoded": 10740,
+        "decoded": 36343
+      }
+    ],
+    "after-replacement-actions": [
+      {
+        "path": "/chunk-2FMRXX47.js",
+        "encoded": 4363,
+        "decoded": 13714
+      },
+      {
+        "path": "/chunk-2WVXEZTH.js",
+        "encoded": 5265,
+        "decoded": 16358
+      },
+      {
+        "path": "/chunk-5NLKP4ZP.js",
+        "encoded": 472,
+        "decoded": 928
+      },
+      {
+        "path": "/chunk-5QGTWV6V.js",
+        "encoded": 194601,
+        "decoded": 668879
+      },
+      {
+        "path": "/chunk-B2IJ7SWI.js",
+        "encoded": 331,
+        "decoded": 521
+      },
+      {
+        "path": "/chunk-DIIYIS4H.js",
+        "encoded": 80,
+        "decoded": 60
+      },
+      {
+        "path": "/chunk-J3EXHVBM.js",
+        "encoded": 5383,
+        "decoded": 16812
+      },
+      {
+        "path": "/chunk-URIUT5JM.js",
+        "encoded": 123519,
+        "decoded": 362417
+      },
+      {
+        "path": "/continue-hosted-document-U4YZLPIT.js",
+        "encoded": 6472,
+        "decoded": 18184
+      },
+      {
+        "path": "/deck-client.js",
+        "encoded": 7714,
+        "decoded": 25361
+      },
+      {
+        "path": "/echo.aggregate-semantic-codec.internal-AXGQVCQT.js",
+        "encoded": 3223,
+        "decoded": 11364
+      },
+      {
+        "path": "/echo.registry-NV3Q3NXL.js",
+        "encoded": 10740,
+        "decoded": 36343
+      }
+    ]
+  }
+}

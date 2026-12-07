@@ -1,0 +1,31 @@
+{
+  "bytes": {
+    "bootstrap": {
+      "minified": 4975,
+      "gzip": 1978,
+      "brotli": 1730
+    },
+    "runtime": {
+      "minified": 1198813,
+      "gzip": 366247,
+      "brotli": 281649
+    },
+    "total": {
+      "minified": 1203788,
+      "gzip": 368225,
+      "brotli": 283379
+    }
+  },
+  "staticClosure": [
+    "dist/api/scout/scout.runtime.js",
+    "dist/api/scout/auto.js"
+  ],
+  "deferredImports": [
+    {
+      "path": "./scout-hosted.js",
+      "kind": "dynamic-import",
+      "external": true
+    }
+  ],
+  "runtimeInputModules": 378
+}

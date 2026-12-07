@@ -1,0 +1,47 @@
+{
+  "node": "v22.20.0",
+  "initialization": {
+    "parse_hson_source": 0,
+    "compile_hson_schema_declaration": 2,
+    "compile_portable_schema_definition": 0,
+    "compile_hson_schema_definition": 2,
+    "parse_authored_document_library": 0,
+    "expand_document_composition": 0,
+    "parse_authored_event": 0,
+    "validate_part_collection": 0,
+    "decode_portable_document_stylesheet": 1
+  },
+  "dataOperations": {
+    "parse_hson_source": 0,
+    "compile_hson_schema_declaration": 0,
+    "compile_portable_schema_definition": 0,
+    "compile_hson_schema_definition": 0,
+    "parse_authored_document_library": 0,
+    "expand_document_composition": 0,
+    "parse_authored_event": 0,
+    "validate_part_collection": 0,
+    "decode_portable_document_stylesheet": 0
+  },
+  "capture": {
+    "parse_hson_source": 1,
+    "compile_hson_schema_declaration": 0,
+    "compile_portable_schema_definition": 1,
+    "compile_hson_schema_definition": 1,
+    "parse_authored_document_library": 0,
+    "expand_document_composition": 0,
+    "parse_authored_event": 0,
+    "validate_part_collection": 0,
+    "decode_portable_document_stylesheet": 0
+  },
+  "restore": {
+    "parse_hson_source": 23,
+    "compile_hson_schema_declaration": 0,
+    "compile_portable_schema_definition": 19,
+    "compile_hson_schema_definition": 19,
+    "parse_authored_document_library": 0,
+    "expand_document_composition": 0,
+    "parse_authored_event": 0,
+    "validate_part_collection": 0,
+    "decode_portable_document_stylesheet": 0
+  }
+}

@@ -22,6 +22,19 @@ export function run(defs, value, listener, more) {
   map.admit(more);
   return [state.snap(), stop];
 }`,
+  dataLifecycle: `import { hsonLiveMap } from "hson-live/livemap/data";
+export function run(defs, value, listener, more, writes, incoming) {
+  const map = hsonLiveMap.create(defs);
+  const state = map.data.must("state");
+  const count = state.at(["count"]);
+  const stop = count.watch(listener);
+  count.set(value);
+  map.admit(more);
+  map.batch(writes);
+  const snapshot = map.capture();
+  map.restore(incoming ?? snapshot);
+  return [state.snap(), snapshot, stop];
+}`,
   editable: `import { hsonLiveMap } from "hson-live/livemap/data";
 import { documentAuthoring } from "hson-live/livemap/authoring";
 export function run(defs, path, value) {
@@ -96,7 +109,7 @@ async function measure(root, contents, activation = []) {
         /(?:css-tree\/|tokenize-hson|hson-schema\/(?:compiler|compiled-handle|portable-definition|authored\/compile-source)|hson-data|exact-data-codec|part-definition|authored-events|livemap\.document\.(?:authoring|composition))\b/.test(path))) };
   }
 
-  return { initial: closure([entry], false), active: closure([entry, ...dynamicRoots], false), reachable: closure([entry], true) };
+  return { resolvedInputs: Object.keys(metafile.inputs).length, initial: closure([entry], false), active: closure([entry, ...dynamicRoots], false), reachable: closure([entry], true) };
 }
 
 const report = { node: process.version, esbuild: version, zlib: process.versions.zlib, installed: {}, source: {} };
