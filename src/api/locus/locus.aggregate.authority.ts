@@ -37,7 +37,7 @@ import { validate_document_path } from "../livemap/livemap.document.path.js";
 import { make_locus_action_dedupe_store } from "./locus.actions.js";
 import { make_locus_action_response, type LocusActionResponse } from "./locus.action-response.js";
 import { make_locus_session_manager, type LocusActionSessionAuthority, type LocusHeldActionSession } from "./locus.session.js";
-import { LocusProjectionUnavailableError, make_locus_hosted_projection_policy, normalize_locus_effective_projection, runtime_locus_ownership_entries, snapshot_locus_requested_projection, type LocusEffectiveProjection } from "./locus.projection.js";
+import { hosted_delivery_projection, LocusProjectionUnavailableError, make_locus_hosted_projection_policy, normalize_locus_effective_projection, runtime_locus_ownership_entries, snapshot_locus_requested_projection, type LocusEffectiveProjection } from "./locus.projection.js";
 import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_prepared_locus_live_transition, projected_registry_digest, type LocusLiveProjectedEvent } from "./locus.live-projection.js";
 import { capture_selected_authority_projection_snapshot, authority_projection_state_fingerprint_internal } from "./locus.authority-projection-snapshot.js";
 import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
@@ -262,6 +262,7 @@ export type LocusHostedAggregateSocketServer<
   application: LocusApplicationPort;
   dispatch_message: (message: LocusClientActionMessage) => Promise<LocusActionResponse>;
   create_session: (request: LocusRequestedProjection, options?: import("../../types/locus.types.js").LocusSessionCreateOptions) => Promise<LocusSessionId>;
+  restrict_hosted_delivery: (sessionId: LocusSessionId, key: object) => void;
   sessions: Readonly<{ key: ReturnType<typeof make_locus_session_manager>["key"]; binding: ReturnType<typeof make_locus_session_manager>["binding"]; credential: ReturnType<typeof make_locus_session_manager>["credential"]; debug: ReturnType<typeof make_locus_session_manager>["debug"]; onChange: ReturnType<typeof make_locus_session_manager>["onChange"]; revoke: ReturnType<typeof make_locus_session_manager>["revoke"]; projection: ReturnType<typeof make_locus_session_manager>["projection"]; updateProjection: (sessionId: LocusSessionId, request: LocusRequestedProjection, context?: LocusConnectionContext, expectedKey?: object) => Promise<Readonly<{ changed: boolean; sequence: number; digest: string; authorityRev: number }>>; dispose: () => void }>;
   actionRequests: Readonly<{ debug: ReturnType<typeof make_locus_action_dedupe_store>["debug"]; dispose: () => void }>;
   /** Established FIFO barrier for coherent authority work. */
@@ -420,6 +421,23 @@ export function create_locus_hosted_aggregate_authority_internal<
 
   // Server-created sessions have an attachment fence, but require no transport.
   const serverSessionContexts = new Map<LocusSessionId, LocusConnectionContext | undefined>();
+  const hostedDelivery = new WeakSet<object>();
+
+  function restrict_hosted_delivery(sessionId: LocusSessionId, key: object): void {
+    const previous = sessions.projection(sessionId);
+    if (disposed || previous === undefined || sessions.key(sessionId) !== key
+      || !serverSessionContexts.has(sessionId) || !sessions.is_active(sessionId, 1)) {
+      throw new LocusProjectionUnavailableError();
+    }
+    sessions.update_projection(sessionId, previous, hosted_delivery_projection(previous), sessions.requested_projection(sessionId));
+    hostedDelivery.add(key);
+  }
+
+  function eligible_projection(sessionId: LocusSessionId, effective: LocusEffectiveProjection): LocusEffectiveProjection {
+    const key = sessions.key(sessionId);
+    return key !== undefined && hostedDelivery.has(key) ? hosted_delivery_projection(effective) : effective;
+  }
+
   function create_session(request: LocusRequestedProjection,
     creation: import("../../types/locus.types.js").LocusSessionCreateOptions = {}): Promise<LocusSessionId> {
     if (typeof creation !== "object" || creation === null || Array.isArray(creation)
@@ -489,7 +507,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       const attachedContext = connection?.graphContext;
       const authorizationContext = connection === undefined ? suppliedContext ?? serverContext
         : attachedContext ?? authorization_context_snapshot(connection.context);
-      const next = await normalize_locus_effective_projection(projectionPolicy, requested, authorizationContext);
+      const authorized = await normalize_locus_effective_projection(projectionPolicy, requested, authorizationContext);
       if (sessions.projection(sessionId) !== previous || sessions.epoch(sessionId) !== retainedEpoch
         || (expectedKey !== undefined && sessions.key(sessionId) !== expectedKey)
         || (serverOwned ? !serverSessionContexts.has(sessionId) || hasTransport()
@@ -502,6 +520,8 @@ export function create_locus_hosted_aggregate_authority_internal<
             || !sessions.principal_matches(sessionId, authorizationContext))) {
         throw new LocusProjectionUnavailableError();
       }
+      // Delivery can claim the Session while application authorization is pending.
+      const next = eligible_projection(sessionId, authorized);
       const added = next.libraries.filter((entry) => !previous.includesLibrary(entry.name));
       const contraction = previous.libraries.some((entry) => !next.includesLibrary(entry.name))
         || previous.systemFeatures.some((feature) => !next.hasSystemFeature(feature))
@@ -975,7 +995,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       // A hard policy rejection retires graph access without altering retained Action eligibility.
       const decided = next ?? normalize_locus_effective_projection(projectionPolicy, { libraries: [] });
       if (decided instanceof Promise) throw new Error("Empty graph grant cannot require application authorization.");
-      sessions.update_projection(sessionId, previous, decided, requested);
+      sessions.update_projection(sessionId, previous, eligible_projection(sessionId, decided), requested);
       const effective = sessions.projection(sessionId);
       if (effective === undefined) throw new LocusProjectionUnavailableError();
       connection.effectiveProjection = effective;
@@ -1631,6 +1651,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     application,
     dispatch_message,
     create_session,
+    restrict_hosted_delivery,
     sessions: Object.freeze({ key: sessions.key, binding: sessions.binding, credential: sessions.credential, debug: sessions.debug, onChange: sessions.onChange, revoke: sessions.revoke,
       projection: qualified_session_projection, updateProjection: update_projection, dispose: sessions.dispose }),
     actionRequests: Object.freeze({ debug: actionRequests.debug, dispose: actionRequests.dispose }),

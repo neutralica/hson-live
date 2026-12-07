@@ -215,10 +215,10 @@ export function create_registry_locus_internal<
     register_scout_session(session, { map: options.map,
       begin(claimed) {
         if (deliveryStarted) throw new Error("A session can own only one initial Scout delivery.");
-        const diagnostic = authority.sessions.debug().sessions.find(item => item.sessionId === sessionId);
-        if (!serverCreated.has(session) || diagnostic?.activeConnectionEpoch !== 1 || diagnostic.state !== "attached") {
+        if (!serverCreated.has(session)) {
           throw new Error("Scout delivery requires an unattached server-created session.");
         }
+        authority.restrict_hosted_delivery(sessionId, key);
         deliveryStarted = true;
         claimed();
         let pending = true;

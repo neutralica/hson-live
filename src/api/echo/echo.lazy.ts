@@ -82,6 +82,7 @@ export function create_lazy_replica_echo_internal<
 ): Readonly<{
   echo: Echo<TMap, TActions>;
   rawSession: EchoSession;
+  onAttachmentLost: EchoEndpointConnection<TActions>["onAttachmentLost"];
   attach: () => Promise<EchoSessionResult>;
   detach: () => Promise<void>;
   complete: () => Promise<EchoSyncResult>;
@@ -378,6 +379,7 @@ export function create_lazy_replica_echo_internal<
   return Object.freeze({
     echo: governedEcho,
     rawSession: echo.session,
+    onAttachmentLost: connection.onAttachmentLost,
     attach: () => echo.session.reattach(),
     async detach(): Promise<void> {
       if (!connection.available) return;

@@ -789,6 +789,35 @@ async function checkAcceptance() {
     faultWire.transport.dispose();
     faultWire.detach();
 
+    for (const point of ["native", "publish"] as const) {
+      const cancelled = fixture();
+      const cancelledWire = wire();
+      const pending = prepare_hosted_document_internal({ ...options,
+        root: cancelled.root as unknown as Element, transport: cancelledWire.transport, interactions: {} });
+      set_hosted_startup_fault_hook_for_tests(stage => { if (stage === point) pending.dispose(); });
+      try {
+        await assert.rejects(pending.start(), error => {
+          const cause = error instanceof DocumentContinuationError ? error.cause : error;
+          return cause instanceof Error && /startup was cancelled/.test(cause.message);
+        });
+      } finally { set_hosted_startup_fault_hook_for_tests(undefined); }
+      assert.equal(get_node_for_el(cancelled.root as unknown as Element), undefined);
+      assert.equal(cancelled.body.childNodes[0], cancelled.button);
+      cancelledWire.transport.dispose();
+      cancelledWire.detach();
+    }
+
+    const disconnected = fixture();
+    const disconnectedWire = wire();
+    const disconnectedStart = prepare_hosted_document_internal({ ...options,
+      root: disconnected.root as unknown as Element, transport: disconnectedWire.transport, interactions: {} });
+    set_hosted_startup_fault_hook_for_tests((point, echo) => { if (point === "publish") echo.disconnect(); });
+    try { await assert.rejects(disconnectedStart.start()); }
+    finally { set_hosted_startup_fault_hook_for_tests(undefined); }
+    assert.equal(get_node_for_el(disconnected.root as unknown as Element), undefined);
+    disconnectedWire.transport.dispose();
+    disconnectedWire.detach();
+
     const stale = fixture();
     const staleWire = wire();
     const staleNow = { ...now, libs: { ...now.libs, revision: now.libs.revision + 1 } };

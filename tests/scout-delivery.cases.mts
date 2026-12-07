@@ -14,6 +14,7 @@ export async function scout_delivery_cases(): Promise<void> {
   events.case_begin("delivery-contract", "Capture, privacy, Parts and ignition contract");
   const ordinary = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <p "Native content"/>/>/>', access: 'shared' },
+    literal: { json: '<aside hson:part/>', access: 'shared' },
     sharedParts: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'shared' },
     boot: { parts: { scout: { kind: 'document', document: '<hson-scout hson:part hidden "%{payload}"/>' } }, access: 'private' },
   }, {
@@ -39,8 +40,9 @@ export async function scout_delivery_cases(): Promise<void> {
     assert.throws(() => deliver_scout(sharedParts, sharedCut, ordinary.parts.boot.scout, paths), /Governed Part projections require Echo.create/);
     assert.deepEqual(sharedParts.now().libs, sharedCut.libs, 'Shared Part refusal precedes delivery ownership');
     sharedParts.revoke();
-    const session = await ordinary.session.create({ libraries: ['page', 'draft'] });
+    const session = await ordinary.session.create({ libraries: ['page', 'draft', 'literal'] });
     const now = session.now({ html: 'page' });
+    await session.update({ libraries: ['page', 'draft', 'literal', 'sharedParts', 'templates'] });
     assert.doesNotMatch(now.html, /hson-scout/);
     const response = deliver_scout(session, now, { endpoint: '/_hson', module: '/scout-auto.js' });
     const payload = encode_ignition(now, 'page', session.credential!, '/_hson');
@@ -50,6 +52,11 @@ export async function scout_delivery_cases(): Promise<void> {
       + '<script type="module" src="/scout-auto.js" data-hson-scout-loader="1"></script></html>');
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(session.now().libs.libraries.map(entry => entry.name), ['literal', 'page']);
+    assert.deepEqual(session.now().local.map(entry => entry.name), ['draft']);
+    await session.update({ libraries: ['page', 'sharedParts', 'templates'] });
+    assert.deepEqual(session.now().libs.libraries.map(entry => entry.name), ['page']);
+    assert.deepEqual(session.now().local, []);
   } finally { ordinary.dispose(); }
   const timers = new Set<() => void>();
   const locus = hsonLiveMap.locus.create({

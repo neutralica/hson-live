@@ -234,19 +234,37 @@ function materialize_effective_projection(
       });
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  const includedNames = new Set(included.map((entry) => entry.name));
   const local = Object.freeze([...policy.local.values()]
     .filter((entry) => requestedNames.has(entry.name) && allowed.has(entry.name))
     .sort((a, b) => a.name.localeCompare(b.name)));
-  const localNames = new Set(local.map((entry) => entry.name));
-  const initializerDigest = locus_local_initializer_digest(local);
   const features = Object.freeze((requested.systemFeatures ?? []).filter((feature) => allowedFeatures.has(feature)));
   const writable = Object.freeze(included.filter((entry) => entry.mode === "document" && allowedWritable.has(entry.name)).map((entry) => entry.name));
-  const authority = Object.freeze({ ...policy.authority });
+  return materialize_contract(policy.authority, Object.freeze(included), local, features, writable);
+}
+
+/** Intersect authorized scope with the ordinary hosted receiver's registered capabilities. */
+export function hosted_delivery_projection(effective: LocusEffectiveProjection): LocusEffectiveProjection {
+  const libraries = effective.libraries.filter(entry => entry.validation === undefined);
+  const local = effective.local.filter(entry => entry.validation === undefined && entry.mode !== "document");
+  if (libraries.length === effective.libraries.length && local.length === effective.local.length) return effective;
+  return materialize_contract(effective.authority, Object.freeze(libraries), Object.freeze(local),
+    effective.systemFeatures, effective.writableDocuments);
+}
+
+function materialize_contract(
+  authority: HostedAuthorityFence,
+  included: LocusEffectiveProjection["libraries"],
+  local: LocusEffectiveProjection["local"],
+  features: LocusEffectiveProjection["systemFeatures"],
+  writable: LocusEffectiveProjection["writableDocuments"],
+): LocusEffectiveProjection {
+  const includedNames = new Set(included.map((entry) => entry.name));
+  const localNames = new Set(local.map((entry) => entry.name));
+  const initializerDigest = locus_local_initializer_digest(local);
   // The canonical digest input has no root, revision, policy, or excluded registry topology.
   const digest = locus_projection_contract_digest(authority, included, features, writable);
   const compositionDigest = sha256_sync(JSON.stringify({ format: "locus-session-composition", digest, initializerDigest }));
-  const effective: LocusEffectiveProjection = Object.freeze({ authority, libraries: Object.freeze(included), local, initializerDigest, compositionDigest,
+  const effective: LocusEffectiveProjection = Object.freeze({ authority, libraries: included, local, initializerDigest, compositionDigest,
     systemFeatures: features, writableDocuments: writable, digest,
     includesLibrary: (name: string) => includedNames.has(name),
     includesLocal: (name: string) => localNames.has(name),

@@ -68,13 +68,10 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
       throw new Error("Explicit continuation selection is not a document library.");
     }
     const resolved = resolve_continuation_document(replica.map, explicitDocument);
-    if (resolved.aggregate === undefined) {
-      throw new TypeError("Hosted continuation requires a projected library registry.");
-    }
     const snapshot = replica.snapshot;
     const aggregate = internal_livemap_aggregate_authority(resolved.aggregate);
     const projection = aggregate.clientProjection();
-    const selectedName = continuation_document_library_name(resolved.aggregate, resolved.selected);
+    const selectedName = documentName ?? continuation_document_library_name(resolved.aggregate, resolved.selected);
     if (projection === undefined
       || client_projection_identity_internal(resolved.aggregate) !== snapshot.projectionDigest
       || projection.authority.logicalMapId !== snapshot.authority.logicalMapId
@@ -88,29 +85,49 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
     }
     const handoffOwner = echo_receiving_document_handoff_internal(echo);
     const handoff = handoffOwner.prepare(selectedName);
-    handoffOwner.assert(handoff, selectedName);
     const revision = resolved.selected.rev;
     const canonicalRoot = capture_continuation_document_root(resolved.selected);
     const root = options.root;
     const interactions = options.interactions;
     let state: "prepared" | "starting" | "started" | "failed" | "disposed" = "prepared";
+    let startupFailure: Error | undefined;
+    let rejectPending: ((cause: Error) => void) | undefined;
+    const cancel = (cause: Error): void => {
+      startupFailure ??= cause;
+      rejectPending?.(startupFailure);
+    };
+    const assertStarting = (): void => { if (startupFailure !== undefined) throw startupFailure; };
     return Object.freeze({
-      async start(): Promise<HostedDocumentContinuation> {
-        if (state !== "prepared") throw new Error(`Hosted continuation cannot start from ${state} state.`);
+      start(): Promise<HostedDocumentContinuation> {
+        if (state !== "prepared") return Promise.reject(new Error(`Hosted continuation cannot start from ${state} state.`));
         state = "starting";
-        try {
-          const continuation = await start_hosted_document({
-            prepared: replica, resolved, revision, canonicalRoot, root, interactions, releaseRoot, handoffOwner, handoff,
-          });
-          state = "started";
-          return continuation;
-        } catch (cause) {
-          state = "failed";
-          throw cause;
-        }
+        const stopLoss = replica.onAttachmentLost((_reason, cause) => cancel(cause));
+        return start_hosted_document({
+          prepared: replica, resolved, revision, canonicalRoot, root, interactions, releaseRoot, handoffOwner, handoff,
+          assertStarting,
+          async waitFor(operation) {
+            assertStarting();
+            try {
+              await new Promise<void>((resolve, reject) => {
+                rejectPending = reject;
+                operation().then(resolve, reject);
+              });
+            } finally { rejectPending = undefined; }
+            assertStarting();
+          },
+          cancelled: () => startupFailure !== undefined,
+          settle(ready) {
+            stopLoss();
+            state = ready ? "started" : "failed";
+          },
+        });
       },
       dispose(): void {
         if (state === "disposed" || state === "failed") return;
+        if (state === "starting") {
+          cancel(new Error("Hosted continuation startup was cancelled."));
+          return;
+        }
         if (state !== "prepared") throw new Error(`Hosted continuation preparation cannot dispose from ${state} state.`);
         state = "disposed";
         releaseRoot();
@@ -134,10 +151,15 @@ type HostedStart = Readonly<{
   releaseRoot: () => void;
   handoffOwner: ReceivingDocumentHandoffOwner;
   handoff: ReceivingDocumentHandoff;
+  assertStarting: () => void;
+  waitFor: (operation: () => Promise<void>) => Promise<void>;
+  cancelled: () => boolean;
+  settle: (ready: boolean) => void;
 }>;
 
 async function start_hosted_document(context: HostedStart): Promise<HostedDocumentContinuation> {
-  const { prepared, resolved, revision, canonicalRoot, root, interactions, releaseRoot, handoffOwner, handoff } = context;
+  const { prepared, resolved, revision, canonicalRoot, root, interactions, releaseRoot, handoffOwner, handoff,
+    assertStarting, waitFor } = context;
   const echo = prepared.echo;
   let adoption: ExactDocumentAdoption | undefined;
   let reflect: ReturnType<typeof reflect_existing_document_in_runtime> | undefined;
@@ -145,9 +167,13 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   let disposeCssBinding: (() => void) | undefined;
   let nativeHandoff: ReturnType<typeof prepare_portable_native_handoff> | undefined;
   let restoreDom: (() => void) | undefined;
+  let stopActivation: (() => void) | undefined;
   try {
     restoreDom = capture_startup_dom(root);
-    const assertHandoff = (): void => handoffOwner.assert(handoff, handoff.libraryName);
+    const assertHandoff = (): void => {
+      assertStarting();
+      handoffOwner.assert(handoff, handoff.libraryName);
+    };
     try {
       assertHandoff();
       adoption = adopt_exact_existing_document(canonicalRoot, root, handoff.portableCss, { quads: handoff.quads });
@@ -196,8 +222,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     nativeHandoff.finish();
     handoffOwner.release();
     try {
-      await prepared.attach();
-      await prepared.complete();
+      await waitFor(prepared.attach);
+      await waitFor(prepared.complete);
       if (echo.sync.status !== "caught_up") throw new Error("Echo sync did not reach caught-up state.");
       if (resolved.selected.rev !== prepared.map.rev) {
         throw new Error("Echo, aggregate, and selected document revisions are not current together.");
@@ -213,6 +239,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       throw new DocumentContinuationError("mirror", cause);
     }
     startupFaultHook?.("recovered", echo);
+    assertStarting();
     if (interactions !== undefined) {
       try {
         // Echo reconciles the composed LiveMap in place. Register on that same
@@ -225,6 +252,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
             void Promise.resolve(configured).catch(() => {});
             throw new TypeError("registerActions must be synchronous.");
           }
+          assertStarting();
         }
         const dispatch: InteractionActionDispatcher = async (actionKey, payload) => {
           const outcome = await echo.action(actionKey, payload);
@@ -238,7 +266,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
         disposeInteractions = activate_document_interactions_internal({
           map: resolved.aggregate,
           tree: reflect.tree,
-          document: continuation_document_library_name(resolved.aggregate, resolved.selected),
+          document: handoff.libraryName,
           dispatch,
           ...(interactions.onFailure === undefined ? {} : { onFailure: interactions.onFailure }),
         }, () => {
@@ -251,7 +279,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       }
     }
     let disposed = false;
-    const selected = echo.doc.must(continuation_document_library_name(resolved.aggregate, resolved.selected));
+    const selected = echo.doc.must(handoff.libraryName);
     if (selected.mode !== "document" || selected.source !== "authority-projected") {
       throw new Error("Hosted continuation selected document is not authority-projected.");
     }
@@ -263,6 +291,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       dispose(): void {
         if (disposed) return;
         disposed = true;
+        stopActivation?.();
         let failure: unknown;
         try { disposeInteractions?.(); } catch (cause) { failure ??= cause; }
         try { disposeCssBinding?.(); } catch (cause) { failure ??= cause; }
@@ -272,27 +301,34 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       },
     });
     startupFaultHook?.("publish", echo);
-    let published = false;
-    schedule_continuation_runtime_activation(() => { if (published) adoption!.activateRuntimeManagers(); }, "promise-resolution");
+    assertStarting();
+    if (echo.session.status !== "attached" || echo.sync.status !== "caught_up") {
+      throw new DocumentContinuationError("recover", new Error("Echo lost its current attachment before publication."));
+    }
+    stopActivation = schedule_continuation_runtime_activation(() => adoption!.activateRuntimeManagers(), "promise-resolution");
     activate_continuation_root(root);
     adoption.commit(() => reflect!.tree);
-    published = true;
+    context.settle(true);
     restoreDom = undefined;
     nativeHandoff = undefined;
     return result;
   } catch (cause) {
     const failures: unknown[] = [];
+    context.settle(false);
+    stopActivation?.();
     try { disposeInteractions?.(); } catch (failure) { failures.push(failure); }
     try { disposeCssBinding?.(); } catch (failure) { failures.push(failure); }
     try { reflect?.dispose(); } catch (failure) { failures.push(failure); }
     try { adoption?.abort(reflect?.tree); } catch (failure) { failures.push(failure); }
-    try { await prepared.detach(); } catch (failure) { failures.push(failure); }
-    try { echo.dispose(); } catch (failure) { failures.push(failure); }
     handoffOwner.release();
     try { nativeHandoff?.rollback(); } catch (failure) { failures.push(failure); }
     try { restoreDom?.(); } catch (failure) { failures.push(failure); }
     try { nativeHandoff?.finish(); } catch (failure) { failures.push(failure); }
     releaseRoot();
+    if (!context.cancelled()) {
+      try { await prepared.detach(); } catch (failure) { failures.push(failure); }
+    }
+    try { echo.dispose(); } catch (failure) { failures.push(failure); }
     if (failures.length) throw new AggregateError([cause, ...failures], "Hosted continuation rollback failed.");
     throw cause;
   }

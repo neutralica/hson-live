@@ -7,6 +7,7 @@ export type ScoutProvider = (payload?: string) => HostedContinuationOptions | Pr
 /** @internal Resources owned by one Scout attempt. */
 export type ScoutProvision = Readonly<{
   options: HostedContinuationOptions;
+  starting?: (cancel: () => void) => void;
   handoff?: () => void;
   accept?: (continuation: HostedDocumentContinuation) => void;
   dispose?: () => void;
@@ -201,6 +202,7 @@ async function run(claim: ScoutClaim, configured: Provider): Promise<void> {
       prepared.dispose();
       return;
     }
+    provision.starting?.(prepared.dispose);
     const scout = claim.owner;
     if (scout === undefined) {
       prepared.dispose();

@@ -140,19 +140,25 @@ export function validate_interaction_shape(value: unknown): void {
 export function schedule_continuation_runtime_activation(
   activate: () => void,
   publication: "synchronous-return" | "promise-resolution",
-): void {
+): () => void {
   if (publication === "synchronous-return") {
-    queueMicrotask(activate);
-    return;
+    let pending = true;
+    queueMicrotask(() => { if (pending) activate(); });
+    return () => { pending = false; };
   }
   // A task boundary follows settlement and all reactions to the published
   // continuation Promise. MessageChannel avoids assigning timing semantics to
   // an arbitrary timeout duration.
   const channel = new MessageChannel();
-  channel.port1.onmessage = (): void => {
+  const stop = (): void => {
+    channel.port1.onmessage = null;
     channel.port1.close();
     channel.port2.close();
+  };
+  channel.port1.onmessage = (): void => {
+    stop();
     activate();
   };
-  channel.port2.postMessage(undefined);
+  try { channel.port2.postMessage(undefined); } catch (cause) { stop(); throw cause; }
+  return stop;
 }

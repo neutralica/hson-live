@@ -24,6 +24,7 @@ export function provision_automatic_scout(payload: string | undefined, doc: Docu
   const endpoint = new URL(state.endpoint, view.location.origin).href;
   const transport = create_echo_http_transport({ endpoint });
   let continuation: HostedDocumentContinuation | undefined;
+  let cancelStartup: (() => void) | undefined;
   let terminal = false;
   let suspended = false;
   let stopTerminal: (() => void) | undefined;
@@ -34,7 +35,11 @@ export function provision_automatic_scout(payload: string | undefined, doc: Docu
     signal.removeEventListener("abort", dispose);
     view.removeEventListener("pagehide", hide);
     view.removeEventListener("pageshow", show);
-    try { continuation?.dispose(); } finally {
+    try {
+      cancelStartup?.();
+      cancelStartup = undefined;
+      continuation?.dispose();
+    } finally {
       try { continuation?.echo.dispose(); } finally { transport.dispose(); continuation = undefined; }
     }
   };
@@ -53,6 +58,10 @@ export function provision_automatic_scout(payload: string | undefined, doc: Docu
   return {
     // The replica only receives descriptors admitted by the authority's projection.
     options: { ...state, root: doc.documentElement, transport, interactions: {} },
+    starting(cancel) {
+      if (terminal) cancel();
+      else cancelStartup = cancel;
+    },
     handoff() {
       if (terminal) throw new Error("Scout startup was cancelled.");
       const loaders = doc.querySelectorAll(`script[${SCOUT_LOADER_ATTRIBUTE}]`);
@@ -66,6 +75,7 @@ export function provision_automatic_scout(payload: string | undefined, doc: Docu
       loader.remove();
     },
     accept(result) {
+      cancelStartup = undefined;
       signal.removeEventListener("abort", dispose);
       continuation = result;
       if (terminal) {

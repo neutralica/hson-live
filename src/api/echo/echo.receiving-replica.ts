@@ -34,6 +34,7 @@ export function prepare_echo_replica_internal<TActions extends LocusActionPayloa
   attach: () => Promise<void>;
   detach: () => Promise<void>;
   complete: () => Promise<void>;
+  onAttachmentLost: (listener: (reason: "disconnect" | "fenced" | "ended", error: Error) => void) => () => void;
 }> {
   if (typeof options !== "object" || options === null || typeof options.now !== "object" || options.now === null) {
     throw new TypeError("Echo replica creation requires retained-session now state.");
@@ -81,6 +82,7 @@ export function prepare_echo_replica_internal<TActions extends LocusActionPayloa
       },
       async complete(): Promise<void> { await prepared.complete(); },
       detach: prepared.detach,
+      onAttachmentLost: prepared.onAttachmentLost,
     });
   } catch (cause) {
     management.release();
