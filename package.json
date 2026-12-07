@@ -6,7 +6,7 @@
     "dist",
     "src",
     "scripts/build-hson-schema-cli.mjs",
-    "scripts/scout-browser-build.mjs",
+    "scripts/hosted-bootstrap-build.mjs",
     "scripts/hson-schema.mts",
     "tsconfig.json",
     "README.md",
@@ -22,10 +22,7 @@
   ],
   "type": "module",
   "sideEffects": [
-    "./dist/api/scout/index.js",
-    "./dist/api/scout/scout.runtime.js",
-    "./dist/api/scout/auto.js",
-    "./dist/scout-auto.js",
+    "./dist/hosted-document.js",
     "./dist/internal/hson-schema/compiler-project-watch.js",
     "./dist/hson-schema.mjs"
   ],
@@ -106,10 +103,6 @@
       "types": "./dist/api/mirror/index.d.ts",
       "import": "./dist/api/mirror/index.js"
     },
-    "./scout": {
-      "types": "./dist/api/scout/index.d.ts",
-      "import": "./dist/api/scout/index.js"
-    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -126,9 +119,9 @@
       "types": "./dist/diagnostics/transform-test-oracle.d.ts",
       "import": "./dist/diagnostics/transform-test-oracle.js"
     },
-    "./scout/auto": {
-      "types": "./dist/api/scout/auto.d.ts",
-      "import": "./dist/scout-auto.js"
+    "./hosted-document/bootstrap": {
+      "types": "./dist/api/continuation/hosted-bootstrap.d.ts",
+      "import": "./dist/hosted-document.js"
     }
   },
   "scripts": {
@@ -157,7 +150,7 @@
     "check:schema-consumers": "node --import=tsx scripts/hson-schema.mts check --project tests/fixtures/hson-schema-mvp/tsconfig.json && node --import=tsx scripts/hson-schema.mts check --project tests/fixtures/hson-schema-document/tsconfig.json",
     "check:entrypoints": "tsc -p tests/entrypoints/tsconfig.public.json && tsc -p tests/entrypoints/tsconfig.hson-worker.json && tsc -p tests/entrypoints/tsconfig.transform-worker.json && tsc -p tests/entrypoints/tsconfig.livemap-worker.json && tsc -p tests/entrypoints/tsconfig.locus-worker.json && tsc -p tests/entrypoints/tsconfig.ssr-worker.json && tsc -p tests/entrypoints/tsconfig.livehost-node.json && tsc -p tests/entrypoints/tsconfig.livetree-browser.json",
     "check": "env -u NODE_OPTIONS -u NODE_PATH node scripts/validation.mjs",
-    "test:scout-browser": "node scripts/run-scout-browser.mjs",
+    "test:hosted-bootstrap-browser": "node scripts/run-hosted-bootstrap-browser.mjs",
     "test:schema-editor-tsserver": "node tests/schema-editor-tsserver.acceptance.mjs",
     "test:inline-style-browser": "node --import=tsx scripts/run-inline-style-browser.mjs",
     "corpus:review": "node --import=tsx tests/certified-corpus/generate-review-artifact.mts",

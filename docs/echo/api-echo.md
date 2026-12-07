@@ -39,7 +39,7 @@ initializers, installs the shared graph into one client map, and reattaches the 
 Recovery confirms or replaces the shared cut. Echo installs missing local Libraries
 through the authorized recovery boundary before the replica becomes ready.
 This explicit constructor accepts local Documents and governed Part collections
-in addition to Data. [Hosted continuation and Scout](../document-continuation.md#hosted-continuation)
+in addition to Data. [Hosted continuation](../document-continuation.md#hosted-continuation)
 accept only Data as independently owned local seeds.
 The returned Echo exposes the endpoint capabilities plus `rev`, family selectors `data`, `doc`, and `parts`,
 `cut(...)`, `commits.observe(...)`, and read-only `sync` state: `appliedRev`,

@@ -39,7 +39,7 @@ export function dispose_node_deep(
   root: HsonNode,
   runtime: LiveTreeRuntime = runtime_for_node(root) ?? default_livetree_runtime(),
   notify = true,
-  nativePrepared = false,
+  nativePrepared: boolean | "preserve" = false,
 ): DisposeNodeDeepResult {
   const nodes = collect_subtree_nodes(root, "post");
   const formerQuids = new Map<HsonNode, string>();
@@ -57,7 +57,7 @@ export function dispose_node_deep(
 
   // Browser-local lifecycle owners are exact realized nodes, independent of
   // canonical QUID identity and any later identity acquisition.
-  detach_node_deep(root, runtime);
+  detach_node_deep(root, runtime, nativePrepared === "preserve" ? "preserve" : "remove");
 
   // Runtime callbacks may register more work, including against an owner that
   // was processed earlier in post-order. Drain the complete owner set to a

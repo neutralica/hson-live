@@ -86,21 +86,18 @@ check("Collection Mirror production facilities remain absent", () => {
   }
 });
 
-check("side-effect metadata retains Scout registration and Schema tooling startup", () => {
+check("side-effect metadata retains the hosted bootstrap and Schema tooling startup", () => {
   const manifest = JSON.parse(readFileSync(resolve(repositoryRoot, "package.json"), "utf8")) as { sideEffects?: unknown };
   assert.deepEqual(manifest.sideEffects, [
-    "./dist/api/scout/index.js",
-    "./dist/api/scout/scout.runtime.js",
-    "./dist/api/scout/auto.js",
-    "./dist/scout-auto.js",
+    "./dist/hosted-document.js",
     "./dist/internal/hson-schema/compiler-project-watch.js",
     "./dist/hson-schema.mjs",
   ]);
   for (const path of manifest.sideEffects as string[]) {
     assert.ok(existsSync(resolve(repositoryRoot, path)), `${path} is not an emitted package path`);
   }
-  const scout = browser_graph("scout-import-for-effect.mjs", 'import "hson-live/scout";');
-  assert.ok(scout.inputs.some((input) => /api\/scout\/scout\.runtime\.js$/.test(input)), "Scout registration was discarded");
+  const bootstrap = browser_graph("hosted-bootstrap-import.mjs", 'import "hson-live/hosted-document/bootstrap";');
+  assert.ok(bootstrap.inputs.some(input => input.endsWith("/hosted-document.js")), "Hosted bootstrap was discarded");
 });
 
 check("endpoint-only Echo has no replica, LiveMap, Mirror, or LiveTree runtime dependency", () => {

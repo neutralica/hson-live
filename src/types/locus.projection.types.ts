@@ -25,7 +25,7 @@ export type LocusLibraryCatalogEntry =
 
 /**
  * Canonical, portable, session-authorized initializer definition.
- * Scout and hosted continuation accept independently owned Data seeds.
+ * Hosted delivery and continuation accept independently owned Data seeds.
  * Explicit Echo.create also accepts local Document and governed Part seeds.
  */
 export type LocusLocalInitializer = Readonly<{

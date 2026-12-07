@@ -148,7 +148,7 @@ function freeze_owned_css(value: unknown): void {
 /** Ordinary Document delivery receives assembled content and ordinary Data. @internal */
 export function assert_hosted_projection_without_parts(libraries: readonly Pick<AuthorityProjectionLibrary, "validation">[]): void {
   if (libraries.some(entry => Object.hasOwn(entry, "validation"))) {
-    throw new Error("Scout and hosted continuation require assembled Documents and ordinary Data. Governed Part projections require Echo.create.");
+    throw new Error("Hosted delivery and continuation require assembled Documents and ordinary Data. Governed Part projections require Echo.create.");
   }
 }
 

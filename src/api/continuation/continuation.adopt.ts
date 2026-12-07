@@ -6,12 +6,15 @@ import { create_linked_livetree_in_runtime } from "../livetree/creation/create-l
 import type { LiveTree } from "../livetree/livetree.js";
 import { is_livetree_node_disposed, observe_livetree_node_terminal } from "../livetree/livetree-state.js";
 import { release_subtree_ownership } from "../livetree/lifecycle/graph-ownership.js";
+import { dispose_node_deep } from "../livetree/utils/dispose-node.js";
 import { preflight_livetree_quid_graph } from "../livetree/quid/data-quid.js";
 import {
   bind_graph_runtime,
   claim_runtime_document_silently,
   continuation_runtime_for_document,
   release_nodes_runtime,
+  release_runtime_document_claim,
+  dispose_livetree_runtime,
   runtime_for_tree,
   runtime_owns_document,
   type LiveTreeRuntime,
@@ -47,8 +50,9 @@ export type ExactDocumentAdoption = Readonly<{
   tree: LiveTree;
   managedStyles: readonly HTMLStyleElement[];
   portableSubjects: readonly Readonly<{ element: Element; name: string; quid: string }>[];
-  commit: (currentTree?: () => LiveTree) => void;
+  commit: (currentTree?: () => LiveTree, retain?: boolean) => void;
   abort: (currentTree?: LiveTree) => void;
+  releaseNative: (currentTree?: LiveTree) => void;
   activateRuntimeManagers: () => void;
 }>;
 
@@ -97,11 +101,12 @@ function evict_adopted_root(target: Element, entry: AdoptedRootEntry): void {
   entry.stopRealizations();
 }
 
-function commit_adopted_root(target: Element, currentTree: () => LiveTree): void {
+function commit_adopted_root(target: Element, currentTree: () => LiveTree, retain: boolean): void {
   const tree = currentTree(), subject = active_subject_for_tree(tree);
   if (get_el_for_node(subject) !== target || get_node_for_el(target) !== subject) {
     throw new Error("Committed adoption provider does not own the exact current root Element.");
   }
+  if (!retain) return;
   const prior = ADOPTED_ROOTS.get(target);
   const entry: AdoptedRootEntry = {
     get tree() { return currentTree(); },
@@ -225,10 +230,11 @@ export function adopt_exact_existing_document(
       portableSubjects: Object.freeze([]),
       commit(currentTree = () => priorTree): void {
         if (finished) return;
-        commit_adopted_root(target, currentTree);
+        commit_adopted_root(target, currentTree, true);
         finished = true;
       },
       abort: () => { finished = true; },
+      releaseNative: () => {},
       activateRuntimeManagers: () => {},
     });
   }
@@ -301,10 +307,24 @@ export function adopt_exact_existing_document(
     tree: adoptedTree,
     managedStyles,
     portableSubjects: Object.freeze(portableSubjects),
-    commit(currentTree = () => adoptedTree): void {
+    commit(currentTree = () => adoptedTree, retain = true): void {
       if (finished) return;
-      commit_adopted_root(target, currentTree);
+      commit_adopted_root(target, currentTree, retain);
       finished = true;
+    },
+    releaseNative(currentTree = adoptedTree): void {
+      const currentRoot = subject_for_tree(currentTree);
+      try { dispose_node_deep(currentRoot, runtime, true, "preserve"); }
+      finally {
+        release_subtree_ownership(currentRoot);
+        if (claim.ownedByAttempt) {
+          const document = target.ownerDocument;
+          release_runtime_document_claim(runtime, document);
+          if (runtime.quidToNode.size === 0 && runtime.pendingQuidClaims.size === 0
+            && runtime.ownerDisposables.size === 0 && runtime.ownerDisposableKinds.size === 0
+            && runtime.styleDocuments.size === 0 && runtime.silentStyleDocuments.size === 0) dispose_livetree_runtime(runtime);
+        }
+      }
     },
     abort(currentTree = adoptedTree): void {
       if (finished) return;

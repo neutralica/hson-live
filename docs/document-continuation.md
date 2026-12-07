@@ -284,7 +284,7 @@ independently tree-shakeable from hosted authority machinery.
 Server-rendered HTML remains useful without JavaScript; continuation adds a live
 runtime only when called. Explicit continuation requires an application-owned
 bootstrap channel. Use a CSP/XSS-safe channel and keep untrusted state out of
-script text. Standard Scout delivery embeds its own bootstrap through
+script text. Ordinary hosted delivery supplies its matched bootstrap through
 `hson-live/ssr`. The continuation API itself performs no rendering or capture.
 
 Runtime-document registration is silent and rollback-capable during exact
@@ -294,179 +294,47 @@ including CssManager's style host, is noncanonical infrastructure and may appear
 after that publication boundary; a later manager failure does not retroactively
 reject or roll back the successful continuation.
 
-## Scout: optional declarative browser ignition
+## Ordinary hosted browser delivery
 
-Scout and ordinary hosted continuation accept assembled Document Libraries
-and ordinary Data. Keep the governed Part collections used to assemble those
-Documents private, or use explicit `echo.create` when the client needs
-authorized source collections. A grant that introduces a governed Part
-collection cannot be installed by ordinary continuation.
-
-Scout is an optional one-shot custom element that starts the same hosted
-continuation when the browser imports `hson-live/scout`. Its import registers
-`hson-scout` automatically; a page without the element does not continue
-automatically. Manual `continue_hosted_document` remains available.
-
-Standard automatic delivery uses `deliver_scout(session, now, paths)` from
-`hson-live/ssr` and the side-effect entrypoint `hson-live/scout/auto`.
-The library emits the hidden Scout element and module loader for that delivery.
-Both delivery overloads check the capture's local seed kinds before claiming
-delivery or constructing the response. Scout applies the same Data-only local
-seed contract as manual hosted continuation.
-Authored Events whose descriptors the session is authorized to receive activate
-automatically. Locus still applies its remote Action authorization and argument
-contract to each invocation. Use `render_document` or the captured HTML alone
-for static delivery. The four-argument overload remains available for an
-advanced caller with a governed Part that realizes the standard Scout element.
-The production writer publishes a matching pair: `dist/scout-auto.js` and
-`dist/scout-hosted.js`. Serve the bootstrap at `paths.module` and the companion
-under the name `scout-hosted.js` in that same directory. Deploy both from the
-same build, preferably under one immutable versioned directory, for example
-`/releases/v3.5.0/scout-auto.js` and `/releases/v3.5.0/scout-hosted.js`.
-The package includes both artifacts. There is no single-file fallback.
-
-The independently loadable bootstrap registers Scout, configures automatic
-ownership and validates eligible declarations without loading the hosted runtime.
-Only an eligible connected Scout after parser readiness triggers the native
-relative ESM `import("./scout-hosted.js")`. Resolution uses the bootstrap's module
-URL, independently of the document's `<base>`. The standard delivery envelope
-continues to require a relative base and origin-relative loader and endpoint
-paths. Allow both JavaScript requests under the deployment's module/CSP policy;
-serve each as JavaScript. The companion contains ignition decoding, state
-admission, HTTP transport construction, and the existing hosted continuation.
-It reuses the original registries, error constructors, and LiveTree implementation.
-
-Scout reports bootstrap and continuation failures in the browser console.
-Hosted Event diagnostics identify the Action and a failure stage without
-printing the descriptor, argument values or underlying exception. A missing
-transport acknowledgment can leave the outcome unknown. An explicit
-continuation's `interactions.onFailure` callback takes precedence over its
-default Event diagnostics. Remote application Action failures return a fixed
-message, while local Action triggers retain their existing error detail.
-
-A failed runtime download leaves usable SSR content and the hidden declaration
-in place. Removing or moving the claimant, or receiving `pagehide` before
-handoff, cancels its claim and releases its readiness/lifecycle listeners.
-Native module downloads cannot be aborted; a late result cannot provision or
-start an abandoned claim. No transport or root reservation is created while
-the automatic runtime download is pending. After preparation, Scout and the
-validated loader leave synchronously immediately before `prepared.start()`;
-no import or await occurs between removal and exact adoption. Once started,
-the automatic owner retains Echo suspend/resume, terminal cleanup, and disposal.
-
-`node scripts/measure-scout-browser.mjs` measures both published artifacts and
-their sum in minified, gzip (level 9), and Brotli bytes. It also reports the
-bootstrap's complete static input closure, enforced by the production writer
-as only `auto.js` and `scout.runtime.js`. Schema, LiveMap, Transform, Echo, Mirror,
-and LiveTree are deferred. The two bundles have no shared input modules.
-
-The advanced provider entrypoint remains `hson-live/scout`:
-
-The application supplies ordinary hosted-continuation options through one
-`ScoutProvider(payload?: string)`. The provider can be configured before or
-after Scout connects and may load session material asynchronously. Scout passes
-its optional text payload unchanged; an empty declaration, including empty text
-nodes, supplies `undefined`. Existing zero-argument providers remain valid.
-Transport configuration stays in application code, outside the element and
-canonical document:
+Import `deliver_hosted_document` from `hson-live/ssr`. Supply the original
+authorized HTML capture from an unattached, server-created Session and the
+origin-relative paths to the HTTP Echo endpoint and the matched module.
 
 ```ts
-import { configure_scout } from "hson-live/scout";
-import { echo } from "hson-live/livemap";
-
-const transport = echo.transport.http({ endpoint: "/_hson" });
-const continuationPromise = configure_scout(async (payload) => {
-  // Application-owned helper: interpret and validate payload, or load a session.
-  const { now, credential } = await loadApplicationSession(payload);
-  return {
-    now,
-    credential,
-    transport,
-    root: document.documentElement,
-  };
+const now = session.now({ html: "page" });
+return deliver_hosted_document(session, now, {
+  endpoint: "/_hson",
+  module: "/assets/hosted-document.js",
 });
-
-const continuation = await continuationPromise;
-// When the application is finished:
-continuation.dispose();
-continuation.echo.dispose();
-transport.dispose();
 ```
 
-The example chooses HTTP in application code. The same provider can supply a
-WebSocket or other `EchoReplicaTransport`; Scout does not inspect it. Configure
-once per browser runtime. A second provider is rejected. The returned Promise
-waits for Scout to complete hosted continuation, so it remains pending until a
-Scout connects. It resolves to the ordinary `HostedDocumentContinuation` and
-rejects on terminal provider, preparation, or start failure. If an active manual
-continuation makes Scout redundant, Scout removes itself and the Promise rejects
-with the root collision; the manual continuation remains active. Applications
-should observe this Promise to handle failures. Continuation, Echo, and transport
-disposal retain their ordinary separate ownership rules. One configuration
-delivers one page ignition result; Scouts in other Documents do not start a
-second unowned continuation after that result settles.
+Serve the asset resolved by `import.meta.resolve("hson-live/hosted-document/bootstrap")`
+as JavaScript at the module path. Deploy the asset and response producer from the
+same package build. Delivery emits one external module script, checks relative
+base eligibility and marks the credential-bearing response private and no-store.
+A static response can serve the capture’s HTML directly.
 
-Scout accepts only text nodes containing ASCII letters `A-Z` and `a-z`, digits
-`0-9`, underscore (`_`), hyphen (`-`), and equals (`=`). These characters do not
-introduce HTML markup, character references, or whitespace, so literal payload
-text survives HTML parsing unchanged. Multiple text nodes form one payload in
-document order. Whitespace, comments, child elements, and attributes other than
-the required `hidden` are rejected. Use `hidden` or `hidden="hidden"`, not
-`hidden="until-found"`.
+The script consumes its bounded ignition and leaves the DOM before exact adoption.
+The hosted continuation owns startup immediately and publishes readiness after
+adoption, Mirror correspondence, CSS, authorized Event activation and current-cut
+synchronization. Absent JavaScript, a blocked asset or an unsuccessful startup
+leaves useful static HTML. The initial Session lease releases an emitted response
+that never attaches.
 
-This is a restricted transport alphabet, not a base64url encoding validator.
-For example, `=`, `A=B`, and `A` are accepted opaque strings. The provider owns
-all decoding and application-format validation; Scout does not infer a format,
-decode content, or inspect session information. A provider may choose base64url
-as its own encoding, but acceptance by Scout does not establish encoding validity.
+A mounted page keeps its native nodes through an ordinary interruption and
+reestablishes the current authorized cut. Persisted navigation suspends its
+connection and restoration reconnects it. Navigation during startup cancels the
+attempt. Permanent disposal removes live ownership and preserves native nodes,
+input values and authorized presentation where possible. Withdrawal of the
+Document removes its retired presentation.
 
-For a full-document response, the application/page envelope appends Scout
-**after** its authored closing `</body>` and before `</html>`. Add no whitespace
-between these pieces, because text outside Scout would remain during exact
-adoption. An empty Scout remains valid:
+Ordinary delivery accepts assembled Documents and ordinary Data. Its Session
+grant excludes governed Part source and local Document authoring seeds. An initial
+capture containing unsupported material is rejected with a diagnostic. Subsequent
+changes intersect the authorized grant with delivery eligibility. Explicit
+`echo.create` retains support for broader authorized material.
 
-```html
-</body><hson-scout hidden></hson-scout></html>
-```
-
-An optional opaque payload uses the same placement:
-
-```html
-</body><hson-scout hidden>Az09_-</hson-scout></html>
-```
-
-Governed rendering already supplies the complete HTML/body envelope; do not wrap
-its output in another page shell.
-Neither the canonical document nor `cut()`, `session.now()`, or generic Hson
-serialization contains Scout. The HTML parser places the after-body element
-as the final body child. With JavaScript disabled, it remains hidden and inert,
-but structural selectors such as `:last-child`, `:nth-child`, and `:empty` can
-observe that extra child.
-
-When the browser runtime is present, Scout waits for `DOMContentLoaded` if the
-document is still parsing, so connection before all payload text has arrived
-does not deliver partial content. Registration after parsing needs no readiness
-wait. The one-shot listener is removed when the claim starts or is cancelled or
-retired. Scout then validates its declaration, calls the provider once for that
-claim, and prepares hosted continuation without adopting the DOM. It removes
-itself and its entire payload synchronously and immediately starts exact DOM
-adoption, with no asynchronous gap between removal and adoption. The ordinary
-controller handles Mirror, Echo synchronization, interactions, and CSS binding.
-A runtime import, provider, or preparation failure leaves Scout hidden in place and rejects the
-configured Promise. After handoff, ordinary continuation cleanup handles start
-failure. Scout keeps only a weak document-keyed consumed marker after success;
-the application receives and owns the continuation result. Disposing it does
-not reset Scout ignition for that Document. A disconnected pre-handoff Scout
-releases its claim, and a replacement invokes the same configured provider for
-its own attempt. Late results from the abandoned attempt are ignored. A
-same-document move preserves the claim; moving a claimed Scout to another
-Document cancels it and makes that element inert. The element has no Shadow DOM
-or ongoing page lifecycle hooks after handoff. A second Scout in the same document is removed
-without another provider call. If a manual continuation already owns the exact
-root, Scout is redundant and removes itself; distinct manual roots retain their
-normal behavior. A restored BFCache page relies on its existing continuation,
-not on Scout running again.
-
-Scout provides one-shot ignition. Ongoing synchronization, reconnects, and
-continuation ownership belong to the resulting hosted continuation and Echo;
-they do not depend on retaining or recreating Scout.
+Explicit `continue_hosted_document` remains available when an application chooses
+its own root, bootstrap channel and transport. It returns the Echo and leaves
+separate resource disposal to the caller. Authored Events run only when admitted
+by the Session projection. Locus authorizes each remote Action separately.

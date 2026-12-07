@@ -1,4 +1,4 @@
-import { register_scout_session, register_scout_capture } from "../../internal/scout-delivery-session.js";
+import { register_hosted_delivery_session, register_hosted_delivery_capture } from "../../internal/hosted-delivery-session.js";
 import type {
   LiveMap,
   LiveMapCutOptions,
@@ -32,7 +32,7 @@ import { make_locus_stage } from "./locus.stage.js";
 import { register_locus_map_internal } from "../../internal/governor-maps.js";
 
 // A graph revision can advance while this capture's full disclosure is still authorized.
-function authorizes_scout_capture(current: LocusEffectiveProjection, captured: LocusEffectiveProjection): boolean {
+function authorizes_delivery_capture(current: LocusEffectiveProjection, captured: LocusEffectiveProjection): boolean {
   if (current === captured) return true;
   return captured.libraries.every(entry => current.libraries.some(candidate =>
     candidate.name === entry.name && candidate.mode === entry.mode && candidate.schema === entry.schema
@@ -190,12 +190,12 @@ export function create_registry_locus_internal<
           initializerDigest: effective.initializerDigest,
         });
         if (html === undefined) return base;
-        const { capture, scoutBaseVerified } = cut_hosted_projection(snapshot, html);
+        const { capture, baseVerified } = cut_hosted_projection(snapshot, html);
         const captured = Object.freeze({ ...base, ...capture });
-        register_scout_capture(captured, session, scoutBaseVerified, () => {
+        register_hosted_delivery_capture(captured, session, baseVerified, () => {
           const current = authority.sessions.projection(sessionId);
           if (disposed || authority.sessions.key(sessionId) !== key
-            || current === undefined || !authorizes_scout_capture(current, effective)) {
+            || current === undefined || !authorizes_delivery_capture(current, effective)) {
             throw new LocusProjectionUnavailableError();
           }
         });
@@ -212,11 +212,11 @@ export function create_registry_locus_internal<
       revoke: () => !disposed && authority.sessions.revoke(sessionId, key),
     });
     let deliveryStarted = false;
-    register_scout_session(session, { map: options.map,
+    register_hosted_delivery_session(session, {
       begin(claimed) {
-        if (deliveryStarted) throw new Error("A session can own only one initial Scout delivery.");
+        if (deliveryStarted) throw new Error("A session can own only one initial hosted delivery.");
         if (!serverCreated.has(session)) {
-          throw new Error("Scout delivery requires an unattached server-created session.");
+          throw new Error("Hosted delivery requires an unattached server-created session.");
         }
         authority.restrict_hosted_delivery(sessionId, key);
         deliveryStarted = true;

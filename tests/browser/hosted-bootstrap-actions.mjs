@@ -5,11 +5,11 @@ const action = 'SCOUT_FORM_INPUT';
 export const captured = 'scout-private-captured-marker';
 export const privateFailure = 'scout-private-handler-exception';
 
-export const scoutActionPage = {
+export const hostedActionPage = {
   document: '<html <head/> <body <hson-part at="ui/form"/>/>/>',
   access: 'shared',
 };
-export const scoutActionPart = {
+export const hostedActionPart = {
   kind: 'document',
   document: `<form hson:part
     <input id="scout-input" name="query" event:input/>
@@ -24,8 +24,8 @@ export const scoutActionPart = {
   },
 };
 
-export async function exerciseScoutHostedActions({
-  locus, base, command, evaluate, until, requests, executions, responses, diagnostics, dropNextResponse, captureResources,
+export async function exerciseHostedActions({
+  locus, base, command, evaluate, until, requests, executions, responses, diagnostics, dropNextResponse,
 }) {
   diagnostics.length = 0;
   async function expectDiagnostic(stage, operation) {
@@ -55,10 +55,9 @@ export async function exerciseScoutHostedActions({
   await evaluate("explicit.dispose(); true");
   console.log('Scout Action control: explicitly continued the same authored Event and published the extracted value.');
   await command('Page.navigate', { url: base + '/action-authorized' });
-  await until("location.pathname === '/action-authorized' && !!document.getElementById('scout-input') && !document.querySelector('hson-scout')", 'authorized Scout adoption');
+  await until("location.pathname === '/action-authorized' && !!document.getElementById('scout-input') && !document.querySelector('[data-hson-ignition]')", 'authorized Scout adoption');
   await locus.stage(w => w.doc.action.at([]).asElement().attrs.set('title', 'action-ready'));
   await until("document.documentElement.title === 'action-ready'", 'authorized Scout continuation');
-  await captureResources?.('authorized-continuation');
   await evaluate(`globalThis.originalInput = document.getElementById('scout-input');
     originalInput.addEventListener('input', event => { globalThis.trustedInput = event.isTrusted; }, { once: true });
     originalInput.focus(); true`);
@@ -72,10 +71,8 @@ export async function exerciseScoutHostedActions({
   assert.equal(await evaluate("originalInput === document.getElementById('scout-input')"), true);
   assert.deepEqual(executions, ['sample']);
   assert.deepEqual(requests, [action]);
-  await captureResources?.('first-native-action');
-  // Repeated declaration cannot replace an active owner, and one input still dispatches once.
-  assert.equal(await evaluate(`const duplicate = document.createElement('hson-scout');
-    duplicate.hidden = true; document.body.append(duplicate); !duplicate.isConnected`), true);
+  await evaluate("import('/releases/v3.5.0/hosted-document.js').then(() => true)");
+  assert.deepEqual(requests, [action]);
   assert.deepEqual(diagnostics, [], 'Explicit and automatic successes are quiet');
   await expectDiagnostic('authorization', () => enter('denied'));
   assert.equal(responses[1]?.error?.code, 'LOCUS_ACTION_FORBIDDEN');
@@ -117,7 +114,6 @@ export async function exerciseScoutHostedActions({
   assert.deepEqual(executions, ['sample', 'lost', 'reconnected']);
   assert.equal(diagnostics.length, preReconnectWarnings);
   assert.equal(await evaluate("reconnectedInput === document.getElementById('scout-input')"), true);
-  await captureResources?.('reconnected-action');
 
   await evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); true");
   await enter('disposed');
@@ -129,7 +125,7 @@ export async function exerciseScoutHostedActions({
   const warnings = diagnostics.length;
   for (const [path, doc] of [['/action-no-grant', 'actionDenied'], ['/action-no-request', 'action']]) {
     await command('Page.navigate', { url: base + path });
-    await until(`location.pathname === '${path}' && !!document.getElementById('scout-input') && !document.querySelector('hson-scout')`,
+    await until(`location.pathname === '${path}' && !!document.getElementById('scout-input') && !document.querySelector('[data-hson-ignition]')`,
       'inert Scout adoption ' + path);
     await locus.stage(w => w.doc[doc].at([]).asElement().attrs.set('title', doc));
     await until(`document.documentElement.title === '${doc}'`, 'inert Scout continuation ' + path);
@@ -170,7 +166,7 @@ export async function exerciseScoutHostedActions({
         if (this === window && (type === 'pagehide' || type === 'pageshow')) lifecycle.delete(listener);
         return result;
       };
-      globalThis.abortScoutStartup = () => {
+      globalThis.abortHostedStartup = () => {
         if (inputListeners.size === 1) order.push('fatal-after-registration');
         throw new Error('${privateFailure}');
       };
@@ -213,7 +209,7 @@ export async function exerciseScoutHostedActions({
     assert.deepEqual(executions, [...baseline, 'survived-descriptor-failure']);
 
     const fatal = await expectDiagnostic('activation', () => command('Page.navigate', { url: base + '/action-fatal' }));
-    assert.equal(fatal, '[HSON Scout] [activation] Could not activate the hosted Event bindings.');
+    assert.equal(fatal, '[HSON hosted Document] [activation] Could not activate the hosted Event bindings.');
     assert.deepEqual(await evaluate("scoutFailureFixture.order"), ['registered', 'fatal-after-registration']);
     assert.deepEqual(await evaluate("[scoutFailureFixture.inputListeners.size, scoutFailureFixture.lifecycle.size]"), [0, 0]);
     await nativeInput('after-fatal-rollback');

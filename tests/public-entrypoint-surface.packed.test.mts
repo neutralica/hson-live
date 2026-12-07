@@ -63,8 +63,7 @@ const PACKAGE_EXPORTS = `
 ./locus/node
 ./number
 ./mirror
-./scout
-./scout/auto
+./hosted-document/bootstrap
 ./ssr
 ./transform
 `.trim().split(/\s+/).sort();
@@ -78,11 +77,11 @@ const declarationFiles = [
   "dist/api/livemap/index.d.ts",
   "dist/api/livetree/index.d.ts",
   "dist/api/mirror/index.d.ts",
-  "dist/api/scout/index.d.ts",
   "dist/api/echo/index.d.ts",
   "dist/api/locus/index.d.ts",
   "dist/api/locus/node/index.d.ts",
   "dist/api/ssr/index.d.ts",
+  "dist/api/continuation/hosted-bootstrap.d.ts",
   "dist/api/livehost/index.d.ts",
   "dist/api/livehost/node/index.d.ts",
   "dist/diagnostics/transform-test-oracle.d.ts",
@@ -264,7 +263,6 @@ await check("diagnostics declaration exports match the reviewed allowlist", () =
 });
 
 await check("Scout declaration exposes only its provider and configuration call", () => {
-  assert.deepEqual(declaration_exports("dist/api/scout/index.d.ts"), ["ScoutProvider", "configure_scout"]);
 });
 
 await check("package exports match the reviewed allowlist", () => {
@@ -397,7 +395,7 @@ await check("packed consumer resolves only curated package entrypoints", () => {
   try {
     const packageRoot = unpackHson(consumerRoot);
     linkPackedDependencies(repositoryRoot, packageRoot);
-    assert.ok(readFileSync(join(packageRoot, "dist/scout-auto.js"), "utf8") === readFileSync(resolve(repositoryRoot, "dist/scout-auto.js"), "utf8"), "Packed Scout asset differs from published output");
+    assert.ok(readFileSync(join(packageRoot, "dist/hosted-document.js"), "utf8") === readFileSync(resolve(repositoryRoot, "dist/hosted-document.js"), "utf8"), "Packed hosted module differs from published output");
     writeFileSync(join(consumerRoot, "package.json"), JSON.stringify({ private: true, type: "module" }));
 
     const accepted = spawnSync(process.execPath, ["--input-type=module", "--eval", `

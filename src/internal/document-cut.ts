@@ -58,7 +58,7 @@ export function cut_hosted_projection(
   selected: string,
 ): Readonly<{
   capture: Readonly<{ html: BrowserRealizationHtml; libs: AuthorityProjectionSnapshot; document: string }>;
-  scoutBaseVerified: boolean;
+  baseVerified: boolean;
 }> {
   if (typeof selected !== "string") {
     throw new DocumentSsrError("select", "A session HTML document selection is required.");
@@ -67,20 +67,20 @@ export function cut_hosted_projection(
   if (library === undefined) {
     throw new DocumentSsrError("select", "The requested session HTML document is unavailable.");
   }
-  let scoutBaseVerified = true;
+  let baseVerified = true;
   const html = realize_captured_document(library, element => {
-    if (!scoutBaseVerified || element.localName.toLowerCase() !== "base") return;
+    if (!baseVerified || element.localName.toLowerCase() !== "base") return;
     const href = element.attrs.find(attr => attr.name.toLowerCase() === "href")?.value;
-    if (href !== undefined) scoutBaseVerified = scout_base_preserves_origin(href);
+    if (href !== undefined) baseVerified = base_preserves_origin(href);
   });
-  return Object.freeze({ capture: Object.freeze({ html, libs: snapshot, document: selected }), scoutBaseVerified });
+  return Object.freeze({ capture: Object.freeze({ html, libs: snapshot, document: selected }), baseVerified });
 }
 
 // The response origin is unknown at capture. Verify that the origin-relative
 // loader and endpoint remain same-origin for each lowered base in the final plan.
-function scout_base_preserves_origin(href: string): boolean {
+function base_preserves_origin(href: string): boolean {
   if (href.startsWith("//") || /[^A-Za-z0-9_./?#=&%\-]/.test(href)) return false;
-  const origin = "https://scout.invalid";
+  const origin = "https://hson.invalid";
   try { return new URL(href, origin).origin === origin; }
   catch { return false; }
 }

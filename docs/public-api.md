@@ -188,7 +188,7 @@ state selections are valid.
 Use `install_libraries_snapshot(decoded.bootstrap)` to reconstruct the selected
 local topology, then `continue_document` with the selected complete page's existing
 `html` Element, normally `document.documentElement`. Deliver state out-of-band or
-use the documented [Scout handoff](document-continuation.md); the DOM and managed
+use the documented [hosted delivery](document-continuation.md#ordinary-hosted-browser-delivery); the DOM and managed
 style carriers must exactly match the selected page.
 Return a standard Web `Response`; storage, routes, cache policy, and security
 remain application-owned. Hosted cuts retain their existing session contract.

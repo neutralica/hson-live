@@ -1,4 +1,4 @@
-import { scout_delivery_session } from "../src/internal/scout-delivery-session.js";
+import { hosted_delivery_session } from "../src/internal/hosted-delivery-session.js";
 import { create_test_event_emitter } from "./test-events.mjs";
 import { bind_locus_http } from "../src/api/locus/locus.http.js";
 import { create_echo_http_transport } from "../src/api/echo/echo.http.js";
@@ -6,17 +6,16 @@ import { locus_map_internal } from "../src/internal/governor-maps.js";
 import { livemap_identity_epoch_accounting } from "../src/api/livemap/livemap.identity-epoch.js";
 import assert from 'node:assert/strict';
 import { hsonLiveMap } from '../src/api/livemap/index.js';
-import { deliver_scout } from '../src/api/ssr/index.js';
-import { decode_ignition, encode_ignition, MAX_IGNITION_BYTES } from '../src/api/scout/scout.ignition.js';
+import { deliver_hosted_document } from '../src/api/ssr/index.js';
+import { decode_ignition, encode_ignition, MAX_IGNITION_BYTES } from '../src/api/continuation/hosted-ignition.js';
 
-export async function scout_delivery_cases(): Promise<void> {
-  const events = create_test_event_emitter("continuation.scout-delivery");
+export async function hosted_delivery_cases(): Promise<void> {
+  const events = create_test_event_emitter("continuation.hosted-delivery");
   events.case_begin("delivery-contract", "Capture, privacy, Parts and ignition contract");
   const ordinary = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <p "Native content"/>/>/>', access: 'shared' },
     literal: { json: '<aside hson:part/>', access: 'shared' },
     sharedParts: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'shared' },
-    boot: { parts: { scout: { kind: 'document', document: '<hson-scout hson:part hidden "%{payload}"/>' } }, access: 'private' },
   }, {
     local: [
       { name: 'draft', initializer: { json: { value: 0 } } },
@@ -26,30 +25,28 @@ export async function scout_delivery_cases(): Promise<void> {
     authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
   });
   try {
-    const paths = { endpoint: '/_hson', module: '/scout-auto.js' };
+    const paths = { endpoint: '/_hson', module: '/hosted-document.js' };
     for (const name of ['panel', 'templates']) {
       const unsupported = await ordinary.session.create({ libraries: ['page', name] });
       const capture = unsupported.now({ html: 'page' });
-      assert.throws(() => deliver_scout(unsupported, capture, paths), /require local Data seeds/);
+      assert.throws(() => deliver_hosted_document(unsupported, capture, paths), /require local Data seeds/);
       assert.deepEqual(unsupported.now().local, capture.local, 'Rejection precedes Scout delivery ownership');
       unsupported.revoke();
     }
     const sharedParts = await ordinary.session.create({ libraries: ['page', 'sharedParts'] });
     const sharedCut = sharedParts.now({ html: 'page' });
-    assert.throws(() => deliver_scout(sharedParts, sharedCut, paths), /Governed Part projections require Echo.create/);
-    assert.throws(() => deliver_scout(sharedParts, sharedCut, ordinary.parts.boot.scout, paths), /Governed Part projections require Echo.create/);
+    assert.throws(() => deliver_hosted_document(sharedParts, sharedCut, paths), /Governed Part projections require Echo.create/);
     assert.deepEqual(sharedParts.now().libs, sharedCut.libs, 'Shared Part refusal precedes delivery ownership');
     sharedParts.revoke();
     const session = await ordinary.session.create({ libraries: ['page', 'draft', 'literal'] });
     const now = session.now({ html: 'page' });
     await session.update({ libraries: ['page', 'draft', 'literal', 'sharedParts', 'templates'] });
     assert.doesNotMatch(now.html, /hson-scout/);
-    const response = deliver_scout(session, now, { endpoint: '/_hson', module: '/scout-auto.js' });
+    const response = deliver_hosted_document(session, now, { endpoint: '/_hson', module: '/hosted-document.js' });
     const payload = encode_ignition(now, 'page', session.credential!, '/_hson');
     assert.deepEqual(decode_ignition(payload).now.local, now.local);
-    assert.equal(await response.text(), now.html.slice(0, -7)
-      + `<hson-scout hidden="hidden">${payload}</hson-scout>`
-      + '<script type="module" src="/scout-auto.js" data-hson-scout-loader="1"></script></html>');
+    assert.equal(await response.text(), now.html.slice(0, -14)
+      + `<script type="module" src="/hosted-document.js" data-hson-ignition="${payload}"></script></body></html>`);
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     assert.deepEqual(session.now().libs.libraries.map(entry => entry.name), ['literal', 'page']);
@@ -58,19 +55,33 @@ export async function scout_delivery_cases(): Promise<void> {
     assert.deepEqual(session.now().libs.libraries.map(entry => entry.name), ['page']);
     assert.deepEqual(session.now().local, []);
   } finally { ordinary.dispose(); }
+  let authorizeWithdrawal: (() => void) | undefined;
+  const concurrent = hsonLiveMap.locus.create({
+    page: { document: '<main/>', access: 'shared' },
+    withdraw: { json: true, access: 'shared' },
+    parts: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'shared' },
+  }, { authorizeProjection: ({ requested }) => requested.libraries.includes('withdraw')
+    ? { libraries: requested.libraries }
+    : new Promise(resolve => { authorizeWithdrawal = () => resolve({ libraries: requested.libraries }); }) });
+  try {
+    const session = await concurrent.session.create({ libraries: ['page', 'withdraw'] });
+    const capture = session.now({ html: 'page' });
+    await session.update({ libraries: ['page', 'withdraw', 'parts'] });
+    const withdrawal = session.update({ libraries: ['page', 'parts'] });
+    await Promise.resolve();
+    assert.ok(authorizeWithdrawal);
+    const html = await deliver_hosted_document(session, capture, { endpoint: '/_hson', module: '/hosted-document.js' }).text();
+    const decoded = decode_ignition(html.match(/data-hson-ignition="([^"]+)"/)![1]);
+    assert.deepEqual(decoded.now.libs.libraries.map(entry => entry.name), ['page', 'withdraw']);
+    authorizeWithdrawal();
+    assert.equal((await withdrawal).changed, true);
+    assert.deepEqual(session.now().libs.libraries.map(entry => entry.name), ['page']);
+  } finally { concurrent.dispose(); }
   const timers = new Set<() => void>();
   const locus = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <main <p "Original"/>/>/>/>', access: 'shared' },
     secrets: { json: { password: 'private-data-sentinel' }, access: 'private' },
-    ui: { parts: { scout: { kind: 'document', document: '<hson-scout hson:part hidden "%{payload}"/>' },
-      nested: { kind: 'document', document: '<hson-scout hson:part hidden <hson-part lib="ui" at="text" payload="%{payload}"/>/>' },
-      text: { kind: 'document', document: '<span hson:part "%{payload}"/>' },
-      css: { kind: 'document', document: '<hson-scout hson:part hidden "%{payload}"/>', stylesheet: '' },
-      identity: { kind: 'document', document: '<hson-scout hson:part hidden @:identity "%{payload}"/>' },
-      effectful: { kind: 'document', document: '<hson-scout hson:part hidden event:probe "%{payload}"/>',
-        events: { probe: '<hson:event on:click local:probe <> >' } },
-      malformed: { kind: 'document', document: '<p hson:part "%{payload}"/>' },
-    }, access: 'private' },
+    ui: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'private' },
   }, { authorizeProjection: () => ({ libraries: ["page"] }), sessions: { schedule: (delay, callback) => { assert.equal(delay, 30_000); timers.add(callback); return () => { timers.delete(callback); }; } } });
   try {
     const session = await locus.session.create({ libraries: ['page'] });
@@ -78,11 +89,11 @@ export async function scout_delivery_cases(): Promise<void> {
     const map = locus_map_internal(locus);
     const identities = [map.doc.page, map.parts.ui].map(owner => livemap_identity_epoch_accounting(owner));
     const before = JSON.stringify(locus.cut()), rev = locus.rev, capture = JSON.stringify(now);
-    const response = deliver_scout(session, now, locus.parts.ui.scout, { endpoint: '/_hson', module: '/scout-auto.js' });
+    const response = deliver_hosted_document(session, now, { endpoint: '/_hson', module: '/hosted-document.js' });
     const html = await response.text();
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
-    assert.match(html, /<\/body><hson-scout hidden="(?:hidden)?">[A-Za-z0-9_-]+<\/hson-scout><script type="module" src="\/scout-auto.js" data-hson-scout-loader="1"><\/script><\/html>$/);
-    const payload = html.match(/<hson-scout hidden="(?:hidden)?">([^<]+)/)![1];
+    assert.match(html, /<script type="module" src="[^"]+" data-hson-ignition="[A-Za-z0-9_-]+"><\/script><\/body><\/html>$/);
+    const payload = html.match(/data-hson-ignition="([^"]+)"/)![1];
     const decoded = decode_ignition(payload);
     assert.equal(decoded.document, 'page');
     assert.equal(decoded.credential, session.credential);
@@ -96,19 +107,9 @@ export async function scout_delivery_cases(): Promise<void> {
     for (const expire of [...timers]) expire();
     assert.equal(locus.session.debug().activeSessionCount, 0);
     timers.clear();
-    for (const member of ['css', 'identity', 'malformed', 'nested']) {
-      const invalid = await locus.session.create({ libraries: ['page'] });
-      assert.throws(() => deliver_scout(invalid, invalid.now({ html: 'page' }), locus.parts.ui.at([member]), { endpoint: '/_hson', module: '/scout-auto.js' }));
-      assert.equal(locus.session.debug().activeSessionCount, 0);
-    }
-    const effectful = await locus.session.create({ libraries: ['page'] });
-    assert.throws(() => deliver_scout(effectful, effectful.now({ html: 'page' }), locus.parts.ui.effectful,
-      { endpoint: '/_hson', module: '/scout-auto.js' }), /Scout delivery cannot carry authored interactions/);
-    assert.equal(locus.session.debug().activeSessionCount, 0);
-    assert.equal(JSON.stringify(locus.cut()), before);
     const fresh = await locus.session.create({ libraries: ['page'] });
     const original = fresh.now({ html: 'page' });
-    assert.throws(() => deliver_scout(fresh, { ...original }, locus.parts.ui.scout, { endpoint: '/_hson', module: '/scout-auto.js' }));
+    assert.throws(() => deliver_hosted_document(fresh, { ...original }, { endpoint: '/_hson', module: '/hosted-document.js' }));
     for (const endpoint of ['https://evil.test/x', '//evil.test/x', '/a/../b', '/a//b', '/%2fabc', '/x?q=1', '/x#y', '/x\\y', '/x\ny', '/user@host']) {
       assert.throws(() => encode_ignition(original, 'page', fresh.credential!, endpoint));
     }
@@ -121,18 +122,18 @@ export async function scout_delivery_cases(): Promise<void> {
       assert.throws(() => decode_ignition(Buffer.from(json).toString('base64url')));
     }
     const other = await locus.session.create({ libraries: ['page'] });
-    assert.throws(() => deliver_scout(other, original, locus.parts.ui.scout, { endpoint: '/_hson', module: '/scout-auto.js' }));
+    assert.throws(() => deliver_hosted_document(other, original, { endpoint: '/_hson', module: '/hosted-document.js' }));
     fresh.revoke(); other.revoke();
     const capturedSession = await locus.session.create({ libraries: ['page'] });
     const old = capturedSession.now({ html: 'page' });
     await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'after-capture'));
-    const delivered = await deliver_scout(capturedSession, old, locus.parts.ui.scout, {endpoint:'/_hson',module:'/scout-auto.js'}).text();
-    const oldPayload = delivered.match(/<hson-scout hidden="(?:hidden)?">([^<]+)/)![1];
+    const delivered = await deliver_hosted_document(capturedSession, old, {endpoint:'/_hson',module:'/hosted-document.js'}).text();
+    const oldPayload = delivered.match(/data-hson-ignition="([^"]+)"/)![1];
     assert.deepEqual(decode_ignition(oldPayload).now.libs, old.libs);
-    assert.ok(delivered.startsWith(old.html.slice(0,-7)));
+    assert.ok(delivered.startsWith(old.html.slice(0,-14)));
     capturedSession.revoke();
     const attached = await locus.session.create({ libraries: ['page'] });
-    deliver_scout(attached, attached.now({ html: 'page' }), locus.parts.ui.scout, { endpoint: '/_hson', module: '/scout-auto.js' });
+    deliver_hosted_document(attached, attached.now({ html: 'page' }), { endpoint: '/_hson', module: '/hosted-document.js' });
     assert.equal(timers.size, 1);
     const binding = bind_locus_http(locus, { endpoint: '/_hson' });
     const transport = create_echo_http_transport({ endpoint: 'http://localhost/_hson',
@@ -143,19 +144,18 @@ export async function scout_delivery_cases(): Promise<void> {
       assert.equal(timers.size, 0, 'First genuine attachment cancels the initial deadline');
     } finally { transport.dispose(); binding.dispose(); attached.revoke(); }
     const disposal = await locus.session.create({ libraries: ['page'] });
-    deliver_scout(disposal, disposal.now({ html: 'page' }), locus.parts.ui.scout, { endpoint: '/_hson', module: '/scout-auto.js' });
+    deliver_hosted_document(disposal, disposal.now({ html: 'page' }), { endpoint: '/_hson', module: '/hosted-document.js' });
     assert.equal(timers.size, 1);
     locus.dispose();
     assert.equal(timers.size, 0, 'Authority disposal cancels pending initial-attachment ownership');
     for (const [name, size] of [['large', 300_000], ['oversize', 2_000_000]] as const) {
-      const large = hsonLiveMap.locus.create({ page: { document: `<html <head/> <body <p "${'x'.repeat(size)}"/>/>/>`, access: 'shared' },
-        ui: { parts: { scout: { kind: 'document', document: '<hson-scout hson:part hidden "%{payload}"/>' } }, access: 'private' } },
+      const large = hsonLiveMap.locus.create({ page: { document: `<html <head/> <body <p "${'x'.repeat(size)}"/>/>/>`, access: 'shared' } },
         { authorizeProjection: () => ({ libraries: ['page'] }) });
       try {
         const session = await large.session.create({ libraries: ['page'] }), now = session.now({ html: 'page' });
-        const deliver = () => deliver_scout(session, now, large.parts.ui.scout, { endpoint: '/_hson', module: '/scout-auto.js' });
+        const deliver = () => deliver_hosted_document(session, now, { endpoint: '/_hson', module: '/hosted-document.js' });
         if (name === 'oversize') assert.throws(deliver);
-        else { const html = await deliver().text(); const payload = html.match(/<hson-scout hidden="hidden">([^<]+)/)![1];
+        else { const html = await deliver().text(); const payload = html.match(/data-hson-ignition="([^"]+)"/)![1];
           assert.equal(decode_ignition(payload).now.libs.revision, now.libs.revision); assert.ok(html.includes('x'.repeat(size))); }
       } finally { large.dispose(); }
     }
@@ -168,14 +168,14 @@ export async function scout_delivery_cases(): Promise<void> {
     try {
       const session = await scoped.session.create({ libraries: ['page'], systemFeatures: ['interactions'] });
       const captured = session.now({ html: 'page' });
-      const guard = scout_delivery_session(session, captured);
+      const guard = hosted_delivery_session(session, captured);
       await session.update({ libraries: ['page', 'sibling'], systemFeatures: ['interactions'] });
       assert.doesNotThrow(guard.assertCurrent, 'A strict expansion still authorizes the entire capture.');
       await session.update({ libraries: ['page'] });
       assert.equal(typeof session.credential, 'string', 'The retained Session is still valid.');
       assert.throws(guard.assertCurrent, { code: 'LOCUS_PROJECTION_UNAVAILABLE' });
-      assert.throws(() => scout_delivery_session(session, captured), { code: 'LOCUS_PROJECTION_UNAVAILABLE' });
-      assert.doesNotThrow(() => scout_delivery_session(session, session.now({ html: 'page' })));
+      assert.throws(() => hosted_delivery_session(session, captured), { code: 'LOCUS_PROJECTION_UNAVAILABLE' });
+      assert.doesNotThrow(() => hosted_delivery_session(session, session.now({ html: 'page' })));
     } finally { scoped.dispose(); }
     await base_capture_regressions();
     events.case_end("capture-current", "pass");
@@ -194,7 +194,6 @@ async function lease_regressions(): Promise<void> {
     let cancelled = 0;
     const authority = hsonLiveMap.locus.create({
       page: { document: '<html <head/> <body/>/>', access: 'shared' },
-      ui: { parts: { scout: { kind: 'document', document: '<hson-scout hson:part hidden "%{payload}"/>' } }, access: 'private' },
     }, { authorizeProjection: () => ({ libraries: ['page'] }), sessions: { schedule(_delay, expire) {
       if (scenario === 'throwing') throw new Error('scheduler sentinel');
       callback = expire; return () => { cancelled++; expire(); };
@@ -204,7 +203,7 @@ async function lease_regressions(): Promise<void> {
     try {
       const session = await authority.session.create({ libraries: ['page'] });
       const now = session.now({ html: 'page' });
-      const deliver = () => deliver_scout(session, now, authority.parts.ui.scout, { endpoint: '/_hson', module: '/scout-auto.js' });
+      const deliver = () => deliver_hosted_document(session, now, { endpoint: '/_hson', module: '/hosted-document.js' });
       if (scenario === 'throwing') {
         assert.throws(deliver, /scheduler sentinel/);
         assert.equal(authority.session.debug().activeSessionCount, 0);
@@ -237,11 +236,11 @@ async function lease_regressions(): Promise<void> {
 }
 
 async function base_capture_regressions(): Promise<void> {
-  const paths = { endpoint: '/_hson', module: '/scout-auto.js' };
+  const paths = { endpoint: '/_hson', module: '/hosted-document.js' };
   for (const [bases, unsafeIndex] of [
     ['<base href="https://foreign.invalid/"/>', 0],
     ['<base href="//foreign.invalid/"/>', 0],
-    ['<base href="//scout.invalid/"/>', 0],
+    ['<base href="//hson.invalid/"/>', 0],
     ['<base href="https://same-origin-unknown.test/"/>', 0],
     ['<base href="/prior-safe/"/> <base href="//foreign.invalid/"/>', 1],
   ] as const) {
@@ -254,7 +253,7 @@ async function base_capture_regressions(): Promise<void> {
       await authority.stage(writer => {
         writer.doc.page.at([0, unsafeIndex]).asElement().attrs.set('href', '/now-safe/');
       });
-      assert.throws(() => deliver_scout(session, unsafe, paths), /relative base/);
+      assert.throws(() => deliver_hosted_document(session, unsafe, paths), /relative base/);
       assert.equal(authority.session.debug().activeSessionCount, 0, 'Refusal revokes the claimed session');
     } finally { authority.dispose(); }
   }
@@ -267,10 +266,10 @@ async function base_capture_regressions(): Promise<void> {
     const safe = session.now({ html: 'page' });
     assert.match(safe.html, /<base href="\/assets\/\?a=1&amp;b=2">/);
     assert.match(safe.html, /&lt;base href=\/\/foreign\.invalid\/>/);
-    assert.equal(Object.hasOwn(safe, 'scoutBaseVerified'), false);
+    assert.equal(Object.hasOwn(safe, 'baseVerified'), false);
     await authority.stage(writer => writer.doc.page.at([0, 0]).asElement().attrs.set('href', '//foreign.invalid/'));
-    const ongoing = await deliver_scout(session, safe, paths).text();
-    assert.ok(ongoing.startsWith(safe.html.slice(0, -7)));
+    const ongoing = await deliver_hosted_document(session, safe, paths).text();
+    assert.ok(ongoing.startsWith(safe.html.slice(0, -14)));
     assert.doesNotMatch(ongoing, /<base href="\/\/foreign/);
   } finally { authority.dispose(); }
 }

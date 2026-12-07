@@ -5,6 +5,11 @@ import type { InteractionActionDispatcher, InteractionFailure } from "../../type
 import type { HsonNode } from "../../core/types.js";
 import { echo_receiving_document_handoff_internal, prepare_echo_replica_internal } from "../echo/echo.receiving-replica.js";
 import { echo_document_authority_for } from "../echo/echo.document-authority.js";
+import { create_echo_http_transport } from "../echo/echo.http.js";
+import { release_echo_transport_owner_internal, suspend_echo_transport_internal } from "../echo/echo.transport-owner.internal.js";
+import { observe_echo_terminal_internal } from "../echo/echo.terminal.internal.js";
+import { observe_client_library_retirement_internal } from "../livemap/livemap.libraries.js";
+import type { LocusSessionNow } from "../../types/locus.core.types.js";
 import { client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { is_staged_thenable } from "../livemap/livemap.staged.js";
@@ -44,13 +49,30 @@ export async function continue_hosted_document_internal(options: HostedContinuat
   return prepare_hosted_document_internal(options).start();
 }
 
+/** The browser mount owns the transport from acquisition and Echo owns its connection. */
+export function start_browser_hosted_document(
+  view: Window, root: Element, state: Readonly<{ now: LocusSessionNow; document: string; credential: string; endpoint: string }>,
+): Promise<HostedDocumentContinuation> {
+  const transport = create_echo_http_transport({ endpoint: new URL(state.endpoint, view.location.origin).href });
+  try {
+    return prepare_hosted_document_internal({ ...state, root, transport, interactions: {} }, {
+      view, suspend: () => suspend_echo_transport_internal(transport),
+    }).start();
+  } catch (cause) {
+    release_echo_transport_owner_internal(transport);
+    throw cause;
+  }
+}
+
 type PreparedHostedDocument = Readonly<{
   start: () => Promise<HostedDocumentContinuation>;
   dispose: () => void;
 }>;
 
 /** Prepare a hosted replica and reserve its exact root without inspecting the DOM. @internal */
-export function prepare_hosted_document_internal(options: HostedContinuationOptions): PreparedHostedDocument {
+type HostedBrowser = Readonly<{ view: Window; suspend: () => void }>;
+
+export function prepare_hosted_document_internal(options: HostedContinuationOptions, browser?: HostedBrowser): PreparedHostedDocument {
   if (typeof options !== "object" || options === null) {
     throw new TypeError("Hosted document continuation options must be an object.");
   }
@@ -104,6 +126,7 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
         const stopLoss = replica.onAttachmentLost((_reason, cause) => cancel(cause));
         return start_hosted_document({
           prepared: replica, resolved, revision, canonicalRoot, root, interactions, releaseRoot, handoffOwner, handoff,
+          browser, cancel,
           assertStarting,
           async waitFor(operation) {
             assertStarting();
@@ -115,7 +138,6 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
             } finally { rejectPending = undefined; }
             assertStarting();
           },
-          cancelled: () => startupFailure !== undefined,
           settle(ready) {
             stopLoss();
             state = ready ? "started" : "failed";
@@ -151,24 +173,85 @@ type HostedStart = Readonly<{
   releaseRoot: () => void;
   handoffOwner: ReceivingDocumentHandoffOwner;
   handoff: ReceivingDocumentHandoff;
+  browser: HostedBrowser | undefined;
+  cancel: (cause: Error) => void;
   assertStarting: () => void;
   waitFor: (operation: () => Promise<void>) => Promise<void>;
-  cancelled: () => boolean;
   settle: (ready: boolean) => void;
 }>;
 
 async function start_hosted_document(context: HostedStart): Promise<HostedDocumentContinuation> {
   const { prepared, resolved, revision, canonicalRoot, root, interactions, releaseRoot, handoffOwner, handoff,
-    assertStarting, waitFor } = context;
+    assertStarting, waitFor, browser } = context;
   const echo = prepared.echo;
   let adoption: ExactDocumentAdoption | undefined;
   let reflect: ReturnType<typeof reflect_existing_document_in_runtime> | undefined;
   let disposeInteractions: (() => void) | undefined;
-  let disposeCssBinding: (() => void) | undefined;
+  let disposeCssBinding: ((preserve?: boolean) => void) | undefined;
   let nativeHandoff: ReturnType<typeof prepare_portable_native_handoff> | undefined;
   let restoreDom: (() => void) | undefined;
   let stopActivation: (() => void) | undefined;
+  let stopTerminal: (() => void) | undefined;
+  let stopRetirement: (() => void) | undefined;
+  let published = false, disposed = false, suspended = false, withdrawn = false;
+  const hide = (event: PageTransitionEvent): void => {
+    if (!published) context.cancel(new Error("Hosted Document navigation cancelled startup."));
+    else if (!event.persisted) disposeBrowserMount();
+    else if (!suspended && !disposed) {
+      suspended = true;
+      try { echo.disconnect(); } finally { browser?.suspend(); }
+    }
+  };
+  const show = (event: PageTransitionEvent): void => {
+    if (event.persisted && suspended && !disposed) {
+      suspended = false;
+      echo.connect();
+    }
+  };
+  const releaseBrowserObservers = (): void => {
+    stopTerminal?.();
+    stopRetirement?.();
+    browser?.view.removeEventListener("pagehide", hide);
+    browser?.view.removeEventListener("pageshow", show);
+  };
+  // Lifecycle callbacks have no caller to receive a disposal exception.
+  function disposeBrowserMount(): void {
+    try { disposeMount(); }
+    catch { console.warn("[HSON hosted Document] Could not completely release the hosted Document."); }
+  }
+  function disposeMount(): void {
+    if (disposed) return;
+    disposed = true;
+    const failures: unknown[] = [];
+    const clean = (run: (() => void) | undefined): void => {
+      try { run?.(); } catch (cause) { failures.push(cause); }
+    };
+    clean(releaseBrowserObservers);
+    clean(stopActivation);
+    clean(disposeInteractions);
+    clean(() => disposeCssBinding?.(browser !== undefined && !withdrawn && reflect?.status === "active"));
+    clean(() => reflect?.dispose());
+    if (browser !== undefined) {
+      clean(() => adoption?.releaseNative(reflect?.tree));
+      if (withdrawn) clean(() => {
+        root.replaceChildren();
+        for (const attribute of Array.from(root.attributes)) root.removeAttributeNode(attribute);
+      });
+      clean(echo.dispose);
+    }
+    clean(releaseRoot);
+    if (failures.length) throw new AggregateError(failures, "Hosted continuation disposal failed.");
+  }
   try {
+    if (browser !== undefined) {
+      browser.view.addEventListener("pagehide", hide);
+      browser.view.addEventListener("pageshow", show);
+      stopTerminal = observe_echo_terminal_internal(echo, () => {
+        if (published) disposeBrowserMount();
+        else context.cancel(new Error("Hosted Session ended during startup."));
+      });
+    }
+    assertStarting();
     restoreDom = capture_startup_dom(root);
     const assertHandoff = (): void => {
       assertStarting();
@@ -210,6 +293,11 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     // Consume adoption evidence synchronously before opening the current authorized
     // cut. The Mirror and CSS binding own subsequent changes.
     assertHandoff();
+    if (browser !== undefined) stopRetirement = observe_client_library_retirement_internal(resolved.selected, () => {
+      withdrawn = true;
+      if (published) disposeBrowserMount();
+      else context.cancel(new Error("The hosted Document was withdrawn during startup."));
+    });
     try {
       disposeCssBinding = bind_document_css_tree(reflect.tree, resolved.selected,
         adoption.managedStyles, true, () => reflect!.tree);
@@ -278,7 +366,6 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
         throw new DocumentContinuationError("interactions", cause);
       }
     }
-    let disposed = false;
     const selected = echo.doc.must(handoff.libraryName);
     if (selected.mode !== "document" || selected.source !== "authority-projected") {
       throw new Error("Hosted continuation selected document is not authority-projected.");
@@ -288,33 +375,27 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       map: selected,
       get tree() { return reflect!.tree; },
       mirror: reflect,
-      dispose(): void {
-        if (disposed) return;
-        disposed = true;
-        stopActivation?.();
-        let failure: unknown;
-        try { disposeInteractions?.(); } catch (cause) { failure ??= cause; }
-        try { disposeCssBinding?.(); } catch (cause) { failure ??= cause; }
-        try { reflect?.dispose(); } catch (cause) { failure ??= cause; }
-        releaseRoot();
-        if (failure !== undefined) throw failure;
-      },
+      dispose: disposeMount,
     });
     startupFaultHook?.("publish", echo);
+    stopActivation = schedule_continuation_runtime_activation(() => {
+      if (published && !disposed) adoption!.activateRuntimeManagers();
+    }, "promise-resolution");
     assertStarting();
     if (echo.session.status !== "attached" || echo.sync.status !== "caught_up") {
       throw new DocumentContinuationError("recover", new Error("Echo lost its current attachment before publication."));
     }
-    stopActivation = schedule_continuation_runtime_activation(() => adoption!.activateRuntimeManagers(), "promise-resolution");
     activate_continuation_root(root);
-    adoption.commit(() => reflect!.tree);
+    adoption.commit(() => reflect!.tree, browser === undefined);
     context.settle(true);
+    published = true;
     restoreDom = undefined;
     nativeHandoff = undefined;
     return result;
   } catch (cause) {
     const failures: unknown[] = [];
     context.settle(false);
+    try { releaseBrowserObservers(); } catch (failure) { failures.push(failure); }
     stopActivation?.();
     try { disposeInteractions?.(); } catch (failure) { failures.push(failure); }
     try { disposeCssBinding?.(); } catch (failure) { failures.push(failure); }
@@ -325,9 +406,6 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     try { restoreDom?.(); } catch (failure) { failures.push(failure); }
     try { nativeHandoff?.finish(); } catch (failure) { failures.push(failure); }
     releaseRoot();
-    if (!context.cancelled()) {
-      try { await prepared.detach(); } catch (failure) { failures.push(failure); }
-    }
     try { echo.dispose(); } catch (failure) { failures.push(failure); }
     if (failures.length) throw new AggregateError([cause, ...failures], "Hosted continuation rollback failed.");
     throw cause;

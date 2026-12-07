@@ -422,7 +422,7 @@ export function create_locus_hosted_aggregate_authority_internal<
   // Server-created sessions have an attachment fence, but require no transport.
   const serverSessionContexts = new Map<LocusSessionId, LocusConnectionContext | undefined>();
   const hostedDelivery = new WeakSet<object>();
-  const deliveryNarrowedFrom = new WeakMap<LocusEffectiveProjection, LocusEffectiveProjection>();
+  const deliveryNarrowing = new WeakMap<LocusEffectiveProjection, LocusEffectiveProjection>();
 
   function restrict_hosted_delivery(sessionId: LocusSessionId, key: object): void {
     const previous = sessions.projection(sessionId);
@@ -432,7 +432,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     }
     const restricted = hosted_delivery_projection(previous);
     sessions.update_projection(sessionId, previous, restricted, sessions.requested_projection(sessionId));
-    if (restricted !== previous) deliveryNarrowedFrom.set(restricted, previous);
+    if (restricted !== previous) deliveryNarrowing.set(previous, restricted);
     hostedDelivery.add(key);
   }
 
@@ -514,7 +514,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       const current = sessions.projection(sessionId);
       // The first delivery claim can narrow this exact grant during an async
       // authorizer. That change must not discard a pending authority withdrawal.
-      const previous = serverOwned && current !== undefined && deliveryNarrowedFrom.get(current) === enteredProjection
+      const previous = serverOwned && current !== undefined && deliveryNarrowing.get(enteredProjection) === current
         ? current : enteredProjection;
       if (sessions.projection(sessionId) !== previous || sessions.epoch(sessionId) !== retainedEpoch
         || (expectedKey !== undefined && sessions.key(sessionId) !== expectedKey)

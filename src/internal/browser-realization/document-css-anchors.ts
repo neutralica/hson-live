@@ -21,3 +21,8 @@ export function release_document_css_anchor(element: Element, token: string): vo
   if (element.getAttribute(DOCUMENT_CSS_ANCHOR) === token) throw new Error("Document CSS anchor did not retire.");
   if (projected.get(element) === token) projected.delete(element);
 }
+
+/** Leave the selector in the static DOM while relinquishing its live ownership. */
+export function keep_static_document_css_anchor(element: Element, token: string): void {
+  if (projected.get(element) === token) projected.delete(element);
+}

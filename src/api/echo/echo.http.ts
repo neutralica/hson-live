@@ -42,6 +42,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
   const syncEndpoint = endpoint === "/" ? "/sync" : `${endpoint}/sync`;
   const listeners = new Set<(event: EchoAttachmentEvent) => void>();
   const requests = new Set<AbortController>();
+  let detachRequest: AbortController | undefined;
   let capability: string | undefined;
   let sessionId: string | undefined;
   let epoch: number | undefined;
@@ -166,6 +167,17 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
     listeners.clear();
   }
 
+  function suspendOwner(): void {
+    capability = undefined;
+    attachmentGeneration += 1;
+    stopPhysical(Object.freeze({ kind: "cancelled" }));
+    stopHeartbeat();
+    if (controlRetry !== undefined) { clearTimeout(controlRetry); controlRetry = undefined; }
+    // A finite detach can finish sending the Session into its disconnection
+    // grace period. It cannot revive the suspended transport's attachment.
+    for (const controller of requests) if (controller !== detachRequest) controller.abort();
+  }
+
   async function submit(request: EchoFiniteOperationRequest,
     operationOptions?: Readonly<{ signal?: EchoCancellationSignal }>): Promise<EchoSubmission<EchoFiniteOperationOutcome>> {
     if (disposed || ownerReleased || operationOptions?.signal?.aborted) {
@@ -200,6 +212,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
       return Object.freeze({ kind: "not-submitted", cause: operationOptions?.signal?.reason });
     }
     requests.add(controller);
+    if (request.type === "session-detach") detachRequest = controller;
     try {
       const response = await fetcher(endpoint, init);
       if (response.status === 403) {
@@ -242,6 +255,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
       return Object.freeze({ kind: "uncertain", cause });
     } finally {
       requests.delete(controller);
+      if (detachRequest === controller) detachRequest = undefined;
       operationOptions?.signal?.removeEventListener("abort", abort);
     }
   }
@@ -377,6 +391,6 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
       listeners.clear();
     },
   });
-  register_echo_transport_owner_release_internal(transport, releaseOwner);
+  register_echo_transport_owner_release_internal(transport, releaseOwner, suspendOwner);
   return transport;
 }

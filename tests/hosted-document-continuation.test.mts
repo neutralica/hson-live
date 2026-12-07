@@ -811,9 +811,21 @@ async function checkAcceptance() {
     const disconnectedWire = wire();
     const disconnectedStart = prepare_hosted_document_internal({ ...options,
       root: disconnected.root as unknown as Element, transport: disconnectedWire.transport, interactions: {} });
-    set_hosted_startup_fault_hook_for_tests((point, echo) => { if (point === "publish") echo.disconnect(); });
+    const NativeMessageChannel = globalThis.MessageChannel;
+    set_hosted_startup_fault_hook_for_tests((point, echo) => {
+      if (point !== "publish") return;
+      globalThis.MessageChannel = class extends NativeMessageChannel {
+        constructor() {
+          super();
+          echo.disconnect();
+        }
+      };
+    });
     try { await assert.rejects(disconnectedStart.start()); }
-    finally { set_hosted_startup_fault_hook_for_tests(undefined); }
+    finally {
+      set_hosted_startup_fault_hook_for_tests(undefined);
+      globalThis.MessageChannel = NativeMessageChannel;
+    }
     assert.equal(get_node_for_el(disconnected.root as unknown as Element), undefined);
     disconnectedWire.transport.dispose();
     disconnectedWire.detach();

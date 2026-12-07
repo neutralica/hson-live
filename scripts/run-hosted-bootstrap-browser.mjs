@@ -8,39 +8,26 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
-import { gzipSync } from 'node:zlib';
+import { test } from 'node:test';
 import { hsonLiveHost } from 'hson-live/livehost';
 import { hsonLiveMap } from '../dist/api/livemap/index.js';
 import { bind_locus_http } from '../dist/api/locus/index.js';
-import { decode_ignition } from '../dist/api/scout/scout.ignition.js';
-import { deliver_scout } from '../dist/api/ssr/index.js';
+import { decode_ignition } from '../dist/api/continuation/hosted-ignition.js';
+import { deliver_hosted_document } from '../dist/api/ssr/index.js';
 
 import { chromeIsolationArgs } from './validation-host-flags.mjs';
-import { captured, exerciseScoutHostedActions, privateFailure, scoutActionPage, scoutActionPart } from '../tests/browser/scout-hosted-actions.mjs';
+import { captured, exerciseHostedActions, privateFailure, hostedActionPage, hostedActionPart } from '../tests/browser/hosted-bootstrap-actions.mjs';
 
-export async function runScoutAutoBrowser() {
+export async function runHostedBootstrapBrowser() {
   // Ordinary journeys use the published bytes unchanged.
-  const asset = await readFile(new URL('../dist/scout-auto.js', import.meta.url));
-  const runtimeAsset = await readFile(new URL('../dist/scout-hosted.js', import.meta.url));
+  const asset = await readFile(new URL(import.meta.resolve('hson-live/hosted-document/bootstrap')));
   const deployment = '/releases/v3.5.0';
-  const measure = process.env.HSON_P11_MEASURE_BROWSER === '1';
-  const measuredAssets = new Map(measure ? [
-    [deployment + '/scout-auto.js', { raw: asset, gzip: gzipSync(asset, { level: 9 }) }],
-    [deployment + '/scout-hosted.js', { raw: runtimeAsset, gzip: gzipSync(runtimeAsset, { level: 9 }) }],
-  ] : []);
-  const browserSamples = [];
-  function serveAsset(req, res, bytes, cacheControl) {
-    const measured = measuredAssets.get(req.url);
-    res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': cacheControl,
-      ...(measured === undefined ? {} : { 'content-encoding': 'gzip' }) });
-    res.end(measured?.gzip ?? bytes);
-  }
-  const faultDeployment = '/scout-startup-fault';
+  const faultDeployment = '/startup-fault';
   const faultRuntime = await build({ stdin: { contents: `
-export * from './dist/api/scout/scout-hosted.js';
 import { set_interaction_activation_initialization_materialization_hook_for_tests } from './dist/api/interactions/interactions.js';
-set_interaction_activation_initialization_materialization_hook_for_tests(() => globalThis.abortScoutStartup());
-`, resolveDir: process.cwd(), sourcefile: 'scout-fatal-startup.mjs' },
+set_interaction_activation_initialization_materialization_hook_for_tests(() => globalThis.abortHostedStartup());
+await import('./dist/api/continuation/hosted-bootstrap.js');
+`, resolveDir: process.cwd(), sourcefile: 'hosted-fatal-startup.mjs' },
     bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, write: false });
   const manual = await build({ stdin: { contents: `
 import { continue_hosted_document } from 'hson-live';
@@ -56,12 +43,15 @@ export async function start(root, gate) {
   const locus = hsonLiveMap.locus.create({
     page: { document: '<html title="R" <head <base href="/assets/"/> <script src="/canonical.js"/>/> <body <main <p "Useful SSR"/> <i @:message id="message" "Styled subject"/>/>/>/>', access: 'shared' },
     manual: { document: '<html <head/> <body <p "Manual SSR"/>/>/>', access: 'shared' },
-    action: scoutActionPage,
-    actionDenied: scoutActionPage,
+    action: hostedActionPage,
+    actionDenied: hostedActionPage,
     secrets: { json: { secret: 'private-data-sentinel' }, access: 'private' },
-    ui: { parts: { form: scoutActionPart }, access: 'private' },
+    withdraw: { json: 'withdrawn-data', access: 'shared' },
+    literal: { json: '<aside hson:part/>', access: 'shared' },
+    governedParts: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'shared' },
+    ui: { parts: { form: hostedActionPart }, access: 'private' },
   }, { authorizeProjection: ({ requested }) => ({
-    libraries: requested.libraries.filter(name => ['page', 'manual', 'action', 'actionDenied'].includes(name)),
+    libraries: requested.libraries.filter(name => ['page', 'manual', 'action', 'actionDenied', 'withdraw', 'literal', 'governedParts', 'laterParts'].includes(name)),
     systemFeatures: requested.libraries.includes('action') ? requested.systemFeatures : [],
   }), sessions: {graceMs:500} });
   const actionRequests = [], actionExecutions = [], actionResponses = [];
@@ -94,13 +84,19 @@ export async function start(root, gate) {
   const binding = bind_locus_http(locus, { endpoint: '/_hson' });
   const recoveryResponses = new Set();
   const pages = new Map();
-  for (const name of ['one', 'two', 'blocked', 'nojs', 'invalid', 'mismatch', 'credential', 'association', 'destination', 'bfcache', 'runtime-failure', 'pending-cancel', 'pending-hide']) {
-    const session = await locus.session.create({ libraries: ['page'] });
+  const feedOutput = [];
+  for (const name of ['one', 'two', 'blocked', 'nojs', 'invalid', 'mismatch', 'credential', 'association', 'destination', 'bfcache', 'ambiguous', 'asset-failure', 'pending-hide', 'styled-dispose']) {
+    const session = await locus.session.create({ libraries: name === 'one' ? ['page', 'withdraw'] : ['page'] });
     sessionsByPage.set(name, session);
     const now = session.now({ html: 'page' });
-    let html = await deliver_scout(session, now, { endpoint: '/_hson', module: deployment + '/scout-auto.js' }).text();
+    if (name === 'one') await session.update({ libraries: ['page', 'withdraw', 'governedParts'] });
+    let html = await deliver_hosted_document(session, now, { endpoint: '/_hson', module: deployment + '/hosted-document.js' }).text();
+    if (name === 'one') {
+      const decoded = decode_ignition(html.match(/data-hson-ignition="([^"]+)"/)[1]);
+      assert.deepEqual(decoded.now.libs.libraries.map(entry => entry.name), ['page', 'withdraw']);
+    }
     if (['credential', 'association', 'destination'].includes(name)) {
-      const payload = html.match(/<hson-scout hidden="hidden">([^<]+)/)[1];
+      const payload = html.match(/data-hson-ignition="([^"]+)"/)[1];
       decode_ignition(payload);
       const record = JSON.parse(Buffer.from(payload, 'base64url').toString());
       if (name === 'credential') record.credential = '0'.repeat(64);
@@ -111,38 +107,34 @@ export async function start(root, gate) {
       if (name === 'destination') record.endpoint = '//foreign.invalid/path';
       html = html.replace(payload, Buffer.from(JSON.stringify(record)).toString('base64url'));
     }
-    if (name === 'invalid') html = html.replace(/(<hson-scout hidden="hidden">)[^<]+/, '$1A');
+    if (name === 'invalid') html = html.replace(/data-hson-ignition="[^"]+"/, 'data-hson-ignition="A"');
+    if (name === 'ambiguous') html = html.replace('</body>', '<script type="application/json" data-hson-ignition="A"></script></body>');
     if (name === 'mismatch') html = html.replace('Useful SSR', 'Wrong correspondence');
     pages.set('/' + name, html);
   }
-  const profile = await mkdtemp(join(tmpdir(), 'hson-scout-auto-'));
-  let chrome, socket, server, releaseAsset, requests = 0, assets = 0, runtimeRequests = 0, runtimeFailure = false, stderr = '';
-  pages.set('/empty', '<!doctype html><html><head><base href="/assets/"></head><body><p>Useful SSR</p><script type="module" src="' + deployment + '/scout-auto.js"></script></body></html>');
-  pages.set('/ineligible', pages.get('/empty').replace('<p>Useful SSR</p>', '<p>Useful SSR</p><hson-scout hidden>invalid whitespace</hson-scout>'));
-  let gate = new Promise(resolve => { releaseAsset = resolve; });
+  const pendingCredential = sessionsByPage.get('pending-hide').credential;
+  const profile = await mkdtemp(join(tmpdir(), 'hson-hosted-browser-'));
+  let chrome, socket, server, releaseAsset, requests = 0, assets = 0, failAsset = false, stderr = '';
+  const gate = new Promise(resolve => { releaseAsset = resolve; });
+  let releaseAttach;
+  const attachGate = new Promise(resolve => { releaseAttach = resolve; });
+  let attachReached = false;
   const pending = new Map();
   let cacheExclusions = [];
   try {
     server = createServer(async (req, res) => {
       try {
-        if (req.url === deployment + '/scout-hosted.js') {
-          runtimeRequests++;
-          await gate;
-          if (runtimeFailure) {
-            res.writeHead(503, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
-            res.end();
-          } else serveAsset(req, res, runtimeAsset, 'no-store');
-          return;
-        }
-        if (req.url === deployment + '/scout-auto.js') {
+        if (req.url === deployment + '/hosted-document.js') {
           assets++;
-          serveAsset(req, res, asset, 'public, max-age=3600');
+          await gate;
+          res.writeHead(failAsset ? 503 : 200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
+          res.end(failAsset ? undefined : asset);
           return;
         }
         if (req.url.startsWith('/manual.js')) {res.writeHead(200,{'content-type':'text/javascript'});res.end(manual.outputFiles[0].text);return;}
-        if (req.url === faultDeployment + '/scout-auto.js' || req.url === faultDeployment + '/scout-hosted.js') {
+        if (req.url === faultDeployment + '/hosted-document.js') {
           res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
-          res.end(req.url.endsWith('/scout-auto.js') ? asset : faultRuntime.outputFiles[0].text);
+          res.end(faultRuntime.outputFiles[0].text);
           return;
         }
         if (['/action-authorized', '/action-no-grant', '/action-no-request', '/action-fatal'].includes(req.url)) {
@@ -151,9 +143,9 @@ export async function start(root, gate) {
           const session = await locus.session.create({ libraries: [doc], systemFeatures: features });
           const now = session.now({ html: doc });
           const fatal = req.url === '/action-fatal';
-          const response = deliver_scout(session, now, { endpoint: '/_hson', module: (fatal ? faultDeployment : deployment) + '/scout-auto.js' });
+          const response = deliver_hosted_document(session, now, { endpoint: '/_hson', module: (fatal ? faultDeployment : deployment) + '/hosted-document.js' });
           const html = await response.text();
-          const payload = html.match(/<hson-scout hidden="hidden">([^<]+)/)[1];
+          const payload = html.match(/data-hson-ignition="([^"]+)"/)[1];
           const { now: { libs } } = decode_ignition(payload);
           const authorized = req.url === '/action-authorized' || fatal;
           assert.deepEqual(libs.systemFeatures, authorized ? ['interactions'] : []);
@@ -183,15 +175,15 @@ if (!globalThis.scoutLifecycleListeners) {
  let removed = false, yielded = false, linked = false, subjectLinked = false;
  const removeElement = Element.prototype.remove, setWeak = WeakMap.prototype.set;
  Element.prototype.remove = function() {
-   if (this.localName === 'hson-scout' && this === document.querySelector('hson-scout')) {
+   if (this.hasAttribute('data-hson-ignition')) {
      removed = true; queueMicrotask(() => { yielded = true; });
    }
    return removeElement.call(this);
  };
  WeakMap.prototype.set = function(key, value) {
-   if (key === document.documentElement && value === 'preparing') scoutOrdering.push(!!document.querySelector('hson-scout') && !!document.querySelector('[data-hson-scout-loader]'));
+   if (key === document.documentElement && value === 'preparing') scoutOrdering.push(removed && !yielded && !document.querySelector('[data-hson-ignition]'));
    if (!linked && key === document.documentElement && value && typeof value === 'object' && value.$_tag) {
-     linked = true; scoutOrdering.push(removed && !yielded && !document.querySelector('hson-scout,[data-hson-scout-loader]'));
+     linked = true; globalThis.rootMapping = this; scoutOrdering.push(removed && !yielded && !document.querySelector('[data-hson-ignition]'));
    }
    if (!subjectLinked && key?.id === 'message' && value && typeof value === 'object' && value.$_tag) {
      subjectLinked = true; globalThis.scoutSubjectAdopted = key === globalThis.scoutOriginalSubject && !yielded;
@@ -216,6 +208,11 @@ if (!globalThis.scoutLifecycleListeners) {
         const response = await binding.handle(new Request(`http://127.0.0.1:${server.address().port}${req.url}`, {
           method: req.method, headers: req.headers, body: Buffer.concat(chunks), signal: abort.signal,
         }), {});
+        if (request.type === 'session-attach' && request.credential === pendingCredential) {
+          attachReached = true;
+          await attachGate;
+          if (res.destroyed) { await response.body?.cancel(); return; }
+        }
         if (request.type === 'action') {
           actionResponses.push(await response.clone().json());
           if (dropNextActionResponse) {
@@ -226,7 +223,11 @@ if (!globalThis.scoutLifecycleListeners) {
           }
         }
         res.writeHead(response.status, Object.fromEntries(response.headers));
-        if (response.body) for await (const chunk of response.body) { if (res.destroyed) break; res.write(chunk); }
+        if (response.body) for await (const chunk of response.body) {
+          if (res.destroyed) break;
+          if (req.url === '/_hson/sync') feedOutput.push(Buffer.from(chunk).toString('utf8'));
+          res.write(chunk);
+        }
         res.end();
       } catch { if (!res.destroyed) { res.writeHead(500); res.end(); } }
     });
@@ -248,7 +249,7 @@ if (!globalThis.scoutLifecycleListeners) {
       if (message.method === 'Page.backForwardCacheNotUsed') cacheExclusions = message.params.notRestoredExplanations;
       if (message.method === 'Runtime.consoleAPICalled') {
         const args = message.params.args.map(arg => arg.value);
-        if (typeof args[0] === 'string' && /^\[HSON (?:Scout|hosted Action)\]/.test(args[0])) diagnostics.push(args);
+        if (typeof args[0] === 'string' && /^\[HSON hosted (?:Document|Action)\]/.test(args[0])) diagnostics.push(args);
       }
       if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails.text);
       const task = pending.get(message.id);
@@ -266,29 +267,18 @@ if (!globalThis.scoutLifecycleListeners) {
     await command('Runtime.enable');
     await command('Network.enable');
     await command('Network.setCacheDisabled', { cacheDisabled: true });
-    for (const name of ['empty', 'ineligible']) {
-      await command('Page.navigate', { url: base + '/' + name });
-      await until(`location.pathname === '/${name}' && document.readyState === 'complete' && !!customElements.get('hson-scout')`, 'lightweight registration');
-      await delay(100);
-      assert.equal(runtimeRequests, 0, 'No eligible Scout must mean no runtime request');
-    }
     await command('Page.navigate', { url: base + '/harness' });
     await until("location.pathname === '/harness' && document.readyState === 'complete'", 'harness');
     await evaluate(`globalThis.framesUnderTest = ['one','two'].map(name => { const f = document.createElement('iframe'); f.src = '/' + name; document.body.append(f); return f; }); true`);
-    await until("framesUnderTest.every(f => f.contentDocument?.querySelector('hson-scout'))", 'SSR frames');
-    await until("framesUnderTest.every(f => !!f.contentWindow.customElements.get('hson-scout'))", 'registration before runtime');
-    for (let i = 0; i < 100 && runtimeRequests < 2; i++) await delay(20);
-    assert.equal(runtimeRequests, 2, 'Both registered Scouts requested only the relative companion');
-    assert.equal(requests, 0, 'Deferred runtime must not attach before import resolves');
-    assert.equal(await evaluate("framesUnderTest.every(f => f.contentDocument.documentElement.title === 'R' && f.contentDocument.body.textContent.includes('Useful SSR'))"), true);
-    await evaluate("globalThis.originals = framesUnderTest.map(f => { const d = f.contentDocument; f.contentWindow.scoutOriginalSubject=d.getElementById('message'); return [d.documentElement, d.body, d.querySelector('p'), d.querySelector('script'), d.querySelector('style'), d.querySelector('p').getAttribute('hson:quid')]; }); true");
-    await evaluate("framesUnderTest.forEach(f => { const d=f.contentDocument, duplicate=d.querySelector('hson-scout').cloneNode(true); d.body.append(duplicate); }); true");
-    assert.equal(await evaluate("framesUnderTest.every(f => f.contentDocument.querySelectorAll('hson-scout').length === 1)"), true);
-    assert.equal(runtimeRequests, 2, 'Duplicates crossed the import boundary');
+    await until("framesUnderTest.every(f => f.contentDocument?.querySelector('[data-hson-ignition]'))", 'SSR frames');
+    for (let i = 0; i < 100 && assets < 2; i++) await delay(20);
+    assert.equal(assets, 2, 'One matched module was requested per frame');
+    assert.equal(requests, 0, 'Static delivery cannot attach before the module executes');
+    await evaluate("globalThis.originals = framesUnderTest.map(f => { const d = f.contentDocument; f.contentWindow.scoutOriginalSubject=d.getElementById('message'); return [d.documentElement, d.body, d.querySelector('p'), d.querySelector('script'), d.querySelector('style')]; }); true");
     await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'R+1'));
     releaseAsset();
     await until("framesUnderTest.every(f => f.contentDocument.documentElement.title === 'R+1')", 'automatic synchronization');
-    const identities = "framesUnderTest.every((f,i) => { const d = f.contentDocument, o = originals[i]; return d.documentElement === o[0] && d.body === o[1] && d.querySelector('p') === o[2] && d.querySelector('script') === o[3] && !d.querySelector('hson-scout,[data-hson-scout-loader]') && d.body.childNodes.length === 1 && d.documentElement.childNodes.length === 2 && f.contentWindow.canonicalScriptRuns === 1 && d.querySelector('style') === o[4] && f.contentWindow.scoutSubjectAdopted && !!d.getElementById('message').getAttribute('hson:quid') && f.contentWindow.getComputedStyle(d.getElementById('message')).color === 'rgb(10, 20, 30)' && f.contentWindow.scoutOrdering?.length === 2 && f.contentWindow.scoutOrdering.every(Boolean); })";
+    const identities = "framesUnderTest.every((f,i) => { const d = f.contentDocument, o = originals[i]; return d.documentElement === o[0] && d.body === o[1] && d.querySelector('p') === o[2] && d.querySelector('script') === o[3] && !d.querySelector('[data-hson-ignition]') && d.body.childNodes.length === 1 && d.documentElement.childNodes.length === 2 && f.contentWindow.canonicalScriptRuns === 1 && d.querySelector('style') === o[4] && f.contentWindow.scoutSubjectAdopted && !!d.getElementById('message').getAttribute('hson:quid') && f.contentWindow.getComputedStyle(d.getElementById('message')).color === 'rgb(10, 20, 30)' && f.contentWindow.scoutOrdering?.length === 2 && f.contentWindow.scoutOrdering.every(Boolean); })";
     assert.equal(await evaluate(identities), true, JSON.stringify(await evaluate("framesUnderTest.map((f,i) => ({same:[f.contentDocument.documentElement,f.contentDocument.body,f.contentDocument.querySelector('p'),f.contentDocument.querySelector('script')].map((n,j)=>n===originals[i][j]), counts:[f.contentDocument.body.childNodes.length,f.contentDocument.documentElement.childNodes.length,f.contentWindow.canonicalScriptRuns], ordering:f.contentWindow.scoutOrdering, styleSame:f.contentDocument.querySelector('style') === originals[i][4], quid:f.contentDocument.querySelector('p').getAttribute('hson:quid'), color:f.contentWindow.getComputedStyle(f.contentDocument.getElementById('message')).color, subjectAdopted:f.contentWindow.scoutSubjectAdopted}))")));
     await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'later'));
     await until("framesUnderTest.every(f => f.contentDocument.documentElement.title === 'later')", 'two-session update');
@@ -300,10 +290,18 @@ if (!globalThis.scoutLifecycleListeners) {
     await until("framesUnderTest.every(f => f.contentDocument.documentElement.title === 'restored')", 'BFCache lifecycle recovery');
     assert.equal(await evaluate(identities), true);
     assert.equal(locus.session.debug().reattachmentCount, 4, 'Exactly one continuation per restored session');
-    console.log('Scout auto: unchanged published module, exact DOM identity, R to R+1, two live sessions, loader removal, canonical script and BFCache lifecycle passed.');
+    const ordinary = sessionsByPage.get('one');
+    await ordinary.update({ libraries: ['page', 'withdraw', 'literal', 'governedParts', 'laterParts'] });
+    assert.deepEqual(ordinary.now().libs.libraries.map(entry => entry.name), ['literal', 'page', 'withdraw']);
+    await locus.admit({ laterParts: { parts: { card: { kind: 'document', document: '<i hson:part/>' } }, access: 'shared' } });
+    await ordinary.update({ libraries: ['page', 'literal', 'governedParts', 'laterParts'] });
+    assert.deepEqual(ordinary.now().libs.libraries.map(entry => entry.name), ['literal', 'page']);
+    console.log('Hosted bootstrap: unchanged published module, exact DOM identity, R to R+1, two live sessions, loader removal, canonical script and BFCache lifecycle passed.');
     for (const response of recoveryResponses) response.destroy();
     await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'after-interruption'));
     await until("framesUnderTest.every(f => f.contentDocument.documentElement.title === 'after-interruption')", 'transient HTTP interruption recovery');
+    assert.match(feedOutput.join(''), /"literal"/, 'Eligible ordinary Data reached the wire');
+    assert.doesNotMatch(feedOutput.join(''), /governedParts|laterParts|hson-part-collection-v1/u);
     assert.equal(await evaluate("framesUnderTest.every(f=>f.contentWindow.scoutLifecycleListeners.size === 2)"),true);
     await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'restored'));
     await until("framesUnderTest.every(f => f.contentDocument.documentElement.title === 'restored')",'restored after interruption');
@@ -315,7 +313,8 @@ if (!globalThis.scoutLifecycleListeners) {
     assert.equal(locus.session.debug().reattachmentCount, beforeConflict, 'Competing runtime must reject before attachment');
     sessionsByPage.get('one').revoke();
     await until("framesUnderTest[0].contentWindow.scoutLifecycleListeners.size === 0", 'terminal owner cleanup');
-    assert.equal(await evaluate("framesUnderTest[0].contentDocument.querySelector('p').textContent === 'Useful SSR'"),true);
+    assert.equal(await evaluate("framesUnderTest[0].contentDocument.querySelector('p') === null"), true,
+      'Disposal cannot leave a retired authority Document as static state');
     // Preparation in a separate bundle excludes another copy, and disposal releases it.
     await evaluate(`globalThis.manualFrame=document.createElement('iframe');manualFrame.src='/manual-page';document.body.append(manualFrame);true`);
     await until("manualFrame.contentDocument?.querySelector('p') && manualFrame.contentDocument.readyState === 'complete'",'manual fixture');
@@ -332,7 +331,18 @@ if (!globalThis.scoutLifecycleListeners) {
     assert.ok(locus.session.debug().expiredSessionCount >= 1, 'Suspended session did not expire');
     await evaluate("framesUnderTest[1].contentWindow.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));true");
     await until("framesUnderTest[1].contentWindow.scoutLifecycleListeners.size === 0", 'expired-session owner cleanup');
-    console.log('Scout repairs: cross-bundle active/preparing exclusion, release and terminal revocation/expiry cleanup passed.');
+    console.log('Hosted bootstrap: cross-bundle active/preparing exclusion, release and terminal revocation/expiry cleanup passed.');
+    await command('Page.navigate', { url: base + '/styled-dispose' });
+    await until("location.pathname === '/styled-dispose' && document.documentElement.title === 'restored'", 'styled startup');
+    assert.equal(await evaluate(`(() => {
+      const root = document.documentElement, subject = document.getElementById('message');
+      const style = document.querySelector('[data-hson-managed-document-css]');
+      dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+      return root === document.documentElement && subject === document.getElementById('message')
+        && style === document.querySelector('style') && !style.hasAttribute('data-hson-managed-document-css')
+        && getComputedStyle(subject).color === 'rgb(10, 20, 30)' && !subject.hasAttribute('hson:quid')
+        && !rootMapping.has(root) && scoutLifecycleListeners.size === 0;
+    })()`), true, 'Permanent disposal releases live management and preserves styled native presentation');
     await command('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener('pageshow', e => { globalThis.wasRestored = e.persisted; });" });
     await command('Page.navigate', { url: base + '/bfcache' });
     await until("location.pathname === '/bfcache' && document.documentElement.title === 'restored'", 'BFCache initial continuation');
@@ -344,11 +354,11 @@ if (!globalThis.scoutLifecycleListeners) {
     await until("location.pathname === '/bfcache' && document.documentElement.title === 'back'", 'real BFCache restore');
     if (await evaluate("wasRestored")) {
       assert.equal(await evaluate("beforeCache[0] === document.documentElement && beforeCache[1] === document.body && beforeCache[2] === document.querySelector('p')"), true);
-      console.log('Scout auto: actual BFCache restoration retained DOM identity.');
+      console.log('Hosted bootstrap: actual BFCache restoration retained DOM identity.');
     } else {
       assert.ok(cacheExclusions.some(reason => reason.reason.includes('CacheControlNoStore')));
-      assert.equal(await evaluate("!document.querySelector('hson-scout,[data-hson-scout-loader]')"), true);
-      console.log('Scout auto: Chrome excludes credential-bearing no-store responses from BFCache; history reload recovered one owner. Persisted lifecycle recovery tested separately.');
+      assert.equal(await evaluate("!document.querySelector('[data-hson-ignition]')"), true);
+      console.log('Hosted bootstrap: Chrome excludes credential-bearing no-store responses from BFCache; history reload recovered one owner. Persisted lifecycle recovery tested separately.');
     }
     let foreignExecutions=0;
     const foreign=createServer((_req,res)=>{foreignExecutions++;res.writeHead(200,{'content-type':'text/javascript','access-control-allow-origin':'*'});res.end('globalThis.foreignModuleRan=true;');});
@@ -356,7 +366,7 @@ if (!globalThis.scoutLifecycleListeners) {
     try {
       const hostile=hsonLiveMap.locus.create({page:{document:`<html <head <base href="http://127.0.0.1:${foreign.address().port}/"/>/> <body <p "Safe fallback"/>/>/>`,access:'shared'}},{authorizeProjection:()=>({libraries:['page']})});
       try {const session=await hostile.session.create({libraries:['page']});
-        assert.throws(()=>deliver_scout(session,session.now({html:'page'}),{endpoint:'/_hson',module:'/scout-auto.js'}),/relative base/);
+        assert.throws(()=>deliver_hosted_document(session,session.now({html:'page'}),{endpoint:'/_hson',module:'/hosted-document.js'}),/relative base/);
         pages.set('/hostile-base','<!doctype html><html><head></head><body><p>Safe fallback</p></body></html>');
         await command('Page.navigate',{url:base+'/hostile-base'});
         await until("location.pathname === '/hostile-base' && document.readyState === 'complete'",'hostile-base fallback');
@@ -364,87 +374,62 @@ if (!globalThis.scoutLifecycleListeners) {
         assert.equal(foreignExecutions,0);
       } finally {hostile.dispose();}
     } finally {foreign.closeAllConnections();await new Promise(resolve=>foreign.close(resolve));}
-    console.log('Scout repairs: hostile-base delivery rejected before any foreign module request; no credentials delivered.');
-    // Hold native runtime imports after registration, then invalidate each claim.
-    gate = new Promise(resolve => { releaseAsset = resolve; });
-    for (const name of ['pending-cancel', 'pending-hide']) {
-      const runtimeBefore = runtimeRequests, before = requests;
-      await command('Page.navigate', { url: base + '/' + name });
-      await until(`location.pathname === '/${name}' && !!customElements.get('hson-scout')`, name + ' registration');
-      for (let i = 0; i < 100 && runtimeRequests === runtimeBefore; i++) await delay(20);
-      assert.equal(runtimeRequests, runtimeBefore + 1);
-      await evaluate(name === 'pending-hide'
-        ? "dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true})); true"
-        : "document.querySelector('hson-scout').remove(); true");
-      await delay(0);
-      assert.equal(await evaluate("scoutLifecycleListeners.size"), 0, 'Cancelled import retained lifecycle resources');
-      releaseAsset();
-      await delay(200);
-      assert.equal(requests, before, 'Late import revived a cancelled Scout');
-      assert.equal(await evaluate("document.querySelector('p').textContent === 'Useful SSR' && document.documentElement.title === 'R'"), true);
-      gate = new Promise(resolve => { releaseAsset = resolve; });
-    }
-    releaseAsset();
-    runtimeFailure = true;
-    const failedBefore = requests, diagnosticsBefore = diagnostics.length;
-    await command('Page.navigate', { url: base + '/runtime-failure' });
-    await until("location.pathname === '/runtime-failure' && document.readyState === 'complete' && !!customElements.get('hson-scout')", 'runtime failure');
-    await until("scoutLifecycleListeners.size === 0", 'failed import cleanup');
-    assert.equal(requests, failedBefore);
-    assert.deepEqual(diagnostics.slice(diagnosticsBefore), [['[HSON Scout] [bootstrap] Could not initialize the Scout bootstrap.']]);
-    assert.equal(await evaluate("document.querySelector('p').textContent === 'Useful SSR' && !!document.querySelector('hson-scout')"), true);
-    runtimeFailure = false;
-    console.log('Scout split: registration before runtime, absent/ineligible no download, cancelled/pagehidden/503 imports preserve SSR and release listeners, nested path with base passed.');
-    await command('Network.enable');
-    await command('Network.setBlockedURLs', { urls: ['*scout-hosted.js'] });
+    console.log('Hosted bootstrap: hostile-base delivery rejected before any foreign module request; no credentials delivered.');
+    const pendingBefore = locus.session.debug().reattachmentCount;
+    await command('Page.navigate', { url: base + '/pending-hide' });
+    await until("location.pathname === '/pending-hide' && scoutLifecycleListeners.size === 2", 'startup waiting for attachment');
+    for (let i = 0; i < 100 && !attachReached; i++) await delay(20);
+    assert.ok(attachReached);
+    await evaluate("globalThis.cancelledParagraph = document.querySelector('p'); dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true})); true");
+    await until("scoutLifecycleListeners.size === 0", 'cancelled startup cleanup');
+    releaseAttach();
+    await evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true})); true");
+    await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'after-cancellation'));
+    await delay(250);
+    assert.equal(locus.session.debug().reattachmentCount, pendingBefore + 1);
+    assert.equal(await evaluate("document.querySelector('p') === cancelledParagraph && document.documentElement.title === 'R'"), true);
+
+    failAsset = true;
+    const failedBefore = requests;
+    await command('Page.navigate', { url: base + '/asset-failure' });
+    await until("location.pathname === '/asset-failure' && document.readyState === 'complete'", 'asset failure');
+    assert.equal(await evaluate("document.querySelector('p').textContent === 'Useful SSR' && scoutLifecycleListeners.size === 0"), true);
+    failAsset = false;
+    await command('Network.setBlockedURLs', { urls: ['*hosted-document.js'] });
     await command('Page.navigate', { url: base + '/blocked' });
     await until("location.pathname === '/blocked' && document.readyState === 'complete'", 'blocked module');
-    assert.equal(await evaluate("document.querySelector('p').textContent === 'Useful SSR' && getComputedStyle(document.querySelector('hson-scout')).display === 'none'"), true);
-    await until("!!customElements.get('hson-scout') && scoutLifecycleListeners.size === 0", 'blocked runtime cleanup');
+    assert.equal(await evaluate("document.querySelector('p').textContent === 'Useful SSR' && scoutLifecycleListeners.size === 0"), true);
+    assert.equal(requests, failedBefore);
     await command('Network.setBlockedURLs', { urls: [] });
     await command('Emulation.setScriptExecutionDisabled', { value: true });
     const before = requests;
     await command('Page.navigate', { url: base + '/nojs' });
     await until("location.pathname === '/nojs' && document.readyState === 'complete'", 'no JS');
-    assert.equal(await evaluate("document.querySelector('p').textContent === 'Useful SSR' && !customElements.get('hson-scout')"), true);
+    assert.equal(await evaluate("document.querySelector('p').textContent === 'Useful SSR' && !!document.querySelector('[data-hson-ignition]')"), true);
     assert.equal(requests, before);
     await command('Emulation.setScriptExecutionDisabled', { value: false });
-    for (const name of ['invalid', 'mismatch', 'destination', 'credential', 'association']) {
+    for (const name of ['invalid', 'ambiguous', 'mismatch', 'destination', 'credential', 'association']) {
       const count = requests, warningCount = diagnostics.length;
       await command('Page.navigate', { url: base + '/' + name });
       await until(`location.pathname === '/${name}' && document.readyState === 'complete'`, name);
       await delay(250);
-      if (['invalid', 'mismatch', 'destination'].includes(name)) assert.equal(requests, count, 'Malformed startup must fail before attachment');
+      if (['invalid', 'ambiguous', 'mismatch', 'destination'].includes(name)) assert.equal(requests, count, 'Malformed startup must fail before attachment');
       else assert.ok(requests > count, 'Credential/association rejection must reach Locus');
       assert.equal(await evaluate("document.querySelector('p') !== null && document.documentElement.title === 'R'"), true);
       if (name === 'mismatch') assert.deepEqual(diagnostics.slice(warningCount),
-        [['[HSON Scout] [continuation] Could not adopt or attach the hosted Document.']]);
+        [['[HSON hosted Document] [startup] Could not start the hosted Document.']]);
     }
-    const captureResources = !measure ? undefined : async milestone => {
-      const resources = await evaluate(`performance.getEntriesByType('resource').map(entry => ({
-        path: new URL(entry.name).pathname, encoded: entry.encodedBodySize, decoded: entry.decodedBodySize,
-      })).filter(entry => entry.path.startsWith(${JSON.stringify(deployment)}))`);
-      assert.equal(resources.length, measuredAssets.size, 'Both published Scout assets completed before the milestone.');
-      assert.equal(new Set(resources.map(entry => entry.path)).size, measuredAssets.size);
-      for (const entry of resources) {
-        const expected = measuredAssets.get(entry.path);
-        assert.ok(expected);
-        assert.equal(entry.encoded, expected.gzip.length);
-        assert.equal(entry.decoded, expected.raw.length);
-      }
-      browserSamples.push({ milestone, resources });
-    };
-    await exerciseScoutHostedActions({
+    await exerciseHostedActions({
       locus, base, command, evaluate, until, requests: actionRequests, executions: actionExecutions,
-      responses: actionResponses, diagnostics, captureResources, dropNextResponse() { dropNextActionResponse = true; },
+      responses: actionResponses, diagnostics, dropNextResponse() { dropNextActionResponse = true; },
     });
-    if (measure) console.log('P11_BROWSER_RESOURCES ' + JSON.stringify(browserSamples));
     assert.deepEqual(exceptions, [], 'Hosted failures must not produce unhandled rejections');
     assert.ok(assets >= 1);
-    console.log('Scout auto: blocked module, disabled JavaScript, invalid ignition and correspondence failure preserve SSR; no unauthorized attachment.');
+    console.log('Hosted bootstrap: blocked module, disabled JavaScript, invalid ignition and correspondence failure preserve SSR; no unauthorized attachment.');
     return assets;
   } finally {
     releaseAsset();
+    releaseAttach();
     for (const task of pending.values()) clearTimeout(task.timeout);
     socket?.close();
     if (chrome && chrome.exitCode === null) { const closed = new Promise(resolve => chrome.once('close', resolve)); chrome.kill('SIGTERM'); await closed; }
@@ -454,4 +439,4 @@ if (!globalThis.scoutLifecycleListeners) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await runScoutAutoBrowser();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await test('Hosted bootstrap lifecycle in native Chrome', runHostedBootstrapBrowser);

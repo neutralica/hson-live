@@ -1,6 +1,6 @@
 import type { LiveMapHtmlCut } from "hson-live/livemap";
 import {
-  deliver_scout,
+  deliver_hosted_document,
   encode_ssr_bootstrap,
   decode_ssr_bootstrap,
   DocumentSsrError,
@@ -30,9 +30,6 @@ void aggregateLocal.document;
 void aggregateHosted.document;
 
 // Standard server delivery uses the same coherent capture already selected above.
-const response: Response = deliver_scout(session, aggregateHosted,
-  librariesAuthority.parts.must("ui").at(["scout"]),
-  { endpoint: "/_hson", module: "/assets/scout-auto.js" });
-const standardResponse: Response = deliver_scout(session, aggregateHosted,
-  { endpoint: "/_hson", module: "/assets/scout-auto.js" });
-void [response, standardResponse];
+const response: Response = deliver_hosted_document(session, aggregateHosted,
+  { endpoint: "/_hson", module: "/assets/hosted-document.js" });
+void response;

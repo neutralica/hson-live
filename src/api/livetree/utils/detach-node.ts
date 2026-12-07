@@ -46,26 +46,29 @@ import {
 export function detach_node_deep(
   node: HsonNode,
   runtime: LiveTreeRuntime = runtime_for_node(node) ?? default_livetree_runtime(),
+  native: "remove" | "preserve" = "remove",
 ): void {
   for (const current of collect_subtree_nodes(node, "post")) {
-    detach_node_runtime(current, runtime);
+    detach_node_runtime(current, runtime, native);
   }
 }
 
-function detach_node_runtime(node: HsonNode, runtime: LiveTreeRuntime): void {
+function detach_node_runtime(node: HsonNode, runtime: LiveTreeRuntime, native: "remove" | "preserve"): void {
   // 2) drop listeners and element for this node
   const el = get_el_for_node(node);
   if (el) {
     _listeners_off_for_target(el);
-    const iter = el.querySelectorAll("*");
-    for (let i = 0; i < iter.length; i++) {
-      _listeners_off_for_target(iter[i] as unknown as EventTarget);
+    if (native === "remove") {
+      const iter = el.querySelectorAll("*");
+      for (let i = 0; i < iter.length; i++) {
+        _listeners_off_for_target(iter[i] as unknown as EventTarget);
+      }
+      if (el.parentNode) el.remove();
     }
-    if (el.parentNode) el.remove();
   }
 
   const dom = get_dom_for_node(node);
-  if (dom?.parentNode) dom.parentNode.removeChild(dom);
+  if (native === "remove" && dom?.parentNode) dom.parentNode.removeChild(dom);
 
   // Runtime resources belong to this exact realization; QUID remains only the
   // canonical identity used by scoped CSS.

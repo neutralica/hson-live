@@ -17,8 +17,6 @@ writeFileSync(outputPath, result.outputText);
 chmodSync(outputPath, 0o755);
 
 // Publish the standard browser entry through the existing distribution writer.
-const { build_scout_browser } = await import("./scout-browser-build.mjs");
-const { bootstrap, runtime } = await build_scout_browser();
-for (const output of [...bootstrap.outputFiles, ...runtime.outputFiles]) {
-  writeFileSync(output.path, output.text);
-}
+const { build_hosted_bootstrap } = await import("./hosted-bootstrap-build.mjs");
+const { outputFiles: [bootstrap] } = await build_hosted_bootstrap();
+writeFileSync(bootstrap.path, bootstrap.text);

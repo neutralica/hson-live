@@ -1,4 +1,4 @@
-import { DOCUMENT_CSS_ANCHOR, project_document_css_anchor, release_document_css_anchor } from "../../../internal/browser-realization/document-css-anchors.js";
+import { DOCUMENT_CSS_ANCHOR, keep_static_document_css_anchor, project_document_css_anchor, release_document_css_anchor } from "../../../internal/browser-realization/document-css-anchors.js";
 import { get_el_for_node } from "../utils/node-map-helpers.js";
 import type { LiveMapDocumentBindingSource } from "../../../types/livemap.types.js";
 import type { CssGlobalHandle, CssGlobalRuleHandle, CssRuleFacade, CssMap } from "../../../types/css.types.js";
@@ -51,7 +51,7 @@ export function bind_document_css_tree(
   initialStyles: readonly HTMLStyleElement[],
   hosted: boolean,
   currentTree: () => LiveTree = () => tree,
-): () => void {
+): (preserve?: boolean) => void {
   const owner = document_binding_for_node(active_subject_for_tree(tree))?.owner;
   if (owner === undefined) throw new Error("Document CSS binding requires active Mirror correspondence.");
   if (BINDINGS.has(owner)) throw new Error("Mirror already has a document CSS binding.");
@@ -225,8 +225,23 @@ export function bind_document_css_tree(
     runtimeBindings.delete(binding);
     if (BINDINGS.get(owner) === binding) BINDINGS.delete(owner);
   };
-  const dispose = (): void => {
+  const dispose = (preserve = false): void => {
     if (lifecycle === "disposed") return;
+    if (preserve && lifecycle === "active" && !running && !pending) {
+      lifecycle = "disposed";
+      deactivate();
+      offRetirement?.();
+      offRetry();
+      for (const [quid, element] of anchors) keep_static_document_css_anchor(element, anchorToken(quid));
+      anchors.clear();
+      subjects.clear();
+      for (const style of styles) {
+        unmark_runtime_infrastructure(style);
+        style.removeAttribute(MANAGED_DOCUMENT_CSS_MARKER);
+      }
+      styles = [];
+      return;
+    }
     const failure = pendingFailure;
     if (lifecycle === "active") {
       lifecycle = "disposing";

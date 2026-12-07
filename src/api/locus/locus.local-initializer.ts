@@ -49,7 +49,7 @@ function requires_local_source_authoring(seed: LocusLocalInitializer): boolean {
 /** Ordinary hosted Documents only install independently owned Data seeds. @internal */
 export function assert_hosted_data_initializers_internal(seeds: readonly LocusLocalInitializer[]): void {
   if (seeds.some(requires_local_source_authoring)) {
-    throw new Error("Scout and hosted continuation require local Data seeds. Local Document and governed Part seeds require Echo.create.");
+    throw new Error("Hosted delivery and continuation require local Data seeds. Local Document and governed Part seeds require Echo.create.");
   }
 }
 

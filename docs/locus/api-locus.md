@@ -151,10 +151,10 @@ const credential = session.credential;
 
 Creation requires no transport. One `libraries` request axis names shared authority libraries and local definitions. Shared inclusion requires read authorization; local inclusion requires authorization to deliver its seed. `writableDocuments` applies only to shared authority documents. Sessions are resumable by default; `{ resumable: false }` creates a session with no reattachment credential. Deliver the credential separately to the client. Neither current state nor HTML carries bearer authority.
 
-When creating or updating a session for Scout or hosted continuation, grant only
-Data Library names from the local initializer catalog. Those receiving paths
-reject local Documents and governed Part collections. Applications that grant
-either family can use explicit Echo.create.
+For ordinary hosted delivery, request shared assembled Documents and ordinary Data,
+including ordinary Data from the local initializer catalog. Delivery validates the
+initial capture and applies the same eligibility to the Session’s subsequent grants.
+Explicit Echo.create supports authorized local Documents and governed Part collections.
 
 `session.now()` captures shared current authority state in `libs` and authorized local definitions in `local`, with a separate `initializerDigest`. Its non-bearer `sessionBinding` identifies the retained session that produced it; Echo verifies that binding against the separately supplied credential. A client establishes one replica with `await hsonLiveMap.echo.create({ now, credential: session.credential!, transport })`. HTML is optional and must explicitly select an included shared document; local documents are never chosen for hosted SSR. Unknown, private, unselected, local, and data-library HTML selections reject without identifying hidden state.
 

@@ -97,7 +97,7 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   }
   const delivery = [dist, chrome, loopback];
   await host("Chrome parser closure", "scripts/run-browser-realization-parser-closure.mjs", delivery);
-  for (const name of ["scout", "canonical-interactions", "document-ssr", "echo-http"]) {
+  for (const name of ["hosted-bootstrap", "canonical-interactions", "document-ssr", "echo-http"]) {
     await host("Chrome " + name, "scripts/run-" + name + "-browser.mjs", delivery);
   }
   await host("measure:echo-browser-packaging", "scripts/measure-echo-browser-packaging.mjs", [dist, editorInstall]);

@@ -132,6 +132,6 @@ tested. Echo does not add datagrams or unordered traffic.
 
 An application may separately serve streamed HTML or another open HTTP
 representation without JavaScript Echo or NDJSON. Canonical interactions do not infer no-JavaScript behavior.
-[Scout](../document-continuation.md#scout-optional-declarative-browser-ignition) is
-implemented as optional JavaScript ignition for the ordinary hosted continuation;
-without JavaScript its declaration remains inert.
+An ordinary hosted Document can include a matched external JavaScript bootstrap.
+Without JavaScript the original HTML remains usable.
+[Hosted browser delivery](../document-continuation.md#ordinary-hosted-browser-delivery)

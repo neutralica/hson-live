@@ -77,11 +77,6 @@ export function reserve_continuation_root(root: Element): () => void {
   };
 }
 
-/** @internal Distinguish an established manual continuation from an in-flight root claim. */
-export function continuation_root_is_active(root: Element): boolean {
-  return continuation_roots().get(root) === "active";
-}
-
 /** @internal Mark the exact root only after adoption and continuation establishment. */
 export function activate_continuation_root(root: Element): void {
   if (continuation_roots().get(root) !== "preparing") {

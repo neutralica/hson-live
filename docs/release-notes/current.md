@@ -1,6 +1,6 @@
 # Hson release notes - vX
 
-- Scout delivery and hosted continuation accept independently owned local Data seeds, including Schema-governed Data. Explicit Echo.create retains local Document and governed Part initializer support.
+- Hosted delivery and continuation accept independently owned local Data seeds, including Schema-governed Data. Explicit Echo.create retains local Document and governed Part initializer support.
 - Hosted Echo now establishes a current authorized cut on initial connection and reconnection, then follows ordered live successors. Exact transferred SSR evidence can confirm an installed cut without a second graph body. Disconnected graph replay and `echo.sync.strategy` have been retired.
 - Locus captures selected canonical state with `locus.cut()` and restores it through `locus.create(definitions, { ...configuration, restore: cut })`. Applications own storage and publication. Acceptance means installation in the live authority, and a process exit can lose changes made after the last save. Journal-based resume, checkpoints and adapters have been retired.
 - Endpoint and managed Echo now join same-attachment retries of a pending Action through independently correlated finite attempts.
@@ -63,7 +63,7 @@ These entries record earlier changes. The entries above describe the current hos
 - Consolidated Locus lifecycle and authority APIs around creation, durable resume, persistence, and explicit client-public/server-private library admission.
 - Simplified LiveMap and Locus write surfaces with path-owned mutation, atomic batching, and staged authoritative writes.
 - Added object-owned SSR cut/render primitives and strengthened non-destructive LiveTree DOM graft/continuation workflows.
-- Added Scout, a declarative browser ignition mechanism supporting progressive enhancement from inert server-rendered HTML. Automatic delivery now requires the matching `scout-auto.js` bootstrap and deferred `scout-hosted.js` companion in the same deployment directory.
+- Ordinary hosted delivery uses `deliver_hosted_document` and one matched `hosted-document.js` module. The Scout custom element, provider API, custom Part overload and both Scout entrypoints are retired. Explicit hosted continuation retains its existing entrypoint.
 - Added Schema configured relational uniqueness for finite projected-key constraints.
 - Expanded Schema unions to n-ary ordered unions with bounded distinguishability analysis.
 - Reworked Schema admission to tolerate presentation differences while preserving semantic validity.
