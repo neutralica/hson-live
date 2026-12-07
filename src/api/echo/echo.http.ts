@@ -49,6 +49,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
   let physical: Physical | undefined;
   let generation = 0;
   let attachmentGeneration = 0;
+  let acknowledgedDetachGeneration: number | undefined;
   let disposed = false;
   let ownerReleased = false;
   let controlRetry: ReturnType<typeof setTimeout> | undefined;
@@ -236,7 +237,12 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
         throw new Error("HTTP Echo finite response is malformed.");
       }
       if (outcome.type === "session-created" || outcome.type === "session-attached") {
-        if (disposed || ownerReleased || attachmentGeneration !== sentGeneration) {
+        // An acknowledged detach of the exact prior attachment can arrive
+        // while its reattachment is in flight. It does not fence the new one.
+        const followedDetach = request.type === "session-attach" && outcome.type === "session-attached"
+          && capability === undefined && acknowledgedDetachGeneration === sentGeneration
+          && attachmentGeneration === sentGeneration + 1;
+        if (disposed || ownerReleased || (attachmentGeneration !== sentGeneration && !followedDetach)) {
           throw new Error("HTTP Echo attachment response is no longer current.");
         }
         const token = response.headers.get(CAPABILITY_HEADER);
@@ -251,6 +257,7 @@ export function create_echo_http_transport(options: EchoHttpTransportOptions): E
         void startControl();
       } else if (outcome.type === "session-detached" || outcome.type === "session-ended") {
         if (sentToken !== undefined && currentAttachment(sentToken, sentGeneration)) {
+          if (outcome.type === "session-detached") acknowledgedDetachGeneration = sentGeneration;
           capability = undefined;
           attachmentGeneration += 1;
           stopHeartbeat();

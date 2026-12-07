@@ -100,6 +100,49 @@ try {
   assert.equal(status.kind, "response");
   echo.dispose();
 
+  // The borrowed transport can be retried immediately after continuation
+  // rolls back. Hold the old detach reply while admitting the reattachment.
+  {
+    const session = await locus.session.create({ libraries: ["state"] },
+      { connection: { principalId: "development-anonymous" } });
+    const detachArrived = Promise.withResolvers<void>(), releaseDetach = Promise.withResolvers<void>();
+    const reattachArrived = Promise.withResolvers<void>(), releaseReattach = Promise.withResolvers<void>();
+    const transport = hsonLiveMap.echo.transport.http({ endpoint, fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      const request = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      if (request?.id === "detach-in-flight") {
+        detachArrived.resolve();
+        await releaseDetach.promise;
+      }
+      if (request?.id === "attach-in-flight") {
+        reattachArrived.resolve();
+        await releaseReattach.promise;
+      }
+      return response;
+    } });
+    try {
+      const attached = await transport.operations.submit({
+        type: "session-attach", id: "attach-first", credential: session.credential!,
+      });
+      assert.equal(attached.kind === "response" && attached.outcome.type, "session-attached");
+      const detaching = transport.operations.submit({ type: "session-detach", id: "detach-in-flight" });
+      await detachArrived.promise;
+      const reattaching = transport.operations.submit({
+        type: "session-attach", id: "attach-in-flight", credential: session.credential!,
+      });
+      await reattachArrived.promise;
+      releaseDetach.resolve();
+      const detached = await detaching;
+      assert.equal(detached.kind === "response" && detached.outcome.type, "session-detached");
+      releaseReattach.resolve();
+      const reattached = await reattaching;
+      assert.equal(reattached.kind === "response" && reattached.outcome.type, "session-attached");
+      const ready = await transport.operations.submit({ type: "action-status", id: "after-attach",
+        clientId: "client", requestId: "request" });
+      assert.equal(ready.kind, "response");
+    } finally { releaseDetach.resolve(); releaseReattach.resolve(); transport.dispose(); session.revoke(); }
+  }
+
   const retained = await locus.session.create({ libraries: ["state", "ui"] },
     { connection: { principalId: "development-anonymous" } });
   let interruptSync: (() => void) | undefined;
