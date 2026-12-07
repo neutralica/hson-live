@@ -58,7 +58,7 @@ try {
     for (const key of structuralHtmlHostNames) {
       const original = transform.fromJsonValue({ [key]: -0 });
       const restored = transform.fromTrustedHtml(original.toHtml().serialize());
-      same(detach_hson_root_value(restored.toNode()), original.toNode(), `structural member ${key}`);
+      same(restored.toNode(), original.toNode(), `structural member ${key}`);
     }
     for (const [markup, graph] of htmlXmlTrusted) same(transform.fromTrustedHtml(markup).toNode(), graph, markup);
     for (const [markup, graph] of htmlXmlUntrusted) same(transform.fromUntrustedHtml(markup).toNode(), graph, markup);

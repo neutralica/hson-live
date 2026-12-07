@@ -272,7 +272,7 @@ check("HTML lexical host names preserve structural object member ownership", () 
   for (const key of ["br", "input", "script", "style", "svg", "textarea", "title"]) {
     const original = hsonTransform.fromJsonValue({ [key]: -0 });
     const restored = hsonTransform.fromTrustedHtml(original.toHtml().serialize());
-    assert.equal(canonical_hson_graph_equal(detach_hson_root_value(restored.toNode()), original.toNode()), true, key);
+    assert.equal(canonical_hson_graph_equal(restored.toNode(), original.toNode()), true, key);
   }
 });
 
