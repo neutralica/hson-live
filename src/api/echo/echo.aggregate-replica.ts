@@ -21,7 +21,7 @@ import type { AuthorityProjectionSnapshot, LocusLocalInitializer } from "../../t
 import { install_client_projection_internal } from "./echo.projection.js";
 import { admit_locus_local_initializers, assert_hosted_data_initializers_internal, install_client_local_initializers_internal, locus_local_initializer_digest } from "../locus/locus.local-initializer.js";
 import { decode_locus_live_projected_envelope_internal, type LocusLiveProjectedWireEnvelope } from "../locus/locus.live-projection.js";
-import { AUTHORITY_PROJECTION_SNAPSHOT_FORMAT, admit_authority_projection_snapshot, client_projection_installation_internal, bind_client_projection_identity_internal, replace_client_projection_identity_internal, advance_client_projection_identity_internal, client_projection_identity_internal, client_projection_features_internal } from "../locus/locus.authority-projection-snapshot.js";
+import { AUTHORITY_PROJECTION_SNAPSHOT_FORMAT, assert_hosted_projection_without_parts, admit_authority_projection_snapshot, client_projection_installation_internal, bind_client_projection_identity_internal, replace_client_projection_identity_internal, advance_client_projection_identity_internal, client_projection_identity_internal, client_projection_features_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { locus_projection_contract_digest } from "../locus/locus.projection.js";
 import {
   create_echo_semantic_connection_internal,
@@ -742,10 +742,12 @@ function create_registry_echo_semantic_client_internal<
     assertAcceptance();
     if (active.registryDigest !== composition.registry.digest) throw new Error("Hosted projected snapshot registry is incompatible.");
     if (localAuthoring === undefined) {
-      try { assert_hosted_data_initializers_internal(local); }
-      catch (cause) {
-        // A rejected seed cannot preserve a superseded projection when the
-        // grant changed while disconnected and no invalidation reached us.
+      try {
+        assert_hosted_data_initializers_internal(local);
+        assert_hosted_projection_without_parts(snapshot.libraries);
+      } catch (cause) {
+        // An unsupported cut cannot preserve a superseded projection when
+        // the grant changed while disconnected and no invalidation reached us.
         if (snapshot.projectionDigest !== projectionDigest) grantInvalidated = true;
         throw cause;
       }
@@ -837,6 +839,7 @@ function create_registry_echo_semantic_client_internal<
         || JSON.stringify(snapshot.writableDocuments) !== JSON.stringify(message.writableDocuments)) {
         throw new Error("Hosted projection reconciliation fence is incompatible.");
       }
+      if (localAuthoring === undefined) assert_hosted_projection_without_parts(snapshot.libraries);
       if (map === undefined) {
         if (composition.registry.libraries.length > 0 || initializers.length > 0) {
           const created = install_client_projection_internal(composition, true);
@@ -899,6 +902,7 @@ function create_registry_echo_semantic_client_internal<
       if (!projectionFeatures.includes("interactions") && message.system !== undefined) {
         throw new Error("Hosted projection change has unexpected interactions.");
       }
+      if (localAuthoring === undefined) assert_hosted_projection_without_parts(added);
       if (map === undefined) {
         const empty = admit_authority_projection_snapshot(Object.freeze({
           format: AUTHORITY_PROJECTION_SNAPSHOT_FORMAT,
@@ -953,6 +957,7 @@ function create_registry_echo_semantic_client_internal<
         || admitted.operations.length !== 0) {
         throw new Error("Projected topology commit is incompatible with this Echo map.");
       }
+      if (localAuthoring === undefined) assert_hosted_projection_without_parts(admitted.topology.operation.libraries);
       replica.installProjectedTopology(admitted.topology, admitted.registryDigest, undefined, assertAcceptance);
       assertInvocation();
       if (replica.clientProjection()?.revision !== admitted.prevRev) throw new Error("Topology advanced during publication.");

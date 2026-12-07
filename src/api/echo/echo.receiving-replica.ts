@@ -4,6 +4,7 @@ import { acquire_echo_map_management_internal } from "../../internal/echo-map-ca
 import { create_lazy_replica_echo_internal } from "./echo.lazy.js";
 import { install_client_projection_internal } from "./echo.projection.js";
 import {
+  assert_hosted_projection_without_parts,
   authority_projection_state_fingerprint_internal,
   bind_client_projection_identity_internal,
   client_projection_identity_internal,
@@ -38,7 +39,10 @@ export function prepare_echo_replica_internal<TActions extends LocusActionPayloa
     throw new TypeError("Echo replica creation requires retained-session now state.");
   }
   const now = admit_locus_session_now(options.now);
-  if (localAuthoring === undefined) assert_hosted_data_initializers_internal(now.local);
+  if (localAuthoring === undefined) {
+    assert_hosted_data_initializers_internal(now.local);
+    assert_hosted_projection_without_parts(now.libs.libraries);
+  }
   if (now.libs.libraries.length === 0) {
     throw new Error("An action-only client session has no LiveMap; use endpoint-only Echo.");
   }

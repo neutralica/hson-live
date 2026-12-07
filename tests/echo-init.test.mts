@@ -318,6 +318,81 @@ await test("Echo admits and transports initial state, preserving ownership and C
     } finally { locus.dispose(); }
   }
 
+  // A shared Part grant is valid for explicit Echo. Ordinary delivery only receives assembled content.
+  {
+    const Markup = "<aside hson:part/>";
+    const Draft = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+    const locus = hsonLiveMap.locus.create({
+      page: { document: "<main/>", access: "shared" },
+      catalog: { parts: { row: { kind: "document", document: Markup } }, access: "shared" },
+      literal: { json: { value: Markup }, access: "shared" },
+      withdrawn: { document: "<article/>", access: "shared" },
+    }, {
+      local: [{ name: "draft", initializer: { json: { value: 0 }, schema: Draft } }],
+      authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
+    });
+    const unsupported = /Governed Part projections require Echo.create/;
+    try {
+      const initial = await locus.session.create({ libraries: ["page", "catalog"] });
+      const first = socket_pair();
+      const firstTransport = test_echo_transport(first.client);
+      assert.throws(() => prepare_echo_replica_internal({
+        now: initial.now(), credential: initial.credential!, transport: firstTransport,
+      }), unsupported);
+      assert.equal(first.clientListenerCount(), 0);
+      const detachFirst = first.bind(locus);
+      try {
+        const full = await hsonLiveMap.echo.create({ now: initial.now(), credential: initial.credential!, transport: firstTransport });
+        try { assert.equal(full.parts.must("catalog").snap(["row", "document"]), Markup); }
+        finally { full.dispose(); }
+      } finally { detachFirst(); initial.revoke(); }
+
+      for (const reconnect of [false, true]) {
+        const initialLibraries = ["page", "literal", "draft", ...(reconnect ? ["withdrawn"] : [])];
+        const session = await locus.session.create({ libraries: initialLibraries });
+        const pair = socket_pair();
+        let detach = pair.bind(locus);
+        const prepared = prepare_echo_replica_internal({
+          now: session.now(), credential: session.credential!, transport: test_echo_transport(pair.client),
+        });
+        const { echo, map } = prepared;
+        try {
+          await prepared.attach();
+          await prepared.complete();
+          assert.equal(map.data.must("literal").snap(["value"]), Markup);
+          const draft = map.data.must("draft").at(["value"]);
+          draft.set(23);
+          const before = map.capture();
+          const rev = echo.sync.appliedRev;
+          if (reconnect) {
+            echo.disconnect();
+            detach();
+          }
+          await session.update({ libraries: ["page", "literal", "draft", "catalog"] });
+          if (reconnect) {
+            detach = pair.bind(locus);
+            echo.connect();
+            await assert.rejects(echo.session.reattach(), unsupported);
+            assert.equal(pair.snapshotFrames(), 1);
+          }
+          await until(() => unsupported.test(echo.sync.failure?.message ?? ""));
+          assert.throws(() => map.parts.must("catalog"), /unknown/i);
+          assert.equal(echo.sync.appliedRev, rev);
+          assert.equal(draft.snap(), 23);
+          assert.equal(map.data.must("draft").schema.get().toHson(), Draft.toHson());
+          assert.throws(() => draft.set("invalid"));
+          if (reconnect) {
+            assert.throws(() => map.doc.must("withdrawn"), /unknown/i);
+            assert.throws(() => map.doc.must("page"), /unknown/i);
+            assert.throws(() => map.data.must("literal"), /unknown/i);
+          } else {
+            assert.deepEqual(map.capture(), before, "Rejected expansion cannot change the current cut");
+          }
+        } finally { echo.dispose(); detach(); session.revoke(); }
+      }
+    } finally { locus.dispose(); }
+  }
+
   // A transferred root is only structurally admitted. Equal revision and scope
   // cannot establish that its contents were the authority's contents.
   {

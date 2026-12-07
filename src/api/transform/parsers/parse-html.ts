@@ -112,12 +112,12 @@ type ParsedHtmlElementProvenance = Readonly<{
 }>;
 
 export function parse_html(input: string | Element): HsonNode {
-    return parse_html_internal(input, undefined, false);
+    return parse_html_internal(input, false);
 }
 
 /** @internal Local LiveTree realization ingress; never ordinary Transform. */
 export function parse_html_exact_runtime(input: string | Element): HsonNode {
-    return parse_html_internal(input, undefined, true);
+    return parse_html_internal(input, true);
 }
 
 /** Parse one realized Element while retaining exact ordinary-node provenance. @internal */
@@ -125,16 +125,15 @@ export function parse_html_with_element_provenance(
     input: Element,
 ): ParsedHtmlElementProvenance {
     const elements = new Map<HsonNode, Element>();
-    const root = parse_html_internal(input, (node, element) => {
+    const root = convert_html_element(input, false, true, (node, element) => {
         elements.set(node, element);
-    }, true);
+    });
     return Object.freeze({ root, elements });
 }
 
 function parse_html_internal(
     input: string | Element,
-    recordElement?: ElementProvenanceRecorder,
-    exactRuntimeIdentity = false,
+    exactRuntimeIdentity: boolean,
 ): HsonNode {
     let inputElement: Element;
     const allowHsonTransit = typeof input === "string";
@@ -316,7 +315,16 @@ function parse_html_internal(
     } else {
         inputElement = input;
     }
-    const actualContentRootNode = convert(inputElement, undefined, allowHsonTransit, recordElement, exactRuntimeIdentity);
+    return convert_html_element(inputElement, allowHsonTransit, exactRuntimeIdentity);
+}
+
+function convert_html_element(
+    input: Element,
+    allowHsonTransit: boolean,
+    exactRuntimeIdentity: boolean,
+    recordElement?: ElementProvenanceRecorder,
+): HsonNode {
+    const actualContentRootNode = convert(input, undefined, allowHsonTransit, recordElement, exactRuntimeIdentity);
     const final = normalize_hson_array_index_order(
         wrap_as_root(actualContentRootNode),
         "parse-html",

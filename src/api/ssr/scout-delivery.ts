@@ -2,6 +2,7 @@ import { Parser } from "htmlparser2";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusSession, LocusSessionHtmlNow } from "../../types/locus.core.types.js";
 import type { HsonAuthored } from "../transform/transform.types.js";
+import { assert_hosted_projection_without_parts } from "../locus/locus.authority-projection-snapshot.js";
 import { assert_hosted_data_initializers_internal } from "../locus/locus.local-initializer.js";
 import { scout_delivery_session } from "../../internal/scout-delivery-session.js";
 import { write_scout_part_internal } from "../../internal/part-write.js";
@@ -27,6 +28,7 @@ export function deliver_scout(session: LocusSession, now: LocusSessionHtmlNow,
   ...delivery: [paths: ScoutDeliveryPaths] | [scout: ScoutDeliveryPart, paths: ScoutDeliveryPaths]): Response {
   const owner = scout_delivery_session(session, now);
   assert_hosted_data_initializers_internal(now.local);
+  assert_hosted_projection_without_parts(now.libs.libraries);
   let claimed = false;
   try {
     owner.begin(() => { claimed = true; });

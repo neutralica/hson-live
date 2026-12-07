@@ -145,6 +145,13 @@ function freeze_owned_css(value: unknown): void {
   Object.freeze(value);
 }
 
+/** Ordinary Document delivery receives assembled content and ordinary Data. @internal */
+export function assert_hosted_projection_without_parts(libraries: readonly Pick<AuthorityProjectionLibrary, "validation">[]): void {
+  if (libraries.some(entry => entry.validation !== undefined)) {
+    throw new Error("Scout and hosted continuation require assembled Documents and ordinary Data. Governed Part projections require Echo.create.");
+  }
+}
+
 /** Decode and validate the entire candidate before any client runtime is constructed. */
 export function admit_authority_projection_snapshot(input: unknown): AuthorityProjectionSnapshot;
 /** Private scoped admission does not widen the public flat contract. @internal */

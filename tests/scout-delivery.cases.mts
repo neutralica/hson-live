@@ -14,6 +14,8 @@ export async function scout_delivery_cases(): Promise<void> {
   events.case_begin("delivery-contract", "Capture, privacy, Parts and ignition contract");
   const ordinary = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <p "Native content"/>/>/>', access: 'shared' },
+    sharedParts: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'shared' },
+    boot: { parts: { scout: { kind: 'document', document: '<hson-scout hson:part hidden "%{payload}"/>' } }, access: 'private' },
   }, {
     local: [
       { name: 'draft', initializer: { json: { value: 0 } } },
@@ -31,6 +33,12 @@ export async function scout_delivery_cases(): Promise<void> {
       assert.deepEqual(unsupported.now().local, capture.local, 'Rejection precedes Scout delivery ownership');
       unsupported.revoke();
     }
+    const sharedParts = await ordinary.session.create({ libraries: ['page', 'sharedParts'] });
+    const sharedCut = sharedParts.now({ html: 'page' });
+    assert.throws(() => deliver_scout(sharedParts, sharedCut, paths), /Governed Part projections require Echo.create/);
+    assert.throws(() => deliver_scout(sharedParts, sharedCut, ordinary.parts.boot.scout, paths), /Governed Part projections require Echo.create/);
+    assert.deepEqual(sharedParts.now().libs, sharedCut.libs, 'Shared Part refusal precedes delivery ownership');
+    sharedParts.revoke();
     const session = await ordinary.session.create({ libraries: ['page', 'draft'] });
     const now = session.now({ html: 'page' });
     assert.doesNotMatch(now.html, /hson-scout/);

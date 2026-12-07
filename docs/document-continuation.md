@@ -296,6 +296,12 @@ reject or roll back the successful continuation.
 
 ## Scout: optional declarative browser ignition
 
+Scout and ordinary hosted continuation accept assembled Document Libraries
+and ordinary Data. Keep the governed Part collections used to assemble those
+Documents private, or use explicit `echo.create` when the client needs
+authorized source collections. A grant that introduces a governed Part
+collection cannot be installed by ordinary continuation.
+
 Scout is an optional one-shot custom element that starts the same hosted
 continuation when the browser imports `hson-live/scout`. Its import registers
 `hson-scout` automatically; a page without the element does not continue

@@ -18,7 +18,7 @@ import { CssTreeHandle, StyleHandle } from "../../types/css.types.js";
 import { get_form_value, set_node_text_content, set_form_value, overwrite_node_text_content, insert_node_text_leaf, LiveTextApi, add_node_text_content, get_node_text_content, make_text_api, make_form_api } from "./managers/text-form-values.js";
 import { DataApi, make_data_api } from "./managers/data-manager.js";
 import { empty_contents } from "./methods/empty.js";
-import { build_listener } from "./managers/listener-builder.js";
+import { build_listener, install_livetree_listener } from "./managers/listener-builder.js";
 import { FindMany, make_find_all_for, make_find_for } from "./methods/find.js"; // CHANGED
 import { StyleManager } from "./managers/style-manager.js";
 import { HtmlCreateHelper } from "../../types/livetree.types.js"; // CHANGED
@@ -75,7 +75,7 @@ import {
   active_subject_for_tree,
 } from "./runtime/livetree-runtime.js";
 import { admit_public_livetree_branch } from "./livetree.node-admission.js";
-import { livetree_actions_for, remember_livetree_action_root } from "./livetree.actions.js";
+import { livetree_actions_for, parse_livetree_authored_event, remember_livetree_action_root } from "./livetree.actions.js";
 
 // Attach the browser subject type without pulling LiveTree's DOM declarations
 // into portable LiveMap entrypoints.
@@ -572,7 +572,11 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
   public get listen(): ListenerBuilder {
     this.assertActive("listen");
     return guard_api_surface(
-      build_listener(this),
+      build_listener(this, undefined, source => {
+        const { listener, bind } = parse_livetree_authored_event(source);
+        const { actionOwner, handler } = bind(this);
+        return install_livetree_listener(this, listener, handler, { actionOwner });
+      }),
       () => this.assertActive("listen"),
       this,
     );

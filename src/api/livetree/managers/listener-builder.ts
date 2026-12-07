@@ -8,7 +8,6 @@ import { ListenerBuilder, ListenOpts, MissingPolicy, ListenerSub, ElemMap } from
 import type { HsonNode } from "../../../core/types.js";
 import type { InteractionListener } from "../../../types/interaction.descriptor.types.js";
 import type { LiveTree } from "../livetree.js";
-import { parse_livetree_authored_event } from "../livetree.actions.js";
 import { assert_livetree_node_active, is_livetree_node_disposed } from "../livetree-state.js";
 import { disposable_add_for_subject, disposable_remove_for_subject, type DocumentListenerBinding, type LifecycleOwner } from "./lifecycle-registry.js";
 import {
@@ -366,9 +365,14 @@ function attachListener(
  *
  * @param tree - The owning `LiveTree`.
  * @param owningListeners - Optional binding scope that shares the native release functions.
+ * @param authorEvent - Optional registration for a deliberate source authoring caller.
  * @returns A fluent listener-registration surface.
  */
-export function build_listener(tree: NativeListenerSubject, owningListeners: Set<() => void> | undefined = undefined): ListenerBuilder {
+export function build_listener(
+  tree: NativeListenerSubject,
+  owningListeners?: Set<() => void>,
+  authorEvent?: (source: string) => ListenerSub,
+): ListenerBuilder {
   let opts: ListenOpts = {};
   let missingPolicy: MissingPolicy = "warn";
   let hasMissingPolicy = false;
@@ -412,10 +416,8 @@ export function build_listener(tree: NativeListenerSubject, owningListeners: Set
       const hasPending = Object.keys(opts).length !== 0 || hasMissingPolicy || Object.keys(stops).length !== 0;
       reset();
       if (hasPending) throw new TypeError("listen.event() cannot combine fluent listener options with an authored declaration.");
-      if (is_document_listener_binding(tree)) throw new TypeError("Document authored Events require canonical admission.");
-      const { listener, bind } = parse_livetree_authored_event(source);
-      const { actionOwner, handler } = bind(tree);
-      return install_livetree_listener(tree, listener, handler, { actionOwner, owningListeners });
+      if (authorEvent === undefined) throw new TypeError("Document authored Events require canonical admission.");
+      return authorEvent(source);
     },
 
     // target selection
