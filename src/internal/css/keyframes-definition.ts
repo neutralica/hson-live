@@ -1,3 +1,6 @@
+import { css_property } from "../../core/css-property-name.js";
+import { css_data_entries } from "../../core/css-map.js";
+import { assert_css_declaration_syntax } from "./declaration-syntax.js";
 // Pure keyframes normalization and rendering shared by LiveTree and LiveMap
 
 import { trim_managed_css } from "./managed-css-lexical.js";
@@ -57,6 +60,7 @@ function assertValidSelector(at: KeyframeSelector): void {
   if (at === "from" || at === "to") return;
 
   // parse "<number>%".
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(at)) throw new TypeError("Invalid CSS keyframe offset.");
   const n = Number(at.slice(0, -1));
 
   // basic sanity checks.
@@ -90,15 +94,17 @@ function assertValidSelector(at: KeyframeSelector): void {
  */
 export function normalize_decls(decls: CssDeclMap): CssDeclMap {
   // create a fresh object with trimmed values.
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null);
 
   // normalize entries.
-  for (const [k, v] of Object.entries(decls)) {
+  for (const [k, v] of css_data_entries(decls)) {
     // skip empty keys.
     if (!k || trim_managed_css(k) === "") continue;
 
     // keep value trimming conservative.
-    const vv = trim_managed_css(String(v));
+    if (typeof v !== "string") throw new TypeError("CSS keyframe declarations require text.");
+    assert_css_declaration_syntax(css_property(trim_managed_css(k)), v);
+    const vv = trim_managed_css(v);
 
     // store.
     out[trim_managed_css(k)] = vv;
@@ -159,6 +165,7 @@ function sortSteps(steps: readonly KeyframeStep[]): KeyframeStep[] {
  */
 export function canonical_keyframes_definition(input: KeyframesInput): KeyframesDef {
   // normalize name (trim only).
+  assert_css_declaration_syntax("", input.name);
   const name: KeyframesName = trim_managed_css(input.name);
 
   // basic name guard.

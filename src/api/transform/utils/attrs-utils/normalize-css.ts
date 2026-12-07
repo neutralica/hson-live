@@ -87,7 +87,8 @@ export function normalize_css_key(raw: string): string {
   for (const [prefix, head] of Object.entries(VENDOR_PREFIX_ALIASES)) {
     if (lower.startsWith(prefix)) {
       const rest = p.slice(prefix.length);
-      return head + kebab_to_camel(rest.toLowerCase()).replace(/^[a-z]/, ch => ch.toUpperCase());
+      const camel = head + kebab_to_camel(rest.toLowerCase()).replace(/^[a-z]/, ch => ch.toUpperCase());
+      return canon_to_css_prop(camel) === lower ? camel : lower;
     }
   }
 
@@ -95,34 +96,6 @@ export function normalize_css_key(raw: string): string {
   if (!p.includes("-")) return p;
 
   // kebab -> camel
-  return kebab_to_camel(lower);
-}
-
-export function normalize_css_value(prop: string, value: string): string {
-  if (prop !== "content") return value;
-
-  const v = trim_css_value_boundary(value);
-
-  // already quoted string
-  if (
-    (v.startsWith(`"`) && v.endsWith(`"`)) ||
-    (v.startsWith(`'`) && v.endsWith(`'`))
-  ) return v;
-
-  // raw CSS content forms / keywords
-  if (
-    v === "none" ||
-    v === "normal" ||
-    v === "open-quote" ||
-    v === "close-quote" ||
-    v === "no-open-quote" ||
-    v === "no-close-quote" ||
-    /^attr\(/.test(v) ||
-    /^counter\(/.test(v) ||
-    /^counters\(/.test(v) ||
-    /^url\(/.test(v)
-  ) return v;
-
-  // otherwise treat as literal text content
-  return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  const camel = kebab_to_camel(lower);
+  return canon_to_css_prop(camel) === lower ? camel : lower;
 }

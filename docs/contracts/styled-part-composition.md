@@ -263,29 +263,28 @@ existing grammar.
 
 ## Occurrence CSS
 
-Structured `css: CssMap` is compiled and scoped to the occurrence root. Its rules
-receive an explicit `@scope` that includes the root and its descendants; `&` is
-anchored at the occurrence root. Local `"@:name"` targets resolve within that Part's
-namespace. Parent rules can reach
-nested Part descendants through the ordinary cascade. This is not Shadow DOM isolation.
+Structured Part declarations target the occurrence root by default. An
+`@:name` branch targets the element or immediate child occurrence admitted at
+that Part-local QUAD. Use `& > .item` for children, `& .item` for descendants,
+and explicit pseudo fields such as `_hover` and `__before`. HSON generates
+native selectors from the admitted subjects and relationships. Native specificity,
+source order and inheritance determine which declaration wins.
 
-Raw `stylesheet` text is retained exactly, without CSS parsing, nested-selector
-lowering, selector rewriting, or automatic scoping. Its selectors can affect siblings
-and elements outside the occurrence. Imports, global definitions, duplicate declarations,
-and CSS syntax are left to the browser. Raw identity-looking selectors are not interpreted
-as subject references. The governed page still validates HTML style transport, including
-RAWTEXT restrictions, before publication.
+Use `stylesheet` for complete authored CSS, including selector lists, native
+`@scope`, layers and duplicate fallback declarations. Text is carried literally
+and its occurrence controls lifetime. The text can affect any native match
+within the containing browser document. It can use CSS resources under the same
+browser policy as an authored style element.
 
-Both forms carry occurrence ownership for retirement. Ownership controls contribution
-lifetime; only structured CSS receives automatic selector scoping. Textual contributions
-precede structured contributions when both fields are present. See [managed stylesheet
-operations](../livemap/api-livemap.md#selection-and-reads) for raw replacement, clearing,
-and ordered style carriers.
+For an inclusive root-or-descendant effect, write explicit root and descendant
+branches. Put pseudo-elements on a structured pseudo field under the descendant
+branch. For selector-list rules whose arms need different specificity, use
+separate exact selector handles or write the complete native rule as text.
 
 ## Ownership and atomicity
 
 The managed stylesheet's existing ordered entries carry an optional `owner`:
-one exact subject selector, translated with all other CSS identity references.
+an explicit occurrence-root reference. Wire capture uses cut-relative subject labels and realization resolves them through exact graph correspondence.
 This is CSS/document state, not an independent registry, graph or runtime ledger.
 Each contributed raw text entry or generated top-level group carries its occurrence
 root owner. Rendering ignores this metadata; portable capture retains and translates
@@ -298,7 +297,7 @@ Independently authored rules are not inferred to be owned from their selectors:
 remaining references to retired subjects still reject the complete mutation.
 Explicit granular replacement of an owned contribution rejects; complete
 stylesheet replacement can explicitly take over stylesheet ownership. Direct local
-CSS writes currently reject on scoped Documents; use the
+Structural stylesheet writes use the
 [staged Library writer](../livemap/api-livemap.md#selection-and-reads) for local replacement.
 Hosted writes use the existing document authority path.
 

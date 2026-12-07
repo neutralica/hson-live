@@ -11,10 +11,14 @@ const RESERVED_ATTRIBUTE = /(?:hson:(?:quid|quad|style)|data-hson-style-anchor)/
 
 /** Bound one generated selector or condition slot. The browser interprets the prelude. */
 export function assert_css_prelude(text: string, local = false): void {
-  assert_css_declaration_syntax("", text);
-  if (!local && text.includes("[") && RESERVED_ATTRIBUTE.test(css_property_identity(text))) {
-    throw new TypeError("Use structural CSS subject references for reserved native attributes.");
-  }
+  const attributeName = /(?:\\(?:[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])|\/\*[^]*?\*\/|[^\\\[\]=])*/iy;
+  assert_css_declaration_syntax("", text, local ? undefined : start => {
+    attributeName.lastIndex = start;
+    const name = attributeName.exec(text)?.[0] ?? "";
+    if (RESERVED_ATTRIBUTE.test(css_property_identity(name))) {
+      throw new TypeError("Use structural CSS subject references for reserved native attributes.");
+    }
+  });
 }
 
 export function canonical_css_selector(source: string, local = false): string {

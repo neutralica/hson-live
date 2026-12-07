@@ -126,6 +126,11 @@ The Data and Document selections are independent. Omit a family to include all o
 
 Supply compatible definitions for each selected Library, including any selected runtime additions. The constructor validates the saved state against the supplied root mode, Schema, and applicable Part contracts before publishing the new authority. Saved roots and symbolic Events take precedence for selected Libraries. Omitted Libraries and their Events start from the supplied definitions and configuration. The current configuration determines private/shared ownership, local initializers, and authorization. Application code still provides the executable Action and Event handlers.
 
+Restoration requires the current ordered Document stylesheet companion
+(`hson-document-css-2`) on every saved Document. A companion from an obsolete
+format rejects the complete installation. Applications can create a fresh
+authority from compatible definitions or supply a new cut in the current format.
+
 Each Locus generates a fresh `incarnationId` using Web Crypto. Construction fails if secure randomness is unavailable. Applications can supply `logicalMapId` to identify the same logical resource across authorities. Restoration creates its own incarnation, generated graph identities, sessions, grants, and Action receipt lifetime. The saved revision describes the source cut. Acceptance means installation in the running authority. A process exit can lose accepted changes made after the last successful application save.
 
 The application chooses what to save, when to save it, the storage destination, and how to publish it atomically. It also owns save concurrency, crash-loss policy, and migration. For concurrent writes to one destination, serialize publication or promote by capture order so a slower older save cannot replace a newer one. Locus runs with its normal configuration whether or not the application saves any state.

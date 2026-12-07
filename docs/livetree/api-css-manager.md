@@ -159,7 +159,7 @@ Inline style differences:
 - Pseudo and selector blocks reject before mutation because inline styles cannot represent them.
 - `style.get.*` reads inline style state, not QUID CSS, global CSS, or computed
   browser style.
-- Property admission uses the maintained known-property inventory in browser and headless runtimes; it does not depend on an ambient browser style-key list. Inline storage/projection additionally obeys its bounded exact-style and declaration-order contract.
+- Trusted HTML and quoted HSON styles enter as opaque text. Clear them with `tree.style.clear()` or replace the full attribute with a structured bag before using declaration setters.
 
 ---
 

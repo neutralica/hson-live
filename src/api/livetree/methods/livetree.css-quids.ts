@@ -1,10 +1,9 @@
 import { mediaToAtRule, convertSupportsToAt } from "../../../internal/css/global-css-scopes.js";
 import { visit_structured_css } from "../../../internal/css/structured-css.js";
 import { lookup_document_quad_internal } from "../../livemap/livemap.document.quad.js";
-import { selector_for_quid } from "../managers/css-render.js";
 import { css_declaration, css_property } from "../../../core/css-map.js";
 import { normalizeName, normalizeSpec } from "./anim.js";
-import { scope_css_selector, render_css_selector } from "../../../internal/css/relative-selector.js";
+import { css_subject, scope_css_selector, render_css_selector } from "../../../internal/css/relative-selector.js";
 import { assert_mutation_publication_available } from "../lifecycle/mutation-publication.js";
 // css-for-quid.ts
 
@@ -71,7 +70,7 @@ function prepare_tree_css(
   }, name => {
     const binding = bound_document_css_for_tree(host);
     const subject = binding && lookup_document_quad_internal(binding.document, name);
-    return subject ? selector_for_quid(subject.quid) : undefined;
+    return subject === undefined ? undefined : { subject: css_subject("runtime", subject.quid), steps: [] };
   });
   return () => { assert_css_write_available(host, quid); for (const write of writes) write(); };
 }

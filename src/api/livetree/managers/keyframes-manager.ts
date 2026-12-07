@@ -118,9 +118,8 @@ export function manage_keyframes(args: {
     },
 
     setMany(inputs: readonly KeyframesInput[]): void {
-      // batch normalize.
-      for (const input of inputs) {
-        const next = canonical_keyframes_definition(input);
+      const definitions = inputs.map(canonical_keyframes_definition);
+      for (const next of definitions) {
         // changed: explicit setMany() means durable/global; clear generated ownership.
         releaseNameOwnership(next.name);
         byName.set(next.name, next);

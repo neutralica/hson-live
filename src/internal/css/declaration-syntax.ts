@@ -18,7 +18,7 @@ const hex = (char: string | undefined): boolean => char !== undefined && /[0-9a-
  * is linear, nonrecursive, bounded to 4M UTF-16 units and 128 nested components.
  * This operation does not trim, decode, or otherwise rewrite the authored value.
  */
-export function assert_css_declaration_syntax(_property: string, value: string): void {
+export function assert_css_declaration_syntax(_property: string, value: string, attributeStart?: (offset: number) => void): void {
   const fail = (): never => { throw new TypeError('CSS value must remain inside one declaration.'); };
   if (typeof value !== 'string' || value.length > 4_000_000 || /[\u0000-\u0008\u000b\u000e-\u001f\u007f]/.test(value)) fail();
   const closing: string[] = [];
@@ -84,6 +84,7 @@ export function assert_css_declaration_syntax(_property: string, value: string):
     }
     if (char === '(' || char === '[') {
       if (closing.length === 128) fail();
+      if (char === "[") attributeStart?.(cursor + 1);
       closing.push(char === '(' ? ')' : ']');
     } else if (char === ')' || char === ']') {
       if (closing.pop() !== char) fail();

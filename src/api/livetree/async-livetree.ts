@@ -1,5 +1,5 @@
 import { lookup_document_quad_internal } from "../livemap/livemap.document.quad.js";
-import { selector_for_quid } from "./managers/css-render.js";
+import { css_subject } from "../../internal/css/relative-selector.js";
 import {
   active_subject_for_tree,
 } from "./runtime/livetree-runtime.js";
@@ -127,7 +127,7 @@ class AsyncLiveTreeImplementation<TOwner extends LiveTree> implements AsyncLiveT
           },
           name => {
             const subject = lookup_document_quad_internal(binding.document, name);
-            return subject === undefined ? undefined : selector_for_quid(subject.quid);
+            return subject === undefined ? undefined : { subject: css_subject("runtime", subject.quid), steps: [] };
           },
         );
         const returned: unknown = write(css);
