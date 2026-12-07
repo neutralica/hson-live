@@ -2,10 +2,10 @@ import { own_data_library_validation, assert_data_library_validation, validate_d
 import { own_document_quads } from "../livemap/livemap.document.quad.js";
 import { assert_portable_document_css_correspondence, decode_document_quads } from "../livemap/livemap.document.quad.js";
 import { decode_hosted_root } from "../livemap/livemap.hosted.js";
-import { decode_portable_document_stylesheet, encode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
+import { decode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import { admit_public_livemap_root } from "../livemap/livemap.node-admission.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
-import { hson_schema_source_digest } from "../schema/hson-schema.js";
+import { hson_schema_digest } from "../schema/hson-schema.js";
 import type { LocusActionPayloads, LocusClientMessage } from "../../types/locus.types.js";
 import { encode_locus_client_message } from "../locus/locus.protocol.js";
 import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "../locus/locus.aggregate.protocol.js";
@@ -169,10 +169,12 @@ function decode_projection_change(value: Record<string, unknown>, id: string): L
     const schema = required_string(entry.schema);
     const schemaDigest = required_digest(entry.schemaDigest);
     if (name === undefined || !is_root_mode(entry.mode) || schema === undefined || schemaDigest === undefined
-      || entry.rootCodec !== "hson-exact-value" || hson_schema_source_digest(schema) !== schemaDigest) {
+      || entry.rootCodec !== "hson-exact-value") {
       throw new Error("Hosted projection Library contract is malformed.");
     }
-    const canonicalSchema = HsonSchema.fromHson(schema).toHson();
+    const qualifiedSchema = HsonSchema.fromHson(schema);
+    if (hson_schema_digest(qualifiedSchema) !== schemaDigest) throw new Error("Hosted projection Library contract is malformed.");
+    const canonicalSchema = qualifiedSchema.toHson();
     const validation = own_data_library_validation(entry);
     assert_data_library_validation(validation, entry.mode);
     return Object.freeze({ name, mode: entry.mode, schema: canonicalSchema, schemaDigest, rootCodec: "hson-exact-value",
@@ -215,21 +217,21 @@ function decode_projection_change(value: Record<string, unknown>, id: string): L
         || root.format !== "hson-exact-value" || typeof root.payload !== "string") {
         throw new Error("Hosted projection topology Library is malformed.");
       }
-      const schema = HsonSchema.fromHson(entry.schema).toHson();
+      const schema = HsonSchema.fromHson(entry.schema);
       const graph = admit_public_livemap_root(decode_hosted_root(root), entry.mode === "document" ? "document" : "data", "Echo topology");
-      validate_hson_schema_graph(HsonSchema.fromHson(schema), graph);
+      validate_hson_schema_graph(schema, graph);
       const validation = own_data_library_validation(entry);
       validate_data_library(graph, String(entry.mode), validation);
       if (Object.hasOwn(entry, "quads") && own_document_quads(entry) === undefined) throw new Error("Undefined QUAD associations.");
       const quads = decode_document_quads(own_document_quads(entry), graph, String(entry.mode));
-      if (entry.css !== undefined) assert_portable_document_css_correspondence(graph, String(entry.mode), quads,
-        encode_portable_document_stylesheet(decode_portable_document_stylesheet(entry.css)));
+      const css = entry.css === undefined ? undefined : decode_portable_document_stylesheet(entry.css);
+      if (css !== undefined) assert_portable_document_css_correspondence(graph, String(entry.mode), quads, css);
       const format: "hson-exact-value" = "hson-exact-value";
-      return Object.freeze({ name: entry.name, mode: entry.mode, schema,
+      return Object.freeze({ name: entry.name, mode: entry.mode, schema: schema.toHson(),
         ...(validation === undefined ? {} : { validation }),
         root: Object.freeze({ format, payload: root.payload }),
         ...(quads === undefined ? {} : { quads }),
-        ...(entry.css === undefined ? {} : { css: encode_portable_document_stylesheet(decode_portable_document_stylesheet(entry.css)) }) });
+        ...(css === undefined ? {} : { css }) });
     });
     if (additions.length === 0 || raw.library !== additions[0]?.name) {
       throw new Error("Hosted projection topology batch is malformed.");

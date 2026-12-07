@@ -6,10 +6,10 @@ import { decode_document_scoped_library, own_document_scopes, own_topology_docum
 import { decode_document_scoped_operation, scoped_effect_matches_operation, portable_document_scoped_effect, encode_document_scoped_effects, validate_document_scoped_effects, type DocumentScopedEffect } from "./livemap.document.scoped-effects.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
 import { clone_node } from "../../core/clone-node.js";
-import { own_commit_description } from "./livemap.commit-description.js";
+import { freeze_owned_commit_description, own_commit_description } from "./livemap.commit-description.js";
 import { own_data_library_validation, assert_data_library_validation, validate_data_library } from "./livemap.parts.js";
 import { assert_portable_document_css_correspondence, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
-import { hson_schema_source_digest } from "../schema/hson-schema.js";
+import { HsonSchema as HsonSchemaHandle, hson_schema_source_digest } from "../schema/hson-schema.js";
 import { hson_schema_state, hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
@@ -57,9 +57,9 @@ import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 import type { LiveMapSystemIdentity } from "./livemap.system.js";
 import { validate_document_path } from "./livemap.document.path.js";
 import { normalize_replacement_lineage } from "./livemap.document.lineage.js";
-import { clone_hson_graph_without_quids } from "./livemap.document.capture.js";
+import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { admit_portable_hson_node } from "../transform/utils/hson-utils/quid-ingress.js";
-import { decode_portable_document_stylesheet, encode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
+import { decode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import { canonical_portable_document_css_op, assert_subject_free_portable_css_operation } from "../../internal/css/portable-document-operations.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "./livemap.hosted-limits.internal.js";
 import { with_livemap_replay_operation_index } from "./livemap.error.js";
@@ -257,10 +257,17 @@ export function assert_full_hosted_registry(entries: readonly Omit<HostedRegistr
 }
 
 /** Build a detached registry from validated semantic contract entries, defensively checking attached source. @internal */
-export function registry_from_entries(entries: readonly HostedRegistryEntry[]): HostedRegistry {
+export function registry_from_entries(
+  entries: readonly HostedRegistryEntry[],
+  bindings?: ReadonlyMap<string, Pick<HostedRegistryBinding, "schema">>,
+): HostedRegistry {
   for (const entry of entries) {
+    const schema = bindings?.get(entry.name)?.schema;
+    const source = schema === undefined ? undefined : hson_schema_state(schema);
     assert_data_library_validation(own_data_library_validation(entry), entry.mode, entry.scope, entry.schema);
-    if (hson_schema_source_digest(entry.schema) !== entry.schemaDigest) {
+    const digest = source !== undefined && source.source === entry.schema
+      ? source.digest : hson_schema_source_digest(entry.schema);
+    if (digest !== entry.schemaDigest) {
       throw new HostedAggregateRepresentationError("Hosted registry Schema identity disagrees with its validated definition.");
     }
   }
@@ -269,6 +276,21 @@ export function registry_from_entries(entries: readonly HostedRegistryEntry[]): 
     return Object.freeze({ ...entry, ...(validation === undefined ? {} : { validation }) });
   }));
   return seal_hosted_registry(libraries);
+}
+
+/** Qualify both copies of a portable Schema contract. @internal */
+export function qualify_snapshot_schema(
+  contract: Readonly<{ schema: string; schemaDigest: string }>,
+  supplied: Readonly<{ schema: string; schemaDigest: string }>,
+  message: string,
+): HsonSchema {
+  if (supplied.schemaDigest !== contract.schemaDigest) throw new Error(message);
+  const schema = HsonSchemaHandle.fromHson(contract.schema);
+  if (hson_schema_digest(schema) !== contract.schemaDigest
+    || (supplied.schema !== contract.schema && hson_schema_source_digest(supplied.schema) !== contract.schemaDigest)) {
+    throw new Error(message);
+  }
+  return schema;
 }
 
 function seal_hosted_registry(entries: readonly HostedRegistryEntry[]): HostedRegistry {
@@ -800,7 +822,7 @@ function assert_libraries_snapshot_entries(record: Readonly<Record<string, unkno
     if (scopes !== undefined) decode_document_scoped_library({ root: decode_hosted_root(item.root, HOSTED_MAX_SNAPSHOT_BYTES), scopes, css: item.css });
     else if (entry.mode === "document") assert_portable_document_css_correspondence(
       decode_hosted_root(item.root, HOSTED_MAX_SNAPSHOT_BYTES), "document", own_document_quads(item),
-      encode_portable_document_stylesheet(decode_portable_document_stylesheet(item.css)));
+      decode_portable_document_stylesheet(item.css));
   }
   if (!checkContent) return;
   for (let index = 0; index < registry.libraries.length; index++) {
@@ -828,7 +850,7 @@ export function own_libraries_snapshot(input: LiveMapSnapshot): LiveMapSnapshot 
   const candidate = capture_snapshot(input);
   assert_libraries_snapshot_shape(candidate);
   assert_libraries_snapshot_bound(candidate);
-  return own_commit_description(candidate);
+  return freeze_owned_commit_description(candidate);
 }
 
 /** Admit the portable cut envelope. Fresh Library admission qualifies each root once. @internal */
@@ -859,7 +881,7 @@ export function own_locus_cut_snapshot_internal(input: unknown): LiveMapSnapshot
 export function own_portable_aggregate_snapshot(input: PortableAggregateSnapshot, scoped = false): PortableAggregateSnapshot {
   const candidate = capture_snapshot(input);
   assert_portable_aggregate_snapshot_shape(candidate, scoped);
-  return own_commit_description(candidate);
+  return freeze_owned_commit_description(candidate);
 }
 
 function encode_hosted_operation(name: string, mode: LiveMapRootMode, operation: LiveMapAnyOp | import("../../types/livemap.types.js").LiveMapCssOp): HostedReplayOperation {

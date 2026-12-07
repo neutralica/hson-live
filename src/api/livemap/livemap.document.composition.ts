@@ -17,7 +17,7 @@ import { plan_public_attr_set } from "../../core/public-attr-transitions.js";
 import type { HsonNode, NodeContent, Primitive } from "../../core/types.js";
 import { ANY_DOCUMENT, HsonSchema } from "../schema/hson-schema.js";
 import { materialize_owned_occurrences } from "../livetree/runtime/materialize-occurrences.js";
-import { clone_hson_graph_without_quids } from "./livemap.document.capture.js";
+import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { is_document_quad_name, type DocumentQuadAdmission } from "./livemap.document.quad.js";
 import { parse_authored_document_library } from "./livemap.document.quad-authoring.js";
 import { lower_internal_document_content_remove } from "./livemap.document.logical.js";

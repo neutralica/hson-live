@@ -1,3 +1,7 @@
+import { CREATE_NODE } from "./factories.js";
+import { is_Node } from "./node-guards.js";
+import type { HsonNode, Primitive } from "./types.js";
+
 // clone-node.ts
 
 export function clone_node<T>(node: T): T {
@@ -49,4 +53,22 @@ export function clone_node<T>(node: T): T {
     }
   }
   return result.value!;
+}
+
+export function clone_hson_node(node: HsonNode): HsonNode {
+  const partial: Partial<HsonNode> = {
+    $_tag: node.$_tag,
+    $_content: node.$_content.map(clone_hson_content),
+  };
+
+  if (node.$_attrs !== undefined) partial.$_attrs = clone_node(node.$_attrs);
+  // Admitted metadata contains only scalar index/QUID strings. Its record needs
+  // independent ownership, but no structured clone of each array item's index.
+  if (node.$_meta !== undefined) partial.$_meta = { ...node.$_meta };
+
+  return CREATE_NODE(partial);
+}
+
+export function clone_hson_content(value: HsonNode | Primitive): HsonNode | Primitive {
+  return is_Node(value) ? clone_hson_node(value) : value;
 }

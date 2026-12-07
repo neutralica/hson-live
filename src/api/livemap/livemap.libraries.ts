@@ -31,7 +31,7 @@ import { interaction_descriptors_from_root, merge_interaction_descriptors } from
 import { validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
 import { capture_document_click, capture_document_event, synchronous_document_listener, type WritableDocumentLocation } from "../interactions/interactions.authoring.js";
 import { document_callback_listener } from "./livemap.document.native-listener.js";
-import { render_portable_document_stylesheet_carriers, decode_portable_document_stylesheet, encode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
+import { render_portable_document_stylesheet_carriers, decode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import type { LiveMapCutOptions, LiveMapCut, LiveMapHtmlCut } from "../../types/livemap.types.js";
 import type { DataValueRead } from "../../core/data-value.types.js";
 import { is_client_projection_installation, type ClientProjectionInstallation, type PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
@@ -102,7 +102,8 @@ import { make_livemap_document_attrs_read_api, make_livemap_document_flags_read_
 import { make_livemap_document_location_factory, make_livemap_document_quad_location, read_livemap_document_logical_location } from "./livemap.document.location.js";
 import { internal_document_subject_logical_path } from "./livemap.document.logical.js";
 import { make_livemap_document_proxy } from "./livemap.proxy.js";
-import { clone_hson_graph_without_quids, register_livemap_document_observation_evidence } from "./livemap.document.capture.js";
+import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
+import { register_livemap_document_observation_evidence } from "./livemap.document.capture.js";
 import { resolve_document_path } from "./livemap.document.path.js";
 import {
   make_livemap_document_identity_api,
@@ -117,6 +118,7 @@ import {
   assert_libraries_snapshot_bound,
   assert_portable_aggregate_snapshot_shape,
   own_libraries_snapshot,
+  qualify_snapshot_schema,
   own_locus_cut_snapshot_internal,
   own_portable_aggregate_snapshot,
   make_hosted_registry,
@@ -452,7 +454,7 @@ function topology_css(operation: LiveMapLibraryAddOperation): Readonly<Record<st
   for (const entry of operation.operation.libraries) {
     if (entry.css !== undefined) {
       if (entry.mode !== "document") throw new TypeError("Initial CSS requires a document Library.");
-      css[entry.name] = encode_portable_document_stylesheet(decode_portable_document_stylesheet(entry.css));
+      css[entry.name] = decode_portable_document_stylesheet(entry.css);
     }
   }
   return css;
@@ -1303,17 +1305,6 @@ export function make_livemap_client_composition_from_portable_aggregate_internal
 ): LiveMap {
   const admitted = portable_aggregate_inputs_internal(snapshot, scoped);
   return make_livemap_from_canonical_libraries_internal(admitted.inputs, admitted.systems, snapshot, undefined, scoped);
-}
-
-function qualify_snapshot_schema(contract: Readonly<{ schema: string; schemaDigest: string }>,
-  supplied: Readonly<{ schema: string; schemaDigest: string }>, message: string): HsonSchemaHandle {
-  if (supplied.schemaDigest !== contract.schemaDigest) throw new Error(message);
-  const schema = HsonSchemaHandle.fromHson(contract.schema);
-  if (hson_schema_digest(schema) !== contract.schemaDigest
-    || (supplied.schema !== contract.schema && hson_schema_source_digest(supplied.schema) !== contract.schemaDigest)) {
-    throw new Error(message);
-  }
-  return schema;
 }
 
 /** Structurally admit one authority partition without constructing its runtime. @internal */

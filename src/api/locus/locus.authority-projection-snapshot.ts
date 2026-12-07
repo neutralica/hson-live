@@ -21,7 +21,7 @@ import { assert_locus_interaction_binding } from "./locus.projection.js";
 import type { LocusSessionManager } from "./locus.session.js";
 import type { LiveMap } from "../../types/livemap.types.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
-import { decode_portable_document_stylesheet, encode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
+import { decode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
 
 const clientProjectionIdentity = new WeakMap<LiveMap, Readonly<{
   digest: string;
@@ -202,7 +202,7 @@ function admit_projection(input: unknown, scoped: boolean, forInstallation = fal
       const scopeInput = own_document_scopes(entry);
       const scopedState = scopeInput === undefined ? undefined
         : qualify_document_scoped_companions(decoded, scopeInput, entry.css);
-      const css = mode === "document" ? encode_portable_document_stylesheet(decode_portable_document_stylesheet(entry.css)) : undefined;
+      const css = mode === "document" ? decode_portable_document_stylesheet(entry.css) : undefined;
       if (scopedState === undefined && css !== undefined) assert_document_css_subjects(quads, css);
       freeze_owned_css(css);
       installed.push(Object.freeze({ __proto__: null, name, mode, schema, root: decoded,

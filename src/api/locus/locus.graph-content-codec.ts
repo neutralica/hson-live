@@ -11,7 +11,7 @@ import {
   encode_exact_hson_value,
 } from "../livemap/livemap.document.view-state-codec.js";
 import { ViewStateSnapshotCodecError } from "../livemap/livemap.document.view-state-codec.error.js";
-import { clone_hson_graph_without_quids } from "../livemap/livemap.document.capture.js";
+import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { admit_portable_hson_node } from "../transform/utils/hson-utils/quid-ingress.js";
 
 const FORMAT = "hson-graph" as const;

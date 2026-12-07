@@ -153,10 +153,11 @@ export function document_stylesheet(entries: readonly DocumentCssOrderEntry[]): 
   return decode_portable_document_stylesheet({ format: FORMAT, entries });
 }
 
+let empty: PortableDocumentStylesheet | undefined;
+
 export function empty_portable_document_stylesheet(): PortableDocumentStylesheet {
-  return EMPTY;
+  return empty ??= document_stylesheet([]);
 }
-const EMPTY = document_stylesheet([]);
 
 export const encode_portable_document_stylesheet = decode_portable_document_stylesheet;
 export const clone_portable_document_stylesheet = decode_portable_document_stylesheet;

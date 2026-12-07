@@ -18,7 +18,7 @@ import {
   decode_hosted_root,
 } from "../livemap/livemap.hosted.js";
 import { SsrBootstrapCodecError } from "./ssr-bootstrap.error.js";
-import { decode_portable_document_stylesheet, encode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
+import { decode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import type {
   DecodedSsrBootstrap,
   EncodedSsrBootstrap,
@@ -214,7 +214,7 @@ function libraries_payload(snapshot: LiveMapSnapshot): LibrariesPayload {
       rootFormat: require_root_format(entry.root.format),
       rootPayload: require_string(entry.root.payload),
       ...(own_document_quads(entry) === undefined ? {} : { quads: decode_document_quads(own_document_quads(entry), decode_hosted_root(entry.root, HOSTED_MAX_SNAPSHOT_BYTES), entry.mode) }),
-      ...(entry.mode === "document" ? { css: encode_portable_document_stylesheet(decode_portable_document_stylesheet(entry.css)) } : {}),
+      ...(entry.mode === "document" ? { css: decode_portable_document_stylesheet(entry.css) } : {}),
     })),
   };
 }
@@ -274,7 +274,7 @@ function decode_library_entry(input: unknown): LiveMapSnapshot["libraries"][numb
   return Object.freeze({ name: entry.name, mode: entry.mode, schema: normalized_schema(entry.schema, entry.schemaDigest), schemaDigest: entry.schemaDigest,
     root: Object.freeze({ format: entry.rootFormat, payload: entry.rootPayload }),
     ...(own_document_quads(entry) === undefined ? {} : { quads: decode_document_quads(own_document_quads(entry), decode_hosted_root({ format: entry.rootFormat, payload: entry.rootPayload }, HOSTED_MAX_SNAPSHOT_BYTES), entry.mode) }),
-    ...(entry.mode === "document" ? { css: encode_portable_document_stylesheet(decode_portable_document_stylesheet(entry.css)) } : {}) });
+    ...(entry.mode === "document" ? { css: decode_portable_document_stylesheet(entry.css) } : {}) });
 }
 
 function canonical_json(value: unknown): string {

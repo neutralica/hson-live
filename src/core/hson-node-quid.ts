@@ -1,3 +1,4 @@
+import { clone_hson_node } from "./clone-node.js";
 import { HSON_META_QUID } from "./constants.js";
 import { is_Node } from "./node-guards.js";
 import { hson_metadata_policy } from "./hson-metadata.js";
@@ -267,4 +268,25 @@ export function scan_hson_node_quids(
   return index_unique_hson_node_quid_claims(
     collect_hson_node_quid_claims(root),
   );
+}
+
+/** Remove QUID metadata from one detached graph without mutating its source. */
+export function clone_hson_graph_without_quids(root: HsonNode): HsonNode {
+  const clone = clone_hson_node(root);
+  const visited = new WeakSet<HsonNode>();
+  const stack: HsonNode[] = [clone];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (node === undefined || visited.has(node)) continue;
+    visited.add(node);
+    if (node.$_meta !== undefined && HSON_META_QUID in node.$_meta) {
+      delete node.$_meta[HSON_META_QUID];
+      if (Object.keys(node.$_meta).length === 0) delete node.$_meta;
+    }
+    for (let index = node.$_content.length - 1; index >= 0; index -= 1) {
+      const child = node.$_content[index];
+      if (is_Node(child)) stack.push(child);
+    }
+  }
+  return clone;
 }

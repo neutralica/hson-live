@@ -42,7 +42,7 @@ import type { LiveMapGraphEnsureQuidOp } from "./livemap.identity.types.js";
 import type { LiveMapRuntimeIdentityParticipant } from "./livemap.runtime-identity.js";
 import { LiveMapDocumentMutationError } from "./livemap.error.js";
 import { clone_live_root } from "./livemap.editor.js";
-import { clone_hson_graph_without_quids } from "./livemap.document.capture.js";
+import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { TransformError } from "../../core/errors.js";
 import { capture_exact_hson_graph } from "../../internal/exact-node-qualification.js";
 import { admit_public_livemap_root, is_livemap_primitive_slot, qualify_livemap_content, qualify_livemap_document } from "./livemap.node-admission.js";

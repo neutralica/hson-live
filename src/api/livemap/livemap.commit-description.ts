@@ -2,7 +2,11 @@ import { clone_node } from "../../core/clone-node.js";
 
 /** Own plain semantic operation storage before sharing it with any recipient. */
 export function own_commit_description<T>(description: T): T {
-  const owned = clone_node(description);
+  return freeze_owned_commit_description(clone_node(description));
+}
+
+/** Freeze data storage that was already detached from its caller. @internal */
+export function freeze_owned_commit_description<T>(owned: T): T {
   const pending: unknown[] = [owned];
   const seen = new WeakSet<object>();
   while (pending.length > 0) {

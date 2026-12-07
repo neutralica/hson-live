@@ -7,7 +7,7 @@ import { subject_for_tree, runtime_for_tree } from "../../src/api/livetree/runti
 import { clone_node } from "../../src/core/clone-node.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 import { clone_live_root } from "../../src/api/livemap/livemap.editor.ts";
-import { clone_hson_graph_without_quids } from "../../src/api/livemap/livemap.document.capture.ts";
+import { clone_hson_graph_without_quids } from "../../src/core/hson-node-quid.ts";
 import { canonical_hson_graph_equal } from "../../src/core/canonical-hson-equal.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { decode_hosted_root } from "../../src/api/livemap/livemap.hosted.ts";

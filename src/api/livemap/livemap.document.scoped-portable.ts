@@ -3,7 +3,7 @@ import { document_css_subject_identities, remap_portable_document_css_identities
   translate_document_css_identities } from "../../internal/css/css-identity-translation.js";
 import { decode_portable_document_stylesheet, encode_portable_document_stylesheet,
   portable_document_stylesheet_equal, type PortableDocumentStylesheetRecord } from "../../internal/css/portable-document-stylesheet.js";
-import { clone_hson_graph_without_quids } from "./livemap.document.capture.js";
+import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { admit_public_livemap_root } from "./livemap.node-admission.js";
 import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, scoped_disposable_subject_label,
@@ -43,7 +43,7 @@ export function decode_document_scoped_library(input: unknown): PortableDocument
 /** Qualify correspondence against a canonical root already owned by admission. @internal */
 export function qualify_document_scoped_companions(root: HsonNode, scopeInput: unknown, cssInput: unknown): PortableDocumentScopedLibrary {
   const scopes = decode_document_scoped_quads(scopeInput, root);
-  const css = encode_portable_document_stylesheet(decode_portable_document_stylesheet(cssInput));
+  const css = decode_portable_document_stylesheet(cssInput);
   const demanded = new Set(document_css_subject_identities(css, "inbound"));
   if (demanded.size !== scopes.subjects.length || scopes.subjects.some(subject => !demanded.has(subject.name))) {
     throw new TypeError("Scoped CSS requires exact transport-subject correspondence.");

@@ -196,7 +196,7 @@ export function validate_document_scoped_effects(input: unknown, startOrdinal = 
         if (typeof subject.name !== "string" || subject.disposition !== "disposable") fail();
         return { name: subject.name, path: coordinate(subject.path), disposition: "disposable" as const };
       });
-      return { css: encode_portable_document_stylesheet(decode_portable_document_stylesheet(style.css)), subjects };
+      return { css: decode_portable_document_stylesheet(style.css), subjects };
     });
     return { ordinal: item.ordinal, before: item.before, after: item.after, graph: item.graph, retired: array(item.retired).map(occurrence),
       removed: array(item.removed).map(bindingEffect), created: array(item.created).map(occurrence), added: array(item.added).map(bindingEffect), styles };

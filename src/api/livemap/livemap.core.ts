@@ -41,13 +41,13 @@ import {
 import type { PortableQuadRestoration, PortableDocumentHandoff, ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "./livemap.internal.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
 import { hson_schema_source_digest } from "../schema/hson-schema.js";
-import { hson_schema_digest, compiled_hson_schema_of } from "../../internal/hson-schema/compiled-handle.js";
+import { hson_schema_digest, hson_schema_state, compiled_hson_schema_of } from "../../internal/hson-schema/compiled-handle.js";
 // Registry LiveMap transition and aggregate authority.
 import { is_client_projection_installation, type ClientProjectionInstallation, type PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 
 import { ARR_TAG, OBJ_TAG, ROOT_TAG } from "../../core/constants.js";
 import { qualify_exact_hson_graph } from "../../internal/exact-node-qualification.js";
-import { is_persisted_quid } from "../../core/hson-node-quid.js";
+import { clone_hson_graph_without_quids, is_persisted_quid } from "../../core/hson-node-quid.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import {
   is_ordered_projected_object,
@@ -77,9 +77,6 @@ import {
   LiveMapTransitionError,
   make_livemap_transition_controller, type PreparedLiveMapAuthorityTransition,
 } from "./livemap.authority.js";
-import {
-  clone_hson_graph_without_quids,
-} from "./livemap.document.capture.js";
 import { clone_livemap_document_exact_view, livemap_document_identity_overlay_equal, livemap_document_identity_quids, register_livemap_document_identity_at_path, register_livemap_document_identity_effects, type LiveMapDocumentIdentityEffect } from "./livemap.document.identity.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { classify_live_root_mode, prepare_livemap_root } from "./livemap.document.js";
@@ -121,6 +118,7 @@ import {
   make_hosted_registry,
   make_hosted_topology_commit,
   own_libraries_snapshot,
+  qualify_snapshot_schema,
   own_portable_aggregate_snapshot,
   type HostedAggregateCommit,
   type HostedAuthorityFence,
@@ -2652,13 +2650,14 @@ function make_livemap_registry_engine(
       const entry = snapshot.registry.libraries[index];
       const encoded = snapshot.libraries[index];
       if (entry === undefined || encoded === undefined || entry.name !== encoded.name
-        || entry.mode !== encoded.mode || hson_schema_source_digest(entry.schema) !== hson_schema_source_digest(encoded.schema)
-        || entry.schemaDigest !== encoded.schemaDigest) {
+        || entry.mode !== encoded.mode) {
         throw new Error("LiveMap topology snapshot Library metadata is malformed.");
       }
+      const schema = qualify_snapshot_schema(entry, encoded, "LiveMap topology snapshot Library metadata is malformed.");
+      const schemaDigest = hson_schema_digest(schema);
+      const validation = own_data_library_validation(entry);
       const root = decode_hosted_root(encoded.root, HOSTED_MAX_SNAPSHOT_BYTES);
       admit_portable_hson_node(root, "LiveMap topology snapshot");
-      const schema = HsonSchemaHandle.fromHson(entry.schema);
       const prepared = prepare_livemap_root(root, entry.mode === "document" ? "document" : "data");
       if (prepared.mode !== entry.mode) throw new Error("LiveMap topology snapshot root mode disagrees with registry.");
       const prior = hosted.byName.get(entry.name);
@@ -2668,28 +2667,28 @@ function make_livemap_registry_engine(
       must_hson_schema_family(schema, entry.mode === "document" ? "document" : "data");
       if (entry.scope === "hson-internal") validate_interaction_state_internal(prepared.root);
       else must_hson_schema_root(schema, prepared.root);
-      validate_data_library(prepared.root, prepared.mode, own_data_library_validation(entry));
+      validate_data_library(prepared.root, prepared.mode, validation);
       if (entry.scope === "hson-internal") {
         if (systemState.transportName !== entry.name
-          || hson_schema_digest(systemState.hsonSchema) !== hson_schema_source_digest(entry.schema) || entry.mode !== "data-object") {
+          || hson_schema_digest(systemState.hsonSchema) !== schemaDigest || entry.mode !== "data-object") {
           throw new Error("LiveMap topology snapshot system state is incompatible.");
         }
         systemRoot = prepared.root;
       } else {
         const old = hosted.byName.get(entry.name);
-        if (old?.validation !== undefined && old.validation !== own_data_library_validation(entry)) {
+        if (old?.validation !== undefined && old.validation !== validation) {
           throw new Error("Restoration cannot remove an existing Part collection validation contract.");
         }
         const compatible = old !== undefined && old.scope === undefined
-          && old.mode === entry.mode && old.validation === own_data_library_validation(entry) && hson_schema_digest(old.schema) === hson_schema_source_digest(entry.schema);
+          && old.mode === entry.mode && old.validation === validation && hson_schema_digest(old.schema) === schemaDigest;
         if (old !== undefined && !compatible) {
           throw new Error("Restoration cannot replace an established Library contract; its governing Schema is immutable after admission.");
         }
         const state = compatible
           ? require_library(old.identity as LiveMapLibraryIdentity)
-          : make_livemap_library(prepared, schema, own_data_library_validation(entry));
+          : make_livemap_library(prepared, schema, validation);
         const correspondence: DocumentQuadCorrespondence[] = [];
-        const portableCss = prepared.mode === "document" ? encode_portable_document_stylesheet(decode_portable_document_stylesheet(encoded.css)) : undefined;
+        const portableCss = prepared.mode === "document" ? decode_portable_document_stylesheet(encoded.css) : undefined;
         const addressState = reconstruct_document(prepared, own_document_quads(encoded), portableCss, reserved, correspondence, foreignPayloads);
         if (portableCss !== undefined) portableStylesheets.set(state.identity, portableCss);
         associations.push(...correspondence.map(subject => Object.freeze({ ...subject, library: state.identity, libraryName: entry.name })));
@@ -2781,8 +2780,8 @@ function make_livemap_registry_engine(
       if (binding === undefined || binding.scope === "hson-internal") continue;
       // Topology restoration checks immutable Part members before binding compatibility.
       if (binding.validation === PART_COLLECTION_VALIDATION) continue;
-      const established = require_library(binding.identity).hsonSchema;
-      if (established === undefined || hson_schema_digest(established) !== hson_schema_source_digest(entry.schema)) {
+      const established = hson_schema_state(binding.schema);
+      if (entry.schema !== established.source && established.digest !== hson_schema_source_digest(entry.schema)) {
         throw new Error("Restoration cannot replace an established Library contract; its governing Schema is immutable after admission.");
       }
     }
@@ -2795,7 +2794,7 @@ function make_livemap_registry_engine(
     if (snapshot.format !== LIVEMAP_LIBRARIES_SNAPSHOT_FORMAT
       || snapshot.registryDigest !== hosted.registry.digest
       || snapshot.registry.digest !== hosted.registry.digest
-      || registry_from_entries(snapshot.registry.libraries).digest !== hosted.registry.digest) {
+      || registry_from_entries(snapshot.registry.libraries, hosted.byName).digest !== hosted.registry.digest) {
       throw new Error("Hosted aggregate snapshot registry is incompatible with this LiveMap.");
     }
     if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0
@@ -2825,8 +2824,8 @@ function make_livemap_registry_engine(
       const entry = hosted.registry.libraries[index];
       if (encoded === undefined || entry === undefined
         || encoded.name !== entry.name || encoded.mode !== entry.mode
-        || hson_schema_source_digest(encoded.schema) !== hson_schema_source_digest(entry.schema) || encoded.schemaDigest !== entry.schemaDigest
-        || hson_schema_source_digest(encoded.schema) !== encoded.schemaDigest) {
+        || encoded.schemaDigest !== entry.schemaDigest
+        || (encoded.schema !== entry.schema && hson_schema_source_digest(encoded.schema) !== entry.schemaDigest)) {
         throw new Error("Hosted aggregate snapshot Library metadata disagrees with its registry.");
       }
       const binding = hosted.byName.get(entry.name);
@@ -2852,7 +2851,7 @@ function make_livemap_registry_engine(
       }
       const library = require_library(binding.identity as LiveMapLibraryIdentity);
       const correspondence: DocumentQuadCorrespondence[] = [];
-      const portableCss = prepared.mode === "document" ? encode_portable_document_stylesheet(decode_portable_document_stylesheet(encoded.css)) : undefined;
+      const portableCss = prepared.mode === "document" ? decode_portable_document_stylesheet(encoded.css) : undefined;
       const addressState = reconstruct_document(prepared, own_document_quads(encoded), portableCss, reserved, correspondence, foreignPayloads);
       if (portableCss !== undefined) portableStylesheets.set(library.identity, portableCss);
       associations.push(...correspondence.map(subject => Object.freeze({ ...subject, library: library.identity, libraryName: entry.name })));

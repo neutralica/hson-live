@@ -5,9 +5,8 @@ import type { HsonNode, JsonValue, Primitive } from "../../core/types.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { LivePathPart, LivePath, LiveMapEditResult, LiveMapPathKind } from "../../types/livemap.types.js";
 import { _HSON_, ARR_TAG, II_TAG, OBJ_TAG, ROOT_TAG, STR_TAG, VAL_TAG } from "../../core/constants.js";
-import { CREATE_NODE } from "../../core/factories.js";
 import { format_live_path } from "./livemap.path.js";
-import { clone_node } from "../../core/clone-node.js";
+import { clone_hson_content, clone_hson_node } from "../../core/clone-node.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { materialize_projected_value } from "../../core/projected-value-materialization.js";
 import {
@@ -688,24 +687,6 @@ function materialize_projected_edit(edit: LiveMapProjectedEditResult): LiveMapEd
     prev: edit.prev === undefined ? undefined : materialize_projected_value(edit.prev),
     next: edit.next === undefined ? undefined : materialize_projected_value(edit.next),
   };
-}
-
-function clone_hson_node(node: HsonNode): HsonNode {
-  const partial: Partial<HsonNode> = {
-    $_tag: node.$_tag,
-    $_content: node.$_content.map(clone_hson_content),
-  };
-
-  if (node.$_attrs !== undefined) partial.$_attrs = clone_node(node.$_attrs);
-  // Admitted metadata contains only scalar index/QUID strings. Its record needs
-  // independent ownership, but no structured clone of each array item's index.
-  if (node.$_meta !== undefined) partial.$_meta = { ...node.$_meta };
-
-  return CREATE_NODE(partial);
-}
-
-function clone_hson_content(value: HsonNode | Primitive): HsonNode | Primitive {
-  return is_Node(value) ? clone_hson_node(value) : value;
 }
 
 /** Internal exact root installation that preserves the owned root object. */

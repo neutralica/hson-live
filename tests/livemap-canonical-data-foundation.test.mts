@@ -103,6 +103,22 @@ test("portable Data capture and restore require no authority incarnation", () =>
   }
 });
 
+test("canonical in-place restore reuses its authenticated Schema definitions", () => {
+  const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+  const map = hsonLiveMap.create({ state: { json: { count: -0 }, schema } });
+  const snapshot = structuredClone(map.capture());
+  map.data.state.at(["count"]).set(1);
+  const compile = HsonSchema.fromHson;
+  HsonSchema.fromHson = () => { throw new Error("Unexpected portable Schema compilation."); };
+  try {
+    map.restore(snapshot);
+    assert.equal(map.data.state.schema.get(), schema);
+    assert.ok(Object.is(map.data.state.snap(["count"]), -0));
+  } finally {
+    HsonSchema.fromHson = compile;
+  }
+});
+
 test("the hosted byte bound applies before Locus acceptance and standalone accepts the same edit", async () => {
   const make = () => hsonLiveMap.create({ state: { json: { text: "" } } });
   const value = "x".repeat(9 * 1024 * 1024);

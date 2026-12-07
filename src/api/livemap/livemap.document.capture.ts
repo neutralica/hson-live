@@ -1,6 +1,5 @@
-import { HSON_META_QUID } from "../../core/constants.js";
+import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
-import { is_Node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
 import type {
   LiveMapDocumentMode,
@@ -184,27 +183,6 @@ export function livemap_document_observation_evidence(
   observation: LiveMapCommitObservation,
 ): LiveMapDocumentObservationEvidence | undefined {
   return observationEvidence.get(observation);
-}
-
-/** Remove QUID metadata from one detached graph without mutating its source. */
-export function clone_hson_graph_without_quids(root: HsonNode): HsonNode {
-  const clone = clone_live_root(root);
-  const visited = new WeakSet<HsonNode>();
-  const stack: HsonNode[] = [clone];
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (node === undefined || visited.has(node)) continue;
-    visited.add(node);
-    if (node.$_meta !== undefined && HSON_META_QUID in node.$_meta) {
-      delete node.$_meta[HSON_META_QUID];
-      if (Object.keys(node.$_meta).length === 0) delete node.$_meta;
-    }
-    for (let index = node.$_content.length - 1; index >= 0; index -= 1) {
-      const child = node.$_content[index];
-      if (is_Node(child)) stack.push(child);
-    }
-  }
-  return clone;
 }
 
 function capture_category(options: LiveMapDocumentCaptureOptions | undefined): CaptureCategory {
