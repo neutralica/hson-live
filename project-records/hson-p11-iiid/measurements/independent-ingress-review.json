@@ -1,0 +1,64 @@
+{
+  "scope": "Independent production HTML/XML ingestion review and native SSR fixture diagnosis",
+  "reviewedProduction": {
+    "commit": "36b7e06e2cdfecf92293a9d4ba24688a41e376e2",
+    "tree": "f03a8edc8532b98305d8a7fdd2b7861dca4af6df",
+    "verdict": "pass after bounded repairs"
+  },
+  "runtimeVersions": {
+    "node": "22.20.0",
+    "esbuild": "0.28.2",
+    "chrome": "158.0.8127.108",
+    "firefox": "161.0"
+  },
+  "independentSourceProbes": {
+    "method": "Source-built entrypoints in isolated browser profiles over loopback; headless adapter calls in stock Node",
+    "chrome": { "witnessCases": 27, "requestsBeforeRealization": 0 },
+    "firefox": { "witnessCases": 27, "requestsBeforeRealization": 0 },
+    "node": { "exactJsonOriginRoundTrips": 8, "verdict": "pass" },
+    "witnesses": [
+      "Canonical graph equality for structural members named title, textarea, svg, style, script, input and br, including nested members and signed zero",
+      "Malformed encoded key rejection and literal XML QName validation before HTML serialization",
+      "Selective preservation of a native iframe-realm Element without its event attribute",
+      "Uppercase, whitespace-padded, and named link targets lose opener and gain noopener noreferrer",
+      "Template-owned children retain structure and cannot hide source identity, malformed metadata, or a reserved namespace binding",
+      "Direct trusted and untrusted RAWTEXT accept literal text and refuse real Element children",
+      "Valid private transport generated internally, authored diagnostic-like markup, and authored terminal-like PI survive their applicable admission paths",
+      "Duplicate expanded attributes, undefined Unicode entities, and an XML namespace fan-out exceeding the lexical bound reject",
+      "A meaningful CDATA sibling fails typed SVG admission, and a layout-only CDATA sibling is ignored",
+      "Untrusted image, link, iframe, script and stylesheet PI probes generated zero loopback requests before realization"
+    ]
+  },
+  "nativeSsrFixture": {
+    "baselineCommit": "4e00208207cc0ec4a4391a7c137814d540b1af6c",
+    "baselineFirefox": {
+      "originalAssertionResults": ["184/184", "failed during hosted recovery"],
+      "observedFailure": {
+        "mirror": "active",
+        "previousTreeDisposed": true,
+        "treeHandleChanged": true,
+        "nativeElementRetained": true,
+        "nativeMappingRetained": true,
+        "echoSync": "syncing"
+      }
+    },
+    "repairedFixtureCommit": "c7599622f58bde3282da72f272a23c8cb85a0fc4",
+    "chrome": { "ssrAssertions": 184, "verdict": "pass" },
+    "firefox": {
+      "ssrAssertions": 184,
+      "parserClosureAccepted": 10469,
+      "parserClosurePlanningRejections": 5327,
+      "parserClosureTargeted": 100,
+      "verdict": "pass"
+    }
+  },
+  "repositoryReproduction": [
+    "npm run build",
+    "node scripts/run-transform-trust-ingress-browser.mjs",
+    "HSON_TRANSFORM_TEST_BROWSER=firefox node scripts/run-transform-trust-ingress-browser.mjs",
+    "node --import=tsx --test tests/html-source-producer.full.test.mts tests/transform-worker.full.test.mts",
+    "node scripts/run-document-ssr-browser.mjs",
+    "HSON_CHROME_BIN=\"$PWD/project-records/hson-p11-iiid/measurements/firefox-native-runner.sh\" node scripts/run-document-ssr-browser.mjs",
+    "HSON_CHROME_BIN=\"$PWD/project-records/hson-p11-iiid/measurements/firefox-native-runner.sh\" node scripts/run-browser-realization-parser-closure.mjs"
+  ]
+}
