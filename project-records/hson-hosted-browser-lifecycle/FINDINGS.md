@@ -4,9 +4,9 @@ The Stage 1 delivery claim selects the ordinary browser’s eligible subset of a
 
 ## Production footprint
 
-Git line counts from the authorized baseline give 571 insertions and 681 deletions in `src/`, a net reduction of 110 lines. Including the package manifest and distribution writer gives 602 insertions and 739 deletions, a net reduction of 137. Runtime and build dependencies are unchanged.
+Git line counts from the authorized baseline give 605 insertions and 690 deletions in `src/`, a net reduction of 85 lines. Including the package manifest and distribution writer gives 636 insertions and 748 deletions, a net reduction of 112. Runtime and build dependencies are unchanged.
 
-The published browser path goes from two assets to one. Using gzip level 9, the P11 baseline recorded 300,385 bytes across both assets. The reviewed bundle measures 300,222 bytes. The reduction in requests and retained machinery is the main gain.
+The published browser path goes from two assets to one. Using gzip level 9, the P11 baseline recorded 300,385 bytes across both assets. The reviewed module measures 300,492 bytes. The main gains are one fewer asset request and the removal of the ongoing bootstrap machinery.
 
 The custom-element registry entry, provider rendezvous, waiting set, readiness observation and bootstrap claim records are retired. The established browser mount has two Window navigation listeners and observes terminal Session state and retirement of its selected Library. Its startup loss observation ends at publication. It skips the explicit retained-root cache’s two observations. Permanent release stops the navigation and authority observations, Echo, transport work, Event bindings, Mirror and CSS management. A suspended page stops the feed, heartbeat and retry work, with a bounded finite detach notice to start the server’s existing disconnection grace period.
 
