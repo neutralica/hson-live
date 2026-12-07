@@ -77,11 +77,11 @@ export function convert_html_source(
 }
 
 export function convert_html_element(input: Element, exactRuntimeIdentity = false): HsonNode {
-    return finish_root(wrap_as_root(convert(input, undefined, false, undefined, exactRuntimeIdentity, input.namespaceURI === SVG_NS)));
+    return finish_root(wrap_as_root(convert(input, undefined, false, undefined, exactRuntimeIdentity)));
 }
 
 export function convert_html_branch(input: MarkupElement, source: boolean, exactRuntimeIdentity = false): HsonNode {
-    const branch = normalize_hson_array_index_order(convert(input, undefined, source, undefined, exactRuntimeIdentity, input.namespaceURI === SVG_NS), "parse-html");
+    const branch = normalize_hson_array_index_order(convert(input, undefined, source, undefined, exactRuntimeIdentity), "parse-html");
     scan_ingested_hson_node_quids(branch, "parse-html");
     assert_invariants(branch, "parse-html");
     return branch;
@@ -89,7 +89,7 @@ export function convert_html_branch(input: MarkupElement, source: boolean, exact
 
 export function parse_html_with_element_provenance(input: Element) {
     const elements = new Map<HsonNode, Element>();
-    const branch = convert(input, undefined, false, (node, element) => elements.set(node, element), true, input.namespaceURI === SVG_NS);
+    const branch = convert(input, undefined, false, (node, element) => elements.set(node, element), true);
     return Object.freeze({ root: finish_root(wrap_as_root(branch)), elements });
 }
 
@@ -109,7 +109,8 @@ function convert(
     inheritedSvg = false,
 ): HsonNode {
     const baseTag = el.tagName;
-    const svg = markup_element_is_svg(el, inheritedSvg);
+    const svg = (!allowHsonTransit && el.namespaceURI === SVG_NS)
+        || markup_element_is_svg(el, inheritedSvg);
     const tagLower = baseTag.toLowerCase();
     const encoded = tagLower.startsWith(HTML_KEY_PREFIX);
     const foreign = el.namespaceURI !== null && el.namespaceURI !== HTML_NS && el.namespaceURI !== SVG_NS;

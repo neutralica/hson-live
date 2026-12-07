@@ -5,7 +5,8 @@
 <script type="module">
 import { cut5_graft_reentrancy_browser_cases, cut5_repair_cases, cut5_nonfatal_reporting_cases, cut5_observable_identity_browser_cases, owned_mutation_browser_cases, hsonLiveTree, LiveTree, default_livetree_runtime, runtime_for_tree, runtime_for_node, subject_for_tree, historic_root_for_tree, hson, hsonTransform, convert_html_branch, SVG_NS, _circuit_test, canonical_hson_graph_equal, detach_hson_root_value,
   htmlQuotingFixtures, invalidHtmlQuotingFixtures, scalarHtmlFixtures, memberHtmlFixtures, arrayHtmlFixtures, mixedSvgFixtures, invalidHtmlFixtures, invalidSvgFixtures, svgSourceFixtures,
-  htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted } from "./bundle.js";
+  htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted   UNSAFE_TRANSFORM_SOURCE,
+} from "./bundle.js";
 
 function same(actual, expected, label) {
   if (!canonical_hson_graph_equal(actual, expected)) throw new Error(`raw graph mismatch: ${label}`);
@@ -380,6 +381,16 @@ try {
   same(portableTree(untrustedTree), { ...n('p', e(t('x'))), $_attrs: { id: 'kept' } }, 'untrusted sanitizer');
   untrustedTree.remove();
   rejects(() => hsonLiveTree.create.svg('<svg/><![CDATA[meaningful]]>'), "typed SVG rejects a CDATA sibling");
+  const snapshotSvg = document.createElementNS(SVG_NS, "svg");
+  snapshotSvg.id = "p11-native-svg-snapshot";
+  snapshotSvg.append(document.createElementNS(SVG_NS, "linearGradient"));
+  document.body.append(snapshotSvg);
+  try {
+    same(UNSAFE_TRANSFORM_SOURCE.queryDOM("#p11-native-svg-snapshot").toNode(),
+      svgGraph(branch("linearGradient")), "native query snapshots preserve SVG child names");
+  } finally {
+    snapshotSvg.remove();
+  }
   const native = sourceElement('<svg><g/></svg>', true);
   const nativeTree = hsonLiveTree.fromTrustedHtml(native);
   native.firstElementChild.setAttribute('changed', 'caller');

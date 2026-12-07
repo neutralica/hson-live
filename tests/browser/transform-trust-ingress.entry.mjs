@@ -15,3 +15,4 @@ export { owned_mutation_browser_cases } from "../fixtures/livetree-owned-mutatio
 export { cut5_repair_cases, cut5_nonfatal_reporting_cases, cut5_observable_identity_browser_cases } from "../fixtures/cut5-repair-cases.mts";
 
 export { cut5_graft_reentrancy_browser_cases } from "../fixtures/cut5-graft-reentrancy-cases.mts";
+export { UNSAFE_TRANSFORM_SOURCE } from "../../src/api/transform/transform.browser.ts";
