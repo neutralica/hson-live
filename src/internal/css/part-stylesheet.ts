@@ -18,7 +18,8 @@ export function retire_part_styles(stylesheet: PortableDocumentStylesheet, activ
 export function retire_part_styles_by_owner(stylesheet: PortableDocumentStylesheet,
   active: (name: string) => boolean): PortableDocumentStylesheet {
   const kept = stylesheet.entries.filter(entry => {
-    if (entry.owner !== undefined && !active(entry.owner.name)) return false;
+    if (entry.owner === undefined) return true;
+    if (!active(entry.owner.name)) return false;
     if (entry.kind !== "rule" || typeof entry.selector === "string") return true;
     const subject = entry.selector.subject;
     return subject !== "part-root" && active(subject.name);

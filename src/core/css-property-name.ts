@@ -2,9 +2,11 @@ import { canon_to_css_prop } from "../api/transform/utils/attrs-utils/normalize-
 
 /** Admit an exact native property spelling suitable for interpolation before a colon. */
 export function assert_css_property_name(name: string): void {
-  const custom = /^--(?:[\w\u0080-\u{10ffff}-]|\\(?:[0-9a-fA-F]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f0-9a-fA-F\x00]))+$/u;
   const ordinary = /^-?[_A-Za-z\u0080-\u{10ffff}][\w\u0080-\u{10ffff}-]*$/u;
-  if (!(name.startsWith("--") ? custom : ordinary).test(name)) throw new TypeError('Invalid CSS property spelling: ' + name);
+  const valid = name.startsWith("--")
+    ? /^--[\w\u0080-\u{10ffff}-]+$/u.test(name.replace(/\\(?:[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f0-9a-f\x00])/giu, "_"))
+    : ordinary.test(name);
+  if (!valid) throw new TypeError('Invalid CSS property spelling: ' + name);
 }
 
 export function css_property(key: string): string {

@@ -10,7 +10,7 @@ import { visit_structured_css } from "../../../internal/css/structured-css.js";
 import { make_style_setter } from "./style-setter.js";
 import { normalize_css_var_name } from "./style-getter.js";
 import { render_global_css_rule, render_global_css_value, render_scoped_global_css_rule } from "../../../internal/css/global-css-text.js";
-import { managed_css_rule_key, trim_managed_css } from "../../../internal/css/managed-css-lexical.js";
+import { managed_css_rule_key, managed_css_group_header, trim_managed_css } from "../../../internal/css/managed-css-lexical.js";
 
 const GLOBAL_VARS_RULE_KEY = "global-vars::root";
 const GLOBAL_VARS_SELECTOR = ":root";
@@ -100,6 +100,10 @@ export class GlobalCss {
     return GlobalCss.invoke().api(onChange);
   }
 
+  public declarations(ruleKey: string): Readonly<Record<string, string>> | undefined {
+    return [...this.rules.values()].find(rule => rule.ruleKey === ruleKey)?.decls;
+  }
+
   /** Runtime-local facade factory. @internal */
   public api(onChange: () => void): GlobalCssRuntimeApi {
     this.listeners.add(onChange);
@@ -141,16 +145,16 @@ export class GlobalCss {
       var: g().varsFacade(),
 
       scope: (scopeName: string, atRule: string) =>
-        g().facade([...scopes, trim_managed_css(atRule)]),
+        g().facade([...scopes, managed_css_group_header(atRule)]),
 
       media: (query: MediaQueryInput) =>
-        g().facade([...scopes, mediaToAtRule(query)]),
+        g().facade([...scopes, managed_css_group_header(mediaToAtRule(query))]),
 
       supports: (cond: SupportsQueryInput) =>
-        g().facade([...scopes, convertSupportsToAt(cond)]),
+        g().facade([...scopes, managed_css_group_header(convertSupportsToAt(cond))]),
 
       layer: (layerName: string) =>
-        g().facade([...scopes, `@layer ${trim_managed_css(layerName)}`]),
+        g().facade([...scopes, managed_css_group_header("@layer " + layerName)]),
     } as const;
   }
 

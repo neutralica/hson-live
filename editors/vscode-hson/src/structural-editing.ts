@@ -399,8 +399,9 @@ export function structural_typing_snippet(
       const tokens = tokenize_authored_document_library(body, {
         recordToken(token, found) { if (found.roles.value !== undefined) values.set(token, found.roles.value); },
         recordAttribute(attr, found) {
-          if (attr.value !== undefined && !/^on/i.test(attr.name) && found.value !== undefined
-            && typeof split_attrs_meta([attr]).attrs[attr.name] === "string") {
+          if (attr.value !== undefined && found.value !== undefined && !/^on/i.test(attr.name)) {
+            const value = split_attrs_meta([attr]).attrs[attr.name];
+            if (typeof value !== "string" || part_placeholder_placement_issue([], { name: attr.name, value }) !== undefined) return;
             const quoted = attr.value.quoted === true;
             attributes.set(attr.start.index, { start: found.value.start + (quoted ? 1 : 0), end: found.value.end - (quoted ? 1 : 0), quoted });
           }

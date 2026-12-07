@@ -797,6 +797,11 @@ export class CssRuntimeManager {
   }
 
   /** Runtime-local CSS facade for LiveTree handles. @internal */
+  /** @internal Read runtime-owned declarations directly for selector handles. */
+  public readGlobalDeclarations(key: string): Readonly<Record<string, string>> | undefined {
+    return this.globalCss.declarations(key);
+  }
+
   public static apiForRuntime(runtime: LiveTreeRuntime): CssGlobalHandle {
     const mgr = CssRuntimeManager.forRuntime(runtime, {
       claimAmbientDocument: runtime === default_livetree_runtime(),

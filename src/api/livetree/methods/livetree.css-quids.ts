@@ -2,7 +2,7 @@ import { mediaToAtRule, convertSupportsToAt } from "../../../internal/css/global
 import { visit_structured_css } from "../../../internal/css/structured-css.js";
 import { lookup_document_quad_internal } from "../../livemap/livemap.document.quad.js";
 import { selector_for_quid } from "../managers/css-render.js";
-import { css_declaration } from "../../../core/css-map.js";
+import { css_declaration, css_property } from "../../../core/css-map.js";
 import { normalizeName, normalizeSpec } from "./anim.js";
 import { scope_css_selector, render_css_selector } from "../../../internal/css/relative-selector.js";
 import { assert_mutation_publication_available } from "../lifecycle/mutation-publication.js";
@@ -118,103 +118,6 @@ function joinScopeKey(parent: string, child: string): string {
 }
 
 
-function readDeclFromRule(
-  rendered: string | undefined,
-  propCanon: string,
-): string | undefined {
-  if (!rendered) return undefined;
-
-  const open = rendered.indexOf("{");
-  const close = rendered.lastIndexOf("}");
-  if (open < 0 || close <= open) return undefined;
-
-  const body = rendered.slice(open + 1, close);
-  const parts = body.split(";");
-
-  for (const part of parts) {
-    const ix = part.indexOf(":");
-    if (ix < 0) continue;
-
-    const key = part.slice(0, ix).trim();
-    // CHANGED: rendered CSS rules serialize declarations in CSS spelling
-    // (`border-radius`, `-webkit-appearance`), while the getter path receives
-    // canonical normalized keys (`borderRadius`, `WebkitAppearance`). Vendor
-    // properties may also pass through one layer with the leading dash removed,
-    // so compare a small normalized candidate set instead of one spelling.
-    if (!cssPropKeysMatch(key, propCanon)) continue;
-
-    return part.slice(ix + 1).trim();
-  }
-
-  return undefined;
-}
-
-function readManyFromRendered(rendered: string | undefined): StyleGetMany {
-  if (!rendered) return {};
-
-  const open = rendered.indexOf("{");
-  const close = rendered.lastIndexOf("}");
-  if (open < 0 || close <= open) return {};
-
-  const body = rendered.slice(open + 1, close);
-  const out: Record<string, string> = {};
-
-  for (const part of body.split(";")) {
-    const ix = part.indexOf(":");
-    if (ix < 0) continue;
-
-    const rawKey = part.slice(0, ix).trim();
-    const value = part.slice(ix + 1).trim();
-    if (!rawKey) continue;
-
-    // CHANGED: getMany() returns a setMany-compatible declaration map.
-    // Preserve custom properties exactly; normalize normal CSS keys to the
-    // same canonical spelling used by setter/getter internals.
-    const key = rawKey.startsWith("--")
-      ? rawKey
-      : normalize_css_key(rawKey);
-
-    out[key] = value;
-  }
-
-  return out;
-}
-
-function cssPropKeysMatch(renderedKey: string, propCanon: string): boolean {
-  const key = renderedKey.trim();
-  const prop = propCanon.trim();
-  if (!key || !prop) return false;
-
-  const keyCandidates = new Set<string>([
-    key,
-    normalize_css_key(key),
-  ]);
-
-  // CHANGED: tolerate vendor declarations that have lost exactly one leading
-  // dash somewhere in the write/render/read path, e.g. `webkit-appearance`
-  // versus `-webkit-appearance`.
-  if (!key.startsWith("-") && key.includes("-")) {
-    keyCandidates.add(`-${key}`);
-    keyCandidates.add(normalize_css_key(`-${key}`));
-  }
-
-  const propCandidates = new Set<string>([
-    prop,
-    normalize_css_key(prop as CssKey),
-  ]);
-
-  if (!prop.startsWith("-") && prop.includes("-")) {
-    propCandidates.add(`-${prop}`);
-    propCandidates.add(normalize_css_key(`-${prop}`));
-  }
-
-  for (const candidate of keyCandidates) {
-    if (propCandidates.has(candidate)) return true;
-  }
-
-  return false;
-}
-
 function selectorRuleOwnerKey(
   host: LiveTree,
   quid: string,
@@ -248,21 +151,21 @@ function mkSelectorStyleGetter(
   pattern: string,
   scopeKey = "",
 ): StyleGetterAdapters {
-  const gcss = api_for_host(host);
-  const selector = resolveSelector(quid, pattern, manager_for_host(host));
+  const manager = manager_for_host(host);
+  const selector = resolveSelector(quid, pattern, manager);
   const ruleKey = selectorRuleKey(host, quid, selector, scopeKey);
-
+  const declarations = () => Object.entries(manager.readGlobalDeclarations(ruleKey) ?? {});
   return {
-    read: (propCanon: string) => {
-      // CHANGED: read from the same resolved selector+scope key used by writes.
-      return readDeclFromRule(gcss.get(ruleKey), propCanon);
+    normalizeKey: property => property,
+    read: property => {
+      let native: string;
+      try { native = css_property(property); } catch { return undefined; }
+      return declarations().find(([key]) => css_property(key) === native)?.[1];
     },
-
-    readMany: () => {
-      // CHANGED: selector-backed handles can enumerate their own rendered rule,
-      // making css.selector(...).getMany() useful for diagnostics and round trips.
-      return readManyFromRendered(gcss.get(ruleKey));
-    },
+    readMany: () => Object.fromEntries(declarations().map(([key, value]) => {
+      const normalized = normalize_css_key(key);
+      return [css_property(normalized) === css_property(key) ? normalized : key, value];
+    })),
   };
 }
 

@@ -6,7 +6,7 @@ export const trim_managed_css = trim_css_value_boundary;
 
 export function managed_css_rule_key(source: string): string {
   if (typeof source !== "string") throw new TypeError("CSS rule key must be a string.");
-  return source.trim();
+  return source.startsWith("sel:") ? trim_css_value_boundary(source) : source.trim();
 }
 
 export function native_managed_property(source: string): string {

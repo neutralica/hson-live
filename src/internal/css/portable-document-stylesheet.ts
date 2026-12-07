@@ -211,10 +211,9 @@ export function set_portable_document_declaration(
 ): PortableDocumentStylesheet {
   const prior = document_stylesheet_rules(value).find(entry => entry.owner === undefined
     && entry.ruleKey === ruleKey && JSON.stringify(entry.scopes) === JSON.stringify(scopes));
-  if (prior !== undefined && JSON.stringify(prior.selector) !== JSON.stringify(selector)) {
-    throw new TypeError("CSS rule key is already bound to a different selector.");
-  }
-  const declarations = new Map(prior?.declarations);
+  if (next === undefined && prior === undefined) return value;
+  const sameSelector = prior !== undefined && JSON.stringify(prior.selector) === JSON.stringify(selector);
+  const declarations = new Map(sameSelector ? prior.declarations : undefined);
   // Escaped custom-property spellings share the same native declaration identity.
   const native = css_property_identity(property);
   const key = [...declarations.keys()].find(name => css_property_identity(name) === native) ?? property;

@@ -1,3 +1,5 @@
+import { assert_css_property_name } from "../../core/css-property-name.js";
+import { assert_css_declaration_syntax } from "./declaration-syntax.js";
 // Pure @property normalization and rendering shared by LiveTree and LiveMap
 
 import { trim_managed_css } from "./managed-css-lexical.js";
@@ -57,6 +59,7 @@ export function canonical_property_registration(input: PropertyInput): PropertyR
             throw new Error(`@property ${name}: init is required when syntax is not "*".`);
         }
 
+        assert_property_slots(name, syn, initOrUndefined, inh);
         return { name, syn, inh, init };
     }
 
@@ -70,7 +73,15 @@ export function canonical_property_registration(input: PropertyInput): PropertyR
         throw new Error(`@property ${name}: init is required when syntax is not "*".`);
     }
 
+    assert_property_slots(name, syn, input.init, inh);
     return { name, syn, inh, init };
+}
+
+function assert_property_slots(name: string, syntax: string, initial: string | undefined, inherits: boolean): void {
+    if (typeof name !== "string" || !name.startsWith("--") || typeof inherits !== "boolean"
+        || typeof syntax !== "string" || !/^(?:\*|<[a-z-]+>)$/.test(syntax)) throw new TypeError("Invalid CSS property registration.");
+    assert_css_property_name(name);
+    if (initial !== undefined) assert_css_declaration_syntax("initial-value", initial);
 }
 
 /** Pure deterministic rendering shared by runtime and portable document stylesheets. */

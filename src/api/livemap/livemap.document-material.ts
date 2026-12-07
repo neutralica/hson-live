@@ -3,7 +3,6 @@ import { is_ordinary_element_node } from "../../core/node-guards.js";
 import { capture_plain_instruction } from "../../internal/capture-instruction.js";
 import { assert_complete_document } from "../../internal/complete-document-validation.js";
 import { document_css_subject_identities, remap_portable_document_css_identities } from "../../internal/css/css-identity-translation.js";
-import { merge_part_stylesheets } from "../../internal/css/part-stylesheet.js";
 import { decode_portable_document_stylesheet, encode_portable_document_stylesheet,
   render_portable_document_stylesheet_carriers, type PortableDocumentStylesheet, type PortableDocumentStylesheetRecord } from "../../internal/css/portable-document-stylesheet.js";
 import { compiled_hson_schema_of } from "../../internal/hson-schema/compiled-handle.js";
@@ -102,8 +101,8 @@ export function qualify_document_material(input: DocumentMaterialInput, operatio
           new Map(style.subjects.map(({ name }) => [name, name])));
         assert_scoped_stylesheet_owners(scoped.occurrences, style.subjects, canonicalCss);
       }
-      const merged = merge_part_stylesheets([...(flat.css === undefined ? [] : [flat.css]), ...styles.map(item => item.css)]);
-      assert_complete_document(graph.root, render_portable_document_stylesheet_carriers(merged));
+      const records = [...(flat.css === undefined ? [] : [flat.css]), ...styles.map(item => item.css)];
+      assert_complete_document(graph.root, records.flatMap(sheet => render_portable_document_stylesheet_carriers(sheet)));
       companions = { kind: "authored-scoped", flat, scopes: scoped, styles };
     }
   }
