@@ -302,21 +302,21 @@ export async function projection_snapshot_integrity_cases() {
   const mutations: readonly [string, (css: DocumentCssRecord) => boolean][] = [
     ["CSS format", css => Reflect.set(css, "format", "obsolete")],
     ["entry array", css => Reflect.set(css.entries, 0, {})],
-    ["rule record", css => Reflect.set(css.entries[2]!, "selector", "")],
+    ["rule record", css => Reflect.set(css.entries.at(-1)!, "selector", "")],
     ["nested scopes", css => {
-      const rule = css.entries[2]; assert.ok(rule?.kind === "rule");
+      const rule = css.entries.at(-1); assert.ok(rule?.kind === "rule");
       return Reflect.set(rule.scopes, 0, 7);
     }],
     ["declaration pair", css => {
-      const rule = css.entries[2]; assert.ok(rule?.kind === "rule");
+      const rule = css.entries.at(-1); assert.ok(rule?.kind === "rule");
       return Reflect.set(rule.declarations[0]!, 1, 7);
     }],
     ["property definition", css => {
-      const entry = css.entries[0]; assert.ok(entry?.kind === "property");
+      const entry = css.entries.at(-3); assert.ok(entry?.kind === "property");
       return Reflect.set(entry.definition, "inh", "invalid");
     }],
     ["keyframe step", css => {
-      const entry = css.entries[1]; assert.ok(entry?.kind === "keyframes");
+      const entry = css.entries.at(-2); assert.ok(entry?.kind === "keyframes");
       return Reflect.set(entry.definition.steps[0]!, "at", "invalid");
     }],
   ];
@@ -335,7 +335,7 @@ export async function projection_snapshot_integrity_cases() {
       assert.equal(JSON.stringify(admit(publicSnapshot, true)), publicBytes);
 
       const supplied = structuredClone(publicSnapshot), entry = supplied.libraries[0]!;
-      Reflect.set(entry, "css", encode_portable_document_stylesheet(merge_part_stylesheets([entry.css!, extra])));
+      Reflect.set(entry, "css", structuredClone(encode_portable_document_stylesheet(merge_part_stylesheets([entry.css!, extra]))));
       const owned = admit(supplied, scoped), css = owned.libraries[0]!.css!, encoded = JSON.stringify(owned);
       assert.equal(admit(owned, scoped), owned);
       assert.deepEqual(admit(structuredClone(owned), scoped), owned);

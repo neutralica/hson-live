@@ -170,16 +170,16 @@ export function cut8_copy_cases(check: (name: string, run: () => void) => void):
       } finally { second.remove(); clone.remove(); source.remove(); }
       for (const quid of sourceQuids) assert.equal(runtime.quidToNode.has(quid), false);
     });
-    case_("public cloneBranch owns scalar styles without pending native form state", () => {
+    case_("public cloneBranch preserves opaque styles without pending native form state", () => {
       const source = new LiveTree({ $_tag: "select", $_content: [] });
-      source.attrs.set("style", -0);
+      source.attrs.set("style", "color: red; color: blue");
       assert.throws(() => source.form.setSelected(["10", "2"]), /missing native control/);
       const clone = source.cloneBranch(), second = clone.cloneBranch();
       try {
         for (const tree of [source, clone, second]) {
           assert.equal(tree.node.$_attrs?.values, undefined);
           assert.equal(tree.form.getSelected(), "");
-          assert.ok(Object.is(tree.node.$_attrs?.style, -0));
+          assert.equal(tree.node.$_attrs?.style, "color: red; color: blue");
         }
         clone.attrs.set("title", "independent");
         assert.equal(source.node.$_attrs?.title, undefined);

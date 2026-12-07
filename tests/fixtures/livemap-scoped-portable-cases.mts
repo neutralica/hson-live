@@ -185,7 +185,7 @@ export function scoped_portable_cases(check: (name: string, run: () => void) => 
     assert.deepEqual(topology.root, copy(a.root)); assert.equal(equal(a, topology), false);
     const graph = copy(a); graph.root.$_content[0].$_tag = "article";
     assert.equal(equal(a, graph), false);
-    const styles = copy(a); styles.css.entries[0].declarations[0][1] = "8px";
+    const styles = copy(a); styles.css.entries.find((entry: { kind: string }) => entry.kind === "rule").declarations[0][1] = "8px";
     assert.equal(equal(a, styles), false);
     const relationship = copy(a), subjects = relationship.scopes.subjects;
     const labels = subjects.filter((s: { path: number[] }) => s.path.length === 13);

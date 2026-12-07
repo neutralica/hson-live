@@ -1145,15 +1145,11 @@ function retained_composition_cases(check: (name: string, run: () => void) => vo
   });
   check("retained admission coverage: one complete addition independent inline storage and selected empty/ordering/global CSS", () => {
     for(const css of [undefined,'','@layer first{}@layer second{}','@property --tone{syntax:"*";inherits:false}','@keyframes once{from{opacity:0}}']) {
-      const map=hsonLiveMap.create({parts:{ parts: {x:part('<a hson:part style="color:blue" "Text"/>',css),unused:part('<p hson:part/>','p{--unvisited:yes}')} }}),aggregate=owner(map);
-      const before=map.capture(),root=aggregate.root(aggregate.libraries()[0]!);let commits=0;
+      const map=hsonLiveMap.create({parts:{ parts: {x:part('<a hson:part style=<color "blue"> "Text"/>',css),unused:part('<p hson:part/>','p{--unvisited:yes}')} }}),aggregate=owner(map);
+      const root=aggregate.root(aggregate.libraries()[0]!);let commits=0;
       const off=map.commits.observe(()=>{commits++;assert.doesNotMatch(JSON.stringify(doc(map).root()),/hson-part/);});
       try{map.admit({page:{document:'<main <hson-part lib="parts" at="x"/> <hson-part lib="parts" at="x"/>/>'}});}
-      catch(error){
-        // Global definitions intentionally conflict across occurrences.
-        if(css?.startsWith('@property')||css?.startsWith('@keyframes')){assert.match(String(error),/Duplicate @/);assert.equal(commits,0);assert.deepEqual(map.capture(),before);continue;}
-        throw error;
-      }finally{off();}
+      finally{off();}
       assert.equal(commits,1);assert.equal(map.rev,1);assert.deepEqual(aggregate.root(aggregate.libraries()[0]!),root);
       assert.equal(JSON.stringify(capture_semantic_state(aggregate).libraries[0]!.root),JSON.stringify(root));assert.doesNotMatch(doc(map).css.snapshot(),/unvisited/);
       const graph=aggregate.root(aggregate.libraries()[1]!);
