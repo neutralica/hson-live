@@ -1,0 +1,279 @@
+{
+  "reader": "@federicocarboni/saxe@0.8.0",
+  "readerModuleBytes": 62408,
+  "runtimeVersions": {
+    "node": "v22.20.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "firefox": "Mozilla Firefox 161.0"
+  },
+  "runtimeResults": {
+    "node": {
+      "passed": 41,
+      "domParser": "undefined",
+      "workerScope": "undefined"
+    },
+    "nodeWorker": {
+      "passed": 41,
+      "domParser": "undefined",
+      "workerScope": "undefined"
+    },
+    "chrome": {
+      "passed": 41,
+      "domParser": "undefined",
+      "workerScope": "function"
+    },
+    "firefox": {
+      "passed": 41,
+      "domParser": "undefined",
+      "workerScope": "function"
+    }
+  },
+  "accepted": [
+    "namespace-aware ordered events",
+    "namespace reset",
+    "attribute line endings",
+    "inert declaration spellings",
+    "prototype-like names",
+    "astral XML names",
+    "valid numeric boundaries"
+  ],
+  "refused": [
+    "mismatch",
+    "duplicate literal attribute",
+    "duplicate expanded attribute",
+    "undefined entity",
+    "unbound prefix",
+    "double colon",
+    "DTD",
+    "external DTD",
+    "decoded XML URI binding",
+    "XMLNS URI binding",
+    "xml prefix rebind",
+    "prefixed namespace undeclaration",
+    "numeric null",
+    "numeric C0",
+    "decimal C0",
+    "numeric high surrogate",
+    "numeric low surrogate",
+    "numeric U+FFFE",
+    "numeric U+FFFF",
+    "numeric U+110000",
+    "decimal > U+10FFFF",
+    "malformed numeric reference",
+    "literal null",
+    "literal C0",
+    "literal U+FFFE",
+    "literal U+FFFF",
+    "unexpected tail",
+    "multiple roots",
+    "bad comment",
+    "depth limit",
+    "text limit",
+    "attribute limit",
+    "name limit",
+    "namespace-prefix limit"
+  ],
+  "requiresSharedAdmissionChecks": {
+    "namespaceValueWhitespace": true,
+    "unpairedHighSurrogate": true,
+    "unpairedLowSurrogate": true
+  },
+  "observed": {
+    "namespaceAwareEvents": [
+      [
+        "_hson_root",
+        null,
+        [
+          [
+            "xmlns:meta",
+            "http://www.w3.org/2000/xmlns/",
+            "urn:meta"
+          ]
+        ]
+      ],
+      [
+        "Under",
+        null,
+        [
+          [
+            "__proto__",
+            null,
+            "own"
+          ],
+          [
+            "meta:s",
+            "urn:meta",
+            "-0"
+          ]
+        ]
+      ],
+      [
+        "svg",
+        "http://www.w3.org/2000/svg",
+        [
+          [
+            "xmlns",
+            "http://www.w3.org/2000/xmlns/",
+            "http://www.w3.org/2000/svg"
+          ],
+          [
+            "viewBox",
+            null,
+            "0 0 1 1"
+          ]
+        ]
+      ],
+      [
+        "linearGradient",
+        "http://www.w3.org/2000/svg",
+        []
+      ],
+      [
+        "/linearGradient"
+      ],
+      [
+        "/svg"
+      ],
+      [
+        "text",
+        "🦊"
+      ],
+      [
+        "text",
+        "&"
+      ],
+      [
+        "text",
+        "🦄"
+      ],
+      [
+        "cdata+"
+      ],
+      [
+        "text",
+        "<bad/>"
+      ],
+      [
+        "cdata-"
+      ],
+      [
+        "comment",
+        "hson-text:"
+      ],
+      [
+        "/Under"
+      ],
+      [
+        "parsererror",
+        "http://www.mozilla.org/newlayout/xml/parsererror.xml",
+        [
+          [
+            "xmlns",
+            "http://www.w3.org/2000/xmlns/",
+            "http://www.mozilla.org/newlayout/xml/parsererror.xml"
+          ]
+        ]
+      ],
+      [
+        "/parsererror"
+      ],
+      [
+        "/_hson_root"
+      ]
+    ],
+    "namespaceReset": [
+      [
+        "r",
+        "urn:a",
+        [
+          [
+            "xmlns",
+            "http://www.w3.org/2000/xmlns/",
+            "urn:a"
+          ]
+        ]
+      ],
+      [
+        "d",
+        "",
+        [
+          [
+            "xmlns",
+            "http://www.w3.org/2000/xmlns/",
+            ""
+          ]
+        ]
+      ],
+      [
+        "p",
+        "",
+        [
+          [
+            "a",
+            null,
+            "b"
+          ]
+        ]
+      ],
+      [
+        "/p"
+      ],
+      [
+        "/d"
+      ],
+      [
+        "/r"
+      ]
+    ],
+    "attributeLineEndings": [
+      [
+        "r",
+        null,
+        [
+          [
+            "x",
+            null,
+            "    \t\n\r"
+          ]
+        ]
+      ],
+      [
+        "/r"
+      ]
+    ],
+    "numericBoundaries": [
+      [
+        "r",
+        null,
+        []
+      ],
+      [
+        "text",
+        "\t"
+      ],
+      [
+        "text",
+        "\n"
+      ],
+      [
+        "text",
+        "\r"
+      ],
+      [
+        "text",
+        "􏿿"
+      ],
+      [
+        "text",
+        "A"
+      ],
+      [
+        "text",
+        "A"
+      ],
+      [
+        "/r"
+      ]
+    ]
+  }
+}

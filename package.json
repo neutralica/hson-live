@@ -10,7 +10,8 @@
     "scripts/hson-schema.mts",
     "tsconfig.json",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "licenses/federicocarboni-saxe.txt"
   ],
   "author": "terminal_gothic",
   "license": "PolyForm-Strict-1.0.0",
@@ -40,6 +41,14 @@
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "imports": {
+    "#hson-html-source": {
+      "types": "./src/api/transform/parsers/html-source.headless.ts",
+      "worker": "./dist/api/transform/parsers/html-source.headless.js",
+      "browser": "./dist/api/transform/parsers/html-source.window.js",
+      "default": "./dist/api/transform/parsers/html-source.headless.js"
+    }
+  },
   "exports": {
     "./hson": {
       "types": "./dist/hson-authoring.d.ts",
@@ -203,6 +212,7 @@
     "typescript": "^5.8.3"
   },
   "dependencies": {
+    "@federicocarboni/saxe": "0.8.0",
     "@types/ws": "^8.18.1",
     "dompurify": "^3.4.15",
     "htmlparser2": "^10.0.0",
