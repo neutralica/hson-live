@@ -201,7 +201,7 @@ await test("a cancelled first lease and a forgotten credential cannot affect ano
 });
 
 await test("custom credential proof remains qualified after closing Session admission", () => {
-  const credential = "configured-stage-iii-credential";
+  const credential = "configured-stage-iii-credential-\uD800";
   const manager = make_locus_session_manager(qualify_locus_session_options({ credential: () => credential }));
   const owner = { principalId: "owner" };
   const issued = manager.create("one", true, undefined, owner);
@@ -213,4 +213,6 @@ await test("custom credential proof remains qualified after closing Session admi
   assert.equal(manager.debug().sessions.length, 0);
   assert.equal(manager.credential_gone(credential, owner), true);
   assert.equal(manager.credential_gone(credential, { principalId: "other" }), false);
+  assert.equal(manager.credential_gone("configured-stage-iii-credential-\uD801", owner), false);
+  assert.equal(manager.credential_gone("configured-stage-iii-credential-\uFFFD", owner), false);
 });

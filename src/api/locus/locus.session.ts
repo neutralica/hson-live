@@ -220,7 +220,7 @@ export function make_locus_session_manager(
     if (!valid_credential(credential) || credentials.has(credential)) return false;
     const scope = credential_scope(context?.principalId, deliveryScope, proof);
     if (scope === undefined) return false;
-    if (customIssued !== undefined) return customIssued.get(sha256_sync(credential)) === sha256_sync(scope);
+    if (customIssued !== undefined) return customIssued.get(sha256_sync(JSON.stringify(credential))) === sha256_sync(scope);
     if (issuer === undefined || !/^([0-9a-z]{1,11})\.[a-f0-9]{64}$/u.test(credential)) return false;
     const separator = credential.indexOf(".");
     const serial = credential.slice(0, separator);
@@ -359,7 +359,7 @@ export function make_locus_session_manager(
       if (makeCredential !== undefined) {
         credential = makeCredential();
         if (!valid_credential(credential)) throw new Error("Locus generated session credential is malformed.");
-        const fingerprint = sha256_sync(credential);
+        const fingerprint = sha256_sync(JSON.stringify(credential));
         if (customIssued!.has(fingerprint)) throw new Error("Locus generated a duplicate session credential.");
         if (disposed) return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
         if (sessions.has(sessionId) || issuedIds?.has(sessionId)) {
