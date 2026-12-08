@@ -64,10 +64,10 @@ transports retain their existing capacity limits.
 `Hson` is a frozen namespace with four member tags. Canonical returns canonical text; Data returns an immutable authenticated `HsonDataValue`; Document returns authored `HsonAuthored` source for governed admission, including authored QUAD declarations. Schema returns an immutable Schema object. Authored source is not itself canonical Document proof or runtime identity authority.
 
 ```ts
-import { Hson, type HsonAuthored, type HsonCanonical, type HsonDataValue, type HsonDocument } from "hson-live/hson";
+import { Hson, type HsonAuthored, type HsonCanonical, type HsonData, type HsonDocument } from "hson-live/hson";
 
 const canonical: HsonCanonical = Hson.canonical`<main/>`;
-const data: HsonDataValue = Hson.data`<count -0>`;
+const data: HsonData = Hson.data`<count -0>`;
 const authored: HsonAuthored = Hson.document`<main/><aside/>`;
 const document: HsonDocument = Hson.document.fromHson(Hson.canonical`<main/><aside/>`);
 const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
@@ -89,12 +89,13 @@ Interpolation boundaries are semantic boundaries and never fuse into surrounding
 const ordinary = Hson.data.from({ enabled: true });
 const literal = Hson.data.from("42"); // string Data
 const parsed = Hson.data.fromSource("42"); // numeric Data; JSON or Hson source
-const authored = Hson.data`<'10' -0 '2' 2 __proto__ true>`;
-const entries = authored.entries(); // ordered [name, HsonDataValue] pairs
-const view = authored.materialize(); // fresh detached ordinary JS
-const text = authored.toHson(); // HsonData
+const source = Hson.data`<'10' -0 '2' 2 __proto__ true>`;
+const carrier = Hson.data.fromSource(source);
+const entries = carrier.entries(); // ordered [name, HsonDataValue] pairs
+const view = carrier.materialize(); // fresh detached ordinary JS
+const text = carrier.toHson(); // HsonData
 const readBack = Hson.data.fromSource(text);
-console.log(authored.equals(readBack)); // true
+console.log(carrier.equals(readBack)); // true
 ```
 
 `Hson.data.from` authenticates existing carriers before ordinary-object capture and retains a genuine carrier by identity. Ordinary JavaScript strings are literal Data in Libraries, setters, Parts `.write()`, Data Schema `.certify()`, actions, Echo, and interaction descriptors. Serialized source requires `Hson.data.fromSource(source)`, which uses bilingual JSON/Hson admission. Nested strings remain literal. Carriers embedded within ordinary records are rejected; explicitly materialize them when constructing an ordinary record.

@@ -100,19 +100,29 @@ The local SSR text encoder rejects a selected governed Parts collection.
 Locus constructs its managed authoritative map from private and shared definitions. Local initializers remain outside that map.
 
 ```ts
+import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
+import { hsonLiveMap } from "hson-live/livemap";
+
 const locus = hsonLiveMap.locus.create({
-  state: { json: { count: 0 }, schema: StateSchema, access: "shared" },
-  colors: { json: { primary: "blue" }, schema: ColorsSchema, access: "shared" },
+  state: { json: { count: 0 }, access: "shared" },
+  colors: { json: { primary: "blue" }, access: "shared" },
 }, {
   authorizeProjection: () => ({ libraries: ["state", "colors"] }),
-  actions: {
-    async "theme.all"(context) {
-      context.stage.data.must("state").at(["count"]).set(1);
-      context.stage.data.must("colors").at(["primary"]).set("green");
-    },
-  },
 });
+
+const setTheme: LiveHostActionDefinition = {
+  target: "locus",
+  handler({ stage }) {
+    stage.data.must("state").at(["count"]).set(1);
+    stage.data.must("colors").at(["primary"]).set("green");
+  },
+};
+const app = hsonLiveHost.create({ name: "theme", actions: { "theme.all": setTheme } });
+app.bind(locus);
+const outcome = await app.actions.invokeOn(locus, "theme.all");
 ```
+
+The Application owns the executable Action catalog. The example uses trusted server invocation. A remote Action also needs an affirmative `authorize` policy on its definition and an authorized Session. The binding borrows the Locus. Dispose the Application and the independently owned Locus when finished. See [Application Actions](../locus/api-locus.md#application-actions).
 
 An action handler may await application work, then use `context.stage` for synchronous writes into that action's one candidate. The handler returns before the staged candidate is validated, installed and published. Each Library keeps its own HsonSchema. Initial state, server Action preparation, connected update admission, current replacement, and application restore validate those Schemas.
 

@@ -1,27 +1,30 @@
 # Standalone canonical Hson validation
 
 ```ts
-import { Hson, type HsonFromSchema, type JsonFromSchema } from "hson-live/hson";
+import { Hson, type HsonDataValue, type JsonFromSchema } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
 
 const UserSchema = Hson.schema`<hson:schema:data <object <'user' <object <'age' <number>>>>>>`;
-type UserHson = HsonFromSchema<typeof UserSchema>;
 type UserJson = JsonFromSchema<typeof UserSchema>;
-const user: UserHson = Hson.data`<user <age 37>>`;
-const same = UserSchema.certify(user);
-// same === user; return type is HsonDataValue<typeof UserSchema>.
+const source = Hson.data`<user <age 37>>`;
+const user: HsonDataValue<typeof UserSchema> = UserSchema.certify(Hson.data.fromSource(source));
+const view: UserJson = user.materialize(); // { user: { age: 37 } }
+const same = UserSchema.certify(user); // same === user
+
+const map = hsonLiveMap.create({ state: { json: user, schema: UserSchema } });
+map.admit({ backup: { hson: source, schema: UserSchema } });
 ```
 
 The Schema object's `certify` method validates one canonical candidate in its
-own mode and returns a Schema-proven Data carrier or Document text, according to its mode. LiveMap's distinct
-operation establishes a governing Library contract at admission with
-`hsonLiveMap.create({ state: { data, schema: UserSchema } })` or
-`map.admit({ state: { data, schema: UserSchema } })`. Omitting `schema`
-selects `ANY_DATA` or `ANY_DOCUMENT` from the entry's explicit kind. These family
-tops are actual admitted bindings, not pre-admission placeholders. Data
-certification treats every ordinary string as literal Data. Serialized JSON/Hson
-enters through `Hson.data.fromSource()`. Document certification retains explicit
-source admission.
+own mode and returns a Schema-proven Data carrier or Document text. The Data tag
+returns source text. Data certification treats strings as literal Data, so use
+`Hson.data.fromSource()` to parse serialized JSON or Hson before certification.
+Document certification accepts authored source.
+
+LiveMap establishes a governing Library contract during `create` or `admit`.
+Use `json` for ordinary JavaScript Data or a Data carrier. Use `hson` for authored
+Data source. Omitting `schema` binds `ANY_DATA` or `ANY_DOCUMENT` according to
+the entry's family.
 
 An admitted Library's governing Schema binding is immutable for its lifetime,
 including a family-top binding. Different Libraries may select different Schemas
