@@ -65,3 +65,20 @@ An installed LiveHost Node process served managed HTML and the exact matched mod
 The separate artifact rereview used ZIP and tar readers independent of the producer and validator. It located and byte-compared all seven upstream legal texts in the packaged notice, compared the copied WASM and declarations against their installed sources, checked the bundles' attribution, and compared both distributions and their source closures. The archive validator rejected the actual prior VSIX, the candidate with a missing notice, the candidate with altered text, and the candidate with an unreviewed package source substituted in the plugin map. The hosted builder independently rejected a fixture with a positively bundled package input. The scoped source rereview addressed plain TypeScript Schema typing, separate composition and HTML delivery, and preserved the editor-only fixture setup. No issues remained in these focused checks.
 
 Coverage is limited to the audited distributions, their selected dependency versions, the listed package and installed checks, and one native browser replay for the explicit delivery cases. Future separately copied assets or vendored source outside package paths require review when they enter the distribution. Full certification and integration remain with programme coordination.
+
+## Preparation against integrated main
+
+The accepted checkpoint `dc1705bf3ff894e711d691f42240bc87c1da724d` remains on `codex/hson-m04-housekeeping`. All eight commits replayed cleanly onto `3a2e4999932cd39d8c05c69627e55fb10b009e9d` on `codex/hson-m04-housekeeping-prepared`. The two base-relative binary diffs were identical. The replayed implementation tested here was `0fe2f1e136582c23f1dc0993063e05301e5ec8a1`, tree `504a3149cca7f8b7f646b137b4d467d1c1923728`. The following commit records this review. The README proposals remain in [the owner review file](README-AMENDMENTS.md).
+
+The separate source review confirmed that the changes on main are disjoint from M04's files and leave the package inputs and lockfiles in place. The current validation schedule runs the editor build and VSIX packager, whose archive validator checks the emitted notice and bundle maps. The packed npm test compares the built asset to its archive member and verifies the published license files. The original installed-browser run remains recorded against its original producer revision.
+
+Fresh offline installs in a disposable exact checkout supported the four standard build and packaging commands, all 34 local editor packaging checks, and the packed hosted bootstrap test. Independent ZIP and tar inspection confirmed the same five upstream packages and seven legal texts, the unchanged copies of all 100 TypeScript declarations and Oniguruma WASM, HSON's own license, and the upstream SAX license in the npm archive. Copies of the fresh VSIX were rejected for a missing notice, changed notice text, and an unreviewed package in its TypeScript plugin source map. An isolated browser asset build was also rejected when a fixture dependency made a positive contribution.
+
+| Prepared-build artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| VSIX | 20,496,587 | `f1ed8f07dc72f8ff3e24884a7348fe6463db40544b87c95d556280104e148429` |
+| VSIX third-party notice | 75,200 | `0b61727867536f68a2f677361c1c2776097a6867574e753ba89175da5ed37c36` |
+| npm tarball | 3,198,370 | `b6f423870e58f1dbe30efd679a46a1e9d4ed032c27de0d78f6aaf13d746e00ec` |
+| Hosted browser asset | 1,018,296 | `142db2516cf3c6ad9c0684a70a132f9c72cbbe19d6d01c8491c2bb98fca28e67` |
+
+The VSIX archive has a fresh digest at the same size, with the notice bytes unchanged. An independent esbuild invocation reproduced the packed browser asset exactly and found 328 contributing HSON inputs, zero external imports, and zero third-party contributions. The asset therefore ships as the same single JavaScript module, with the existing build guard protecting that boundary. The preparation review used non-graphical checks. Full certification and integration await programme coordination alongside M03.
