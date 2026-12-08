@@ -1,13 +1,15 @@
-import { rm, copyFile, mkdir, readdir, realpath } from "node:fs/promises";
+import { rm, copyFile, mkdir, readdir, realpath, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { build } from "esbuild";
 import { generateThemes } from "./generate-themes.mjs";
+import { readThirdPartyNotices, THIRD_PARTY_NOTICE_PATH } from "./third-party-notices.mjs";
 
 await generateThemes({ check: true });
 
 const extensionRoot = fileURLToPath(new URL("..", import.meta.url));
+const notices = await readThirdPartyNotices(extensionRoot);
 await rm(new URL("../dist", import.meta.url), { recursive: true, force: true });
 await build({
   absWorkingDir: extensionRoot,
@@ -22,7 +24,7 @@ await build({
   target: "node20",
   sourcemap: true,
   sourcesContent: true,
-  legalComments: "none",
+  legalComments: "inline",
   logLevel: "info",
 });
 await build({
@@ -35,7 +37,7 @@ await build({
   target: "node22",
   sourcemap: true,
   sourcesContent: true,
-  legalComments: "none",
+  legalComments: "inline",
   logLevel: "info",
 });
 await build({
@@ -48,7 +50,7 @@ await build({
   target: "node20",
   sourcemap: true,
   sourcesContent: true,
-  legalComments: "none",
+  legalComments: "inline",
   logLevel: "info",
 });
 await mkdir(new URL("../node_modules/hson-schema-typescript-plugin", import.meta.url), { recursive: true });
@@ -61,3 +63,4 @@ const lib = new URL(".", pathToFileURL(createRequire(import.meta.url).resolve("t
 for (const name of await readdir(lib)) {
   if (/^lib(?:\..+)?\.d\.ts$/.test(name)) await copyFile(new URL(name, lib), new URL("../dist/" + name, import.meta.url));
 }
+await writeFile(new URL(`../${THIRD_PARTY_NOTICE_PATH}`, import.meta.url), notices);

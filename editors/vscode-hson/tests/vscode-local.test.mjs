@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { chmod, copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 import JSZip from "jszip";
+import { noticeSourcePaths, readThirdPartyNotices, THIRD_PARTY_NOTICE_PATH } from "../scripts/third-party-notices.mjs";
 
 import {
   AUTHORITY_NAME,
@@ -33,6 +34,7 @@ await test("Editor vscode-local", async () => {
 
   const root = resolve(import.meta.dirname, "..");
   const repositoryRoot = resolve(root, "../..");
+  const notices = await readThirdPartyNotices(root);
 
   function fixtureManifest(version = "0.1.1") {
     return {
@@ -77,6 +79,11 @@ await test("Editor vscode-local", async () => {
       await writeFile(join(extensionRoot, 'src', 'tsserver-plugin', name), '// plugin fixture\n');
     }
     await writeFile(join(extensionRoot, "scripts", "build.mjs"), "// fixture builder\n");
+    for (const name of ["scripts/third-party-notices.mjs", ...noticeSourcePaths]) {
+      const target = resolve(extensionRoot, name);
+      await mkdir(dirname(target), { recursive: true });
+      await copyFile(resolve(root, name), target);
+    }
     await writeFile(join(extensionRoot, "scripts", "vscode-local-lib.mjs"), "// fixture authority library\n");
     await writeFile(join(extensionRoot, "scripts", "vscode-local.mjs"), "// fixture authority command\n");
     await writeFile(join(extensionRoot, "language-configuration.json"), "{}\n");
@@ -109,6 +116,8 @@ await test("Editor vscode-local", async () => {
       mappings: "",
     });
     const payload = {
+      [THIRD_PARTY_NOTICE_PATH]: notices,
+      "node_modules/hson-schema-typescript-plugin/dist/index.cjs.map": sourceMap,
       "package.json": JSON.stringify(overrides.manifest ?? manifest),
       "dist/extension.js": overrides.bundle ?? "module.exports = 1;\n",
       "dist/extension.js.map": sourceMap,
@@ -273,6 +282,23 @@ await test("Editor vscode-local", async () => {
       assert.equal(`${result.manifest.publisher}.${result.manifest.name}`, EXTENSION_ID);
       assert.ok(result.payloadHashes["dist/extension.js"]);
       assert.ok(result.payloadHashes["dist/local-host-runner.cjs"]);
+    } finally { await rm(fixture.parent, { recursive: true, force: true }); }
+  });
+
+  await check("rejects missing, changed, or incomplete third-party coverage in the VSIX", async () => {
+    const fixture = await makeFixture();
+    try {
+      const path = join(fixture.parent, "notice.vsix");
+      for (const [payload, pattern] of [
+        [{ [THIRD_PARTY_NOTICE_PATH]: null }, /missing extension\/dist\/THIRD-PARTY-NOTICES/],
+        [{ [THIRD_PARTY_NOTICE_PATH]: "incorrect notice" }, /notices differ from installed upstream material/],
+        [{ "dist/extension.js.map": JSON.stringify({ sources: ["../node_modules/new-dep/index.js"] }) },
+          /without reviewed notices: new-dep/],
+        [{ "node_modules/hson-schema-typescript-plugin/dist/index.cjs.map": null }, /missing extension\/.*index\.cjs\.map/],
+      ]) {
+        await makeVsix(path, fixtureManifest(), { payload });
+        await assert.rejects(validateVsix(path, fixtureManifest()), pattern);
+      }
     } finally { await rm(fixture.parent, { recursive: true, force: true }); }
   });
 

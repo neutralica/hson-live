@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { delimiter, dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 
 import JSZip from "jszip";
+import { noticeSourcePaths, readThirdPartyNotices, THIRD_PARTY_NOTICE_PATH, uncoveredBundlePackages } from "./third-party-notices.mjs";
 
 export const EXTENSION_ID = "terminal-gothic.hson-language";
 export const CANONICAL_VSIX_NAME = "hson-language.vsix";
@@ -94,6 +95,7 @@ function manifestStaticPaths(manifest) {
     "dist/local-host-runner.cjs",
     "dist/local-host-runner.cjs.map",
     "dist/onig.wasm",
+    THIRD_PARTY_NOTICE_PATH,
     "palettes/house.json",
   ]);
   for (const language of manifest.contributes?.languages ?? []) {
@@ -134,7 +136,38 @@ async function themeContents(extensionRoot, manifest) {
   return contents;
 }
 
-export async function validateVsix(vsixPath, expectedManifest, expectedThemes) {
+async function validatePackagedNotices(archive, extensionRoot, bundleMaps) {
+  const stage = "artifact validation failure";
+  let expected;
+  try {
+    expected = Buffer.from(await readThirdPartyNotices(extensionRoot));
+  } catch (error) {
+    throw new StageError(stage, `could not read upstream third-party notices: ${error.message}`, error);
+  }
+  const actual = await archive.file(`extension/${THIRD_PARTY_NOTICE_PATH}`).async("nodebuffer");
+  if (!actual.equals(expected)) {
+    throw new StageError(stage, `packaged third-party notices differ from installed upstream material: ${THIRD_PARTY_NOTICE_PATH}`);
+  }
+  for (const path of bundleMaps) {
+    const entry = archive.file(`extension/${path}`);
+    if (!entry) throw new StageError(stage, `VSIX is missing extension/${path}`);
+    let sources;
+    try {
+      sources = JSON.parse(await entry.async("string")).sources;
+    } catch (error) {
+      throw new StageError(stage, `invalid packaged source map: ${path}`, error);
+    }
+    if (!Array.isArray(sources) || !sources.every(source => typeof source === "string")) {
+      throw new StageError(stage, `invalid packaged source map sources: ${path}`);
+    }
+    const uncovered = uncoveredBundlePackages(sources);
+    if (uncovered.length > 0) {
+      throw new StageError(stage, `packaged ${path} includes packages without reviewed notices: ${uncovered.join(", ")}`);
+    }
+  }
+}
+
+export async function validateVsix(vsixPath, expectedManifest, expectedThemes, extensionRoot = resolve(import.meta.dirname, "..")) {
   let archive;
   try {
     archive = await JSZip.loadAsync(await readFile(vsixPath), { checkCRC32: true });
@@ -185,13 +218,14 @@ export async function validateVsix(vsixPath, expectedManifest, expectedThemes) {
     }
   }
 
-  expectedThemes ??= await themeContents(resolve(import.meta.dirname, ".."), expectedManifest);
+  expectedThemes ??= await themeContents(extensionRoot, expectedManifest);
   for (const path of [...(expectedManifest.contributes?.themes??[]).map(theme=>String(theme.path).replace(/^\.\//,"")),"palettes/house.json"]) {
     const expected = expectedThemes.get(path);
     if (expected === undefined || await archive.file(`extension/${path}`).async("string") !== expected)
       throw new StageError("artifact validation failure", `packaged theme differs from generated artifact: ${path}`);
   }
 
+  const bundleMaps = ["dist/extension.js.map", "dist/local-host-runner.cjs.map"];
   for (const root of typescriptPluginRoots(expectedManifest)) {
     const packageEntry = archive.file(`extension/${root}/package.json`);
     if (!packageEntry) continue;
@@ -208,7 +242,9 @@ export async function validateVsix(vsixPath, expectedManifest, expectedThemes) {
     if ((await mainEntry.async("uint8array")).byteLength === 0) {
       throw new StageError("artifact validation failure", `VSIX contains an empty extension/${mainPath}`);
     }
+    bundleMaps.push(`${mainPath}.map`);
   }
+  await validatePackagedNotices(archive, extensionRoot, bundleMaps);
 
   const payloadHashes = {};
   const names = Object.keys(archive.files)
@@ -269,6 +305,8 @@ export async function sourceInputAuthority(extensionRoot, sourceMaps) {
     "package-lock.json",
     ".vscodeignore",
     "scripts/build.mjs",
+    "scripts/third-party-notices.mjs",
+    ...noticeSourcePaths,
     "scripts/generate-themes.mjs",
     "scripts/appearance-catalog.mjs",
     "src/appearance-bindings.ts",
@@ -354,7 +392,7 @@ export async function packageBuiltExtension(options) {
     if (!await pathExists(temporaryVsix)) {
       throw new StageError("packaging failure", "packager did not create the requested temporary VSIX");
     }
-    const artifact = await validateVsix(temporaryVsix, expectedManifest, expectedThemes);
+    const artifact = await validateVsix(temporaryVsix, expectedManifest, expectedThemes, extensionRoot);
     const source = await sourceInputAuthority(extensionRoot, await sourceMapsFromVsix(temporaryVsix));
     const git = await gitIdentity(repositoryRoot, runner);
     const authority = {
@@ -491,7 +529,7 @@ export async function inspectPackageAuthority(extensionRoot) {
 
   let artifact;
   try {
-    artifact = await validateVsix(vsixPath, manifest, await themeContents(root, manifest));
+    artifact = await validateVsix(vsixPath, manifest, await themeContents(root, manifest), root);
   } catch (error) {
     return { state: "stale", manifest, vsixPath, reason: error.message };
   }
@@ -569,7 +607,7 @@ export async function inspectStatus(options) {
 export async function installCurrentSource(options) {
   const cli = options.cli ?? await discoverVsCodeCli(options);
   const packaged = await packageCurrentSource(options);
-  const installArtifact = await validateVsix(packaged.canonicalVsix, packaged.manifest, packaged.expectedThemes);
+  const installArtifact = await validateVsix(packaged.canonicalVsix, packaged.manifest, packaged.expectedThemes, resolve(options.extensionRoot));
   if (installArtifact.vsixSha256 !== packaged.artifact.vsixSha256) {
     throw new StageError("artifact validation failure", "canonical VSIX changed between packaging and installation");
   }
