@@ -5,9 +5,9 @@ import { createSecureServer, Http2ServerRequest, Http2ServerResponse, type Serve
 import type { Socket } from "node:net";
 import { Duplex, Readable } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
-import { application_admission } from "../../../internal/application-admission.js";
+import { application_admission, application_hosting } from "../../../internal/application-admission.js";
 import { deliver_livehost_document, ordinary_delivery_custody } from "../livehost.document-delivery.js";
-import { dispatch_livehost_request } from "../livehost.facade.js";
+import { dispatch_livehost_request, ordinary_document_route } from "../livehost.facade.js";
 import type {
   LiveHostRuntime,
   LiveHostApplication,
@@ -214,7 +214,7 @@ function register_applications(
   applicationNames: ReadonlyMap<LiveHostApplication, string>;
   requests: readonly RegisteredRequestRoute[];
   resources: readonly RegisteredRequestRoute[];
-  documentHosts: readonly DocumentHost[];
+  documentHosts: readonly Pick<DocumentHost, "stopAdmission" | "dispose">[];
   connections: readonly RegisteredConnectionRoute[];
 }> {
   const names = new Set<string>();
@@ -240,12 +240,15 @@ function register_applications(
     }
     names.add(name);
     applicationNames.set(application, name);
-    const authored = application.requests ?? [];
-    const host = create_node_document_host(application, authored, (route, message) => {
+    const owner = application_hosting(application);
+    const authored = (owner === undefined ? application.requests : owner.requests()) ?? [];
+    const host = authored.some(ordinary_document_route) ? create_node_document_host(application, authored, (route, message) => {
       log({ type: "hosted-document-diagnostic", code: "LIVEHOST_LOCAL_ACTION_OMITTED", application: name, route, message });
-    });
-    documentHosts.push(host);
-    resources.push(...host.routes.map(resource => ({ application, route: resource.page, resource })));
+    }) : undefined;
+    if (host !== undefined) {
+      documentHosts.push(host);
+      resources.push(...host.routes.map(resource => ({ application, route: resource.page, resource })));
+    }
     for (const route of authored) {
       validate_path(route.path, `Application "${name}" request route`);
       const key = route_key(route);
@@ -257,7 +260,7 @@ function register_applications(
         throw new Error(error);
       }
       requestKeys.add(key);
-      requests.push(Object.freeze({ application, route, mount: host.mounts.get(route) }));
+      requests.push(Object.freeze({ application, route, mount: host?.mounts.get(route) }));
     }
     for (const route of application.connections ?? []) {
       validate_path(route.path, `Application "${name}" connection route`);
@@ -281,7 +284,8 @@ function register_applications(
       }
     }
   }
-  return { names: Object.freeze([...names]), applicationNames, requests, resources, documentHosts, connections };
+  return { names: Object.freeze([...names]), applicationNames, requests, resources,
+    documentHosts: documentHosts.map(({ stopAdmission, dispose }) => ({ stopAdmission, dispose })), connections };
 }
 
 function status_text(status: number): string {

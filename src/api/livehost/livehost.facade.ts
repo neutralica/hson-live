@@ -2,7 +2,7 @@ import { is_browser_html_producer, type BrowserHtmlProducer } from "../../intern
 import type { LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostApplicationContext, LiveHostHttpMethod,
   LiveHostRequestResult, LiveHostRequestRoute } from "../../types/livehost.types.js";
 import { is_delivery_document, select_delivery_document, type DeliveryDocument,
-  type HostedDocumentLocus } from "../../internal/delivery-document.js";
+  type HostedDocumentLocus, type SelectedDeliveryDocument } from "../../internal/delivery-document.js";
 import { create_application_actions } from "./livehost.actions.js";
 import { register_application_admission } from "../../internal/application-admission.js";
 
@@ -22,7 +22,7 @@ export type LiveHostCreateInput<A extends LiveHostActionCatalog = LiveHostAction
   Partial<Pick<LiveHostApplication, "dispose">> & Readonly<{ actions?: A }>;
 
 const documentRoutes = new WeakMap<LiveHostRequestRoute, DeliveryDocument | true>();
-type Deliver = (document: DeliveryDocument) => Promise<Response>;
+type Deliver = (selected: SelectedDeliveryDocument) => Promise<Response>;
 type RequestDispatch = (this: LiveHostRequestRoute, request: Request, context: LiveHostApplicationContext, deliver?: Deliver) =>
   Response | Promise<Response>;
 const dispatchers = new WeakMap<LiveHostRequestRoute["handle"], RequestDispatch>();
@@ -40,11 +40,12 @@ function realize_route_result(result: LiveHostRequestResult, deliver?: Deliver):
     if (result && typeof result === "object" && "status" in result && "headers" in result && "body" in result) return result;
     throw new TypeError("LiveHost request handler must return a Response or an original Document.");
   }
-  if (select_delivery_document(result).authority === undefined) {
+  const selected = select_delivery_document(result);
+  if (selected.authority === undefined) {
     return new Response(result.render(), { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (deliver === undefined) throw new Error("Authoritative Document delivery requires an admitted hosted request.");
-  return deliver(result);
+  return deliver(selected);
 }
 
 export function ordinary_document_route(route: LiveHostRequestRoute): boolean {
@@ -79,43 +80,55 @@ function request_route(method: string, path: string, handler: RequestHandler): L
   return route;
 }
 
-function http_method(method: string, destination?: LiveHostRequestRoute[]): LiveHostHttpMethod {
+function http_method(method: string, append: (...routes: readonly LiveHostRequestRoute[]) => void): LiveHostHttpMethod {
   function construct(path: string, handle: RequestHandler): LiveHostRequestRoute;
   function construct(route: RequestTuple, ...routes: readonly RequestTuple[]): readonly LiveHostRequestRoute[];
   function construct(...args: unknown[]): LiveHostRequestRoute | readonly LiveHostRequestRoute[] {
     if (typeof args[0] === "string") {
       if (!is_request_handler(args[1])) throw new TypeError("LiveHost route requires a handler or an original Document.");
       const route = request_route(method, args[0], args[1]);
-      destination?.push(route);
+      append(route);
       return route;
     }
     const routes = args.map((entry) => {
       if (!is_request_tuple(entry)) throw new TypeError("LiveHost grouped route must be a [path, handler] tuple.");
       return request_route(method, entry[0], entry[1]);
     });
-    destination?.push(...routes);
+    append(...routes);
     return routes;
   }
   return construct;
 }
 
 function create<const A extends LiveHostActionCatalog = {}>(input: LiveHostCreateInput<A>): LiveHost<A> {
-  const requests = [...(input.requests ?? [])];
-  const ready = input.ready?.bind(input);
+  const authored = input.requests;
+  let requests = authored === undefined || authored.length === 0 ? undefined : [...authored];
+  let ready = input.ready?.bind(input);
+  let disposeResources = input.dispose?.bind(input);
   const admission = new AbortController();
+  const actions = create_application_actions(input.name, input.actions, async () => {
+    const release = disposeResources;
+    disposeResources = undefined;
+    ready = undefined;
+    await release?.();
+  }, admission);
+  function add(...routes: readonly LiveHostRequestRoute[]): void {
+    if (routes.length !== 0) (requests ??= []).push(...routes);
+  }
   const application: LiveHost<A> = {
     name: input.name,
-    requests,
+    get requests() { return requests ??= []; },
     ...(input.connections === undefined ? {} : { connections: [...input.connections] }),
-    ...(ready === undefined ? {} : { ready }),
-    ...create_application_actions(input.name, input.actions, input.dispose?.bind(input), admission),
-    add(...routes) { requests.push(...routes); },
-    GET: http_method("GET", requests),
-    POST: http_method("POST", requests),
-    PUT: http_method("PUT", requests),
-    DELETE: http_method("DELETE", requests),
+    ...(ready === undefined ? {} : { ready: () => ready?.() ?? false }),
+    ...actions.public,
+    add,
+    GET: http_method("GET", add),
+    POST: http_method("POST", add),
+    PUT: http_method("PUT", add),
+    DELETE: http_method("DELETE", add),
   };
-  register_application_admission(application, admission.signal);
+  register_application_admission(application, { signal: admission.signal, requests: () => requests,
+    soleLocus: actions.soleLocus, afterDrain: actions.afterDrain });
   return application;
 }
 

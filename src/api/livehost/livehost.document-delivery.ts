@@ -1,5 +1,4 @@
-import { select_delivery_document, type DeliveryDocument,
-  type HostedDocumentLocus } from "../../internal/delivery-document.js";
+import { type SelectedDeliveryDocument, type HostedDocumentLocus } from "../../internal/delivery-document.js";
 import { ordinary_hosted_locus } from "../../internal/ordinary-hosted-locus.js";
 import { hosted_delivery_session } from "../../internal/hosted-delivery-session.js";
 import type { LiveHostApplicationContext, LiveHostPrincipal } from "../../types/livehost.types.js";
@@ -38,9 +37,8 @@ export function ordinary_delivery_custody(response: Response): DeliveryCustody |
   return ownership.get(response);
 }
 
-export async function deliver_livehost_document(document: DeliveryDocument, request: Request, context: LiveHostApplicationContext,
-  mount: OrdinaryDocumentMount): Promise<Response> {
-  const selected = select_delivery_document(document);
+export async function deliver_livehost_document(selected: SelectedDeliveryDocument, request: Request,
+  context: LiveHostApplicationContext, mount: OrdinaryDocumentMount): Promise<Response> {
   const locus = selected.authority?.();
   if (locus === undefined) throw new Error("The selected Document has no issuing authority.");
   const signal = AbortSignal.any([request.signal, mount.signal]);

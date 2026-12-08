@@ -1,3 +1,4 @@
+import { select_delivery_document } from "../src/internal/delivery-document.js";
 import assert from "node:assert/strict";
 import { decode_ignition } from "../src/api/continuation/hosted-ignition.js";
 import { start_node_application_host } from "../src/api/livehost/node/index.js";
@@ -91,7 +92,7 @@ for (const boundary of ["registration", "capture", "serialization", "cancellatio
       }),
     };
     try {
-      const pending = deliver_livehost_document(locus.doc.must("home"), request, context, mount);
+      const pending = deliver_livehost_document(select_delivery_document(locus.doc.must("home")), request, context, mount);
       await assert.rejects(pending);
       assert.equal(acquired, true);
       assert.equal(locus.session.debug().activeSessionCount, 1);
@@ -107,7 +108,7 @@ await test("pre-egress authorization and disposal fence a completed ordinary res
     prepare: () => ({ endpoint: "/session", module: "/module", deliveryScope: {}, register(issued) { session = issued; } }) };
   const handle = locus.doc.must("home");
   try {
-    const response = await deliver_livehost_document(handle, request, context, mount);
+    const response = await deliver_livehost_document(select_delivery_document(handle), request, context, mount);
     const custody = ordinary_delivery_custody(response);
     assert.ok(custody);
     custody.assertCurrent();
@@ -135,11 +136,11 @@ await test("a failed first dynamic selection leaves its Application available to
   const host = create_node_document_host(app, [route]);
   try {
     const mount = host.mounts.get(route)!;
-    assert.equal((await deliver_livehost_document(denied.doc.must("home"), request, context, mount)).status, 403);
-    await assert.rejects(deliver_livehost_document(invalid.doc.must("home"), request, context, mount), /base/);
+    assert.equal((await deliver_livehost_document(select_delivery_document(denied.doc.must("home")), request, context, mount)).status, 403);
+    await assert.rejects(deliver_livehost_document(select_delivery_document(invalid.doc.must("home")), request, context, mount), /base/);
     assert.equal(invalid.session.debug().activeSessionCount, 0);
-    assert.equal((await deliver_livehost_document(valid.doc.must("home"), request, context, mount)).status, 200);
-    await assert.rejects(deliver_livehost_document(invalid.doc.must("home"), request, context, mount), /another Application authority/);
+    assert.equal((await deliver_livehost_document(select_delivery_document(valid.doc.must("home")), request, context, mount)).status, 200);
+    await assert.rejects(deliver_livehost_document(select_delivery_document(invalid.doc.must("home")), request, context, mount), /another Application authority/);
   } finally { host.dispose(); await app.dispose(); denied.dispose(); invalid.dispose(); valid.dispose(); }
 });
 
@@ -165,7 +166,7 @@ await test("closing an ordinary host releases all owned Sessions and feeds when 
       headers: { "content-type": "application/json", ...(token && { "x-hson-attachment": token }) },
       body: JSON.stringify(message) }), context, async () => true);
   async function attached() {
-    const delivered = await deliver_livehost_document(locus.doc.home, request, context, mount);
+    const delivered = await deliver_livehost_document(select_delivery_document(locus.doc.home), request, context, mount);
     ordinary_delivery_custody(delivered)!.transfer();
     const record = locus.session.debug().sessions.at(-1)!;
     const credential = locus.session.get(record.sessionId)!.credential;
@@ -201,7 +202,7 @@ await test("a mounted page uses its longest representable directory for ignition
   try {
     const mount = host.mounts.get(route)!;
     const webRequest = new Request(new URL(route.path, request.url));
-    const response = await deliver_livehost_document(locus.doc.home, webRequest, context, mount);
+    const response = await deliver_livehost_document(select_delivery_document(locus.doc.home), webRequest, context, mount);
     assert.equal(response.status, 200);
     assert.match(await response.text(), /src="\/library\/_hson\//);
     ordinary_delivery_custody(response)!.transfer();

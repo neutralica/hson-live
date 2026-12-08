@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { application_admission } from "../../../internal/application-admission.js";
+import { application_hosting } from "../../../internal/application-admission.js";
 import type { LiveHostApplication, LiveHostApplicationContext, LiveHostPrincipal, LiveHostRequestRoute } from "../../../types/livehost.types.js";
 import type { Locus, LocusSession } from "../../../types/locus.types.js";
 import { ordinary_hosted_locus } from "../../../internal/ordinary-hosted-locus.js";
 import { ignition_path } from "../../continuation/hosted-ignition.js";
 import { bind_locus_http_internal } from "../../locus/locus.http.js";
-import { bound_application_loci, release_after_application_actions } from "../livehost.actions.js";
 import { direct_ordinary_authority, ordinary_document_route } from "../livehost.facade.js";
 import { ordinary_connection, ordinary_credential_context, type OrdinaryDocumentMount } from "../livehost.document-delivery.js";
 
@@ -29,15 +28,16 @@ type HostedLocus = Pick<Locus, "session">;
 export function create_node_document_host(application: LiveHostApplication, authored: readonly LiveHostRequestRoute[],
   diagnose?: (route: string, message: string) => void) {
   const lifetime = new AbortController();
-  const admission = application_admission(application);
+  const ownership = application_hosting(application);
+  const admission = ownership?.signal;
   const signal = admission === undefined ? lifetime.signal : AbortSignal.any([admission, lifetime.signal]);
   const mounts = new Map<LiveHostRequestRoute, OrdinaryDocumentMount>();
   const routes: InternalRoute[] = [];
-  const bound = bound_application_loci(application);
   const reserved = new Set<string>();
-  const releaseBindings: (() => void)[] = [];
-  const sessions = new Set<LocusSession>();
-  let fixed: HostedLocus | undefined = bound.length === 1 ? bound[0] : undefined;
+  let releaseBindings: (() => void)[] | undefined;
+  let sessions: Set<LocusSession> | undefined;
+  let releaseAfterDrain: (() => void) | undefined;
+  let fixed: HostedLocus | undefined = ownership?.soleLocus();
   let asset: ReturnType<typeof installed_bootstrap> | undefined;
 
   function qualify(locus: HostedLocus): void {
@@ -66,7 +66,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
     const prefix = directory + namespace;
     const endpoint = prefix + "session";
     const deliveryScope = Object.freeze({});
-    const issued = new Map<string, Readonly<{ url: string; id?: string; anonymous: boolean }>>();
+    let issued: Map<string, Readonly<{ url: string; id?: string; anonymous: boolean }>> | undefined;
     let binding: ReturnType<typeof bind_locus_http_internal> | undefined;
     reserved.add(prefix);
     function prepare(locus: HostedLocus) {
@@ -83,28 +83,32 @@ export function create_node_document_host(application: LiveHostApplication, auth
           if (credential === undefined) throw new Error("Ordinary Session requires a credential.");
           if (binding === undefined) {
             binding = bind_locus_http_internal(locus, endpoint, deliveryScope, signal);
-            releaseBindings.push(binding.dispose);
+            (releaseBindings ??= []).push(binding.dispose);
           }
-          release_after_application_actions(application, close);
+          releaseAfterDrain ??= ownership?.afterDrain(close);
           fixed = locus;
           onTermination(() => {
-            issued.delete(credential);
-            sessions.delete(session);
+            issued?.delete(credential);
+            if (issued?.size === 0) issued = undefined;
+            sessions?.delete(session);
+            if (sessions?.size === 0) sessions = undefined;
           });
-          sessions.add(session);
-          issued.set(credential, { url, id: principal.id, anonymous: principal.anonymous });
+          (sessions ??= new Set()).add(session);
+          (issued ??= new Map()).set(credential, { url, id: principal.id, anonymous: principal.anonymous });
         },
       };
     }
-    const reported = new Set<string>();
+    let reported: Set<string> | undefined;
     function onLocalActionOmitted(document: string, action: string): void {
-      if (diagnose === undefined || reported.size > 64) return;
+      if (diagnose === undefined) return;
+      const seen = reported ??= new Set();
+      if (seen.size > 64) return;
       const label = (name: string) => JSON.stringify(name.length <= 160 ? name : name.slice(0, 160) + "…");
       let message = "Ordinary delivery of Document " + label(document) + " omitted the listener for local Action " + label(action)
         + ". Application-defined local Actions require explicit browser continuation.";
-      if (reported.has(message)) return;
-      if (reported.size === 64) message = "Further local Action omission diagnostics for this route are suppressed.";
-      reported.add(message);
+      if (seen.has(message)) return;
+      if (seen.size === 64) message = "Further local Action omission diagnostics for this route are suppressed.";
+      seen.add(message);
       // An application logger may reenter the authority. Report outside graph capture and publication.
       queueMicrotask(() => diagnose(routeLabel, message));
     }
@@ -128,30 +132,38 @@ export function create_node_document_host(application: LiveHostApplication, auth
         const proof = ordinary_credential_context(url, context.principal);
         const gone = (credential: string) => ordinary_hosted_locus(locus).credentialGone(credential, connection, deliveryScope, proof);
         return binding.handle(request, connection, async (credential, refresh) => {
-          const record = issued.get(credential);
+          const record = issued?.get(credential);
           if (record === undefined) return gone(credential) ? "gone" : false;
           if (record.id !== context.principal.id || record.anonymous !== context.principal.anonymous
             || new URL(record.url).origin !== url.origin) return false;
           if (!await authorizePage(new URL(record.url), page, refresh) || signal.aborted) return false;
-          if (issued.get(credential) === record) return true;
+          if (issued?.get(credential) === record) return true;
           return gone(credential) ? "gone" : false;
         }, gone);
       },
     });
   }
   let closed = false;
-  const failures: unknown[] = [];
-  function releaseSafely(release: () => unknown): void {
-    try { release(); } catch (cause) { failures.push(cause); }
-  }
   function close() {
     if (closed) return;
     closed = true;
     lifetime.abort();
-    for (const session of sessions) releaseSafely(session.revoke);
-    sessions.clear();
-    for (const release of releaseBindings) releaseSafely(release);
+    releaseAfterDrain?.();
+    releaseAfterDrain = undefined;
+    const failures: unknown[] = [];
+    function releaseSafely(release: () => unknown): void {
+      try { release(); } catch (cause) { failures.push(cause); }
+    }
+    if (sessions !== undefined) {
+      for (const session of sessions) releaseSafely(session.revoke);
+      sessions = undefined;
+    }
+    if (releaseBindings !== undefined) {
+      for (const release of releaseBindings) releaseSafely(release);
+      releaseBindings = undefined;
+    }
     asset = undefined;
+    fixed = undefined;
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "Hosted Document cleanup failed.");
   }
