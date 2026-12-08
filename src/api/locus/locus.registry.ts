@@ -1,4 +1,5 @@
 import { register_hosted_delivery_capture } from "../../internal/hosted-delivery-session.js";
+import { await_hosted_authorization, register_ordinary_hosted_locus, type OrdinaryDocumentAcquisition } from "../../internal/ordinary-hosted-locus.js";
 import type {
   LiveMap,
   LiveMapCutOptions,
@@ -13,6 +14,8 @@ import type {
   LocusSession,
   LocusSessionNow,
   LocusSessionHtmlNow,
+  LocusRequestedProjection,
+  LocusSessionCreateOptions,
   AuthorityProjectionSnapshot,
 } from "../../types/locus.types.js";
 import { register_locus_application_port } from "../../internal/application-actions.js";
@@ -122,9 +125,10 @@ export function create_registry_locus_internal<
   const retainedSessionReleases = new Map<string, () => void>();
   const stopSessionActivity = authority.sessions.onChange((event) => {
     if (event.kind === "attached" && event.session.resumable && !retainedSessionReleases.has(event.session.sessionId)) {
+      // Reserve before notifying observers who may reattach or revoke this Session.
+      retainedSessionReleases.set(event.session.sessionId, () => {});
       const release = activity.acquire("session");
-      // An activity observer may synchronously revoke this newly retained Session.
-      if (authority.sessions.key(event.session.sessionId) === undefined) release();
+      if (!retainedSessionReleases.has(event.session.sessionId)) release();
       else retainedSessionReleases.set(event.session.sessionId, release);
       return;
     }
@@ -158,7 +162,7 @@ export function create_registry_locus_internal<
   };
   const governed = make_locus_stage(options.map, submitStage,
     (definitions, ownership, css) => submit_mutation(() => authority.add_owned_libraries(definitions, ownership, css)),
-    assertStageSubmissionAllowed, assertReadable);
+    assertStageSubmissionAllowed, assertReadable, (): Pick<Locus, "session"> => locus);
 
   function with_client_capture<TResult>(sessionId: LocusSessionId, key: object,
     consume: (snapshot: AuthorityProjectionSnapshot, effective: LocusEffectiveProjection) => TResult): TResult {
@@ -199,7 +203,8 @@ export function create_registry_locus_internal<
         if (html === undefined) return base;
         const { capture, baseVerified, hasIgnition } = cut_hosted_projection(snapshot, html);
         const captured = Object.freeze({ ...base, ...capture });
-        register_hosted_delivery_capture(captured, { session, begin: beginDelivery, baseVerified, hasIgnition, assertCurrent() {
+        register_hosted_delivery_capture(captured, { session, begin: beginDelivery, release: () => authority.revoke_initial(sessionId),
+          baseVerified, hasIgnition, assertCurrent() {
           const current = authority.sessions.projection(sessionId);
           if (disposed || authority.sessions.key(sessionId) !== key
             || current === undefined || !authorizes_delivery_capture(current, effective)) {
@@ -243,7 +248,7 @@ export function create_registry_locus_internal<
       const expire = () => {
         if (!pending) return;
         cancel();
-        if (authority.sessions.key(sessionId) === key && authority.sessions.debug().sessions.some(item => item.sessionId === sessionId && item.activeConnectionEpoch === 1)) session.revoke();
+        authority.revoke_initial(sessionId);
       };
       try {
         if (options.sessions?.schedule !== undefined) cancelTimer = options.sessions.schedule(30_000, expire);
@@ -254,6 +259,35 @@ export function create_registry_locus_internal<
     }
     capabilities.set(sessionId, session);
     return session;
+  }
+
+  async function acquire_session(scope: LocusRequestedProjection, creation?: LocusSessionCreateOptions,
+    ordinary?: OrdinaryDocumentAcquisition) {
+    let acquired: string | undefined;
+    const signal = ordinary === undefined ? authority.sessionAdmission
+      : AbortSignal.any([authority.sessionAdmission, ordinary.signal]);
+    signal.throwIfAborted();
+    const pending = authority.create_session(scope, creation, ordinary, signal).then(sessionId => {
+      acquired = sessionId;
+      const release = () => authority.revoke_initial(sessionId);
+      try {
+        signal.throwIfAborted();
+        const session = retained_session(sessionId);
+        if (session === undefined) throw new LocusProjectionUnavailableError();
+        serverCreated.add(session);
+        return Object.freeze({ sessionId, session, release });
+      } catch (cause) { release(); throw cause; }
+    });
+    // Establishment holds the authority until the retained Session owns its lifetime.
+    const releaseActivity = activity.acquire("mutation");
+    try {
+      const result = await await_hosted_authorization(pending, signal);
+      signal.throwIfAborted();
+      return result;
+    } catch (cause) {
+      if (acquired !== undefined) authority.revoke_initial(acquired);
+      throw cause;
+    } finally { releaseActivity(); }
   }
 
   const locus = Object.freeze({
@@ -269,20 +303,8 @@ export function create_registry_locus_internal<
     get rev() { return authority.rev; },
     activity: activity.public,
     session: Object.freeze({
-      create: async (scope: import("../../types/locus.types.js").LocusRequestedProjection,
-        creation?: import("../../types/locus.types.js").LocusSessionCreateOptions) => {
-        const pending = authority.create_session(scope, creation);
-        // Session establishment is a queued authority mutation until custody
-        // transfers to the retained Session and its own lifetime hold.
-        const release = activity.acquire("mutation");
-        try {
-          const id = await pending;
-          const session = retained_session(id);
-          if (session === undefined) throw new LocusProjectionUnavailableError();
-          serverCreated.add(session);
-          return session;
-        } finally { release(); }
-      },
+      create: async (scope: LocusRequestedProjection, creation?: LocusSessionCreateOptions) =>
+        (await acquire_session(scope, creation)).session,
       get: retained_session,
       debug: authority.sessions.debug,
       onChange: authority.sessions.onChange,
@@ -303,8 +325,11 @@ export function create_registry_locus_internal<
     },
   });
   register_locus_map_internal(locus, options.map);
-  register_locus_semantic_attachment_internal(locus, ({ notice, connection, onClose }) =>
-    authority.attach(notice, connection, onClose), authority.debug().effectiveLiveWireBytes);
+  register_ordinary_hosted_locus(locus, { create: input => acquire_session(
+    { libraries: [input.document], systemFeatures: ["interactions"] },
+    input.connection === undefined ? {} : { connection: input.connection }, input) });
+  register_locus_semantic_attachment_internal(locus, ({ notice, connection, onClose, deliveryScope }) =>
+    authority.attach(notice, connection, onClose, deliveryScope), authority.debug().effectiveLiveWireBytes);
   register_locus_application_port(locus, authority.application);
   alias_locus_retained_action_status_internal(locus, authority);
   return Object.freeze({ locus, run_exclusive: authority.run_exclusive });

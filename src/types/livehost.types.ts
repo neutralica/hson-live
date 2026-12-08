@@ -4,13 +4,16 @@ import type { ActionArgsInput, ActionArgsOptions } from "../internal/action-args
 import type { Locus, LocusActionContext, LocusActionOrigin, LocusActionTerminalOutcome, LocusActivity,
   LocusActivityKind, LocusConnectionContext, LocusIncarnationId, LocusLogicalMapId } from "./locus.types.js";
 import type { BrowserHtmlProducer } from "../internal/browser-html-producer.js";
+import type { DeliveryDocument } from "../internal/delivery-document.js";
 
-type RequestHandler = LiveHostRequestRoute["handle"] | BrowserHtmlProducer;
+export type LiveHostRequestResult = Response | DeliveryDocument;
+type DocumentOrResponseHandler = (request: Request, context: LiveHostApplicationContext) =>
+  LiveHostRequestResult | Promise<LiveHostRequestResult>;
+type RequestHandler = DocumentOrResponseHandler | BrowserHtmlProducer | DeliveryDocument;
 type RequestTuple = readonly [path: string, handle: RequestHandler];
 
 export type LiveHostHttpMethod = {
-  (path: string, handle: LiveHostRequestRoute["handle"]): LiveHostRequestRoute;
-  (path: string, render: BrowserHtmlProducer): LiveHostRequestRoute;
+  (path: string, handle: RequestHandler): LiveHostRequestRoute;
   (route: RequestTuple, ...routes: readonly RequestTuple[]): readonly LiveHostRequestRoute[];
 };
 

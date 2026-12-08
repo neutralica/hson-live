@@ -1,10 +1,13 @@
 import { addAbortListener } from "node:events";
+import { create_node_document_host } from "./livehost.node-hosted-document.js";
 import { createServer, type IncomingMessage } from "node:http";
 import { createSecureServer, Http2ServerRequest, Http2ServerResponse, type ServerHttp2Session } from "node:http2";
 import type { Socket } from "node:net";
 import { Duplex, Readable } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { application_admission } from "../../../internal/application-admission.js";
+import { deliver_livehost_document, ordinary_delivery_custody } from "../livehost.document-delivery.js";
+import { dispatch_livehost_request } from "../livehost.facade.js";
 import type {
   LiveHostRuntime,
   LiveHostApplication,
@@ -120,9 +123,12 @@ type NodeResponse = {
   off(event: string, listener: () => void): unknown;
 };
 
+type DocumentHost = ReturnType<typeof create_node_document_host>;
 type RegisteredRequestRoute = Readonly<{
   application: LiveHostApplication;
   route: LiveHostRequestRoute;
+  mount?: ReturnType<DocumentHost["mounts"]["get"]>;
+  resource?: DocumentHost["routes"][number];
 }>;
 
 type RegisteredConnectionRoute = Readonly<{
@@ -204,6 +210,8 @@ function register_applications(
 ): Readonly<{
   names: readonly string[];
   requests: readonly RegisteredRequestRoute[];
+  resources: readonly RegisteredRequestRoute[];
+  documentHosts: readonly DocumentHost[];
   connections: readonly RegisteredConnectionRoute[];
 }> {
   const names = new Set<string>();
@@ -211,6 +219,8 @@ function register_applications(
   const connectionPaths = new Set<string>();
   const requests: RegisteredRequestRoute[] = [];
   const connections: RegisteredConnectionRoute[] = [];
+  const resources: RegisteredRequestRoute[] = [];
+  const documentHosts: DocumentHost[] = [];
   for (const application of applications) {
     signal?.throwIfAborted();
     const name = application.name;
@@ -225,7 +235,11 @@ function register_applications(
       throw new Error(error);
     }
     names.add(name);
-    for (const route of application.requests ?? []) {
+    const authored = application.requests ?? [];
+    const host = create_node_document_host(application, authored);
+    documentHosts.push(host);
+    resources.push(...host.routes.map(resource => ({ application, route: resource.page, resource })));
+    for (const route of authored) {
       validate_path(route.path, `Application "${name}" request route`);
       const key = route_key(route);
       if (route.path === "/healthz" || requestKeys.has(key)) {
@@ -236,7 +250,7 @@ function register_applications(
         throw new Error(error);
       }
       requestKeys.add(key);
-      requests.push(Object.freeze({ application, route }));
+      requests.push(Object.freeze({ application, route, mount: host.mounts.get(route) }));
     }
     for (const route of application.connections ?? []) {
       validate_path(route.path, `Application "${name}" connection route`);
@@ -250,7 +264,17 @@ function register_applications(
     }
     log({ type: "application-registration", application: name });
   }
-  return Object.freeze({ names: Object.freeze([...names]), requests: Object.freeze(requests), connections: Object.freeze(connections) });
+  for (const host of documentHosts) {
+    for (const prefix of host.reserved) {
+      const overlap = requests.find(({ route }) => route.path.startsWith(prefix));
+      if (overlap !== undefined) {
+        const error = "Application route conflicts with reserved hosted Document path: " + overlap.route.path;
+        log({ type: "registration-conflict", application: overlap.application.name, route: route_key(overlap.route), error });
+        throw new Error(error);
+      }
+    }
+  }
+  return { names: Object.freeze([...names]), requests, resources, documentHosts, connections };
 }
 
 function status_text(status: number): string {
@@ -422,7 +446,9 @@ async function write_web_response(
   source: Response,
   headRequest: boolean,
 ): Promise<void> {
+  const custody = ordinary_delivery_custody(source);
   if (headRequest || source.body === null) {
+    custody?.release();
     if (source.body !== null) {
       await source.body.cancel("HEAD response body omitted by LiveHost Node.").catch(() => undefined);
     }
@@ -433,6 +459,7 @@ async function write_web_response(
   }
 
   if (target.destroyed) {
+    custody?.release();
     await source.body.cancel("Node response transport disconnected.").catch(() => undefined);
     return;
   }
@@ -447,6 +474,7 @@ async function write_web_response(
   try {
     let next = await reader.read();
     if (disconnected || target.destroyed) return;
+    custody?.assertCurrent();
     apply_web_response_headers(target, source.headers);
     target.writeHead(source.status);
     while (!next.done) {
@@ -459,12 +487,14 @@ async function write_web_response(
       if (disconnected || target.destroyed) return;
     }
     target.end();
+    custody?.transfer();
   } catch (cause) {
     if (target.headersSent) {
       if (!target.destroyed) target.destroy();
     }
     throw cause;
   } finally {
+    if (!target.writableEnded) custody?.release();
     target.off("close", cancel_reader);
     reader.releaseLock();
   }
@@ -731,12 +761,13 @@ async function prepare_application_host(config: Readonly<{
     application: LiveHostApplication,
     normalized: NodeRequestContext,
     admission?: AbortSignal,
+    authorizeAtDispatch = true,
   ): Promise<NodePolicyResult<LiveHostPrincipal>> => {
     const policy = security_for(application);
     const origin = await bounded_policy(() => policy.origin(normalized), limits.handshakeTimeoutMs, admission);
     if (!origin.ok) return origin;
     const authenticated = await bounded_policy(() => policy.authenticate(normalized), limits.handshakeTimeoutMs, admission);
-    if (!authenticated.ok) return authenticated;
+    if (!authenticated.ok || !authorizeAtDispatch) return authenticated;
     const authorized = await bounded_policy(
       () => policy.authorize(normalized, authenticated.value),
       limits.handshakeTimeoutMs,
@@ -835,7 +866,8 @@ async function prepare_application_host(config: Readonly<{
         return;
       }
       const registered = routes.requests.find(({ route }) =>
-        route.method.toUpperCase() === request.method && route.path === requestUrl.pathname);
+        route.method.toUpperCase() === request.method && route.path === requestUrl.pathname)
+        ?? routes.resources.find(({ resource }) => resource !== undefined && resource.method === request.method && resource.matches(requestUrl.pathname));
       if (registered === undefined) {
         response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
         response.end("Not found.\n");
@@ -845,7 +877,7 @@ async function prepare_application_host(config: Readonly<{
         reject_http(response, { ok: false, status: 400, code: "NODE_HOST_BODY_NOT_ALLOWED" });
         return;
       }
-      const key = route_key(registered.route);
+      const key = registered.resource === undefined ? route_key(registered.route) : request.method + " " + requestUrl.pathname;
       const normalized = normalize_node_request(request, {
         transport: "http",
         application: registered.application.name,
@@ -860,7 +892,7 @@ async function prepare_application_host(config: Readonly<{
       try {
         const appAdmission = application_admission(registered.application);
         const admission = appAdmission === undefined ? lifetime.signal : AbortSignal.any([lifetime.signal, appAdmission]);
-        const authorization = await authorize(registered.application, normalized.value, admission);
+        const authorization = await authorize(registered.application, normalized.value, admission, registered.resource === undefined);
         if (response.destroyed) return;
         if (!authorization.ok) {
           log_rejection(registered.application, normalized.value, "http", authorization);
@@ -879,12 +911,21 @@ async function prepare_application_host(config: Readonly<{
         const webRequest = make_web_request(request, normalized.value.url, lifetime.signal);
         const context = application_context(normalized.value, authorization.value);
         const handle = registered.route.handle;
+        const mount = registered.mount;
         // Logger, policy and route accessors may all reenter disposal.
         if (!operational || stopping || admission.aborted) {
           if (!response.destroyed) reject_http(response, { ok: false, status: 503, code: "NODE_HOST_ADMISSION_CLOSED" });
           return;
         }
-        const webResponse = await Reflect.apply(handle, registered.route, [webRequest, context]);
+        const webResponse = registered.resource === undefined
+          ? await dispatch_livehost_request(registered.route, handle, webRequest, context, mount === undefined ? undefined
+            : document => deliver_livehost_document(document, webRequest, context, mount))
+          : await registered.resource.handle(webRequest, context, async (url, page) => {
+            const pageContext = Object.freeze({ ...normalized.value, url, method: page.method.toUpperCase(), route: route_key(page) });
+            const decision = await bounded_policy(() => security_for(registered.application).authorize(pageContext, authorization.value),
+              limits.handshakeTimeoutMs, admission);
+            return decision.ok && operational && !stopping && !admission.aborted;
+          });
         await write_web_response(response, webResponse, request.method === "HEAD");
       } catch (error) {
         // The local-app runner pipes stderr, but does not install an event logger.
@@ -1189,6 +1230,7 @@ async function prepare_application_host(config: Readonly<{
 
   async function finish_shutdown(): Promise<void> {
     clearInterval(heartbeat);
+    for (const host of routes.documentHosts) host.dispose();
     log({ type: "shutdown-start" });
     for (const lifetime of activeRequests) lifetime.abort();
     const serverClosed = close_server();

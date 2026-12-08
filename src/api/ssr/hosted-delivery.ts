@@ -35,7 +35,7 @@ export function deliver_hosted_document(
     owner.assertCurrent();
     return response;
   } catch (cause) {
-    try { if (claimed) session.revoke(); } catch { /* Keep the delivery failure primary. */ }
+    try { if (claimed) owner.release(); } catch { /* Keep the delivery failure primary. */ }
     throw cause;
   }
 }

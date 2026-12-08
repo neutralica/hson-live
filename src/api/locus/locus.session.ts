@@ -14,6 +14,7 @@ import type {
   LocusSessionState,
 } from "../../types/locus.types.js";
 import type { LocusEffectiveProjection } from "./locus.projection.js";
+import type { OrdinaryDocumentScope } from "../../internal/ordinary-hosted-locus.js";
 
 const DEFAULT_GRACE_MS = 30_000;
 
@@ -42,6 +43,9 @@ type SessionRecord = {
   readonly credential?: LocusSessionCredential;
   readonly resumable: boolean;
   readonly principalId?: string;
+  /** Preserve the credential fence after expiry without retaining its mount. */
+  readonly deliveryScope?: WeakRef<object>;
+  ordinary?: OrdinaryDocumentScope;
   effectiveProjection?: LocusEffectiveProjection;
   projectionSequence: number;
   requestedProjection?: LocusRequestedProjection;
@@ -78,11 +82,13 @@ export type LocusSessionManager = Readonly<{
     context?: LocusConnectionContext,
     effectiveProjection?: LocusEffectiveProjection,
     requestedProjection?: LocusRequestedProjection,
+    ordinary?: OrdinaryDocumentScope,
   ) => LocusResult<SessionSuccess>;
   reattach: (
     credential: unknown,
     attachment: SessionAttachment,
     context?: LocusConnectionContext,
+    deliveryScope?: object,
   ) => LocusResult<SessionSuccess>;
   detach: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch) => boolean;
   goodbye: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch) => LocusResult<void>;
@@ -95,6 +101,7 @@ export type LocusSessionManager = Readonly<{
   projection: (sessionId: LocusSessionId) => LocusEffectiveProjection | undefined;
   projection_sequence: (sessionId: LocusSessionId) => number | undefined;
   requested_projection: (sessionId: LocusSessionId) => LocusRequestedProjection | undefined;
+  ordinary_scope: (sessionId: LocusSessionId) => OrdinaryDocumentScope | undefined;
   hold_action: (sessionId: LocusSessionId, key: object, epoch: LocusConnectionEpoch,
     context?: LocusConnectionContext) => LocusHeldActionSession | undefined;
   principal_matches: (sessionId: LocusSessionId, context?: LocusConnectionContext) => boolean;
@@ -181,6 +188,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     record.resourcesDisposed = true;
     record.effectiveProjection = undefined;
     record.requestedProjection = undefined;
+    record.ordinary = undefined;
     record.disposeResources();
   }
 
@@ -214,6 +222,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     context?: LocusConnectionContext,
     effectiveProjection?: LocusEffectiveProjection,
     requestedProjection?: LocusRequestedProjection,
+    ordinary?: OrdinaryDocumentScope,
   ): LocusResult<SessionSuccess> {
     if (disposed) return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
     if (sessions.has(sessionId)) return fail("LOCUS_SESSION_CREDENTIAL_UNKNOWN", `Locus session ID is already in use: ${sessionId}`);
@@ -231,6 +240,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       ...(credential ? { credential } : {}),
       resumable,
       ...(context?.principalId === undefined ? {} : { principalId: context.principalId }),
+      ...(ordinary === undefined ? {} : { ordinary, deliveryScope: new WeakRef(ordinary.deliveryScope) }),
       ...(effectiveProjection === undefined ? {} : { effectiveProjection }),
       projectionSequence: 0,
       requestedProjection,
@@ -259,6 +269,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     credential: unknown,
     attachment: SessionAttachment,
     context?: LocusConnectionContext,
+    deliveryScope?: object,
   ): LocusResult<SessionSuccess> {
     if (disposed) return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
     if (credential === undefined || credential === null || credential === "") {
@@ -268,7 +279,10 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       return reject("LOCUS_SESSION_CREDENTIAL_MALFORMED", "Locus session credential is malformed.");
     }
     const record = credentials.get(credential);
-    if (!record) return reject("LOCUS_SESSION_CREDENTIAL_UNKNOWN", "Locus session credential is unknown.");
+    if (!record || (record.deliveryScope === undefined ? deliveryScope !== undefined
+      : deliveryScope === undefined || record.deliveryScope.deref() !== deliveryScope)) {
+      return reject("LOCUS_SESSION_CREDENTIAL_UNKNOWN", "Locus session credential is unknown.");
+    }
     if (record.state === "expired") return reject("LOCUS_SESSION_CREDENTIAL_EXPIRED", "Locus session credential has expired.");
     if (record.state === "revoked") return reject("LOCUS_SESSION_CREDENTIAL_REVOKED", "Locus session credential has been revoked.");
     if (record.principalId !== context?.principalId) {
@@ -540,6 +554,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
   }
 
   return Object.freeze({ create, reattach, detach, goodbye, revoke, is_active,
+    ordinary_scope: sessionId => sessions.get(sessionId)?.ordinary,
     key, binding, epoch, credential, projection, projection_sequence, requested_projection, hold_action, principal_matches, disconnected_with_principal,
     update_projection, debug, onChange, dispose });
 }

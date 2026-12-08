@@ -23,6 +23,7 @@ type Entry = {
   principalId: string | undefined;
   sessionId: string;
   epoch: number;
+  credential?: string;
   lastActivity: number;
   leaseGeneration: number;
   currentStream?: () => void;
@@ -37,7 +38,14 @@ export type LocusHttpBinding = Readonly<{
 
 /** Bind Web Request/Response to the existing Locus semantic attachment authority. */
 export function bind_locus_http(locus: object, options: Readonly<{ endpoint: string }>): LocusHttpBinding {
-  const configured = new URL(options.endpoint, "http://localhost");
+  return bind_locus_http_internal(locus, options.endpoint);
+}
+
+/** A hosted dispatch supplies the current request's route authorization on every use. */
+type HostedRouteAccess = (credential: string) => Promise<boolean>;
+
+export function bind_locus_http_internal(locus: object, endpoint: string, deliveryScope?: object) {
+  const configured = new URL(endpoint, "http://localhost");
   if (configured.search !== "" || configured.hash !== "") throw new TypeError("HTTP Locus endpoint must not contain query or fragment.");
   const path = configured.pathname.replace(/\/$/u, "") || "/";
   const syncPath = path === "/" ? "/sync" : `${path}/sync`;
@@ -86,8 +94,6 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
       close(entry);
       return undefined;
     }
-    entry.lastActivity = Date.now();
-    schedule(entry);
     return entry;
   };
   const body = async (request: Request): Promise<string> => {
@@ -113,7 +119,7 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   };
 
-  async function handle(request: Request, context: LocusConnectionContext): Promise<Response> {
+  async function handle(request: Request, context: LocusConnectionContext, access?: HostedRouteAccess): Promise<Response> {
     if (disposed) return reject(503);
     const url = new URL(request.url);
     if (url.search !== "") return reject(404);
@@ -124,6 +130,20 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
     try { raw = await body(request); }
     catch { return reject(400); }
     if (disposed) return reject(503);
+    const token = request.headers.get(CAPABILITY_HEADER);
+    const entry = current(token, context);
+    const permitted = async (credential?: string): Promise<boolean> => {
+      if (!credential || !access || !await access(credential)) return false;
+      return !disposed && !request.signal.aborted;
+    };
+    if (token !== null) {
+      if (entry === undefined) return rejectCapability();
+      if (deliveryScope !== undefined && (!await permitted(entry.credential) || current(token, context) !== entry)) {
+        return rejectCapability();
+      }
+      entry.lastActivity = Date.now();
+      schedule(entry);
+    }
     if (pathname === syncPath) {
       let recovery: Extract<ReturnType<typeof decode_request>, { type: "recover" }> | undefined;
       if (raw !== '{"type":"observe"}') {
@@ -133,12 +153,10 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
           recovery = decoded;
         } catch { return reject(400); }
       }
-      const entry = current(request.headers.get(CAPABILITY_HEADER), context);
       if (entry === undefined) return rejectCapability();
-      return stream(entry, recovery, request.signal, context);
+      return stream(entry, recovery, request.signal, context, deliveryScope === undefined ? undefined : () => permitted(entry.credential));
     }
     if (raw === '{"type":"heartbeat"}') {
-      const entry = current(request.headers.get(CAPABILITY_HEADER), context);
       return entry === undefined ? rejectCapability() : new Response(null, { status: 204,
         headers: { "cache-control": NO_STORE } });
     }
@@ -146,15 +164,16 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
     try { decoded = decode_request(raw, limit); }
     catch { return reject(400); }
     if (decoded.type === "recover") return reject(400);
-    let entry: Entry | undefined;
     let attachment: LocusSemanticAttachment;
     const establishing = decoded.type === "session-create" || decoded.type === "session-attach";
     if (establishing) {
       if (request.headers.has(CAPABILITY_HEADER)) return reject(400);
+      const credential = decoded.type === "session-attach" && typeof decoded.credential === "string" ? decoded.credential : undefined;
+      if (deliveryScope !== undefined && !await permitted(credential)) return rejectCapability();
       const admittedGeneration = binderGeneration;
       let created: Entry | undefined;
       attachment = attach_locus_semantic_transport_internal(locus, {
-        connection: context,
+        connection: context, deliveryScope,
         notice: (notice) => {
           if (created === undefined) return;
           try { for (const listener of [...created.notices]) listener(notice); }
@@ -164,7 +183,7 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
       });
       try {
         const outcome = await attachment.operations.submit(decoded as LocusFiniteOperationRequest);
-        if (disposed || admittedGeneration !== binderGeneration) {
+        if (disposed || admittedGeneration !== binderGeneration || request.signal.aborted) {
           attachment.close();
           return reject(503);
         }
@@ -178,7 +197,8 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
           return reject(409);
         }
         const token = capability();
-        created = { token, attachment, principalId: context.principalId,
+        created = { token, attachment, credential: deliveryScope === undefined ? undefined : credential,
+          principalId: context.principalId,
           sessionId: outcome.sessionId, epoch: outcome.epoch, lastActivity: Date.now(),
           leaseGeneration: 0,
           notices: new Set() };
@@ -187,7 +207,6 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
         return response(outcome, token);
       } catch { attachment.close(); return reject(503); }
     }
-    entry = current(request.headers.get(CAPABILITY_HEADER), context);
     if (entry === undefined) return rejectCapability();
     attachment = entry.attachment;
     try {
@@ -208,7 +227,7 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
   }
 
   function stream(entry: Entry, recovery: Extract<ReturnType<typeof decode_request>, { type: "recover" }> | undefined,
-    signal: AbortSignal, context: LocusConnectionContext): Response {
+    signal: AbortSignal, context: LocusConnectionContext, access?: () => Promise<boolean>): Response {
     entry.currentStream?.();
     const queue: Uint8Array[] = [];
     const queueLimit = HOSTED_MAX_SNAPSHOT_BYTES + limit;
@@ -269,6 +288,8 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
           try {
             stopSubscription = entry.attachment.synchronization.open(recovery, async (output) => {
               if (stopped || entries.get(entry.token) !== entry || !entry.attachment.binding.attached) { stop(); return; }
+              if (access !== undefined && !await access()) { stop(); return; }
+              if (stopped || entries.get(entry.token) !== entry || !entry.attachment.binding.attached) return;
               const bound = output.type === "recovery-snapshot" || (output.type === "projection-change" && output.reconciliation !== undefined)
                 ? HOSTED_MAX_SNAPSHOT_BYTES : limit;
               push(encode_downstream_message(output, bound));

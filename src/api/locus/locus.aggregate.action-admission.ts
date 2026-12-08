@@ -36,6 +36,7 @@ export type LocusAggregateActionAuthorityInternals = Readonly<{
 
 export type LocusAggregateExternalActionAttempt = Readonly<{
   message: LocusClientActionMessage;
+  receiptScope?: string | undefined;
   connection?: LocusConnectionContext;
   attachmentCurrent: () => boolean;
   validateAction: () => LocusAggregateValidatedAction;
@@ -124,6 +125,7 @@ export async function admit_locus_aggregate_external_action(
       clientId: message.clientId,
       requestId: message.requestId,
       ownerPrincipalId: attempt.connection?.principalId,
+      receiptScope: attempt.receiptScope,
       actionName: message.name,
       payload: validated.payload,
       retry: message.retry === true,

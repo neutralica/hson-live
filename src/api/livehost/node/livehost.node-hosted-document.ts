@@ -1,0 +1,123 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { application_admission } from "../../../internal/application-admission.js";
+import type { LiveHostApplication, LiveHostApplicationContext, LiveHostPrincipal, LiveHostRequestRoute } from "../../../types/livehost.types.js";
+import type { Locus, LocusSession } from "../../../types/locus.types.js";
+import { bind_locus_http_internal } from "../../locus/locus.http.js";
+import { bound_application_loci } from "../livehost.actions.js";
+import { direct_ordinary_authority, ordinary_document_route } from "../livehost.facade.js";
+import { ordinary_connection, type OrdinaryDocumentMount } from "../livehost.document-delivery.js";
+
+const hash = (value: string | Uint8Array): string => createHash("sha256").update(value).digest("hex");
+
+function installed_bootstrap() {
+  const bytes = readFileSync(new URL(import.meta.resolve("hson-live/hosted-document/bootstrap")));
+  return { bytes, filename: "bootstrap-" + hash(bytes) + ".js" };
+}
+
+type AuthorizePage = (url: URL, route: LiveHostRequestRoute) => Promise<boolean>;
+type InternalRoute = Readonly<{
+  method: string;
+  page: LiveHostRequestRoute;
+  matches(path: string): boolean;
+  handle(request: Request, context: LiveHostApplicationContext, authorizePage: AuthorizePage): Promise<Response>;
+}>;
+type HostedLocus = Pick<Locus, "session">;
+
+export function create_node_document_host(application: LiveHostApplication, authored: readonly LiveHostRequestRoute[]) {
+  const lifetime = new AbortController();
+  const admission = application_admission(application);
+  const signal = admission === undefined ? lifetime.signal : AbortSignal.any([admission, lifetime.signal]);
+  const mounts = new Map<LiveHostRequestRoute, OrdinaryDocumentMount>();
+  const routes: InternalRoute[] = [];
+  const bound = bound_application_loci(application);
+  const reserved = new Set<string>();
+  const releaseBindings: (() => void)[] = [];
+  const sessions = new Map<string, { session: LocusSession; forget(): void }>();
+  let fixed: HostedLocus | undefined = bound.length === 1 ? bound[0] : undefined;
+  let stopObservation: (() => void) | undefined;
+  let asset: ReturnType<typeof installed_bootstrap> | undefined;
+
+  function qualify(locus: HostedLocus): void {
+    signal.throwIfAborted();
+    if (fixed !== undefined && fixed !== locus) throw new Error("Document belongs to another Application authority.");
+  }
+
+  for (const page of authored) {
+    if (!ordinary_document_route(page)) continue;
+    const direct = direct_ordinary_authority(page);
+    if (direct !== undefined) {
+      qualify(direct);
+      fixed = direct;
+    }
+    const directory = page.path.slice(0, page.path.lastIndexOf("/") + 1);
+    const prefix = directory + "_hson/" + hash(JSON.stringify([application.name, page.method.toUpperCase(), page.path])) + "/";
+    const endpoint = prefix + "session";
+    const deliveryScope = Object.freeze({});
+    const issued = new Map<string, Readonly<{ url: string; id?: string; anonymous: boolean }>>();
+    let binding: ReturnType<typeof bind_locus_http_internal> | undefined;
+    reserved.add(prefix);
+    function prepare(locus: HostedLocus) {
+      qualify(locus);
+      return {
+        endpoint, deliveryScope,
+        get module() {
+          asset ??= installed_bootstrap();
+          return prefix + asset.filename;
+        },
+        register(session: LocusSession, sessionId: string, url: string, principal: LiveHostPrincipal) {
+          qualify(locus);
+          const credential = session.credential;
+          if (credential === undefined) throw new Error("Ordinary Session requires a credential.");
+          if (binding === undefined) {
+            binding = bind_locus_http_internal(locus, endpoint, deliveryScope);
+            releaseBindings.push(binding.dispose);
+          }
+          stopObservation ??= locus.session.onChange(event => {
+            if (event.kind !== "revoked" && event.kind !== "expired") return;
+            sessions.get(event.session.sessionId)?.forget();
+            sessions.delete(event.session.sessionId);
+          });
+          fixed = locus;
+          sessions.set(sessionId, { session, forget: () => issued.delete(credential) });
+          issued.set(credential, { url, id: principal.id, anonymous: principal.anonymous });
+        },
+      };
+    }
+    mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare, qualify });
+    routes.push({
+      page, method: "GET", matches: path => asset !== undefined && path === prefix + asset.filename,
+      async handle() {
+        if (signal.aborted || asset === undefined) return new Response(null, { status: 404 });
+        return new Response(asset.bytes, { headers: {
+          "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable",
+          "x-content-type-options": "nosniff",
+        } });
+      },
+    }, {
+      page, method: "POST", matches: path => path === endpoint || path === endpoint + "/sync",
+      async handle(request, context, authorizePage) {
+        if (binding === undefined || signal.aborted) return new Response(null, { status: 403 });
+        return binding.handle(request, ordinary_connection(context), async credential => {
+          const record = issued.get(credential);
+          if (record === undefined || record.id !== context.principal.id || record.anonymous !== context.principal.anonymous
+            || new URL(record.url).origin !== new URL(request.url).origin) return false;
+          return await authorizePage(new URL(record.url), page) && !signal.aborted && issued.get(credential) === record;
+        });
+      },
+    });
+  }
+  function close() {
+    stopObservation?.();
+    for (const release of releaseBindings) release();
+    for (const { session, forget } of sessions.values()) {
+      forget();
+      session.revoke();
+    }
+    sessions.clear();
+    asset = undefined;
+  }
+  // Install teardown only after registration. No remote resources exist before first use.
+  signal.addEventListener("abort", close, { once: true });
+  return { mounts, routes, reserved, dispose: () => lifetime.abort() };
+}

@@ -29,6 +29,10 @@ const slide01 = locus.doc.must("slide01");
 const slide02 = locus.doc.must("slide02");
 if (home.mode === "document" && slide01.mode === "document" && slide02.mode === "document") {
   const host: LiveHost = hsonLiveHost.create({ name: "deck" });
+  host.GET("/", home);
+  host.GET("/workspace", (_request, context) => context.principal.anonymous ? home : slide01);
+  host.GET("/async", async () => home);
+  host.GET(["/direct", home], ["/selected", () => slide02]);
   host.GET("/single", home.render);
   // @ts-expect-error Returning HTML does not mark a newly wrapped callable.
   host.GET("/wrapped", () => home.render());

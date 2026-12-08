@@ -3,6 +3,7 @@ import type { LocusSession, LocusSessionHtmlNow } from "../types/locus.core.type
 type HostedDeliveryCapture = Readonly<{
   session: LocusSession;
   begin: (claimed: () => void) => void;
+  release: () => void;
   baseVerified: boolean;
   hasIgnition: boolean;
   assertCurrent: () => void;

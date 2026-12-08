@@ -7,6 +7,7 @@ import { Hson, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import { create_livehost_locus_registry_internal } from "../src/api/livehost/services/livehost.authority-registry.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { make_locus_activity_controller } from "../src/api/locus/locus.activity.ts";
+import { ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
@@ -400,7 +401,7 @@ await check("retained session and admitted action own independent activity block
 });
 
 await check("server Session authorization retains registry residency through settlement", async () => {
-  for (const outcome of ["create", "reject", "dispose"] as const) {
+  for (const outcome of ["create", "reject", "dispose", "closeSessions"] as const) {
     const entered = deferred(), finish = deferred();
     const registry = create_livehost_locus_registry_internal({
       maxLoci: 1, idleMs: 0, automaticSweep: false,
@@ -424,7 +425,8 @@ await check("server Session authorization retains registry residency through set
       release();
       assert.equal((await registry.evict("pending")).status, "busy");
       if (outcome === "dispose") locus.dispose();
-      finish.resolve();
+      if (outcome === "closeSessions") locus.session.dispose();
+      if (outcome === "create" || outcome === "reject") finish.resolve();
       if (outcome === "create") {
         const session = await pending;
         assert.equal(locus.activity.snapshot().retainedSessionCount, 1);
@@ -448,6 +450,42 @@ await check("revoking during retained Session activity publication releases both
     await assert.rejects(locus.session.create({ libraries: [] }));
     assert.equal(locus.activity.snapshot().blockerCount, 0);
   } finally { stop(); locus.dispose(); }
+});
+
+await check("cancellation releases pending ordinary creation, including late grants and credentials", async () => {
+  for (const phase of ["authorization", "credential", "retention"] as const) {
+    const abort = new AbortController(), entered = deferred(), finish = deferred();
+    const reason = new Error("delivery ended");
+    const locus = hsonLiveMap.locus.create({ page: { document: "<main/>", access: "shared" } }, {
+      async authorizeProjection() {
+        entered.resolve();
+        if (phase === "authorization") await finish.promise;
+        return { libraries: ["page"] };
+      },
+      sessions: { credential() {
+        if (phase === "credential") abort.abort(reason);
+        return "ordinary-cancellation-credential";
+      } },
+    });
+    try {
+      locus.activity.onChange(snapshot => {
+        if (phase === "retention" && snapshot.retainedSessionCount > 0) abort.abort(reason);
+      });
+      const pending = ordinary_hosted_locus(locus).create({ document: "page", deliveryScope: {},
+        applicationIdentity: {}, signal: abort.signal });
+      const rejected = assert.rejects(pending, cause => cause === reason);
+      await entered.promise;
+      if (phase === "authorization") abort.abort(reason);
+      await rejected;
+      // The authority FIFO and its activity hold settle before a cancelled policy returns.
+      await locus.stage(() => {});
+      assert.equal(locus.activity.snapshot().blockerCount, 0);
+      assert.equal(locus.session.debug().activeSessionCount, 0);
+      finish.resolve();
+      await next_turn();
+      assert.equal(locus.session.debug().activeSessionCount, 0);
+    } finally { finish.resolve(); locus.dispose(); }
+  }
 });
 
 await check("submitted Library admissions retain registry residency through settlement", async () => {

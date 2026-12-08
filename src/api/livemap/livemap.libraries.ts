@@ -41,6 +41,7 @@ import { apply_portable_document_css_op, canonical_portable_document_css_op } fr
 import { portable_document_stylesheet_equal } from "../../internal/css/portable-document-stylesheet.js";
 import { register_echo_map_capability_internal } from "../../internal/echo-map-capability.js";
 import { mark_browser_html_producer } from "../../internal/browser-html-producer.js";
+import { register_delivery_document } from "../../internal/delivery-document.js";
 import { commit_interaction_edit_internal, INTERACTION_RESERVED_LIBRARY_KEY, INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { is_persisted_quid } from "../../core/persisted-quid.js";
@@ -2068,6 +2069,10 @@ function make_document_library(
   register_document_quad_lookup(facade, quadLookup);
   register_document_quad_lookup(documentApi, quadLookup);
   const selected = Object.freeze(facade);
+  register_delivery_document(selected, { name: library.name, assertCurrent() {
+    aggregate.assertPublicMutationAllowed();
+    aggregate.librarySchema(library.identity);
+  } });
   DOCUMENT_SSR_CAPTURE.set(selected, demanded => aggregate.captureDocumentSsr(library.identity, demanded));
   DOCUMENT_CSS_STATE.set(selected, () => aggregate.stylesheet(library.identity));
   DOCUMENT_CSS_SUBJECTS.set(selected, () => {

@@ -66,6 +66,7 @@ export type LocusSemanticAttachmentOptions = Readonly<{
   notice: (event: LocusAttachmentNotice) => void;
   connection?: LocusConnectionContext;
   onClose?: LocusDisposer;
+  deliveryScope?: object;
 }>;
 
 type BoundSemanticAttachmentFactory = (options: LocusSemanticAttachmentOptions) => LocusSemanticAttachment;

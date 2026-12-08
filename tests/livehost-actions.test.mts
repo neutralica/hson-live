@@ -5,6 +5,8 @@ import { runInNewContext } from "node:vm";
 import { ANY_DATA, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type LiveHostActionAuthorizationContext,
   type LiveHostActionDefinition, type LocusActionContext, type LocusActionTerminalOutcome, type LocusInteractionDescriptor } from "../src/index.ts";
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
+import { ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.ts";
+import { application_admission } from "../src/internal/application-admission.ts";
 
 const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
 const definitions = {
@@ -21,6 +23,63 @@ function failure(outcome: LocusActionTerminalOutcome, code: string) {
 }
 
 const origin = { principalId: "alice" };
+
+await test("ordinary Documents retain attachment, Action owner and receipt isolation", async () => {
+  let granted = true, calls = 0;
+  const locus = hsonLiveMap.locus.create({
+    home: { document: "<main/>", access: "shared" }, other: { document: "<aside/>", access: "shared" },
+    state: { json: "unrelated", access: "shared" },
+  }, { authorizeProjection: () => ({ libraries: granted ? ["home", "other", "state"] : ["other"],
+    writableDocuments: ["other"] }) });
+  const app = hsonLiveHost.create({ name: "writer", actions: { count: {
+    target: "locus", authorize: () => true, handler: () => ++calls,
+  } } });
+  const mount = {}, signal = new AbortController().signal;
+  const port = ordinary_hosted_locus(locus);
+  const issue = (applicationIdentity: object) => port.create({ document: "home", connection: origin,
+    deliveryScope: mount, applicationIdentity, signal });
+  const transport = (deliveryScope?: object, principalId = "alice") => attach_locus_semantic_transport_internal(locus,
+    { notice() {}, connection: { principalId }, deliveryScope });
+  const connect = (to: ReturnType<typeof transport>, credential: string) =>
+    to.operations.submit({ type: "session-attach", id: "attach", credential });
+  try {
+    const foreign = await issue({});
+    const owned = await issue(application_admission(app)!);
+    const first = transport(mount), second = transport(mount);
+    assert.equal((await connect(first, owned.session.credential!)).type, "session-attached");
+    assert.equal((await connect(second, foreign.session.credential!)).type, "session-attached");
+    owned.release();
+    assert.equal(first.binding.attached, true);
+    for (const wrong of [transport(), transport({}), transport(mount, "bob")]) {
+      assert.equal((await connect(wrong, owned.session.credential!)).type, "session-rejected");
+      assert.equal(first.binding.attached, true);
+      wrong.close();
+    }
+    const unattached = transport(mount);
+    assert.equal((await unattached.operations.submit({ type: "session-create", id: "remote" })).type, "session-rejected");
+    assert.equal((await unattached.operations.submit(request("unattached", "count"))).type, "session-rejected");
+    unattached.close();
+    app.bind(locus);
+    assert.equal((await second.operations.submit(request("1", "count"))).type, "error");
+    assert.equal((await first.operations.submit(request("1", "count"))).type, "ack");
+    const status = { type: "action-status" as const, id: "s", clientId: "client", requestId: "1" };
+    const hidden = await second.operations.submit(status), visible = await first.operations.submit(status);
+    assert.ok(hidden.type === "action-status" && hidden.state === "unknown");
+    assert.ok(visible.type === "action-status" && visible.state === "succeeded");
+    assert.equal(calls, 1);
+    const broad = { libraries: ["other", "state", "home"] };
+    await owned.session.update(broad);
+    assert.deepEqual(owned.session.now().libs.libraries.map(entry => entry.name), ["home"]);
+    assert.deepEqual(owned.session.now().libs.writableDocuments, []);
+    granted = false;
+    await owned.session.update(broad);
+    assert.deepEqual(owned.session.now().libs.libraries, []);
+    const sessions = locus.session.debug().sessions.length;
+    await assert.rejects(issue({}), { code: "LOCUS_PROJECTION_UNAVAILABLE" });
+    assert.equal(locus.session.debug().sessions.length, sessions);
+    first.close(); second.close();
+  } finally { await app.dispose(); locus.dispose(); }
+});
 function remote(locus: ReturnType<typeof hsonLiveMap.locus.create<typeof definitions>>) {
   return attach_locus_semantic_transport_internal(locus, { notice() {}, connection: origin });
 }

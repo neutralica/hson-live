@@ -27,6 +27,7 @@ import type { LocusDefinitions, LocusStage } from "../../types/locus.core.types.
 import { must_ordered_projected_value } from "../livemap/livemap.guard.js";
 import { validate_document_path } from "../livemap/livemap.document.path.js";
 import { mark_browser_html_producer } from "../../internal/browser-html-producer.js";
+import { register_delivery_document, type HostedDocumentLocus } from "../../internal/delivery-document.js";
 import { register_governed_document, write_document_quad } from "../../internal/governed-document.js";
 import { capture_document_click, capture_document_event, document_listener, type WritableDocumentLocation } from "../interactions/interactions.authoring.js";
 import { add_interaction } from "../interactions/interactions.js";
@@ -42,6 +43,7 @@ export function make_locus_stage<TMap extends LiveMap>(
     css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>) => Promise<void>,
   assertSubmissionAllowed: () => void,
   assertReadable: () => void,
+  authority: () => HostedDocumentLocus,
 ): Pick<import("../../types/locus.core.types.js").Locus<TMap>, "stage" | "doc" | "data" | "parts" | "admit"> {
   const observe = live_observation(assertReadable);
   const selected_document = (writer: Writer, name: string): Document => {
@@ -298,6 +300,10 @@ export function make_locus_stage<TMap extends LiveMap>(
           }),
         });
         register_governed_document(handle, document);
+        register_delivery_document(handle, { name, authority, assertCurrent() {
+          assertReadable();
+          if (require_livemap_library_internal(map, name) !== document) throw new Error("Stale Document handle.");
+        } });
         return handle;
       };
   const lib = (name: string) => {

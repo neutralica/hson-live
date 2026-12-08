@@ -61,6 +61,7 @@ type ActionRecord = PendingRecord | TerminalRecord;
 
 export type LocusActionExecuteRequest = Readonly<{
   clientId: ClientIdentity;
+  receiptScope?: string | undefined;
   requestId: LocusActionRequestId;
   ownerPrincipalId: string | undefined;
   actionName: string;
@@ -96,7 +97,7 @@ export type LocusActionStatusResult =
 
 export type LocusActionDedupeStore = Readonly<{
   execute: (request: LocusActionExecuteRequest) => Promise<LocusActionExecuteResult>;
-  status: (clientId: ClientIdentity, requestId: LocusActionRequestId, ownerPrincipalId: string | undefined) => LocusActionStatusResult;
+  status: (clientId: ClientIdentity, requestId: LocusActionRequestId, ownerPrincipalId: string | undefined, receiptScope?: string) => LocusActionStatusResult;
   debug: () => LocusActionDedupeDiagnostics;
   dispose: LocusDisposer;
 }>;
@@ -143,8 +144,9 @@ function fingerprint(actionName: string, payload: HsonDataValue | undefined): st
   return `${JSON.stringify(actionName)}|${payload === undefined ? "absent" : `present:${encode_hson_data_internal(payload)}`}`;
 }
 
-function client_request_key(clientId: ClientIdentity, requestId: LocusActionRequestId): string {
-  return `${clientId.length}:${clientId}${requestId}`;
+function client_request_key(clientId: ClientIdentity, requestId: LocusActionRequestId, receiptScope?: string): string {
+  const scope = receiptScope === undefined ? "" : `@${receiptScope.length}:${receiptScope}`;
+  return `${scope}${clientId.length}:${clientId}${requestId}`;
 }
 
 function valid_identity(value: string): boolean {
@@ -336,7 +338,7 @@ export function make_locus_action_dedupe_store(
     if (!valid_identity(request.clientId) || !valid_identity(request.requestId)) {
       return { ok: false, code: "LOCUS_ACTION_REQUEST_ID_MALFORMED", message: "Locus action request identity is malformed." };
     }
-    const key = client_request_key(request.clientId, request.requestId);
+    const key = client_request_key(request.clientId, request.requestId, request.receiptScope);
     const existing = lookup(key);
     if (disposed) return storeUnavailable;
     if (existing) {
@@ -409,9 +411,9 @@ export function make_locus_action_dedupe_store(
     };
   }
 
-  function status(clientId: ClientIdentity, requestId: LocusActionRequestId, ownerPrincipalId: string | undefined): LocusActionStatusResult {
+  function status(clientId: ClientIdentity, requestId: LocusActionRequestId, ownerPrincipalId: string | undefined, receiptScope?: string): LocusActionStatusResult {
     if (!valid_identity(clientId) || !valid_identity(requestId)) return Object.freeze({ ok: true, state: "unknown" });
-    const key = client_request_key(clientId, requestId);
+    const key = client_request_key(clientId, requestId, receiptScope);
     const record = lookup(key);
     if (record && record.ownerPrincipalId !== ownerPrincipalId) {
       return ownershipMismatch;

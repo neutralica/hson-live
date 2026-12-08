@@ -9,6 +9,7 @@ export type PreparedLocusAction = Readonly<{
 }>;
 
 export type LocusApplicationBinding = Readonly<{
+  applicationIdentity?: object;
   resolve: (name: string) => ((payload: HsonDataValue | undefined) => PreparedLocusAction) | undefined;
   accepting: () => boolean;
   track: () => () => void;

@@ -1,15 +1,17 @@
 import { is_browser_html_producer, type BrowserHtmlProducer } from "../../internal/browser-html-producer.js";
-import type { LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostHttpMethod, LiveHostRequestRoute } from "../../types/livehost.types.js";
+import type { LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostApplicationContext, LiveHostHttpMethod,
+  LiveHostRequestResult, LiveHostRequestRoute } from "../../types/livehost.types.js";
+import { is_delivery_document, select_delivery_document, type DeliveryDocument,
+  type HostedDocumentLocus } from "../../internal/delivery-document.js";
 import { create_application_actions } from "./livehost.actions.js";
 import { register_application_admission } from "../../internal/application-admission.js";
 
-type ResponseHandler = LiveHostRequestRoute["handle"];
-type HtmlProducer = BrowserHtmlProducer;
-type RequestHandler = ResponseHandler | HtmlProducer;
+type ResponseHandler = (request: Request, context: LiveHostApplicationContext) => LiveHostRequestResult | Promise<LiveHostRequestResult>;
+type RequestHandler = ResponseHandler | BrowserHtmlProducer | DeliveryDocument;
 type RequestTuple = readonly [path: string, handle: RequestHandler];
 
 function is_request_handler(value: unknown): value is RequestHandler {
-  return typeof value === "function";
+  return typeof value === "function" || is_delivery_document(value);
 }
 
 function is_request_tuple(value: unknown): value is RequestTuple {
@@ -19,7 +21,41 @@ function is_request_tuple(value: unknown): value is RequestTuple {
 export type LiveHostCreateInput<A extends LiveHostActionCatalog = LiveHostActionCatalog> = Omit<LiveHostApplication, "dispose"> &
   Partial<Pick<LiveHostApplication, "dispose">> & Readonly<{ actions?: A }>;
 
-/** An ordinary application with pre-bind authoring operations. */
+const documentRoutes = new WeakMap<LiveHostRequestRoute, DeliveryDocument | true>();
+type Deliver = (document: DeliveryDocument) => Promise<Response>;
+type RequestDispatch = (this: LiveHostRequestRoute, request: Request, context: LiveHostApplicationContext, deliver?: Deliver) =>
+  Response | Promise<Response>;
+const dispatchers = new WeakMap<LiveHostRequestRoute["handle"], RequestDispatch>();
+
+export function dispatch_livehost_request(route: LiveHostRequestRoute, handle: LiveHostRequestRoute["handle"],
+  request: Request, context: LiveHostApplicationContext, deliver?: Deliver): Response | Promise<Response> {
+  const dispatch = dispatchers.get(handle);
+  return dispatch === undefined ? Reflect.apply(handle, route, [request, context])
+    : dispatch.call(route, request, context, deliver);
+}
+
+function realize_route_result(result: LiveHostRequestResult, deliver?: Deliver): Response | Promise<Response> {
+  if (!is_delivery_document(result)) {
+    // Web Response adapters may originate in another realm or Fetch implementation.
+    if (result && typeof result === "object" && "status" in result && "headers" in result && "body" in result) return result;
+    throw new TypeError("LiveHost request handler must return a Response or an original Document.");
+  }
+  if (select_delivery_document(result).authority === undefined) {
+    return new Response(result.render(), { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+  if (deliver === undefined) throw new Error("Authoritative Document delivery requires an admitted hosted request.");
+  return deliver(result);
+}
+
+export function ordinary_document_route(route: LiveHostRequestRoute): boolean {
+  return documentRoutes.has(route);
+}
+
+export function direct_ordinary_authority(route: LiveHostRequestRoute): HostedDocumentLocus | undefined {
+  const direct = documentRoutes.get(route);
+  return direct === true || direct === undefined ? undefined : select_delivery_document(direct).authority?.();
+}
+
 function request_route(method: string, path: string, handler: RequestHandler): LiveHostRequestRoute {
   if (is_browser_html_producer(handler)) {
     return {
@@ -29,16 +65,26 @@ function request_route(method: string, path: string, handler: RequestHandler): L
       },
     };
   }
-  return { method, path, handle: handler };
+  const dispatch: RequestDispatch = function(request, context, deliver) {
+    const result = typeof handler === "function" ? handler.call(this, request, context) : handler;
+    if (result && typeof result === "object" && "then" in result) {
+      return Promise.resolve(result).then(value => realize_route_result(value, deliver));
+    }
+    return realize_route_result(result, deliver);
+  };
+  const route: LiveHostRequestRoute = { method, path, handle(request, context) { return dispatch.call(this, request, context); } };
+  dispatchers.set(route.handle, dispatch);
+  if (typeof handler === "function") documentRoutes.set(route, true);
+  else if (select_delivery_document(handler).authority !== undefined) documentRoutes.set(route, handler);
+  return route;
 }
 
 function http_method(method: string, destination?: LiveHostRequestRoute[]): LiveHostHttpMethod {
-  function construct(path: string, handle: ResponseHandler): LiveHostRequestRoute;
-  function construct(path: string, render: HtmlProducer): LiveHostRequestRoute;
+  function construct(path: string, handle: RequestHandler): LiveHostRequestRoute;
   function construct(route: RequestTuple, ...routes: readonly RequestTuple[]): readonly LiveHostRequestRoute[];
   function construct(...args: unknown[]): LiveHostRequestRoute | readonly LiveHostRequestRoute[] {
     if (typeof args[0] === "string") {
-      if (!is_request_handler(args[1])) throw new TypeError("LiveHost route handler must be a function.");
+      if (!is_request_handler(args[1])) throw new TypeError("LiveHost route requires a handler or an original Document.");
       const route = request_route(method, args[0], args[1]);
       destination?.push(route);
       return route;

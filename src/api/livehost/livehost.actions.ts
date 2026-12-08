@@ -5,6 +5,15 @@ import { locus_application_port, type LocusApplicationBinding, type LocusApplica
   type PreparedLocusAction } from "../../internal/application-actions.js";
 import type { LiveHost, LiveHostActionCatalog, LiveHostActionContext } from "../../types/livehost.types.js";
 import type { Locus } from "../../types/locus.types.js";
+import { application_admission } from "../../internal/application-admission.js";
+import type { LiveHostApplication } from "../../types/livehost.types.js";
+
+const boundLoci = new WeakMap<AbortSignal, () => readonly Locus[]>();
+
+export function bound_application_loci(application: LiveHostApplication): readonly Locus[] {
+  const admission = application_admission(application);
+  return admission === undefined ? [] : boundLoci.get(admission)?.() ?? [];
+}
 
 type CapturedAction = Readonly<{ target: "host"; run: (payload: HsonDataValue | undefined) => unknown }>
   | Readonly<{ target: "locus"; prepare: (payload: HsonDataValue | undefined) => PreparedLocusAction }>;
@@ -63,6 +72,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
 ): Pick<LiveHost<A>, "actions" | "bind" | "dispose"> {
   const catalog = capture_actions(entries, Object.freeze({ applicationName }));
   const bindings = new Map<Locus, { port: LocusApplicationPort; release: () => void }>();
+  boundLoci.set(admission.signal, () => [...bindings.keys()]);
   const active = new Set<Promise<void>>();
   let disposed: Promise<void> | undefined;
 
@@ -78,6 +88,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   }
 
   const binding: LocusApplicationBinding = {
+    applicationIdentity: admission.signal,
     accepting: () => !admission.signal.aborted,
     track,
     resolve(name) {
