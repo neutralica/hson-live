@@ -399,6 +399,57 @@ await check("retained session and admitted action own independent activity block
   locus.dispose();
 });
 
+await check("server Session authorization retains registry residency through settlement", async () => {
+  for (const outcome of ["create", "reject", "dispose"] as const) {
+    const entered = deferred(), finish = deferred();
+    const registry = create_livehost_locus_registry_internal({
+      maxLoci: 1, idleMs: 0, automaticSweep: false,
+      create: () => create_locus_fixture({
+        ...authority_definitions_from_map_fixture(make_map(), test_application_catalog(make_map())),
+        async authorizeProjection() {
+          entered.resolve();
+          await finish.promise;
+          if (outcome === "reject") throw new Error("authorization rejected");
+          return { libraries: ["state"] };
+        },
+      }),
+    });
+    try {
+      const acquired = await registry.acquire("pending");
+      assert.ok(acquired.ok);
+      const { locus, release } = acquired.value;
+      const pending = locus.session.create({ libraries: ["state"] });
+      void pending.catch(() => {});
+      await entered.promise;
+      release();
+      assert.equal((await registry.evict("pending")).status, "busy");
+      if (outcome === "dispose") locus.dispose();
+      finish.resolve();
+      if (outcome === "create") {
+        const session = await pending;
+        assert.equal(locus.activity.snapshot().retainedSessionCount, 1);
+        assert.equal(session.revoke(), true);
+      } else await assert.rejects(pending);
+      assert.equal(locus.activity.snapshot().blockerCount, 0);
+      if (outcome !== "dispose") assert.equal((await registry.evict("pending")).status, "evicted");
+    } finally {
+      finish.resolve();
+      await registry.dispose();
+    }
+  }
+});
+
+await check("revoking during retained Session activity publication releases both holds", async () => {
+  const locus = hsonLiveMap.locus.create({ state: { json: 0 } }, { sessionId: "during-retention" });
+  const stop = locus.activity.onChange(snapshot => {
+    if (snapshot.retainedSessionCount === 1) locus.session.get("during-retention")?.revoke();
+  });
+  try {
+    await assert.rejects(locus.session.create({ libraries: [] }));
+    assert.equal(locus.activity.snapshot().blockerCount, 0);
+  } finally { stop(); locus.dispose(); }
+});
+
 await check("submitted Library admissions retain registry residency through settlement", async () => {
   const registry = create_livehost_locus_registry_internal({
     maxLoci: 1, idleMs: 0, automaticSweep: false,

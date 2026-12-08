@@ -1,6 +1,7 @@
 import { is_browser_html_producer, type BrowserHtmlProducer } from "../../internal/browser-html-producer.js";
 import type { LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostHttpMethod, LiveHostRequestRoute } from "../../types/livehost.types.js";
 import { create_application_actions } from "./livehost.actions.js";
+import { register_application_admission } from "../../internal/application-admission.js";
 
 type ResponseHandler = LiveHostRequestRoute["handle"];
 type HtmlProducer = BrowserHtmlProducer;
@@ -55,18 +56,21 @@ function http_method(method: string, destination?: LiveHostRequestRoute[]): Live
 function create<const A extends LiveHostActionCatalog = {}>(input: LiveHostCreateInput<A>): LiveHost<A> {
   const requests = [...(input.requests ?? [])];
   const ready = input.ready?.bind(input);
-  return {
+  const admission = new AbortController();
+  const application: LiveHost<A> = {
     name: input.name,
     requests,
     ...(input.connections === undefined ? {} : { connections: [...input.connections] }),
     ...(ready === undefined ? {} : { ready }),
-    ...create_application_actions(input.name, input.actions, input.dispose?.bind(input)),
+    ...create_application_actions(input.name, input.actions, input.dispose?.bind(input), admission),
     add(...routes) { requests.push(...routes); },
     GET: http_method("GET", requests),
     POST: http_method("POST", requests),
     PUT: http_method("PUT", requests),
     DELETE: http_method("DELETE", requests),
   };
+  register_application_admission(application, admission.signal);
+  return application;
 }
 
 export const hsonLiveHost = Object.freeze({

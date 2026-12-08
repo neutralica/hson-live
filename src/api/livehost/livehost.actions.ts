@@ -59,15 +59,15 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   applicationName: string,
   entries: A | undefined,
   disposeResources: (() => void | Promise<void>) | undefined,
+  admission: AbortController,
 ): Pick<LiveHost<A>, "actions" | "bind" | "dispose"> {
   const catalog = capture_actions(entries, Object.freeze({ applicationName }));
   const bindings = new Map<Locus, { port: LocusApplicationPort; release: () => void }>();
   const active = new Set<Promise<void>>();
-  let accepting = true;
   let disposed: Promise<void> | undefined;
 
   function assertAccepting(): void {
-    if (!accepting) throw new Error("The Application has closed Action admission.");
+    if (admission.signal.aborted) throw new Error("The Application has closed Action admission.");
   }
 
   function track(): () => void {
@@ -78,7 +78,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   }
 
   const binding: LocusApplicationBinding = {
-    accepting: () => accepting,
+    accepting: () => !admission.signal.aborted,
     track,
     resolve(name) {
       const entry = catalog.get(name);
@@ -124,12 +124,12 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
     },
     dispose() {
       if (disposed !== undefined) return disposed;
-      accepting = false;
       disposed = Promise.all(active).then(async () => {
         for (const { release } of bindings.values()) release();
         bindings.clear();
         await disposeResources?.();
       });
+      admission.abort();
       return disposed;
     },
   };

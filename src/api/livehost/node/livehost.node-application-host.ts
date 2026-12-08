@@ -4,6 +4,7 @@ import { createSecureServer, Http2ServerRequest, Http2ServerResponse, type Serve
 import type { Socket } from "node:net";
 import { Duplex, Readable } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
+import { application_admission } from "../../../internal/application-admission.js";
 import type {
   LiveHostRuntime,
   LiveHostApplication,
@@ -299,12 +300,17 @@ async function dispose_applications(applications: readonly LiveHostApplication[]
 async function bounded_policy<T>(
   run: () => NodePolicyResult<T> | Promise<NodePolicyResult<T>>,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<NodePolicyResult<T>> {
+  const closed: NodePolicyRejection = { ok: false, status: 503, code: "NODE_HOST_ADMISSION_CLOSED" };
+  if (signal?.aborted) return closed;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancellation: Disposable | undefined;
   try {
     return await Promise.race([
-      Promise.resolve().then(run),
+      Promise.resolve().then(() => signal?.aborted ? closed : run()),
       new Promise<NodePolicyRejection>((resolve) => {
+        if (signal !== undefined) cancellation = addAbortListener(signal, () => resolve(closed));
         timer = setTimeout(
           () => resolve({ ok: false, status: 408, code: "NODE_HOST_POLICY_TIMEOUT" }),
           timeoutMs,
@@ -315,6 +321,7 @@ async function bounded_policy<T>(
     return { ok: false, status: 403, code: "NODE_HOST_POLICY_FAILED" };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    cancellation?.[Symbol.dispose]();
   }
 }
 
@@ -723,15 +730,17 @@ async function prepare_application_host(config: Readonly<{
   const authorize = async (
     application: LiveHostApplication,
     normalized: NodeRequestContext,
+    admission?: AbortSignal,
   ): Promise<NodePolicyResult<LiveHostPrincipal>> => {
     const policy = security_for(application);
-    const origin = await bounded_policy(() => policy.origin(normalized), limits.handshakeTimeoutMs);
+    const origin = await bounded_policy(() => policy.origin(normalized), limits.handshakeTimeoutMs, admission);
     if (!origin.ok) return origin;
-    const authenticated = await bounded_policy(() => policy.authenticate(normalized), limits.handshakeTimeoutMs);
+    const authenticated = await bounded_policy(() => policy.authenticate(normalized), limits.handshakeTimeoutMs, admission);
     if (!authenticated.ok) return authenticated;
     const authorized = await bounded_policy(
       () => policy.authorize(normalized, authenticated.value),
       limits.handshakeTimeoutMs,
+      admission,
     );
     return authorized.ok ? authenticated : authorized;
   };
@@ -846,30 +855,36 @@ async function prepare_application_host(config: Readonly<{
         reject_http(response, normalized);
         return;
       }
-      const authorization = await authorize(registered.application, normalized.value);
-      if (response.destroyed) return;
-      if (!authorization.ok) {
-        log_rejection(registered.application, normalized.value, "http", authorization);
-        reject_http(response, authorization);
-        return;
-      }
-      log({
-        type: "http-dispatch",
-        application: registered.application.name,
-        route: key,
-        correlationId: normalized.value.correlationId,
-        transport: "http",
-        proxyInterpretation: normalized.value.proxyInterpretation,
-        outcome: "accepted",
-      });
       const lifetime = bind_request_cancellation(request, response);
       activeRequests.add(lifetime);
       try {
+        const appAdmission = application_admission(registered.application);
+        const admission = appAdmission === undefined ? lifetime.signal : AbortSignal.any([lifetime.signal, appAdmission]);
+        const authorization = await authorize(registered.application, normalized.value, admission);
+        if (response.destroyed) return;
+        if (!authorization.ok) {
+          log_rejection(registered.application, normalized.value, "http", authorization);
+          reject_http(response, authorization);
+          return;
+        }
+        log({
+          type: "http-dispatch",
+          application: registered.application.name,
+          route: key,
+          correlationId: normalized.value.correlationId,
+          transport: "http",
+          proxyInterpretation: normalized.value.proxyInterpretation,
+          outcome: "accepted",
+        });
         const webRequest = make_web_request(request, normalized.value.url, lifetime.signal);
-        const webResponse = await registered.route.handle(
-          webRequest,
-          application_context(normalized.value, authorization.value),
-        );
+        const context = application_context(normalized.value, authorization.value);
+        const handle = registered.route.handle;
+        // Logger, policy and route accessors may all reenter disposal.
+        if (!operational || stopping || admission.aborted) {
+          if (!response.destroyed) reject_http(response, { ok: false, status: 503, code: "NODE_HOST_ADMISSION_CLOSED" });
+          return;
+        }
+        const webResponse = await Reflect.apply(handle, registered.route, [webRequest, context]);
         await write_web_response(response, webResponse, request.method === "HEAD");
       } catch (error) {
         // The local-app runner pipes stderr, but does not install an event logger.

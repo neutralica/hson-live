@@ -122,7 +122,10 @@ export function create_registry_locus_internal<
   const retainedSessionReleases = new Map<string, () => void>();
   const stopSessionActivity = authority.sessions.onChange((event) => {
     if (event.kind === "attached" && event.session.resumable && !retainedSessionReleases.has(event.session.sessionId)) {
-      retainedSessionReleases.set(event.session.sessionId, activity.acquire("session"));
+      const release = activity.acquire("session");
+      // An activity observer may synchronously revoke this newly retained Session.
+      if (authority.sessions.key(event.session.sessionId) === undefined) release();
+      else retainedSessionReleases.set(event.session.sessionId, release);
       return;
     }
     if (event.kind !== "expired" && event.kind !== "revoked") return;
@@ -268,11 +271,17 @@ export function create_registry_locus_internal<
     session: Object.freeze({
       create: async (scope: import("../../types/locus.types.js").LocusRequestedProjection,
         creation?: import("../../types/locus.types.js").LocusSessionCreateOptions) => {
-        const id = await authority.create_session(scope, creation);
-        const session = retained_session(id);
-        if (session === undefined) throw new LocusProjectionUnavailableError();
-        serverCreated.add(session);
-        return session;
+        const pending = authority.create_session(scope, creation);
+        // Session establishment is a queued authority mutation until custody
+        // transfers to the retained Session and its own lifetime hold.
+        const release = activity.acquire("mutation");
+        try {
+          const id = await pending;
+          const session = retained_session(id);
+          if (session === undefined) throw new LocusProjectionUnavailableError();
+          serverCreated.add(session);
+          return session;
+        } finally { release(); }
       },
       get: retained_session,
       debug: authority.sessions.debug,
