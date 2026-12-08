@@ -1,10 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync,
-  renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
-import { resolve } from "node:path";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync,
+  renameSync, rmdirSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { basename, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { certificationGitEnvironment, certificationTools, installedToolVersions } from "./validation-certification.mjs";
-import { nativePassed, outputsPassed, validationJob } from "./validation-job.mjs";
+import { isDeepStrictEqual } from "node:util";
+import { phasePassed, validationJob } from "./validation-job.mjs";
+import { activePath, evidenceProgram, finalizedRun, latestPath, latestRun, readLineage,
+  retainedPhase, snapshotInputs, validRun } from "./validation-evidence.mjs";
 import { requiredPhases } from "./validation.mjs";
 
 function git(cwd, ...args) {
@@ -48,12 +51,22 @@ export function prepareCommit(repository, commit, checkout) {
 
 export function completedSchedule(required, steps) {
   return Array.isArray(steps) && required.length > 0 && steps.length === required.length &&
-    required.every(({ name, native, files, outputs = [] }, index) => {
-      const step = steps[index];
-      return step?.name === name && step.status === "passed" && step.exitCode === 0 && step.signal === null &&
-        (!native || (nativePassed(step.completion) && step.completion.files === files)) &&
-        outputsPassed(outputs, step.artifacts);
-    });
+    required.every((phase, index) => phasePassed(phase, steps[index]));
+}
+
+const legacyPrograms = ["scripts/validation.mjs", "scripts/run-node-tests.mjs", "editors/vscode-hson/scripts/build-tests.mjs"];
+const evidencePrograms = [...legacyPrograms, evidenceProgram, "scripts/certify.mjs",
+  "scripts/validation-job.mjs", "scripts/validation-certification.mjs"];
+const reportsAt = repository => resolve(git(repository, "rev-parse", "--path-format=absolute", "--git-common-dir"), "validation-reports");
+const pathsAt = (cwd, tree) => git(cwd, "ls-tree", "-r", "--name-only", "-z", tree).split("\0").filter(Boolean);
+const programsMatch = (cwd, commit, programs) => programs.every(program => {
+  const local = fileURLToPath(new URL("../" + program, import.meta.url));
+  return git(cwd, "rev-parse", commit + ":" + program) === git(cwd, "hash-object", "--no-filters", "--", local);
+});
+
+function writeAtomic(file, value) {
+  writeFileSync(file + ".tmp", value, { mode: 0o600 });
+  renameSync(file + ".tmp", file);
 }
 
 // The caller's validation program must match the one at the target. Derive
@@ -66,30 +79,61 @@ export async function promotionEligibility(report, { cwd = process.cwd(), target
     const commit = commitAt(cwd, target);
     const tree = git(cwd, "rev-parse", commit + "^{tree}");
     if (report.commit !== commit || report.tree !== tree) return false;
-    for (const program of ["scripts/validation.mjs", "scripts/run-node-tests.mjs", "editors/vscode-hson/scripts/build-tests.mjs"]) {
-      const local = fileURLToPath(new URL("../" + program, import.meta.url));
-      if (git(cwd, "rev-parse", commit + ":" + program) !== git(cwd, "hash-object", "--no-filters", "--", local)) return false;
-    }
-    const trackedPaths = git(cwd, "ls-tree", "-r", "--name-only", "-z", tree).split("\0").filter(Boolean);
-    return completedSchedule(await requiredPhases({ root: cwd, trackedPaths }), report.steps);
+    const trackedPaths = pathsAt(cwd, tree);
+    const resumable = trackedPaths.includes(evidenceProgram);
+    if (!programsMatch(cwd, commit, resumable ? evidencePrograms : legacyPrograms)) return false;
+    const required = await requiredPhases({ root: cwd, trackedPaths });
+    if (!completedSchedule(required, report.steps)) return false;
+    if (!resumable) return report.run === undefined && report.steps.every(step => step.execution !== "retained");
+    const reports = reportsAt(cwd);
+    return !existsSync(activePath(reports, commit)) && report.run === latestRun(reports, commit) &&
+      isDeepStrictEqual(report, readLineage(reports, report.run, commit, tree, required));
   } catch {
     return false;
   }
 }
 
-export async function certify(ref, cwd = process.cwd()) {
+export async function certify(ref, cwd = process.cwd(), resume) {
   if (process.platform === "win32") throw Error("Certification requires POSIX process-group supervision");
+  if (resume !== undefined && !validRun(resume)) throw Error("Expected a certification run ID");
   const repository = git(cwd, "rev-parse", "--show-toplevel");
   const commit = commitAt(repository, ref);
-  const reports = resolve(git(repository, "rev-parse", "--path-format=absolute", "--git-common-dir"), "validation-reports");
+  const tree = git(repository, "rev-parse", commit + "^{tree}");
+  const trackedPaths = pathsAt(repository, tree);
+  const resumable = trackedPaths.includes(evidenceProgram);
+  if (resume !== undefined && !resumable) throw Error("The candidate does not support certification continuation");
+  if (resumable && !programsMatch(repository, commit, evidencePrograms)) {
+    throw Error("Use the certification program matching the target commit");
+  }
+  const reports = reportsAt(repository);
   mkdirSync(reports, { recursive: true, mode: 0o700 });
+  if (!resumable) return runCertification({ ref, repository, commit, tree, reports });
+
+  const required = await requiredPhases({ root: repository, trackedPaths });
+  const lock = activePath(reports, commit);
+  try { mkdirSync(lock, { mode: 0o700 }); }
+  catch (error) {
+    if (error.code === "EEXIST") throw Error("A certification attempt already owns this candidate: " + lock);
+    throw error;
+  }
+  try {
+    const parent = resume === undefined ? undefined : readLineage(reports, resume, commit, tree, required);
+    if (parent && resume !== latestRun(reports, commit)) {
+      throw Error("Continue the latest certification attempt for this candidate");
+    }
+    return await runCertification({ ref, repository, commit, tree, reports, required, parent });
+  } finally {
+    rmdirSync(lock);
+  }
+}
+
+async function runCertification({ ref, repository, commit, tree, reports, required, parent }) {
   const directory = mkdtempSync(resolve(reports, new Date().toISOString().replaceAll(":", "-") + "-"));
   const receipt = resolve(directory, "certification.json");
-  const report = { scope: "full", requested: ref, commit, startedAt: new Date().toISOString(), status: "running", exitCode: 1 };
-  const save = () => {
-    writeFileSync(receipt + ".tmp", JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
-    renameSync(receipt + ".tmp", receipt);
-  };
+  const report = { scope: "full", requested: ref, commit, tree, startedAt: new Date().toISOString(), status: "running", exitCode: 1 };
+  if (required) report.run = basename(directory);
+  if (parent) report.continues = parent.run;
+  const save = () => writeAtomic(receipt, JSON.stringify(report, null, 2) + "\n");
   let temporary, log, job, bootstrapInterrupted;
   const interruptBootstrap = signal => () => { bootstrapInterrupted ??= signal; };
   const onInt = interruptBootstrap("SIGINT"), onTerm = interruptBootstrap("SIGTERM");
@@ -99,18 +143,25 @@ export async function certify(ref, cwd = process.cwd()) {
     temporary = realpathSync(mkdtempSync("/tmp/hson-cert-"));
     const root = resolve(temporary, "src");
     report.checkout = root;
-    report.tree = git(repository, "rev-parse", commit + "^{tree}");
     save();
+    if (report.run) writeAtomic(latestPath(reports, commit), report.run + "\n");
     console.log("Certifying " + commit + " (" + report.tree + ") in " + directory);
     const checked = prepareCommit(repository, commit, root);
     if (checked.tree !== report.tree) throw Error("Resolved Git tree changed before checkout");
     const tools = certificationTools(root, temporary);
     report.toolchain = { ...tools.toolchain, git: git(root, "--version") };
     log = openSync(resolve(directory, "run.log"), "w", 0o600);
+    const previous = new Map(parent?.steps.map(step => [step.name, step]));
     job = validationJob({ root, log, environment: tools.environment, assertSource: checked.verify,
+      evidence: required && (({ name, command, args, retain, archives, env }) => {
+        const inputs = snapshotInputs(root, command, args, retain, archives, env);
+        const prior = previous.get(name);
+        return { inputs, retained: inputs && prior?.status === "passed" && prior.inputs === inputs
+          ? retainedPhase(prior, parent) : undefined };
+      }),
       print(message) { console.log(message); writeSync(log, message + "\n"); } });
     const candidate = await import(pathToFileURL(resolve(root, "scripts/validation.mjs")));
-    const required = await candidate.requiredPhases({ root });
+    required ??= await candidate.requiredPhases({ root });
     if (bootstrapInterrupted) throw Error("Interrupted: " + bootstrapInterrupted);
     report.hosts = await candidate.validate({ root, job, npm: tools.npmScript, probeHosts: tools.probeHosts, full: true });
     report.packages = installedToolVersions(root);
@@ -125,6 +176,7 @@ export async function certify(ref, cwd = process.cwd()) {
     console.error(report.error);
   } finally {
     report.steps = job?.steps ?? [];
+    if (job?.compromised) report.compromised = job.compromised;
     if (log !== undefined) closeSync(log);
     try {
       if (temporary) rmSync(temporary, { recursive: true, force: true });
@@ -141,6 +193,12 @@ export async function certify(ref, cwd = process.cwd()) {
     }
     report.status = interrupted ? "interrupted" : report.exitCode === 0 ? "passed" : "failed";
     report.endedAt = new Date().toISOString();
+    if (report.run && report.status === "passed" && !finalizedRun(report, required, parent)) {
+      report.status = "failed";
+      report.exitCode = 1;
+      report.error = "Required certification evidence could not be verified";
+      console.error(report.error);
+    }
     try { save(); }
     finally {
       job?.close();
@@ -152,6 +210,9 @@ export async function certify(ref, cwd = process.cwd()) {
   return report.exitCode;
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  if (process.argv.length !== 3) throw Error("Usage: npm run check:certify -- <commit-or-ref>");
-  process.exitCode = await certify(process.argv[2]);
+  const [ref, flag, run, ...extra] = process.argv.slice(2);
+  if (!ref || extra.length || (flag !== undefined && (flag !== "--resume" || !run))) {
+    throw Error("Usage: npm run check:certify -- <commit-or-ref> [--resume <run-id>]");
+  }
+  process.exitCode = await certify(ref, process.cwd(), run);
 }

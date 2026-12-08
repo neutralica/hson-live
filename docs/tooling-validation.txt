@@ -31,6 +31,28 @@ current intended target. Use the validation program matching the target commit
 for this check. Artifact promotion requires its own authorization and a match
 to the tested archive digest.
 
+To continue the latest cleanly finalized attempt for an exact candidate, use
+the run directory name from its report:
+
+    npm run check:certify -- <commit-or-ref> --resume <run-id>
+
+Use the committed certification program matching the candidate. A continuation
+starts with a fresh owned checkout and rebuilds its prerequisites. The root
+source project check and packed Node family may retain positive evidence when
+the relevant installed and emitted bytes, archive digests and local execution
+conditions match. Graphical phases, including installed VSIX consumers, run
+again with the current prepared artifact. Unmatched, unsuccessful and blocked
+phases require fresh execution. The candidate's latest attempt controls
+continuation and promotion, including after a subsequent unsuccessful run.
+The receipt distinguishes executed phases from retained ones and identifies the
+original execution run. Keep each receipt in the continuation chain.
+
+A hard kill may leave an active-attempt directory named .active-<commit> in
+validation-reports. Confirm the invocation and its owned processes have ended
+and remove its orphaned checkout before removing that empty directory. A
+running or interrupted receipt cannot serve as a continuation parent. Use
+conventional full certification after recovering such an attempt.
+
 Certification installs root and editor dependencies once each from their
 lockfiles and gives each build, fixture action and package one output owner.
 Prepared bytes are shared by readers. The tests that write or invalidate

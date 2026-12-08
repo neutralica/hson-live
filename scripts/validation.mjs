@@ -25,10 +25,10 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
     ...options, native: true, needs,
   });
   const family = (name, needs, options) => native("node:" + name, [name], needs, options);
-  const host = (name, file, needs, { typescript = false, args = [], env, timeout = 180_000 } = {}) =>
-    native(name, ["--host-file", typescript ? "typescript" : "javascript", file, ...args], needs, { env, timeout });
-  const projects = (name, mode, paths, needs) =>
-    host(name, projectCheck, needs, { args: [mode, ...paths] });
+  const host = (name, file, needs, { typescript = false, args = [], env, retain, timeout = 180_000 } = {}) =>
+    native(name, ["--host-file", typescript ? "typescript" : "javascript", file, ...args], needs, { env, retain, timeout });
+  const projects = (name, mode, paths, needs, retain) =>
+    host(name, projectCheck, needs, { args: [mode, ...paths], retain });
   const hosts = await probeHosts(new Set(["chrome", "loopback-listener", ...(full ? ["vscode"] : [])]));
   const capability = name => ({ name, status: hosts[name]?.status === "available" ? "passed" : "unavailable",
     reason: hosts[name]?.reason ?? name + " is unavailable" });
@@ -37,7 +37,7 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   const rootInstall = full ? await install("install-root", ".") : installed("install-root", ".");
   const editorInstall = full ? await install("install-editor", editor) : installed("install-editor", editor);
   await family("standalone", []);
-  await projects("check:source", "typescript", ["tsconfig.json"], [rootInstall]);
+  await projects("check:source", "typescript", ["tsconfig.json"], [rootInstall], ["node_modules"]);
   await projects("check:tooling", "typescript", ["scripts/tsconfig.json"], [rootInstall]);
 
   const dist = await script("build", [rootInstall], ["dist/index.js", "dist/index.d.ts", "dist/hson-schema.mjs",
@@ -70,7 +70,9 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   await host("test:document-css-reconciliation-browser", "scripts/run-document-css-reconciliation-browser.mjs", [rootInstall, chrome, loopback]);
   await host("test:livetree-form-properties-browser", "scripts/run-livetree-form-properties-browser.mjs", [rootInstall, chrome, loopback]);
   await family("dist", [dist]);
-  await family("packed", [tarball]);
+  // The packed readers also invoke the compiled CLI and the locked local
+  // toolchain. Other readers may depend on generated plans or native hosts.
+  await family("packed", [tarball, dist, rootInstall], { retain: ["node_modules", "dist"] });
   await family("fixtures", [fixtures]);
   await family("editor-dist", [dist, editorInstall]);
   if (!full) return hosts;
@@ -134,11 +136,11 @@ export async function requiredPhases({ root, trackedPaths }) {
   const entrypointNames = trackedPaths?.flatMap(path => /^tests\/entrypoints\/([^/]+)$/.exec(path)?.[1] ?? []);
   const editorPaths = trackedPaths?.filter(path => path.startsWith(editor + "/")).map(path => path.slice(editor.length + 1));
   await validate({ root, entrypointNames, full: true, npm: "npm", probeHosts: async () => ({}),
-    job: { async run(name, _command, [, option, group], { native = false, outputs = [] }) {
+    job: { async run(name, _command, [, option, group], { native = false, outputs = [], needs = [], retain }) {
       const files = !native ? undefined : option === "--host-file" ? 1
         : option === "--editor" ? editorNodeFiles(group, resolve(root, editor), editorPaths).length
         : discoverNodeTests(option, root, trackedPaths).length;
-      phases.push({ name, native, files, outputs });
+      phases.push({ name, native, files, outputs, needs: needs.map(need => need.name), retain });
       return { name, status: "passed" };
     } },
   });

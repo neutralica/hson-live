@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { accessSync, constants, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { accessSync, constants, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import { devNull, release } from "node:os";
 import { delimiter, dirname, isAbsolute, resolve } from "node:path";
@@ -9,10 +9,13 @@ export const certificationGitEnvironment = {
   GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull, GIT_ATTR_NOSYSTEM: "1",
 };
 
-function findExecutable(names, paths) {
+export function findExecutable(names, paths) {
   for (const name of names) {
     for (const file of isAbsolute(name) ? [name] : paths.map(path => resolve(path, name))) {
-      try { accessSync(file, constants.X_OK); return file; }
+      try {
+        accessSync(file, constants.X_OK);
+        if (statSync(file).isFile()) return file;
+      }
       catch { /* Continue to the next standard location. */ }
     }
   }

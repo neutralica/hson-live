@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { statSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
@@ -60,6 +61,10 @@ async function runChild(command, args, { cwd, env, log, native, timeout, supervi
 
 const archive = path => /\.(?:tgz|vsix)$/.test(path);
 
+export function archiveInputs(needs) {
+  return needs.flatMap(need => (need.artifacts ?? []).filter(receipt => archive(receipt.path)));
+}
+
 function outputReceipts(root, outputs) {
   return outputs.map(path => {
     const file = resolve(root, path);
@@ -84,7 +89,14 @@ export function nativePassed(receipt) {
     receipt.files > 0 && receipt.files === receipt.passed;
 }
 
-export function validationJob({ root, environment, log = "inherit", print = console.log, assertSource = () => {} }) {
+export function phasePassed({ name, native, files, outputs = [] }, step) {
+  return step?.name === name && step.status === "passed" && step.exitCode === 0 && step.signal === null &&
+    (!native || (nativePassed(step.completion) && step.completion.files === files)) &&
+    outputsPassed(outputs, step.artifacts);
+}
+
+export function validationJob({ root, environment, log = "inherit", print = console.log, assertSource = () => {},
+  evidence }) {
   if (process.platform === "win32") throw Error("Validation requires POSIX process-group supervision");
   const steps = [];
   let interrupted, active, compromised;
@@ -102,6 +114,7 @@ export function validationJob({ root, environment, log = "inherit", print = cons
   return {
     steps,
     get interrupted() { return interrupted; },
+    get compromised() { return compromised; },
     get exitCode() {
       return interrupted === "SIGINT" ? 130 : interrupted ? 143
         : Number(!steps.length || steps.some(step => step.status !== "passed"));
@@ -109,19 +122,40 @@ export function validationJob({ root, environment, log = "inherit", print = cons
     close() {
       for (const [signal, listen] of handlers) process.removeListener(signal, listen);
     },
-    async run(name, command, args, { needs = [], outputs = [], native = false, timeout, env = {} } = {}) {
+    async run(name, command, args, { needs = [], outputs = [], native = false, timeout, env = {}, retain } = {}) {
       if (interrupted) return outcome(name, "interrupted", interrupted);
       if (compromised) return outcome(name, "blocked", compromised);
       const unavailable = needs.find(need => need.status === "unavailable");
       const blocked = needs.filter(need => need.status !== "passed" && need.status !== "unavailable");
       if (blocked.length) return outcome(name, "blocked", blocked.map(need => need.name).join(", "));
       if (unavailable) return outcome(name, "unavailable", unavailable.reason);
+      const archives = archiveInputs(needs);
+      if (archives.length) {
+        try {
+          if (!isDeepStrictEqual(outputReceipts(root, archives.map(receipt => receipt.path)), archives)) {
+            return outcome(name, "blocked", "Prepared archive changed");
+          }
+        } catch (error) {
+          return outcome(name, "blocked", error.message);
+        }
+      }
       const started = Date.now();
+      const childEnv = { ...environment(name), ...env, PWD: root, INIT_CWD: root };
+      const { inputs, retained } = retain && !outputs.length && !Object.keys(env).length
+        ? evidence?.({ name, command, args, retain, archives, env: childEnv }) ?? {}
+        : {};
+      if (retained) {
+        try { assertSource(); }
+        catch (error) { return outcome(name, "failed", compromised = "Source verification failed: " + error.message); }
+        steps.push(retained);
+        print(name + " retained from " + retained.retainedFrom);
+        return retained;
+      }
       print("\n" + name + " " + JSON.stringify([command, ...args]));
       let status = "failed", reason, result, artifacts, completion;
       try {
         result = await runChild(command, args, {
-          cwd: root, env: { ...environment(name), ...env, PWD: root, INIT_CWD: root }, log, native, timeout,
+          cwd: root, env: childEnv, log, native, timeout,
           supervise(stop) { active = stop; if (interrupted) active?.(); },
         });
         const { code, signal, launchError, timedOut, leftover, cleanupError, messages } = result;
@@ -147,7 +181,8 @@ export function validationJob({ root, environment, log = "inherit", print = cons
       catch (error) { status = "failed"; reason = compromised = "Source verification failed: " + error.message; }
       return Object.assign(outcome(name, status, reason), {
         wallMs: Date.now() - started, exitCode: result?.code, signal: result?.signal,
-        processId: result?.processId, completion, artifacts,
+        execution: "executed", processId: result?.processId, completion, artifacts,
+        ...(inputs && { inputs }), ...(archives.length && { archives }),
       });
     },
   };
