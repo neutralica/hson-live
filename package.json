@@ -207,7 +207,7 @@
   "dependencies": {
     "@federicocarboni/saxe": "0.8.0",
     "@types/ws": "^8.18.1",
-    "dompurify": "^3.4.15",
-    "ws": "^8.21.1"
+    "dompurify": "^3.5.0",
+    "ws": "^8.23.0"
   }
 }
