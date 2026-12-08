@@ -8,9 +8,10 @@ It reads only that document and its CSS. [Governed admission](livemap/api-livema
 performs authored completion and browser-compatibility validation before publication;
 rendering does not supply a missing page shell.
 
-Direct rendering supports scoped Part documents too. Public local `capture()`/`cut()`
-and full-authority `locus.cut()` currently reject scoped documents; their supported
-public transfer/continuation path is authorized hosted `session.now()`.
+Direct rendering supports scoped Part Documents. Public local `capture()` and
+`cut()` reject them. `locus.cut()` can save scoped Documents for application
+restoration, and authorized `session.now()` prepares them for hosted delivery
+or continuation.
 
 For transferable flat local state, use a coherent selection:
 

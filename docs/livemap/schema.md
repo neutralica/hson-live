@@ -1,14 +1,13 @@
 # Standalone canonical Hson validation
 
 ```ts
-import { Hson, type HsonDataValue, type JsonFromSchema } from "hson-live/hson";
+import { Hson } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
 
 const UserSchema = Hson.schema`<hson:schema:data <object <'user' <object <'age' <number>>>>>>`;
-type UserJson = JsonFromSchema<typeof UserSchema>;
 const source = Hson.data`<user <age 37>>`;
-const user: HsonDataValue<typeof UserSchema> = UserSchema.certify(Hson.data.fromSource(source));
-const view: UserJson = user.materialize(); // { user: { age: 37 } }
+const user = UserSchema.certify(Hson.data.fromSource(source));
+const view = user.materialize(); // { user: { age: 37 } }
 const same = UserSchema.certify(user); // same === user
 
 const map = hsonLiveMap.create({ state: { json: user, schema: UserSchema } });

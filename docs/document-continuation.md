@@ -334,7 +334,7 @@ same package build. Delivery emits one external module script, checks relative
 base eligibility and marks the credential-bearing response private and no-store.
 A static response can serve the capture’s HTML directly.
 
-The script consumes its bounded ignition and leaves the DOM before exact adoption.
+The script consumes its bounded ignition and removes its script element before exact adoption.
 The hosted continuation owns startup immediately and publishes readiness after
 adoption, Mirror correspondence, CSS, authorized Event activation and current-cut
 synchronization. Absent JavaScript, a blocked asset or an unsuccessful startup

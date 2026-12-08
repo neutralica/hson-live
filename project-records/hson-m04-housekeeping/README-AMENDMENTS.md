@@ -16,13 +16,13 @@ const map = hsonLiveMap.create({
 
 const state = map.data.must("state");
 state.at(["count"]).update(value => Number(value) + 1);
-state.at(["items"]).asArray().push("three");
+state.at(["items"]).asArray()?.array.push("three");
 console.log(state.snap());
 
 const page = map.doc.must("page");
 // Logical paths start at the completed page's html element.
 const paragraph = page.at([1, 0, 0, 0]);
-paragraph.asElement().attrs.set("id", "intro");
+paragraph.asElement()?.attrs.set("id", "intro");
 ```
 
 In the last sentence of that section, replace `map.at(...)` with `library.at(...)`. In **LiveMap - LiveTree Integration**, replace the `state` construction at the start of the example with the following.
