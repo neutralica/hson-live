@@ -100,12 +100,15 @@ The local SSR text encoder rejects a selected governed Parts collection.
 Locus constructs its managed authoritative map from private and shared definitions. Local initializers remain outside that map.
 
 ```ts
+import { Hson } from "hson-live/hson";
 import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
 import { hsonLiveMap } from "hson-live/livemap";
 
+const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+const ColorsSchema = Hson.schema`<hson:schema:data <object <'primary' <string>>>>`;
 const locus = hsonLiveMap.locus.create({
-  state: { json: { count: 0 }, access: "shared" },
-  colors: { json: { primary: "blue" }, access: "shared" },
+  state: { json: { count: 0 }, schema: StateSchema, access: "shared" },
+  colors: { json: { primary: "blue" }, schema: ColorsSchema, access: "shared" },
 }, {
   authorizeProjection: () => ({ libraries: ["state", "colors"] }),
 });
