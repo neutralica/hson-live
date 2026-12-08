@@ -685,13 +685,19 @@ export function create_locus_hosted_aggregate_authority_internal<
   function dispose_authority(cause?: Error): void {
     if (disposed) return;
     disposed = true;
-    release_application(applicationOwner);
-    stopWire();
-    for (const connection of connections) close_attachment(connection, cause);
-    actionRequests.dispose();
-    dispose_sessions();
+    const failures: unknown[] = [];
+    const release = (cleanup: () => void) => {
+      try { cleanup(); } catch (error) { failures.push(error); }
+    };
+    release(() => release_application(applicationOwner));
+    release(stopWire);
+    for (const connection of connections) release(() => close_attachment(connection, cause));
+    release(actionRequests.dispose);
+    release(dispose_sessions);
     // The aggregate retains its management claim after a failed installation.
-    locus.dispose();
+    release(locus.dispose);
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Locus authority cleanup failed.");
   }
 
   type FiniteRejection = Omit<Extract<LocusFiniteOperationOutcome, { type: "session-rejected" }>, "code">
@@ -1550,11 +1556,15 @@ export function create_locus_hosted_aggregate_authority_internal<
     connections.delete(connection);
     const sessionId = connection.sessionId ?? connection.pendingAttachment?.sessionId;
     const epoch = connection.sessionEpoch ?? connection.pendingAttachment?.epoch;
-    if (!disposed && sessionId !== undefined && epoch !== undefined) sessions.detach(sessionId, epoch);
     connection.pendingAttachment = undefined;
-    connection.releaseActivity?.();
+    const releaseActivity = connection.releaseActivity;
     connection.releaseActivity = undefined;
-    try { connection.onClose?.(); } catch { /* Keep terminal cleanup independent of the transport. */ }
+    try {
+      if (!disposed && sessionId !== undefined && epoch !== undefined) sessions.detach(sessionId, epoch);
+    } finally {
+      releaseActivity?.();
+      try { connection.onClose?.(); } catch { /* Keep terminal cleanup independent of the transport. */ }
+    }
   }
 
   function attach(

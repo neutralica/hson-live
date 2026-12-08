@@ -274,8 +274,8 @@ export function create_registry_locus_internal<
     dispose: () => {
       if (disposed) return;
       disposed = true;
-      authority.dispose();
-      activity.dispose();
+      try { authority.dispose(); }
+      finally { activity.dispose(); }
     },
   });
   register_locus_map_internal(locus, options.map);

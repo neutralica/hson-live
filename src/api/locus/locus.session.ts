@@ -294,10 +294,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {},
   }
 
   function schedule_expiry(record: SessionRecord): void {
-    const disconnectedAt = now();
-    if (record.state !== "disconnected" || record.stopExpiry !== undefined) return;
-    record.disconnectedAt = disconnectedAt;
-    record.expiresAt = disconnectedAt + graceMs;
+    if (record.state !== "disconnected" || record.stopExpiry !== undefined || !record.resumable) return;
     arm_expiry(record, graceMs, "disconnected");
   }
 
@@ -336,6 +333,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {},
     let credential: LocusSessionCredential | undefined;
     if (resumable) {
       if (ordinary !== undefined && !scopeIds.has(ordinary.deliveryScope)) {
+        if (nextScope === Number.MAX_SAFE_INTEGER) throw new Error("Locus delivery scope space exhausted.");
         scopeIds.set(ordinary.deliveryScope, String(++nextScope));
       }
       const scope = credential_scope(context?.principalId, ordinary?.deliveryScope, ordinary?.credentialContext)!;
@@ -379,7 +377,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {},
     issuedIds?.add(sessionId);
     sessions.set(sessionId, record);
     if (credential) credentials.set(credential, record);
-    if (resumable && acquireActivity !== undefined) {
+    if ((resumable || attachment === undefined) && acquireActivity !== undefined) {
       const release = acquireActivity();
       if (sessions.get(sessionId) === record) record.releaseActivity = release;
       else release();
@@ -494,10 +492,19 @@ export function make_locus_session_manager(options: LocusSessionOptions = {},
     if (!record || record.state !== "attached" || record.epoch !== epoch) return false;
     record.attachment = undefined;
     record.state = "disconnected";
-    if (!record.resumable) record.disconnectedAt = now();
-    if (sessions.get(sessionId) !== record || record.state !== "disconnected") return true;
+    let disconnectedAt: number;
+    try { disconnectedAt = now(); }
+    catch (cause) {
+      if (sessions.get(sessionId) === record && record.state === "disconnected" && record.epoch === epoch) {
+        try { terminate(record, "revoked", "policy_revoked"); } catch { /* Keep the clock failure primary. */ }
+      }
+      throw cause;
+    }
+    if (sessions.get(sessionId) !== record || record.state !== "disconnected" || record.epoch !== epoch) return true;
+    record.disconnectedAt = disconnectedAt;
+    if (record.resumable) record.expiresAt = disconnectedAt + graceMs;
     emit(Object.freeze({ kind: "detached", session: diagnostic(record) }));
-    if (sessions.get(sessionId) !== record || record.state !== "disconnected") return true;
+    if (sessions.get(sessionId) !== record || record.state !== "disconnected" || record.epoch !== epoch) return true;
     if (record.resumable) schedule_expiry(record);
     else terminate(record, "expired");
     return true;
