@@ -56,7 +56,7 @@ Server-first creation uses ownership and authorization filtering and needs no br
 
 `session.now()` returns `{ format, sessionBinding, libs, local, initializerDigest }`. The non-bearer `sessionBinding` ties the materialization to its retained session while the credential travels separately. Supplying `html` additionally returns `{ html, document }` and must name an included shared document library. Local document initializers are never selected as hosted output. HTML uses the captured shared root and CSS. There is no implicit selection.
 
-Hosted `libs` is an admitted `hson-authority-projection-snapshot`; `local` is a distinct set of fingerprinted initializers. Encode the whole `now` object using the SSR codec's `hosted-projection` family so text carriers retain both. Local `map.cut().libs` uses the distinct `libraries` family. Credentials are absent and must be handed off independently.
+Hosted `libs` is an admitted `hson-authority-projection-snapshot`; `local` is a distinct set of fingerprinted initializers. Encode the `now` composition using the SSR codec's `hosted-projection` family so text carriers retain both. Hand off the captured HTML, selected Document name, and credential separately. Local `map.cut().libs` uses the distinct `libraries` family.
 
 For explicit hosted continuation, the application owns the response, bootstrap
 carrier and transport. It can place the encoded `now` composition beside the

@@ -106,12 +106,13 @@ Continuation uses `activate_interactions` to derive listeners from the canonical
 
 ## Hosted continuation
 
-For hosted continuation, deliver the explicit `session.now({ html: "page" })`
-result and its credential separately. If a text carrier is needed, decode the whole hosted `now` composition, preserving `libs`, `local`,
-`initializerDigest`, and session binding together. Pass the cut,
-credential, transport, and existing root Element to `continue_hosted_document`.
-The document name is explicit in the HTML-bearing cut; a separate `document`
-name can select among multiple projected documents.
+For hosted continuation, render the page from `session.now({ html: "page" })`
+and deliver the authorized composition and credential separately. The optional
+SSR text codec preserves `libs`, `local`, `initializerDigest`, and the Session
+binding. Send the HTML as the response and supply the selected `document` name
+separately when using that codec. Pass the composition, credential, transport,
+and existing root Element to `continue_hosted_document`. An unencoded
+HTML-bearing capture already carries the selected name.
 
 Keep the session's local grants to independently owned Data Libraries. These
 seeds can carry a Schema, and a later current cut preserves their accepted
