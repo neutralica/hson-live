@@ -296,15 +296,16 @@ export function create_locus_hosted_aggregate_authority_internal<
 >(
   options: LocusHostedAggregateAuthorityOptions,
 ): LocusHostedAggregateSocketServer<TActions> {
+  const { map, libraries, defaultProjection, authorizeProjection, scopedDocuments, internal,
+    logicalMapId, sessionId: configuredSessionId } = options;
   const maxWireBytes = bounded(
     options.maxWireBytes,
     DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES,
     "live wire",
     DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES,
   );
-  const aggregate = internal_livemap_aggregate_authority(options.map);
+  const aggregate = internal_livemap_aggregate_authority(map);
   const startingPosition = aggregate.hostedPosition();
-  const { logicalMapId, sessionId: configuredSessionId } = options;
   if (logicalMapId !== undefined && (typeof logicalMapId !== "string" || !logicalMapId)) {
     throw new Error("Locus logicalMapId must be a nonempty string.");
   }
@@ -314,8 +315,8 @@ export function create_locus_hosted_aggregate_authority_internal<
     throw new Error("A hosted registry Locus identity may be set only before its first transition.");
   }
   const registry = aggregate.hostedRegistry();
-  const projectionPolicy = make_locus_hosted_projection_policy(registry, authority, options.libraries,
-    options.defaultProjection, options.authorizeProjection, options.map);
+  const projectionPolicy = make_locus_hosted_projection_policy(registry, authority, libraries,
+    defaultProjection, authorizeProjection, map);
   const sessionOptions = qualify_locus_session_options(options.sessions);
   const receiptOptions = qualify_locus_action_dedupe_options(options.actionDedupe);
   const qualifiedPosition = aggregate.hostedPosition();
@@ -342,10 +343,10 @@ export function create_locus_hosted_aggregate_authority_internal<
   let releaseOnConstructionFailure: (() => void) | undefined;
   try {
   const locus = create_locus_hosted_aggregate_internal({
-    map: options.map,
+    map,
     qualifiedRegistry: registry,
     ...(authority === startingPosition.authority ? {} : { initialAuthority: authority }),
-    ...(options.scopedDocuments === undefined ? {} : { scopedDocuments: options.scopedDocuments }),
+    scopedDocuments,
     beforeInstall(transition, commit) {
       if (recipients === undefined) return;
       // LiveMap can overwrite its installed system root during acceptance.
@@ -367,11 +368,13 @@ export function create_locus_hosted_aggregate_authority_internal<
   let receiptStore: ReturnType<typeof make_locus_action_dedupe_store> | undefined;
 
   function session_signal(): AbortSignal {
-    return (sessionAdmission ??= new AbortController()).signal;
+    if (sessionAdmission !== undefined) return sessionAdmission.signal;
+    if (sessionsClosed) return AbortSignal.abort(new LocusProjectionUnavailableError());
+    return (sessionAdmission = new AbortController()).signal;
   }
   function sessions(): ReturnType<typeof make_locus_session_manager> {
     if (sessionStore !== undefined) return sessionStore;
-    sessionStore = make_locus_session_manager(sessionOptions, options.internal?.acquireSessionActivity,
+    sessionStore = make_locus_session_manager(sessionOptions, internal?.acquireSessionActivity,
       configuredSessionId !== undefined);
     if (sessionsClosed) sessionStore.dispose();
     return sessionStore;
@@ -386,7 +389,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     receiptsClosed = true;
     receiptStore?.dispose();
   }
-  const acquireActionActivity = options.internal?.acquireActionActivity ?? (() => () => {});
+  const acquireActionActivity = internal?.acquireActionActivity ?? (() => () => {});
 
   function next_session_id(): string {
     const configured = configuredSessionId;
@@ -636,7 +639,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       install_graph_qualification(connection, next, authorizationContext, false);
       try {
         const snapshot = reconcile || added.length > 0
-          ? capture_selected_authority_projection_snapshot(options.map, next, true, sessions().ordinary_scope(sessionId)) : undefined;
+          ? capture_selected_authority_projection_snapshot(map, next, true, sessions().ordinary_scope(sessionId)) : undefined;
         const topology = snapshot === undefined || reconcile ? undefined : projection_change_topology(added, snapshot);
         const event: LocusHostedProjectionChange = Object.freeze({
           type: "projection-change", id: connection.subscription.recoveryId,
@@ -725,8 +728,7 @@ export function create_locus_hosted_aggregate_authority_internal<
   function dispose_sessions(): void {
     if (sessionsClosed) return;
     sessionsClosed = true;
-    const controller = sessionAdmission ??= new AbortController();
-    controller.abort(new LocusProjectionUnavailableError());
+    sessionAdmission?.abort(new LocusProjectionUnavailableError());
     sessionStore?.dispose();
   }
 
@@ -883,7 +885,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     let snapshot: AuthorityProjectionSnapshot | undefined;
     if (reason !== undefined || cursor?.initialSessionBinding !== undefined || cursor?.initialStateFingerprint !== undefined) {
       try {
-        snapshot = capture_selected_authority_projection_snapshot(options.map, effective, true, sessions().ordinary_scope(sessionId));
+        snapshot = capture_selected_authority_projection_snapshot(map, effective, true, sessions().ordinary_scope(sessionId));
       } catch {
         reject(connection, "LOCUS_SYNC_CUT_FAILED", "Current authorized state could not be captured within the transfer contract.", request.id);
         return;
@@ -923,19 +925,19 @@ export function create_locus_hosted_aggregate_authority_internal<
     subscription.recovering = true;
     (recipients ??= new Set()).add(connection);
     stopWire ??= locus.on_commit(publish);
-    const activity = options.internal?.acquireRecoveryActivity?.();
+    const activity = internal?.acquireRecoveryActivity?.();
     if (!recovery_delivery_current(connection, activeRecovery)) {
       activity?.();
       return;
     }
     subscription.releaseRecoveryActivity = activity;
-    await options.internal?.afterRecoveryCut?.();
+    await internal?.afterRecoveryCut?.();
     if (!recovery_delivery_current(connection, activeRecovery)) return;
     enqueue_sync(connection, plan);
     if (!recovery_delivery_current(connection, activeRecovery)) return;
     if (body !== undefined) enqueue_sync(connection, body);
     if (!recovery_delivery_current(connection, activeRecovery)) return;
-    await options.internal?.beforeRecoveryCaughtUp?.();
+    await internal?.beforeRecoveryCaughtUp?.();
     if (!recovery_delivery_current(connection, activeRecovery)) return;
     enqueue_sync(connection, Object.freeze({
       type: "recovery-caught-up",
@@ -948,7 +950,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       throughRev: head,
     }));
     if (!recovery_delivery_current(connection, activeRecovery)) return;
-    await options.internal?.afterRecoveryCaughtUp?.();
+    await internal?.afterRecoveryCaughtUp?.();
     if (!recovery_delivery_current(connection, activeRecovery)) return;
     while (subscription.pendingLive.length > 0) {
       const pending = subscription.pendingLive.shift()!;
@@ -1289,7 +1291,7 @@ export function create_locus_hosted_aggregate_authority_internal<
   // Undefined is a virgin slot. A released concrete authority cannot transfer
   // its identity and retained request history to a different application.
   let applicationOwner: ApplicationOwner | null | undefined;
-  const makeActionContext = make_locus_action_context(options.map, () => {
+  const makeActionContext = make_locus_action_context(map, () => {
     if (disposed) throw new Error("Disposed Locus authority.");
   });
   const directOrigin: LocusActionOrigin = Object.freeze({ kind: "direct" });
@@ -1427,7 +1429,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         }
         const identity = libraryName === undefined ? undefined : identitiesByName.get(libraryName);
         if (libraryName === undefined || identity === undefined) throw new Error("Hosted document action requires a known library.");
-        const selected = options.map.doc.must(libraryName);
+        const selected = map.doc.must(libraryName);
         if (selected.mode !== "document") throw new Error("Hosted document action library is not a document Library.");
         const localPayload: Record<string, unknown> = { ...record };
         delete localPayload.library;
@@ -1629,7 +1631,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       ...(context.principalId === undefined ? {} : { principalId: context.principalId }),
       ...(context.attachment === undefined ? {} : { attachment: context.attachment }),
     });
-    const releaseConnectionActivity = disposed ? undefined : options.internal?.acquireConnectionActivity?.();
+    const releaseConnectionActivity = disposed ? undefined : internal?.acquireConnectionActivity?.();
     if (disposed) {
       releaseConnectionActivity?.();
       return Object.freeze({
@@ -1746,7 +1748,7 @@ export function create_locus_hosted_aggregate_authority_internal<
   }
 
   const server = Object.freeze<LocusHostedAggregateSocketServer<TActions>>({
-    map: options.map,
+    map,
     logicalMapId: locus.logicalMapId,
     incarnationId: locus.incarnationId,
     get registryDigest() { return locus.registryDigest; },
@@ -1770,7 +1772,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       binding: sessionId => sessionStore?.binding(sessionId),
       credential: sessionId => sessionStore?.credential(sessionId),
       debug: () => sessionStore?.debug() ?? EMPTY_LOCUS_SESSION_DIAGNOSTICS,
-      onChange: listener => sessions().onChange(listener),
+      onChange: listener => sessionsClosed ? () => {} : sessions().onChange(listener),
       revoke: (sessionId, key) => sessionStore?.revoke(sessionId, key) ?? false,
       projection: qualified_session_projection, updateProjection: update_projection, dispose: dispose_sessions,
     }),

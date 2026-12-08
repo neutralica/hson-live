@@ -109,12 +109,11 @@ export function admit_locus_session_now(input: unknown): LocusSessionNow {
 
 function canonical_local(entry: Extract<LocusLibraryCatalogEntry, { ownership: "local" }>): LocusLocalInitializer {
   const map = localLiveMap.create(Object.freeze({ [entry.name]: entry.initializer }));
-  const snapshot = map.capture();
   const aggregate = internal_livemap_aggregate_authority(map);
   const interactionRoot = aggregate.systemRoot(aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!);
   const interactionAdds = validate_interaction_state_internal(interactionRoot).length === 0 ? undefined : encode_hosted_root(interactionRoot);
-  const library = internal_livemap_aggregate_authority(map).captureSelectedHosted([entry.name], false).libraries[0];
-  const registry = snapshot.registry.libraries[0];
+  const library = aggregate.captureSelectedHosted([entry.name], false).libraries[0];
+  const registry = aggregate.hostedRegistry().libraries[0];
   if (library === undefined || registry === undefined || library.name !== entry.name || registry.name !== entry.name) {
     throw new Error("Local initializer canonicalization lost its Library.");
   }
@@ -140,7 +139,7 @@ function canonical_local(entry: Extract<LocusLibraryCatalogEntry, { ownership: "
     schemaDigest: registry.schemaDigest,
     ...(registry.validation === undefined ? {} : { validation: registry.validation }),
     rootCodec: "hson-exact-value" as const,
-    root: encode_hosted_root(decoded),
+    root: library.root,
     quads,
     ...(scopes === undefined ? {} : { scopes }),
     ...(css === undefined ? {} : { css }),
@@ -162,19 +161,22 @@ export function make_locus_application_catalog(
   const local = new Map<string, LocusLocalInitializer>();
   const seen = new Set<string>();
   for (const entry of entries) {
-    if (typeof entry !== "object" || entry === null || typeof entry.name !== "string" || entry.name.length === 0
-      || seen.has(entry.name)) throw new Error("Locus application library catalog contains an invalid or duplicate name.");
-    seen.add(entry.name);
-    if (entry.ownership === "local") {
-      if (authorityNames.has(entry.name)) throw new Error(`Local initializer ${JSON.stringify(entry.name)} collides with Locus authority state.`);
-      local.set(entry.name, canonical_local(entry));
+    if (typeof entry !== "object" || entry === null) throw new Error("Locus application library catalog requires entries.");
+    const { name, ownership: access } = entry;
+    if (typeof name !== "string" || name.length === 0 || seen.has(name)) {
+      throw new Error("Locus application library catalog contains an invalid or duplicate name.");
+    }
+    seen.add(name);
+    if (access === "local") {
+      if (authorityNames.has(name)) throw new Error(`Local initializer ${JSON.stringify(name)} collides with Locus authority state.`);
+      local.set(name, canonical_local({ name, ownership: access, initializer: entry.initializer, css: entry.css }));
       continue;
     }
-    if (entry.ownership !== "private" && entry.ownership !== "shared") {
-      throw new Error(`Locus application library ${JSON.stringify(entry.name)} has invalid ownership.`);
+    if (access !== "private" && access !== "shared") {
+      throw new Error(`Locus application library ${JSON.stringify(name)} has invalid ownership.`);
     }
-    if (!authorityNames.has(entry.name)) throw new Error("Locus application catalog names an unknown authority Library.");
-    ownership.set(entry.name, entry.ownership);
+    if (!authorityNames.has(name)) throw new Error("Locus application catalog names an unknown authority Library.");
+    ownership.set(name, access);
   }
   for (const name of authorityNames) {
     if (!ownership.has(name)) throw new Error(`Locus application library catalog is missing ${JSON.stringify(name)}.`);

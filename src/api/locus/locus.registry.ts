@@ -71,6 +71,9 @@ export function create_registry_locus_internal<
   locus: Locus<TMap>;
   run_exclusive: <TResult>(operation: () => TResult | Promise<TResult>) => Promise<TResult>;
 }> {
+  const { map, libraries, logicalMapId, defaultProjection, authorizeProjection, sessionId, sessions, actionDedupe } = options;
+  const { scopedDocuments, afterRecoveryCut } = internal;
+  const observeCommits = map.commits.observe;
   let authorityForCleanup: Readonly<{ dispose: () => void }> | undefined;
   let activityForCleanup: Readonly<{ dispose: () => void }> | undefined;
   try {
@@ -79,17 +82,9 @@ export function create_registry_locus_internal<
   let disposed = false;
   const assertReadable = () => { if (disposed) throw new Error("Disposed Locus authority."); };
   const authority = create_locus_hosted_aggregate_authority_internal({
-    map: options.map,
-    ...(internal.scopedDocuments === undefined ? {} : { scopedDocuments: internal.scopedDocuments }),
-    libraries: options.libraries,
-    logicalMapId: options.logicalMapId,
-    ...(options.defaultProjection === undefined ? {} : { defaultProjection: options.defaultProjection }),
-    ...(options.authorizeProjection === undefined ? {} : { authorizeProjection: options.authorizeProjection }),
-    ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
-    ...(options.sessions === undefined ? {} : { sessions: options.sessions }),
-    ...(options.actionDedupe === undefined ? {} : { actionDedupe: options.actionDedupe }),
+    map, libraries, logicalMapId, defaultProjection, authorizeProjection, sessionId, sessions, actionDedupe, scopedDocuments,
     internal: Object.freeze({
-      ...(internal.afterRecoveryCut === undefined ? {} : { afterRecoveryCut: internal.afterRecoveryCut }),
+      afterRecoveryCut,
       acquireSessionActivity: () => activity.acquire("session"),
       acquireActionActivity: () => activity.acquire("action"),
       acquireConnectionActivity: () => activity.acquire("connection"),
@@ -120,7 +115,7 @@ export function create_registry_locus_internal<
       finally { authoringStage = false; }
     }));
   };
-  const governed = make_locus_stage(options.map, submitStage,
+  const governed = make_locus_stage(map, submitStage,
     (definitions, ownership, css) => submit_mutation(() => authority.add_owned_libraries(definitions, ownership, css)),
     assertStageSubmissionAllowed, assertReadable, (): Pick<Locus, "session"> => locus);
 
@@ -129,7 +124,7 @@ export function create_registry_locus_internal<
     if (disposed || authority.sessions.key(sessionId) !== key) throw new LocusProjectionUnavailableError();
     const effective = authority.sessions.projection(sessionId);
     if (effective === undefined) throw new LocusProjectionUnavailableError();
-    const projected = capture_selected_authority_projection_snapshot(options.map, effective, true, authority.ordinary_scope(sessionId));
+    const projected = capture_selected_authority_projection_snapshot(map, effective, true, authority.ordinary_scope(sessionId));
     const result = consume(projected, effective);
     // Synchronous revocation observers can fence capture or rendering while it is built.
     if (authority.sessions.key(sessionId) !== key || authority.sessions.projection(sessionId) !== effective) throw new LocusProjectionUnavailableError();
@@ -227,9 +222,9 @@ export function create_registry_locus_internal<
     doc: governed.doc, data: governed.data, parts: governed.parts,
     cut(cutOptions?: LiveMapCutOptions) {
       assertReadable();
-      return cut_locus_libraries_internal(options.map, cutOptions);
+      return cut_locus_libraries_internal(map, cutOptions);
     },
-    commits: Object.freeze({ observe: live_subscription(options.map.commits.observe, assertReadable) }),
+    commits: Object.freeze({ observe: live_subscription(observeCommits, assertReadable) }),
     admit: governed.admit,
     logicalMapId: authority.logicalMapId,
     incarnationId: authority.incarnationId,
@@ -253,7 +248,7 @@ export function create_registry_locus_internal<
       finally { activity.dispose(); }
     },
   });
-  register_locus_map_internal(locus, options.map);
+  register_locus_map_internal(locus, map);
   register_ordinary_hosted_locus(locus, { create: input => acquire_session(
     { libraries: [input.document], systemFeatures: ["interactions"] },
     input.connection === undefined ? {} : { connection: input.connection }, input),

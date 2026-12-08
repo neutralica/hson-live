@@ -40,21 +40,24 @@ function construct_locus_definition<D extends LocusDefinitionCandidates>(
   if (options.local !== undefined) {
     if (!Array.isArray(options.local)) throw new TypeError("Locus local initializers must be an array.");
     for (const entry of options.local) {
-      if (typeof entry !== "object" || entry === null || typeof entry.name !== "string" || !entry.name || names.has(entry.name)
-        || entry.initializer === undefined || Reflect.ownKeys(entry).some(key => key !== "name" && key !== "initializer" && key !== "stylesheet")) {
+      if (typeof entry !== "object" || entry === null
+        || Reflect.ownKeys(entry).some(key => key !== "name" && key !== "initializer" && key !== "stylesheet")) {
         throw new TypeError("Locus local initializer is invalid or duplicated.");
       }
-      names.add(entry.name);
-      let initializer = entry.initializer;
+      const { name, initializer: source, stylesheet: override } = entry;
+      if (typeof name !== "string" || !name || names.has(name) || source === undefined) {
+        throw new TypeError("Locus local initializer is invalid or duplicated.");
+      }
+      names.add(name);
+      let initializer = source;
       const ownStylesheet = Object.getOwnPropertyDescriptor(initializer, "stylesheet");
-      const override = entry.stylesheet;
       const stylesheet = override === undefined ? ownStylesheet === undefined ? undefined : Reflect.get(initializer, "stylesheet") : override;
       if (stylesheet !== undefined) {
         const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(initializer);
         descriptors.stylesheet = { value: typeof stylesheet === "string" ? stylesheet : normalize_css_map(stylesheet), enumerable: true };
         initializer = Object.create(Object.getPrototypeOf(initializer), descriptors);
       }
-      catalog.push({ name: entry.name, ownership: "local", initializer });
+      catalog.push({ name, ownership: "local", initializer });
     }
   }
   const { restore, local: _local, interactions, ...rest } = options;
