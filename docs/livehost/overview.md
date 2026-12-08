@@ -75,6 +75,19 @@ import { start_node_application_host } from "hson-live/livehost/node";
 Node is currently the concrete runtime implementation. The four package
 surfaces do not provide historical one-map LiveHost aliases.
 
+## Node host custody
+
+The caller owns the supplied Applications through Node configuration preflight.
+The Node host accepts the full Application list before registration and
+transport setup. After acceptance, the host disposes each distinct Application
+once if startup fails or when the running host shuts down. TLS server setup
+occurs after acceptance. Application disposal releases its bindings and owned
+resources according to its own lifecycle. Borrowed Loci remain with their owners.
+
+Pass an optional `AbortSignal` as `signal` to cancel startup. An already aborted
+signal leaves custody with the caller. Cancellation after acceptance waits for
+rollback. After startup resolves, call the returned host's `dispose()` method.
+
 ## Application authoring
 
 The raw application and request descriptor remain first-class:

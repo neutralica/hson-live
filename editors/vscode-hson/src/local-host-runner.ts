@@ -17,13 +17,13 @@ type ApplicationFactory = () => Application | readonly Application[] | Promise<A
 type NodeApplicationHost = Readonly<{ httpUrl: string; port: number; dispose(): void | Promise<void> }>;
 type LiveHostNodeModule = Readonly<{
   assert_supported_livehost_node_runtime(): void;
-  start_node_application_host(options: Readonly<{ host: string; port: number; applications: readonly Application[] }>): Promise<NodeApplicationHost>;
+  start_node_application_host(options: Readonly<{ host: string; port: number; applications: readonly Application[]; signal?: AbortSignal }>): Promise<NodeApplicationHost>;
 }>;
 
 let config: RunnerConfig;
 let host: NodeApplicationHost | undefined;
 let applications: readonly Application[] | undefined;
-let applicationOwnership: "none" | "runner" | "host" = "none";
+const startup = new AbortController();
 let stopping = false;
 let finished = false;
 let startupSettled: Promise<void>;
@@ -59,6 +59,7 @@ function fail(phase: Extract<LocalHostChildMessage, { type: "failure" }>["phase"
 function request_stop(): void {
   if (finished) return;
   stopping = true;
+  startup.abort();
   void shutdown();
 }
 
@@ -70,9 +71,10 @@ function shutdown(): Promise<void> {
         const ownedHost = host;
         host = undefined;
         await ownedHost.dispose();
-      } else if (applicationOwnership === "runner" && applications !== undefined) {
-        applicationOwnership = "none";
-        await dispose_applications(applications);
+      } else if (applications !== undefined) {
+        const ownedApplications = applications;
+        applications = undefined;
+        await dispose_applications(ownedApplications);
       }
     } catch (error) {
       fail("shutdown", error);
@@ -117,16 +119,15 @@ async function main(): Promise<void> {
   if (stopping) return;
 
   try {
-    if (stopping) return;
     const imported: unknown = await import(pathToFileURL(config.applicationEntry).href);
-    if (stopping) return;
     if (!is_record(imported)) throw new Error("The configured application entry did not load as a module.");
     const applicationModule = imported;
     const applicationValue = applicationModule[config.applicationExport];
-    if (stopping) return;
-    const resolved = is_application_factory(applicationValue) ? await applicationValue() : applicationValue;
+    const factory = is_application_factory(applicationValue);
+    if (stopping && factory) return;
+    // A direct export may have been created while the module was loading.
+    const resolved = factory ? await applicationValue() : applicationValue;
     applications = normalize_applications(resolved);
-    applicationOwnership = "runner";
     if (stopping) return;
   } catch (error) {
     fail("application", error);
@@ -137,12 +138,17 @@ async function main(): Promise<void> {
   send({ type: "hello", projectId: config.projectId, applicationNames: applications.map(application => application.name), hsonLiveVersion: config.hsonLiveVersion, nodeVersion: process.versions.node });
   if (stopping) return;
   try {
-    applicationOwnership = "host";
-    host = await liveHostNode.start_node_application_host({ host: "127.0.0.1", port: config.port, applications });
+    // These fixed, validated options complete host preflight. The host takes
+    // responsibility for startup and rollback with its signal still live.
+    const handedOff = applications;
+    applications = undefined;
+    host = await liveHostNode.start_node_application_host({
+      host: "127.0.0.1", port: config.port, applications: handedOff, signal: startup.signal,
+    });
     if (stopping) return;
     send({ type: "ready", projectId: config.projectId, httpUrl: host.httpUrl, port: host.port });
   } catch (error) {
-    applicationOwnership = "none";
+    if (stopping && error === startup.signal.reason) return;
     fail("hosting", is_record(error) && error.code === "EADDRINUSE"
       ? Object.assign(new Error(`Local App port ${config.port} is already in use. Change hson.localHost.port or stop the other process.`, { cause: error }), { code: "EADDRINUSE" })
       : error);

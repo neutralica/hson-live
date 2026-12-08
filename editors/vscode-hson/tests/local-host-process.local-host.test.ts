@@ -179,6 +179,22 @@ export function application() {
   await moduleController.stop(); await moduleStart;
   assert.deepEqual(lines(moduleGate.log), ["module-start", "module-stop-observed", "module-finished"]);
 
+  const directGate = gatedWorkspace("direct-gate", log => `
+import { appendFileSync } from "node:fs";
+const log = ${JSON.stringify(log)};
+export const application = { name: "direct-gate", dispose() { appendFileSync(log, "application-dispose\\n"); } };
+appendFileSync(log, "module-start\\n");
+await new Promise(resolve => process.on("message", message => {
+  if (message?.type === "stop") { appendFileSync(log, "module-stop-observed\\n"); resolve(); }
+}));
+appendFileSync(log, "module-finished\\n");
+`);
+  const directController = new LocalHostController(directGate.root, { runnerPath });
+  const directStart = assert.rejects(directController.start(await resolved(directGate.root)), /stopped before readiness/);
+  await waitFor(() => lines(directGate.log).includes("module-start"), "direct application loading gate did not start");
+  await directController.stop(); await directStart;
+  assert.deepEqual(lines(directGate.log), ["module-start", "module-stop-observed", "module-finished", "application-dispose"]);
+
   const factoryGate = gatedWorkspace("factory-gate", log => `
 import { appendFileSync } from "node:fs";
 const log = ${JSON.stringify(log)};

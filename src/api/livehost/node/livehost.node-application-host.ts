@@ -1,6 +1,7 @@
+import { addAbortListener } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import { createSecureServer, Http2ServerRequest, Http2ServerResponse, type ServerHttp2Session } from "node:http2";
-import type { AddressInfo, Socket } from "node:net";
+import type { Socket } from "node:net";
 import { Duplex, Readable } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import type {
@@ -85,7 +86,10 @@ export type NodeApplicationHostOptions = Readonly<{
   /** Serve HTTPS with HTTP/2 and HTTP/1 compatibility using PEM TLS material. */
   http2?: Readonly<{ key: string | Buffer; cert: string | Buffer }>;
   deployment?: NodeHostDeployment;
+  /** The host takes custody after configuration preflight and before registration. */
   applications: readonly LiveHostApplication[];
+  /** Cancels startup. After startup, use the returned host's dispose method. */
+  signal?: AbortSignal;
   security?: ReadonlyMap<string, NodeApplicationSecurity>;
   log?: (event: NodeHostOperationalEvent) => void;
 }>;
@@ -195,6 +199,7 @@ function register_applications(
   deployment: NodeHostDeployment,
   security: ReadonlyMap<string, NodeApplicationSecurity>,
   log: (event: NodeHostOperationalEvent) => void,
+  signal?: AbortSignal,
 ): Readonly<{
   requests: readonly RegisteredRequestRoute[];
   connections: readonly RegisteredConnectionRoute[];
@@ -205,6 +210,7 @@ function register_applications(
   const requests: RegisteredRequestRoute[] = [];
   const connections: RegisteredConnectionRoute[] = [];
   for (const application of applications) {
+    signal?.throwIfAborted();
     if (application.name.trim() === "" || names.has(application.name)) {
       const error = `Duplicate or empty Node application name: ${JSON.stringify(application.name)}.`;
       log({ type: "registration-conflict", application: application.name, error });
@@ -276,14 +282,9 @@ function reject_http(response: NodeResponse, rejection: NodePolicyRejection): vo
   response.end(JSON.stringify({ error: { code: rejection.code } }));
 }
 
-async function dispose_once(
-  applications: readonly LiveHostApplication[],
-  disposed: Set<LiveHostApplication>,
-): Promise<void> {
+async function dispose_applications(applications: readonly LiveHostApplication[]): Promise<void> {
   const failures: unknown[] = [];
-  for (const application of applications) {
-    if (disposed.has(application)) continue;
-    disposed.add(application);
+  for (const application of new Set(applications)) {
     try {
       await application.dispose();
     } catch (error) {
@@ -637,40 +638,76 @@ function make_connection(
 export async function start_node_application_host(
   options: NodeApplicationHostOptions,
 ): Promise<NodeApplicationHost> {
-  const secure = options.http2 !== undefined;
-  const scheme = secure ? "https" : "http";
+  const { http2, signal } = options;
   const bindHost = options.host ?? "127.0.0.1";
   const bindPort = options.port ?? 8787;
+  if (typeof bindHost !== "string") throw new TypeError("Node application host must be a string.");
+  if (!Number.isInteger(bindPort) || bindPort < 0 || bindPort > 65_535) {
+    throw new RangeError("Node application host port must be an integer from 0 to 65535.");
+  }
   const shutdownTimeoutMs = positive_integer(options.shutdownTimeoutMs ?? 5_000, "Node application host shutdown timeout");
   const deployment: NodeHostDeployment = options.deployment ?? { mode: "development" };
+  if (deployment.mode !== "development" && deployment.mode !== "production") {
+    throw new TypeError("Node application host deployment mode must be development or production.");
+  }
   const limits = resolve_limits(deployment);
-  const log = options.log ?? (() => undefined);
-  const applications = Object.freeze([...options.applications]);
+  const logger = options.log;
+  const log = (event: NodeHostOperationalEvent): void => {
+    try { logger?.(event); } catch { /* Diagnostics must not interrupt host lifecycle or dispatch. */ }
+  };
   const security = options.security ?? new Map<string, NodeApplicationSecurity>();
-  const disposedApplications = new Set<LiveHostApplication>();
-  const developmentSecurity = create_node_development_security();
-  log({ type: "host-startup", host: bindHost, port: bindPort });
-  let routes: ReturnType<typeof register_applications>;
+  const applications = Object.freeze([...options.applications]);
+  signal?.throwIfAborted();
+
+  // Custody passes for the entire supplied list before any registration or
+  // transport setup. The same list is used for rollback and normal shutdown.
   try {
-    routes = register_applications(applications, deployment, security, log);
+    log({ type: "host-startup", host: bindHost, port: bindPort });
+    signal?.throwIfAborted();
+    let routes: ReturnType<typeof register_applications>;
+    try {
+      routes = register_applications(applications, deployment, security, log, signal);
+    } catch (error) {
+      log({ type: "startup-failure", host: bindHost, port: bindPort, code: "NODE_HOST_REGISTRATION_FAILED",
+        error: "Node application registration failed." });
+      throw error;
+    }
+    signal?.throwIfAborted();
+    return await listen_application_host({ http2, signal, bindHost, bindPort, shutdownTimeoutMs, deployment,
+      limits, applications, security, routes, log, logDevelopmentErrors: logger === undefined });
   } catch (error) {
-    await dispose_once(applications, disposedApplications);
-    log({
-      type: "startup-failure",
-      host: bindHost,
-      port: bindPort,
-      code: "NODE_HOST_REGISTRATION_FAILED",
-      error: "Node application registration failed.",
-    });
+    try { await dispose_applications(applications); }
+    catch (cleanup) {
+      throw new AggregateError([error, cleanup], "Node application host startup and rollback failed.", { cause: error });
+    }
     throw error;
   }
+}
 
+async function listen_application_host(config: Readonly<{
+  http2: NodeApplicationHostOptions["http2"];
+  signal: NodeApplicationHostOptions["signal"];
+  bindHost: string;
+  bindPort: number;
+  shutdownTimeoutMs: number;
+  deployment: NodeHostDeployment;
+  limits: NodeHostTransportLimits;
+  applications: readonly LiveHostApplication[];
+  security: ReadonlyMap<string, NodeApplicationSecurity>;
+  routes: ReturnType<typeof register_applications>;
+  log: (event: NodeHostOperationalEvent) => void;
+  logDevelopmentErrors: boolean;
+}>): Promise<NodeApplicationHost> {
+  const { http2, signal, bindHost, bindPort, shutdownTimeoutMs, deployment,
+    limits, applications, security, routes, log, logDevelopmentErrors } = config;
+  const secure = http2 !== undefined;
+  const scheme = secure ? "https" : "http";
+  const developmentSecurity = create_node_development_security();
   let operational = false;
   let stopping = false;
   let pendingHandshakes = 0;
   const activeConnections = new Map<WebSocket, ActiveConnection>();
   const activeRequests = new Set<ReturnType<typeof bind_request_cancellation>>();
-  const websocketServer = new WebSocketServer({ noServer: true, maxPayload: limits.maxPayloadBytes });
 
   const security_for = (application: LiveHostApplication): NodeApplicationSecurity =>
     security.get(application.name) ?? developmentSecurity;
@@ -836,7 +873,7 @@ export async function start_node_application_host(
               || error instanceof Error && error.name === "AbortError" && error.cause === lifetime.signal.reason);
             if (!cancelled) {
               const detail = error instanceof Error ? error.stack ?? error.message : String(error);
-              if (options.log === undefined) console.error(`LiveHost ${registered.application.name} ${key}:`, detail);
+              if (logDevelopmentErrors) console.error(`LiveHost ${registered.application.name} ${key}:`, detail);
               else log({ type: "http-dispatch", application: registered.application.name, route: key,
                 correlationId: normalized.value.correlationId, transport: "http", outcome: "rejected",
                 code: "NODE_HOST_APPLICATION_REQUEST_FAILED", error: detail });
@@ -858,17 +895,16 @@ export async function start_node_application_host(
   };
   let server: ReturnType<typeof createServer> | ReturnType<typeof createSecureServer>;
   try {
-    server = options.http2 === undefined
+    server = http2 === undefined
       ? createServer({ maxHeaderSize: limits.maxHeaderBytes }, handle_request)
       : createSecureServer({
-          key: options.http2.key,
-          cert: options.http2.cert,
+          key: http2.key,
+          cert: http2.cert,
           allowHTTP1: true,
           handshakeTimeout: limits.handshakeTimeoutMs,
           settings: { maxHeaderListSize: limits.maxHeaderBytes },
         }, handle_request);
   } catch (error) {
-    await dispose_once(applications, disposedApplications);
     log({ type: "startup-failure", code: "NODE_HOST_TLS_FAILED", error: "Node application host TLS setup failed." });
     throw error;
   }
@@ -896,6 +932,7 @@ export async function start_node_application_host(
     });
   }
 
+  const websocketServer = new WebSocketServer({ noServer: true, maxPayload: limits.maxPayloadBytes });
   server.on("upgrade", (request, socket, head) => {
     void (async () => {
       if (!operational || stopping) {
@@ -1052,6 +1089,51 @@ export async function start_node_application_host(
     })();
   });
 
+  const close_server = () => new Promise<void>((resolve, reject) => {
+    server.close((error) => error === undefined ? resolve() : reject(error));
+  });
+  let port: number;
+  try {
+    signal?.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        server.off("listening", listening);
+        server.off("error", failed);
+        abort?.[Symbol.dispose]();
+      };
+      const listening = () => { cleanup(); resolve(); };
+      const failed = (error: unknown) => { cleanup(); reject(error); };
+      const abort = signal === undefined ? undefined : addAbortListener(signal, () => failed(signal.reason));
+      server.once("listening", listening);
+      server.once("error", failed);
+      try { server.listen(bindPort, bindHost); }
+      catch (error) { failed(error); }
+    });
+    signal?.throwIfAborted();
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("Node application host did not expose a TCP address.");
+    }
+    port = address.port;
+    log({ type: "host-listening", host: bindHost, port });
+    signal?.throwIfAborted();
+  } catch (error) {
+    const closed = close_server();
+    for (const session of sessions) session.destroy();
+    for (const socket of sockets) socket.destroy();
+    websocketServer.close();
+    log({ type: "startup-failure", host: bindHost, port: bindPort, code: "NODE_HOST_LISTEN_FAILED",
+      error: "Node application host failed to listen." });
+    try { await closed; }
+    catch (cleanup) {
+      if (!(cleanup instanceof Error && "code" in cleanup && cleanup.code === "ERR_SERVER_NOT_RUNNING")) {
+        throw new AggregateError([error, cleanup], "Node listener startup and rollback failed.", { cause: error });
+      }
+    }
+    throw error;
+  }
+  operational = true;
+
   const heartbeat = setInterval(() => {
     if (!operational || stopping) return;
     for (const [websocket, state] of activeConnections) {
@@ -1076,51 +1158,25 @@ export async function start_node_application_host(
   }, limits.heartbeatIntervalMs);
   heartbeat.unref?.();
 
-  try {
-    await new Promise<void>((resolve, reject) => {
-      server.once("listening", resolve);
-      server.once("error", reject);
-      server.listen(bindPort, bindHost);
-    });
-  } catch (error) {
-    clearInterval(heartbeat);
-    await dispose_once(applications, disposedApplications);
-    log({
-      type: "startup-failure",
-      host: bindHost,
-      port: bindPort,
-      code: "NODE_HOST_LISTEN_FAILED",
-      error: "Node application host failed to listen.",
-    });
-    throw error;
-  }
-  operational = true;
-  const address = server.address() as AddressInfo | null;
-  if (address === null) {
-    clearInterval(heartbeat);
-    await dispose_once(applications, disposedApplications);
-    server.close();
-    throw new Error("Node application host did not expose a TCP address.");
-  }
-  const port = address.port;
-  log({ type: "host-listening", host: bindHost, port });
-
   let shutdown: Promise<void> | undefined;
-  const dispose = (): Promise<void> => shutdown ??= (async () => {
+  const dispose = (): Promise<void> => {
+    if (shutdown !== undefined) return shutdown;
     stopping = true;
     operational = false;
+    return shutdown = Promise.resolve().then(finish_shutdown);
+  };
+
+  async function finish_shutdown(): Promise<void> {
     clearInterval(heartbeat);
     log({ type: "shutdown-start" });
     for (const lifetime of activeRequests) lifetime.abort();
-    const serverClosed = new Promise<void>((resolve, reject) => {
-      server.close((error) => error === undefined ? resolve() : reject(error));
-    });
+    const serverClosed = close_server();
     // Cancel every H2 stream on disposal; ordinary stream cancellation never touches its session.
     for (const session of sessions) session.destroy();
     const shutdownWork = (async () => {
       let disposalError: unknown;
       try {
-        await dispose_once(applications, disposedApplications);
+        await dispose_applications(applications);
       } catch (error) {
         disposalError = error;
       }
@@ -1154,7 +1210,7 @@ export async function start_node_application_host(
       });
       throw error;
     }
-  })();
+  }
 
   return Object.freeze({
     host: bindHost,

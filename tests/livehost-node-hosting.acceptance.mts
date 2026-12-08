@@ -3,10 +3,11 @@ import { create_test_event_emitter } from "./test-events.mjs";
 // @hson-live-external-test
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { request as node_request } from "node:http";
+import { createServer, request as node_request } from "node:http";
 import { bind_locus_websocket, type LocusWebSocketLike } from "hson-live/locus";
 import { hsonLiveMap } from "hson-live/livemap";
 import { Hson } from "hson-live/hson";
+import { hsonLiveHost } from "hson-live/livehost";
 import type {
   LiveHostApplication,
   LiveHostApplicationContext,
@@ -562,6 +563,120 @@ check("registration rejects duplicate names and exact routes atomically", async 
     port: 0,
     applications: [echo_application("health", "/healthz")],
   }), /reserved/);
+});
+
+check("configuration rejection leaves an active headless Application in caller custody", async () => {
+  let disposals = 0;
+  const application = hsonLiveHost.create({ name: "preflight",
+    actions: { ping: { target: "host", handler: () => "ready" } },
+    dispose() { disposals += 1; },
+  });
+  const reason = new Error("cancelled before custody");
+  try {
+    await assert.rejects(start_node_application_host({ shutdownTimeoutMs: 0, applications: [application] }), /positive integer/);
+    await assert.rejects(start_node_application_host({ port: -1, applications: [application] }), /port/);
+    await assert.rejects(start_node_application_host({ port: 0, signal: AbortSignal.abort(reason), applications: [application] }),
+      error => error === reason);
+    assert.equal(disposals, 0);
+    assert.equal(await application.actions.invoke("ping"), "ready");
+  } finally {
+    await application.dispose();
+  }
+  assert.equal(disposals, 1);
+});
+
+check("a route conflict releases the entire accepted batch and preserves a borrowed Locus", async () => {
+  const disposals: string[] = [];
+  const make = (name: string) => hsonLiveHost.create({ name, dispose() { disposals.push(name); } });
+  const borrower = make("borrower"), conflict = make("conflict"), later = make("unregistered");
+  borrower.GET("/same", () => new Response());
+  conflict.GET("/same", () => new Response());
+  const locus = hsonLiveMap.locus.create({ count: { json: { n: 0 } } });
+  try {
+    borrower.bind(locus);
+    await assert.rejects(start_node_application_host({ port: 0, applications: [borrower, conflict, later, borrower] }), /overlaps/);
+    assert.deepEqual(disposals, ["borrower", "conflict", "unregistered"]);
+    await locus.data.must("count").at(["n"]).set(5);
+    assert.equal(locus.data.must("count").snap(["n"]), 5);
+  } finally {
+    locus.dispose();
+  }
+});
+
+check("listener failure reports both startup and cleanup failures and tries every accepted Application", async () => {
+  const occupied = createServer();
+  await new Promise<void>(resolve => occupied.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = occupied.address();
+    assert.ok(address && typeof address !== "string");
+    const cleanup = new Error("cleanup failure");
+    const disposals: string[] = [];
+    await assert.rejects(start_node_application_host({ port: address.port, applications: [
+      { name: "failing-cleanup", dispose() { disposals.push("first"); throw cleanup; } },
+      { name: "second", dispose() { disposals.push("second"); } },
+    ] }), error => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.cause.code, "EADDRINUSE");
+      assert.equal(error.errors[0], error.cause);
+      assert.ok(error.errors[1] instanceof AggregateError);
+      assert.deepEqual(error.errors[1].errors, [cleanup]);
+      return true;
+    });
+    assert.deepEqual(disposals, ["first", "second"]);
+    assert.equal(occupied.listening, true);
+  } finally {
+    await new Promise<void>(resolve => occupied.close(() => resolve()));
+  }
+});
+
+check("startup cancellation unwinds partial registration and pending or freshly bound listeners", async () => {
+  for (const phase of ["registration", "pending-listen", "bound-listener"] as const) {
+    const controller = new AbortController();
+    const reason = new Error(phase);
+    const disposals: string[] = [];
+    const registered: string[] = [];
+    let boundPort: number | undefined;
+    await assert.rejects(start_node_application_host({ port: 0, signal: controller.signal, applications: [
+      { name: "first", dispose() { disposals.push("first"); } },
+      { name: "second", dispose() { disposals.push("second"); } },
+    ], log(event) {
+      if (event.type === "application-registration") {
+        registered.push(event.application ?? "");
+        if (phase === "registration") controller.abort(reason);
+        if (phase === "pending-listen") queueMicrotask(() => controller.abort(reason));
+      }
+      if (event.type === "host-listening") {
+        boundPort = event.port;
+        if (phase === "bound-listener") controller.abort(reason);
+      }
+    } }), error => error === reason);
+    assert.deepEqual(disposals, ["first", "second"]);
+    assert.deepEqual(registered, phase === "registration" ? ["first"] : ["first", "second"]);
+    if (phase === "bound-listener") {
+      assert.ok(boundPort);
+      const retry = await start_node_application_host({ port: boundPort, applications: [] });
+      await retry.dispose();
+    } else {
+      assert.equal(boundPort, undefined);
+    }
+  }
+});
+
+check("startup signal has no effect on a published host and a reentrant stop joins shutdown", async () => {
+  const controller = new AbortController();
+  let disposals = 0;
+  let joined: Promise<void> | undefined;
+  const host = await start_node_application_host({ port: 0, signal: controller.signal,
+    applications: [{ name: "published", dispose() { disposals += 1; } }],
+    log(event) { if (event.type === "shutdown-start") joined = host.dispose(); },
+  });
+  controller.abort();
+  assert.equal(host.ready(), true);
+  const stopping = host.dispose();
+  assert.equal(host.ready(), false);
+  await stopping;
+  assert.equal(joined, stopping);
+  assert.equal(disposals, 1);
 });
 
 check("optional connection capability carries text and binary data", async () => {
