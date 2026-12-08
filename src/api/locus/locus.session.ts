@@ -132,6 +132,12 @@ function default_schedule(delayMs: number, callback: () => void): LocusDisposer 
   return () => clearTimeout(timer);
 }
 
+// A trusted scheduler can retain the callback after cancellation. Keep its
+// enclosing scope independent of the Session, authority and transport.
+function cancellable_callback(action: (() => void) | undefined) {
+  return { invoke: () => action?.(), release: () => { action = undefined; } };
+}
+
 function random_session_binding(): string {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
@@ -279,22 +285,24 @@ export function make_locus_session_manager(
 
   // A cancelled callback may still be held or invoked by a supplied scheduler.
   function arm_expiry(record: SessionRecord, delay: number, state: "issued" | "disconnected"): void {
-    let pending: (() => void) | undefined = () => {
+    const callback = cancellable_callback(() => {
       if (record.stopExpiry === cancel && record.state === state) {
         terminate(record, state === "issued" ? "revoked" : "expired", state === "issued" ? "policy_revoked" : undefined);
       }
-    };
+    });
+    let active = true;
     let stop: LocusDisposer | undefined;
     function cancel(): void {
-      pending = undefined;
+      active = false;
+      callback.release();
       const release = stop;
       stop = undefined;
       release?.();
     }
     record.stopExpiry = cancel;
     try {
-      stop = schedule(delay, () => pending?.());
-      if (pending === undefined) cancel();
+      stop = schedule(delay, callback.invoke);
+      if (!active) cancel();
     } catch (cause) {
       if (record.stopExpiry === cancel) {
         try { terminate(record, "revoked", "policy_revoked"); } catch { /* Preserve the scheduling failure. */ }

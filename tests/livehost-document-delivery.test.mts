@@ -75,13 +75,13 @@ for (const boundary of ["registration", "capture", "serialization", "cancellatio
     const controller = new AbortController();
     let acquired = false;
     const port = ordinary_hosted_locus(locus);
-    register_ordinary_hosted_locus(locus, { async create(input) {
+    register_ordinary_hosted_locus(locus, { ...port, async create(input) {
       const owned = await port.create(input);
       acquired = true;
       if (boundary !== "capture") return owned;
       return { ...owned, session: { ...owned.session, now() { throw new Error("capture interrupted"); } } };
     } });
-    const mount: OrdinaryDocumentMount = { applicationIdentity: {}, signal: controller.signal, qualify() {},
+    const mount: OrdinaryDocumentMount = { applicationIdentity: {}, signal: controller.signal,
       prepare: () => ({
         endpoint: "/session", module: boundary === "serialization" ? "//foreign.example/bootstrap" : "/module",
         deliveryScope: {}, register() {
@@ -103,7 +103,7 @@ for (const boundary of ["registration", "capture", "serialization", "cancellatio
 await test("pre-egress authorization and disposal fence a completed ordinary response", async () => {
   const locus = hsonLiveMap.locus.create(definitions, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   let session!: LocusSession;
-  const mount: OrdinaryDocumentMount = { applicationIdentity: {}, signal: new AbortController().signal, qualify() {},
+  const mount: OrdinaryDocumentMount = { applicationIdentity: {}, signal: new AbortController().signal,
     prepare: () => ({ endpoint: "/session", module: "/module", deliveryScope: {}, register(issued) { session = issued; } }) };
   const handle = locus.doc.must("home");
   try {

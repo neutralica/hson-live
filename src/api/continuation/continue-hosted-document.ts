@@ -229,6 +229,10 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       }
     });
   }
+  function withdrawReceivedDocument(): void {
+    root.replaceChildren();
+    for (const attribute of Array.from(root.attributes)) root.removeAttributeNode(attribute);
+  }
   function disposeMount(): void {
     if (disposed) return;
     disposed = true;
@@ -245,10 +249,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     clean(() => reflect?.dispose());
     if (browser !== undefined) {
       clean(() => adoption?.releaseNative(reflect?.tree));
-      if (withdrawn) clean(() => {
-        root.replaceChildren();
-        for (const attribute of Array.from(root.attributes)) root.removeAttributeNode(attribute);
-      });
+      if (withdrawn) clean(withdrawReceivedDocument);
       clean(echo.dispose);
     }
     clean(releaseRoot);
@@ -417,6 +418,9 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     try { nativeHandoff?.rollback(); } catch (failure) { failures.push(failure); }
     try { restoreDom?.(); } catch (failure) { failures.push(failure); }
     try { nativeHandoff?.finish(); } catch (failure) { failures.push(failure); }
+    if (browser !== undefined && prepared.grantInvalidated()) {
+      try { withdrawReceivedDocument(); } catch (failure) { failures.push(failure); }
+    }
     releaseRoot();
     try { echo.dispose(); } catch (failure) { failures.push(failure); }
     if (failures.length) throw new AggregateError([cause, ...failures], "Hosted continuation rollback failed.");

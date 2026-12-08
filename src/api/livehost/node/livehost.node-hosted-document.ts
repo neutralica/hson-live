@@ -124,14 +124,18 @@ export function create_node_document_host(application: LiveHostApplication, auth
         const locus = fixed;
         if (binding === undefined || locus === undefined || signal.aborted) return new Response(null, { status: 403 });
         const connection = ordinary_connection(context);
+        const url = new URL(request.url);
+        const proof = ordinary_credential_context(url, context.principal);
+        const gone = (credential: string) => ordinary_hosted_locus(locus).credentialGone(credential, connection, deliveryScope, proof);
         return binding.handle(request, connection, async (credential, refresh) => {
           const record = issued.get(credential);
-          if (record === undefined) return ordinary_hosted_locus(locus).credentialGone(credential, connection,
-            deliveryScope, ordinary_credential_context(new URL(request.url), context.principal)) ? "gone" : false;
+          if (record === undefined) return gone(credential) ? "gone" : false;
           if (record.id !== context.principal.id || record.anonymous !== context.principal.anonymous
-            || new URL(record.url).origin !== new URL(request.url).origin) return false;
-          return await authorizePage(new URL(record.url), page, refresh) && !signal.aborted && issued.get(credential) === record;
-        });
+            || new URL(record.url).origin !== url.origin) return false;
+          if (!await authorizePage(new URL(record.url), page, refresh) || signal.aborted) return false;
+          if (issued.get(credential) === record) return true;
+          return gone(credential) ? "gone" : false;
+        }, gone);
       },
     });
   }

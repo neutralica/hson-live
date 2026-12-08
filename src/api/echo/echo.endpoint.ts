@@ -311,10 +311,17 @@ export function create_echo_endpoint_internal<TActions extends LocusActionPayloa
       pendingSession = undefined;
       const terminal = message.code === "LOCUS_SESSION_ALREADY_GONE" || message.code === "LOCUS_SESSION_CREDENTIAL_EXPIRED"
         || message.code === "LOCUS_SESSION_CREDENTIAL_REVOKED";
-      const code = terminal && !pending.currentCredential ? "LOCUS_SESSION_NOT_ATTACHED" : message.code;
-      sessionStatus = "failed";
+      const goodbye = pending.kind === "goodbye" && sessionId !== undefined && sessionEpoch !== undefined;
+      const withdrawn = terminal && (pending.currentCredential || goodbye);
+      const code = terminal && !withdrawn ? "LOCUS_SESSION_NOT_ATTACHED" : message.code;
+      sessionStatus = withdrawn && goodbye ? "ended" : "failed";
       sessionFailure = Object.freeze({ code, message: message.message });
-      if (terminal && pending.currentCredential) credential = undefined;
+      if (withdrawn) credential = undefined;
+      if (withdrawn && goodbye) {
+        const error = runtimeOptions.operationLossError?.("ended") ?? new LocusDisconnectedError();
+        rejectEndpointOperations(error);
+        runtimeOptions.onAttachmentLost?.("ended", error);
+      }
       sessionRejectionCount += 1;
       pending.reject(new EchoSessionError(code, message.message));
       runtimeOptions.onReadyChange?.();

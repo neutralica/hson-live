@@ -119,7 +119,8 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   };
 
-  async function handle(request: Request, context: LocusConnectionContext, access?: HostedRouteAccess): Promise<Response> {
+  async function handle(request: Request, context: LocusConnectionContext, access?: HostedRouteAccess,
+    credentialGone?: (credential: string) => boolean): Promise<Response> {
     if (disposed || admission?.aborted) return reject(503);
     const signal = admission === undefined ? request.signal : AbortSignal.any([request.signal, admission]);
     const url = new URL(request.url);
@@ -171,11 +172,13 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
     if (establishing) {
       if (request.headers.has(CAPABILITY_HEADER)) return reject(400);
       const credential = decoded.type === "session-attach" && typeof decoded.credential === "string" ? decoded.credential : undefined;
+      const terminal = () => response({
+        type: "session-rejected", id: decoded.id, code: "LOCUS_SESSION_ALREADY_GONE", message: "Locus session is already gone.",
+      });
+      const gone = () => !disposed && !signal.aborted && credential !== undefined && credentialGone?.(credential) === true;
       if (deliveryScope !== undefined) {
         const decision = await permission(credential);
-        if (decision === "gone") return response({
-          type: "session-rejected", id: decoded.id, code: "LOCUS_SESSION_ALREADY_GONE", message: "Locus session is already gone.",
-        });
+        if (decision === "gone") return terminal();
         if (!decision) return rejectCapability();
       }
       const admittedGeneration = binderGeneration;
@@ -202,7 +205,7 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
         }
         if (outcome.type !== "session-created" && outcome.type !== "session-attached") {
           attachment.close();
-          return response(outcome);
+          return gone() ? terminal() : response(outcome);
         }
         if (!attachment.binding.attached || attachment.binding.sessionId !== outcome.sessionId
           || attachment.binding.attachmentEpoch !== outcome.epoch) {
@@ -218,7 +221,7 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
         entries.set(token, created);
         schedule(created);
         return response(outcome, token);
-      } catch { attachment.close(); return reject(503); }
+      } catch { attachment.close(); return gone() ? terminal() : reject(503); }
     }
     if (entry === undefined) return rejectCapability();
     attachment = entry.attachment;
