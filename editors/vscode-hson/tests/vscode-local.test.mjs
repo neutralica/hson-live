@@ -22,9 +22,10 @@ import {
   validateVsix as validateVsixArtifact,
 } from "../scripts/vscode-local-lib.mjs";
 
-await test("Editor vscode-local", async () => {
+await test("Editor vscode-local", async (testContext) => {
   const validateVsix = (path, manifest) => validateVsixArtifact(path, manifest,
-    new Map([...manifest.contributes.themes.map(theme => [theme.path.replace(/^\.\//, ''), '{}\n']), ['palettes/house.json','{}\n']]));
+    new Map([...manifest.contributes.themes.map(theme => [theme.path.replace(/^\.\//, ''), '{}\n']), ['palettes/house.json','{}\n']]),
+    noticeFixture.extensionRoot);
 
   let checks = 0;
   async function check(name, body) {
@@ -34,7 +35,9 @@ await test("Editor vscode-local", async () => {
 
   const root = resolve(import.meta.dirname, "..");
   const repositoryRoot = resolve(root, "../..");
-  const notices = await readThirdPartyNotices(root);
+  const noticeFixture = await makeFixture("third-party notice fixture");
+  testContext.after(() => rm(noticeFixture.parent, { recursive: true, force: true }));
+  const notices = await readThirdPartyNotices(noticeFixture.extensionRoot);
 
   function fixtureManifest(version = "0.1.1") {
     return {
@@ -79,10 +82,12 @@ await test("Editor vscode-local", async () => {
       await writeFile(join(extensionRoot, 'src', 'tsserver-plugin', name), '// plugin fixture\n');
     }
     await writeFile(join(extensionRoot, "scripts", "build.mjs"), "// fixture builder\n");
-    for (const name of ["scripts/third-party-notices.mjs", ...noticeSourcePaths]) {
-      const target = resolve(extensionRoot, name);
+    await copyFile(join(root, "scripts/third-party-notices.mjs"), join(extensionRoot, "scripts/third-party-notices.mjs"));
+    for (const path of noticeSourcePaths) {
+      const target = resolve(extensionRoot, path);
       await mkdir(dirname(target), { recursive: true });
-      await copyFile(resolve(root, name), target);
+      const name = /node_modules\/(.+)\/package\.json$/.exec(path)?.[1];
+      await writeFile(target, name ? JSON.stringify({ name, version: "0.0.0" }) : `Fixture notice for ${path}\n`);
     }
     await writeFile(join(extensionRoot, "scripts", "vscode-local-lib.mjs"), "// fixture authority library\n");
     await writeFile(join(extensionRoot, "scripts", "vscode-local.mjs"), "// fixture authority command\n");
