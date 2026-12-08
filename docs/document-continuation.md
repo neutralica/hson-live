@@ -297,7 +297,11 @@ reject or roll back the successful continuation.
 
 Return the selected Locus Document from a LiveHost route. LiveHost owns Session
 acquisition, capture, bootstrap delivery and the initial attachment lease.
-The browser receives the selected Document with its authorized Events.
+The browser receives the selected Document and authorized host-directed Events.
+Ordinary delivery excludes `local:` registrations during initial delivery,
+connected updates and recovery. LiveHost reports these omissions through
+its server diagnostics. Use explicit hosted continuation with
+`interactions.registerActions` when migrating a page that runs local Actions.
 See [ordinary Document delivery](livehost/overview.md#ordinary-document-delivery).
 
 For explicit delivery, import `deliver_hosted_document` from `hson-live/ssr`. Supply the original

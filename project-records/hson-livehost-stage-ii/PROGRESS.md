@@ -8,4 +8,6 @@ Checkpoint `f41f6aa8` added ordinary authoring, Document provenance, a fixed App
 
 Independent review found reentrant cancellation before attachment, stale authentication on graph egress, missing production policy fallback, and teardown that could interrupt admitted Actions or strand unrelated resources after a scheduler error. Review also found a callable-handler compatibility fault and a mount directory unsupported by the existing ignition grammar. Checkpoint `b02b93e8` repairs these paths and adds executable controls.
 
-The installed consumer passed with the repaired production source. The records and consumer controls are the final changes for exact certification. The main branch awaits separate owner approval.
+The installed consumer passed with the repaired production source. The first exact certification began at checkpoint `f260b657`. The main branch awaits separate owner approval.
+
+The owner specified producer-side exclusion of unsupported application-local Events while that checkpoint was certifying. Its certification continued. Follow-up checkpoint `3a972103` applies the restriction to the lifetime of ordinary Sessions, preserves explicit continuation and reports omissions through existing host diagnostics. The installed consumer and browser controls cover native behavior and the subsequent feed.

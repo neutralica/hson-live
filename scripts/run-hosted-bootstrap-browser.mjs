@@ -17,6 +17,7 @@ import { deliver_hosted_document } from '../dist/api/ssr/index.js';
 
 import { chromeIsolationArgs } from './validation-host-flags.mjs';
 import { captured, exerciseHostedActions, privateFailure, hostedActionPage, hostedActionPart } from '../tests/browser/hosted-bootstrap-actions.mjs';
+import { exerciseOrdinaryEvents } from '../tests/browser/livehost-ordinary-document.mjs';
 
 export async function runHostedBootstrapBrowser() {
   // Ordinary journeys use the published bytes unchanged.
@@ -479,6 +480,7 @@ if (!globalThis.scoutLifecycleListeners) {
     await until("document.documentElement.getAttribute('data-once') === 'invoked'", 'ready once Event invoked');
     assert.deepEqual(actionRequests.slice(beforeOnce), ['SCOUT_ONCE']);
     assert.deepEqual(exceptions, [], 'Hosted failures must not produce unhandled rejections');
+    await exerciseOrdinaryEvents({ command, evaluate, until });
     assert.ok(assets >= 1);
     console.log('Hosted bootstrap: blocked module, disabled JavaScript, invalid ignition and correspondence failure preserve SSR; no unauthorized attachment.');
     return assets;

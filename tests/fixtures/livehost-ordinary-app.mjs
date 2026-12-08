@@ -3,14 +3,20 @@ import { hsonLiveHost } from "hson-live/livehost";
 
 export function ordinaryApplication(locusPolicy, authorizeAction) {
   const locus = hsonLiveMap.locus.create({
-    home: { document: '<html <head/> <body <h1 "Welcome"/> <form method="post" action="/mounted/confirm" <hson-part at="controls/confirm"/>/> <a href="/mounted/print" "Printable page"/>/>/>', access: "shared" },
+    home: { document: '<html <head/> <body <h1 "Welcome"/> <form method="post" action="/mounted/confirm" <hson-part at="controls/confirm"/>/> <hson-part at="controls/print"/>/>/>', access: "shared" },
     news: { document: '<html <head/> <body <p "Latest news"/>/>/>', access: "shared" },
     withheld: { document: '<html <head/> <body "Withheld document"/>/>', access: "shared" },
     details: { json: { privateDetail: "unrelated Data" }, access: "shared" },
-    controls: { parts: { confirm: {
-      kind: "document", document: '<button hson:part id="confirm" type="submit" event:confirm "Confirm"/>',
-      events: { confirm: '<hson:event on:click host:CONFIRM preventDefault <> >' },
-    } }, access: "shared" },
+    controls: { parts: {
+      confirm: {
+        kind: "document", document: '<button hson:part id="confirm" type="submit" event:confirm "Confirm"/>',
+        events: { confirm: '<hson:event on:click host:CONFIRM preventDefault <> >' },
+      },
+      print: {
+        kind: "document", document: '<a hson:part id="print" href="/mounted/print" event:preview "Printable page"/>',
+        events: { preview: '<hson:event on:click local:PREVIEW_PRINT once preventDefault stopImmediateProp detail:str="preview-argument" <> >' },
+      },
+    }, access: "shared" },
   }, locusPolicy);
 
   let confirmations = 0;

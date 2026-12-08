@@ -191,8 +191,14 @@ const locus = hsonLiveMap.locus.create(definitions, {
 
 The browser receives one selected Document, its realization material and its
 authorized Events. The Locus applies that delivery scope to updates and recovery.
-Host-directed Events can invoke named Actions. Application-defined local Event
-handlers need application-owned browser registration through explicit client setup.
+Host-directed Events can invoke named Actions. Ordinary delivery omits complete
+`local:` Event registrations, including their listener flags and arguments.
+The Node host emits `LIVEHOST_LOCAL_ACTION_OMITTED` through its existing logger,
+or writes a warning to server stderr by default. Diagnostics name the Document
+and Action, omit argument values, and suppress repetitions per route. A link or form with an
+omitted listener keeps its native behavior. Each authored Event has one destination.
+To run application-defined browser Actions, keep explicit hosted continuation
+and register those Actions through `interactions.registerActions`.
 Direct graph writes require an affirmative `writableDocuments` grant. An
 Application can separately authorize a named Action to mutate the Locus. Bind
 the Application's Action catalog with `app.bind(locus)` when using those Actions.

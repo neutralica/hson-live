@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { hsonLiveMap } from "hson-live/livemap";
 import { hsonLiveHost } from "hson-live/livehost";
+import { hsonTransform } from "hson-live/transform";
 import { start_node_application_host } from "hson-live/livehost/node";
 import { decode_ssr_bootstrap } from "hson-live/ssr";
 import { ordinaryApplication } from "./livehost-ordinary-app.mjs";
@@ -40,9 +41,11 @@ const policy = {
     ? { ok: false, status: 403, code: "WORKSPACE_ACCESS" } : ok(),
 };
 const security = new Map([[app.name, policy], [companion.name, policy]]);
+const diagnostics = [];
 const host = await start_node_application_host({
   applications: [app, companion], port: 0, host: "127.0.0.1",
   deployment: { mode: "production" }, security,
+  log(event) { if (event.type === "hosted-document-diagnostic") diagnostics.push(event); },
 });
 let createdSessions = 0;
 const stopCounting = locus.session.onChange(event => {
@@ -64,6 +67,20 @@ function assertScope(snapshot, name) {
   assert.deepEqual(snapshot.writableDocuments, []);
   assert.doesNotMatch(JSON.stringify(snapshot), /hson-part-collection-v1|unrelated Data|Withheld document/);
 }
+// Inspect the installed producer's exact-value wire encoding, including complete listener records.
+const livemapEntry = import.meta.resolve("hson-live/livemap");
+const { decode_hosted_root } = await import(new URL("./livemap.hosted.js", livemapEntry));
+const { decode_livemap_replay_payload, materialize_livemap_projected_op } = await import(new URL("./livemap.transport.js", livemapEntry));
+function descriptors(snapshot) {
+  const encoded = snapshot.system?.interactions;
+  if (!encoded) return [];
+  const root = decode_hosted_root(encoded);
+  return JSON.parse(hsonTransform.fromNode(root.$_content[0]).toJson().serialize()).descriptors;
+}
+function assertHostEvents(list, keys) {
+  assert.deepEqual(list.map(d => [d.kind, d.key]), keys.map(key => ["locus", key]));
+  assert.doesNotMatch(JSON.stringify(list), /PREVIEW_PRINT|LIVE_ONLY_LOCAL|preview-argument|connected-argument/);
+}
 async function page(path, name) {
   const res = await request(path);
   assert.equal(res.status, 200, path);
@@ -77,6 +94,8 @@ async function page(path, name) {
   assert.equal(record.document, name);
   assertScope(cut.bootstrap.libs, name);
   assert.deepEqual(cut.bootstrap.local, []);
+  assertHostEvents(descriptors(cut.bootstrap.libs), name === "home" ? ["CONFIRM"] : []);
+  assert.doesNotMatch(JSON.stringify(cut.bootstrap), /LIVEHOST_LOCAL_ACTION_OMITTED|PREVIEW_PRINT|preview-argument/);
   return { endpoint: record.endpoint, credential: record.credential, asset: match[1], authority: cut.bootstrap.libs.authority };
 }
 
@@ -110,6 +129,10 @@ function readFeed(response) {
   };
 }
 try {
+  await locus.doc.withheld.listen.event('<hson:event on:click local:UNDISCLOSED <> >');
+  for (const targets of ["host:CONFIRM local:PREVIEW_PRINT", "local:PREVIEW_PRINT host:CONFIRM"]) {
+    await assert.rejects(async () => locus.doc.home.listen.event('<hson:event on:click ' + targets + ' <> >'), /exactly one host: or local:/);
+  }
   assert.equal(locus.session.debug().activeSessionCount, 0);
   assert.equal((await fetch(host.httpUrl + "/mounted/live")).status, 401);
   assert.equal((await request("/mounted/workspace")).status, 403);
@@ -121,6 +144,7 @@ try {
   }
   assert.equal(locus.session.debug().activeSessionCount, 0);
   assert.equal(createdSessions, 0, "Denied and static deliveries never created a Session");
+  assert.deepEqual(diagnostics, []);
   assert.match(await (await request("/mounted/confirm", { method: "POST" })).text(), /data-confirmed="1"/);
   const unread = await request("/mounted/live");
   assert.equal(unread.status, 200);
@@ -132,6 +156,20 @@ try {
   const selected = await page("/mounted/workspace?team=a", "news");
   await page("/mounted/today", "news");
   const outside = await page("/other/reader", "news");
+  const emitted = key => diagnostics.filter(event => event.code === "LIVEHOST_LOCAL_ACTION_OMITTED"
+    && event.application === app.name && event.message.includes(key));
+  assert.equal(emitted("PREVIEW_PRINT").length, 1);
+  assert.ok(emitted("PREVIEW_PRINT")[0].route.includes("/mounted/live"));
+  const explicit = await locus.session.create({ libraries: ["home"], systemFeatures: ["interactions"] },
+    { connection: { principalId: "reader" } });
+  try {
+    const retained = descriptors(explicit.now({ html: "home" }).libs);
+    const local = retained.find(entry => entry.kind === "browser" && entry.key === "PREVIEW_PRINT");
+    assert.ok(local);
+    assert.equal(local.listener.preventDefault, true);
+    assert.equal(local.listener.stopImmediatePropagation, true);
+    assert.equal(local.args.detail, "preview-argument");
+  } finally { explicit.revoke(); }
   assert.equal(outside.authority.logicalMapId, selected.authority.logicalMapId);
   assert.notEqual(outside.authority.incarnationId, selected.authority.incarnationId);
   assert.match(selected.asset, /^\/mounted\//);
@@ -170,6 +208,16 @@ try {
     const frames = await feed.until("commit");
     assert.deepEqual(frames.at(-1).commit.commit.operations.map(op => op.library), ["news"]);
     assert.doesNotMatch(JSON.stringify(frames), /another library/);
+    await locus.doc.news.listen.event('<hson:event on:click local:LIVE_ONLY_LOCAL preventDefault data:str="connected-argument" <> >');
+    const hidden = await feed.until("progress");
+    assert.deepEqual(hidden.map(r => r.type), ["progress"]);
+    assert.equal(emitted("LIVE_ONLY_LOCAL").length, 1);
+    await locus.doc.news.listen.event('<hson:event on:click host:CONFIRM <> >');
+    const visible = (await feed.until("commit")).at(-1).commit.commit.operations;
+    assert.equal(visible.length, 1);
+    const [replace] = decode_livemap_replay_payload(visible[0].payload).map(materialize_livemap_projected_op);
+    assertHostEvents(replace.prev.descriptors, []);
+    assertHostEvents(replace.next.descriptors, ["CONFIRM"]);
     const updated = await session.update({ libraries: broad, systemFeatures: [] });
     assert.equal(updated.changed, true);
     assert.equal((await feed.until("error")).at(-1).code, "LOCUS_SYNC_GRANT_CHANGED");
@@ -178,18 +226,24 @@ try {
   assert.equal((await reattached.json()).type, "session-attached");
   const renewed = reattached.headers.get("x-hson-attachment");
   assert.ok(renewed);
-  const fresh = readFeed(await post(selected.endpoint + "/sync", recover, renewed));
+  let fresh = readFeed(await post(selected.endpoint + "/sync", recover, renewed));
   try {
     const snapshot = (await fresh.until("recovery-caught-up")).find(r => r.type === "recovery-snapshot");
     assertScope(snapshot.snapshot, "news");
     assert.deepEqual(snapshot.snapshot.systemFeatures, []);
+    assertHostEvents(descriptors(snapshot.snapshot), []);
     assert.deepEqual(snapshot.local, []);
     await session.update({ libraries: broad, systemFeatures: ["interactions"] });
     const change = (await fresh.until("projection-change")).at(-1);
     assertScope(change, "news");
     assertScope(change.reconciliation, "news");
+    assertHostEvents(descriptors(change.reconciliation), ["CONFIRM"]);
     assert.deepEqual(change.systemFeatures, ["interactions"]);
     assert.deepEqual(change.local, []);
+    await fresh.cancel();
+    fresh = readFeed(await post(selected.endpoint + "/sync", recover, renewed));
+    const current = (await fresh.until("recovery-caught-up")).find(r => r.type === "recovery-snapshot");
+    assertHostEvents(descriptors(current.snapshot), ["CONFIRM"]);
     // The same authenticated ID now lacks the role needed at the original URL.
     hasWorkspaceRole = false;
     await locus.stage(w => w.doc.news.at([]).asElement().attrs.set("title", "after-role-withdrawal"));
@@ -202,6 +256,7 @@ try {
   const missingPolicy = await fetch(host.httpUrl + "/mounted/print");
   assert.equal(missingPolicy.ok, false);
   assert.doesNotMatch(await missingPolicy.text(), /Welcome/);
+  assert.doesNotMatch(JSON.stringify(diagnostics), /UNDISCLOSED|connected-argument|preview-argument/);
   const conflict = hsonLiveHost.create({ name: app.name });
   conflict.GET("/mounted/workspace", () => second.doc.must("news"));
   conflict.POST(selected.endpoint, () => new Response());
