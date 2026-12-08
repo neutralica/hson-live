@@ -65,7 +65,8 @@ try {
   const response = await pending;
   assert.equal(response.status, 503);
   assert.equal(response.headers.has("x-hson-attachment"), false);
-  assert.equal(attachLocus.session.debug().sessions[0]?.activeConnectionEpoch, 1);
+  assert.equal(attachLocus.session.debug().sessions[0]?.activeConnectionEpoch, 0);
+  assert.equal(attachLocus.session.debug().sessions[0]?.state, "issued");
 } finally { attachBinder.dispose(); attachLocus.dispose(); }
 events.case_end("pending-attach", "pass");
 

@@ -46,7 +46,7 @@ function receiving(f: Fixture, scoped = true, initial = f.state(), existingMap?:
     operations: { async submit(request) {
       if (request.type === "session-create" || request.type === "session-attach") {
         const result = request.type === "session-create"
-          ? sessions.create("receiving-session", true, attachment, () => {}, () => 0, undefined, f.effective)
+          ? sessions.create("receiving-session", true, attachment, undefined, f.effective)
           : sessions.reattach(request.credential, attachment);
         if (!result.ok) throw Error(result.error.message);
         epoch = result.value.epoch;

@@ -5,6 +5,8 @@ export type OrdinaryDocumentScope = Readonly<{
   document: string;
   deliveryScope: object;
   applicationIdentity: object;
+  /** The HTTP origin and anonymity of the authorized establishment. */
+  credentialContext?: string;
   onLocalActionOmitted?: (document: string, action: string) => void;
 }>;
 
@@ -18,11 +20,12 @@ export type OrdinaryDocumentAcquisition = OrdinaryDocumentScope & Readonly<{
 
 type OrdinaryHostedLocus = Readonly<{
   create(input: OrdinaryDocumentAcquisition): Promise<Readonly<{
-    sessionId: string;
     session: LocusSession;
     /** Abandon only the unclaimed first attachment. */
     release(): void;
+    onTermination(release: () => void): void;
   }>>;
+  credentialGone(credential: string, connection: LocusConnectionContext, deliveryScope: object, proof: string): boolean;
 }>;
 
 const ports = new WeakMap<object, OrdinaryHostedLocus>();

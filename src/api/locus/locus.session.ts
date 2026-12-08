@@ -1,3 +1,4 @@
+import { hmac_sha256_sync } from "../../core/sha256-sync.js";
 import type {
   LocusConnectionEpoch,
   LocusConnectionContext,
@@ -17,6 +18,7 @@ import type { LocusEffectiveProjection } from "./locus.projection.js";
 import type { OrdinaryDocumentScope } from "../../internal/ordinary-hosted-locus.js";
 
 const DEFAULT_GRACE_MS = 30_000;
+const FIRST_ATTACHMENT_MS = 30_000;
 
 type SessionAttachment = Readonly<{
   fence: (sessionId: LocusSessionId, epoch: LocusConnectionEpoch, revoked?: true) => void;
@@ -40,17 +42,17 @@ type SessionRecord = {
   readonly key: object;
   readonly binding: string;
   readonly sessionId: LocusSessionId;
-  readonly credential?: LocusSessionCredential;
+  credential?: LocusSessionCredential;
   readonly resumable: boolean;
   readonly principalId?: string;
-  /** Preserve the credential fence after expiry without retaining its mount. */
-  readonly deliveryScope?: WeakRef<object>;
   ordinary?: OrdinaryDocumentScope;
+  readonly serverOwned: boolean;
+  issuanceContext?: LocusConnectionContext;
+  releaseActivity?: LocusDisposer;
+  onTermination?: LocusDisposer;
   effectiveProjection?: LocusEffectiveProjection;
   projectionSequence: number;
   requestedProjection?: LocusRequestedProjection;
-  readonly disposeResources: LocusDisposer;
-  readonly subscriptionCount: () => number;
   state: LocusSessionState;
   epoch: LocusConnectionEpoch;
   attachment?: SessionAttachment;
@@ -60,8 +62,7 @@ type SessionRecord = {
   reattachmentCount: number;
   fencingCount: number;
   expiryCount: number;
-  resourcesDisposed: boolean;
-  actionWork?: { count: number; authority: LocusActionSessionAuthority };
+  actionWork?: { count: number; authority?: LocusActionSessionAuthority };
 };
 
 type SessionSuccess = Readonly<{
@@ -76,14 +77,19 @@ export type LocusSessionManager = Readonly<{
   create: (
     sessionId: LocusSessionId,
     resumable: boolean,
-    attachment: SessionAttachment,
-    disposeResources: LocusDisposer,
-    subscriptionCount: () => number,
+    attachment: SessionAttachment | undefined,
     context?: LocusConnectionContext,
     effectiveProjection?: LocusEffectiveProjection,
     requestedProjection?: LocusRequestedProjection,
     ordinary?: OrdinaryDocumentScope,
   ) => LocusResult<SessionSuccess>;
+  revoke_initial: (sessionId: LocusSessionId, expectedKey: object) => void;
+  lease_initial: (sessionId: LocusSessionId, expectedKey: object) => void;
+  on_termination: (sessionId: LocusSessionId, expectedKey: object, release: LocusDisposer) => void;
+  issued: (sessionId: LocusSessionId) => boolean;
+  server_context: (sessionId: LocusSessionId) => LocusConnectionContext | undefined;
+  server_owned: (sessionId: LocusSessionId) => boolean;
+  credential_gone: (credential: unknown, context?: LocusConnectionContext, deliveryScope?: object, proof?: string) => boolean;
   reattach: (
     credential: unknown,
     attachment: SessionAttachment,
@@ -126,12 +132,6 @@ function default_schedule(delayMs: number, callback: () => void): LocusDisposer 
   return () => clearTimeout(timer);
 }
 
-function random_credential(): LocusSessionCredential {
-  const bytes = new Uint8Array(32);
-  globalThis.crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 function random_session_binding(): string {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
@@ -142,19 +142,29 @@ function valid_credential(value: unknown): value is LocusSessionCredential {
   return typeof value === "string" && value.length >= 16 && value.length <= 512;
 }
 
-export function make_locus_session_manager(options: LocusSessionOptions = {}): LocusSessionManager {
+export function make_locus_session_manager(options: LocusSessionOptions = {},
+  acquireActivity?: () => LocusDisposer, customSessionIds = false): LocusSessionManager {
   const graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
   if (!Number.isFinite(graceMs) || graceMs < 0) throw new Error("Locus session graceMs must be non-negative and finite.");
   const now = options.now ?? Date.now;
   const schedule = options.schedule ?? default_schedule;
-  const makeCredential = options.credential ?? random_credential;
+  const makeCredential = options.credential;
+  // Configured credentials retain their original exact non-reissue contract.
+  const customIssued = makeCredential === undefined ? undefined : new Map<string, string>();
+  const issuedIds = customSessionIds ? new Set<LocusSessionId>() : undefined;
   const sessions = new Map<LocusSessionId, SessionRecord>();
+  const detachedWork = new Map<LocusSessionId, SessionRecord>();
   const credentials = new Map<LocusSessionCredential, SessionRecord>();
+  const scopeIds = new WeakMap<object, string>();
+  let nextScope = 0;
+  let nextCredential = 0;
+  let issuer: Uint8Array | undefined;
   const listeners = new Set<(event: LocusSessionLifecycleEvent) => void>();
   const rejected = new Map<LocusSessionRejectCode, number>();
   let totalReattachments = 0;
   let totalFencing = 0;
   let totalExpiry = 0;
+  let totalRevoked = 0;
   let disposed = false;
 
   function emit(event: LocusSessionLifecycleEvent): void {
@@ -183,54 +193,167 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     return fail(code, message);
   }
 
-  function dispose_resources(record: SessionRecord): void {
-    if (record.resourcesDisposed) return;
-    record.resourcesDisposed = true;
-    record.effectiveProjection = undefined;
-    record.requestedProjection = undefined;
-    record.ordinary = undefined;
-    record.disposeResources();
+  function credential_scope(principalId?: string, deliveryScope?: object, proof?: string): string | undefined {
+    const scope = deliveryScope === undefined ? undefined : scopeIds.get(deliveryScope);
+    if (deliveryScope !== undefined && scope === undefined) return undefined;
+    return JSON.stringify([principalId, scope, proof]);
   }
 
-  function expire(record: SessionRecord): void {
-    if (record.state !== "disconnected") return;
-    record.state = "expired";
+  function credential_gone(credential: unknown, context?: LocusConnectionContext, deliveryScope?: object, proof?: string): boolean {
+    if (!valid_credential(credential) || credentials.has(credential)) return false;
+    const scope = credential_scope(context?.principalId, deliveryScope, proof);
+    if (scope === undefined) return false;
+    if (customIssued !== undefined) return customIssued.get(credential) === scope;
+    if (issuer === undefined || !/^([0-9a-z]{1,11})\.[a-f0-9]{64}$/u.test(credential)) return false;
+    const separator = credential.indexOf(".");
+    const serial = credential.slice(0, separator);
+    const issued = parseInt(serial, 36);
+    if (issued < 1 || issued > nextCredential || issued.toString(36) !== serial) return false;
+    const mac = hmac_sha256_sync(issuer, JSON.stringify([serial, scope]));
+    let difference = 0;
+    for (let index = 0; index < mac.length; index++) {
+      difference |= mac.charCodeAt(index) ^ credential.charCodeAt(separator + index + 1);
+    }
+    return difference === 0;
+  }
+
+  // Retire the indexed authorization before calling any disconnect or release observers.
+  function terminate(record: SessionRecord, state: "expired" | "revoked",
+    reason?: "goodbye" | "policy_revoked" | "locus_disposed"): void {
+    const attachment = record.attachment;
     const stopExpiry = record.stopExpiry;
+    const releaseActivity = record.releaseActivity;
+    const onTermination = record.onTermination;
+    sessions.delete(record.sessionId);
+    detachedWork.delete(record.sessionId);
+    if (record.credential !== undefined) credentials.delete(record.credential);
+    record.credential = undefined;
+    record.attachment = undefined;
     record.stopExpiry = undefined;
-    stopExpiry?.();
+    record.releaseActivity = undefined;
+    record.onTermination = undefined;
+    record.ordinary = undefined;
+    record.issuanceContext = undefined;
+    record.effectiveProjection = undefined;
+    record.requestedProjection = undefined;
     record.expiresAt = undefined;
-    record.expiryCount += 1;
-    totalExpiry += 1;
-    dispose_resources(record);
-    emit(Object.freeze({ kind: "expired", session: diagnostic(record) }));
+    record.state = state;
+    if (detached_with_action_work(record)) detachedWork.set(record.sessionId, record);
+    else {
+      if (record.actionWork !== undefined) record.actionWork.authority = undefined;
+      record.actionWork = undefined;
+      record.disconnectedAt = undefined;
+    }
+    if (state === "expired") {
+      record.expiryCount++;
+      totalExpiry++;
+    } else totalRevoked++;
+
+    let failure: { cause: unknown } | undefined;
+    function release(disposer?: LocusDisposer): void {
+      try { disposer?.(); } catch (cause) { failure ??= { cause }; }
+    }
+    release(stopExpiry);
+    if (attachment !== undefined && reason === "policy_revoked") {
+      release(() => attachment.fence(record.sessionId, record.epoch, true));
+      record.fencingCount++;
+      totalFencing++;
+      emit(Object.freeze({ kind: "fenced", sessionId: record.sessionId, epoch: record.epoch }));
+    }
+    release(onTermination);
+    if (reason !== undefined) emit(Object.freeze({ kind: "revoked", session: diagnostic(record), reason }));
+    else emit(Object.freeze({ kind: "expired", session: diagnostic(record) }));
+    release(releaseActivity);
+    if (failure !== undefined) throw failure.cause;
+  }
+
+  // A cancelled callback may still be held or invoked by a supplied scheduler.
+  function arm_expiry(record: SessionRecord, delay: number, state: "issued" | "disconnected"): void {
+    let pending: (() => void) | undefined = () => {
+      if (record.stopExpiry === cancel && record.state === state) {
+        terminate(record, state === "issued" ? "revoked" : "expired", state === "issued" ? "policy_revoked" : undefined);
+      }
+    };
+    let stop: LocusDisposer | undefined;
+    function cancel(): void {
+      pending = undefined;
+      const release = stop;
+      stop = undefined;
+      release?.();
+    }
+    record.stopExpiry = cancel;
+    try {
+      stop = schedule(delay, () => pending?.());
+      if (pending === undefined) cancel();
+    } catch (cause) {
+      if (record.stopExpiry === cancel) {
+        try { terminate(record, "revoked", "policy_revoked"); } catch { /* Preserve the scheduling failure. */ }
+      }
+      throw cause;
+    }
   }
 
   function schedule_expiry(record: SessionRecord): void {
-    record.stopExpiry?.();
     const disconnectedAt = now();
+    if (record.state !== "disconnected" || record.stopExpiry !== undefined) return;
     record.disconnectedAt = disconnectedAt;
     record.expiresAt = disconnectedAt + graceMs;
-    record.stopExpiry = schedule(graceMs, () => expire(record));
+    arm_expiry(record, graceMs, "disconnected");
+  }
+
+  function revoke_initial(sessionId: LocusSessionId, expectedKey: object): void {
+    const record = sessions.get(sessionId);
+    if (record?.key === expectedKey && record.state === "issued") revoke(sessionId, expectedKey);
+  }
+
+  function lease_initial(sessionId: LocusSessionId, expectedKey: object): void {
+    const record = sessions.get(sessionId);
+    if (disposed || record?.key !== expectedKey || record.state !== "issued" || record.stopExpiry !== undefined) {
+      throw new Error("Hosted delivery requires an unattached server-created session.");
+    }
+    arm_expiry(record, FIRST_ATTACHMENT_MS, "issued");
+  }
+
+  function on_termination(sessionId: LocusSessionId, expectedKey: object, release: LocusDisposer): void {
+    const record = sessions.get(sessionId);
+    if (disposed || record?.key !== expectedKey || record.onTermination !== undefined) {
+      throw new Error("Hosted delivery session is unavailable.");
+    }
+    record.onTermination = release;
   }
 
   function create(
     sessionId: LocusSessionId,
     resumable: boolean,
-    attachment: SessionAttachment,
-    disposeResources: LocusDisposer,
-    subscriptionCount: () => number,
+    attachment: SessionAttachment | undefined,
     context?: LocusConnectionContext,
     effectiveProjection?: LocusEffectiveProjection,
     requestedProjection?: LocusRequestedProjection,
     ordinary?: OrdinaryDocumentScope,
   ): LocusResult<SessionSuccess> {
     if (disposed) return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
-    if (sessions.has(sessionId)) return fail("LOCUS_SESSION_CREDENTIAL_UNKNOWN", `Locus session ID is already in use: ${sessionId}`);
+    if (sessions.has(sessionId) || issuedIds?.has(sessionId)) return fail("LOCUS_SESSION_CREDENTIAL_UNKNOWN", `Locus session ID is already in use: ${sessionId}`);
     let credential: LocusSessionCredential | undefined;
     if (resumable) {
-      credential = makeCredential();
-      if (!valid_credential(credential)) throw new Error("Locus generated session credential is malformed.");
-      if (credentials.has(credential)) throw new Error("Locus generated a duplicate session credential.");
+      if (ordinary !== undefined && !scopeIds.has(ordinary.deliveryScope)) {
+        scopeIds.set(ordinary.deliveryScope, String(++nextScope));
+      }
+      const scope = credential_scope(context?.principalId, ordinary?.deliveryScope, ordinary?.credentialContext)!;
+      if (makeCredential !== undefined) {
+        credential = makeCredential();
+        if (!valid_credential(credential)) throw new Error("Locus generated session credential is malformed.");
+        if (customIssued!.has(credential)) throw new Error("Locus generated a duplicate session credential.");
+        if (disposed) return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
+        if (sessions.has(sessionId) || issuedIds?.has(sessionId)) {
+          return fail("LOCUS_SESSION_CREDENTIAL_UNKNOWN", "Locus session ID is already in use.");
+        }
+        customIssued!.set(credential, scope);
+      } else {
+        if (nextCredential === Number.MAX_SAFE_INTEGER) throw new Error("Locus session credential space exhausted.");
+        issuer ??= globalThis.crypto.getRandomValues(new Uint8Array(32));
+        const serial = (++nextCredential).toString(36);
+        credential = serial + "." + hmac_sha256_sync(issuer, JSON.stringify([serial, scope]));
+      }
     }
     if (disposed) return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
     const record: SessionRecord = {
@@ -240,24 +363,34 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       ...(credential ? { credential } : {}),
       resumable,
       ...(context?.principalId === undefined ? {} : { principalId: context.principalId }),
-      ...(ordinary === undefined ? {} : { ordinary, deliveryScope: new WeakRef(ordinary.deliveryScope) }),
+      ordinary,
+      serverOwned: attachment === undefined,
+      issuanceContext: attachment === undefined ? context : undefined,
       ...(effectiveProjection === undefined ? {} : { effectiveProjection }),
       projectionSequence: 0,
       requestedProjection,
-      disposeResources,
-      subscriptionCount,
-      state: "attached",
-      epoch: 1,
+      state: attachment === undefined ? "issued" : "attached",
+      epoch: attachment === undefined ? 0 : 1,
       attachment,
       reattachmentCount: 0,
       fencingCount: 0,
       expiryCount: 0,
-      resourcesDisposed: false,
     };
+    issuedIds?.add(sessionId);
     sessions.set(sessionId, record);
     if (credential) credentials.set(credential, record);
-    emit(Object.freeze({ kind: "attached", session: diagnostic(record), attachment: "created" }));
-    if (disposed || projection(sessionId) !== effectiveProjection || record.state !== "attached") {
+    if (resumable && acquireActivity !== undefined) {
+      const release = acquireActivity();
+      if (sessions.get(sessionId) === record) record.releaseActivity = release;
+      else release();
+    }
+    const current = () => !disposed && sessions.get(sessionId) === record
+      && record.effectiveProjection === effectiveProjection && record.attachment === attachment
+      && (attachment === undefined ? record.state === "issued" : record.state === "attached");
+    if (attachment !== undefined && current()) {
+      emit(Object.freeze({ kind: "attached", session: diagnostic(record), attachment: "created" }));
+    }
+    if (!current()) {
       return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session changed during creation.");
     }
     return ok({ sessionId, epoch: record.epoch, resumable, ...(credential ? { credential } : {}),
@@ -271,7 +404,6 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     context?: LocusConnectionContext,
     deliveryScope?: object,
   ): LocusResult<SessionSuccess> {
-    if (disposed) return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
     if (credential === undefined || credential === null || credential === "") {
       return reject("LOCUS_SESSION_CREDENTIAL_MISSING", "Locus session credential is missing.");
     }
@@ -279,18 +411,16 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       return reject("LOCUS_SESSION_CREDENTIAL_MALFORMED", "Locus session credential is malformed.");
     }
     const record = credentials.get(credential);
-    if (!record || (record.deliveryScope === undefined ? deliveryScope !== undefined
-      : deliveryScope === undefined || record.deliveryScope.deref() !== deliveryScope)) {
-      return reject("LOCUS_SESSION_CREDENTIAL_UNKNOWN", "Locus session credential is unknown.");
+    if (record === undefined && credential_gone(credential, context, deliveryScope)) {
+      return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session is already gone.");
     }
-    if (record.state === "expired") return reject("LOCUS_SESSION_CREDENTIAL_EXPIRED", "Locus session credential has expired.");
-    if (record.state === "revoked") return reject("LOCUS_SESSION_CREDENTIAL_REVOKED", "Locus session credential has been revoked.");
-    if (record.principalId !== context?.principalId) {
+    if (disposed || record === undefined || record.ordinary?.deliveryScope !== deliveryScope || record.principalId !== context?.principalId) {
       return reject("LOCUS_SESSION_CREDENTIAL_UNKNOWN", "Locus session credential is unknown.");
     }
 
     const previous = record.attachment;
     const previousEpoch = record.epoch;
+    const first = record.state === "issued";
     if (previous) {
       previous.fence(record.sessionId, previousEpoch);
       record.fencingCount += 1;
@@ -301,7 +431,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     // this attachment. Their transition wins over the suspended reattachment.
     const stillCurrent = () => !disposed && sessions.get(record.sessionId) === record
       && credentials.get(credential) === record
-      && (record.state === "attached" || record.state === "disconnected")
+      && (record.state === "issued" || record.state === "attached" || record.state === "disconnected")
       && record.epoch === previousEpoch && record.attachment === previous;
     const destinationCurrent = () => attachment.current?.() !== false;
     const checked = () => {
@@ -309,44 +439,50 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       if (!destinationCurrent()) {
         if (stillCurrent()) {
           if (record.state === "attached") detach(record.sessionId, previousEpoch);
-          else if (record.stopExpiry === undefined) schedule_expiry(record);
+          else if (record.state === "disconnected" && record.stopExpiry === undefined) schedule_expiry(record);
         }
         return false;
       }
       return stillCurrent();
     };
-    if (!checked()) return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session changed during reattachment.");
+    const interrupted = () => credentials.has(credential)
+      ? reject("LOCUS_SESSION_ATTACHMENT_FENCED", "Locus session attachment changed during establishment.")
+      : reject("LOCUS_SESSION_ALREADY_GONE", "Locus session is already gone.");
+    if (!checked()) return interrupted();
     const stopExpiry = record.stopExpiry;
     record.stopExpiry = undefined;
-    stopExpiry?.();
-    if (!checked()) return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session changed during reattachment.");
     record.disconnectedAt = undefined;
     record.expiresAt = undefined;
     record.epoch += 1;
     record.attachment = attachment;
     record.state = "attached";
-    record.reattachmentCount += 1;
-    totalReattachments += 1;
+    if (!first) {
+      record.reattachmentCount++;
+      totalReattachments++;
+    }
     const committedCurrent = () => destinationCurrent() && !disposed
       && sessions.get(record.sessionId) === record && credentials.get(credential) === record
       && record.state === "attached" && record.epoch === previousEpoch + 1
       && record.attachment === attachment;
-    try { attachment.committed?.(record.sessionId, record.epoch); }
+    try {
+      attachment.committed?.(record.sessionId, record.epoch);
+      stopExpiry?.();
+    }
     catch {
       detach(record.sessionId, previousEpoch + 1);
-      return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session changed during reattachment.");
+      return interrupted();
     }
     if (!committedCurrent()) {
       detach(record.sessionId, previousEpoch + 1);
-      return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session changed during reattachment.");
+      return interrupted();
     }
     if (record.actionWork !== undefined) {
       record.actionWork.authority = Object.freeze({ epoch: record.epoch, connection: context });
     }
-    emit(Object.freeze({ kind: "attached", session: diagnostic(record), attachment: "reattached" }));
+    emit(Object.freeze({ kind: "attached", session: diagnostic(record), attachment: first ? "created" : "reattached" }));
     if (!committedCurrent()) {
       detach(record.sessionId, previousEpoch + 1);
-      return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session changed during reattachment.");
+      return interrupted();
     }
     return ok({ sessionId: record.sessionId, epoch: record.epoch, resumable: record.resumable,
       ...(record.effectiveProjection === undefined ? {} : { effectiveProjection: record.effectiveProjection }),
@@ -358,61 +494,29 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     if (!record || record.state !== "attached" || record.epoch !== epoch) return false;
     record.attachment = undefined;
     record.state = "disconnected";
-    if (record.resumable) schedule_expiry(record);
-    else record.disconnectedAt = now();
+    if (!record.resumable) record.disconnectedAt = now();
+    if (sessions.get(sessionId) !== record || record.state !== "disconnected") return true;
     emit(Object.freeze({ kind: "detached", session: diagnostic(record) }));
-    if (!record.resumable) expire(record);
+    if (sessions.get(sessionId) !== record || record.state !== "disconnected") return true;
+    if (record.resumable) schedule_expiry(record);
+    else terminate(record, "expired");
     return true;
   }
 
   function goodbye(sessionId: LocusSessionId, epoch: LocusConnectionEpoch): LocusResult<void> {
     const record = sessions.get(sessionId);
-    if (!record || record.state === "expired" || record.state === "revoked") {
-      return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session is already gone.");
-    }
+    if (record === undefined) return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session is already gone.");
     if (record.state !== "attached" || record.epoch !== epoch) {
       return reject("LOCUS_SESSION_ATTACHMENT_FENCED", "Locus session attachment is no longer authoritative.");
     }
-    record.state = "revoked";
-    record.attachment = undefined;
-    const stopExpiry = record.stopExpiry;
-    record.stopExpiry = undefined;
-    stopExpiry?.();
-    record.disconnectedAt = undefined;
-    record.expiresAt = undefined;
-    dispose_resources(record);
-    emit(Object.freeze({ kind: "revoked", session: diagnostic(record), reason: "goodbye" }));
+    terminate(record, "revoked", "goodbye");
     return ok(undefined);
   }
 
   function revoke(sessionId: LocusSessionId, expectedKey?: object): boolean {
-    const record = sessions.get(sessionId);
-    if (disposed || record === undefined || record.state === "revoked"
-      || (expectedKey !== undefined && record.key !== expectedKey)) return false;
-    if (record.state === "expired" && (expectedKey !== record.key || !detached_with_action_work(record))) return false;
-    const previous = record.attachment;
-    const stopExpiry = record.stopExpiry;
-    record.stopExpiry = undefined;
-    record.attachment = undefined;
-    record.state = "revoked";
-    record.disconnectedAt = undefined;
-    record.expiresAt = undefined;
-    // Teardown callbacks may fail after the terminal transition. Complete every
-    // release and notify the authority before propagating the first failure.
-    const failures: unknown[] = [];
-    function release(disposer: LocusDisposer): void {
-      try { disposer(); } catch (cause) { failures.push(cause); }
-    }
-    if (stopExpiry) release(stopExpiry);
-    if (previous) {
-      release(() => previous.fence(record.sessionId, record.epoch, true));
-      record.fencingCount += 1;
-      totalFencing += 1;
-      emit(Object.freeze({ kind: "fenced", sessionId: record.sessionId, epoch: record.epoch }));
-    }
-    release(() => dispose_resources(record));
-    emit(Object.freeze({ kind: "revoked", session: diagnostic(record), reason: "policy_revoked" }));
-    if (failures.length) throw failures[0];
+    const record = sessions.get(sessionId) ?? (expectedKey === undefined ? undefined : detachedWork.get(sessionId));
+    if (disposed || record === undefined || (expectedKey !== undefined && record.key !== expectedKey)) return false;
+    terminate(record, "revoked", "policy_revoked");
     return true;
   }
 
@@ -439,12 +543,12 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
 
   function projection(sessionId: LocusSessionId): LocusEffectiveProjection | undefined {
     const record = sessions.get(sessionId);
-    return !disposed && (record?.state === "attached" || record?.state === "disconnected") ? record.effectiveProjection : undefined;
+    return !disposed && record !== undefined ? record.effectiveProjection : undefined;
   }
 
   function projection_sequence(sessionId: LocusSessionId): number | undefined {
     const record = sessions.get(sessionId);
-    return !disposed && (record?.state === "attached" || record?.state === "disconnected") ? record.projectionSequence : undefined;
+    return !disposed && record !== undefined ? record.projectionSequence : undefined;
   }
 
   function requested_projection(sessionId: LocusSessionId): LocusRequestedProjection | undefined {
@@ -479,21 +583,25 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
         if (!held) return;
         held = false;
         work.count--;
-        if (record.actionWork === work && work.count === 0) record.actionWork = undefined;
+        if (record.actionWork === work && work.count === 0) {
+          work.authority = undefined;
+          record.actionWork = undefined;
+          if (detachedWork.get(sessionId) === record) detachedWork.delete(sessionId);
+        }
       },
     });
   }
 
   function principal_matches(sessionId: LocusSessionId, context?: LocusConnectionContext): boolean {
     const record = sessions.get(sessionId);
-    return !disposed && (record?.state === "attached" || record?.state === "disconnected")
+    return !disposed && record !== undefined
       && record.principalId === context?.principalId;
   }
 
   function update_projection(sessionId: LocusSessionId, expected: LocusEffectiveProjection, next: LocusEffectiveProjection,
     requested?: LocusRequestedProjection): number {
     const record = sessions.get(sessionId);
-    if (disposed || record === undefined || (record.state !== "attached" && record.state !== "disconnected")
+    if (disposed || record === undefined
       || (record.state === "attached" && record.attachment === undefined)
       || record.effectiveProjection !== expected) {
       throw new Error("Locus session projection update is stale or unavailable.");
@@ -513,7 +621,7 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
       resumable: record.resumable,
       activeConnectionEpoch: record.epoch,
       transportAttached: record.attachment !== undefined,
-      subscriptionCount: record.resourcesDisposed ? 0 : record.subscriptionCount(),
+      subscriptionCount: 0,
       ...(record.disconnectedAt !== undefined ? { disconnectedAt: record.disconnectedAt } : {}),
       ...(record.expiresAt !== undefined ? { expiresAt: record.expiresAt } : {}),
       reattachmentCount: record.reattachmentCount,
@@ -528,11 +636,11 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     const rejectedCredentialCounts: Partial<Record<LocusSessionRejectCode, number>> = {};
     for (const [code, count] of rejected) rejectedCredentialCounts[code] = count;
     return Object.freeze({
-      activeSessionCount: records.filter((record) => record.state === "attached" || record.state === "disconnected").length,
+      activeSessionCount: records.length,
       attachedSessionCount: records.filter((record) => record.state === "attached").length,
       disconnectedSessionCount: records.filter((record) => record.state === "disconnected").length,
-      expiredSessionCount: records.filter((record) => record.state === "expired").length,
-      revokedSessionCount: records.filter((record) => record.state === "revoked").length,
+      expiredSessionCount: totalExpiry,
+      revokedSessionCount: totalRevoked,
       reattachmentCount: totalReattachments,
       fencingCount: totalFencing,
       expiryCount: totalExpiry,
@@ -544,23 +652,27 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
   function dispose(): void {
     if (disposed) return;
     disposed = true;
+    let failure: { cause: unknown } | undefined;
     for (const record of sessions.values()) {
-      record.stopExpiry?.();
-      record.stopExpiry = undefined;
-      record.attachment = undefined;
-      record.actionWork = undefined;
-      const revoke = record.state !== "expired" && record.state !== "revoked";
-      if (revoke) record.state = "revoked";
-      record.disconnectedAt = undefined;
-      record.expiresAt = undefined;
-      dispose_resources(record);
-      if (revoke) emit(Object.freeze({ kind: "revoked", session: diagnostic(record), reason: "locus_disposed" }));
+      try { terminate(record, "revoked", "locus_disposed"); }
+      catch (cause) { failure ??= { cause }; }
     }
-    credentials.clear();
+    for (const record of detachedWork.values()) {
+      if (record.actionWork !== undefined) record.actionWork.authority = undefined;
+      record.actionWork = undefined;
+    }
+    detachedWork.clear();
+    customIssued?.clear();
+    issuedIds?.clear();
     listeners.clear();
+    if (failure !== undefined) throw failure.cause;
   }
 
   return Object.freeze({ create, reattach, detach, goodbye, revoke, is_active,
+    revoke_initial, lease_initial, on_termination, credential_gone,
+    issued: sessionId => sessions.get(sessionId)?.state === "issued",
+    server_context: sessionId => sessions.get(sessionId)?.issuanceContext,
+    server_owned: sessionId => sessions.get(sessionId)?.serverOwned === true,
     ordinary_scope: sessionId => sessions.get(sessionId)?.ordinary,
     key, binding, epoch, credential, projection, projection_sequence, requested_projection, hold_action, principal_matches, disconnected_with_principal,
     update_projection, debug, onChange, dispose });

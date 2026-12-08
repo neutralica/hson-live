@@ -51,6 +51,7 @@ type PendingStatus = Readonly<{
 type PendingSession = Readonly<{
   id: LocusSessionRequestId;
   kind: "create" | "reattach" | "detach" | "goodbye";
+  currentCredential?: boolean;
   resolve: (result: EchoSessionResult | undefined) => void;
   reject: (error: Error) => void;
 }>;
@@ -308,10 +309,14 @@ export function create_echo_endpoint_internal<TActions extends LocusActionPayloa
       const pending = pendingSession;
       if (pending === undefined || pending.id !== message.id) return true;
       pendingSession = undefined;
+      const terminal = message.code === "LOCUS_SESSION_ALREADY_GONE" || message.code === "LOCUS_SESSION_CREDENTIAL_EXPIRED"
+        || message.code === "LOCUS_SESSION_CREDENTIAL_REVOKED";
+      const code = terminal && !pending.currentCredential ? "LOCUS_SESSION_NOT_ATTACHED" : message.code;
       sessionStatus = "failed";
-      sessionFailure ??= Object.freeze({ code: message.code, message: message.message });
+      sessionFailure = Object.freeze({ code, message: message.message });
+      if (terminal && pending.currentCredential) credential = undefined;
       sessionRejectionCount += 1;
-      pending.reject(new EchoSessionError(message.code, message.message));
+      pending.reject(new EchoSessionError(code, message.message));
       runtimeOptions.onReadyChange?.();
       return true;
     }
@@ -400,7 +405,8 @@ export function create_echo_endpoint_internal<TActions extends LocusActionPayloa
     if (kind === "create") sessionStatus = "creating";
     if (kind === "reattach") sessionStatus = "attaching";
     return new Promise((resolve, reject) => {
-      const pending: PendingSession = Object.freeze({ id, kind, resolve, reject });
+      const pending: PendingSession = Object.freeze({ id, kind, resolve, reject,
+        currentCredential: kind === "reattach" && suppliedCredential !== undefined && suppliedCredential === credential });
       pendingSession = pending;
       void runtimeOptions.operations.submit(Object.freeze({
           type: kind === "create" ? "session-create" : kind === "reattach" ? "session-attach"

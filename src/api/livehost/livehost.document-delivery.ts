@@ -11,12 +11,11 @@ export type OrdinaryDocumentMount = Readonly<{
   applicationIdentity: object;
   onLocalActionOmitted?: (document: string, action: string) => void;
   signal: AbortSignal;
-  qualify(locus: HostedDocumentLocus): void;
   prepare(locus: HostedDocumentLocus): Readonly<{
     endpoint: string;
     module: string;
     deliveryScope: object;
-    register(session: LocusSession, sessionId: string, url: string, principal: LiveHostPrincipal): void;
+    register(session: LocusSession, onTermination: (cleanup: () => void) => void, url: string, principal: LiveHostPrincipal): void;
   }>;
 }>;
 
@@ -26,6 +25,10 @@ export function ordinary_connection(context: LiveHostApplicationContext): LocusC
     throw new LocusProjectionUnavailableError();
   }
   return { principalId: id, attachment: { applicationName: context.applicationName, principal: { id, anonymous } } };
+}
+
+export function ordinary_credential_context(url: URL, principal: LiveHostPrincipal): string {
+  return JSON.stringify([url.origin, principal.anonymous]);
 }
 
 type DeliveryCustody = Readonly<{ assertCurrent(): void; release(): void; transfer(): void }>;
@@ -46,7 +49,8 @@ export async function deliver_livehost_document(document: DeliveryDocument, requ
     const connection = ordinary_connection(context);
     const paths = mount.prepare(locus);
     const owned = await ordinary_hosted_locus(locus).create({ document: selected.name, connection,
-      deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity, signal,
+      deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity,
+      credentialContext: ordinary_credential_context(new URL(request.url), context.principal), signal,
       ...(mount.onLocalActionOmitted === undefined ? {} : { onLocalActionOmitted: mount.onLocalActionOmitted }) });
     // From acquisition to first egress the HTTP request owns abandonment.
     const release = () => { signal.removeEventListener("abort", release); owned.release(); };
@@ -58,7 +62,7 @@ export async function deliver_livehost_document(document: DeliveryDocument, requ
       const response = deliver_hosted_document(owned.session, now, paths);
       const admitted = hosted_delivery_session(owned.session, now);
       signal.throwIfAborted();
-      paths.register(owned.session, owned.sessionId, request.url, context.principal);
+      paths.register(owned.session, owned.onTermination, request.url, context.principal);
       signal.throwIfAborted();
       admitted.assertCurrent();
       ownership.set(response, {

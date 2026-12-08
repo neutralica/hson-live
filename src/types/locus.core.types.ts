@@ -172,7 +172,7 @@ export type LocusSessionOptions = Readonly<{
   credential?: () => LocusSessionCredential;
 }>;
 
-export type LocusSessionState = "attached" | "disconnected" | "expired" | "revoked";
+export type LocusSessionState = "issued" | "attached" | "disconnected" | "expired" | "revoked";
 
 export type LocusSessionDiagnostic = Readonly<{
   sessionId: LocusSessionId;

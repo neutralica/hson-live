@@ -42,7 +42,7 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
 }
 
 /** A hosted dispatch supplies the current request's route authorization on every use. */
-type HostedRouteAccess = (credential: string, refresh: boolean) => Promise<boolean>;
+type HostedRouteAccess = (credential: string, refresh: boolean) => Promise<boolean | "gone">;
 
 export function bind_locus_http_internal(locus: object, endpoint: string, deliveryScope?: object, admission?: AbortSignal) {
   const configured = new URL(endpoint, "http://localhost");
@@ -133,13 +133,14 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
     if (disposed) return reject(503);
     const token = request.headers.get(CAPABILITY_HEADER);
     const entry = current(token, context);
-    const permitted = async (credential?: string, refresh = false): Promise<boolean> => {
-      if (!credential || !access || !await access(credential, refresh)) return false;
-      return !disposed && !signal.aborted;
+    const permission = async (credential?: string, refresh = false): Promise<boolean | "gone"> => {
+      if (!credential || !access) return false;
+      const decision = await access(credential, refresh);
+      return !disposed && !signal.aborted && decision;
     };
     if (token !== null) {
       if (entry === undefined) return rejectCapability();
-      if (deliveryScope !== undefined && (!await permitted(entry.credential) || current(token, context) !== entry)) {
+      if (deliveryScope !== undefined && (await permission(entry.credential) !== true || current(token, context) !== entry)) {
         return rejectCapability();
       }
       entry.lastActivity = Date.now();
@@ -155,7 +156,7 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
         } catch { return reject(400); }
       }
       if (entry === undefined) return rejectCapability();
-      return stream(entry, recovery, signal, context, deliveryScope === undefined ? undefined : () => permitted(entry.credential, true));
+      return stream(entry, recovery, signal, context, deliveryScope === undefined ? undefined : async () => await permission(entry.credential, true) === true);
     }
     if (raw === '{"type":"heartbeat"}') {
       return entry === undefined ? rejectCapability() : new Response(null, { status: 204,
@@ -170,7 +171,13 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
     if (establishing) {
       if (request.headers.has(CAPABILITY_HEADER)) return reject(400);
       const credential = decoded.type === "session-attach" && typeof decoded.credential === "string" ? decoded.credential : undefined;
-      if (deliveryScope !== undefined && !await permitted(credential)) return rejectCapability();
+      if (deliveryScope !== undefined) {
+        const decision = await permission(credential);
+        if (decision === "gone") return response({
+          type: "session-rejected", id: decoded.id, code: "LOCUS_SESSION_ALREADY_GONE", message: "Locus session is already gone.",
+        });
+        if (!decision) return rejectCapability();
+      }
       const admittedGeneration = binderGeneration;
       let created: Entry | undefined;
       attachment = attach_locus_semantic_transport_internal(locus, {

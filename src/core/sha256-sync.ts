@@ -1,6 +1,9 @@
 /** Small universal synchronous SHA-256 for deterministic internal identities and exact checksums. */
 export function sha256_sync(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+  return sha256_bytes_sync(new TextEncoder().encode(text));
+}
+
+function sha256_bytes_sync(bytes: Uint8Array): string {
   const length = bytes.length;
   const paddedLength = (((length + 9 + 63) >> 6) << 6);
   const data = new Uint8Array(paddedLength);
@@ -53,3 +56,22 @@ const SHA256_K = new Uint32Array([
   0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
   0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
 ]);
+
+/** RFC 2104 for fixed 256-bit random keys. */
+export function hmac_sha256_sync(key: Uint8Array, message: string): string {
+  const bytes = new TextEncoder().encode(message);
+  const inner = new Uint8Array(64 + bytes.length);
+  const outer = new Uint8Array(64 + 32);
+  inner.fill(0x36, 0, 64);
+  outer.fill(0x5c, 0, 64);
+  for (let index = 0; index < key.length; index++) {
+    inner[index] = inner[index]! ^ key[index]!;
+    outer[index] = outer[index]! ^ key[index]!;
+  }
+  inner.set(bytes, 64);
+  const digest = sha256_bytes_sync(inner);
+  for (let index = 0; index < 32; index++) {
+    outer[64 + index] = parseInt(digest.slice(index * 2, index * 2 + 2), 16);
+  }
+  return sha256_bytes_sync(outer);
+}

@@ -115,29 +115,14 @@ export function create_registry_locus_internal<
     ...(options.actionDedupe === undefined ? {} : { actionDedupe: options.actionDedupe }),
     internal: Object.freeze({
       ...(internal.afterRecoveryCut === undefined ? {} : { afterRecoveryCut: internal.afterRecoveryCut }),
+      acquireSessionActivity: () => activity.acquire("session"),
       acquireActionActivity: () => activity.acquire("action"),
       acquireConnectionActivity: () => activity.acquire("connection"),
       acquireRecoveryActivity: () => activity.acquire("recovery"),
     }),
   });
   authorityForCleanup = authority;
-  const capabilities = new Map<LocusSessionId, LocusSession>();
-  const retainedSessionReleases = new Map<string, () => void>();
-  const stopSessionActivity = authority.sessions.onChange((event) => {
-    if (event.kind === "attached" && event.session.resumable && !retainedSessionReleases.has(event.session.sessionId)) {
-      // Reserve before notifying observers who may reattach or revoke this Session.
-      retainedSessionReleases.set(event.session.sessionId, () => {});
-      const release = activity.acquire("session");
-      if (!retainedSessionReleases.has(event.session.sessionId)) release();
-      else retainedSessionReleases.set(event.session.sessionId, release);
-      return;
-    }
-    if (event.kind !== "expired" && event.kind !== "revoked") return;
-    capabilities.delete(event.session.sessionId);
-    const release = retainedSessionReleases.get(event.session.sessionId);
-    retainedSessionReleases.delete(event.session.sessionId);
-    release?.();
-  });
+  const capabilities = new WeakMap<object, LocusSession>();
 
   let authoringStage = false;
   const assertStageSubmissionAllowed = (): void => {
@@ -176,12 +161,11 @@ export function create_registry_locus_internal<
     return result;
   }
 
-  const serverCreated = new WeakSet<LocusSession>();
   function retained_session(sessionId: LocusSessionId): LocusSession | undefined {
     const currentKey = authority.sessions.key(sessionId);
     if (disposed || currentKey === undefined) return undefined;
     const key: object = currentKey;
-    const previous = capabilities.get(sessionId);
+    const previous = capabilities.get(key);
     if (previous !== undefined) return previous;
     function now(options: Readonly<{ html: string }>): LocusSessionHtmlNow;
     function now(options?: Readonly<{ html?: undefined }>): LocusSessionNow;
@@ -203,7 +187,7 @@ export function create_registry_locus_internal<
         if (html === undefined) return base;
         const { capture, baseVerified, hasIgnition } = cut_hosted_projection(snapshot, html);
         const captured = Object.freeze({ ...base, ...capture });
-        register_hosted_delivery_capture(captured, { session, begin: beginDelivery, release: () => authority.revoke_initial(sessionId),
+        register_hosted_delivery_capture(captured, { session, begin: beginDelivery, release: () => authority.revoke_initial(sessionId, key),
           baseVerified, hasIgnition, assertCurrent() {
           const current = authority.sessions.projection(sessionId);
           if (disposed || authority.sessions.key(sessionId) !== key
@@ -226,56 +210,30 @@ export function create_registry_locus_internal<
     let deliveryStarted = false;
     function beginDelivery(claimed: () => void): void {
       if (deliveryStarted) throw new Error("A session can own only one initial hosted delivery.");
-      if (!serverCreated.has(session)) {
-        throw new Error("Hosted delivery requires an unattached server-created session.");
-      }
       authority.restrict_hosted_delivery(sessionId, key);
       deliveryStarted = true;
       claimed();
-      let pending = true;
-      let cancelTimer: (() => void) | undefined;
-      const cancel = () => {
-        if (!pending) return;
-        pending = false;
-        stop();
-        cancelTimer?.();
-      };
-      const stop = authority.sessions.onChange(event => {
-        const id = event.kind === "fenced" ? event.sessionId : event.session.sessionId;
-        if (id === sessionId && (event.kind === "attached" && event.attachment === "reattached"
-          || event.kind === "revoked" || event.kind === "expired")) cancel();
-      });
-      const expire = () => {
-        if (!pending) return;
-        cancel();
-        authority.revoke_initial(sessionId);
-      };
-      try {
-        if (options.sessions?.schedule !== undefined) cancelTimer = options.sessions.schedule(30_000, expire);
-        else { const timer = setTimeout(expire, 30_000); cancelTimer = () => clearTimeout(timer); }
-        // A supplied scheduler may synchronously attach, dispose, or expire.
-        if (!pending) cancelTimer();
-      } catch (cause) { cancel(); throw cause; }
+      authority.lease_initial(sessionId, key);
     }
-    capabilities.set(sessionId, session);
+    capabilities.set(key, session);
     return session;
   }
 
   async function acquire_session(scope: LocusRequestedProjection, creation?: LocusSessionCreateOptions,
     ordinary?: OrdinaryDocumentAcquisition) {
-    let acquired: string | undefined;
+    let abandon: (() => void) | undefined;
     const signal = ordinary === undefined ? authority.sessionAdmission
       : AbortSignal.any([authority.sessionAdmission, ordinary.signal]);
     signal.throwIfAborted();
-    const pending = authority.create_session(scope, creation, ordinary, signal).then(sessionId => {
-      acquired = sessionId;
-      const release = () => authority.revoke_initial(sessionId);
+    const pending = authority.create_session(scope, creation, ordinary, signal).then(({ sessionId, key }) => {
+      const release = () => authority.revoke_initial(sessionId, key);
+      abandon = release;
       try {
         signal.throwIfAborted();
         const session = retained_session(sessionId);
         if (session === undefined) throw new LocusProjectionUnavailableError();
-        serverCreated.add(session);
-        return Object.freeze({ sessionId, session, release });
+        return Object.freeze({ session, release,
+          onTermination: (cleanup: () => void) => authority.on_session_termination(sessionId, key, cleanup) });
       } catch (cause) { release(); throw cause; }
     });
     // Establishment holds the authority until the retained Session owns its lifetime.
@@ -285,7 +243,7 @@ export function create_registry_locus_internal<
       signal.throwIfAborted();
       return result;
     } catch (cause) {
-      if (acquired !== undefined) authority.revoke_initial(acquired);
+      abandon?.();
       throw cause;
     } finally { releaseActivity(); }
   }
@@ -317,17 +275,14 @@ export function create_registry_locus_internal<
       if (disposed) return;
       disposed = true;
       authority.dispose();
-      stopSessionActivity();
-      for (const release of retainedSessionReleases.values()) release();
-      retainedSessionReleases.clear();
-      capabilities.clear();
       activity.dispose();
     },
   });
   register_locus_map_internal(locus, options.map);
   register_ordinary_hosted_locus(locus, { create: input => acquire_session(
     { libraries: [input.document], systemFeatures: ["interactions"] },
-    input.connection === undefined ? {} : { connection: input.connection }, input) });
+    input.connection === undefined ? {} : { connection: input.connection }, input),
+    credentialGone: authority.credential_gone });
   register_locus_semantic_attachment_internal(locus, ({ notice, connection, onClose, deliveryScope }) =>
     authority.attach(notice, connection, onClose, deliveryScope), authority.debug().effectiveLiveWireBytes);
   register_locus_application_port(locus, authority.application);

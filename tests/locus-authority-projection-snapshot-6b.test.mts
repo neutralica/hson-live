@@ -54,7 +54,7 @@ await test("Authority projection snapshots round trip session state", async () =
     { libraries: ["allowedData", "allowedPage", "PRIVATE_NAME_SENTINEL", "hiddenDoc"], systemFeatures: ["interactions"] });
   assert.deepEqual(effective.libraries.map((entry) => entry.name), ["allowedData", "allowedPage"]);
   const sessions = make_locus_session_manager();
-  const created = sessions.create("projection-session", true, { fence() {} }, () => {}, () => 0, undefined, effective);
+  const created = sessions.create("projection-session", true, { fence() {} }, undefined, effective);
   assert.equal(created.ok, true);
   const projected = capture_locus_session_authority_projection_snapshot(map, sessions, "projection-session");
   assert.deepEqual(projected, capture_selected_authority_projection_snapshot(map, effective));

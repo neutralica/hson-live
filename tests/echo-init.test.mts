@@ -510,7 +510,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     pair.releaseCaughtUp();
     await until(() => echo.sync.status === "caught_up");
     assert.equal(pair.snapshotFrames(), mutate ? 1 : 0);
-    assert.equal(locus.session.debug().reattachmentCount, 2, "one initial attach and one reconnect attach");
+    assert.equal(locus.session.debug().reattachmentCount, 1, "only the reconnect is a reattachment");
     echo.dispose(); detach(); locus.dispose();
   }
 

@@ -234,6 +234,7 @@ export type LocusHostedAggregateAuthorityOptions = Readonly<{
     afterRecoveryCut?: () => void | Promise<void>;
     beforeRecoveryCaughtUp?: () => void | Promise<void>;
     afterRecoveryCaughtUp?: () => void | Promise<void>;
+    acquireSessionActivity?: () => LocusDisposer;
     acquireActionActivity?: () => LocusDisposer;
     acquireConnectionActivity?: () => LocusDisposer;
     acquireRecoveryActivity?: () => LocusDisposer;
@@ -264,10 +265,13 @@ export type LocusHostedAggregateSocketServer<
   application: LocusApplicationPort;
   dispatch_message: (message: LocusClientActionMessage) => Promise<LocusActionResponse>;
   create_session: (request: LocusRequestedProjection, options?: import("../../types/locus.types.js").LocusSessionCreateOptions,
-    ordinary?: OrdinaryDocumentAcquisition, signal?: AbortSignal) => Promise<LocusSessionId>;
+    ordinary?: OrdinaryDocumentAcquisition, signal?: AbortSignal) => Promise<Readonly<{ sessionId: LocusSessionId; key: object }>>;
   sessionAdmission: AbortSignal;
   ordinary_scope: ReturnType<typeof make_locus_session_manager>["ordinary_scope"];
-  revoke_initial: (sessionId: LocusSessionId) => void;
+  revoke_initial: ReturnType<typeof make_locus_session_manager>["revoke_initial"];
+  lease_initial: ReturnType<typeof make_locus_session_manager>["lease_initial"];
+  on_session_termination: ReturnType<typeof make_locus_session_manager>["on_termination"];
+  credential_gone: ReturnType<typeof make_locus_session_manager>["credential_gone"];
   restrict_hosted_delivery: (sessionId: LocusSessionId, key: object) => void;
   sessions: Readonly<{ key: ReturnType<typeof make_locus_session_manager>["key"]; binding: ReturnType<typeof make_locus_session_manager>["binding"]; credential: ReturnType<typeof make_locus_session_manager>["credential"]; debug: ReturnType<typeof make_locus_session_manager>["debug"]; onChange: ReturnType<typeof make_locus_session_manager>["onChange"]; revoke: ReturnType<typeof make_locus_session_manager>["revoke"]; projection: ReturnType<typeof make_locus_session_manager>["projection"]; updateProjection: (sessionId: LocusSessionId, request: LocusRequestedProjection, context?: LocusConnectionContext, expectedKey?: object) => Promise<Readonly<{ changed: boolean; sequence: number; digest: string; authorityRev: number }>>; dispose: () => void }>;
   actionRequests: Readonly<{ debug: ReturnType<typeof make_locus_action_dedupe_store>["debug"]; dispose: () => void }>;
@@ -338,7 +342,8 @@ export function create_locus_hosted_aggregate_authority_internal<
   let seq = 0;
   let generatedSessionId = 0;
   const sessionAdmission = new AbortController();
-  sessions = make_locus_session_manager(options.sessions);
+  sessions = make_locus_session_manager(options.sessions, options.internal?.acquireSessionActivity,
+    options.sessionId !== undefined);
   releaseSessionsOnConstructionFailure = sessions.dispose;
   const actionRequests = make_locus_action_dedupe_store(
     () => locus.rev,
@@ -352,6 +357,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     const configured = options.sessionId;
     if (typeof configured === "function") return configured();
     if (configured !== undefined) return configured;
+    if (generatedSessionId === Number.MAX_SAFE_INTEGER) throw new Error("Locus session ID space exhausted.");
     generatedSessionId += 1;
     return `locus-session-${Date.now().toString(36)}-${generatedSessionId.toString(36)}`;
   }
@@ -427,15 +433,13 @@ export function create_locus_hosted_aggregate_authority_internal<
     });
   }
 
-  // Server-created sessions have an attachment fence, but require no transport.
-  const serverSessionContexts = new Map<LocusSessionId, LocusConnectionContext | undefined>();
   const hostedDelivery = new WeakSet<object>();
   const deliveryNarrowing = new WeakMap<LocusEffectiveProjection, LocusEffectiveProjection>();
 
   function restrict_hosted_delivery(sessionId: LocusSessionId, key: object): void {
     const previous = sessions.projection(sessionId);
     if (disposed || previous === undefined || sessions.key(sessionId) !== key
-      || !serverSessionContexts.has(sessionId) || !sessions.is_active(sessionId, 1)) {
+      || !sessions.issued(sessionId)) {
       throw new LocusProjectionUnavailableError();
     }
     const restricted = hosted_delivery_projection(previous);
@@ -451,7 +455,7 @@ export function create_locus_hosted_aggregate_authority_internal<
 
   function create_session(request: LocusRequestedProjection,
     creation: import("../../types/locus.types.js").LocusSessionCreateOptions = {},
-    ordinary?: OrdinaryDocumentAcquisition, signal = sessionAdmission.signal): Promise<LocusSessionId> {
+    ordinary?: OrdinaryDocumentAcquisition, signal = sessionAdmission.signal): Promise<Readonly<{ sessionId: LocusSessionId; key: object }>> {
     if (typeof creation !== "object" || creation === null || Array.isArray(creation)
       || Reflect.ownKeys(creation).some(key => key !== "resumable" && key !== "connection")
       || (creation.resumable !== undefined && typeof creation.resumable !== "boolean")) {
@@ -476,23 +480,20 @@ export function create_locus_hosted_aggregate_authority_internal<
         entry.mode === "document" && entry.name === ordinary.document)) throw new LocusProjectionUnavailableError();
       const sessionId = next_session_id();
       signal.throwIfAborted();
-      const created = sessions.create(sessionId, resumable, Object.freeze({ fence: () => {} }),
-        () => { serverSessionContexts.delete(sessionId); }, () => 0, context, effective, requested,
+      const created = sessions.create(sessionId, resumable, undefined, context, effective, requested,
         ordinary === undefined ? undefined : Object.freeze({ document: ordinary.document,
           deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity,
+          credentialContext: ordinary.credentialContext,
           onLocalActionOmitted: ordinary.onLocalActionOmitted }));
       if (!created.ok || sessions.projection(sessionId) !== effective) throw new LocusProjectionUnavailableError();
-      serverSessionContexts.set(sessionId, context);
+      const key = sessions.key(sessionId);
+      if (key === undefined) throw new LocusProjectionUnavailableError();
       if (signal.aborted) {
-        revoke_initial(sessionId);
+        sessions.revoke_initial(sessionId, key);
         signal.throwIfAborted();
       }
-      return sessionId;
+      return { sessionId, key };
     });
-  }
-
-  function revoke_initial(sessionId: LocusSessionId): void {
-    if (sessions.is_active(sessionId, 1)) sessions.revoke(sessionId);
   }
 
   function update_projection(sessionId: LocusSessionId, request: LocusRequestedProjection,
@@ -522,9 +523,9 @@ export function create_locus_hosted_aggregate_authority_internal<
       const hasTransport = () => [...connections].some(candidate => candidate.sessionId === sessionId
         && candidate.sessionEpoch !== undefined && !candidate.closed && !candidate.fenced
         && sessions.is_active(sessionId, candidate.sessionEpoch));
-      const serverOwned = !hasTransport() && serverSessionContexts.has(sessionId);
+      const serverOwned = !hasTransport() && sessions.server_owned(sessionId);
       const attachedCapability = connection !== undefined && expectedKey !== undefined;
-      const serverContext = serverSessionContexts.get(sessionId);
+      const serverContext = sessions.server_context(sessionId);
       if (serverOwned && suppliedContext !== undefined && suppliedContext.principalId !== serverContext?.principalId) {
         throw new LocusProjectionUnavailableError();
       }
@@ -547,7 +548,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         ? current : enteredProjection;
       if (sessions.projection(sessionId) !== previous || sessions.epoch(sessionId) !== retainedEpoch
         || (expectedKey !== undefined && sessions.key(sessionId) !== expectedKey)
-        || (serverOwned ? !serverSessionContexts.has(sessionId) || hasTransport()
+        || (serverOwned ? !sessions.server_owned(sessionId) || hasTransport()
             || authorizationContext?.principalId !== serverContext?.principalId
             || !sessions.principal_matches(sessionId, authorizationContext)
           : disconnected ? suppliedContext === undefined || !sessions.disconnected_with_principal(sessionId, suppliedContext)
@@ -955,7 +956,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         if (connection.closed || connection.fenced || disposed) return fail("unavailable");
         if (projectionPolicy.registry !== registry) return canRequalify ? authorize(false) : fail("projection");
         try {
-          const created = sessions.create(next_session_id(), resumable, session_attachment(connection), () => {}, () => 0,
+          const created = sessions.create(next_session_id(), resumable, session_attachment(connection),
             context, effective, requested);
           if (!created.ok) return "unavailable";
           if (connection.closed || connection.fenced || disposed || created.value.epoch !== 1) {
@@ -1698,7 +1699,10 @@ export function create_locus_hosted_aggregate_authority_internal<
     create_session,
     sessionAdmission: sessionAdmission.signal,
     ordinary_scope: sessions.ordinary_scope,
-    revoke_initial,
+    revoke_initial: sessions.revoke_initial,
+    lease_initial: sessions.lease_initial,
+    on_session_termination: sessions.on_termination,
+    credential_gone: sessions.credential_gone,
     restrict_hosted_delivery,
     sessions: Object.freeze({ key: sessions.key, binding: sessions.binding, credential: sessions.credential, debug: sessions.debug, onChange: sessions.onChange, revoke: sessions.revoke,
       projection: qualified_session_projection, updateProjection: update_projection, dispose: dispose_sessions }),

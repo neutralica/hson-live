@@ -26,7 +26,7 @@ await test("Session reentrancy preserves publication and authority boundaries", 
       if (terminal === "dispose") manager.dispose();
       if (terminal === "goodbye") manager.goodbye("one", 1);
       if (terminal === "expire") { manager.detach("one", 1); expire?.(); }
-    } }, () => {}, () => 0, undefined, effective);
+    } }, undefined, effective);
     assert.ok(first.ok);
     const attached = manager.reattach("reentrancy-credential-0001", { fence: () => {} });
     assert.equal(attached.ok, false, terminal);
@@ -39,7 +39,7 @@ await test("Session reentrancy preserves publication and authority boundaries", 
     const manager = make_locus_session_manager();
     const checks: string[] = [];
     manager.create("one", false, { fence: () => { checks.push("fence"); assert.equal(manager.projection("one"), undefined); } },
-      () => {}, () => 0, undefined, effective);
+      undefined, effective);
     manager.onChange(event => { checks.push(event.kind); assert.equal(manager.projection("one"), undefined); });
     assert.equal(manager.revoke("one"), true);
     assert.deepEqual(checks, ["fence", "fenced", "revoked"]);
@@ -146,10 +146,56 @@ await test("Session reentrancy preserves publication and authority boundaries", 
     assert.equal(host.session.get(sessionId), retained);
     valid.close();
     scheduled.at(-1)?.();
-    assert.equal(host.session.debug().sessions.find(session => session.sessionId === sessionId)?.state, "expired");
+    assert.equal(host.session.debug().sessions.some(session => session.sessionId === sessionId), false);
+    assert.equal(host.session.debug().expiredSessionCount, 1);
     assert.throws(() => retained.now(), { code: "LOCUS_PROJECTION_UNAVAILABLE" });
     first.close(); host.dispose();
   }
 
   console.log("Session reentrancy checks passed.");
+});
+
+await test("a cancelled first lease and a forgotten credential cannot affect another attachment", async () => {
+  const map = hsonLiveMap.create({ state: { json: {} } });
+  const aggregate = internal_livemap_aggregate_authority(map);
+  const effective = await normalize_locus_effective_projection(make_locus_hosted_projection_policy(
+    aggregate.hostedRegistry(), aggregate.hostedPosition().authority,
+    [{ name: "state", ownership: "shared" }], undefined, () => ({ libraries: ["state"] })), { libraries: ["state"] });
+  const scheduled: (() => void)[] = [];
+  const manager = make_locus_session_manager({ schedule(_delay, callback) {
+    scheduled.push(callback);
+    return () => {};
+  } });
+  const context = { principalId: "owner" };
+  const first = manager.create("first", true, undefined, context, effective);
+  assert.ok(first.ok && first.value.credential);
+  const key = manager.key("first");
+  assert.ok(key);
+  manager.lease_initial("first", key);
+  assert.equal(manager.debug().sessions[0]?.state, "issued");
+  assert.equal(manager.debug().sessions[0]?.transportAttached, false);
+  const events: string[] = [];
+  manager.onChange(event => events.push(event.kind));
+  const attached = manager.reattach(first.value.credential, { fence() {} }, context);
+  assert.ok(attached.ok);
+  assert.equal(attached.value.epoch, 1);
+  assert.deepEqual(events, ["attached"]);
+  assert.equal(manager.debug().reattachmentCount, 0);
+  scheduled[0]?.();
+  assert.equal(manager.is_active("first", 1), true);
+  manager.detach("first", 1);
+  scheduled[1]?.();
+  assert.equal(manager.debug().sessions.length, 0);
+
+  const next = manager.create("second", true, { fence() { assert.fail("Unrelated attachment was fenced"); } }, context);
+  assert.ok(next.ok && next.value.credential !== first.value.credential);
+  assert.equal(manager.credential_gone(first.value.credential, context), true);
+  assert.equal(manager.credential_gone(first.value.credential, { principalId: "other" }), false);
+  assert.equal(manager.credential_gone(first.value.credential + "a", context), false);
+  const unavailable = manager.reattach(first.value.credential, { fence() {} }, context);
+  assert.ok(!unavailable.ok);
+  assert.equal(unavailable.error.code, "LOCUS_SESSION_ALREADY_GONE");
+  assert.equal(manager.is_active("second", 1), true);
+  manager.dispose();
+  assert.equal(manager.debug().sessions.length, 0);
 });
