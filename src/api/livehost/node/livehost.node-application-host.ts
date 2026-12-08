@@ -201,6 +201,7 @@ function register_applications(
   log: (event: NodeHostOperationalEvent) => void,
   signal?: AbortSignal,
 ): Readonly<{
+  names: readonly string[];
   requests: readonly RegisteredRequestRoute[];
   connections: readonly RegisteredConnectionRoute[];
 }> {
@@ -211,43 +212,44 @@ function register_applications(
   const connections: RegisteredConnectionRoute[] = [];
   for (const application of applications) {
     signal?.throwIfAborted();
-    if (application.name.trim() === "" || names.has(application.name)) {
-      const error = `Duplicate or empty Node application name: ${JSON.stringify(application.name)}.`;
-      log({ type: "registration-conflict", application: application.name, error });
+    const name = application.name;
+    if (name.trim() === "" || names.has(name)) {
+      const error = `Duplicate or empty Node application name: ${JSON.stringify(name)}.`;
+      log({ type: "registration-conflict", application: name, error });
       throw new Error(error);
     }
-    if (deployment.mode === "production" && !security.has(application.name)) {
-      const error = `Production Node application "${application.name}" requires explicit security policy.`;
-      log({ type: "registration-conflict", application: application.name, error });
+    if (deployment.mode === "production" && !security.has(name)) {
+      const error = `Production Node application "${name}" requires explicit security policy.`;
+      log({ type: "registration-conflict", application: name, error });
       throw new Error(error);
     }
-    names.add(application.name);
+    names.add(name);
     for (const route of application.requests ?? []) {
-      validate_path(route.path, `Application "${application.name}" request route`);
+      validate_path(route.path, `Application "${name}" request route`);
       const key = route_key(route);
       if (route.path === "/healthz" || requestKeys.has(key)) {
         const error = route.path === "/healthz"
-          ? `Application "${application.name}" conflicts with reserved route ${key}.`
+          ? `Application "${name}" conflicts with reserved route ${key}.`
           : `HTTP route ${key} overlaps another application.`;
-        log({ type: "registration-conflict", application: application.name, route: key, error });
+        log({ type: "registration-conflict", application: name, route: key, error });
         throw new Error(error);
       }
       requestKeys.add(key);
       requests.push(Object.freeze({ application, route }));
     }
     for (const route of application.connections ?? []) {
-      validate_path(route.path, `Application "${application.name}" connection route`);
+      validate_path(route.path, `Application "${name}" connection route`);
       if (connectionPaths.has(route.path)) {
         const error = `Connection route ${route.path} overlaps another application.`;
-        log({ type: "registration-conflict", application: application.name, route: route.path, error });
+        log({ type: "registration-conflict", application: name, route: route.path, error });
         throw new Error(error);
       }
       connectionPaths.add(route.path);
       connections.push(Object.freeze({ application, route }));
     }
-    log({ type: "application-registration", application: application.name });
+    log({ type: "application-registration", application: name });
   }
-  return Object.freeze({ requests: Object.freeze(requests), connections: Object.freeze(connections) });
+  return Object.freeze({ names: Object.freeze([...names]), requests: Object.freeze(requests), connections: Object.freeze(connections) });
 }
 
 function status_text(status: number): string {
@@ -1221,7 +1223,7 @@ async function prepare_application_host(config: Readonly<{
     port,
     url: `${secure ? "wss" : "ws"}://${bindHost}:${port}`,
     httpUrl: `${scheme}://${bindHost}:${port}`,
-    applicationNames: Object.freeze(applications.map((application) => application.name)),
+    applicationNames: routes.names,
     ready: () => operational && !stopping && applications.every(application_is_ready),
     connectionCount(applicationName?: string) {
       return [...activeConnections.values()]

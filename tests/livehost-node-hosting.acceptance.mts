@@ -664,6 +664,23 @@ check("startup cancellation unwinds partial registration and pending or freshly 
   }
 });
 
+check("startup publishes registered names without re-reading Application getters after bind", async () => {
+  let listened = false, disposals = 0;
+  const host = await start_node_application_host({ port: 0, applications: [{
+    get name() {
+      if (listened) throw new Error("name was read again after listener bind");
+      return "registered";
+    },
+    dispose() { disposals += 1; },
+  }], log(event) { if (event.type === "host-listening") listened = true; } });
+  try {
+    assert.deepEqual(host.applicationNames, ["registered"]);
+  } finally {
+    await host.dispose();
+  }
+  assert.equal(disposals, 1);
+});
+
 check("startup signal has no effect on a published host and a reentrant stop joins shutdown", async () => {
   const controller = new AbortController();
   let disposals = 0;
