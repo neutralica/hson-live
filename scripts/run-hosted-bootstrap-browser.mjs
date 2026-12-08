@@ -135,6 +135,7 @@ export async function start(root, gate) {
   let releaseAttach;
   const attachGate = new Promise(resolve => { releaseAttach = resolve; });
   let pendingAttachment;
+  let attachmentRequests = 0;
   const pending = new Map();
   let cacheExclusions = [];
   try {
@@ -230,6 +231,7 @@ if (!globalThis.scoutLifecycleListeners) {
         requests++;
         const chunks = []; for await (const chunk of req) chunks.push(chunk);
         const request = JSON.parse(Buffer.concat(chunks).toString());
+        if (request.type === 'session-attach') attachmentRequests++;
         if (request.type === 'action') actionRequests.push(request.name);
         const abort = new AbortController(); res.on('close', () => abort.abort());
         if (req.url === '/_hson/sync' && request.type === 'recover') { recoveryResponses.add(res); res.on('close', () => recoveryResponses.delete(res)); }
@@ -335,12 +337,12 @@ if (!globalThis.scoutLifecycleListeners) {
     assert.equal(await evaluate("framesUnderTest.every(f=>f.contentWindow.scoutLifecycleListeners.size === 2)"),true);
     await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'restored'));
     await until("framesUnderTest.every(f => f.contentDocument.documentElement.title === 'restored')",'restored after interruption');
-    const beforeConflict = locus.session.debug().reattachmentCount;
+    const beforeConflict = attachmentRequests;
     // Independently bundled public continuation must see the automatic root claim.
     assert.equal(await evaluate(`(async()=>{const w=framesUnderTest[0].contentWindow;
     const api=await w.eval("import('/manual.js')");
     try{await api.start(w.document.documentElement);return false}catch(error){return /already has/.test(error.message)}})()`),true);
-    assert.equal(locus.session.debug().reattachmentCount, beforeConflict, 'Competing runtime must reject before attachment');
+    assert.equal(attachmentRequests, beforeConflict, 'Competing runtime must reject before any attachment request');
     sessionsByPage.get('one').revoke();
     await until("framesUnderTest[0].contentWindow.scoutLifecycleListeners.size === 0", 'terminal owner cleanup');
     assert.equal(await evaluate("framesUnderTest[0].contentDocument.querySelector('p') === null"), true,
