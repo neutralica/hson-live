@@ -66,7 +66,7 @@ function request_route(method: string, path: string, handler: RequestHandler): L
     };
   }
   const dispatch: RequestDispatch = function(request, context, deliver) {
-    const result = typeof handler === "function" ? handler.call(this, request, context) : handler;
+    const result = typeof handler === "function" ? Reflect.apply(handler, this, [request, context]) : handler;
     if (result && typeof result === "object" && "then" in result) {
       return Promise.resolve(result).then(value => realize_route_result(value, deliver));
     }

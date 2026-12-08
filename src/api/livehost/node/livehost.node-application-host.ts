@@ -209,12 +209,14 @@ function register_applications(
   signal?: AbortSignal,
 ): Readonly<{
   names: readonly string[];
+  applicationNames: ReadonlyMap<LiveHostApplication, string>;
   requests: readonly RegisteredRequestRoute[];
   resources: readonly RegisteredRequestRoute[];
   documentHosts: readonly DocumentHost[];
   connections: readonly RegisteredConnectionRoute[];
 }> {
   const names = new Set<string>();
+  const applicationNames = new Map<LiveHostApplication, string>();
   const requestKeys = new Set<string>();
   const connectionPaths = new Set<string>();
   const requests: RegisteredRequestRoute[] = [];
@@ -235,6 +237,7 @@ function register_applications(
       throw new Error(error);
     }
     names.add(name);
+    applicationNames.set(application, name);
     const authored = application.requests ?? [];
     const host = create_node_document_host(application, authored);
     documentHosts.push(host);
@@ -274,7 +277,7 @@ function register_applications(
       }
     }
   }
-  return { names: Object.freeze([...names]), requests, resources, documentHosts, connections };
+  return { names: Object.freeze([...names]), applicationNames, requests, resources, documentHosts, connections };
 }
 
 function status_text(status: number): string {
@@ -754,26 +757,34 @@ async function prepare_application_host(config: Readonly<{
   const activeConnections = new Map<WebSocket, ActiveConnection>();
   const activeRequests = new Set<ReturnType<typeof bind_request_cancellation>>();
 
-  const security_for = (application: LiveHostApplication): NodeApplicationSecurity =>
-    security.get(application.name) ?? developmentSecurity;
+  function security_for(application: LiveHostApplication): NodeApplicationSecurity | undefined {
+    const name = routes.applicationNames.get(application);
+    if (name === undefined) return undefined;
+    return security.get(name) ?? (deployment.mode === "development" ? developmentSecurity : undefined);
+  }
 
   const authorize = async (
     application: LiveHostApplication,
     normalized: NodeRequestContext,
     admission?: AbortSignal,
-    authorizeAtDispatch = true,
-  ): Promise<NodePolicyResult<LiveHostPrincipal>> => {
+    route: NodeRequestContext | false = normalized,
+  ): Promise<NodePolicyResult<{ principal: LiveHostPrincipal; identity: LiveHostPrincipal }>> => {
     const policy = security_for(application);
+    if (policy === undefined) return { ok: false, status: 403, code: "NODE_HOST_POLICY_UNAVAILABLE" };
     const origin = await bounded_policy(() => policy.origin(normalized), limits.handshakeTimeoutMs, admission);
     if (!origin.ok) return origin;
     const authenticated = await bounded_policy(() => policy.authenticate(normalized), limits.handshakeTimeoutMs, admission);
-    if (!authenticated.ok || !authorizeAtDispatch) return authenticated;
+    if (!authenticated.ok) return authenticated;
+    const principal = authenticated.value;
+    const identity = Object.freeze({ id: principal.id, anonymous: principal.anonymous });
+    const actor = { principal, identity };
+    if (route === false) return { ok: true, value: actor };
     const authorized = await bounded_policy(
-      () => policy.authorize(normalized, authenticated.value),
+      () => policy.authorize(route, principal),
       limits.handshakeTimeoutMs,
       admission,
     );
-    return authorized.ok ? authenticated : authorized;
+    return authorized.ok ? { ok: true, value: actor } : authorized;
   };
 
   const normalization_options = (): Readonly<{
@@ -880,7 +891,7 @@ async function prepare_application_host(config: Readonly<{
       const key = registered.resource === undefined ? route_key(registered.route) : request.method + " " + requestUrl.pathname;
       const normalized = normalize_node_request(request, {
         transport: "http",
-        application: registered.application.name,
+        application: routes.applicationNames.get(registered.application)!,
         route: key,
       }, normalization_options());
       if (!normalized.ok) {
@@ -892,7 +903,7 @@ async function prepare_application_host(config: Readonly<{
       try {
         const appAdmission = application_admission(registered.application);
         const admission = appAdmission === undefined ? lifetime.signal : AbortSignal.any([lifetime.signal, appAdmission]);
-        const authorization = await authorize(registered.application, normalized.value, admission, registered.resource === undefined);
+        const authorization = await authorize(registered.application, normalized.value, admission, registered.resource === undefined ? normalized.value : false);
         if (response.destroyed) return;
         if (!authorization.ok) {
           log_rejection(registered.application, normalized.value, "http", authorization);
@@ -909,7 +920,7 @@ async function prepare_application_host(config: Readonly<{
           outcome: "accepted",
         });
         const webRequest = make_web_request(request, normalized.value.url, lifetime.signal);
-        const context = application_context(normalized.value, authorization.value);
+        const context = application_context(normalized.value, authorization.value.principal);
         const handle = registered.route.handle;
         const mount = registered.mount;
         // Logger, policy and route accessors may all reenter disposal.
@@ -919,11 +930,18 @@ async function prepare_application_host(config: Readonly<{
         }
         const webResponse = registered.resource === undefined
           ? await dispatch_livehost_request(registered.route, handle, webRequest, context, mount === undefined ? undefined
-            : document => deliver_livehost_document(document, webRequest, context, mount))
-          : await registered.resource.handle(webRequest, context, async (url, page) => {
+            : document => deliver_livehost_document(document, webRequest, { ...context, principal: authorization.value.identity }, mount))
+          : await registered.resource.handle(webRequest, { ...context, principal: authorization.value.identity }, async (url, page, refresh) => {
             const pageContext = Object.freeze({ ...normalized.value, url, method: page.method.toUpperCase(), route: route_key(page) });
-            const decision = await bounded_policy(() => security_for(registered.application).authorize(pageContext, authorization.value),
-              limits.handshakeTimeoutMs, admission);
+            if (refresh) {
+              const fresh = await authorize(registered.application, normalized.value, admission, pageContext);
+              return fresh.ok && fresh.value.identity.id === authorization.value.identity.id
+                && fresh.value.identity.anonymous === authorization.value.identity.anonymous
+                && operational && !stopping && !admission.aborted;
+            }
+            const policy = security_for(registered.application);
+            if (policy === undefined) return false;
+            const decision = await bounded_policy(() => policy.authorize(pageContext, authorization.value.principal), limits.handshakeTimeoutMs, admission);
             return decision.ok && operational && !stopping && !admission.aborted;
           });
         await write_web_response(response, webResponse, request.method === "HEAD");
@@ -1035,7 +1053,8 @@ async function prepare_application_host(config: Readonly<{
           reject_upgrade(socket, normalized.status, "Connection request rejected.");
           return;
         }
-        const authorization = await authorize(registered.application, normalized.value);
+        const admission = application_admission(registered.application);
+        const authorization = await authorize(registered.application, normalized.value, admission);
         if (!authorization.ok) {
           log_rejection(registered.application, normalized.value, "websocket", authorization);
           reject_upgrade(socket, authorization.status, "Connection policy rejected.");
@@ -1062,7 +1081,7 @@ async function prepare_application_host(config: Readonly<{
           reject_upgrade(socket, 503, "Connection capacity unavailable.");
           return;
         }
-        if (!operational || stopping || socket.destroyed) {
+        if (!operational || stopping || socket.destroyed || admission?.aborted) {
           if (!socket.destroyed) reject_upgrade(socket, 503, "Host is not accepting connection work.");
           return;
         }
@@ -1133,11 +1152,15 @@ async function prepare_application_host(config: Readonly<{
             });
           });
           websocket.pause();
-          void Promise.resolve().then(() => registered.route.accept(
-            webRequest,
-            connection,
-            application_context(normalized.value, authorization.value),
-          )).then(
+          void Promise.resolve().then(() => {
+            const context = application_context(normalized.value, authorization.value.principal);
+            const accept = registered.route.accept;
+            if (admission?.aborted || stopping || !operational || websocket.readyState !== websocket.OPEN) {
+              websocket.close(1001, "Application admission closed.");
+              return;
+            }
+            return Reflect.apply(accept, registered.route, [webRequest, connection, context]);
+          }).then(
             () => {
               if (websocket.readyState === websocket.OPEN) websocket.resume();
             },
@@ -1230,18 +1253,21 @@ async function prepare_application_host(config: Readonly<{
 
   async function finish_shutdown(): Promise<void> {
     clearInterval(heartbeat);
-    for (const host of routes.documentHosts) host.dispose();
+    for (const host of routes.documentHosts) host.stopAdmission();
+    const failures: unknown[] = [];
     log({ type: "shutdown-start" });
     for (const lifetime of activeRequests) lifetime.abort();
     const serverClosed = close_server();
     // Cancel every H2 stream on disposal; ordinary stream cancellation never touches its session.
     for (const session of sessions) session.destroy();
     const shutdownWork = (async () => {
-      let disposalError: unknown;
       try {
         await dispose_applications(applications);
       } catch (error) {
-        disposalError = error;
+        failures.push(error);
+      }
+      for (const host of routes.documentHosts) {
+        try { host.dispose(); } catch (cause) { failures.push(cause); }
       }
       for (const [websocket, state] of [...activeConnections]) {
         if (state.heartbeatDeadline !== undefined) clearTimeout(state.heartbeatDeadline);
@@ -1249,7 +1275,8 @@ async function prepare_application_host(config: Readonly<{
       }
       await Promise.all([serverClosed, ...sessionClosures]);
       activeConnections.clear();
-      if (disposalError !== undefined) throw disposalError;
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1) throw new AggregateError(failures, "Node host resource disposal failed.");
     })();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {

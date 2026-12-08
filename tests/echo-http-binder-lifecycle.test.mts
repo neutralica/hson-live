@@ -2,6 +2,8 @@ import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import assert from "node:assert/strict";
 import { bind_locus_http, hsonLiveMap } from "../src/index.ts";
+import { bind_locus_http_internal } from "../src/api/locus/locus.http.js";
+import { ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.js";
 import { create_test_event_emitter } from "./test-events.mjs";
 
 
@@ -66,6 +68,35 @@ try {
   assert.equal(attachLocus.session.debug().sessions[0]?.activeConnectionEpoch, 1);
 } finally { attachBinder.dispose(); attachLocus.dispose(); }
 events.case_end("pending-attach", "pass");
+
+events.case_begin("cancelled-installation", "a cancelled attachment installation preserves the active epoch");
+{
+  const locus = hsonLiveMap.locus.create({ page: { document: "<main/>", access: "shared" } },
+    { authorizeProjection: () => ({ libraries: ["page"] }) });
+  const scope = {}, controller = new AbortController();
+  const binder = bind_locus_http_internal(locus, "/_hson", scope);
+  try {
+    const owned = await ordinary_hosted_locus(locus).create({ document: "page", deliveryScope: scope,
+      applicationIdentity: {}, signal: new AbortController().signal, connection: context });
+    const attach = { type: "session-attach", id: "attach", credential: owned.session.credential };
+    const permit = async () => true;
+    const first = await binder.handle(request(attach), context, permit);
+    const token = first.headers.get("x-hson-attachment");
+    assert.ok(token);
+    const previous = locus.session.debug().sessions[0]!;
+    const stop = locus.activity.onChange(snapshot => {
+      if (snapshot.connectionCount === 2) controller.abort();
+    });
+    const interrupted = await binder.handle(new Request(request(attach), { signal: controller.signal }), context, permit);
+    stop();
+    assert.equal(interrupted.status, 503);
+    assert.equal(interrupted.headers.get("x-hson-attachment"), null);
+    assert.deepEqual(locus.session.debug().sessions[0], previous);
+    assert.equal(locus.activity.snapshot().connectionCount, 1);
+    assert.equal((await binder.handle(request({ type: "heartbeat" }, token), context, permit)).status, 204);
+  } finally { binder.dispose(); locus.dispose(); }
+}
+events.case_end("cancelled-installation", "pass");
 
 events.case_begin("current-stream", "observe and recover each displace the old HTTP response");
 const streamMap = hsonLiveMap.create({ state: { json: 0 } });

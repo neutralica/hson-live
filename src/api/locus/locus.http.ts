@@ -42,9 +42,9 @@ export function bind_locus_http(locus: object, options: Readonly<{ endpoint: str
 }
 
 /** A hosted dispatch supplies the current request's route authorization on every use. */
-type HostedRouteAccess = (credential: string) => Promise<boolean>;
+type HostedRouteAccess = (credential: string, refresh: boolean) => Promise<boolean>;
 
-export function bind_locus_http_internal(locus: object, endpoint: string, deliveryScope?: object) {
+export function bind_locus_http_internal(locus: object, endpoint: string, deliveryScope?: object, admission?: AbortSignal) {
   const configured = new URL(endpoint, "http://localhost");
   if (configured.search !== "" || configured.hash !== "") throw new TypeError("HTTP Locus endpoint must not contain query or fragment.");
   const path = configured.pathname.replace(/\/$/u, "") || "/";
@@ -120,7 +120,8 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
   };
 
   async function handle(request: Request, context: LocusConnectionContext, access?: HostedRouteAccess): Promise<Response> {
-    if (disposed) return reject(503);
+    if (disposed || admission?.aborted) return reject(503);
+    const signal = admission === undefined ? request.signal : AbortSignal.any([request.signal, admission]);
     const url = new URL(request.url);
     if (url.search !== "") return reject(404);
     const pathname = url.pathname;
@@ -132,9 +133,9 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
     if (disposed) return reject(503);
     const token = request.headers.get(CAPABILITY_HEADER);
     const entry = current(token, context);
-    const permitted = async (credential?: string): Promise<boolean> => {
-      if (!credential || !access || !await access(credential)) return false;
-      return !disposed && !request.signal.aborted;
+    const permitted = async (credential?: string, refresh = false): Promise<boolean> => {
+      if (!credential || !access || !await access(credential, refresh)) return false;
+      return !disposed && !signal.aborted;
     };
     if (token !== null) {
       if (entry === undefined) return rejectCapability();
@@ -154,7 +155,7 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
         } catch { return reject(400); }
       }
       if (entry === undefined) return rejectCapability();
-      return stream(entry, recovery, request.signal, context, deliveryScope === undefined ? undefined : () => permitted(entry.credential));
+      return stream(entry, recovery, signal, context, deliveryScope === undefined ? undefined : () => permitted(entry.credential, true));
     }
     if (raw === '{"type":"heartbeat"}') {
       return entry === undefined ? rejectCapability() : new Response(null, { status: 204,
@@ -182,8 +183,13 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
         onClose: () => { if (created !== undefined) close(created); },
       });
       try {
+        // Installing the semantic transport notifies authority activity observers synchronously.
+        if (disposed || admittedGeneration !== binderGeneration || signal.aborted) {
+          attachment.close();
+          return reject(503);
+        }
         const outcome = await attachment.operations.submit(decoded as LocusFiniteOperationRequest);
-        if (disposed || admittedGeneration !== binderGeneration || request.signal.aborted) {
+        if (disposed || admittedGeneration !== binderGeneration || signal.aborted) {
           attachment.close();
           return reject(503);
         }
@@ -301,11 +307,12 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
           if (queue.length === 0) push('{"type":"heartbeat"}');
         }, HEARTBEAT_MS);
       },
-      pull(target) {
+      async pull(target) {
         const chunk = queue.shift();
         if (chunk === undefined) { waitingForChunk = true; return; }
         queuedBytes -= chunk.byteLength;
-        target.enqueue(chunk);
+        if (access !== undefined && !await access()) { stop(); return; }
+        if (!stopped) target.enqueue(chunk);
       },
       cancel: stop,
       // Keep unread graph records here so fencing can drop them before pull.

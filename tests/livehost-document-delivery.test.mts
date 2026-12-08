@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { decode_ignition } from "../src/api/continuation/hosted-ignition.js";
+import { start_node_application_host } from "../src/api/livehost/node/index.js";
 import { test } from "node:test";
 import { hsonLiveHost, hsonLiveMap } from "../src/index.ts";
 import { deliver_livehost_document, ordinary_connection, ordinary_delivery_custody,
@@ -93,3 +95,118 @@ await test("a failed first dynamic selection leaves its Application available to
     await assert.rejects(deliver_livehost_document(invalid.doc.must("home"), request, context, mount), /another Application authority/);
   } finally { host.dispose(); await app.dispose(); denied.dispose(); invalid.dispose(); valid.dispose(); }
 });
+
+await test("closing an ordinary host releases all owned Sessions and feeds when grace cancellation fails", async () => {
+  const failure = new Error("grace cancellation failed"), graceMs = 1234;
+  const timers = new Set<() => void>();
+  const locus = hsonLiveMap.locus.create(definitions, {
+    authorizeProjection: () => ({ libraries: ["home"] }),
+    sessions: { graceMs, schedule(delay, callback) {
+      timers.add(callback);
+      return () => { timers.delete(callback); if (delay === graceMs) throw failure; };
+    } },
+  });
+  const app = hsonLiveHost.create({ name: "closing-site" });
+  const route = app.GET("/view", locus.doc.home);
+  const host = create_node_document_host(app, [route]);
+  const mount = host.mounts.get(route)!;
+  const { endpoint } = mount.prepare(locus);
+  const resource = host.routes.find(resource => resource.matches(endpoint))!;
+  const independent = await locus.session.create({ libraries: ["home"] });
+  const post = (message: object, token?: string, sync = false) => resource.handle(
+    new Request(new URL(endpoint + (sync ? "/sync" : ""), request.url), { method: "POST",
+      headers: { "content-type": "application/json", ...(token && { "x-hson-attachment": token }) },
+      body: JSON.stringify(message) }), context, async () => true);
+  async function attached() {
+    const delivered = await deliver_livehost_document(locus.doc.home, request, context, mount);
+    ordinary_delivery_custody(delivered)!.transfer();
+    const record = locus.session.debug().sessions.at(-1)!;
+    const credential = locus.session.get(record.sessionId)!.credential;
+    const result = await post({ type: "session-attach", id: "first", credential });
+    const token = result.headers.get("x-hson-attachment");
+    assert.ok(token);
+    return token;
+  }
+  try {
+    const detached = await attached(), connected = await attached();
+    assert.equal((await (await post({ type: "session-detach", id: "detach" }, detached)).json()).type, "session-detached");
+    const feed = (await post({ type: "observe" }, connected, true)).body!.getReader();
+    assert.equal((await feed.read()).done, false);
+    assert.equal(locus.activity.snapshot().retainedSessionCount, 3);
+    assert.equal(locus.activity.snapshot().connectionCount, 1);
+    assert.throws(host.dispose, cause => cause === failure);
+    while (!(await feed.read()).done) { /* Drain the terminal feed notice. */ }
+    assert.equal((await post({ type: "heartbeat" }, connected)).status, 403);
+    assert.equal(locus.activity.snapshot().connectionCount, 0);
+    assert.equal(locus.activity.snapshot().retainedSessionCount, 1);
+    assert.equal(locus.session.debug().activeSessionCount, 1);
+    assert.equal(independent.now({ html: "home" }).document, "home");
+    assert.equal(timers.size, 0);
+  } finally { host.dispose(); await app.dispose(); locus.dispose(); }
+});
+
+
+await test("a mounted page uses its longest representable directory for ignition", async () => {
+  const locus = hsonLiveMap.locus.create(definitions, { authorizeProjection: () => ({ libraries: ["home"] }) });
+  const app = hsonLiveHost.create({ name: "books" });
+  const route = app.GET("/library/~reader/books", locus.doc.home);
+  const host = create_node_document_host(app, [route]);
+  try {
+    const mount = host.mounts.get(route)!;
+    const webRequest = new Request(new URL(route.path, request.url));
+    const response = await deliver_livehost_document(locus.doc.home, webRequest, context, mount);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /src="\/library\/_hson\//);
+    ordinary_delivery_custody(response)!.transfer();
+  } finally { host.dispose(); await app.dispose(); locus.dispose(); }
+});
+
+await test("a Response handler may have its own call property", async () => {
+  const app = hsonLiveHost.create({ name: "reader" });
+  function read() { return new Response("read"); }
+  Object.defineProperty(read, "call", { get() { throw new Error("Unexpected property read."); } });
+  try { assert.equal(await (await app.GET("/", read).handle(request, context)).text(), "read"); }
+  finally { await app.dispose(); }
+});
+
+for (const owner of ["Application", "Node host"] as const) {
+  await test(`closing the ${owner} drains an admitted ordinary Session Action before revocation`, async () => {
+    const locus = hsonLiveMap.locus.create(definitions, { authorizeProjection: () => ({ libraries: ["home"] }) });
+    const holding = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>(), admitted = Promise.withResolvers<void>();
+    let checks = 0, executions = 0;
+    const app = hsonLiveHost.create({ name: "drain", actions: {
+      block: { target: "locus", async handler() { holding.resolve(); await resume.promise; } },
+      change: { target: "locus", authorize() { if (++checks === 1) admitted.resolve(); return true; },
+        handler() { executions++; } },
+    } });
+    app.bind(locus);
+    app.GET("/page", locus.doc.home);
+    const host = await start_node_application_host({ applications: [app], port: 0 });
+    try {
+      const html = await (await fetch(host.httpUrl + "/page")).text();
+      const { credential, endpoint } = decode_ignition(html.match(/data-hson-ignition="([^"]+)"/)![1]);
+      const post = (message: object, token?: string) => fetch(host.httpUrl + endpoint, {
+        method: "POST", headers: { "content-type": "application/json", ...(token && { "x-hson-attachment": token }) },
+        body: JSON.stringify(message),
+      });
+      const attachment = await post({ type: "session-attach", id: "attach", credential });
+      const token = attachment.headers.get("x-hson-attachment");
+      assert.ok(token);
+      await attachment.text();
+      const blocked = app.actions.invokeOn(locus, "block");
+      await holding.promise;
+      // Shutdown may close this HTTP attempt. Its authoritative settlement must still drain.
+      const attempt = post({ type: "action", id: "change", name: "change", clientId: "client", requestId: "queued" }, token)
+        .then(result => result.text()).catch(() => undefined);
+      await admitted.promise;
+      await new Promise<void>(resolve => setImmediate(resolve));
+      assert.equal(locus.actionRequests.debug().pendingRequestCount, 1);
+      const closed = owner === "Application" ? app.dispose() : host.dispose();
+      resume.resolve();
+      await Promise.all([blocked, closed, attempt]);
+      assert.equal(checks, 2);
+      assert.equal(executions, 1);
+      assert.equal(locus.session.debug().activeSessionCount, 0);
+    } finally { resume.resolve(); await host.dispose(); locus.dispose(); }
+  });
+}

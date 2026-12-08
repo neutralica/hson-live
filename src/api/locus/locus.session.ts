@@ -397,15 +397,22 @@ export function make_locus_session_manager(options: LocusSessionOptions = {}): L
     record.state = "revoked";
     record.disconnectedAt = undefined;
     record.expiresAt = undefined;
-    stopExpiry?.();
+    // Teardown callbacks may fail after the terminal transition. Complete every
+    // release and notify the authority before propagating the first failure.
+    const failures: unknown[] = [];
+    function release(disposer: LocusDisposer): void {
+      try { disposer(); } catch (cause) { failures.push(cause); }
+    }
+    if (stopExpiry) release(stopExpiry);
     if (previous) {
-      previous.fence(record.sessionId, record.epoch, true);
+      release(() => previous.fence(record.sessionId, record.epoch, true));
       record.fencingCount += 1;
       totalFencing += 1;
       emit(Object.freeze({ kind: "fenced", sessionId: record.sessionId, epoch: record.epoch }));
     }
-    dispose_resources(record);
+    release(() => dispose_resources(record));
     emit(Object.freeze({ kind: "revoked", session: diagnostic(record), reason: "policy_revoked" }));
+    if (failures.length) throw failures[0];
     return true;
   }
 

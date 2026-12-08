@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { application_admission } from "../../../internal/application-admission.js";
 import type { LiveHostApplication, LiveHostApplicationContext, LiveHostPrincipal, LiveHostRequestRoute } from "../../../types/livehost.types.js";
 import type { Locus, LocusSession } from "../../../types/locus.types.js";
+import { ignition_path } from "../../continuation/hosted-ignition.js";
 import { bind_locus_http_internal } from "../../locus/locus.http.js";
-import { bound_application_loci } from "../livehost.actions.js";
+import { bound_application_loci, release_after_application_actions } from "../livehost.actions.js";
 import { direct_ordinary_authority, ordinary_document_route } from "../livehost.facade.js";
 import { ordinary_connection, type OrdinaryDocumentMount } from "../livehost.document-delivery.js";
 
@@ -15,7 +16,7 @@ function installed_bootstrap() {
   return { bytes, filename: "bootstrap-" + hash(bytes) + ".js" };
 }
 
-type AuthorizePage = (url: URL, route: LiveHostRequestRoute) => Promise<boolean>;
+type AuthorizePage = (url: URL, route: LiveHostRequestRoute, refresh: boolean) => Promise<boolean>;
 type InternalRoute = Readonly<{
   method: string;
   page: LiveHostRequestRoute;
@@ -50,8 +51,17 @@ export function create_node_document_host(application: LiveHostApplication, auth
       qualify(direct);
       fixed = direct;
     }
-    const directory = page.path.slice(0, page.path.lastIndexOf("/") + 1);
-    const prefix = directory + "_hson/" + hash(JSON.stringify([application.name, page.method.toUpperCase(), page.path])) + "/";
+    const namespace = "_hson/" + hash(JSON.stringify([application.name, page.method.toUpperCase(), page.path])) + "/";
+    // Ignition accepts a bounded, unambiguous same-origin path. Retain every
+    // representable directory in the mount, including on otherwise unusual page URLs.
+    let directory = "/";
+    for (const part of page.path.split("/").slice(1, -1)) {
+      const candidate = directory + part + "/";
+      try { ignition_path(candidate + namespace + "bootstrap-" + "0".repeat(64) + ".js"); }
+      catch { break; }
+      directory = candidate;
+    }
+    const prefix = directory + namespace;
     const endpoint = prefix + "session";
     const deliveryScope = Object.freeze({});
     const issued = new Map<string, Readonly<{ url: string; id?: string; anonymous: boolean }>>();
@@ -70,7 +80,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
           const credential = session.credential;
           if (credential === undefined) throw new Error("Ordinary Session requires a credential.");
           if (binding === undefined) {
-            binding = bind_locus_http_internal(locus, endpoint, deliveryScope);
+            binding = bind_locus_http_internal(locus, endpoint, deliveryScope, signal);
             releaseBindings.push(binding.dispose);
           }
           stopObservation ??= locus.session.onChange(event => {
@@ -78,6 +88,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
             sessions.get(event.session.sessionId)?.forget();
             sessions.delete(event.session.sessionId);
           });
+          release_after_application_actions(application, close);
           fixed = locus;
           sessions.set(sessionId, { session, forget: () => issued.delete(credential) });
           issued.set(credential, { url, id: principal.id, anonymous: principal.anonymous });
@@ -98,26 +109,34 @@ export function create_node_document_host(application: LiveHostApplication, auth
       page, method: "POST", matches: path => path === endpoint || path === endpoint + "/sync",
       async handle(request, context, authorizePage) {
         if (binding === undefined || signal.aborted) return new Response(null, { status: 403 });
-        return binding.handle(request, ordinary_connection(context), async credential => {
+        return binding.handle(request, ordinary_connection(context), async (credential, refresh) => {
           const record = issued.get(credential);
           if (record === undefined || record.id !== context.principal.id || record.anonymous !== context.principal.anonymous
             || new URL(record.url).origin !== new URL(request.url).origin) return false;
-          return await authorizePage(new URL(record.url), page) && !signal.aborted && issued.get(credential) === record;
+          return await authorizePage(new URL(record.url), page, refresh) && !signal.aborted && issued.get(credential) === record;
         });
       },
     });
   }
+  let closed = false;
+  const failures: unknown[] = [];
+  function releaseSafely(release: () => unknown): void {
+    try { release(); } catch (cause) { failures.push(cause); }
+  }
   function close() {
-    stopObservation?.();
-    for (const release of releaseBindings) release();
+    if (closed) return;
+    closed = true;
+    lifetime.abort();
+    if (stopObservation !== undefined) releaseSafely(stopObservation);
     for (const { session, forget } of sessions.values()) {
       forget();
-      session.revoke();
+      releaseSafely(session.revoke);
     }
     sessions.clear();
+    for (const release of releaseBindings) releaseSafely(release);
     asset = undefined;
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Hosted Document cleanup failed.");
   }
-  // Install teardown only after registration. No remote resources exist before first use.
-  signal.addEventListener("abort", close, { once: true });
-  return { mounts, routes, reserved, dispose: () => lifetime.abort() };
+  return { mounts, routes, reserved, stopAdmission: () => lifetime.abort(), dispose: close };
 }

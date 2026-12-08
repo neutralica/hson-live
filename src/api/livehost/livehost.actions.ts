@@ -8,6 +8,12 @@ import type { Locus } from "../../types/locus.types.js";
 import { application_admission } from "../../internal/application-admission.js";
 import type { LiveHostApplication } from "../../types/livehost.types.js";
 
+const afterDrain = new WeakMap<AbortSignal, Set<() => void>>();
+export function release_after_application_actions(application: LiveHostApplication, release: () => void): void {
+  const admission = application_admission(application);
+  if (admission !== undefined) afterDrain.get(admission)?.add(release);
+}
+
 const boundLoci = new WeakMap<AbortSignal, () => readonly Locus[]>();
 
 export function bound_application_loci(application: LiveHostApplication): readonly Locus[] {
@@ -74,6 +80,8 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   const bindings = new Map<Locus, { port: LocusApplicationPort; release: () => void }>();
   boundLoci.set(admission.signal, () => [...bindings.keys()]);
   const active = new Set<Promise<void>>();
+  const releases = new Set<() => void>();
+  afterDrain.set(admission.signal, releases);
   let disposed: Promise<void> | undefined;
 
   function assertAccepting(): void {
@@ -136,9 +144,18 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
     dispose() {
       if (disposed !== undefined) return disposed;
       disposed = Promise.all(active).then(async () => {
-        for (const { release } of bindings.values()) release();
+        const failures: unknown[] = [];
+        for (const release of releases) {
+          try { release(); } catch (cause) { failures.push(cause); }
+        }
+        releases.clear();
+        for (const { release } of bindings.values()) {
+          try { release(); } catch (cause) { failures.push(cause); }
+        }
         bindings.clear();
-        await disposeResources?.();
+        try { await disposeResources?.(); } catch (cause) { failures.push(cause); }
+        if (failures.length === 1) throw failures[0];
+        if (failures.length > 1) throw new AggregateError(failures, "Application cleanup failed.");
       });
       admission.abort();
       return disposed;

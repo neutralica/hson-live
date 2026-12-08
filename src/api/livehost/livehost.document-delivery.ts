@@ -51,11 +51,14 @@ export async function deliver_livehost_document(document: DeliveryDocument, requ
     try {
       signal.throwIfAborted();
       signal.addEventListener("abort", release, { once: true });
-      paths.register(owned.session, owned.sessionId, request.url, context.principal);
       selected.assertCurrent();
       const now = owned.session.now({ html: selected.name });
       const response = deliver_hosted_document(owned.session, now, paths);
       const admitted = hosted_delivery_session(owned.session, now);
+      signal.throwIfAborted();
+      paths.register(owned.session, owned.sessionId, request.url, context.principal);
+      signal.throwIfAborted();
+      admitted.assertCurrent();
       ownership.set(response, {
         assertCurrent() { signal.throwIfAborted(); selected.assertCurrent(); admitted.assertCurrent(); },
         release,
