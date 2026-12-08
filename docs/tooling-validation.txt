@@ -38,9 +38,13 @@ the run directory name from its report:
 
 Use the committed certification program matching the candidate. A continuation
 starts with a fresh owned checkout and rebuilds its prerequisites. The root
-source project check and packed Node family may retain positive evidence when
-the relevant installed and emitted bytes, archive digests and local execution
-conditions match. Graphical phases, including installed VSIX consumers, run
+source project check and the source, full, dist, dist-full, dist-slow and packed
+Node families may retain positive evidence when their installed dependencies
+(including the editor's TypeScript where used), emitted bytes, archive digests
+and execution conditions match. The resource and resource-full Node phases
+always repeat the ordinary and near-limit SSR peak-RSS checks and other tests
+whose verdicts depend on wall-clock measurements. Graphical
+phases, including installed VSIX consumers, run
 again with the current prepared artifact. Unmatched, unsuccessful and blocked
 phases require fresh execution. The candidate's latest attempt controls
 continuation and promotion, including after a subsequent unsuccessful run.
@@ -110,7 +114,12 @@ The standalone suffix uses Node built-ins without npm dependencies. Use .dist
 for distribution consumers, .packed for tarball consumers, .fixtures for built
 Schema fixtures and .editor-dist for root and editor dependencies. Append -full
 to an output family for certification-only cases. The .full and .dist-slow
-families are also included in certification. Browser, stock tsserver and
+families are also included in certification. Resource-sensitive files run in
+the separate serial resource and resource-full phases. Existing resource files
+keep their names for focused commands and corpus references. New files can use
+the .resource and .resource-full suffixes. The ordinary working-tree check
+includes the resource family.
+Browser, stock tsserver and
 HTTP/HTTP2 host drivers have direct npm test commands. To require strict
 native input in a direct editor run, use:
 

@@ -1,5 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statfsSync } from "node:fs";
 import { hostname, version } from "node:os";
 import { delimiter, dirname, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -36,7 +37,7 @@ function inputDigest(entry) {
 // Only explicitly opted-in local readers use this snapshot. The candidate
 // owns their relative commands and sources. Private checkout and cache names
 // change each run. Inputs with embedded absolute paths compare byte for byte.
-export function snapshotInputs(root, command, args, paths, archives, env) {
+export function snapshotInputs(root, command, args, paths, archives, env, gitInputs = []) {
   try {
     if (Object.keys(env).some(name => /^(?:https?_proxy|all_proxy|no_proxy|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(name))) return;
     for (let dir = dirname(root); ; dir = dirname(dir)) {
@@ -45,12 +46,23 @@ export function snapshotInputs(root, command, args, paths, archives, env) {
     }
     const environment = Object.entries(env).filter(([name]) => /^(?:PATH|LANG|LC_\w+|TZ)$/.test(name)).sort();
     const executable = realpathSync(command);
-    const tar = archives.length && findExecutable(["tar"], env.PATH.split(delimiter));
-    if (archives.length && !tar) return;
+    const search = env.PATH.split(delimiter);
+    const git = findExecutable(["git"], search);
+    const tar = archives.length && findExecutable(["tar"], search);
+    if (!git || (archives.length && !tar)) return;
+    const gitVersion = spawnSync(git, ["--version"], { cwd: root, env, encoding: "utf8" });
+    if (gitVersion.status !== 0 || !gitVersion.stdout.trim()) return;
+    const historical = gitInputs.map(ref => {
+      const result = spawnSync(git, ["--no-replace-objects", "cat-file", "blob", ref], { cwd: root, env });
+      if (result.status !== 0) throw Error("Historical certification input unavailable");
+      return [ref, sha(result.stdout)];
+    });
     return sha(JSON.stringify({
       executable, binary: inputDigest(executable), args, environment, platform: process.platform,
       node: process.versions, architecture: process.arch, os: version(), host: hostname(),
       uid: process.geteuid(), gid: process.getegid(), umask: process.umask(),
+      git: [git, inputDigest(realpathSync(git)), gitVersion.stdout.trim()], historical,
+      filesystems: [statfsSync(root).type, statfsSync(env.TMPDIR).type],
       tar: tar && [tar, inputDigest(realpathSync(tar))],
       paths: paths.map(path => [path, inputDigest(resolve(root, path))]), archives,
     }));

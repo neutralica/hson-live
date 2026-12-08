@@ -7,3 +7,7 @@ The owner authorized continuation within exact candidate `67e88cbe03d61e5b65a2d2
 3. Recreate prerequisites in the owned checkout. Start with a narrow set of reusable local Node checks. Require matching installed bytes, consumed archive and other declared build inputs, and bounded execution conditions. Reexecute native browser and editor routes, incomplete work and any unproven match. Validate archive inputs against the bytes prepared for the current run.
 4. Exercise continuation and promotion through a private bounded Git fixture. Independently review provenance, failure precedence, inputs and backward compatibility. Repair and independently rereview any findings within scope.
 5. Check host availability, console access and resource-sensitive workload coordination. Run conventional full certification of the reviewed exact commit, confirm promotion eligibility, and preserve the receipt, checkpoint, records and worktree.
+
+## Owner-approved extension
+
+From `04b3dc9887033bb2e2379c112f336a683810a236`, qualify the three distribution families through the existing fingerprint and continuation mechanism. Separate the two existing SSR RSS files into fresh serial phases with their original verification conditions. Keep the new functional readers reusable only through equivalent prepared inputs. Verify the actual revised schedule, continuation and promotion, including rejection of incompatible earlier schedule evidence. Preserve the earlier checkpoint and run conventional certification when operational preflight passes.

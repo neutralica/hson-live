@@ -1,0 +1,5 @@
+{
+  "commit": "6938769e5218e664c808a0b97ca716bf5f4716f3",
+  "tokenizer": "src/api/transform/parsers/tokenize-hson.ts",
+  "placement": "src/internal/part-placeholder.ts"
+}

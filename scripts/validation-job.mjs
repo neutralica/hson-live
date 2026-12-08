@@ -122,7 +122,7 @@ export function validationJob({ root, environment, log = "inherit", print = cons
     close() {
       for (const [signal, listen] of handlers) process.removeListener(signal, listen);
     },
-    async run(name, command, args, { needs = [], outputs = [], native = false, timeout, env = {}, retain } = {}) {
+    async run(name, command, args, { needs = [], outputs = [], native = false, timeout, env = {}, retain, gitInputs } = {}) {
       if (interrupted) return outcome(name, "interrupted", interrupted);
       if (compromised) return outcome(name, "blocked", compromised);
       const unavailable = needs.find(need => need.status === "unavailable");
@@ -142,7 +142,7 @@ export function validationJob({ root, environment, log = "inherit", print = cons
       const started = Date.now();
       const childEnv = { ...environment(name), ...env, PWD: root, INIT_CWD: root };
       const { inputs, retained } = retain && !outputs.length && !Object.keys(env).length
-        ? evidence?.({ name, command, args, retain, archives, env: childEnv }) ?? {}
+        ? evidence?.({ name, command, args, retain, gitInputs, archives, env: childEnv }) ?? {}
         : {};
       if (retained) {
         try { assertSource(); }

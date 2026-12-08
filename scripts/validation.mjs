@@ -4,10 +4,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { validationJob } from "./validation-job.mjs";
 import { certificationTools } from "./validation-certification.mjs";
 import { discoverNodeTests } from "./run-node-tests.mjs";
+import editorBaseline from "../tests/fixtures/hson-editor-introspection-baseline.json" with { type: "json" };
 import { editorNodeFiles } from "../editors/vscode-hson/scripts/build-tests.mjs";
 
 const editor = "editors/vscode-hson";
 const runner = "scripts/run-node-tests.mjs";
+const distributionInputs = ["node_modules", "dist"];
+// These readers import editor source which resolves the editor's locked SDK.
+const editorSourceInputs = [...distributionInputs, editor + "/node_modules/typescript"];
 const projectCheck = "scripts/check-validation-projects.mjs";
 const integration = editor + "/tests/integration/run";
 
@@ -42,7 +46,11 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
 
   const dist = await script("build", [rootInstall], ["dist/index.js", "dist/index.d.ts", "dist/hson-schema.mjs",
     ".hson/compiler-input/tsconfig.json/manifest.json"]);
-  if (!full) await family("source", [rootInstall, dist]);
+  const sourceTests = async () => {
+    await family("source", [rootInstall, editorInstall, dist, loopback], { retain: editorSourceInputs });
+    await family("resource", [rootInstall, dist]);
+  };
+  if (!full) await sourceTests();
   const tarball = await script("pack:validation", [dist], ["tmp/validation-artifacts/hson-live.tgz"]);
   const schemaProjects = ["tests/fixtures/hson-schema-mvp/tsconfig.json", "tests/fixtures/hson-schema-document/tsconfig.json"];
   const fixtures = await script("build:schema-fixtures", [dist], schemaProjects.map(path => path.replace("tsconfig.json", "out/producer.d.ts")));
@@ -56,7 +64,7 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
     editorTests = await host("build:editor-tests", editor + "/scripts/build-tests.mjs", [rootInstall, editorInstall]);
     await host("Editor keyboard typing", integration + ".mjs", [vscode, editorTests, dist, extension, loopback],
       { args: ["typing"], env: { HSON_REQUIRE_NATIVE_TYPING: "1" }, timeout: 240_000 });
-    await family("source", [rootInstall, dist]);
+    await sourceTests();
   }
 
   await projects("check:tests", "typescript", ["tests/tsconfig.json"], [fixtures]);
@@ -69,19 +77,21 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   await host("test:locus-scoped-ssr", "tests/locus-scoped-ssr.acceptance.mts", [dist, loopback], { typescript: true });
   await host("test:document-css-reconciliation-browser", "scripts/run-document-css-reconciliation-browser.mjs", [rootInstall, chrome, loopback]);
   await host("test:livetree-form-properties-browser", "scripts/run-livetree-form-properties-browser.mjs", [rootInstall, chrome, loopback]);
-  await family("dist", [dist]);
-  // The packed readers also invoke the compiled CLI and the locked local
-  // toolchain. Other readers may depend on generated plans or native hosts.
-  await family("packed", [tarball, dist, rootInstall], { retain: ["node_modules", "dist"] });
+  await family("dist", [dist, rootInstall, editorInstall], { retain: editorSourceInputs });
+  await family("packed", [tarball, dist, rootInstall], { retain: distributionInputs });
   await family("fixtures", [fixtures]);
   await family("editor-dist", [dist, editorInstall]);
   if (!full) return hosts;
 
   await projects("hson-schema:check", "schema", ["tsconfig.json"], [dist]);
-  await family("full", [rootInstall, dist]);
+  await family("full", [rootInstall, editorInstall, dist], {
+    retain: editorSourceInputs,
+    gitInputs: [editorBaseline.tokenizer, editorBaseline.placement].map(path => editorBaseline.commit + ":" + path),
+  });
+  await family("resource-full", [rootInstall, dist]);
   await family("fixtures-full", [fixtures]);
-  await family("dist-full", [dist]);
-  await family("dist-slow", [dist], { timeout: 240_000 });
+  await family("dist-full", [dist, rootInstall, editorInstall], { retain: editorSourceInputs });
+  await family("dist-slow", [dist, rootInstall], { retain: distributionInputs, timeout: 240_000 });
   await family("packed-full", [tarball]);
   await family("editor-dist-full", [dist, editorInstall]);
 
@@ -136,11 +146,11 @@ export async function requiredPhases({ root, trackedPaths }) {
   const entrypointNames = trackedPaths?.flatMap(path => /^tests\/entrypoints\/([^/]+)$/.exec(path)?.[1] ?? []);
   const editorPaths = trackedPaths?.filter(path => path.startsWith(editor + "/")).map(path => path.slice(editor.length + 1));
   await validate({ root, entrypointNames, full: true, npm: "npm", probeHosts: async () => ({}),
-    job: { async run(name, _command, [, option, group], { native = false, outputs = [], needs = [], retain }) {
+    job: { async run(name, _command, [, option, group], { native = false, outputs = [], needs = [], retain, gitInputs }) {
       const files = !native ? undefined : option === "--host-file" ? 1
         : option === "--editor" ? editorNodeFiles(group, resolve(root, editor), editorPaths).length
         : discoverNodeTests(option, root, trackedPaths).length;
-      phases.push({ name, native, files, outputs, needs: needs.map(need => need.name), retain });
+      phases.push({ name, native, files, outputs, needs: needs.map(need => need.name), retain, gitInputs });
       return { name, status: "passed" };
     } },
   });

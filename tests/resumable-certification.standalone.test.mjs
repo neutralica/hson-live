@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -37,61 +37,67 @@ export async function requiredPhases() {
 }
 `;
 
+async function certificationFixture(context, schedule, prepare = () => {}) {
+  const root = realpathSync(mkdtempSync(resolve(tmpdir(), "hson-continuation-control-")));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = resolve(root, "repository");
+  mkdirSync(repo);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    !key.startsWith("GIT_") && !/^(?:https?_proxy|all_proxy|no_proxy|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(key)));
+  const fixtureControl = resolve(root, "control.json");
+  env.HSON_TEST_CERT_CONTROL = fixtureControl;
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "user.email=validation@example.invalid", "-c", "user.name=Validation",
+      "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const script = resolve(repo, "scripts/certify.mjs");
+  for (const path of ["scripts/certify.mjs", "scripts/validation-job.mjs", "scripts/validation-evidence.mjs",
+    "scripts/validation-certification.mjs", "scripts/run-node-tests.mjs", "editors/vscode-hson/scripts/build-tests.mjs"]) {
+    const dest = resolve(repo, path);
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(new URL("../" + path, import.meta.url), dest);
+  }
+  prepare(repo);
+  writeFileSync(resolve(repo, "scripts/validation.mjs"), schedule);
+  git("init", "--quiet");
+  git("add", ".");
+  git("commit", "--quiet", "-m", "fixture");
+  const commit = git("rev-parse", "HEAD");
+  const tree = git("rev-parse", "HEAD^{tree}");
+  const reports = resolve(repo, ".git/validation-reports");
+  const latest = resolve(reports, ".latest-" + commit);
+  const receipt = id => resolve(reports, id, "certification.json");
+  const read = id => JSON.parse(readFileSync(receipt(id), "utf8"));
+  const write = report => writeFileSync(receipt(report.run), JSON.stringify(report));
+  const { promotionEligibility } = await import(pathToFileURL(script));
+  const promote = (report, target = commit) => promotionEligibility(report, { cwd: repo, target });
+  const launch = (parent, target = commit) =>
+    spawnSync(process.execPath, [script, target, ...(parent ? ["--resume", parent] : [])],
+      { cwd: repo, env, encoding: "utf8", timeout: 30_000 });
+  function run(options, parent, exitCode) {
+    writeFileSync(fixtureControl, JSON.stringify({ vsix: "same", ...options }));
+    const result = launch(parent);
+    assert.ifError(result.error);
+    assert.equal(result.status, exitCode, result.stderr || result.stdout);
+    const report = read(readFileSync(latest, "utf8").trim());
+    assert.equal(report.commit, commit);
+    assert.equal(report.tree, tree);
+    assert.equal(report.continues, parent);
+    assert.equal(report.checkoutRemoved, true);
+    assert.equal(existsSync(report.checkout), false);
+    return report;
+  }
+  const step = (report, name) => report.steps.find(row => row.name === name);
+  return { env, git, commit, launch, promote, run, step, write };
+}
+
 test("bounded exact continuation and the actual promotion verifier enforce receipt lineage and archive inputs",
   { timeout: 90_000 }, async context => {
-    const root = realpathSync(mkdtempSync(resolve(tmpdir(), "hson-continuation-control-")));
-    context.after(() => rmSync(root, { recursive: true, force: true }));
-    const repo = resolve(root, "repository");
-    mkdirSync(repo);
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-      !key.startsWith("GIT_") && !/^(?:https?_proxy|all_proxy|no_proxy|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(key)));
-    const fixtureControl = resolve(root, "control.json");
-    env.HSON_TEST_CERT_CONTROL = fixtureControl;
-    const git = (...args) => {
-      const result = spawnSync("git", ["-c", "user.email=validation@example.invalid", "-c", "user.name=Validation",
-        "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, env, encoding: "utf8" });
-      assert.equal(result.status, 0, result.stderr);
-      return result.stdout.trim();
-    };
-    const script = resolve(repo, "scripts/certify.mjs");
-    for (const path of ["scripts/certify.mjs", "scripts/validation-job.mjs", "scripts/validation-evidence.mjs",
-      "scripts/validation-certification.mjs", "scripts/run-node-tests.mjs", "editors/vscode-hson/scripts/build-tests.mjs"]) {
-      const dest = resolve(repo, path);
-      mkdirSync(dirname(dest), { recursive: true });
-      copyFileSync(new URL("../" + path, import.meta.url), dest);
-    }
-    writeFileSync(resolve(repo, "scripts/validation.mjs"), fixtureSchedule);
-    git("init", "--quiet");
-    git("add", ".");
-    git("commit", "--quiet", "-m", "fixture");
-    const commit = git("rev-parse", "HEAD");
-    const tree = git("rev-parse", "HEAD^{tree}");
+    const { env, git, launch, promote, run, step, write } = await certificationFixture(context, fixtureSchedule);
     git("commit", "--quiet", "--allow-empty", "-m", "same tree, different commit");
     const otherCommit = git("rev-parse", "HEAD");
-    const reports = resolve(repo, ".git/validation-reports");
-    const latest = resolve(reports, ".latest-" + commit);
-    const receipt = id => resolve(reports, id, "certification.json");
-    const read = id => JSON.parse(readFileSync(receipt(id), "utf8"));
-    const write = report => writeFileSync(receipt(report.run), JSON.stringify(report));
-    const { promotionEligibility } = await import(pathToFileURL(script));
-    const promote = (report, target = commit) => promotionEligibility(report, { cwd: repo, target });
-    const launch = (parent, target = commit) =>
-      spawnSync(process.execPath, [script, target, ...(parent ? ["--resume", parent] : [])],
-        { cwd: repo, env, encoding: "utf8", timeout: 15_000 });
-    function run(options, parent, exitCode) {
-      writeFileSync(fixtureControl, JSON.stringify({ vsix: "same", ...options }));
-      const result = launch(parent);
-      assert.ifError(result.error);
-      assert.equal(result.status, exitCode, result.stderr || result.stdout);
-      const report = read(readFileSync(latest, "utf8").trim());
-      assert.equal(report.commit, commit);
-      assert.equal(report.tree, tree);
-      assert.equal(report.continues, parent);
-      assert.equal(report.checkoutRemoved, true);
-      assert.equal(existsSync(report.checkout), false);
-      return report;
-    }
-    const step = (report, name) => report.steps.find(row => row.name === name);
 
     const first = run({}, undefined, 1);
     assert.equal(step(first, "native completion").status, "skipped");
@@ -167,4 +173,93 @@ test("bounded exact continuation and the actual promotion verifier enforce recei
     const newConditions = run({ gate: true, dependency: "newlib" }, changedDependency.run, 0);
     assert.equal(newConditions.steps.every(row => row.execution === "executed" && row.inputs === undefined), true);
     assert.equal(await promote(newConditions), true);
+  });
+
+// Use the production schedule and evidence rules with bounded command bodies.
+// This isolates schedule compatibility from room-scale editor and RSS work.
+const scheduleReplay = `
+import { readFileSync } from "node:fs";
+import { requiredPhases, validate as schedule } from "./production-schedule.mjs";
+export { requiredPhases };
+
+const command = [
+  'const { mkdirSync, writeFileSync } = require("node:fs"), { dirname } = require("node:path");',
+  'const { outputs, files, fail } = JSON.parse(process.argv[1]);',
+  'for (const file of outputs) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, "fixture"); }',
+  'if (fail) process.exitCode = 1; else if (files) process.send({ status: "passed", files, passed: files });',
+].join(" ");
+
+export async function validate(options) {
+  const control = JSON.parse(readFileSync(process.env.HSON_TEST_CERT_CONTROL, "utf8"));
+  const phases = await requiredPhases(options);
+  return schedule({
+    ...options,
+    probeHosts: async names => Object.fromEntries([...names].map(name => [name, { status: "available" }])),
+    job: { run(name, _command, _args, settings) {
+      const { files, outputs } = phases.find(phase => phase.name === name);
+      const prepared = name === "install-editor"
+        ? [...outputs, "editors/vscode-hson/node_modules/typescript/payload"] : outputs;
+      const gitInputs = settings.gitInputs?.map(() => control.missingHistory
+        ? "HEAD:unavailable" : "HEAD:scripts/production-schedule.mjs");
+      return options.job.run(name, process.execPath, ["-e", command, JSON.stringify({
+        outputs: prepared, files, fail: name === "Editor keyboard typing" && !control.gate,
+      })], { ...settings, gitInputs });
+    } },
+  });
+}
+`;
+
+test("the production schedule retains functional phases, repeats RSS phases and rejects the old phase shape",
+  { timeout: 90_000 }, async context => {
+    const { launch, promote, run, step, write } = await certificationFixture(context, scheduleReplay, repo => {
+      copyFileSync(new URL("../scripts/validation.mjs", import.meta.url), resolve(repo, "scripts/production-schedule.mjs"));
+      const baseline = "tests/fixtures/hson-editor-introspection-baseline.json";
+      mkdirSync(resolve(repo, "tests/fixtures"), { recursive: true });
+      copyFileSync(new URL("../" + baseline, import.meta.url), resolve(repo, baseline));
+      const root = resolve(import.meta.dirname, "..");
+      for (const path of globSync(["tests/*.test.{mts,mjs}", "tests/entrypoints/tsconfig.*.json",
+        "editors/vscode-hson/tests/*.test.{ts,mjs}"], { cwd: root })) {
+        const file = resolve(repo, path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, "");
+      }
+    });
+    const initial = run({}, undefined, 1);
+    assert.equal(initial.steps.length, 74);
+    assert.equal(step(initial, "Editor keyboard typing").status, "failed");
+    const resourceFamilies = new Map([["node:source", "node:resource"], ["node:full", "node:resource-full"]]);
+    const oldShape = report => ({
+      ...report,
+      steps: report.steps.filter(row => ![...resourceFamilies.values()].includes(row.name))
+        .map(row => {
+          const resource = step(report, resourceFamilies.get(row.name));
+          if (!resource) return row;
+          const files = row.completion.files + resource.completion.files;
+          return { ...row, completion: { ...row.completion, files, passed: files } };
+        }),
+    });
+    write(oldShape(initial));
+    assert.match(launch(initial.run).stderr, /incomplete or otherwise ineligible/);
+    write(initial);
+
+    const resumed = run({ gate: true }, initial.run, 0);
+    assert.deepEqual(resumed.steps.filter(row => row.execution === "retained").map(row => row.name),
+      ["check:source", "node:source", "node:dist", "node:packed", "node:full", "node:dist-full", "node:dist-slow"]);
+    for (const name of resourceFamilies.values()) {
+      const fresh = step(resumed, name);
+      assert.equal(fresh.execution, "executed");
+      assert.equal(fresh.inputs, undefined);
+      assert.equal(fresh.completion.files, step(initial, name).completion.files);
+    }
+    assert.equal(await promote(resumed), true);
+    const previousSchedule = oldShape(resumed);
+    write(previousSchedule);
+    assert.equal(await promote(previousSchedule), false);
+    write(resumed);
+
+    const missingHistory = run({ gate: true, missingHistory: true }, resumed.run, 0);
+    assert.equal(step(missingHistory, "node:full").execution, "executed");
+    assert.equal(step(missingHistory, "node:full").inputs, undefined);
+    assert.equal(step(missingHistory, "node:dist").execution, "retained");
+    assert.equal(await promote(missingHistory), true);
   });

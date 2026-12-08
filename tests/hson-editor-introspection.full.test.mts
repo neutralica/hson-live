@@ -17,6 +17,7 @@ import { tokenize_authored_document_library } from "../src/api/transform/parsers
 import { parse_hson } from "../src/api/transform/parsers/parse-hson.ts";
 import { transform_part_parameter_strings } from "../src/internal/part-definition.ts";
 import { test } from "node:test";
+import editorBaseline from "./fixtures/hson-editor-introspection-baseline.json" with { type: "json" };
 
 await test("Nested Part source facts, binding, completion, hover and navigation in Node and Worker", async () => {
   const checkpoint = (source: string, mode: "data" | "document" | "schema" | "canonical" = "data") => hson_grammar_checkpoint(source, source.length, mode);
@@ -248,7 +249,7 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
   const root = resolve(import.meta.dirname, '..');
   const baselineDirectory = mkdtempSync(join(tmpdir(), 'part-scanner-baseline-'));
   const baselineModule = (name: string) => {
-    const original = execFileSync('git', ['show', '6938769e:' + name], { cwd: root, encoding: 'utf8' });
+    const original = execFileSync('git', ['--no-replace-objects', 'show', editorBaseline.commit + ':' + name], { cwd: root, encoding: 'utf8' });
     const rewritten = original.replace(/(from\s+["'])(\.[^"']+)(["'])/g, (_match, before: string, specifier: string, after: string) =>
       before + pathToFileURL(resolve(dirname(join(root, name)), specifier).replace(/\.js$/, '.ts')).href + after);
     const path = join(baselineDirectory, name.endsWith('part-placeholder.ts') ? 'placement.mts' : 'scanner.mts');
@@ -259,7 +260,7 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
     catch (error) { return { message: error instanceof Error ? error.message : String(error), details: read_transform_error_details(error) }; }
   };
   try {
-    const baseline: Pick<typeof import('../src/api/transform/parsers/tokenize-hson.ts'), 'tokenize_hson' | 'tokenize_authored_document_library'> = await import(baselineModule('src/api/transform/parsers/tokenize-hson.ts'));
+    const baseline: Pick<typeof import('../src/api/transform/parsers/tokenize-hson.ts'), 'tokenize_hson' | 'tokenize_authored_document_library'> = await import(baselineModule(editorBaseline.tokenizer));
     const sources = ['<a "hello">', '<main title="%{Mixed-name}"/>', '<hson-part lib="components" at="heading"/>', '<main\r\n "line\\ntext"\r\n/>',
       '<h1 id=%{content}/>', String.raw`<h1 id="%{\u0063ontent}"/>`, '<script src="/a.js" type="%{Kind}"/>', '<style media=%{Media}/>',
       '<script <p title="%{bad}"/>/>', '<style <p "%{bad}"/>/>', '<hson-part lib=', '<hson-part lib="co', String.raw`<h1 id="\q"/>`,
@@ -268,7 +269,7 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
       assert.deepEqual(observed(() => tokenize_hson(source)), observed(() => baseline.tokenize_hson(source)), source);
       assert.deepEqual(observed(() => tokenize_authored_document_library(source)), observed(() => baseline.tokenize_authored_document_library(source)), source);
     }
-    const placement: Pick<typeof import('../src/internal/part-definition.ts'), 'transform_part_parameter_strings'> = await import(baselineModule('src/internal/part-placeholder.ts'));
+    const placement: Pick<typeof import('../src/internal/part-definition.ts'), 'transform_part_parameter_strings'> = await import(baselineModule(editorBaseline.placement));
     for (const source of ['<script src="/a.js" type="%{Kind}"/>', '<style media=%{Media}/>', '<main title="%{Mixed-name}" "%{text}"/>',
       '<script <p title="%{bad}"/>/>', '<style <p "%{bad}"/>/>', '<p onclick="%{bad}"/>']) {
       const apply = (transform: typeof transform_part_parameter_strings) => { const node = parse_hson(source); transform(node, value => value.replace(/%\{[A-Za-z_-]+\}/g, 'filled')); return node; };

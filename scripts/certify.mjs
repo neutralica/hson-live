@@ -153,8 +153,8 @@ async function runCertification({ ref, repository, commit, tree, reports, requir
     log = openSync(resolve(directory, "run.log"), "w", 0o600);
     const previous = new Map(parent?.steps.map(step => [step.name, step]));
     job = validationJob({ root, log, environment: tools.environment, assertSource: checked.verify,
-      evidence: required && (({ name, command, args, retain, archives, env }) => {
-        const inputs = snapshotInputs(root, command, args, retain, archives, env);
+      evidence: required && (({ name, command, args, retain, gitInputs, archives, env }) => {
+        const inputs = snapshotInputs(root, command, args, retain, archives, env, gitInputs);
         const prior = previous.get(name);
         return { inputs, retained: inputs && prior?.status === "passed" && prior.inputs === inputs
           ? retainedPhase(prior, parent) : undefined };

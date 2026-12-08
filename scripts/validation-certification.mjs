@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { createServer } from "node:net";
+import { createConnection, createServer } from "node:net";
 import { devNull, release } from "node:os";
 import { delimiter, dirname, isAbsolute, resolve } from "node:path";
 
@@ -82,10 +82,20 @@ export function certificationTools(root, temporary) {
     }
     if (required.has("loopback-listener")) {
       hosts["loopback-listener"] = await new Promise(done => {
-        const listener = createServer();
+        const address = "127.0.0.1";
+        const witness = "hson validation";
+        const listener = createServer(socket => socket.end(witness));
         listener.once("error", error => done({ status: "unavailable", reason: error.message }));
-        listener.listen(0, "127.0.0.1", () => listener.close(error => done(error
-          ? { status: "unavailable", reason: error.message } : { status: "available", address: "127.0.0.1" })));
+        listener.listen(0, address, () => {
+          const client = createConnection(listener.address().port, address);
+          let reply = "", reason;
+          client.setEncoding("utf8").on("data", chunk => { reply += chunk; });
+          client.setTimeout(3000, () => client.destroy(Error("Loopback transaction timed out")));
+          client.once("error", error => { reason = error.message; });
+          client.once("close", () => listener.close(error => done(!reason && !error && reply === witness
+            ? { status: "available", address }
+            : { status: "unavailable", reason: reason ?? error?.message ?? "Loopback transaction did not complete" })));
+        });
       });
     }
     return hosts;

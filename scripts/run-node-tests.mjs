@@ -6,11 +6,21 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = resolve(import.meta.dirname, "..");
 const testPattern = "tests/*.test.{mts,mjs}";
 
-const qualifier = /\.(standalone|fixtures(?:-full)?|editor-dist(?:-full)?|dist(?:-full|-slow)?|packed(?:-full)?|full)\.test\.m[jt]s$/;
+const qualifier = /\.(standalone|fixtures(?:-full)?|editor-dist(?:-full)?|dist(?:-full|-slow)?|packed(?:-full)?|resource(?:-full)?|full)\.test\.m[jt]s$/;
+
+// Keep the existing file paths used by focused commands and corpus references.
+const resourceFamilies = new Map([
+  ["echo-http-retry.test.mts", "resource"],
+  ["ssr-bootstrap-codec-memory.test.mts", "resource"],
+  ["hson-schema-composition-recursion.full.test.mts", "resource-full"],
+  ["hson-serializer.full.test.mts", "resource-full"],
+  ["json-ingress.full.test.mts", "resource-full"],
+  ["ssr-bootstrap-codec-memory-near-limit.full.test.mts", "resource-full"],
+]);
 
 export function discoverNodeTests(family, cwd = root, paths = globSync(testPattern, { cwd })) {
   return paths.filter(file => matchesGlob(file, testPattern)
-    && (qualifier.exec(basename(file))?.[1] ?? "source") === family).sort();
+    && (resourceFamilies.get(basename(file)) ?? qualifier.exec(basename(file))?.[1] ?? "source") === family).sort();
 }
 
 function selectedFiles(patterns) {
