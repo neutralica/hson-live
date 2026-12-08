@@ -9,6 +9,7 @@ import { LocusProjectionUnavailableError } from "../locus/locus.projection.js";
 
 export type OrdinaryDocumentMount = Readonly<{
   applicationIdentity: object;
+  onLocalActionOmitted?: (document: string, action: string) => void;
   signal: AbortSignal;
   qualify(locus: HostedDocumentLocus): void;
   prepare(locus: HostedDocumentLocus): Readonly<{
@@ -45,7 +46,8 @@ export async function deliver_livehost_document(document: DeliveryDocument, requ
     const connection = ordinary_connection(context);
     const paths = mount.prepare(locus);
     const owned = await ordinary_hosted_locus(locus).create({ document: selected.name, connection,
-      deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity, signal });
+      deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity, signal,
+      ...(mount.onLocalActionOmitted === undefined ? {} : { onLocalActionOmitted: mount.onLocalActionOmitted }) });
     // From acquisition to first egress the HTTP request owns abandonment.
     const release = () => { signal.removeEventListener("abort", release); owned.release(); };
     try {

@@ -2600,14 +2600,15 @@ function make_livemap_registry_engine(
     return Object.freeze({ authority, revision, libraries: Object.freeze(libraries), system });
   }
 
-  function capture_selected_hosted(names: readonly string[], includeSystem: boolean, scoped = false) {
+  function capture_selected_hosted(names: readonly string[], includeSystem: boolean, scoped = false,
+    projectSystem?: (root: HsonNode) => HsonNode) {
     const { fence: authority } = require_hosted_state();
     const { revision, libraries, system } = capture_selected_libraries(names, includeSystem, scoped);
     return Object.freeze({ authority, revision,
       libraries: Object.freeze(libraries.map(library => Object.freeze({
         ...library, root: encode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES),
       }))),
-      system: system === null ? null : encode_hosted_root(system, HOSTED_MAX_SNAPSHOT_BYTES),
+      system: system === null ? null : encode_hosted_root(projectSystem === undefined ? system : projectSystem(system), HOSTED_MAX_SNAPSHOT_BYTES),
     });
   }
 

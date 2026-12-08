@@ -29,6 +29,7 @@ import {
 
 export type NodeHostOperationalEvent = Readonly<{
   type:
+    | "hosted-document-diagnostic"
     | "application-registration"
     | "registration-conflict"
     | "host-startup"
@@ -53,6 +54,7 @@ export type NodeHostOperationalEvent = Readonly<{
   outcome?: "accepted" | "rejected";
   code?: string;
   error?: string;
+  message?: string;
 }>;
 
 export type NodeHostTransportLimits = Readonly<{
@@ -239,7 +241,9 @@ function register_applications(
     names.add(name);
     applicationNames.set(application, name);
     const authored = application.requests ?? [];
-    const host = create_node_document_host(application, authored);
+    const host = create_node_document_host(application, authored, (route, message) => {
+      log({ type: "hosted-document-diagnostic", code: "LIVEHOST_LOCAL_ACTION_OMITTED", application: name, route, message });
+    });
     documentHosts.push(host);
     resources.push(...host.routes.map(resource => ({ application, route: resource.page, resource })));
     for (const route of authored) {
@@ -695,7 +699,10 @@ export async function start_node_application_host(
   const limits = resolve_limits(deployment);
   const logger = options.log;
   const log = (event: NodeHostOperationalEvent): void => {
-    try { logger?.(event); } catch { /* Diagnostics must not interrupt host lifecycle or dispatch. */ }
+    try {
+      if (logger !== undefined) logger(event);
+      else if (event.type === "hosted-document-diagnostic") console.warn(event.code, event.application, event.route, event.message);
+    } catch { /* Diagnostics must not interrupt host lifecycle or dispatch. */ }
   };
   const security = options.security ?? new Map<string, NodeApplicationSecurity>();
   const applications = Object.freeze([...options.applications]);

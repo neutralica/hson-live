@@ -266,6 +266,7 @@ export type LocusHostedAggregateSocketServer<
   create_session: (request: LocusRequestedProjection, options?: import("../../types/locus.types.js").LocusSessionCreateOptions,
     ordinary?: OrdinaryDocumentAcquisition, signal?: AbortSignal) => Promise<LocusSessionId>;
   sessionAdmission: AbortSignal;
+  ordinary_scope: ReturnType<typeof make_locus_session_manager>["ordinary_scope"];
   revoke_initial: (sessionId: LocusSessionId) => void;
   restrict_hosted_delivery: (sessionId: LocusSessionId, key: object) => void;
   sessions: Readonly<{ key: ReturnType<typeof make_locus_session_manager>["key"]; binding: ReturnType<typeof make_locus_session_manager>["binding"]; credential: ReturnType<typeof make_locus_session_manager>["credential"]; debug: ReturnType<typeof make_locus_session_manager>["debug"]; onChange: ReturnType<typeof make_locus_session_manager>["onChange"]; revoke: ReturnType<typeof make_locus_session_manager>["revoke"]; projection: ReturnType<typeof make_locus_session_manager>["projection"]; updateProjection: (sessionId: LocusSessionId, request: LocusRequestedProjection, context?: LocusConnectionContext, expectedKey?: object) => Promise<Readonly<{ changed: boolean; sequence: number; digest: string; authorityRev: number }>>; dispose: () => void }>;
@@ -370,7 +371,8 @@ export function create_locus_hosted_aggregate_authority_internal<
         continue;
       }
       try {
-        const event = project_prepared_locus_live_transition(commit, representation, effective, roots.before, roots.after);
+        const event = project_prepared_locus_live_transition(commit, representation, effective, roots.before, roots.after,
+          sessions.ordinary_scope(connection.sessionId));
         const output = projected_live_output(connection, event, effective);
         const bytes = encoded_bytes(output);
         if (bytes + MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES > maxWireBytes
@@ -477,7 +479,8 @@ export function create_locus_hosted_aggregate_authority_internal<
       const created = sessions.create(sessionId, resumable, Object.freeze({ fence: () => {} }),
         () => { serverSessionContexts.delete(sessionId); }, () => 0, context, effective, requested,
         ordinary === undefined ? undefined : Object.freeze({ document: ordinary.document,
-          deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity }));
+          deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity,
+          onLocalActionOmitted: ordinary.onLocalActionOmitted }));
       if (!created.ok || sessions.projection(sessionId) !== effective) throw new LocusProjectionUnavailableError();
       serverSessionContexts.set(sessionId, context);
       if (signal.aborted) {
@@ -587,7 +590,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       install_graph_qualification(connection, next, authorizationContext, false);
       try {
         const snapshot = reconcile || added.length > 0
-          ? capture_selected_authority_projection_snapshot(options.map, next, true) : undefined;
+          ? capture_selected_authority_projection_snapshot(options.map, next, true, sessions.ordinary_scope(sessionId)) : undefined;
         const topology = snapshot === undefined || reconcile ? undefined : projection_change_topology(added, snapshot);
         const event: LocusHostedProjectionChange = Object.freeze({
           type: "projection-change", id: connection.subscription.recoveryId,
@@ -825,7 +828,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     let snapshot: AuthorityProjectionSnapshot | undefined;
     if (reason !== undefined || cursor?.initialSessionBinding !== undefined || cursor?.initialStateFingerprint !== undefined) {
       try {
-        snapshot = capture_selected_authority_projection_snapshot(options.map, effective, true);
+        snapshot = capture_selected_authority_projection_snapshot(options.map, effective, true, sessions.ordinary_scope(sessionId));
       } catch {
         reject(connection, "LOCUS_SYNC_CUT_FAILED", "Current authorized state could not be captured within the transfer contract.", request.id);
         return;
@@ -1694,6 +1697,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     dispatch_message,
     create_session,
     sessionAdmission: sessionAdmission.signal,
+    ordinary_scope: sessions.ordinary_scope,
     revoke_initial,
     restrict_hosted_delivery,
     sessions: Object.freeze({ key: sessions.key, binding: sessions.binding, credential: sessions.credential, debug: sessions.debug, onChange: sessions.onChange, revoke: sessions.revoke,

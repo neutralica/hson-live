@@ -238,7 +238,8 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     libraries: readonly SelectedLibraryState[];
     system: HsonNode | null;
   }>;
-  captureSelectedHosted: (names: readonly string[], includeSystem: boolean, scoped?: boolean) => Readonly<{
+  captureSelectedHosted: (names: readonly string[], includeSystem: boolean, scoped?: boolean,
+    projectSystem?: (root: HsonNode) => HsonNode) => Readonly<{
     authority: import("./livemap.hosted.js").HostedAuthorityFence;
     revision: number;
     libraries: readonly Readonly<{

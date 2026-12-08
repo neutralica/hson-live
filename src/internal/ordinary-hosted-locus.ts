@@ -5,7 +5,11 @@ export type OrdinaryDocumentScope = Readonly<{
   document: string;
   deliveryScope: object;
   applicationIdentity: object;
+  onLocalActionOmitted?: (document: string, action: string) => void;
 }>;
+
+/** The selected Document supplies the host-directed Event contract in every deployment mode. */
+export type OrdinaryEventProjection = Pick<OrdinaryDocumentScope, "document" | "onLocalActionOmitted">;
 
 export type OrdinaryDocumentAcquisition = OrdinaryDocumentScope & Readonly<{
   connection?: LocusConnectionContext;

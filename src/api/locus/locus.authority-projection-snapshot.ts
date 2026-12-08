@@ -9,6 +9,7 @@ import type { HsonNode } from "../../core/types.js";
 import type { HsonSchemaData } from "../transform/transform.types.js";
 import type { AuthorityProjectionSnapshot, LocusProjectionSystemFeature } from "../../types/locus.projection.types.js";
 import type { LocusEffectiveProjection } from "./locus.projection.js";
+import type { OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
 import { locus_projection_contract_digest } from "./locus.projection.js";
 import { decode_hosted_root, encode_hosted_root, make_hosted_registry, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
 import { HsonSchema } from "../schema/hson-schema.js";
@@ -284,12 +285,15 @@ export function capture_selected_authority_projection_snapshot(
   map: LiveMap,
   effective: LocusEffectiveProjection,
   scoped = false,
+  ordinary?: OrdinaryEventProjection,
 ): ScopedAuthorityProjectionSnapshot {
   try {
     const aggregate = internal_livemap_aggregate_authority(map);
     assert_locus_interaction_binding(aggregate.hostedRegistry());
+    const includedDocuments = new Set(effective.libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
     const selected = aggregate.captureSelectedHosted(
-      effective.libraries.map((entry) => entry.name), effective.hasSystemFeature("interactions"), scoped);
+      effective.libraries.map((entry) => entry.name), effective.hasSystemFeature("interactions"), scoped,
+      ordinary === undefined ? undefined : root => project_interaction_state_internal(root, includedDocuments, ordinary));
     if (selected.authority.logicalMapId !== effective.authority.logicalMapId
       || selected.authority.incarnationId !== effective.authority.incarnationId) return fail();
     const libraries: AuthorityProjectionLibrary[] = effective.libraries.map((contract, index) => {
@@ -300,8 +304,7 @@ export function capture_selected_authority_projection_snapshot(
         ...(own_document_quads(captured) === undefined ? {} : { quads: own_document_quads(captured) }),
         ...(contract.mode === "document" ? { css: captured.css } : {}) });
     });
-    const includedDocuments = new Set(libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
-    const system = selected.system === null ? null : Object.freeze({ interactions: encode_hosted_root(
+    const system = selected.system === null ? null : Object.freeze({ interactions: ordinary !== undefined ? selected.system : encode_hosted_root(
       project_interaction_state_internal(decode_hosted_root(selected.system, HOSTED_MAX_SNAPSHOT_BYTES), includedDocuments),
       HOSTED_MAX_SNAPSHOT_BYTES) });
     return admit_authority_projection_snapshot(Object.freeze({ format: AUTHORITY_PROJECTION_SNAPSHOT_FORMAT,
@@ -322,7 +325,7 @@ export function capture_locus_session_authority_projection_snapshot(
   try {
     const effective = sessions.projection(sessionId);
     if (effective === undefined) return fail();
-    return capture_selected_authority_projection_snapshot(map, effective, scoped);
+    return capture_selected_authority_projection_snapshot(map, effective, scoped, sessions.ordinary_scope(sessionId));
   } catch { return fail(); }
 }
 

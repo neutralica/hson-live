@@ -9,11 +9,58 @@ import type { LiveHostApplicationContext } from "../src/types/livehost.types.js"
 import type { LocusSession } from "../src/types/locus.types.js";
 import { ordinary_hosted_locus, register_ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.js";
 import { create_node_document_host } from "../src/api/livehost/node/livehost.node-hosted-document.js";
+import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.js";
+import { projected_value_from_hson_node } from "../src/core/projected-value-graph.js";
+import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.js";
+import { is_ordered_projected_object } from "../src/core/ordered-projected-value.js";
 
 const context: LiveHostApplicationContext = { applicationName: "site", correlationId: "request",
   principal: { id: "alice", anonymous: false, value: () => "request-local principal" } };
 const request = new Request("https://example.test/view");
 const definitions = { home: { document: "<main/>", access: "shared" } } as const;
+
+await test("ordinary Event projection preserves each host registration and omits each local registration", async () => {
+  let interactions = true;
+  const locus = hsonLiveMap.locus.create({
+    home: { document: '<main <hson-part at="pieces/control"/>/>', access: "shared",
+      events: { keep: "<hson:event on:click host:PAGE_HOST <> >", omit: "<hson:event on:click local:PAGE_LOCAL <> >" } },
+    hidden: { document: "<aside/>", access: "shared", events: { hidden: "<hson:event on:click local:HIDDEN_LOCAL <> >" } },
+    pieces: { parts: { control: { kind: "document", document: "<button hson:part event:localClick event:hostClick/>",
+      events: { localClick: "<hson:event on:click local:PART_LOCAL preventDefault stopImmediateProp <> >",
+        hostClick: "<hson:event on:click host:PART_HOST <> >" } } } },
+  }, { authorizeProjection: () => ({ libraries: ["home", "hidden"], systemFeatures: interactions ? ["interactions"] : [] }) });
+  function keys(session: LocusSession) {
+    const encoded = session.now().libs.system?.interactions;
+    if (encoded === undefined) return [];
+    return interaction_descriptors_from_root(projected_value_from_hson_node(decode_hosted_root(encoded))).map(descriptor => {
+      assert.ok(is_ordered_projected_object(descriptor));
+      return descriptor.entries.find(([field]) => field === "key")![1];
+    }).sort();
+  }
+  const report: [string, string][] = [];
+  const input = { document: "home", applicationIdentity: {}, deliveryScope: {}, signal: new AbortController().signal };
+  const requested = { libraries: ["home"], systemFeatures: ["interactions"] } as const;
+  try {
+    const port = ordinary_hosted_locus(locus);
+    const quiet = await port.create(input);
+    assert.deepEqual(keys(quiet.session), ["PAGE_HOST", "PART_HOST"]);
+    const observed = await port.create({ ...input, onLocalActionOmitted: (page, action) => report.push([page, action]) });
+    assert.deepEqual(keys(observed.session), keys(quiet.session));
+    assert.deepEqual(report.sort(), [["home", "PAGE_LOCAL"], ["home", "PART_LOCAL"]]);
+    interactions = false;
+    report.length = 0;
+    await observed.session.update(requested);
+    assert.deepEqual(keys(observed.session), []);
+    assert.deepEqual(report, []);
+    interactions = true;
+    await observed.session.update(requested);
+    assert.deepEqual(keys(observed.session), ["PAGE_HOST", "PART_HOST"]);
+    const explicit = await locus.session.create(requested);
+    assert.deepEqual(keys(explicit), ["PAGE_HOST", "PAGE_LOCAL", "PART_HOST", "PART_LOCAL"]);
+    assert.throws(() => hsonLiveMap.create({ invalid: { document: "<button/>",
+      events: { ambiguous: "<hson:event on:click local:FIRST host:SECOND <> >" } } }), /exactly one host: or local:/);
+  } finally { locus.dispose(); }
+});
 
 await test("ordinary HTTP identity carries the application and stable principal into Locus policy", () => {
   assert.deepEqual(ordinary_connection(context), { principalId: "alice",

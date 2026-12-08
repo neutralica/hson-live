@@ -6,6 +6,7 @@ import { is_ordered_projected_object, ordered_projected_array, ordered_projected
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { interaction_descriptors_from_root } from "../../internal/interaction-partitions.js";
 import { validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
+import type { OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
 
 function interaction_schema(): HsonSchema {
   // Exact subject alternatives and cross-field placement are checked below.
@@ -59,7 +60,8 @@ export function validate_interaction_state_internal(
 }
 
 /** Select descriptor state by an already-authorized document set. @internal */
-export function project_interaction_state_internal(root: HsonNode, includedDocuments: ReadonlySet<string>): HsonNode {
+export function project_interaction_state_internal(root: HsonNode, includedDocuments: ReadonlySet<string>,
+  ordinary?: OrdinaryEventProjection): HsonNode {
   const descriptors = validate_interaction_state_internal(root);
   const included = descriptors.filter((descriptor) => {
     if (!is_ordered_projected_object(descriptor)) throw new Error("Canonical interaction descriptor is malformed.");
@@ -67,7 +69,15 @@ export function project_interaction_state_internal(root: HsonNode, includedDocum
     if (!is_ordered_projected_object(subject)) throw new Error("Canonical interaction subject is malformed.");
     const library = subject.entries.find(([key]) => key === "library")?.[1];
     if (typeof library !== "string") throw new Error("Canonical interaction subject is malformed.");
-    return includedDocuments.has(library);
+    if (!includedDocuments.has(library)) return false;
+    if (ordinary === undefined) return true;
+    if (library !== ordinary.document) return false;
+    // One admitted Event is one registration with one destination. Omitting
+    // the registration also omits its native effects and argument plan.
+    if (descriptor.entries.find(([key]) => key === "kind")?.[1] === "locus") return true;
+    const action = descriptor.entries.find(([key]) => key === "key")?.[1];
+    if (typeof action === "string") ordinary.onLocalActionOmitted?.(library, action);
+    return false;
   });
   return projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(included)]]));
 }

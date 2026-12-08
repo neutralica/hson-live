@@ -25,7 +25,8 @@ type InternalRoute = Readonly<{
 }>;
 type HostedLocus = Pick<Locus, "session">;
 
-export function create_node_document_host(application: LiveHostApplication, authored: readonly LiveHostRequestRoute[]) {
+export function create_node_document_host(application: LiveHostApplication, authored: readonly LiveHostRequestRoute[],
+  diagnose?: (route: string, message: string) => void) {
   const lifetime = new AbortController();
   const admission = application_admission(application);
   const signal = admission === undefined ? lifetime.signal : AbortSignal.any([admission, lifetime.signal]);
@@ -51,6 +52,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
       qualify(direct);
       fixed = direct;
     }
+    const routeLabel = page.method.toUpperCase() + " " + page.path;
     const namespace = "_hson/" + hash(JSON.stringify([application.name, page.method.toUpperCase(), page.path])) + "/";
     // Ignition accepts a bounded, unambiguous same-origin path. Retain every
     // representable directory in the mount, including on otherwise unusual page URLs.
@@ -95,7 +97,19 @@ export function create_node_document_host(application: LiveHostApplication, auth
         },
       };
     }
-    mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare, qualify });
+    const reported = new Set<string>();
+    function onLocalActionOmitted(document: string, action: string): void {
+      if (diagnose === undefined || reported.size > 64) return;
+      const label = (name: string) => JSON.stringify(name.length <= 160 ? name : name.slice(0, 160) + "…");
+      let message = "Ordinary delivery of Document " + label(document) + " omitted the listener for local Action " + label(action)
+        + ". Application-defined local Actions require explicit browser continuation.";
+      if (reported.has(message)) return;
+      if (reported.size === 64) message = "Further local Action omission diagnostics for this route are suppressed.";
+      reported.add(message);
+      // An application logger may reenter the authority. Report outside graph capture and publication.
+      queueMicrotask(() => diagnose(routeLabel, message));
+    }
+    mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare, qualify, onLocalActionOmitted });
     routes.push({
       page, method: "GET", matches: path => asset !== undefined && path === prefix + asset.filename,
       async handle() {
