@@ -101,8 +101,8 @@ function http_method(method: string, append: (...routes: readonly LiveHostReques
 }
 
 function create<const A extends LiveHostActionCatalog = {}>(input: LiveHostCreateInput<A>): LiveHost<A> {
-  const authored = input.requests;
-  let requests = authored === undefined || authored.length === 0 ? undefined : [...authored];
+  let requests: LiveHostRequestRoute[] | undefined;
+  for (const route of input.requests ?? []) (requests ??= []).push(route);
   let ready = input.ready?.bind(input);
   let disposeResources = input.dispose?.bind(input);
   const admission = new AbortController();

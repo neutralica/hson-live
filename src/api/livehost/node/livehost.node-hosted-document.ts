@@ -83,7 +83,11 @@ export function create_node_document_host(application: LiveHostApplication, auth
           if (credential === undefined) throw new Error("Ordinary Session requires a credential.");
           if (binding === undefined) {
             binding = bind_locus_http_internal(locus, endpoint, deliveryScope, signal);
-            (releaseBindings ??= []).push(binding.dispose);
+            (releaseBindings ??= []).push(() => {
+              const owned = binding;
+              binding = undefined;
+              owned?.dispose();
+            });
           }
           releaseAfterDrain ??= ownership?.afterDrain(close);
           fixed = locus;
