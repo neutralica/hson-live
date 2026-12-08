@@ -182,7 +182,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
     quadLocus = create_locus_hosted_aggregate_authority_internal({ map: quadMap,
       libraries: [{ name: "page", ownership: "shared" }, { name: "secret", ownership: "private" }, { name: "side", ownership: "shared" }], defaultProjection: { libraries: ["page"], systemFeatures: ["interactions"] },
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures, writableDocuments: ["page"] }) });
-    const quadSessionId = await quadLocus.create_session({ libraries: ["page"], systemFeatures: ["interactions"] });
+    const { sessionId: quadSessionId } = await quadLocus.create_session({ libraries: ["page"], systemFeatures: ["interactions"] });
     const quadHostedCut = { ...cut_hosted_projection(capture_selected_authority_projection_snapshot(quadMap,
       quadLocus.sessions.projection(quadSessionId)), "page").capture, format: "hson-locus-session-now",
       sessionBinding: quadLocus.sessions.binding(quadSessionId), local: [], initializerDigest: locus_local_initializer_digest([]) };

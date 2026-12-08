@@ -134,7 +134,7 @@ export async function start(root, gate) {
   const gate = new Promise(resolve => { releaseAsset = resolve; });
   let releaseAttach;
   const attachGate = new Promise(resolve => { releaseAttach = resolve; });
-  let attachReached = false;
+  let pendingAttachment;
   const pending = new Map();
   let cacheExclusions = [];
   try {
@@ -237,7 +237,7 @@ if (!globalThis.scoutLifecycleListeners) {
           method: req.method, headers: req.headers, body: Buffer.concat(chunks), signal: abort.signal,
         }), {});
         if (request.type === 'session-attach' && request.credential === pendingCredential) {
-          attachReached = true;
+          pendingAttachment = await response.clone().json();
           await attachGate;
           if (res.destroyed) { await response.body?.cancel(); return; }
         }
@@ -311,13 +311,15 @@ if (!globalThis.scoutLifecycleListeners) {
     await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'later'));
     await until("framesUnderTest.every(f => f.contentDocument.documentElement.title === 'later')", 'two-session update');
     assert.equal(await evaluate(identities), true);
+    assert.equal(locus.session.debug().reattachmentCount, 0, 'First attachments are not reattachments');
+    assert.equal(locus.session.debug().fencingCount, 0, 'No synthetic attachment was fenced');
     // The same lifecycle signals used by BFCache suspend/resume the existing owner.
     await evaluate("framesUnderTest.forEach(f => f.contentWindow.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))); true");
     await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'restored'));
     await evaluate("framesUnderTest.forEach(f => f.contentWindow.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))); true");
     await until("framesUnderTest.every(f => f.contentDocument.documentElement.title === 'restored')", 'BFCache lifecycle recovery');
     assert.equal(await evaluate(identities), true);
-    assert.equal(locus.session.debug().reattachmentCount, 4, 'Exactly one continuation per restored session');
+    assert.equal(locus.session.debug().reattachmentCount, 2, 'Exactly one reattachment per restored session');
     const ordinary = sessionsByPage.get('one');
     await ordinary.update({ libraries: ['page', 'withdraw', 'literal', 'governedParts', 'laterParts'] });
     assert.deepEqual(ordinary.now().libs.libraries.map(entry => entry.name), ['literal', 'page', 'withdraw']);
@@ -423,15 +425,16 @@ if (!globalThis.scoutLifecycleListeners) {
     const pendingBefore = locus.session.debug().reattachmentCount;
     await command('Page.navigate', { url: base + '/pending-hide' });
     await until("location.pathname === '/pending-hide' && scoutLifecycleListeners.size === 2", 'startup waiting for attachment');
-    for (let i = 0; i < 100 && !attachReached; i++) await delay(20);
-    assert.ok(attachReached);
+    for (let i = 0; i < 100 && pendingAttachment === undefined; i++) await delay(20);
+    assert.equal(pendingAttachment?.type, 'session-attached');
+    assert.equal(pendingAttachment.epoch, 1);
     await evaluate("globalThis.cancelledParagraph = document.querySelector('p'); dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true})); true");
     await until("scoutLifecycleListeners.size === 0", 'cancelled startup cleanup');
     releaseAttach();
     await evaluate("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true})); true");
     await locus.stage(w => w.doc.page.at([]).asElement().attrs.set('title', 'after-cancellation'));
     await delay(250);
-    assert.equal(locus.session.debug().reattachmentCount, pendingBefore + 1);
+    assert.equal(locus.session.debug().reattachmentCount, pendingBefore, 'A cancelled first startup did not reattach');
     assert.equal(await evaluate("document.querySelector('p') === cancelledParagraph && document.documentElement.title === 'R'"), true);
 
     failAsset = true;
