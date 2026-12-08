@@ -51,8 +51,8 @@ not part of this API.
 
 P11 III-B changes the Document stylesheet companion used by capture, replay,
 and browser startup. Deploy the host and its browser assets from the same
-build. Serve both Scout assets together under a release-specific path so a
-cached asset from the previous release cannot join a new connection. Receivers
+build. Ordinary LiveHost delivery uses the matched single module at a
+content-addressed path. Explicit delivery should also use a build-specific module URL. Receivers
 reject obsolete Document companions as a complete unit. A caller can reload
 with compatible assets and request current state from the matching host.
 
@@ -284,8 +284,7 @@ independently tree-shakeable from hosted authority machinery.
 Server-rendered HTML remains useful without JavaScript; continuation adds a live
 runtime only when called. Explicit continuation requires an application-owned
 bootstrap channel. Use a CSP/XSS-safe channel and keep untrusted state out of
-script text. Ordinary hosted delivery supplies its matched bootstrap through
-`hson-live/ssr`. The continuation API itself performs no rendering or capture.
+script text. An ordinary LiveHost Document route supplies the matching bootstrap.
 
 Runtime-document registration is silent and rollback-capable during exact
 continuation. Runtime managers are notified only after the continuation object
@@ -296,7 +295,12 @@ reject or roll back the successful continuation.
 
 ## Ordinary hosted browser delivery
 
-Import `deliver_hosted_document` from `hson-live/ssr`. Supply the original
+Return the selected Locus Document from a LiveHost route. LiveHost owns Session
+acquisition, capture, bootstrap delivery and the initial attachment lease.
+The browser receives the selected Document with its authorized Events.
+See [ordinary Document delivery](livehost/overview.md#ordinary-document-delivery).
+
+For explicit delivery, import `deliver_hosted_document` from `hson-live/ssr`. Supply the original
 authorized HTML capture from an unattached, server-created Session and the
 origin-relative paths to the HTTP Echo endpoint and the matched module.
 
@@ -328,7 +332,7 @@ attempt. Permanent disposal removes live ownership and preserves native nodes,
 input values and authorized presentation where possible. Withdrawal of the
 Document removes its retired presentation.
 
-Ordinary delivery accepts assembled Documents and ordinary Data. Its Session
+Explicit delivery with this helper accepts assembled Documents and ordinary Data. Its Session
 grant excludes governed Part source and local Document authoring seeds. An initial
 capture containing unsupported material is rejected with a diagnostic. Subsequent
 changes intersect the authorized grant with delivery eligibility. Explicit

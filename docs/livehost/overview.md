@@ -124,12 +124,10 @@ const declarative: LiveHostApplication = {
 ```
 
 `POST`, `PUT`, and `DELETE` have the same forms. A method call adds its route
-to that host. A marked document `render` callable is invoked for
-each request and delivered as a `Response` with
-`Content-Type: text/html; charset=utf-8`. Later document and stylesheet edits
-appear in later responses. Pass `render` directly: a new wrapper function does
-not carry its hidden producer marker. Ordinary raw handlers still return a `Response` or
-`Promise<Response>`; arbitrary strings are not interpreted as HTML.
+to that host. Pass a Document to serve it, or pass its marked `render` callable
+to publish fresh HTML on each request. A handler can select a Document after
+authorization, synchronously or asynchronously. A handler can also return any
+ordinary Web `Response`, including a redirect or a streaming body.
 
 For progressive authoring, `create` makes a new application with an empty
 request array and a no-op disposer when omitted:
@@ -168,24 +166,64 @@ the Web `Response` incrementally. It preserves response-header semantics,
 including repeated `Set-Cookie`, and owns physical body errors, disconnects,
 and backpressure. Those Node mechanics are not generic LiveHost API.
 
-## SSR delivery relationship
+## Ordinary Document delivery
 
-SSR composition remains application-owned and uses the existing generic route
-and `Response` machinery:
-
-```text
-application / LiveHost route
-  -> map.cut / session.now
-  -> encode_ssr_bootstrap
-  -> standard Response
+```ts
+app.GET("/", locus.doc.must("home"));
+app.GET("/print", locus.doc.must("home").render);
+app.GET("/workspace", (_request, ctx) =>
+  locus.doc.must(pageFor(ctx.principal)));
 ```
 
-LiveHost consumes these artifacts through ordinary application routes; it has
-no special SSR API. The application owns shell construction, carrier selection,
-out-of-band bootstrap delivery, same-cut association, caching, and security
-policy. The later Echo connection may use WebSocket or another semantic
-transport arrangement; SSR/bootstrap delivery neither selects that transport
-nor carries connection endpoint metadata.
+LiveHost authenticates requests and applies route policy before selection. For
+an authoritative Document, its issuing Locus must authorize graph disclosure.
+For example, this Locus option grants a reader the pages returned by application
+policy and permits delivery of their Event descriptors.
+
+```ts
+const locus = hsonLiveMap.locus.create(definitions, {
+  authorizeProjection: ({ connection }) => ({
+    libraries: readablePages(connection?.principalId),
+    systemFeatures: ["interactions"],
+  }),
+});
+```
+
+The browser receives one selected Document, its realization material and its
+authorized Events. The Locus applies that delivery scope to updates and recovery.
+Host-directed Events can invoke named Actions. Application-defined local Event
+handlers need application-owned browser registration through explicit client setup.
+Direct graph writes require an affirmative `writableDocuments` grant. An
+Application can separately authorize a named Action to mutate the Locus. Bind
+the Application's Action catalog with `app.bind(locus)` when using those Actions.
+
+The Node host arranges the Session, HTML, matched module and authenticated
+finite-operation and synchronization endpoints. The module URL identifies the
+installed package bytes by SHA-256 and supports immutable public caching. Module
+requests pass the Application's origin and authentication checks. Its response
+contains only the distributed JavaScript. The credential-bearing HTML uses
+private, no-store caching.
+
+Each transport request checks the issuing page's method, path and original query
+under the current principal. Streamed graph records also require current page
+access. Resource and Action policy receive the trusted principal ID and an
+attachment summary containing the Application name and anonymous status.
+LiveHost route policy receives the full authenticated principal.
+
+A standalone LiveMap Document serves HTML. Passing `.render` deliberately publishes HTML
+under the route's access policy, including on subsequent requests after an edit.
+Provide native links and form handlers for operations that should work without
+JavaScript. A native handler and a hosted Action can call the same domain logic.
+Credential-bearing pages use `Referrer-Policy: no-referrer`. In Chrome a native
+form POST from such a page can carry `Origin: null`. Apply the application's
+normal form authentication and CSRF policy to that route.
+
+To migrate an ordinary page from `deliver_hosted_document`, return its Document
+directly and remove its per-request Session and capture code. Remove the module
+file read, asset route and transport registrations dedicated to that page.
+Keep any independently used explicit Echo transport and continuation setup.
+Applications that compose custom SSR responses can still select and encode their
+own captures.
 
 ## Long-lived connections
 
@@ -197,15 +235,15 @@ or a general socket framework.
 LiveHost Node adapts physical WebSocket transport to this interface.
 Applications own connection meaning and may choose to connect one to a Locus.
 
-For HTTP Echo, applications register ordinary `POST` request routes and call
+For an independently exposed HTTP Echo transport, applications register ordinary `POST` request routes and call
 `bind_locus_http(...).handle(request, { principalId: context.principal.id })`
 after LiveHost authentication. The binder uses one continuing Web `Response`
 for ordered replica synchronization or endpoint control observation, alongside
 independent finite operation requests. LiveHost only writes the Web response
 with normal backpressure; it does not interpret Echo or Locus messages.
 An application serving no-JavaScript streamed HTML can use a different response
-representation and need not construct JavaScript Echo. The matched hosted bootstrap provides optional
-application/page-response continuation ignition; LiveHost does not emit it.
+representation. Ordinary Document routes receive their own scoped transport
+through LiveHost.
 
 ## Authentication and authorization
 
@@ -255,7 +293,7 @@ The following identities are distinct:
 
 There is no generic `LocusId`.
 
-Locus supplies a session-projected `AuthorityProjectionSnapshot` from one coherent authority cut. Application/runtime code supplies routing, HTML shell, carrier placement, and delivery. Hosted SSR uses `hson-ssr-bootstrap` with `hosted-projection`; local SSR uses the distinct `libraries` payload family. The active hosted socket envelope is `hson-locus-hosted-aggregate-message`. All are QUID-free and bound to the session projection. Malformed hosted payloads are rejected. The application owns storage for selected server-side Locus state.
+Locus supplies a session-projected `AuthorityProjectionSnapshot` from one coherent authority cut. LiveHost arranges ordinary Document delivery. Explicit continuation clients can own their routes, carrier placement and delivery. Hosted SSR uses `hson-ssr-bootstrap` with `hosted-projection`; local SSR uses the distinct `libraries` payload family. The active hosted socket envelope is `hson-locus-hosted-aggregate-message`. All are QUID-free and bound to the session projection. Malformed hosted payloads are rejected. The application owns storage for selected server-side Locus state.
 
 
 ## Application Actions

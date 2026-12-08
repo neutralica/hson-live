@@ -3,3 +3,9 @@
 The managed branch started at main `4e2705109218f18226628acdbf8caed6329f33a2`. The December 7 implicit-delivery investigation, Scout report and Stage I records supplied the implementation baseline.
 
 Checkpoint `dd655032` accounts for pending Session authorization and closes request admission across asynchronous and reentrant disposal.
+
+Checkpoint `f41f6aa8` added ordinary authoring, Document provenance, a fixed Application authority, creation-time Session scope, attach-only transport and matched module delivery. The preliminary controls run before this checkpoint passed.
+
+Independent review found reentrant cancellation before attachment, stale authentication on graph egress, missing production policy fallback, and teardown that could interrupt admitted Actions or strand unrelated resources after a scheduler error. Review also found a callable-handler compatibility fault and a mount directory unsupported by the existing ignition grammar. Checkpoint `b02b93e8` repairs these paths and adds executable controls.
+
+The installed consumer passed with the repaired production source. The records and consumer controls are the final changes for exact certification. The main branch awaits separate owner approval.

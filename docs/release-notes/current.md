@@ -63,7 +63,7 @@ These entries record earlier changes. The entries above describe the current hos
 - Consolidated Locus lifecycle and authority APIs around creation, durable resume, persistence, and explicit client-public/server-private library admission.
 - Simplified LiveMap and Locus write surfaces with path-owned mutation, atomic batching, and staged authoritative writes.
 - Added object-owned SSR cut/render primitives and strengthened non-destructive LiveTree DOM graft/continuation workflows.
-- Ordinary hosted delivery uses `deliver_hosted_document` and one matched `hosted-document.js` module. The Scout custom element, provider API, custom Part overload and both Scout entrypoints are retired. Explicit hosted continuation retains its existing entrypoint.
+- Ordinary LiveHost routes serve a Locus Document directly or select it in an authorized request handler. LiveHost supplies the matched module and the Session scoped to that Document. Pass the Document’s `.render` producer for a static HTML route. Explicit delivery and continuation retain their existing entrypoints. The Scout custom element, provider API, custom Part overload and both Scout entrypoints are retired.
 - Added Schema configured relational uniqueness for finite projected-key constraints.
 - Expanded Schema unions to n-ary ordered unions with bounded distinguishability analysis.
 - Reworked Schema admission to tolerate presentation differences while preserving semantic validity.

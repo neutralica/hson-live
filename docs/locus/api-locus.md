@@ -151,16 +151,18 @@ const credential = session.credential;
 
 Creation requires no transport. One `libraries` request axis names shared authority libraries and local definitions. Shared inclusion requires read authorization; local inclusion requires authorization to deliver its seed. `writableDocuments` applies only to shared authority documents. Sessions are resumable by default; `{ resumable: false }` creates a session with no reattachment credential. Deliver the credential separately to the client. Neither current state nor HTML carries bearer authority.
 
-For ordinary hosted delivery, request shared assembled Documents and ordinary Data,
-including ordinary Data from the local initializer catalog. Delivery validates the
-initial capture and applies the same eligibility to the Session’s subsequent grants.
+Ordinary LiveHost delivery requests the selected shared Document and its Events.
+Its Session is limited to that Document through updates, reattachment and recovery.
+An explicitly composed hosted delivery can include assembled Documents and ordinary
+Data, including Data from the local initializer catalog. The explicit response helper
+validates its initial capture and applies delivery eligibility to subsequent grants.
 Explicit Echo.create supports authorized local Documents and governed Part collections.
 
 `session.now()` captures shared current authority state in `libs` and authorized local definitions in `local`, with a separate `initializerDigest`. Its non-bearer `sessionBinding` identifies the retained session that produced it; Echo verifies that binding against the separately supplied credential. A client establishes one replica with `await hsonLiveMap.echo.create({ now, credential: session.credential!, transport })`. HTML is optional and must explicitly select an included shared document; local documents are never chosen for hosted SSR. Unknown, private, unselected, local, and data-library HTML selections reject without identifying hidden state.
 
 The capability is stable through resumable disconnect, reattachment, and scope updates. Every operation validates with its owning manager. Revocation, expiry, goodbye, ephemeral release, or disposal makes cutting unavailable; a concurrent lifecycle or contract change fences the result. `session.revoke()` withdraws authority. `locus.session.get(id)` obtains the same capability for a connection-created session; IDs remain protocol routing keys. `locus.session.debug()`, `onChange(...)`, and `dispose()` manage aggregate session facilities.
 
-The application owns the HTML shell, routing, headers, CSP, asset tags, and carrier placement. `new Response(now.html)` is valid when no browser continuation is needed. When continuation is needed, encode the whole `now` value so the text carrier preserves local definitions as well as `libs`. Local `LiveMap.cut()` SSR uses the distinct `libraries` payload family.
+For application-composed SSR, the application owns the HTML shell, routing, headers, CSP, asset tags, and carrier placement. `new Response(now.html)` is valid when no browser continuation is needed. When continuation is needed, encode the whole `now` value so the text carrier preserves local definitions as well as `libs`. Local `LiveMap.cut()` SSR uses the distinct `libraries` payload family.
 
 Echo creates missing local libraries from verified definitions in the same composed map. Existing local libraries and their state survive shared replacement and seed grant changes. Local Schema and CSS operations use local LiveMap semantics, and shared Schema and CSS remain managed.
 
