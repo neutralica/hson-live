@@ -1,4 +1,4 @@
-import { hmac_sha256_sync } from "../../core/sha256-sync.js";
+import { hmac_sha256_sync, sha256_sync } from "../../core/sha256-sync.js";
 import type {
   LocusConnectionEpoch,
   LocusConnectionContext,
@@ -165,7 +165,8 @@ export function make_locus_session_manager(
   { graceMs, now, schedule, makeCredential }: ReturnType<typeof qualify_locus_session_options>,
   acquireActivity?: () => LocusDisposer, customSessionIds = false,
 ): LocusSessionManager {
-  // Configured credentials retain their original exact non-reissue contract.
+  // Configured generators can repeat output. Keep only credential and scope digests
+  // so exact retirement can still be recognized after closing Session admission.
   const customIssued = makeCredential === undefined ? undefined : new Map<string, string>();
   const issuedIds = customSessionIds ? new Set<LocusSessionId>() : undefined;
   const sessions = new Map<LocusSessionId, SessionRecord>();
@@ -219,7 +220,7 @@ export function make_locus_session_manager(
     if (!valid_credential(credential) || credentials.has(credential)) return false;
     const scope = credential_scope(context?.principalId, deliveryScope, proof);
     if (scope === undefined) return false;
-    if (customIssued !== undefined) return customIssued.get(credential) === scope;
+    if (customIssued !== undefined) return customIssued.get(sha256_sync(credential)) === sha256_sync(scope);
     if (issuer === undefined || !/^([0-9a-z]{1,11})\.[a-f0-9]{64}$/u.test(credential)) return false;
     const separator = credential.indexOf(".");
     const serial = credential.slice(0, separator);
@@ -358,12 +359,13 @@ export function make_locus_session_manager(
       if (makeCredential !== undefined) {
         credential = makeCredential();
         if (!valid_credential(credential)) throw new Error("Locus generated session credential is malformed.");
-        if (customIssued!.has(credential)) throw new Error("Locus generated a duplicate session credential.");
+        const fingerprint = sha256_sync(credential);
+        if (customIssued!.has(fingerprint)) throw new Error("Locus generated a duplicate session credential.");
         if (disposed) return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
         if (sessions.has(sessionId) || issuedIds?.has(sessionId)) {
           return fail("LOCUS_SESSION_CREDENTIAL_UNKNOWN", "Locus session ID is already in use.");
         }
-        customIssued!.set(credential, scope);
+        customIssued!.set(fingerprint, sha256_sync(scope));
       } else {
         if (nextCredential === Number.MAX_SAFE_INTEGER) throw new Error("Locus session credential space exhausted.");
         issuer ??= globalThis.crypto.getRandomValues(new Uint8Array(32));
@@ -687,7 +689,6 @@ export function make_locus_session_manager(
       record.actionWork = undefined;
     }
     detachedWork.clear();
-    customIssued?.clear();
     issuedIds?.clear();
     listeners.clear();
     if (failure !== undefined) throw failure.cause;
