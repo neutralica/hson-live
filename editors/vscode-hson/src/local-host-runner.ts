@@ -127,7 +127,11 @@ async function main(): Promise<void> {
     if (stopping && factory) return;
     // A direct export may have been created while the module was loading.
     const resolved = factory ? await applicationValue() : applicationValue;
-    applications = normalize_applications(resolved);
+    const supplied = Array.isArray(resolved) ? resolved : [resolved];
+    applications = Object.freeze(supplied.filter(is_application));
+    if (applications.length === 0 || applications.length !== supplied.length) {
+      throw new Error(`Export '${config.applicationExport}' must be a LiveHostApplication, an array of applications, or a zero-argument factory returning either.`);
+    }
     if (stopping) return;
   } catch (error) {
     fail("application", error);
@@ -191,14 +195,6 @@ function config_string(value: Record<string, unknown>, key: string): string {
   const field = value[key];
   if (typeof field !== "string" || field.length === 0) throw new Error(`Invalid local-host runner configuration field ${key}.`);
   return field;
-}
-
-function normalize_applications(value: unknown): readonly Application[] {
-  const applications = Array.isArray(value) ? value : [value];
-  if (applications.length === 0 || !applications.every(is_application)) {
-    throw new Error(`Export '${config.applicationExport}' must be a LiveHostApplication, an array of applications, or a zero-argument factory returning either.`);
-  }
-  return Object.freeze([...applications]);
 }
 
 function is_application(value: unknown): value is Application {

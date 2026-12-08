@@ -616,6 +616,7 @@ check("listener failure reports both startup and cleanup failures and tries ever
       { name: "second", dispose() { disposals.push("second"); } },
     ] }), error => {
       assert.ok(error instanceof AggregateError);
+      assert.ok(error.cause instanceof Error && "code" in error.cause);
       assert.equal(error.cause.code, "EADDRINUSE");
       assert.equal(error.errors[0], error.cause);
       assert.ok(error.errors[1] instanceof AggregateError);
@@ -630,7 +631,7 @@ check("listener failure reports both startup and cleanup failures and tries ever
 });
 
 check("startup cancellation unwinds partial registration and pending or freshly bound listeners", async () => {
-  for (const phase of ["registration", "pending-listen", "bound-listener"] as const) {
+  for (const phase of ["registration", "pending-listen", "bound-listener", "before-publication"] as const) {
     const controller = new AbortController();
     const reason = new Error(phase);
     const disposals: string[] = [];
@@ -648,11 +649,12 @@ check("startup cancellation unwinds partial registration and pending or freshly 
       if (event.type === "host-listening") {
         boundPort = event.port;
         if (phase === "bound-listener") controller.abort(reason);
+        if (phase === "before-publication") queueMicrotask(() => controller.abort(reason));
       }
     } }), error => error === reason);
     assert.deepEqual(disposals, ["first", "second"]);
     assert.deepEqual(registered, phase === "registration" ? ["first"] : ["first", "second"]);
-    if (phase === "bound-listener") {
+    if (phase === "bound-listener" || phase === "before-publication") {
       assert.ok(boundPort);
       const retry = await start_node_application_host({ port: boundPort, applications: [] });
       await retry.dispose();

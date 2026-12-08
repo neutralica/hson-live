@@ -195,6 +195,18 @@ appendFileSync(log, "module-finished\\n");
   await directController.stop(); await directStart;
   assert.deepEqual(lines(directGate.log), ["module-start", "module-stop-observed", "module-finished", "application-dispose"]);
 
+  const invalidBatch = gatedWorkspace("invalid-batch", log => `
+import { appendFileSync } from "node:fs";
+const log = ${JSON.stringify(log)};
+const valid = { name: "valid", dispose() { appendFileSync(log, "application-dispose\\n"); } };
+export const application = [valid, {}, valid];
+`);
+  const invalidController = new LocalHostController(invalidBatch.root, { runnerPath });
+  await assert.rejects(invalidController.start(await resolved(invalidBatch.root)), /must be a LiveHostApplication/);
+  await waitFor(() => lines(invalidBatch.log).includes("application-dispose"), "valid Application from failed batch was abandoned");
+  await invalidController.dispose();
+  assert.deepEqual(lines(invalidBatch.log), ["application-dispose"]);
+
   const factoryGate = gatedWorkspace("factory-gate", log => `
 import { appendFileSync } from "node:fs";
 const log = ${JSON.stringify(log)};
@@ -227,6 +239,34 @@ export const application = { name: "host-gate", dispose() { appendFileSync(log, 
   await waitFor(() => lines(hostLog).includes("host-start"), "LiveHost startup gate did not start");
   await hostController.stop(); await hostStart;
   assert.deepEqual(lines(hostLog), ["host-start", "host-stop-observed", "host-dispose", "application-dispose"]);
+
+  const cancelHost = gatedWorkspace("cancel-host", log => `
+import { appendFileSync } from "node:fs";
+const log = ${JSON.stringify(log)};
+export const application = { name: "cancel-host", dispose() { appendFileSync(log, "application-dispose\\n"); } };
+`);
+  // Replace the package symlink with a local stub that pauses after accepting custody.
+  rmSync(join(cancelHost.root, "node_modules", "hson-live"));
+  fakeDelayedLiveHost(cancelHost.root, cancelHost.log);
+  writeFileSync(join(cancelHost.root, "node_modules/hson-live/dist/node.js"), `
+import { appendFileSync } from "node:fs";
+const log = ${JSON.stringify(cancelHost.log)};
+export function assert_supported_livehost_node_runtime() {}
+export async function start_node_application_host({ applications, signal }) {
+  appendFileSync(log, "host-accepted\\n");
+  await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+  appendFileSync(log, "host-aborted\\n");
+  for (const application of applications) await application.dispose();
+  throw signal.reason;
+}
+`);
+  const cancelFailures: unknown[] = [];
+  const cancelController = new LocalHostController(cancelHost.root, { runnerPath, onFailure: failure => cancelFailures.push(failure) });
+  const cancelStart = assert.rejects(cancelController.start(await resolved(cancelHost.root)), /stopped before readiness/);
+  await waitFor(() => lines(cancelHost.log).includes("host-accepted"), "cancellation-aware host did not accept custody");
+  await cancelController.stop(); await cancelStart;
+  assert.deepEqual(lines(cancelHost.log), ["host-accepted", "host-aborted", "application-dispose"]);
+  assert.deepEqual(cancelFailures, []);
 
   if (process.platform !== "win32") {
     const wrapperRoot = workspace("wrapper", "while (true) {}");

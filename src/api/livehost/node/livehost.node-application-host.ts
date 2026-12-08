@@ -661,6 +661,7 @@ export async function start_node_application_host(
 
   // Custody passes for the entire supplied list before any registration or
   // transport setup. The same list is used for rollback and normal shutdown.
+  let prepared: Awaited<ReturnType<typeof prepare_application_host>> | undefined;
   try {
     log({ type: "host-startup", host: bindHost, port: bindPort });
     signal?.throwIfAborted();
@@ -673,18 +674,23 @@ export async function start_node_application_host(
       throw error;
     }
     signal?.throwIfAborted();
-    return await listen_application_host({ http2, signal, bindHost, bindPort, shutdownTimeoutMs, deployment,
+    prepared = await prepare_application_host({ http2, signal, bindHost, bindPort, shutdownTimeoutMs, deployment,
       limits, applications, security, routes, log, logDevelopmentErrors: logger === undefined });
+    signal?.throwIfAborted();
+    prepared.publish();
+    return prepared.host;
   } catch (error) {
-    try { await dispose_applications(applications); }
-    catch (cleanup) {
+    try {
+      if (prepared === undefined) await dispose_applications(applications);
+      else await prepared.host.dispose();
+    } catch (cleanup) {
       throw new AggregateError([error, cleanup], "Node application host startup and rollback failed.", { cause: error });
     }
     throw error;
   }
 }
 
-async function listen_application_host(config: Readonly<{
+async function prepare_application_host(config: Readonly<{
   http2: NodeApplicationHostOptions["http2"];
   signal: NodeApplicationHostOptions["signal"];
   bindHost: string;
@@ -697,7 +703,7 @@ async function listen_application_host(config: Readonly<{
   routes: ReturnType<typeof register_applications>;
   log: (event: NodeHostOperationalEvent) => void;
   logDevelopmentErrors: boolean;
-}>): Promise<NodeApplicationHost> {
+}>): Promise<Readonly<{ host: NodeApplicationHost; publish(): void }>> {
   const { http2, signal, bindHost, bindPort, shutdownTimeoutMs, deployment,
     limits, applications, security, routes, log, logDevelopmentErrors } = config;
   const secure = http2 !== undefined;
@@ -1132,8 +1138,6 @@ async function listen_application_host(config: Readonly<{
     }
     throw error;
   }
-  operational = true;
-
   const heartbeat = setInterval(() => {
     if (!operational || stopping) return;
     for (const [websocket, state] of activeConnections) {
@@ -1212,7 +1216,7 @@ async function listen_application_host(config: Readonly<{
     }
   }
 
-  return Object.freeze({
+  const host: NodeApplicationHost = Object.freeze({
     host: bindHost,
     port,
     url: `${secure ? "wss" : "ws"}://${bindHost}:${port}`,
@@ -1232,4 +1236,5 @@ async function listen_application_host(config: Readonly<{
     },
     dispose,
   });
+  return { host, publish() { operational = true; } };
 }

@@ -177,6 +177,18 @@ export function create_livehost_locus_registry_internal<
     return options.dispose === undefined ? authority.dispose() : options.dispose(authority);
   }
 
+  async function dispose_ready(entry: ReadyEntry<TAuthority>, released?: () => void): Promise<void> {
+    const failures: unknown[] = [];
+    try { entry.stopActivity(); }
+    catch (cause) { failures.push(cause); }
+    try {
+      await dispose_authority(entry.authority);
+      released?.();
+    } catch (cause) { failures.push(cause); }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "LiveHost Locus observation release and disposal failed.");
+  }
+
   function schedule_sweep(): void {
     if (!automaticSweep || sweepIntervalMs === undefined || state !== "accepting" || stopSweep !== undefined) return;
     stopSweep = schedule(sweepIntervalMs, () => {
@@ -224,30 +236,31 @@ export function create_livehost_locus_registry_internal<
         await dispose_authority(authority);
         return undefined;
       }
-      let ready: ReadyEntry<TAuthority>;
+      const ready: ReadyEntry<TAuthority> = {
+        state: "ready",
+        authority,
+        acquisitions: entry.acquisitions,
+        generation: 0,
+        lastUsedAt: 0,
+        stopActivity: () => {},
+      };
       try {
-        ready = {
-          state: "ready",
-          authority,
-          acquisitions: entry.acquisitions,
-          generation: 0,
-          lastUsedAt: now(),
-          stopActivity: () => {},
-        };
-        ready.stopActivity = authority.activity.onChange((snapshot) => update_idle(key, ready, snapshot));
+        ready.lastUsedAt = now();
+        ready.stopActivity = authority.activity.onChange((snapshot) => {
+          if (entries.get(key) === ready) update_idle(key, ready, snapshot);
+        });
+        ready.acquisitions = entry.acquisitions;
+        if (state === "accepting") update_idle(key, ready);
       } catch (cause) {
-        try { await dispose_authority(authority); }
+        try { await dispose_ready(ready); }
         catch (cleanup) { throw new AggregateError([cause, cleanup], "LiveHost Locus observation and cleanup failed."); }
         throw cause;
       }
       if (state !== "accepting") {
-        try { ready.stopActivity(); }
-        finally { await dispose_authority(authority); }
+        await dispose_ready(ready);
         return undefined;
       }
-      ready.acquisitions = entry.acquisitions;
       entries.set(key, ready);
-      update_idle(key, ready);
       event({ type: "creation-completed", key });
       return ready;
     }).then((ready) => {
@@ -358,13 +371,13 @@ export function create_livehost_locus_registry_internal<
     current.generation += 1;
     const operation = Promise.resolve().then(async (): Promise<LiveHostLocusEvictionResult> => {
       try {
-        current.stopActivity();
-        await dispose_authority(current.authority);
-        if (entries.get(key) === current) entries.delete(key);
+        await dispose_ready(current, () => {
+          if (entries.get(key) === current) entries.delete(key);
+        });
         event({ type: "eviction-completed", key });
         return Object.freeze({ status: "evicted" });
       } catch (cause) {
-        if (state === "accepting") {
+        if (state === "accepting" && entries.get(key) === current) {
           current.state = "ready";
           current.generation += 1;
           current.stopActivity = current.authority.activity.onChange((snapshot) => update_idle(key, current, snapshot));
@@ -461,7 +474,8 @@ export function create_livehost_locus_registry_internal<
   function dispose(): Promise<void> {
     if (disposal !== undefined) return disposal;
     state = "disposing";
-    const pending = [...entries.values()].filter((entry) => entry.state === "loading");
+    const closing = [...entries];
+    const pending = closing.flatMap(([, entry]) => entry.state === "loading" ? [entry] : []);
     disposal = Promise.resolve().then(async () => {
       const failures: unknown[] = [];
       try { stopSweep?.(); }
@@ -469,7 +483,7 @@ export function create_livehost_locus_registry_internal<
       stopSweep = undefined;
       event({ type: "disposal-started" });
       await Promise.all(pending.map((entry) => entry.promise.catch((cause) => { failures.push(cause); })));
-      for (const [key, entry] of entries) {
+      for (const [key, entry] of closing) {
         if (entry.state === "disposing") {
           try {
             const outcome = await entry.disposal;
@@ -477,9 +491,7 @@ export function create_livehost_locus_registry_internal<
           } catch (cause) { failures.push(cause); }
         } else if (entry.state === "ready") {
           entry.state = "disposing";
-          try { entry.stopActivity(); }
-          catch (cause) { failures.push(cause); }
-          try { await dispose_authority(entry.authority); }
+          try { await dispose_ready(entry); }
           catch (cause) { failures.push(cause); }
         }
         entries.delete(key);

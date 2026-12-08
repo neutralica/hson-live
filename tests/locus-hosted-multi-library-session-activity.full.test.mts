@@ -415,8 +415,7 @@ await check("submitted Library admissions retain registry residency through sett
       if (snapshot.mutationCount !== 1 || reentered !== undefined) return;
       stopActivity();
       reentered = locus.stage(writer => {
-        assert.equal(writer.data.must("added").snap(), 1);
-        writer.data.must("state").at(["count"]).set(1);
+        writer.data.must("added").at([]).set(2);
       });
       void reentered.catch(() => {});
     });
@@ -542,6 +541,34 @@ await check("registry stop during ready publication releases its activity observ
   assert.deepEqual([subscriptions, disposals, registry.diagnostics().entryCount], [0, 1, 0]);
 });
 
+await check("failed ready initialization releases the resource and subscription before retry", async () => {
+  let subscriptions = 0, disposals = 0;
+  const fault = new Error("initial activity snapshot failed");
+  const activity = make_locus_activity_controller();
+  const registry = create_livehost_locus_registry_internal({
+    maxLoci: 1, idleMs: 0, automaticSweep: false,
+    create: () => ({
+      activity: {
+        snapshot() {
+          if (disposals === 0) throw fault;
+          return activity.public.snapshot();
+        },
+        onChange() { subscriptions += 1; return () => { subscriptions -= 1; }; },
+      },
+      dispose() { disposals += 1; },
+    }),
+  });
+  const failed = await registry.acquire("retry");
+  assert.ok(!failed.ok);
+  assert.equal(failed.error.cause, fault);
+  assert.deepEqual([subscriptions, disposals, registry.diagnostics().entryCount], [0, 1, 0]);
+  const retry = await registry.acquire("retry");
+  assert.ok(retry.ok);
+  retry.value.release();
+  await registry.dispose();
+  assert.deepEqual([subscriptions, disposals, registry.diagnostics().entryCount], [0, 2, 0]);
+});
+
 await check("registry shutdown joins a reentrant eviction and cancels capacity admission", async () => {
   const activity = make_locus_activity_controller();
   const entered = deferred(), finish = deferred();
@@ -576,6 +603,35 @@ await check("registry shutdown joins a reentrant eviction and cancels capacity a
   await assert.rejects(stopping, error =>
     error instanceof AggregateError && error.errors.length === 1 && error.errors[0] === failure);
   assert.deepEqual([created, disposed, registry.diagnostics().entryCount], [1, 1, 0]);
+});
+
+await check("failed observation release still disposes the resource during reentrant shutdown", async () => {
+  const activity = make_locus_activity_controller(), failure = new Error("observation release failed");
+  let stopping: Promise<void> | undefined;
+  let disposed = 0;
+  const registry = create_livehost_locus_registry_internal({
+    maxLoci: 1, idleMs: 0, automaticSweep: false,
+    create: () => ({
+      activity: {
+        snapshot: activity.public.snapshot,
+        onChange: () => () => {
+          stopping = registry.dispose();
+          void stopping.catch(() => {});
+          throw failure;
+        },
+      },
+      dispose() { disposed += 1; activity.dispose(); },
+    }),
+  });
+  const acquisition = await registry.acquire("reentrant-release");
+  assert.ok(acquisition.ok);
+  acquisition.value.release();
+  const result = await registry.evict("reentrant-release");
+  assert.equal(result.status, "failed");
+  assert.ok(stopping);
+  await assert.rejects(stopping, error =>
+    error instanceof AggregateError && error.errors.length === 1 && error.errors[0] === failure);
+  assert.deepEqual([disposed, activity.public.snapshot().state, registry.diagnostics().entryCount], [1, "disposed", 0]);
 });
 
 await check("retained aggregate session blocks registry eviction until expiry", async () => {
