@@ -73,8 +73,9 @@ async function certificationFixture(context, schedule, prepare = () => {}) {
   const write = report => writeFileSync(receipt(report.run), JSON.stringify(report));
   const { promotionEligibility } = await import(pathToFileURL(script));
   const promote = (report, target = commit) => promotionEligibility(report, { cwd: repo, target });
-  const launch = (parent, target = commit) =>
-    spawnSync(process.execPath, [script, target, ...(parent ? ["--resume", parent] : [])],
+  const launch = (parent, target = commit, foreground = true) =>
+    spawnSync(process.execPath, [script, target, ...(parent ? ["--resume", parent] : []),
+      ...(foreground ? ["--foreground-vscode"] : [])],
       { cwd: repo, env, encoding: "utf8", timeout: 30_000 });
   function run(options, parent, exitCode) {
     writeFileSync(fixtureControl, JSON.stringify({ vsix: "same", ...options }));
@@ -90,7 +91,7 @@ async function certificationFixture(context, schedule, prepare = () => {}) {
     return report;
   }
   const step = (report, name) => report.steps.find(row => row.name === name);
-  return { env, git, commit, launch, promote, run, step, write };
+  return { env, git, commit, launch, promote, run, step, write, reports, latest };
 }
 
 test("bounded exact continuation and the actual promotion verifier enforce receipt lineage and archive inputs",
@@ -211,7 +212,7 @@ export async function validate(options) {
 
 test("the production schedule retains functional phases, repeats RSS phases and rejects the old phase shape",
   { timeout: 90_000 }, async context => {
-    const { launch, promote, run, step, write } = await certificationFixture(context, scheduleReplay, repo => {
+    const { commit, launch, promote, run, step, write, reports, latest } = await certificationFixture(context, scheduleReplay, repo => {
       copyFileSync(new URL("../scripts/validation.mjs", import.meta.url), resolve(repo, "scripts/production-schedule.mjs"));
       const baseline = "tests/fixtures/hson-editor-introspection-baseline.json";
       mkdirSync(resolve(repo, "tests/fixtures"), { recursive: true });
@@ -224,20 +225,27 @@ test("the production schedule retains functional phases, repeats RSS phases and 
         writeFileSync(file, "");
       }
     });
+    const refused = launch(undefined, commit, false);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /reserved VS Code console/);
+    assert.equal(existsSync(reports), false);
+
     const initial = run({}, undefined, 1);
-    assert.equal(initial.steps.length, 74);
+    assert.equal(initial.steps.length, 73);
+    assert.equal(step(initial, "Editor Schema and Part completion").status, "passed");
+    const refusedResume = launch(initial.run, commit, false);
+    assert.equal(refusedResume.status, 1);
+    assert.match(refusedResume.stderr, /reserved VS Code console/);
+    assert.equal(readFileSync(latest, "utf8").trim(), initial.run);
     assert.equal(step(initial, "Editor keyboard typing").status, "failed");
     const resourceFamilies = new Map([["node:source", "node:resource"], ["node:full", "node:resource-full"]]);
-    const oldShape = report => ({
-      ...report,
-      steps: report.steps.filter(row => ![...resourceFamilies.values()].includes(row.name))
-        .map(row => {
-          const resource = step(report, resourceFamilies.get(row.name));
-          if (!resource) return row;
-          const files = row.completion.files + resource.completion.files;
-          return { ...row, completion: { ...row.completion, files, passed: files } };
-        }),
-    });
+    const oldShape = report => {
+      const combined = step(report, "Editor Schema and Part completion");
+      const steps = report.steps.map(row => row === combined ? { ...row, name: "Editor schema" } : row);
+      const partIndex = steps.findIndex(row => row.name === "Editor packed Schema consumer");
+      steps.splice(partIndex, 0, { ...combined, name: "Editor Part completion" });
+      return { ...report, steps };
+    };
     write(oldShape(initial));
     assert.match(launch(initial.run).stderr, /incomplete or otherwise ineligible/);
     write(initial);

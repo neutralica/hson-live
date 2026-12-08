@@ -1935,6 +1935,24 @@ async function runAssertions(): Promise<void> {
   const workspace = process.env.HSON_TEST_WORKSPACE;
 
   assert.ok(workspace);
+  if (process.env.HSON_SCHEMA_PARTS_TEST === "1") {
+    await runSchemaMvp(workspace, extension.extensionPath);
+    await completeEditorTest("schema", ".schema");
+
+    // Schema owns this one document. Close it explicitly and restart the
+    // language service before opening the separate Part fixture project.
+    const schema = vscode.Uri.file(join(workspace, "schema-mvp.ts"));
+    assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), schema.toString());
+    await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+    await waitFor(() => !vscode.window.visibleTextEditors.some(editor => editor.document.uri.toString() === schema.toString()),
+      "The Schema editor remained open before Part completion");
+    await vscode.workspace.fs.delete(schema);
+    await vscode.commands.executeCommand("typescript.restartTsServer");
+
+    await runPartCompletions(workspace);
+    await completeEditorTest("parts", ".parts");
+    return;
+  }
   if (process.env.HSON_SCHEMA_MVP_TEST_ONLY === "1") { await runSchemaMvp(workspace, extension.extensionPath); return; }
   if (process.env.HSON_EDITING_TEST_ONLY === "1") { await runSchemaSave(workspace); await runStructuralKeyboard(workspace); return; }
   if (process.env.HSON_EVENT_TEST_ONLY === "1") {
@@ -2548,6 +2566,7 @@ const loc = hsonLiveMap.locus.create({
 }
 
 function suiteMode(): string {
+  if (process.env.HSON_SCHEMA_PARTS_TEST === "1") return "schema-parts";
   if (process.env.HSON_SCHEMA_MVP_TEST_ONLY === "1") return "schema";
   if (process.env.HSON_EDITING_TEST_ONLY === "1") return "editing";
   if (process.env.HSON_EVENT_TEST_ONLY === "1") return "event";

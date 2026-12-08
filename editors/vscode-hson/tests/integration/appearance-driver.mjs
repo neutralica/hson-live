@@ -2,6 +2,14 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 100));
+
+// Preserve native renderer input. Reacquire the workbench only when it is
+// unfocused, instead of asking the platform to activate it for every key.
+export async function focusWorkbench(send, evaluate, sessionId) {
+  if (await evaluate("document.hasFocus()", sessionId) !== true) {
+    await send("Page.bringToFront", {}, sessionId);
+  }
+}
 // Drive and inspect the rendered panel in the isolated test process only.
 // The workbench is not patched and no internal editor/theme services are used.
 export function monitor_appearance_ui(workspace, port) {
@@ -70,7 +78,7 @@ export function monitor_appearance_ui(workspace, port) {
     }
     if (request.action === "editor-key") {
       const sessionId = await workbench();
-      await send("Page.bringToFront", {}, sessionId);
+      await focusWorkbench(send, evaluate, sessionId);
       const focused = await evaluate(`(() => {
         const editor = [...document.querySelectorAll('.monaco-editor')].find(node =>
           node.getBoundingClientRect().width > 100 && node.querySelector('.view-lines'));
@@ -95,7 +103,7 @@ export function monitor_appearance_ui(workspace, port) {
         return {color:style.color,fontStyle:style.fontStyle,fontWeight:style.fontWeight,textDecoration:style.textDecorationLine};
       })()`,sessionId);
       if (request.action === "focus-editor") {
-        await send("Page.bringToFront", {}, sessionId);
+        await focusWorkbench(send, evaluate, sessionId);
         return evaluate(`(() => {
           const editor = [...document.querySelectorAll('.monaco-editor')].find(editor => editor.getBoundingClientRect().width > 100 && editor.querySelector('.view-lines'));
           const input = editor.querySelector('textarea.inputarea, .native-edit-context');
@@ -139,7 +147,7 @@ export function monitor_appearance_ui(workspace, port) {
     }
     const { sessionId, contextId } = await panel();
     if (request.action === 'type-field') {
-      await send('Page.bringToFront', {}, await workbench());
+      await focusWorkbench(send, evaluate, await workbench());
       await evaluate(`(() => { const node = document.getElementById(${JSON.stringify(request.control)}); node.scrollIntoView({block:'nearest'}); node.focus(); node.select(); })()`,sessionId,contextId);
       await send('Input.insertText', {text:request.value}, sessionId);
       if(!request.keepFocus) {
@@ -149,7 +157,7 @@ export function monitor_appearance_ui(workspace, port) {
       return {};
     }
     if (request.action === 'type') {
-      await send('Page.bringToFront', {}, await workbench());
+      await focusWorkbench(send, evaluate, await workbench());
       const activeControl = await evaluate('document.activeElement.id', sessionId, contextId);
       if (activeControl !== request.control) throw new Error('Cannot type into unfocused ' + request.control);
       await send('Input.insertText', {text:request.text}, sessionId);
@@ -162,7 +170,7 @@ export function monitor_appearance_ui(workspace, port) {
     }
     if (request.action === 'key-activate' || request.action === 'shortcut') {
       const target = await workbench();
-      await send('Page.bringToFront', {}, target);
+      await focusWorkbench(send, evaluate, target);
       const focused = await evaluate(`(() => {
         const node = document.getElementById(${JSON.stringify(request.control)});
         for(let parent=node.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS'&&!parent.firstElementChild.contains(node))parent.open=true;node.scrollIntoView({block:'nearest'});node.focus();

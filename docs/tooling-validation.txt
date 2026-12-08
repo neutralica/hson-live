@@ -18,7 +18,13 @@ Exact-commit certification
 Review the intended changes and make an ordinary local Git commit. From the
 repository root, certify the reviewed commit with:
 
-    npm run check:certify -- <commit-or-ref>
+    npm run check:certify -- <commit-or-ref> --foreground-vscode
+
+Use --foreground-vscode only after reserving an unlocked, exclusive console.
+Without it the desktop schedule stops before creating an attempt or changing
+the latest receipt. The current installed VS Code witnesses still need an
+isolated or reserved foreground session. Routine working-tree validation
+does not launch the VS Code integration routes.
 
 Use the full commit SHA when it is available. The command resolves its argument
 once and runs the committed validation program in a private detached checkout.
@@ -34,7 +40,7 @@ to the tested archive digest.
 To continue the latest cleanly finalized attempt for an exact candidate, use
 the run directory name from its report:
 
-    npm run check:certify -- <commit-or-ref> --resume <run-id>
+    npm run check:certify -- <commit-or-ref> --resume <run-id> --foreground-vscode
 
 Use the committed certification program matching the candidate. A continuation
 starts with a fresh owned checkout and rebuilds its prerequisites. The root

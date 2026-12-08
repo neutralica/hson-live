@@ -4,7 +4,7 @@ import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, rea
 import { basename, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { certificationGitEnvironment, certificationTools, installedToolVersions } from "./validation-certification.mjs";
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { phasePassed, validationJob } from "./validation-job.mjs";
 import { activePath, evidenceProgram, finalizedRun, latestPath, latestRun, readLineage,
   retainedPhase, snapshotInputs, validRun } from "./validation-evidence.mjs";
@@ -93,7 +93,7 @@ export async function promotionEligibility(report, { cwd = process.cwd(), target
   }
 }
 
-export async function certify(ref, cwd = process.cwd(), resume) {
+export async function certify(ref, cwd = process.cwd(), resume, { foregroundVSCode = false } = {}) {
   if (process.platform === "win32") throw Error("Certification requires POSIX process-group supervision");
   if (resume !== undefined && !validRun(resume)) throw Error("Expected a certification run ID");
   const repository = git(cwd, "rev-parse", "--show-toplevel");
@@ -105,11 +105,14 @@ export async function certify(ref, cwd = process.cwd(), resume) {
   if (resumable && !programsMatch(repository, commit, evidencePrograms)) {
     throw Error("Use the certification program matching the target commit");
   }
+  const required = resumable ? await requiredPhases({ root: repository, trackedPaths }) : undefined;
+  if (!foregroundVSCode && (!required || required.some(phase => phase.needs?.includes("vscode")))) {
+    // Refuse before claiming the candidate or superseding an existing report.
+    throw Error("Full certification needs a reserved VS Code console. Use --foreground-vscode only when the console is available for the test windows.");
+  }
   const reports = reportsAt(repository);
   mkdirSync(reports, { recursive: true, mode: 0o700 });
   if (!resumable) return runCertification({ ref, repository, commit, tree, reports });
-
-  const required = await requiredPhases({ root: repository, trackedPaths });
   const lock = activePath(reports, commit);
   try { mkdirSync(lock, { mode: 0o700 }); }
   catch (error) {
@@ -210,9 +213,12 @@ async function runCertification({ ref, repository, commit, tree, reports, requir
   return report.exitCode;
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const [ref, flag, run, ...extra] = process.argv.slice(2);
-  if (!ref || extra.length || (flag !== undefined && (flag !== "--resume" || !run))) {
-    throw Error("Usage: npm run check:certify -- <commit-or-ref> [--resume <run-id>]");
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { resume: { type: "string" }, "foreground-vscode": { type: "boolean" } },
+  });
+  if (positionals.length !== 1) {
+    throw Error("Usage: npm run check:certify -- <commit-or-ref> [--resume <run-id>] [--foreground-vscode]");
   }
-  process.exitCode = await certify(ref, process.cwd(), run);
+  process.exitCode = await certify(positionals[0], process.cwd(), values.resume, { foregroundVSCode: values["foreground-vscode"] });
 }

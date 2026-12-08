@@ -126,9 +126,9 @@ export async function validate({ root, job, npm, full = false, probeHosts, entry
   const strictTyping = { HSON_REQUIRE_NATIVE_TYPING: "1" };
   const live = [dist, extension, loopback];
   await runEditor("full and Restricted", "", live, ["full"], strictTyping);
-  for (const mode of ["schema", "editing", "local-host"]) await runEditor(mode, "", live, [mode]);
+  await runEditor("Schema and Part completion", "", live, ["schema-parts"]);
+  for (const mode of ["editing", "local-host"]) await runEditor(mode, "", live, [mode]);
   for (const sdk of ["bundled", "locked"]) await runEditor("Event " + sdk + " SDK", "", live, ["event", sdk]);
-  await runEditor("Part completion", "", [dist, extension], ["parts"]);
   await runEditor("packed Schema consumer", "-consumer", [extension, tarball]);
   await runEditor("baseline and Restricted", "-baseline", [extension]);
   await runEditor("installed baseline and Restricted", "-baseline", [vsix], ["--installed"]);

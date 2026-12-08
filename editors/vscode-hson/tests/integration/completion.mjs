@@ -12,3 +12,12 @@ export async function assertEditorCompletion(path, { mode, trusted = true, exten
   console.log("VS Code completed", result);
   return result;
 }
+
+export async function assertSchemaAndPartsCompletion(path, extension) {
+  const shared = await assertEditorCompletion(path, { mode: "schema-parts", extension });
+  for (const mode of ["schema", "parts"]) {
+    const witness = await assertEditorCompletion(path + "." + mode, { mode, extension });
+    assert.equal(witness.vscode, shared.vscode);
+    assert.equal(witness.version, shared.version);
+  }
+}

@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { assertEditorCompletion } from "./completion.mjs";
+import { assertEditorCompletion, assertSchemaAndPartsCompletion } from "./completion.mjs";
 import { vscodeIsolationArgs } from "../../../../scripts/validation-host-flags.mjs";
 import { mkdtemp, mkdir, readFile, realpath, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,7 +27,8 @@ await test("VS Code development extension", async context => {
   const vscodeCacheDir = join(testRoot, "vscode");
   const requestedMode = process.argv[2];
   const modes = { event: "HSON_EVENT_TEST_ONLY", editing: "HSON_EDITING_TEST_ONLY", typing: "HSON_TYPING_TEST_ONLY",
-    parts: "HSON_PART_COMPLETION_TEST_ONLY", "local-host": "HSON_LOCAL_HOST_TEST_ONLY", schema: "HSON_SCHEMA_MVP_TEST_ONLY" };
+    parts: "HSON_PART_COMPLETION_TEST_ONLY", "local-host": "HSON_LOCAL_HOST_TEST_ONLY", schema: "HSON_SCHEMA_MVP_TEST_ONLY",
+    "schema-parts": "HSON_SCHEMA_PARTS_TEST" };
   if (requestedMode && !Object.hasOwn(modes, requestedMode) && requestedMode !== "full") {
     throw new Error("Unknown VS Code integration mode: " + requestedMode);
   }
@@ -36,11 +37,11 @@ await test("VS Code development extension", async context => {
   const enabled = Object.entries(modes).filter(([, flag]) => flags[flag] === "1");
   if (enabled.length > 1) throw new Error("Select exactly one VS Code integration mode");
   const mode = enabled[0]?.[0] ?? "full";
-  const [schemaOnly, eventOnly, editingOnly, typingOnly] =
-    ["schema", "event", "editing", "typing"].map(value => value === mode);
+  const [eventOnly, editingOnly, typingOnly] = ["event", "editing", "typing"].map(value => value === mode);
+  const schemaColors = mode === "schema" || mode === "schema-parts";
   const full = mode === "full" || mode === "local-host";
   const requireNativeTyping = (typingOnly || mode === "full") && process.env.HSON_REQUIRE_NATIVE_TYPING === "1";
-  const driverPort = schemaOnly || eventOnly || editingOnly || requireNativeTyping || mode === "full"
+  const driverPort = schemaColors || eventOnly || editingOnly || requireNativeTyping || mode === "full"
     ? await binding_color_port() : undefined;
   const sdkMode = process.argv[3];
   if (sdkMode && !["bundled", "locked"].includes(sdkMode)) throw new Error("Unknown VS Code SDK mode: " + sdkMode);
@@ -87,7 +88,7 @@ await test("VS Code development extension", async context => {
   await writeFile(join(userDataDir, "User", "settings.json"), JSON.stringify({ "chat.disableAIFeatures": true,
     ...sdkSettings,
     ...logSettings,
-    ...(schemaOnly || eventOnly ? { "workbench.startupEditor": "none", "workbench.colorTheme": "Hson House Dark", "editor.semanticHighlighting.enabled": true, "editor.minimap.enabled": false,
+    ...(schemaColors || eventOnly ? { "workbench.startupEditor": "none", "workbench.colorTheme": "Hson House Dark", "editor.semanticHighlighting.enabled": true, "editor.minimap.enabled": false,
       "editor.wordWrap": "off", "editor.fontSize": 13, "editor.snippetSuggestions": "bottom" } : {}),
     ...(editingOnly ? { "workbench.startupEditor": "none", "editor.quickSuggestions": false,
       "editor.suggestOnTriggerCharacters": false, "editor.detectIndentation": false, "editor.trimAutoWhitespace": false,
@@ -167,8 +168,8 @@ await appendFile(log, "build-end:" + value + "\\n");
     },
     include: ["./*.ts"],
   }));
-  const eventColors = (schemaOnly || eventOnly) && driverPort !== undefined ? monitor_binding_colors(workspaceDir, driverPort) : undefined;
-  const editorUi = driverPort === undefined ? undefined : monitor_appearance_ui(workspaceDir, driverPort);
+  const eventColors = (schemaColors || eventOnly) && driverPort !== undefined ? monitor_binding_colors(workspaceDir, driverPort) : undefined;
+  const editorUi = driverPort === undefined || schemaColors ? undefined : monitor_appearance_ui(workspaceDir, driverPort);
   try {
     await runTests({
       extensionDevelopmentPath: extension,
@@ -187,9 +188,10 @@ await appendFile(log, "build-end:" + value + "\\n");
       if (checkSdk) await reportSdk(userDataDir, false);
       throw error;
     });
-    await assertEditorCompletion(trustedResult, { mode, extension });
+    if (mode === "schema-parts") await assertSchemaAndPartsCompletion(trustedResult, extension);
+    else await assertEditorCompletion(trustedResult, { mode, extension });
     if (checkSdk) await reportSdk(userDataDir, true);
-    if (schemaOnly || eventOnly) console.log(await readFile(join(workspaceDir, "binding-color-report.json"), "utf8"));
+    if (schemaColors || eventOnly) console.log(await readFile(join(workspaceDir, "binding-color-report.json"), "utf8"));
     if (full) {
       const lifecycleAfterDeactivation = (await readFile(localHostLifecycle, "utf8")).trim().split("\n").filter(Boolean);
       if (lifecycleAfterDeactivation.at(-2) !== "start" || lifecycleAfterDeactivation.at(-1) !== "stop") {
