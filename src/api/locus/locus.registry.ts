@@ -136,22 +136,26 @@ export function create_registry_locus_internal<
   const assertStageSubmissionAllowed = (): void => {
     if (authoringStage) throw new Error("Nested or direct Locus stage during an active stage callback is forbidden.");
   };
+  async function submit_mutation(submit: () => Promise<unknown>): Promise<void> {
+    // Enter the FIFO before notifying activity observers, which can submit work
+    // synchronously. The queued operation cannot run before the hold is visible.
+    const settlement = submit();
+    const release = activity.acquire("mutation");
+    try { await settlement; }
+    finally { release(); }
+  }
   const submitStage = async (callback: (writer: LiveMapStagedWriter<LiveMap, void>) => void): Promise<void> => {
     assertStageSubmissionAllowed();
-    const release = activity.acquire("mutation");
-    try {
-      await authority.stage((writer) => {
-        if (authoringStage) throw new Error("Nested Locus stage is forbidden.");
-        authoringStage = true;
-        try { return callback(writer); }
-        finally { authoringStage = false; }
-      });
-    } finally {
-      release();
-    }
+    return submit_mutation(() => authority.stage((writer) => {
+      if (authoringStage) throw new Error("Nested Locus stage is forbidden.");
+      authoringStage = true;
+      try { return callback(writer); }
+      finally { authoringStage = false; }
+    }));
   };
   const governed = make_locus_stage(options.map, submitStage,
-    (definitions, ownership, css) => authority.add_owned_libraries(definitions, ownership, css), assertStageSubmissionAllowed, assertReadable);
+    (definitions, ownership, css) => submit_mutation(() => authority.add_owned_libraries(definitions, ownership, css)),
+    assertStageSubmissionAllowed, assertReadable);
 
   function with_client_capture<TResult>(sessionId: LocusSessionId, key: object,
     consume: (snapshot: AuthorityProjectionSnapshot, effective: LocusEffectiveProjection) => TResult): TResult {

@@ -57,7 +57,7 @@ type InternalRegistry<TLocus extends ManagedLocus> = LiveHostLocusRegistry<TLocu
 
 type PendingEntry<TAuthority extends ManagedLocus> = {
   readonly state: "loading";
-  readonly promise: Promise<TAuthority>;
+  readonly promise: Promise<ReadyEntry<TAuthority> | undefined>;
   acquisitions: number;
 };
 
@@ -218,43 +218,49 @@ export function create_livehost_locus_registry_internal<
     }
   }
 
-  function install_ready(
-    key: AcquisitionResidencyKey,
-    authority: TAuthority,
-    acquisitions = 0,
-  ): ReadyEntry<TAuthority> {
-    const entry: ReadyEntry<TAuthority> = {
-      state: "ready",
-      authority,
-      acquisitions,
-      generation: 0,
-      lastUsedAt: now(),
-      stopActivity: () => {},
-    };
-    entry.stopActivity = authority.activity.onChange((snapshot) => update_idle(key, entry, snapshot));
-    update_idle(key, entry);
-    return entry;
-  }
-
   function reserve_loading(key: AcquisitionResidencyKey): PendingEntry<TAuthority> {
-    event({ type: "creation-started", key });
-    let entry!: PendingEntry<TAuthority>;
-    let loading!: Promise<TAuthority>;
-    loading = Promise.resolve().then(() => options.create(key)).then(async (authority) => {
-      if (state !== "accepting" || entries.get(key)?.state !== "loading") {
+    const loading = Promise.resolve().then(() => options.create(key)).then(async (authority) => {
+      if (state !== "accepting") {
         await dispose_authority(authority);
-        throw new Error("LiveHost Locus registry stopped during creation.");
+        return undefined;
       }
-      entries.set(key, install_ready(key, authority, entry.acquisitions));
+      let ready: ReadyEntry<TAuthority>;
+      try {
+        ready = {
+          state: "ready",
+          authority,
+          acquisitions: entry.acquisitions,
+          generation: 0,
+          lastUsedAt: now(),
+          stopActivity: () => {},
+        };
+        ready.stopActivity = authority.activity.onChange((snapshot) => update_idle(key, ready, snapshot));
+      } catch (cause) {
+        try { await dispose_authority(authority); }
+        catch (cleanup) { throw new AggregateError([cause, cleanup], "LiveHost Locus observation and cleanup failed."); }
+        throw cause;
+      }
+      if (state !== "accepting") {
+        try { ready.stopActivity(); }
+        finally { await dispose_authority(authority); }
+        return undefined;
+      }
+      ready.acquisitions = entry.acquisitions;
+      entries.set(key, ready);
+      update_idle(key, ready);
       event({ type: "creation-completed", key });
-      return authority;
+      return ready;
+    }).then((ready) => {
+      if (entries.get(key) === entry) entries.delete(key);
+      return ready;
     }, (cause) => {
-      if (entries.get(key)?.state === "loading") entries.delete(key);
+      if (entries.get(key) === entry) entries.delete(key);
       event({ type: "creation-failed", key, code: "LIVEHOST_LOCUS_CREATION_FAILED" });
       throw cause;
     });
-    entry = { state: "loading", promise: loading, acquisitions: 0 };
+    const entry: PendingEntry<TAuthority> = { state: "loading", promise: loading, acquisitions: 0 };
     entries.set(key, entry);
+    event({ type: "creation-started", key });
     return entry;
   }
 
@@ -264,13 +270,11 @@ export function create_livehost_locus_registry_internal<
   ): Promise<LiveHostLocusRegistryResult<LiveHostLocusAcquisition<TAuthority>>> {
     entry.acquisitions += 1;
     try {
-      const authority = await entry.promise;
-      const ready = entries.get(key);
-      return ready?.state === "ready" && ready.authority === authority
+      const ready = await entry.promise;
+      return ready !== undefined && entries.get(key) === ready
         ? acquire_ready(key, ready, true)
         : fail("LIVEHOST_LOCUS_REGISTRY_UNAVAILABLE", "LiveHost Locus is unavailable.");
     } catch (cause) {
-      if (entries.get(key)?.state === "loading") entries.delete(key);
       return fail(
         "LIVEHOST_LOCUS_CREATION_FAILED",
         cause instanceof Error ? cause.message : "LiveHost Locus creation failed.",
@@ -292,6 +296,10 @@ export function create_livehost_locus_registry_internal<
     entry.lastUsedAt = now();
     entry.generation += 1;
     update_idle(key, entry);
+    if (state !== "accepting") {
+      entry.acquisitions -= 1;
+      return fail("LIVEHOST_LOCUS_REGISTRY_UNAVAILABLE", "LiveHost Locus registry is unavailable.");
+    }
     let held = true;
     return ok(Object.freeze({
       locus: entry.authority,
@@ -328,12 +336,12 @@ export function create_livehost_locus_registry_internal<
     event({ type: "eviction-requested", key });
     const current = entries.get(key);
     if (current === undefined) return Object.freeze({ status: "not-found" });
+    if (state !== "accepting" || current.state === "disposing") return Object.freeze({ status: "disposing" });
     if (current.state === "loading") {
       const result = Object.freeze({ status: "busy" as const, blockers: Object.freeze(["loading" as const]) });
       event({ type: "eviction-blocked", key, blockers: result.blockers });
       return result;
     }
-    if (current.state === "disposing") return Object.freeze({ status: "disposing" });
     if (expectedGeneration !== undefined && current.generation !== expectedGeneration) {
       const result = Object.freeze({ status: "busy" as const, blockers: blockers(current) });
       event({ type: "eviction-blocked", key, blockers: result.blockers });
@@ -348,18 +356,20 @@ export function create_livehost_locus_registry_internal<
 
     current.state = "disposing";
     current.generation += 1;
-    current.stopActivity();
-    const operation = (async (): Promise<LiveHostLocusEvictionResult> => {
+    const operation = Promise.resolve().then(async (): Promise<LiveHostLocusEvictionResult> => {
       try {
+        current.stopActivity();
         await dispose_authority(current.authority);
         if (entries.get(key) === current) entries.delete(key);
         event({ type: "eviction-completed", key });
         return Object.freeze({ status: "evicted" });
       } catch (cause) {
-        current.state = "ready";
-        current.generation += 1;
-        current.stopActivity = current.authority.activity.onChange((snapshot) => update_idle(key, current, snapshot));
-        update_idle(key, current);
+        if (state === "accepting") {
+          current.state = "ready";
+          current.generation += 1;
+          current.stopActivity = current.authority.activity.onChange((snapshot) => update_idle(key, current, snapshot));
+          update_idle(key, current);
+        }
         const error = Object.freeze({
           code: "LIVEHOST_LOCUS_EVICTION_FAILED",
           message: cause instanceof Error ? cause.message : "LiveHost Locus eviction failed.",
@@ -368,9 +378,9 @@ export function create_livehost_locus_registry_internal<
         event({ type: "eviction-failed", key, code: error.code });
         return Object.freeze({ status: "failed", error });
       } finally {
-        current.disposal = undefined;
+        if (current.state === "ready") current.disposal = undefined;
       }
-    })();
+    });
     current.disposal = operation;
     return operation;
   }
@@ -389,62 +399,44 @@ export function create_livehost_locus_registry_internal<
     key: AcquisitionResidencyKey,
   ): Promise<LiveHostLocusRegistryResult<LiveHostLocusAcquisition<TAuthority>>> {
     if (state !== "accepting") {
-      return fail("LIVEHOST_LOCUS_REGISTRY_DISPOSED", "LiveHost Locus registry is disposed.");
+      return unavailable();
     }
     const existing = entries.get(key);
-    if (existing?.state === "ready") return acquire_ready(key, existing);
-    if (existing?.state === "disposing") {
-      return fail("LIVEHOST_LOCUS_DISPOSING", "LiveHost Locus is disposing.");
-    }
-    if (existing?.state === "loading") {
-      return acquire_loading(key, existing);
-    }
+    if (existing !== undefined) return acquire_entry(key, existing);
     if (queuedAdmissions === 0 && entries.size < maxAuthorities) {
       return acquire_loading(key, reserve_loading(key));
     }
+    // Reserve the acquisition while still inside admission. Awaiting the
+    // acquisition itself would hold capacity admission open during creation.
     const admitted = await with_admission(async () => {
-      if (state !== "accepting") {
-        return Object.freeze({
-          kind: "failure" as const,
-          result: fail<LiveHostLocusAcquisition<TAuthority>>(
-            "LIVEHOST_LOCUS_REGISTRY_DISPOSED",
-            "LiveHost Locus registry is disposed.",
-          ),
-        });
-      }
+      if (state !== "accepting") return { result: unavailable() };
       const raced = entries.get(key);
-      if (raced !== undefined) return Object.freeze({ kind: "entry" as const, entry: raced });
-      if (!(await ensure_capacity())) {
-        event({ type: "capacity-rejected", key, code: "LIVEHOST_LOCUS_CAPACITY_EXHAUSTED" });
-        return Object.freeze({
-          kind: "failure" as const,
-          result: fail<LiveHostLocusAcquisition<TAuthority>>(
-            "LIVEHOST_LOCUS_CAPACITY_EXHAUSTED",
-            "LiveHost Locus capacity is exhausted and no idle Locus can be evicted.",
-          ),
-        });
-      }
-      if (state !== "accepting") {
-        return Object.freeze({
-          kind: "failure" as const,
-          result: fail<LiveHostLocusAcquisition<TAuthority>>(
-            "LIVEHOST_LOCUS_REGISTRY_DISPOSED",
-            "LiveHost Locus registry is disposed.",
-          ),
-        });
-      }
-      const capacityRace = entries.get(key);
-      if (capacityRace !== undefined) return Object.freeze({ kind: "entry" as const, entry: capacityRace });
+      if (raced !== undefined) return { result: acquire_entry(key, raced) };
 
-      const entry = reserve_loading(key);
-      return Object.freeze({ kind: "entry" as const, entry });
+      const capacity = await ensure_capacity();
+      if (state !== "accepting") return { result: unavailable() };
+      if (!capacity) {
+        event({ type: "capacity-rejected", key, code: "LIVEHOST_LOCUS_CAPACITY_EXHAUSTED" });
+        return { result: fail<LiveHostLocusAcquisition<TAuthority>>(
+          "LIVEHOST_LOCUS_CAPACITY_EXHAUSTED",
+          "LiveHost Locus capacity is exhausted and no idle Locus can be evicted.",
+        ) };
+      }
+      return { result: acquire_entry(key, entries.get(key) ?? reserve_loading(key)) };
     });
-    if (admitted.kind === "failure") return admitted.result;
-    if ("promise" in admitted.entry) {
-      return acquire_loading(key, admitted.entry);
-    }
-    if (admitted.entry.state === "ready") return acquire_ready(key, admitted.entry);
-    return fail("LIVEHOST_LOCUS_DISPOSING", "LiveHost Locus is disposing.");
+    return admitted.result;
+  }
+
+  function acquire_entry(key: AcquisitionResidencyKey, entry: Entry<TAuthority>) {
+    if (entry.state === "loading") return acquire_loading(key, entry);
+    if (entry.state === "ready") return acquire_ready(key, entry);
+    return fail<LiveHostLocusAcquisition<TAuthority>>("LIVEHOST_LOCUS_DISPOSING", "LiveHost Locus is disposing.");
+  }
+
+  function unavailable() {
+    return fail<LiveHostLocusAcquisition<TAuthority>>(
+      "LIVEHOST_LOCUS_REGISTRY_DISPOSED", "LiveHost Locus registry is disposed.",
+    );
   }
 
   async function sweep(): Promise<number> {
@@ -466,48 +458,40 @@ export function create_livehost_locus_registry_internal<
     }
   }
 
-  async function dispose(): Promise<void> {
+  function dispose(): Promise<void> {
     if (disposal !== undefined) return disposal;
-    if (state === "disposed") return;
     state = "disposing";
-    stopSweep?.();
-    stopSweep = undefined;
-    event({ type: "disposal-started" });
-    disposal = (async () => {
+    const pending = [...entries.values()].filter((entry) => entry.state === "loading");
+    disposal = Promise.resolve().then(async () => {
       const failures: unknown[] = [];
-      const pending = [...entries.values()]
-        .filter((entry): entry is PendingEntry<TAuthority> => entry.state === "loading")
-        .map((entry) => entry.promise.catch((cause) => {
-          failures.push(cause);
-          return undefined;
-        }));
-      await Promise.all(pending);
-      for (const [key, entry] of [...entries]) {
-        if (entry.state === "loading") {
-          entries.delete(key);
-          continue;
-        }
+      try { stopSweep?.(); }
+      catch (cause) { failures.push(cause); }
+      stopSweep = undefined;
+      event({ type: "disposal-started" });
+      await Promise.all(pending.map((entry) => entry.promise.catch((cause) => { failures.push(cause); })));
+      for (const [key, entry] of entries) {
         if (entry.state === "disposing") {
-          const outcome = await entry.disposal;
-          if (outcome?.status === "failed") failures.push(outcome.error.cause ?? outcome.error);
-          continue;
+          try {
+            const outcome = await entry.disposal;
+            if (outcome?.status === "failed") failures.push(outcome.error.cause ?? outcome.error);
+          } catch (cause) { failures.push(cause); }
+        } else if (entry.state === "ready") {
+          entry.state = "disposing";
+          try { entry.stopActivity(); }
+          catch (cause) { failures.push(cause); }
+          try { await dispose_authority(entry.authority); }
+          catch (cause) { failures.push(cause); }
         }
-        entry.state = "disposing";
-        entry.stopActivity();
-        try {
-          await dispose_authority(entry.authority);
-          entries.delete(key);
-        } catch (cause) {
-          failures.push(cause);
-        }
+        entries.delete(key);
       }
+      await admissionTail;
       state = "disposed";
       if (failures.length > 0) {
         event({ type: "disposal-failed", code: "LIVEHOST_LOCUS_REGISTRY_DISPOSAL_FAILED" });
         throw new AggregateError(failures, "LiveHost Locus registry disposal failed.");
       }
       event({ type: "disposal-completed" });
-    })();
+    });
     return disposal;
   }
 

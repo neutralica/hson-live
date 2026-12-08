@@ -399,6 +399,185 @@ await check("retained session and admitted action own independent activity block
   locus.dispose();
 });
 
+await check("submitted Library admissions retain registry residency through settlement", async () => {
+  const registry = create_livehost_locus_registry_internal({
+    maxLoci: 1, idleMs: 0, automaticSweep: false,
+    create: () => hsonLiveMap.locus.create({ state: { json: { count: 0 } } }),
+  });
+  try {
+    const acquired = await registry.acquire("library");
+    assert.ok(acquired.ok);
+    const { locus, release } = acquired.value;
+    let reentered: Promise<void> | undefined;
+    let duringInstall: ReturnType<typeof registry.evict> | undefined;
+    const stopCommit = locus.commits.observe(() => { duringInstall ??= registry.evict("library"); });
+    const stopActivity = locus.activity.onChange(snapshot => {
+      if (snapshot.mutationCount !== 1 || reentered !== undefined) return;
+      stopActivity();
+      reentered = locus.stage(writer => {
+        assert.equal(writer.data.must("added").snap(), 1);
+        writer.data.must("state").at(["count"]).set(1);
+      });
+      void reentered.catch(() => {});
+    });
+
+    const admission = locus.admit({ added: { json: 1 } });
+    void admission.catch(() => {});
+    release();
+    assert.deepEqual(await registry.evict("library"), { status: "busy", blockers: ["mutation"] });
+    await Promise.all([admission, reentered]);
+    assert.deepEqual(await duringInstall, { status: "busy", blockers: ["mutation"] });
+    stopCommit();
+    assert.equal(locus.rev, 2);
+    assert.equal(locus.activity.snapshot().mutationCount, 0);
+
+    const rejected = assert.rejects(locus.admit({ added: { json: 2 } }));
+    assert.equal((await registry.evict("library")).status, "busy");
+    await rejected;
+    assert.equal(locus.rev, 2);
+    assert.equal(locus.activity.snapshot().mutationCount, 0);
+    assert.equal((await registry.evict("library")).status, "evicted");
+  } finally {
+    await registry.dispose();
+  }
+});
+
+await check("cancelling a submitted Library admission releases its hold without a revision", async () => {
+  const locus = hsonLiveMap.locus.create({ state: { json: 0 } });
+  const cancelled = assert.rejects(locus.admit({ later: { json: 1 } }), /closed or faulted/);
+  assert.equal(locus.activity.snapshot().mutationCount, 1);
+  locus.dispose();
+  await cancelled;
+  assert.equal(locus.rev, 0);
+  assert.equal(locus.activity.snapshot().mutationCount, 0);
+});
+
+await check("registry coalesces pending acquisitions and awaits orderly late disposal once", async () => {
+  const ready = Promise.withResolvers<{ activity: ReturnType<typeof make_locus_activity_controller>["public"]; dispose(): void }>();
+  const cleaning = deferred(), finish = deferred();
+  const activity = make_locus_activity_controller();
+  let creations = 0, disposals = 0;
+  let joined: Promise<void> | undefined;
+  const registry = create_livehost_locus_registry_internal({
+    maxLoci: 1, idleMs: 0, automaticSweep: false,
+    create() { creations += 1; return ready.promise; },
+    async dispose(locus) {
+      disposals += 1;
+      joined = registry.dispose();
+      cleaning.resolve();
+      await finish.promise;
+      locus.dispose();
+    },
+  });
+  const first = registry.acquire("same"), second = registry.acquire("same");
+  const stopping = registry.dispose();
+  let settled = false;
+  void stopping.then(() => { settled = true; }, () => {});
+  ready.resolve({ activity: activity.public, dispose: activity.dispose });
+  await cleaning.promise;
+  assert.equal(joined, stopping);
+  assert.equal(settled, false);
+  assert.equal(registry.has("same"), true);
+  finish.resolve();
+  for (const result of await Promise.all([first, second])) {
+    assert.ok(!result.ok);
+    assert.equal(result.error.code, "LIVEHOST_LOCUS_REGISTRY_UNAVAILABLE");
+  }
+  await stopping;
+  assert.deepEqual([creations, disposals], [1, 1]);
+  assert.deepEqual(registry.diagnostics(), { state: "disposed", entryCount: 0, loadingCount: 0,
+    activeCount: 0, idleCount: 0, disposingCount: 0, acquisitionCount: 0 });
+});
+
+await check("registry retains genuine pending creation and late disposal failures", async () => {
+  for (const phase of ["create", "dispose"] as const) {
+    const failure = new Error(phase);
+    const activity = make_locus_activity_controller();
+    const gate = deferred();
+    let disposed = 0;
+    const registry = create_livehost_locus_registry_internal({
+      maxLoci: 1, idleMs: 0, automaticSweep: false,
+      async create() {
+        await gate.promise;
+        if (phase === "create") throw failure;
+        return { activity: activity.public, dispose() { disposed += 1; throw failure; } };
+      },
+    });
+    const pending = registry.acquire("failure");
+    const stopping = assert.rejects(registry.dispose(), error =>
+      error instanceof AggregateError && error.errors.length === 1 && error.errors[0] === failure);
+    gate.resolve();
+    const result = await pending;
+    assert.ok(!result.ok);
+    assert.equal(result.error.cause, failure);
+    await stopping;
+    assert.equal(disposed, phase === "dispose" ? 1 : 0);
+    assert.equal(registry.has("failure"), false);
+    assert.equal(registry.diagnostics().acquisitionCount, 0);
+  }
+});
+
+await check("registry stop during ready publication releases its activity observer and resource once", async () => {
+  let subscriptions = 0, disposals = 0;
+  let stopping: Promise<void> | undefined;
+  const activity = make_locus_activity_controller();
+  const registry = create_livehost_locus_registry_internal({
+    maxLoci: 1, idleMs: 0, automaticSweep: false,
+    create: () => ({
+      activity: {
+        snapshot: activity.public.snapshot,
+        onChange() {
+          subscriptions += 1;
+          stopping = registry.dispose();
+          return () => { subscriptions -= 1; };
+        },
+      },
+      dispose() { disposals += 1; },
+    }),
+  });
+  const acquired = await registry.acquire("observation");
+  assert.ok(!acquired.ok);
+  assert.equal(acquired.error.code, "LIVEHOST_LOCUS_REGISTRY_UNAVAILABLE");
+  await stopping;
+  assert.deepEqual([subscriptions, disposals, registry.diagnostics().entryCount], [0, 1, 0]);
+});
+
+await check("registry shutdown joins a reentrant eviction and cancels capacity admission", async () => {
+  const activity = make_locus_activity_controller();
+  const entered = deferred(), finish = deferred();
+  const failure = new Error("eviction failed during shutdown");
+  let stopping: Promise<void> | undefined;
+  let created = 0, disposed = 0;
+  const registry = create_livehost_locus_registry_internal({
+    maxLoci: 1, idleMs: 0, automaticSweep: false,
+    create() {
+      created += 1;
+      return { activity: activity.public, dispose() {} };
+    },
+    async dispose() {
+      disposed += 1;
+      stopping = registry.dispose();
+      void stopping.catch(() => {});
+      entered.resolve();
+      await finish.promise;
+      throw failure;
+    },
+  });
+  const first = await registry.acquire("resident");
+  assert.ok(first.ok);
+  first.value.release();
+  const next = registry.acquire("capacity");
+  await entered.promise;
+  finish.resolve();
+  const result = await next;
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "LIVEHOST_LOCUS_REGISTRY_DISPOSED");
+  assert.ok(stopping);
+  await assert.rejects(stopping, error =>
+    error instanceof AggregateError && error.errors.length === 1 && error.errors[0] === failure);
+  assert.deepEqual([created, disposed, registry.diagnostics().entryCount], [1, 1, 0]);
+});
+
 await check("retained aggregate session blocks registry eviction until expiry", async () => {
   const clock = controlled_schedule();
   const registry = create_livehost_locus_registry_internal({
