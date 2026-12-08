@@ -258,3 +258,49 @@ for (const owner of ["Application", "Node host"] as const) {
     } finally { resume.resolve(); await host.dispose(); locus.dispose(); }
   });
 }
+
+await test("hosted attach reports definitive loss only within the original route and principal", async () => {
+  const locus = hsonLiveMap.locus.create(definitions, { authorizeProjection: () => ({ libraries: ["home"] }) });
+  const app = hsonLiveHost.create({ name: "site" });
+  const route = app.GET("/view", () => locus.doc.home);
+  const host = create_node_document_host(app, [route]);
+  const mount = host.mounts.get(route)!;
+  const deliver = async () => {
+    const response = await deliver_livehost_document(select_delivery_document(locus.doc.home), request, context, mount);
+    ordinary_delivery_custody(response)?.transfer();
+    const record = locus.session.debug().sessions.at(-1)!;
+    const session = locus.session.get(record.sessionId)!;
+    return { session, credential: session.credential };
+  };
+  try {
+    const { endpoint } = mount.prepare(locus);
+    const resource = host.routes.find(route => route.matches(endpoint))!;
+    const post = (credential: string | undefined, authorizePage: () => Promise<boolean>, caller = context) =>
+      resource.handle(new Request(new URL(endpoint, request.url), { method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "session-attach", id: "attach", credential }) }), caller, authorizePage);
+
+    const first = await deliver();
+    let begin!: () => void, authorize!: (value: boolean) => void;
+    const started = new Promise<void>(resolve => { begin = resolve; });
+    const gate = new Promise<boolean>(resolve => { authorize = resolve; });
+    const pending = post(first.credential, () => { begin(); return gate; });
+    await started;
+    assert.equal(first.session.revoke(), true);
+    authorize(true);
+    assert.equal((await (await pending).json()).code, "LOCUS_SESSION_ALREADY_GONE");
+    const other = { ...context, principal: { ...context.principal, id: "bob" } };
+    assert.equal((await post(first.credential, async () => true, other)).status, 403);
+
+    const second = await deliver();
+    const stopActivity = locus.activity.onChange(snapshot => {
+      if (snapshot.connectionCount === 1) second.session.revoke();
+    });
+    try {
+      assert.equal((await (await post(second.credential, async () => true)).json()).code, "LOCUS_SESSION_ALREADY_GONE");
+    } finally { stopActivity(); }
+    assert.equal(locus.session.debug().sessions.length, 0);
+    assert.equal(locus.session.debug().fencingCount, 0);
+    assert.equal(locus.activity.snapshot().connectionCount, 0);
+  } finally { host.dispose(); await app.dispose(); locus.dispose(); }
+});

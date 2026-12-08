@@ -19,7 +19,7 @@ import { capture_selected_authority_projection_snapshot as capture, capture_locu
 import { projected_registry_digest } from "../../src/api/locus/locus.live-projection.ts";
 
 import { compose_client_projection_internal } from "../helpers/client-projection.mts";
-import { make_locus_session_manager } from "../../src/api/locus/locus.session.ts";
+import { make_locus_session_manager, qualify_locus_session_options } from "../../src/api/locus/locus.session.ts";
 import { local_initializers } from "../helpers/client-projection.mts";
 import { cssSubject, ruleFixture, structured_css_fixture } from "../helpers/structured-css-fixture.mts";
 
@@ -86,11 +86,11 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
     } finally { locus.dispose(); }
   });
   await check("H0b authenticated reauthorization reconstructs scoped receivers with management fencing", async () => {
-    const map = initial(), a = authority(map), sessions = make_locus_session_manager();
+    const map = initial(), a = authority(map), sessions = make_locus_session_manager(qualify_locus_session_options());
     const policy = make_locus_hosted_projection_policy(a.hostedRegistry(), a.hostedPosition().authority,
       initialCatalog, undefined, () => ({ libraries: ["initial"] }));
     const before = await normalize_locus_effective_projection(policy, { libraries: ["initial"] });
-    assert.ok(sessions.create("topology", true, { fence() {} }, () => {}, () => 0, undefined, before).ok);
+    assert.ok(sessions.create("topology", true, { fence() {} }, undefined, before).ok);
     const receiver = compose_client_projection_internal(captureSession(map, sessions, "topology", true), local_initializers({}), true);
     const r = authority(receiver), manager = {}; r.claimManagement(manager);
     try {

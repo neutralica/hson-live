@@ -1,7 +1,6 @@
 import type { DocumentAuthoring } from "../livemap/livemap.document.authoring.js";
 import { validate_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
-import { INTERACTION_RESERVED_LIBRARY_KEY } from "../../internal/interaction-storage.js";
 import { ordered_projected_array, ordered_projected_object } from "../../core/ordered-projected-value.js";
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import { resolve_document_path } from "../livemap/livemap.document.path.js";
@@ -110,7 +109,7 @@ export function admit_locus_session_now(input: unknown): LocusSessionNow {
 function canonical_local(entry: Extract<LocusLibraryCatalogEntry, { ownership: "local" }>): LocusLocalInitializer {
   const map = localLiveMap.create(Object.freeze({ [entry.name]: entry.initializer }));
   const aggregate = internal_livemap_aggregate_authority(map);
-  const interactionRoot = aggregate.systemRoot(aggregate.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!);
+  const interactionRoot = aggregate.systemRoot(aggregate.interactionSystem());
   const interactionAdds = validate_interaction_state_internal(interactionRoot).length === 0 ? undefined : encode_hosted_root(interactionRoot);
   const library = aggregate.captureSelectedHosted([entry.name], false).libraries[0];
   const registry = aggregate.hostedRegistry().libraries[0];

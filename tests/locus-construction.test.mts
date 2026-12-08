@@ -307,3 +307,20 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
     /Schema|invalid|mismatch/i);
   console.log("ok - Locus flat construction, local initializers, CSS, and interactions");
 });
+
+await test("construction qualifies observable initializer and projection input once", async () => {
+  const reads = { name: 0, initializer: 0, libraries: 0 };
+  const locus = hsonLiveMap.locus.create({ state: { json: {}, access: "shared" } }, {
+    local: [{
+      get name(): "controls" { reads.name++; return "controls"; },
+      get initializer() { reads.initializer++; return { json: { ready: true } }; },
+    }],
+    defaultProjection: { get libraries() { reads.libraries++; return ["state", "controls"]; } },
+    authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
+  });
+  try {
+    assert.deepEqual(reads, { name: 1, initializer: 1, libraries: 1 });
+    assert.equal(locus.session.debug().activeSessionCount, 0);
+    assert.equal(locus.actionRequests.debug().retainedTerminalCount, 0);
+  } finally { locus.dispose(); }
+});

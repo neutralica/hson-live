@@ -124,7 +124,7 @@ async function checkAcceptance() {
     const locus = create_locus_hosted_aggregate_authority_internal({ map,
       libraries: [{ name: "page", ownership: "shared" }], defaultProjection: { libraries: ["page"] },
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, writableDocuments: ["page"] }) });
-    const sessionId = await locus.create_session({ libraries: ["page"] });
+    const { sessionId } = await locus.create_session({ libraries: ["page"] });
     const effective = locus.sessions.projection(sessionId)!;
     const now = Object.freeze({ ...cut_hosted_projection(capture_selected_authority_projection_snapshot(map, effective), "page").capture,
       format: "hson-locus-session-now", sessionBinding: locus.sessions.binding(sessionId)!,
@@ -186,7 +186,7 @@ async function checkAcceptance() {
     const locus = create_locus_hosted_aggregate_authority_internal({ map: source,
       libraries: [{ name: "page", ownership: "shared" }], defaultProjection: requested,
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures }) });
-    const sessionId = await locus.create_session(requested), projection = locus.sessions.projection(sessionId)!;
+    const { sessionId } = await locus.create_session(requested), projection = locus.sessions.projection(sessionId)!;
     const capture = () => capture_selected_authority_projection_snapshot(source, projection);
     const client = client_projection_map({ authority: capture(), local: {} }), page = client.doc.must("page");
     if (page.mode !== "document") throw Error("Document");
@@ -336,7 +336,7 @@ async function checkAcceptance() {
     const locus = create_locus_hosted_aggregate_authority_internal({ map: source,
       libraries: [{ name: "page", ownership: "shared" }], defaultProjection: { libraries: ["page"] },
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
-    const session = await locus.create_session({ libraries: ["page"] }), projection = locus.sessions.projection(session)!;
+    const { sessionId: session } = await locus.create_session({ libraries: ["page"] }), projection = locus.sessions.projection(session)!;
     const capture = () => capture_selected_authority_projection_snapshot(source, projection);
     const client = client_projection_map({ authority: capture(), local: {} }), page = client.doc.must("page");
     if (page.mode !== "document") throw Error("Document");
@@ -400,7 +400,7 @@ async function checkAcceptance() {
     const locus = create_locus_hosted_aggregate_authority_internal({ map: source,
       libraries: [{ name: "page", ownership: "shared" }], defaultProjection: { libraries: ["page"], systemFeatures: ["interactions"] },
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures }) });
-    const session = await locus.create_session({ libraries: ["page"], systemFeatures: ["interactions"] }), projection = locus.sessions.projection(session)!;
+    const { sessionId: session } = await locus.create_session({ libraries: ["page"], systemFeatures: ["interactions"] }), projection = locus.sessions.projection(session)!;
     const capture = () => capture_selected_authority_projection_snapshot(source, projection);
     const client = client_projection_map({ authority: capture(), local: {} }), page = client.doc.must("page");
     if (page.mode !== "document") throw Error("Document");

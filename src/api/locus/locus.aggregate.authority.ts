@@ -298,6 +298,8 @@ export function create_locus_hosted_aggregate_authority_internal<
 ): LocusHostedAggregateSocketServer<TActions> {
   const { map, libraries, defaultProjection, authorizeProjection, scopedDocuments, internal,
     logicalMapId, sessionId: configuredSessionId } = options;
+  const acquireActionActivity = internal?.acquireActionActivity ?? (() => () => {});
+  const acquireSessionActivity = internal?.acquireSessionActivity;
   const maxWireBytes = bounded(
     options.maxWireBytes,
     DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES,
@@ -374,7 +376,7 @@ export function create_locus_hosted_aggregate_authority_internal<
   }
   function sessions(): ReturnType<typeof make_locus_session_manager> {
     if (sessionStore !== undefined) return sessionStore;
-    sessionStore = make_locus_session_manager(sessionOptions, internal?.acquireSessionActivity,
+    sessionStore = make_locus_session_manager(sessionOptions, acquireSessionActivity,
       configuredSessionId !== undefined);
     if (sessionsClosed) sessionStore.dispose();
     return sessionStore;
@@ -389,8 +391,6 @@ export function create_locus_hosted_aggregate_authority_internal<
     receiptsClosed = true;
     receiptStore?.dispose();
   }
-  const acquireActionActivity = internal?.acquireActionActivity ?? (() => () => {});
-
   function next_session_id(): string {
     const configured = configuredSessionId;
     if (typeof configured === "function") return configured();
