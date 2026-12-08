@@ -299,8 +299,16 @@ await test("hosted attach reports definitive loss only within the original route
     try {
       assert.equal((await (await post(second.credential, async () => true)).json()).code, "LOCUS_SESSION_ALREADY_GONE");
     } finally { stopActivity(); }
+
+    const third = await deliver();
+    const stopLifecycle = locus.session.onChange(event => {
+      if (event.kind === "attached") queueMicrotask(() => third.session.revoke());
+    });
+    try {
+      assert.equal((await (await post(third.credential, async () => true)).json()).code, "LOCUS_SESSION_ALREADY_GONE");
+    } finally { stopLifecycle(); }
     assert.equal(locus.session.debug().sessions.length, 0);
-    assert.equal(locus.session.debug().fencingCount, 0);
+    assert.equal(locus.session.debug().fencingCount, 1);
     assert.equal(locus.activity.snapshot().connectionCount, 0);
   } finally { host.dispose(); await app.dispose(); locus.dispose(); }
 });

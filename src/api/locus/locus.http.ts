@@ -210,7 +210,7 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
         if (!attachment.binding.attached || attachment.binding.sessionId !== outcome.sessionId
           || attachment.binding.attachmentEpoch !== outcome.epoch) {
           attachment.close();
-          return reject(409);
+          return gone() ? terminal() : reject(409);
         }
         const token = capability();
         created = { token, attachment, credential: deliveryScope === undefined ? undefined : credential,
