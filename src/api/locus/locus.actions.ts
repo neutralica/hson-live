@@ -173,11 +173,7 @@ function receipt_charge(request: PendingRecord, outcome: LocusActionTerminalOutc
     + framed_bytes(JSON.stringify(accountableOutcome));
 }
 
-export function make_locus_action_dedupe_store(
-  headRev: () => number,
-  currentSeq: () => number,
-  options: LocusActionDedupeOptions = {},
-): LocusActionDedupeStore {
+export function qualify_locus_action_dedupe_options(options: LocusActionDedupeOptions = {}) {
   const maxTerminalRecords = bound(options.maxTerminalRecords, DEFAULT_MAX_TERMINAL_RECORDS, "maxTerminalRecords");
   const maxTerminalBytes = bound(options.maxTerminalBytes, DEFAULT_MAX_TERMINAL_BYTES, "maxTerminalBytes");
   const terminalRetentionMs = bound(options.terminalRetentionMs, DEFAULT_TERMINAL_RETENTION_MS, "terminalRetentionMs");
@@ -187,6 +183,23 @@ export function make_locus_action_dedupe_store(
   // Report wall-clock completion times and enforce age with elapsed time.
   const retentionClock = configuredClock ?? (() => performance.now());
   const schedule = options.schedule ?? default_schedule;
+  return { maxTerminalRecords, maxTerminalBytes, terminalRetentionMs, maxExpiredTombstones, now, retentionClock, configuredClock, schedule };
+}
+
+export const EMPTY_LOCUS_ACTION_DEDUPE_DIAGNOSTICS: LocusActionDedupeDiagnostics = Object.freeze({
+  pendingRequestCount: 0, pendingWaiterCount: 0, retainedTerminalCount: 0, retainedTerminalBytes: 0,
+  expiredTombstoneCount: 0, joinedPendingDuplicateCount: 0, cachedOutcomeResponseCount: 0,
+  requestIdConflictCount: 0, expiredRecordCount: 0, unknownStatusQueryCount: 0,
+  executionsStarted: 0, executionsSucceeded: 0, executionsFailed: 0, outcomeNormalizationFailureCount: 0,
+  disposed: false,
+});
+
+export function make_locus_action_dedupe_store(
+  headRev: () => number,
+  currentSeq: () => number,
+  { maxTerminalRecords, maxTerminalBytes, terminalRetentionMs, maxExpiredTombstones, now, retentionClock, configuredClock, schedule }:
+    ReturnType<typeof qualify_locus_action_dedupe_options>,
+): LocusActionDedupeStore {
   const records = new Map<string, ActionRecord>();
   const terminalOrder: string[] = [];
   const tombstones = new Map<string, string | undefined>();

@@ -230,7 +230,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   /** Current canonical owning hosted identity; client-local Libraries have no remote authority. @internal */
   documentAuthority: (library: LiveMapLibraryIdentity) => import("./livemap.hosted.js").HostedAuthorityFence | undefined;
   /** Set a supplied hosted identity before the first transition without recapturing roots. @internal */
-  setInitialHostedAuthority: (authority: import("./livemap.hosted.js").HostedAuthorityFence) => void;
+  setInitialHostedAuthority: (authority: import("./livemap.hosted.js").HostedAuthorityFence, owner?: object) => void;
   /** Capture only preselected application names and the requested system root. @internal */
   captureSelectedLibraries: (names: readonly string[], includeSystem: boolean, scoped?: boolean) => Readonly<{
     authority: HostedAuthorityFence | undefined;

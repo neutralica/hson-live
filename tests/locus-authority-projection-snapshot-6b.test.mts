@@ -9,7 +9,7 @@ import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { admit_authority_projection_snapshot, capture_locus_session_authority_projection_snapshot, capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
-import { make_locus_session_manager } from "../src/api/locus/locus.session.ts";
+import { make_locus_session_manager, qualify_locus_session_options } from "../src/api/locus/locus.session.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
 import { encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
@@ -53,7 +53,7 @@ await test("Authority projection snapshots round trip session state", async () =
   const effective = await normalize_locus_effective_projection(policy,
     { libraries: ["allowedData", "allowedPage", "PRIVATE_NAME_SENTINEL", "hiddenDoc"], systemFeatures: ["interactions"] });
   assert.deepEqual(effective.libraries.map((entry) => entry.name), ["allowedData", "allowedPage"]);
-  const sessions = make_locus_session_manager();
+  const sessions = make_locus_session_manager(qualify_locus_session_options());
   const created = sessions.create("projection-session", true, { fence() {} }, undefined, effective);
   assert.equal(created.ok, true);
   const projected = capture_locus_session_authority_projection_snapshot(map, sessions, "projection-session");

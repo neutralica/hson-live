@@ -152,9 +152,9 @@ function canonical_local(entry: Extract<LocusLibraryCatalogEntry, { ownership: "
 export function make_locus_application_catalog(
   map: LiveMap,
   entries: readonly LocusLibraryCatalogEntry[],
+  registry = internal_livemap_aggregate_authority(map).hostedRegistry(),
 ): LocusApplicationCatalog {
   if (!Array.isArray(entries)) throw new Error("Locus application library catalog is required.");
-  const registry = internal_livemap_aggregate_authority(map).hostedRegistry();
   const authorityNames = new Set(registry.libraries
     .filter((entry) => entry.scope !== "hson-internal")
     .map((entry) => entry.name));

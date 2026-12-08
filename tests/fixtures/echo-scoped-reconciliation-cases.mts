@@ -11,7 +11,7 @@ import { create_echo_aggregate_client_internal as client } from "../../src/api/e
 import { create_echo_aggregate_replica_capability_internal as replica } from "../../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { compose_client_projection_internal } from "../helpers/client-projection.mts";
 import { authority_projection_as_client_composition_internal as composition, capture_locus_session_authority_projection_snapshot as captureSession, authority_projection_state_fingerprint_internal as fingerprint } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
-import { make_locus_session_manager } from "../../src/api/locus/locus.session.ts";
+import { make_locus_session_manager, qualify_locus_session_options } from "../../src/api/locus/locus.session.ts";
 import { document_scoped_libraries_semantically_equal as equal } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
 import { internal_livemap_aggregate_authority as authority } from "../../src/api/livemap/livemap.internal.ts";
 import { acquire_echo_map_management_internal } from "../../src/internal/echo-map-capability.ts";
@@ -31,7 +31,7 @@ type Snapshot = Extract<Output, { type: "recovery-snapshot" }>;
 function receiving(f: Fixture, scoped = true, initial = f.state(), existingMap?: import("../../src/types/livemap.types.ts").LiveMap) {
   const map = existingMap ?? compose_client_projection_internal(initial, local_initializers({ local: { json: { n: 5 } }, localPage: { document: '<nav @:local/>' } }), scoped);
   const management = acquire_echo_map_management_internal(map), a = authority(map);
-  const sessions = make_locus_session_manager();
+  const sessions = make_locus_session_manager(qualify_locus_session_options());
   const notices = new Set<(event: EchoAttachmentEvent) => void>();
   const attachment = { fence(sessionId: string, epoch: number) { for (const notify of notices) notify({ kind: "fenced", sessionId, epoch }); } };
   let epoch = 0;

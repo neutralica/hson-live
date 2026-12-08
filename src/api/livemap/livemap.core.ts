@@ -3403,19 +3403,19 @@ function make_livemap_registry_engine(
       if (require_library(identity).mode !== "document") throw new Error("Document authority requires a document Library.");
       return clientComposition !== undefined && !clientComposition.projected.has(identity) ? undefined : documentAuthorityFence;
     },
-    setInitialHostedAuthority: (authority) => {
-
-      transitionController.assertPublicMutationAllowed();
+    setInitialHostedAuthority: (authority, owner) => {
+      if (owner === undefined) transitionController.assertPublicMutationAllowed();
+      else transitionController.runManaged(owner, transitionController.assertPublicMutationAllowed);
       const hosted = require_hosted_state();
       if (mapRevision !== 0 || typeof authority.logicalMapId !== "string" || !authority.logicalMapId
         || typeof authority.incarnationId !== "string" || !authority.incarnationId) {
         throw new Error("A hosted authority identity may be set only before its first transition.");
       }
+      transitionController.invalidate();
       const sameAuthority = hosted.fence.logicalMapId === authority.logicalMapId && hosted.fence.incarnationId === authority.incarnationId;
       if (!sameAuthority) documentAuthorityFence = Object.freeze({ ...authority });
       hostedFence = Object.freeze({ ...authority });
       authorityInstallation += 1;
-      transitionController.invalidate();
       const documents = capture_observed_documents();
       const documentState: LiveMapAggregateRestore["documentState"] = identity => documents.get(identity);
       const continuity = sameAuthority ? "same-epoch" as const : "new-epoch" as const;

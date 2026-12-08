@@ -25,7 +25,7 @@ export type LocusAggregateValidatedAction =
 
 /** Internal authority capture installed only by the owning aggregate Locus runtime. */
 export type LocusAggregateActionAuthorityInternals = Readonly<{
-  actionRequests: LocusActionDedupeStore;
+  actionRequests: () => LocusActionDedupeStore;
   currentSeq: () => number;
   headRev: () => number;
   executeAction: (
@@ -121,7 +121,7 @@ export async function admit_locus_aggregate_external_action(
       return run().then(outcome => make_locus_action_response(message.id, outcome)).finally(releaseActivity);
     }
 
-    return authority.actionRequests.execute({
+    return authority.actionRequests().execute({
       clientId: message.clientId,
       requestId: message.requestId,
       ownerPrincipalId: attempt.connection?.principalId,

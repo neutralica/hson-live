@@ -15,6 +15,8 @@ import type {
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import {
   type HostedAggregateCommit,
+  type HostedAuthorityFence,
+  type HostedRegistry,
 } from "../livemap/livemap.hosted.js";
 import type { PreparedLiveMapAuthorityTransition } from "../livemap/livemap.authority.js";
 import { type OwnedLibraryDefinition, prepare_hosted_admitted_libraries_internal } from "../livemap/livemap.libraries.js";
@@ -29,6 +31,9 @@ export type LocusHostedAggregateDataStage = Exclude<ReturnType<LocusHostedAggreg
 
 export type LocusHostedAggregateOptions = Readonly<{
   map: LiveMap;
+  /** Registry already qualified by the projection owner. */
+  qualifiedRegistry?: HostedRegistry;
+  initialAuthority?: HostedAuthorityFence;
   /** Public delivery selects scoped preparation only when the transaction needs it. @internal */
   scopedDocuments?: true | "auto";
   /** Prepare and release the system-state witness used by connected publication. @internal */
@@ -71,16 +76,16 @@ export function create_locus_hosted_aggregate_internal(
 ): LocusHostedAggregate {
   const aggregate = internal_livemap_aggregate_authority(options.map);
   require_interaction_system_internal(aggregate);
-  assert_locus_interaction_binding(aggregate.hostedRegistry());
-  const authority = aggregate.hostedPosition().authority;
+  const registry = aggregate.hostedRegistry();
+  if (options.qualifiedRegistry !== registry) assert_locus_interaction_binding(registry);
+  const previousAuthority = aggregate.hostedPosition().authority;
+  const authority = options.initialAuthority ?? previousAuthority;
   const owner = Object.freeze({});
-  const commitListeners = new Set<CommitListener>();
+  let commitListeners: Set<CommitListener> | undefined;
   let disposed = false;
   let faulted = false;
   let reservedDecision = false;
   let tail = Promise.resolve();
-
-  aggregate.claimManagement(owner);
 
   const accept_prepared = (
     transition: PreparedLiveMapAuthorityTransition,
@@ -115,7 +120,7 @@ export function create_locus_hosted_aggregate_internal(
     }
     try {
       aggregate.accept(transition, afterInstall);
-      for (const listener of [...commitListeners]) {
+      for (const listener of commitListeners === undefined ? [] : [...commitListeners]) {
         try { listener(hosted, representation); } catch { /* External observers are isolated. */ }
       }
       return hosted;
@@ -185,7 +190,7 @@ export function create_locus_hosted_aggregate_internal(
     });
   }
 
-  return Object.freeze({
+  const locus: LocusHostedAggregate = Object.freeze({
     map: options.map,
     logicalMapId: authority.logicalMapId,
     incarnationId: authority.incarnationId,
@@ -205,8 +210,11 @@ export function create_locus_hosted_aggregate_internal(
     executeAction: (operation) => enqueue(operation),
     run_exclusive,
     on_commit(listener) {
-      commitListeners.add(listener);
-      return () => { commitListeners.delete(listener); };
+      (commitListeners ??= new Set()).add(listener);
+      return () => {
+        commitListeners?.delete(listener);
+        if (commitListeners?.size === 0) commitListeners = undefined;
+      };
     },
     dispose() {
       if (disposed) return;
@@ -214,4 +222,16 @@ export function create_locus_hosted_aggregate_internal(
       if (!faulted && !reservedDecision) aggregate.releaseManagement(owner);
     },
   });
+  aggregate.claimManagement(owner);
+  try {
+    if (authority !== previousAuthority) aggregate.setInitialHostedAuthority(authority, owner);
+  } catch (cause) {
+    try {
+      if (aggregate.hostedPosition().authority.logicalMapId === authority.logicalMapId) {
+        aggregate.setInitialHostedAuthority(previousAuthority, owner);
+      }
+    } finally { aggregate.releaseManagement(owner); }
+    throw cause;
+  }
+  return locus;
 }

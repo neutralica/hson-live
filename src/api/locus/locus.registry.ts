@@ -22,13 +22,12 @@ import { register_locus_application_port } from "../../internal/application-acti
 import { live_subscription } from "../../internal/library-observation.js";
 import { alias_locus_retained_action_status_internal } from "./locus.action-status.internal.js";
 import { make_locus_activity_controller } from "./locus.activity.js";
-import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { cut_locus_libraries_internal } from "../livemap/livemap.libraries.js";
 import { create_locus_hosted_aggregate_authority_internal } from "./locus.aggregate.authority.js";
 import { cut_hosted_projection } from "../../internal/document-cut.js";
 import { capture_selected_authority_projection_snapshot } from "./locus.authority-projection-snapshot.js";
 import {
-  LocusProjectionUnavailableError, make_locus_hosted_projection_policy, type LocusEffectiveProjection,
+  LocusProjectionUnavailableError, type LocusEffectiveProjection,
 } from "./locus.projection.js";
 import { register_locus_semantic_attachment_internal } from "./locus.transport.internal.js";
 import { make_locus_stage } from "./locus.stage.js";
@@ -45,23 +44,6 @@ function authorizes_delivery_capture(current: LocusEffectiveProjection, captured
       candidate.name === entry.name && candidate.fingerprint === entry.fingerprint))
     && captured.systemFeatures.every(current.hasSystemFeature)
     && captured.writableDocuments.every(current.canAuthorDocument);
-}
-
-function establish_authority_identity(
-  map: LiveMap,
-  logicalMapId: string | undefined,
-): void {
-  if (logicalMapId === undefined) return;
-  const aggregate = internal_livemap_aggregate_authority(map);
-  const position = aggregate.hostedPosition();
-  if (logicalMapId === position.authority.logicalMapId) return;
-  if (position.revision !== 0) {
-    throw new Error("A hosted registry Locus identity may be set only before its first transition.");
-  }
-  aggregate.setInitialHostedAuthority(Object.freeze({
-    logicalMapId,
-    incarnationId: position.authority.incarnationId,
-  }));
 }
 
 /**
@@ -89,17 +71,9 @@ export function create_registry_locus_internal<
   locus: Locus<TMap>;
   run_exclusive: <TResult>(operation: () => TResult | Promise<TResult>) => Promise<TResult>;
 }> {
-  const startingAuthority = internal_livemap_aggregate_authority(options.map);
-  const startingPosition = startingAuthority.hostedPosition();
-  make_locus_hosted_projection_policy(startingAuthority.hostedRegistry(), startingPosition.authority,
-    options.libraries, options.defaultProjection, options.authorizeProjection, options.map);
-  const probe = Object.freeze({});
-  startingAuthority.claimManagement(probe);
-  startingAuthority.releaseManagement(probe);
   let authorityForCleanup: Readonly<{ dispose: () => void }> | undefined;
   let activityForCleanup: Readonly<{ dispose: () => void }> | undefined;
   try {
-  establish_authority_identity(options.map, options.logicalMapId);
   const activity = make_locus_activity_controller();
   activityForCleanup = activity;
   let disposed = false;
@@ -108,6 +82,7 @@ export function create_registry_locus_internal<
     map: options.map,
     ...(internal.scopedDocuments === undefined ? {} : { scopedDocuments: internal.scopedDocuments }),
     libraries: options.libraries,
+    logicalMapId: options.logicalMapId,
     ...(options.defaultProjection === undefined ? {} : { defaultProjection: options.defaultProjection }),
     ...(options.authorizeProjection === undefined ? {} : { authorizeProjection: options.authorizeProjection }),
     ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
@@ -291,9 +266,6 @@ export function create_registry_locus_internal<
   } catch (cause) {
     authorityForCleanup?.dispose();
     activityForCleanup?.dispose();
-    if (startingAuthority.hostedPosition().revision === 0) {
-      startingAuthority.setInitialHostedAuthority(startingPosition.authority);
-    }
     throw cause;
   }
 }

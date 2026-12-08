@@ -142,13 +142,23 @@ function valid_credential(value: unknown): value is LocusSessionCredential {
   return typeof value === "string" && value.length >= 16 && value.length <= 512;
 }
 
-export function make_locus_session_manager(options: LocusSessionOptions = {},
-  acquireActivity?: () => LocusDisposer, customSessionIds = false): LocusSessionManager {
+export function qualify_locus_session_options(options: LocusSessionOptions = {}) {
   const graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
   if (!Number.isFinite(graceMs) || graceMs < 0) throw new Error("Locus session graceMs must be non-negative and finite.");
-  const now = options.now ?? Date.now;
-  const schedule = options.schedule ?? default_schedule;
-  const makeCredential = options.credential;
+  return { graceMs, now: options.now ?? Date.now, schedule: options.schedule ?? default_schedule,
+    makeCredential: options.credential };
+}
+
+export const EMPTY_LOCUS_SESSION_DIAGNOSTICS: LocusSessionDiagnostics = Object.freeze({
+  activeSessionCount: 0, attachedSessionCount: 0, disconnectedSessionCount: 0, expiredSessionCount: 0,
+  revokedSessionCount: 0, reattachmentCount: 0, fencingCount: 0, expiryCount: 0,
+  rejectedCredentialCounts: Object.freeze({}), sessions: Object.freeze([]),
+});
+
+export function make_locus_session_manager(
+  { graceMs, now, schedule, makeCredential }: ReturnType<typeof qualify_locus_session_options>,
+  acquireActivity?: () => LocusDisposer, customSessionIds = false,
+): LocusSessionManager {
   // Configured credentials retain their original exact non-reissue contract.
   const customIssued = makeCredential === undefined ? undefined : new Map<string, string>();
   const issuedIds = customSessionIds ? new Set<LocusSessionId>() : undefined;

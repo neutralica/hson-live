@@ -3,7 +3,7 @@ import { authority_definitions_from_map_fixture } from "./helpers/locus-definiti
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import assert from "node:assert/strict";
-import { make_locus_session_manager } from "../src/api/locus/locus.session.ts";
+import { make_locus_session_manager, qualify_locus_session_options } from "../src/api/locus/locus.session.ts";
 import { hsonLiveMap } from "../src/index.ts";
 import { normalize_locus_effective_projection, make_locus_hosted_projection_policy } from "../src/api/locus/locus.projection.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
@@ -18,9 +18,9 @@ await test("Session reentrancy preserves publication and authority boundaries", 
 
   for (const terminal of ["revoke", "dispose", "goodbye", "expire"] as const) {
     let expire: (() => void) | undefined;
-    const manager = make_locus_session_manager({ credential: () => "reentrancy-credential-0001", schedule: (_delay, callback) => {
+    const manager = make_locus_session_manager(qualify_locus_session_options({ credential: () => "reentrancy-credential-0001", schedule: (_delay, callback) => {
       expire = callback; return () => {};
-    } });
+    } }));
     const first = manager.create("one", true, { fence: () => {
       if (terminal === "revoke") manager.revoke("one");
       if (terminal === "dispose") manager.dispose();
@@ -36,7 +36,7 @@ await test("Session reentrancy preserves publication and authority boundaries", 
     manager.dispose();
   }
   {
-    const manager = make_locus_session_manager();
+    const manager = make_locus_session_manager(qualify_locus_session_options());
     const checks: string[] = [];
     manager.create("one", false, { fence: () => { checks.push("fence"); assert.equal(manager.projection("one"), undefined); } },
       undefined, effective);
@@ -162,10 +162,10 @@ await test("a cancelled first lease and a forgotten credential cannot affect ano
     aggregate.hostedRegistry(), aggregate.hostedPosition().authority,
     [{ name: "state", ownership: "shared" }], undefined, () => ({ libraries: ["state"] })), { libraries: ["state"] });
   const scheduled: (() => void)[] = [];
-  const manager = make_locus_session_manager({ schedule(_delay, callback) {
+  const manager = make_locus_session_manager(qualify_locus_session_options({ schedule(_delay, callback) {
     scheduled.push(callback);
     return () => {};
-  } });
+  } }));
   const context = { principalId: "owner" };
   const first = manager.create("first", true, undefined, context, effective);
   assert.ok(first.ok && first.value.credential);

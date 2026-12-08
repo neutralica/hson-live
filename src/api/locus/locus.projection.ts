@@ -106,15 +106,15 @@ export function make_locus_hosted_projection_policy(
     }
     for (const name of application) if (!ownership.has(name)) throw new Error(`Locus application library catalog is missing ${JSON.stringify(name)}.`);
     return Object.freeze({ ownership, local: new Map<string, LocusLocalInitializer>() });
-  })() : make_locus_application_catalog(map, libraryEntries);
+  })() : make_locus_application_catalog(map, libraryEntries, registry);
   if (authorizeProjection !== undefined && typeof authorizeProjection !== "function") {
     throw new Error("Hosted Locus projection authorizer must be a function.");
   }
-  if (defaultProjection !== undefined) normalize_request(defaultProjection);
+  const qualifiedDefault = defaultProjection === undefined ? undefined : normalize_request(defaultProjection);
   let currentRegistry = registry;
   return Object.freeze({ get registry() { return currentRegistry; }, authority: Object.freeze({ ...authority }),
     ownership: catalog.ownership, local: catalog.local,
-    ...(defaultProjection === undefined ? {} : { defaultProjection: normalize_request(defaultProjection) }),
+    ...(qualifiedDefault === undefined ? {} : { defaultProjection: qualifiedDefault }),
     ...(authorizeProjection === undefined ? {} : { authorizeProjection }),
     installRuntimeOwnership(entries, nextRegistry: HostedRegistry) {
       // The caller validates the entire policy before admission. This install
@@ -195,7 +195,7 @@ export function normalize_locus_effective_projection(
   request: LocusRequestedProjection | undefined,
   connection?: LocusConnectionContext,
 ): LocusEffectiveProjection | Promise<LocusEffectiveProjection> {
-  const requested = normalize_request(request ?? policy.defaultProjection ?? EMPTY_REQUEST);
+  const requested = request == null ? policy.defaultProjection ?? EMPTY_REQUEST : normalize_request(request);
   const decision = policy.authorizeProjection === undefined || (requested.libraries.length === 0 && (requested.systemFeatures?.length ?? 0) === 0)
     ? EMPTY_GRANT
     : policy.authorizeProjection(Object.freeze({ requested, ...policy.authority,
