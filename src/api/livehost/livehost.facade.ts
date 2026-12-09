@@ -110,16 +110,19 @@ type DataSchema = HsonSchema<unknown, "data">;
 type Payload<S, R> = HsonDataValue<S extends DataSchema ? S : DataSchema> | (R extends true ? never : undefined);
 type ContextualAction<Args> = CatalogAction<Payload<PresentField<Args, "schema">, PresentField<Args, "required">>>;
 type ContextualActions<O> = { [K in keyof O]: ContextualAction<PresentField<O[K], "args">> };
+type ForwardedActions<O> = {
+  [K in keyof O]: ContextualActions<O>[K] | (CatalogAction extends O[K] ? O[K] : never);
+};
 type InvocationEntry<D extends CatalogAction> = (D extends { target: "host" }
   ? { target: "host"; handler: () => ReturnType<D["handler"]> } : { target: "locus"; handler: () => void })
   & (D extends { args: { required: true } } ? { args: { required: true } } : {});
 function create<const O extends object, const A extends ContextualActions<O>>(
   input: Omit<LiveHostCreateInput, "actions"> & { actions: A & ActionFields<O> & Record<string, unknown> },
 ): LiveHost<{ [K in keyof A]: InvocationEntry<A[K]> }>;
-// Preserve explicitly typed catalogs and open-key generic forwarding. Closed
-// inline catalogs receive their per-entry contextual contracts above.
+// A pretyped input can omit actions. Forward opaque catalog entries and
+// validate concrete entries even when their names are computed strings.
 function create<const A extends LiveHostActionCatalog = {}, const O extends object = Record<string, unknown>>(
-  input: LiveHostCreateInput<A> & { actions?: ActionFields<O> & (string extends keyof O ? unknown : never) },
+  input: LiveHostCreateInput<A> & { actions?: ActionFields<O> & ForwardedActions<O> },
 ): LiveHost<A>;
 function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInput<A>): LiveHost<A> {
   let requests: LiveHostRequestRoute[] | undefined;

@@ -111,6 +111,21 @@ function wrap<A extends LiveHostActionCatalog>(options: LiveHostCreateInput<A>):
 function forward<A extends LiveHostActionCatalog>(actions: A): LiveHost<A> {
   return hsonLiveHost.create({ name: "forward", actions });
 }
+type Closed = { ping: { target: "host"; handler: () => number } };
+declare const options: LiveHostCreateInput<Closed>, closed: Closed, enabled: boolean, key: string;
+const pretyped: Promise<number> = hsonLiveHost.create(options).actions.invoke("ping");
+const conditional = hsonLiveHost.create({ name: "conditional", ...(enabled ? { actions: closed } : {}) });
+const conditionalResult: Promise<number> = conditional.actions.invoke("ping");
+// @ts-expect-error A computed name still binds the handler to the exact schema.
+hsonLiveHost.create({ name: "computed", actions: { [key]: { target: "host", args: { schema: Form, required: true }, handler(_ctx: unknown, p: HsonDataValue<typeof Status>) { return p; } } } });
+// @ts-expect-error A computed name cannot turn an optional payload into a required argument.
+hsonLiveHost.create({ name: "computed", actions: { [key]: { target: "host", args: { schema: Form }, handler(_ctx: unknown, p: HsonDataValue<typeof Form>) { return p; } } } });
+// @ts-expect-error The computed Locus Action's authorization uses the same exact payload.
+hsonLiveHost.create({ name: "computed", actions: { [key]: { target: "locus", args: { schema: Form }, handler() {}, authorize(_ctx: unknown, p: HsonDataValue<typeof Status>) { return !!p; } } } });
+const computed = hsonLiveHost.create({ name: "computed", actions: { [key]: { target: "host",
+  args: { schema: Status, required: true }, handler(ctx, p) { return p.materialize().count + ctx.applicationName.length; },
+} } });
+const computedResult: Promise<number> = computed.actions.invoke(key, { count: 1 });
 // @ts-expect-error A misspelled configuration property is an error.
 hsonLiveHost.create({ name: "typo", actons: {} });
 // @ts-expect-error Catalogs are keyed records.
