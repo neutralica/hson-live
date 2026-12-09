@@ -1,5 +1,7 @@
 import { is_browser_html_producer, type BrowserHtmlProducer } from "../../internal/browser-html-producer.js";
-import type { LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostApplicationContext, LiveHostHttpMethod,
+import type { HsonDataValue } from "../data/hson-data.js";
+import type { HsonSchema } from "../schema/hson-schema.js";
+import type { CatalogAction, LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostApplicationContext, LiveHostHttpMethod,
   LiveHostRequestResult, LiveHostRequestRoute } from "../../types/livehost.types.js";
 import { is_delivery_document, select_delivery_document, type DeliveryDocument,
   type HostedDocumentLocus, type SelectedDeliveryDocument } from "../../internal/delivery-document.js";
@@ -100,7 +102,29 @@ function http_method(method: string, append: (...routes: readonly LiveHostReques
   return construct;
 }
 
-function create<const A extends LiveHostActionCatalog = {}>(input: LiveHostCreateInput<A>): LiveHost<A> {
+// Map the entry properties independently so TypeScript learns the contract
+// before contextualizing its callbacks and retains optional property modifiers.
+type ActionFields<O> = { [K in keyof O]: { [P in keyof O[K]]: O[K][P] } };
+type PresentField<T, K extends string> = {} extends Pick<T, K & keyof T> ? undefined : T[K & keyof T];
+type DataSchema = HsonSchema<unknown, "data">;
+type Payload<S, R> = HsonDataValue<S extends DataSchema ? S : DataSchema> | (R extends true ? never : undefined);
+type ContextualAction<Args> = CatalogAction<Payload<PresentField<Args, "schema">, PresentField<Args, "required">>>;
+type ContextualActions<O> = { [K in keyof O]: ContextualAction<PresentField<O[K], "args">> };
+type ForwardedActions<O> = {
+  [K in keyof O]: ContextualActions<O>[K] | (CatalogAction extends O[K] ? O[K] : never);
+};
+type InvocationEntry<D extends CatalogAction> = (D extends { target: "host" }
+  ? { target: "host"; handler: () => ReturnType<D["handler"]> } : { target: "locus"; handler: () => void })
+  & (D extends { args: { required: true } } ? { args: { required: true } } : {});
+function create<const O extends object, const A extends ContextualActions<O>>(
+  input: Omit<LiveHostCreateInput, "actions"> & { actions: A & ActionFields<O> & Record<string, unknown> },
+): LiveHost<{ [K in keyof A]: InvocationEntry<A[K]> }>;
+// A pretyped input can omit actions. Forward opaque catalog entries and
+// validate concrete entries even when their names are computed strings.
+function create<const A extends LiveHostActionCatalog = {}, const O extends object = Record<string, unknown>>(
+  input: LiveHostCreateInput<A> & { actions?: ActionFields<O> & ForwardedActions<O> },
+): LiveHost<A>;
+function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInput<A>): LiveHost<A> {
   let requests: LiveHostRequestRoute[] | undefined;
   for (const route of input.requests ?? []) (requests ??= []).push(route);
   let ready = input.ready?.bind(input);

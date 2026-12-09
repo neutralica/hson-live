@@ -68,7 +68,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       void this.present();
     }));
   }
-  refreshDecorations(): Promise<void> { return this.renderer.refresh(); }
+  refreshDecorations(document?: vscode.TextDocument): Promise<void> { return this.renderer.refresh(document); }
   private configuration() {
     return vscode.workspace.getConfiguration('hson.appearance');
   }

@@ -8,9 +8,10 @@ It reads only that document and its CSS. [Governed admission](livemap/api-livema
 performs authored completion and browser-compatibility validation before publication;
 rendering does not supply a missing page shell.
 
-Direct rendering supports scoped Part documents too. Public local `capture()`/`cut()`
-and full-authority `locus.cut()` currently reject scoped documents; their supported
-public transfer/continuation path is authorized hosted `session.now()`.
+Direct rendering supports scoped Part Documents. Public local `capture()` and
+`cut()` reject them. `locus.cut()` can save scoped Documents for application
+restoration, and authorized `session.now()` prepares them for hosted delivery
+or continuation.
 
 For transferable flat local state, use a coherent selection:
 
@@ -55,8 +56,19 @@ Server-first creation uses ownership and authorization filtering and needs no br
 
 `session.now()` returns `{ format, sessionBinding, libs, local, initializerDigest }`. The non-bearer `sessionBinding` ties the materialization to its retained session while the credential travels separately. Supplying `html` additionally returns `{ html, document }` and must name an included shared document library. Local document initializers are never selected as hosted output. HTML uses the captured shared root and CSS. There is no implicit selection.
 
-Hosted `libs` is an admitted `hson-authority-projection-snapshot`; `local` is a distinct set of fingerprinted initializers. Encode the whole `now` object using the SSR codec's `hosted-projection` family so text carriers retain both. Local `map.cut().libs` uses the distinct `libraries` family. Credentials are absent and must be handed off independently.
+Hosted `libs` is an admitted `hson-authority-projection-snapshot`; `local` is a distinct set of fingerprinted initializers. Encode the `now` composition using the SSR codec's `hosted-projection` family so text carriers retain both. Hand off the captured HTML, selected Document name, and credential separately. Local `map.cut().libs` uses the distinct `libraries` family.
 
-The browser passes structured `now`, a separate credential, transport, and existing root to `continue_hosted_document`. The helper prepares Echo, initializes missing local libraries, adopts the explicit shared document, binds Mirror, and completes sync. The transfer codec remains optional when a carrier needs text.
+For explicit hosted continuation, the application owns the response, bootstrap
+carrier and transport. It can place the encoded `now` composition beside the
+captured HTML, which already contains the page shell, and deliver the credential
+separately. In the browser, pass the structured `now`, credential, transport and
+existing root to `continue_hosted_document`. The helper prepares Echo,
+initializes missing local Libraries, adopts the selected shared Document, binds
+Mirror and completes sync. The transfer codec is optional for non-text carriers.
 
-The application authors page content and owns routing, asset tags, headers, CSP, and carrier placement. Rendered governed HTML already contains its page shell. Encode this `now` composition beside its HTML. Framework privacy filtering protects library scope; the application still controls the contents it authors into permitted libraries and arbitrary responses.
+For an automatic matched bootstrap with application-owned routes, use
+[`deliver_hosted_document`](document-continuation.md#explicit-hosted-ssr-delivery).
+In [ordinary managed delivery](livehost/overview.md#ordinary-document-delivery),
+return the Locus Document from a LiveHost Node route so the host handles the
+Session, capture, module and transport. The application controls the content it
+authors and the grants it issues on each path.

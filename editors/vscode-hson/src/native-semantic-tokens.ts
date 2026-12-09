@@ -8,11 +8,11 @@ export const nativeTokenTypes = ["class", "enum", "interface", "namespace", "typ
   "parameter", "variable", "enumMember", "property", "function", "method"];
 export const nativeTokenModifiers = ["declaration", "static", "async", "readonly", "defaultLibrary", "local"];
 export const NATIVE_SEMANTIC_COMMAND = "_hson.nativeSemanticTokens";
-export const NATIVE_SEMANTIC_PROTOCOL = "typescript-2020-v2";
+export const NATIVE_SEMANTIC_PROTOCOL = "typescript-2020-v3";
 export const NATIVE_REQUEST_LIMIT = 50_000;
 export const SEMANTIC_DOCUMENT_LIMIT = 1_000_000;
 
-export type NativeSnapshot = Readonly<{ revision: string; tokens: readonly NativeToken[] }>;
+export type NativeSnapshot = Readonly<{ revision: string; partEvents: readonly number[]; tokens: readonly NativeToken[] }>;
 export type NativeToken = Readonly<{
   start: number; end: number; line: number; character: number; length: number; type: string; modifiers: string[];
 }>;
@@ -31,6 +31,9 @@ function isStrings(value: unknown): value is string[] {
 }
 function uint(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+}
+export function valid_part_event_starts(value: unknown, length: number): value is number[] {
+  return Array.isArray(value) && value.every(at => uint(at) && at < length);
 }
 function splitsSurrogate(text: string, index: number): boolean {
   const before = text.charCodeAt(index - 1), after = text.charCodeAt(index);
@@ -88,6 +91,7 @@ export async function read_native_tokens(document: SemanticDocument, textLength:
   read: (request: Omit<NativeRequest, "file">) => PromiseLike<unknown>, stale: () => boolean): Promise<NativeSnapshot | undefined> {
   if (stale() || textLength <= 0 || textLength > SEMANTIC_DOCUMENT_LIMIT) return undefined;
   const native: NativeToken[] = [];
+  let partEvents: number[] = [];
   let revision: unknown;
   try {
     for (let start = 0; start < textLength; start += NATIVE_REQUEST_LIMIT) {
@@ -97,6 +101,10 @@ export async function read_native_tokens(document: SemanticDocument, textLength:
       const tokens = decode_native_response(document, request, response);
       if (tokens === undefined) return undefined;
       if (!isRecord(response) || !isRecord(response.body)) return undefined;
+      const starts: unknown = response.body.partEvents;
+      if (!valid_part_event_starts(starts, textLength)
+        || start !== 0 && starts.length !== 0) return undefined;
+      if (start === 0) partEvents = starts;
       if (revision !== undefined && revision !== response.body.revision) return undefined;
       revision = response.body.revision;
       for (const token of tokens) {
@@ -105,6 +113,6 @@ export async function read_native_tokens(document: SemanticDocument, textLength:
         native.push(token);
       }
     }
-    return stale() || typeof revision !== "string" ? undefined : { revision, tokens: native };
+    return stale() || typeof revision !== "string" ? undefined : { revision, partEvents, tokens: native };
   } catch { return undefined; }
 }

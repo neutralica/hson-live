@@ -27,6 +27,13 @@ try {
   assert.equal(files.some(path => /(?:^|\/)scout(?:[-/.]|$)/.test(path)), false);
   assert.ok(files.includes("dist/hosted-document.js"));
   const root = unpackHson(temporary, "package");
+  for (const [notice, source] of [
+    ["LICENSE", "../LICENSE"],
+    ["licenses/federicocarboni-saxe.txt", "../node_modules/@federicocarboni/saxe/LICENSE"],
+  ]) {
+    assert.ok(files.includes(notice), `Packed npm distribution is missing ${notice}`);
+    assert.deepEqual(readFileSync(resolve(root, notice)), readFileSync(new URL(source, import.meta.url)));
+  }
   const installed = resolve(root, "dist/hosted-document.js");
   assert.equal(readFileSync(installed, "utf8"), asset.text);
   assert.deepEqual(Object.keys(await import(pathToFileURL(installed).href)), []);

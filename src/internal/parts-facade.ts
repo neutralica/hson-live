@@ -8,6 +8,7 @@ export const PARTS_FACADE_RESERVED = [
 ] as const;
 
 const reserved: ReadonlySet<string> = new Set(PARTS_FACADE_RESERVED);
+export function is_reserved_part_member(name: string): boolean { return reserved.has(name); }
 
 /** Named selection only: storage, locations and lifetime checks remain with the owner. @internal */
 export function make_parts_facade<T extends { at(path: readonly string[]): unknown }>(
@@ -18,7 +19,7 @@ export function make_parts_facade<T extends { at(path: readonly string[]): unkno
     get(target, key, receiver) {
       // Keep actual descriptors (including frozen properties), inherited intrinsics,
       // method identity and protocol probes. Members are virtual, never own keys.
-      if (typeof key !== "string" || Reflect.has(target, key) || reserved.has(key)) {
+      if (typeof key !== "string" || Reflect.has(target, key) || is_reserved_part_member(key)) {
         return Reflect.get(target, key, receiver);
       }
       assert_hson_identifier_name(key, "Part");

@@ -5,7 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { embedded_binding_highlights, hson_literal_highlights } from "./highlighting.js";
 import { HsonBindingCache, binding_highlights } from "./binding-intelligence.js";
 import { nativeTokenTypes, nativeTokenModifiers, read_native_tokens, NATIVE_SEMANTIC_COMMAND,
-  isRecord, NATIVE_SEMANTIC_PROTOCOL, SEMANTIC_DOCUMENT_LIMIT } from "./native-semantic-tokens.js";
+  isRecord, valid_part_event_starts, NATIVE_SEMANTIC_PROTOCOL, SEMANTIC_DOCUMENT_LIMIT } from "./native-semantic-tokens.js";
 
 import { hsonTokenDefinitions, hsonTokenModifierDefinitions } from "./appearance-internals.js";
 
@@ -18,7 +18,7 @@ const defaultBindingCache = new HsonBindingCache();
  * Unavailable/invalid snapshots yield to VS Code's native range highlighting. */
 export async function document_semantic_tokens(
   document: vscode.TextDocument, cancellation: vscode.CancellationToken, grammar: Promise<IGrammar>,
-  bindings: HsonBindingCache = defaultBindingCache, refresh?: NativeSemanticRefresh,
+  bindings: HsonBindingCache = defaultBindingCache, refresh?: NativeSemanticRefresh, appearanceChanged?: () => void,
 ): Promise<vscode.SemanticTokens | undefined> {
   const version = document.version, text = document.getText();
   const stale = () => cancellation.isCancellationRequested || document.isClosed || document.version !== version;
@@ -40,8 +40,8 @@ export async function document_semantic_tokens(
       for (const token of binding_highlights(snapshot)) builder.push(new vscode.Range(document.positionAt(token.range.start), document.positionAt(token.range.end)), token.type, [...token.modifiers]);
       return stale() ? undefined : builder.build();
     }
-    const hson = embedded_binding_highlights(loaded, snapshot);
-    if (hson.length === 0) return undefined;
+    const embedded = embedded_binding_highlights(loaded, snapshot);
+    if (!embedded.length) return undefined;
     await vscode.extensions.getExtension("vscode.typescript-language-features")?.activate();
     if (stale()) return undefined;
     const textHash = createHash("sha256").update(text).digest("hex"), requestId = randomUUID();
@@ -49,9 +49,16 @@ export async function document_semantic_tokens(
     const native = await read_native_tokens(document, text.length, textHash, requestId, request =>
       vscode.commands.executeCommand<unknown>("typescript.tsserverRequest", NATIVE_SEMANTIC_COMMAND,
         { ...request, file: document.uri }, { lowPriority: true }, cancellation), stale);
-    if (stale() || bindings.get(snapshot.document) !== snapshot) return undefined;
-    if (observe?.(native?.revision) === false || native === undefined) return undefined;
+    if (stale()) return undefined;
+    const current = bindings.get(snapshot.document);
+    if (current.document !== snapshot.document) return undefined;
+    if (observe?.(native?.revision) === false) return undefined;
+    const updated = bindings.withPartEvents(current, native?.partEvents ?? []);
+    if (updated !== current) appearanceChanged?.();
+    if (native === undefined) return undefined;
     const builder = new vscode.SemanticTokensBuilder(hsonSemanticLegend);
+    const hson = embedded_binding_highlights(loaded, updated);
+    if (!hson.length) return undefined;
     let hsonIndex = 0;
     for (const token of native.tokens) {
       while (hsonIndex < hson.length && hson[hsonIndex]!.range.end <= token.start) hsonIndex++;
@@ -86,6 +93,14 @@ export class NativeSemanticRefresh implements vscode.Disposable {
   private probeAgain = false;
   private disposed = false;
 
+  private readonly visibility = vscode.window.onDidChangeVisibleTextEditors(() => this.scheduleProbe());
+  private readonly edits = vscode.workspace.onDidChangeTextDocument(event => {
+    if (event.contentChanges.length && ["typescript", "typescriptreact"].includes(event.document.languageId)) this.scheduleProbe();
+  });
+  constructor(private readonly bindings: HsonBindingCache, private readonly appearanceChanged: (document: vscode.TextDocument) => void) {
+    this.scheduleProbe();
+  }
+
   begin(document: vscode.TextDocument, version: number): (revision: string | undefined) => boolean {
     let state = this.states.get(document);
     if (state?.version !== version) {
@@ -97,8 +112,12 @@ export class NativeSemanticRefresh implements vscode.Disposable {
       if (this.disposed || document.isClosed || document.version !== version) return false;
       if (order < state.order) return revision !== undefined && revision === state.revision;
       if (revision === undefined) {
+        // The latest failed request can withdraw its decorations. An older
+        // failure cannot clear proof already supplied by a later request.
+        state.order = order;
+        delete state.revision;
         state.attempted = true;
-        return false;
+        return true;
       }
       const changed = state.attempted && state.revision !== revision;
       state.order = order;
@@ -126,6 +145,34 @@ export class NativeSemanticRefresh implements vscode.Disposable {
       const visible = new Set(vscode.window.visibleTextEditors.map(editor => editor.document));
       const observations = await Promise.all([...visible].map(async document => {
         const version = document.version;
+        if (!["typescript", "typescriptreact"].includes(document.languageId)) return;
+        const text = document.getText();
+        if (text.length > SEMANTIC_DOCUMENT_LIMIT) return;
+        const snapshot = this.bindings.get({ uri: document.uri.toString(), fileName: document.fileName,
+          languageId: document.languageId, version, text });
+        if (snapshot.eventCandidates?.size) {
+          const observe = this.begin(document, version);
+          const textHash = createHash("sha256").update(text).digest("hex");
+          let revision: string | undefined, starts: number[] = [];
+          try {
+            await vscode.extensions.getExtension("vscode.typescript-language-features")?.activate();
+            const reply = await vscode.commands.executeCommand<unknown>("typescript.tsserverRequest", NATIVE_SEMANTIC_COMMAND,
+              { file: document.uri, partEventsOnly: true, textHash }, { lowPriority: true });
+            if (isRecord(reply) && reply.success === true && reply.type === "response" && isRecord(reply.body)
+              && reply.body.protocol === NATIVE_SEMANTIC_PROTOCOL && reply.body.textHash === textHash
+              && typeof reply.body.revision === "string" && reply.body.revision && valid_part_event_starts(reply.body.partEvents, text.length)) {
+              revision = reply.body.revision;
+              starts = reply.body.partEvents;
+            }
+          } catch { /* Project or plugin can be unavailable while the editor starts. */ }
+          if (!observe(revision)) return;
+          const current = this.bindings.get(snapshot.document);
+          if (current.document === snapshot.document && this.bindings.withPartEvents(current, starts) !== current) {
+            this.appearanceChanged(document);
+            this.semanticChanges.fire();
+          }
+          return;
+        }
         if (this.states.get(document)?.version !== version) return;
         const observe = this.begin(document, version);
         try {
@@ -150,6 +197,8 @@ export class NativeSemanticRefresh implements vscode.Disposable {
     this.disposed = true;
     clearTimeout(this.timer);
     clearTimeout(this.firing);
+    this.visibility.dispose();
+    this.edits.dispose();
     this.diagnostics.dispose();
     this.semanticChanges.dispose();
   }

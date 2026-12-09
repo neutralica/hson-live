@@ -302,36 +302,25 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     selectionAt(4);
   } else process.stdout.write('UNVERIFIED - native undo/redo commands unavailable in this host\n');
 
-  // Compare pair registration independently of Hson activation. The equivalent
-  // replacement replaces exactly the authored closing brace in one snippet.
-  let authoredCloserConflict = false;
-  for (const mode of ['complete', 'opener-only', 'replace-closer']) {
-    const authoredClose = mode !== 'complete';
-    const before = await setup(prefix + 'data`$|' + (authoredClose ? '}' : '') + '`;');
-    const range = new vscode.Range(document.positionAt(before.offset), document.positionAt(before.offset + (mode === 'replace-closer' ? 1 : 0)));
-    await editor.insertSnippet(new vscode.SnippetString(mode === 'opener-only' ? '{$0' : '{$0}'), range);
-    const expected = before.text.slice(0, before.offset) + '{}' + before.text.slice(before.offset + (authoredClose ? 1 : 0));
-    assert.equal(document.getText(), expected, mode + ' produces identical visible source');
-    selectionAt(before.offset + 1);
-    if (nativeDelete) {
-      await vscode.commands.executeCommand('deleteLeft');
-      if (mode === 'complete') {
-        assert.equal(document.getText(), before.text, 'new complete pair deletes both newly inserted delimiters');
-        selectionAt(before.offset);
-      } else {
-        // Observe existing-closer behavior without inventing a native contract.
-        // A changed result that loses the authored brace requires human review.
-        const result = document.getText();
-        const changed = result !== expected;
-        const preserved = result.slice(before.offset).startsWith('}');
-        if (changed && !preserved) authoredCloserConflict = true;
-        process.stdout.write('REUSED_CLOSER_OBSERVATION ' + JSON.stringify({ mode, result, cursor: document.offsetAt(editor.selection.active),
-          status: changed ? 'observed' : 'UNVERIFIED', authoredCloserPreserved: changed ? preserved : undefined }) + '\n');
-        if (changed && !preserved) process.stdout.write('HUMAN DECISION REQUIRED - native Backspace removed a previously authored closer; production behavior is unchanged\n');
-      }
+  // Exercise the production gesture with an authored brace in the buffer.
+  const reused = await setup(prefix + 'data`$|}`;');
+  await vscode.commands.executeCommand('type', { text: '{' });
+  const paired = reused.text.slice(0, reused.offset) + '{' + reused.text.slice(reused.offset);
+  assert.equal(document.getText(), paired);
+  selectionAt(reused.offset + 1);
+  if (nativeDelete) {
+    await vscode.commands.executeCommand('hson.deleteLeft');
+    assert.equal(document.getText(), reused.text);
+    selectionAt(reused.offset);
+    if (nativeUndoRedo) {
+      await vscode.commands.executeCommand('undo');
+      assert.equal(document.getText(), paired);
+      selectionAt(reused.offset + 1);
+      await vscode.commands.executeCommand('undo');
+      assert.equal(document.getText(), reused.text);
+      selectionAt(reused.offset);
     }
   }
-  process.stdout.write('UNVERIFIED - reused-closer Backspace/overtyping contract is not established; insertion source and cursor are verified\n');
 
   const lifecycleCases = [
     ...cases,
@@ -412,9 +401,9 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     }
   }
   process.stdout.write('HSON_TYPING_ACCEPTANCE ' + JSON.stringify({ sourceCursor: 'passed', nativeDelete, nativeUndoRedo, nativeTyping,
-    reusedCloserLifecycle: 'UNVERIFIED', authoredCloserConflict, windowFocused: vscode.window.state.focused,
+    reusedCloserLifecycle: nativeDelete && nativeUndoRedo ? 'passed' : 'UNVERIFIED', windowFocused: vscode.window.state.focused,
     newPairAcceptance: nativeTyping && nativeDelete && nativeUndoRedo ? 'passed' : 'UNVERIFIED',
-    graphicalAcceptance: authoredCloserConflict ? 'human-decision-required' : 'UNVERIFIED' }) + '\n');
+    graphicalAcceptance: nativeTyping && nativeDelete && nativeUndoRedo ? 'passed' : 'UNVERIFIED' }) + '\n');
   if (process.env.HSON_REQUIRE_NATIVE_TYPING === '1') {
     assert.ok(nativeTyping && nativeDelete && nativeUndoRedo,
       'Native new-pair typing, Backspace and undo/redo must all be verified');
@@ -841,6 +830,24 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     }
     return tokens;
   };
+  const response = vscode.Uri.file(join(workspace, "binding-color-response.json"));
+  const report = async (id: string, foregrounds: readonly string[],
+    samples = roles.map(([spelling]) => ({ offset: document.getText().indexOf(spelling), length: spelling.length }))) => {
+    const tokens = samples.map(({ offset, length }, index) => {
+      const position = document.positionAt(offset);
+      const hex = foregrounds[index]!;
+      return { lineText: document.lineAt(position.line).text, character: position.character, length,
+        expected: `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(", ")})` };
+    });
+    await write(vscode.Uri.file(join(workspace, "binding-color-request.json")), JSON.stringify({ id, pairs: [], tokens }));
+    let colors: { id: string; colors: string[]; error?: string } | undefined;
+    await waitFor(async () => {
+      try { colors = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(response)).toString()); return colors?.id === id; }
+      catch { return false; }
+    }, `Missing rendered Event color report: ${id}`);
+    assert.equal(colors?.error, undefined);
+    return colors!.colors;
+  };
   if (rendered) {
     await waitFor(async () => {
       const tokens = await semantic();
@@ -851,23 +858,6 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     }, "Missing exact Event semantic roles");
     const theme = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(
       join(extensionPath, "themes", "hson-house-dark-color-theme.json")))).toString()).semanticTokenColors;
-    const response = vscode.Uri.file(join(workspace, "binding-color-response.json"));
-    const report = async (id: string, foregrounds: readonly string[]) => {
-      const tokens = roles.map(([spelling], index) => {
-        const position = document.positionAt(document.getText().indexOf(spelling));
-        const hex = foregrounds[index]!;
-        return { lineText: document.lineAt(position.line).text, character: position.character, length: spelling.length,
-          expected: `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(", ")})` };
-      });
-      await write(vscode.Uri.file(join(workspace, "binding-color-request.json")), JSON.stringify({ id, pairs: [], tokens }));
-      let colors: { id: string; colors: string[]; error?: string } | undefined;
-      await waitFor(async () => {
-        try { colors = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(response)).toString()); return colors?.id === id; }
-        catch { return false; }
-      }, `Missing rendered Event color report: ${id}`);
-      assert.equal(colors?.error, undefined);
-      return colors!.colors;
-    };
     const houseColors = roles.map(([, role]) => String(theme[role]));
     assert.equal(new Set(await report("event-house", houseColors)).size, roles.length);
     console.log("ok - rendered selector, Action key, qualifier and native property are distinct in the same Event");
@@ -941,6 +931,39 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     assert.equal(await editor.edit(edit => edit.replace(new vscode.Range(document.positionAt(0),
       document.positionAt(document.getText().length)), text)), true);
   };
+  if (rendered) {
+    const body = "<hson:event on:click local:go <>>";
+    const quoted = JSON.stringify(body).replace("hson:", "hson\\u003a");
+    const contextual = 'import { hsonLiveMap } from "hson-live";\r\nconst ordinary=' + quoted + ';\r\n'
+      + 'hsonLiveMap.create({bits:{parts:{card:{kind:"document",document:"<p hson:part event:a/>",events:{\r\n'
+      + 'a:' + quoted + ',\r\nb:`' + body + '`}}}}});';
+    await setSource(contextual);
+    await waitFor(async () => {
+      const tokens = await semantic();
+      return !tokens.has(contextual.indexOf(quoted) + 2)
+        && tokens.get(contextual.lastIndexOf(quoted) + 2)?.type === "hsonEventHead"
+        && tokens.get(contextual.lastIndexOf("\\u003a"))?.length === 6
+        && tokens.get(contextual.indexOf("`<") + 2)?.type === "hsonEventHead";
+    }, "Quoted and untagged Part Event semantics did not reach the native provider");
+    const settings = vscode.workspace.getConfiguration("editor", document);
+    const appearance = vscode.workspace.getConfiguration("hson.appearance", document);
+    const previousHighlighting = settings.inspect("semanticHighlighting.enabled")?.workspaceValue;
+    const previousAppearance = appearance.inspect("state")?.workspaceValue;
+    try {
+      await settings.update("semanticHighlighting.enabled", false, vscode.ConfigurationTarget.Workspace);
+      await appearance.update("state", { palettes: [], assignments: { all: "native" },
+        overrides: { all: { "event.action": { dark: { foreground: "#123456" } } } } }, vscode.ConfigurationTarget.Workspace);
+      // Force new authored offsets while the semantic provider is disabled.
+      await setSource("// ordinary string coloring\r\n" + contextual);
+      const text = document.getText(), first = text.indexOf("local:go", text.indexOf("a:" + quoted));
+      const last = text.lastIndexOf("local:go");
+      await report("event-appearance-without-semantics", ["#123456", "#123456"],
+        [first, last].map(at => ({ offset: at + "local:".length, length: 2 })));
+    } finally {
+      await appearance.update("state", previousAppearance, vscode.ConfigurationTarget.Workspace);
+      await settings.update("semanticHighlighting.enabled", previousHighlighting, vscode.ConfigurationTarget.Workspace);
+    }
+  }
   const quoted = '<hson:event on:click local:go x:bool="';
   const withEscapes = '<hson:event on:click local:go\r\n note:str="🧪\\\"ok" x:bool="';
   for (const [body, tail, hasQuote] of [
@@ -1774,6 +1797,31 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
   ]);
   await check("Existing angle closer survives Backspace", "structural-keys.ts", data + '`|>`;', [
     ["<", data + '`<|>`;'], [backspace, data + '`|>`;'],
+  ]);
+  for (const [input, key, output] of [
+    ["<row [\n      |]>", "]", "<row [\n  ]|>"],
+    ["<row [\n      |", "]", "<row [\n  ]|"],
+    ["<row <\n      |>>", ">", "<row <\n  >|>"],
+    ["<row <\n      |", ">", "<row <\n  >|"],
+  ] as const) {
+    await check("Line-leading closer insertion and overtype", "m03-closers.hson", input, [
+      [key, output, 1], [undo, input, 1], [redo, output, 1],
+    ]);
+  }
+  const authoredBrace = data + '`$|}`;';
+  const reusedBrace = data + '`${|}`;';
+  const previousDelete = editorSettings.inspect("autoClosingDelete")?.workspaceValue;
+  await editorSettings.update("autoClosingDelete", "always", vscode.ConfigurationTarget.Workspace);
+  try {
+    await check("Reused interpolation brace survives paired Backspace and undo", "ownership-keys.ts", authoredBrace, [
+      ["{", reusedBrace, 1], [backspace, authoredBrace, 1], [undo, reusedBrace, 1], [undo, authoredBrace, 1],
+    ]);
+  } finally {
+    await editorSettings.update("autoClosingDelete", previousDelete, vscode.ConfigurationTarget.Workspace);
+  }
+  const explicitDelete = { key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 };
+  await check("Explicit Delete removes a reused closer", "ownership-keys.ts", authoredBrace, [
+    ["{", reusedBrace, 1], [explicitDelete, data + '`${|`;', 1], [undo, reusedBrace, 1],
   ]);
   await check("Standalone root angle and paired Backspace", "structural-keys.hson", "|", [
     ["<", "<|>"], [backspace, "|"],

@@ -12,6 +12,12 @@ export async function build_hosted_bootstrap() {
   if (Object.keys(asset.metafile.inputs).some(path => /(?:node:|api\/livehost\/node|node_modules\/ws\/)/.test(path))) {
     throw new Error("Server dependencies entered the hosted browser asset.");
   }
+  // This file is independently served without its npm package's notice files.
+  for (const [path, input] of Object.entries(output.inputs)) {
+    if (input.bytesInOutput > 0 && (!path.startsWith("dist/") || path.includes("/node_modules/"))) {
+      throw new Error(`Review redistribution notices before including ${path} in the hosted browser asset.`);
+    }
+  }
   if (Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
     && /livemap\.document\.(?:composition|authoring)\.js$/.test(path))) {
     throw new Error("Document composition entered the hosted receiving asset.");

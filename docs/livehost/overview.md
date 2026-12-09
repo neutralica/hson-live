@@ -228,8 +228,8 @@ To migrate an ordinary page from `deliver_hosted_document`, return its Document
 directly and remove its per-request Session and capture code. Remove the module
 file read, asset route and transport registrations dedicated to that page.
 Keep any independently used explicit Echo transport and continuation setup.
-Applications that compose custom SSR responses can still select and encode their
-own captures.
+The [SSR delivery and continuation guide](../document-continuation.md#delivery-and-continuation)
+compares the paths and identifies the Session, response and client setup each owns.
 
 ## Long-lived connections
 

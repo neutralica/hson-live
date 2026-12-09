@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { create_hson_source_program, discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
 import { map_static_hson_range } from "../../../src/internal/embedded-hson/static-hson-source.js";
@@ -19,6 +20,8 @@ export type BindingSnapshot = Readonly<{
   sources: readonly PartBindingSources[];
   tags?: ReturnType<typeof discover_hson_tagged_templates>;
   calls?: ReturnType<typeof discover_static_from_hson_sources>;
+  partEventStarts?: readonly number[];
+  eventCandidates?: ReadonlyMap<number, ts.StringLiteralLike>;
   eventHighlights?: WeakMap<IGrammar, EventBodyCache<readonly HsonHighlight[]>>;
 }>;
 function standalone(source: string, map: (range: { start: number; end: number }) => PartSourceLocation | undefined,
@@ -54,6 +57,13 @@ function standalone(source: string, map: (range: { start: number; end: number })
 export class HsonBindingCache {
   private readonly documents = new Map<string, BindingSnapshot>();
   clear(): void { this.documents.clear(); }
+  withPartEvents(snapshot: BindingSnapshot, starts: readonly number[]): BindingSnapshot {
+    const previous = snapshot.partEventStarts ?? [];
+    if (previous.length === starts.length && previous.every((at, index) => at === starts[index])) return snapshot;
+    const updated = { ...snapshot, partEventStarts: starts };
+    this.documents.set(snapshot.document.uri, updated);
+    return updated;
+  }
   forget(uri: string): void { this.documents.delete(uri); }
   get(document: BindingDocument): BindingSnapshot {
     const previous = this.documents.get(document.uri);
@@ -93,8 +103,19 @@ export class HsonBindingCache {
           return mapped === undefined ? undefined : { file: fileName, ...mapped, precision: "exact" };
         }));
       }
+      // The local AST supplies cooked text and host coordinates. Only the
+      // authored project's same-revision Part facts can select a literal.
+      const eventCandidates = new Map<number, ts.StringLiteralLike>();
+      const file = program.getSourceFile(fileName);
+      const visit = (node: ts.Node): void => {
+        if (ts.isStringLiteralLike(node) && !ts.isTaggedTemplateExpression(node.parent) && node.text.includes("<")) {
+          eventCandidates.set(node.getStart(file), node);
+        }
+        ts.forEachChild(node, visit);
+      };
+      if (file) visit(file);
       const sameDocument = previous?.document.languageId === languageId && previous.document.fileName === fileName;
-      snapshot = { document, sources, tags, calls, eventHighlights: (sameDocument ? previous.eventHighlights : undefined) ?? new WeakMap() };
+      snapshot = { document, sources, tags, calls, eventCandidates, eventHighlights: (sameDocument ? previous.eventHighlights : undefined) ?? new WeakMap() };
     }
     this.documents.set(document.uri, snapshot);
     if (this.documents.size > 8) this.documents.delete(this.documents.keys().next().value!);

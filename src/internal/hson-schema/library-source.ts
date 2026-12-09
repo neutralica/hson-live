@@ -40,7 +40,7 @@ export function library_source_selection(expression: ts.Expression, checker: ts.
     checked = expression.arguments.length === 2;
   } else {
     const member = literal_member(expression, ts);
-    if (member === undefined || reserved.has(member.name)) return undefined;
+    if (member === undefined || is_reserved_selector_property(member.name)) return undefined;
     namespace = member.owner;
     library = ts.factory.createStringLiteral(member.name);
   }
@@ -60,6 +60,8 @@ const reserved = new Set([
   "__proto__", "arguments", "caller", "toString", "toLocaleString", "valueOf", "hasOwnProperty",
   "isPrototypeOf", "propertyIsEnumerable", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__",
 ]);
+
+export function is_reserved_selector_property(name: string): boolean { return reserved.has(name); }
 
 export function official_library_source(declaration: ts.Declaration, file: string): boolean {
   const path = hson_package_declaration_path(declaration.getSourceFile().fileName);

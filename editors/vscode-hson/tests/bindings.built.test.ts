@@ -1,3 +1,5 @@
+import ts from "typescript";
+import { create_schema_language_service } from "../src/schema-language-service.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -21,6 +23,40 @@ function snapshot(text: string, languageId = "hson", version = 1, uri = "untitle
 }
 const wrap = (body: string) => 'import { Hson } from "hson-live/hson";\nconst doc = Hson.document`' + body + '`;';
 const grammar = await load_hson_grammar(resolve(__dirname, ".."));
+check("Part Event literals receive exact cooked-to-host roles only at project-proven occurrences", () => {
+  const event = "<hson:event on:pointer:down local:go <>>";
+  const quoted = JSON.stringify(event).replace("hson:", "hson\\u003a");
+  const backtick = "`" + event.replace(" on:", "\r\n  on:") + "`";
+  const source = 'import { hsonLiveMap } from "hson-live";\r\n'
+    + 'const ordinary = ' + quoted + ';\r\n'
+    + 'hsonLiveMap.create({bits:{parts:{card:{kind:"document",document:"<p hson:part event:a/>",'
+    + 'events:{a:' + quoted + ',b:' + backtick + '}}}}});';
+  const root = resolve(__dirname, "../../..");
+  const file = resolve(root, "tests/m03-color-fixture.mts");
+  const options = { strict: true, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.NodeNext,
+    types: [], paths: { "hson-live": [resolve(root, "src/index.ts")] } };
+  const host: ts.LanguageServiceHost = { ...ts.sys, useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames, getCompilationSettings: () => options, getScriptFileNames: () => [file],
+    getScriptVersion: () => "1", getScriptSnapshot: path => {
+      const text = path === file ? source : ts.sys.readFile(path);
+      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+    }, getCurrentDirectory: () => root, getDefaultLibFileName: ts.getDefaultLibFilePath };
+  const service = create_schema_language_service(ts, ts.createLanguageService(host), host, resolve(root, "tsconfig.json"));
+  try {
+    const starts = service.partEventStarts(file, source);
+    assert.deepEqual(starts, [source.lastIndexOf(quoted), source.indexOf(backtick)]);
+    assert.deepEqual(service.partEventStarts(file, source + " "), []);
+    const document = { uri: file, fileName: file, text: source, languageId: "typescript", version: 1 };
+    cache.withPartEvents(cache.get(document), starts);
+    const spans = new AppearanceSpanCache(cache).get(grammar, document);
+    const pieces = (role: string) => spans.filter(span => span.role === role)
+      .map(span => source.slice(span.range.start, span.range.end));
+    assert.deepEqual(pieces("event.head"), ["hson", "event", "hson", "event"]);
+    assert.deepEqual(pieces("event.declarationColon"), ["\\u003a", ":"]);
+    assert.deepEqual(pieces("event.action"), ["go", "go"]);
+    assert.ok(spans.every(span => span.range.start > starts[0]!
+      && !/[\r\n]/.test(source.slice(span.range.start, span.range.end))));
+  } finally { service.dispose(); }
+});
 for (const language of ["hson", "markdown", "typescript", "typescriptreact"]) {
   const text = language === "hson" ? canonical : language === "markdown" ? '# Heading\n```hson\n' + canonical + '\n```\nOrdinary Markdown ^{blocks}' : wrap(canonical);
   const result = snapshot(text, language);

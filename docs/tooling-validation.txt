@@ -79,9 +79,10 @@ coverage, the SSR near-limit memory test, separate Chrome and HTTP/HTTP2
 delivery, packaging, and editor Node and graphical tests. The graphical routes
 exercise the bundled VS Code TypeScript SDK and locked workspace SDK, trust
 modes, strict native typing, installed VSIX, Appearance, scratchpad restart and
-legibility. The native result reports the exploratory reused-closer lifecycle
-separately from the required new-pair typing, cursor, Backspace and undo/redo
-assertions. The editor benchmark remains an explicit developer command.
+legibility. Native typing checks require Backspace to preserve a reused authored
+closer and remove a newly generated pair. The keyboard checks compare insertion
+and overtype indentation, caret positions and undo. The editor benchmark remains
+an explicit developer command.
 
 Reports are kept under:
 

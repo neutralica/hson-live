@@ -570,6 +570,24 @@ check("write key contexts reject recovered punctuation and modifiers", () => {
     assert.deepEqual(service.getSyntacticDiagnostics(file('app.ts')), [], input);
   }
 });
+check("static Part coordinates share write completions and invalid argument ranges", () => {
+  const prefix = imports + 'const map=maps.create({bits:{parts:{card:{kind:"document",document:Hson.document`<p hson:part str:x=%{label} "^{x}"/>`}}}});'
+    + 'const family=map.parts, scoped=family.must("bits"), alias=scoped.card; declare const key:string;';
+  for (const [method, known] of [
+    ["map.parts.bits.card.write", true], ["alias.write", true], ['map["parts"]["bits"]["card"]["write"]', true],
+    ['map.parts.must("bits").card.write', true], ['family.must("bits", undefined)["card"].write', true],
+    ["map.parts[key].card.write", false], ["map.parts.must(key).card.write", false], ["scoped[key].write", false],
+    ['({ must: () => scoped }).must("bits").card.write', false], ['family.must("bits")["snap"]["write"]', false],
+  ] as const) {
+    const declarations = method.includes('"snap"') ? prefix.replace('card:{kind:', 'snap:{kind:') : prefix;
+    const result = complete(declarations + method + '({ |});' + method + '({label:81});');
+    assert.deepEqual(result.labels, known ? ["label"] : [], method);
+    const issues = static_part_reference_diagnostics(collect_part_source_facts(ts, result.program), ts, result.program.getTypeChecker());
+    assert.deepEqual(issues.filter(issue => issue.code === "HSON_PART_ARGUMENT_INVALID")
+      .map(issue => result.text.slice(issue.start, issue.end)), known ? ["81"] : [], method);
+  }
+});
+
 check("write-key completion follows the selected Part across sibling and alternative edits", () => {
   for (const { name, source, kind } of part_write_target_cases) {
     const result = complete(source.replace('write({ });', 'write({ |});'));

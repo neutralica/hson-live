@@ -106,12 +106,13 @@ Continuation uses `activate_interactions` to derive listeners from the canonical
 
 ## Hosted continuation
 
-For hosted continuation, deliver the explicit `session.now({ html: "page" })`
-result and its credential separately. If a text carrier is needed, decode the whole hosted `now` composition, preserving `libs`, `local`,
-`initializerDigest`, and session binding together. Pass the cut,
-credential, transport, and existing root Element to `continue_hosted_document`.
-The document name is explicit in the HTML-bearing cut; a separate `document`
-name can select among multiple projected documents.
+For hosted continuation, render the page from `session.now({ html: "page" })`
+and deliver the authorized composition and credential separately. The optional
+SSR text codec preserves `libs`, `local`, `initializerDigest`, and the Session
+binding. Send the HTML as the response and supply the selected `document` name
+separately when using that codec. Pass the composition, credential, transport,
+and existing root Element to `continue_hosted_document`. An unencoded
+HTML-bearing capture already carries the selected name.
 
 Keep the session's local grants to independently owned Data Libraries. These
 seeds can carry a Schema, and a later current cut preserves their accepted
@@ -293,22 +294,34 @@ including CssManager's style host, is noncanonical infrastructure and may appear
 after that publication boundary; a later manager failure does not retroactively
 reject or roll back the successful continuation.
 
-## Ordinary hosted browser delivery
+## Delivery and continuation
 
-Return the selected Locus Document from a LiveHost route. LiveHost owns Session
-acquisition, capture, bootstrap delivery and the initial attachment lease.
-The browser receives the selected Document and authorized host-directed Events.
-Ordinary delivery excludes `local:` registrations during initial delivery,
-connected updates and recovery. LiveHost reports these omissions through
-its server diagnostics. Use explicit hosted continuation with
-`interactions.registerActions` when migrating a page that runs local Actions.
-See [ordinary Document delivery](livehost/overview.md#ordinary-document-delivery).
+| Path | Entry point | Setup ownership |
+| --- | --- | --- |
+| [Ordinary managed Document delivery](#ordinary-hosted-browser-delivery) | A LiveHost Node route serves or returns a Locus Document | The Node host acquires the Session, captures the page and serves both the matched browser module and its transport endpoints. |
+| [Explicit hosted SSR delivery](#explicit-hosted-ssr-delivery) | `deliver_hosted_document(session, now, { endpoint, module })` | The application creates the Session and HTML-bearing capture and serves the HTTP Echo endpoint and matched module. The helper emits the credential-bearing response and automatic bootstrap. |
+| [Explicit hosted continuation](#hosted-continuation) | `continue_hosted_document({ now, credential, transport, root, ... })` | The application delivers the capture and credential and invokes continuation in the browser with its own transport and existing DOM root. This path provides `interactions.registerActions` for app-local Actions. |
 
-For explicit delivery, import `deliver_hosted_document` from `hson-live/ssr`. Supply the original
+### Ordinary hosted browser delivery
+
+Return the selected Locus Document from a LiveHost route. LiveHost also owns
+the initial attachment lease. The browser receives the selected Document and
+authorized host-directed Events. Ordinary delivery excludes `local:`
+registrations during initial delivery, connected updates and recovery. LiveHost
+reports these omissions through its server diagnostics. A route using the
+Document's `.render` callable serves HTML. See
+[ordinary Document delivery](livehost/overview.md#ordinary-document-delivery).
+
+### Explicit hosted SSR delivery
+
+Import `deliver_hosted_document` from `hson-live/ssr`. Supply the original
 authorized HTML capture from an unattached, server-created Session and the
 origin-relative paths to the HTTP Echo endpoint and the matched module.
 
 ```ts
+import { deliver_hosted_document } from "hson-live/ssr";
+
+// Inside the application request handler, with its authorized Session.
 const now = session.now({ html: "page" });
 return deliver_hosted_document(session, now, {
   endpoint: "/_hson",
@@ -322,7 +335,7 @@ same package build. Delivery emits one external module script, checks relative
 base eligibility and marks the credential-bearing response private and no-store.
 A static response can serve the capture’s HTML directly.
 
-The script consumes its bounded ignition and leaves the DOM before exact adoption.
+The script consumes its bounded ignition and removes its script element before exact adoption.
 The hosted continuation owns startup immediately and publishes readiness after
 adoption, Mirror correspondence, CSS, authorized Event activation and current-cut
 synchronization. Absent JavaScript, a blocked asset or an unsuccessful startup

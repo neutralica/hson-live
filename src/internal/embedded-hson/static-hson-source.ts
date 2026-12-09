@@ -160,13 +160,20 @@ export function map_static_hson_point(source: StaticHsonSource, index: number): 
 export function map_static_hson_range(source: Pick<StaticHsonSource, "runtimeText" | "bodyRange" | "spans">, runtimeRange: HostSourceRange): HostSourceRange | undefined {
   const { start, end } = runtimeRange;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > source.runtimeText.length) return undefined;
-  if (start === end) {
-    if (start === source.runtimeText.length) return range(source.bodyRange.end, source.bodyRange.end);
-    const next = source.spans.find(span => span.runtimeRange.start <= start && start < span.runtimeRange.end);
-    return next === undefined ? undefined : range(next.hostRange.start, next.hostRange.start);
-  }
-  const overlaps = source.spans.filter(span => span.runtimeRange.start < end && span.runtimeRange.end > start);
-  const first = overlaps[0];
-  const last = overlaps.at(-1);
+  if (start === source.runtimeText.length) return range(source.bodyRange.end, source.bodyRange.end);
+  // Cooked spans cover the runtime string in order, including whole surrogate
+  // pairs. Highlighting queries many ranges from one correspondence.
+  const containing = (offset: number) => {
+    let left = 0, right = source.spans.length;
+    while (left < right) {
+      const middle = Math.floor((left + right) / 2);
+      if (source.spans[middle]!.runtimeRange.end <= offset) left = middle + 1;
+      else right = middle;
+    }
+    return source.spans[left];
+  };
+  const first = containing(start);
+  if (start === end) return first === undefined ? undefined : range(first.hostRange.start, first.hostRange.start);
+  const last = containing(end - 1);
   return first === undefined || last === undefined ? undefined : range(first.hostRange.start, last.hostRange.end);
 }

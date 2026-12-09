@@ -103,11 +103,11 @@ export type LiveHostActionDefinition<
   ? Readonly<{ args?: ActionArgumentContract<Schema, Required> }>
   : Readonly<{ args: ActionArgumentContract<Schema, Required> }>);
 
-type CatalogAction = ActionArgsOptions & (Readonly<{
+export type CatalogAction<Payload = never> = ActionArgsOptions & (Readonly<{
   target: "locus";
-  handler: (context: LocusActionContext, args: never) => LocusActionOutput;
-  authorize?: (context: LiveHostActionAuthorizationContext, args: never) => boolean | Promise<boolean>;
-}> | Readonly<{ target: "host"; handler: (context: LiveHostActionContext, args: never) => unknown; authorize?: never }>);
+  handler: (context: LocusActionContext, args: Payload) => LocusActionOutput;
+  authorize?: (context: LiveHostActionAuthorizationContext, args: Payload) => boolean | Promise<boolean>;
+}> | Readonly<{ target: "host"; handler: (context: LiveHostActionContext, args: Payload) => unknown; authorize?: never }>);
 
 export type LiveHostActionCatalog = Readonly<Record<string, CatalogAction>>;
 
