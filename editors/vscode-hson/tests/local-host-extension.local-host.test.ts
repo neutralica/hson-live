@@ -92,6 +92,20 @@ async function main(): Promise<void> {
     }
   };
   try {
+    if (process.argv.includes("--pilot")) {
+      const marker = join(root, "executed");
+      const builder = join(root, "restricted-builder.mjs");
+      writeFileSync(builder, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "ran");`);
+      buildCommand = `"${process.execPath}" "${builder}"`;
+      api.workspace.isTrusted = false;
+      assert.equal(await manager.start(folder.uri), false);
+      assert.ok(warnings.some(message => message.includes("Restricted Mode")));
+      assert.equal(buildCommandReads, 0, "Restricted Mode read the workspace build command");
+      assert.throws(() => readFileSync(marker), { code: "ENOENT" });
+      assert.ok(!states.includes("running"));
+      process.send?.({ witness: "restricted-adapter" });
+      return;
+    }
     // The build snapshots source before an explicit filesystem barrier. The
     // actual runner must serve the latest revision after the barrier opens.
     const builder = join(root, "build.mjs");

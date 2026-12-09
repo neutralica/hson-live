@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ESNext", "module": "NodeNext", "strict": true,
+    "exactOptionalPropertyTypes": true, "noUncheckedIndexedAccess": true,
+    "types": [], "noEmit": true
+  },
+  "files": ["consumer.ts"]
+}

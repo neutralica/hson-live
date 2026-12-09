@@ -8,7 +8,7 @@ const pause = ms => new Promise(done => setTimeout(done, ms));
 
 // A stage owns its POSIX process group. Verify that group is gone before another
 // stage inherits the workspace, including after a naturally successful exit.
-async function runChild(command, args, { cwd, env, log, native, timeout, supervise }) {
+export async function runChild(command, args, { cwd, env, log, native, timeout, supervise }) {
   const child = spawn(command, args, {
     cwd, env, detached: true,
     stdio: ["ignore", log, log, ...(native ? ["ipc"] : [])],
