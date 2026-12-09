@@ -34,7 +34,7 @@ for (const [path, expected] of [
 ]) {
   assert.equal(payloadHashes[path], sha256(await readFile(join(extension, expected))), "VSIX member " + path);
 }
-const result = { scope: "m07-vsix-v1", sha256: vsixSha256, version: manifest.version, mode,
+const result = { scope: mode === "--inspect" ? "m07-vsix-archive-v1" : "m07-vsix-installed-v1", sha256: vsixSha256, version: manifest.version, mode,
   assets: Object.keys(payloadHashes).length, standardLibraries: libs.length, profiles: [] };
 if (mode === "--inspect") {
   console.log(JSON.stringify({ ...result, status: "passed" }));

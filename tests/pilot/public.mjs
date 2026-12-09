@@ -7,36 +7,59 @@ import { LiveTree as NarrowTree } from "hson-live/livetree";
 import { Hson as NarrowHson, HsonDataValue } from "hson-live/hson";
 
 export async function publicSurface() {
-  const entries = [
-    ".", "./diagnostics", "./diagnostics/transform-test-oracle", "./diagnostics/universal-circuit",
-    "./echo", "./hosted-document/bootstrap", "./hson", "./livehost", "./livehost/node",
-    "./livemap", "./livemap/authoring", "./livemap/data", "./livetree", "./locus", "./locus/node",
-    "./mirror", "./number", "./ssr", "./transform",
-  ];
+  // Independent anchors from the public API map and the hosted browser entry convention.
+  const entries = {
+    ".": "LiveTree",
+    "./diagnostics": "create_live_trace_collector",
+    "./diagnostics/transform-test-oracle": "assertCanonicalClosure",
+    "./diagnostics/universal-circuit": "verify_universal_circuit",
+    "./echo": "EchoSyncError",
+    "./hosted-document/bootstrap": null,
+    "./hson": "Hson",
+    "./livehost": "hsonLiveHost",
+    "./livehost/node": "start_node_application_host",
+    "./livemap": "hsonLiveMap",
+    "./livemap/authoring": "documentAuthoring",
+    "./livemap/data": "hsonLiveMap",
+    "./livetree": "LiveTree",
+    "./locus": "bind_locus_http",
+    "./locus/node": "bind_node_locus_websocket",
+    "./mirror": "hsonMirror",
+    "./number": "hsonCalc",
+    "./ssr": "encode_ssr_bootstrap",
+    "./transform": "hsonTransform",
+  };
   const manifest = new URL("../package.json", import.meta.resolve("hson-live"));
   const { exports } = JSON.parse(readFileSync(manifest));
-  assert.deepEqual(Object.keys(exports).sort(), entries, "public package entrypoints");
-  const declarations = [];
-  for (const entry of entries) {
+  assert.deepEqual(Object.keys(exports).sort(), Object.keys(entries), "public package entrypoints");
+  const options = { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext };
+  const declarations = new Map();
+  for (const [entry, marker] of Object.entries(entries)) {
     const specifier = "hson-live" + entry.slice(1);
     const runtime = import.meta.resolve(specifier);
-    assert.ok(runtime.endsWith(".js"), specifier);
-    if (entry !== "./hosted-document/bootstrap") await import(specifier);
-    declarations.push(fileURLToPath(new URL(exports[entry].types, manifest)));
+    const resolution = ts.resolveModuleName(specifier, fileURLToPath(import.meta.url), options, ts.sys,
+      undefined, undefined, ts.ModuleKind.ESNext).resolvedModule;
+    assert.ok(resolution?.resolvedFileName.endsWith(".d.ts"), "NodeNext declaration for " + specifier);
+    declarations.set(resolution.resolvedFileName, [specifier, marker]);
+    if (marker === null) {
+      assert.match(runtime, /\/dist\/hosted-document\.js$/);
+      assert.match(resolution.resolvedFileName, /\/api\/continuation\/hosted-bootstrap\.d\.ts$/);
+    } else {
+      assert.ok(Object.hasOwn(await import(specifier), marker), specifier + " must export " + marker);
+    }
   }
-  const program = ts.createProgram(declarations, {
-    target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.NodeNext,
-  });
+  assert.equal(declarations.size, Object.keys(entries).length, "distinct public declaration entrypoints");
+  const program = ts.createProgram([...declarations.keys()], options);
   const checker = program.getTypeChecker();
-  for (const path of declarations) {
+  for (const [path, [specifier, marker]] of declarations) {
     const file = program.getSourceFile(path);
-    assert.ok(file, "public declaration " + path);
-    assert.ok(checker.getSymbolAtLocation(file), "public declaration module " + path);
-  }
-  for (const [specifier, name] of [["hson-live", "LiveTree"], ["hson-live/livemap", "hsonLiveMap"],
-    ["hson-live/locus", "bind_locus_http"], ["hson-live/ssr", "encode_ssr_bootstrap"],
-    ["hson-live/livehost/node", "start_node_application_host"]]) {
-    assert.ok(Object.hasOwn(await import(specifier), name), specifier + " must export " + name);
+    assert.ok(file, "public declaration " + specifier);
+    const module = checker.getSymbolAtLocation(file);
+    assert.ok(module, "public declaration module " + specifier);
+    const names = checker.getExportsOfModule(module).map(symbol => symbol.name);
+    if (marker === null) assert.deepEqual(names, [], "browser bootstrap is a side effect module");
+    else assert.ok(names.includes(marker), specifier + " declaration must export " + marker);
   }
   assert.equal(LiveTree, NarrowTree);
   assert.equal(Hson, NarrowHson);
@@ -57,7 +80,9 @@ function interchange() {
   const complete = { $_tag: "_hson_root", $_content: [leaf] };
   for (const value of [T.fromTrustedHtml("x"), T.fromJsonValue("x"), T.fromJson({ _hson_elem: ["x"] })]) {
     assert.deepEqual(plain(value.toNode()), complete, "complete HTML/JSON text has one primitive carrier");
-    assert.equal(value.toJson().value(), process.env.HSON_PILOT_CONTROL === "wrong-canonical" ? "wrong" : "x");
+    const projected = value.toJson().value();
+    assert.equal(process.env.HSON_PILOT_CONTROL === "wrong-canonical" ? "wrong" : projected, "x",
+      "complete HTML/JSON text projected the wrong canonical scalar");
   }
   const nested = { _hson_elem: [{ p: { _hson_elem: ["x"] } }] };
   assert.deepEqual(plain(T.fromTrustedHtml("<p>x</p>").toJson().value()), nested, "HTML producer keeps named content");

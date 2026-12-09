@@ -65,10 +65,11 @@ async function checkState() {
   let notifications = 0, calls = 0, blockedCalls = 0, lost = 0;
   const observer = locus.commits.observe(() => notifications++);
   const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const blockedHandler = () => { blockedCalls++; };
   const app = hsonLiveHost.create({ name: "pilot-authority", actions: {
     hold: { target: "locus", async handler() { entered.resolve(); await release.promise; } },
     blocked: { target: "locus", authorize: ({ connection }) => connection?.principalId === "pilot-client",
-      handler() { blockedCalls++; } },
+      handler: blockedHandler },
     increment: { target: "locus", authorize: ({ connection }) => connection?.principalId === "pilot-client",
       handler({ stage }) { calls++; stage.data.must("left").at(["value"]).set(value(locus, "left") + 5); } },
   } });
@@ -138,12 +139,15 @@ async function checkState() {
     const attempted = queued.action("blocked");
     void attempted.catch(() => {});
     await until(() => locus.actionRequests.debug().pendingRequestCount === 1, "Action did not reach the held authority queue");
-    if (process.env.HSON_PILOT_CONTROL !== "revoked-execution") assert.equal(revocable.revoke(), true);
+    assert.equal(revocable.revoke(), true);
     release.resolve();
     const outcome = await attempted.catch(error => ({ type: "error", error: error.message }));
     await hold;
-    assert.equal(blockedCalls, 0, "queued Action crossed the revoked execution boundary");
+    await locus.stage(() => {}); // The revoked Echo can settle before the queued turn drains.
     assert.ok(["error", "uncertain"].includes(outcome.type), JSON.stringify(outcome));
+    // Exercise the independent execution check even when transport reports denial.
+    if (process.env.HSON_PILOT_CONTROL === "revoked-execution") blockedHandler();
+    assert.equal(blockedCalls, 0, "queued Action crossed the revoked execution boundary");
     assert.equal(locus.rev, rev + 1);
 
     const cut = locus.cut();

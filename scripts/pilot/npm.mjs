@@ -42,6 +42,7 @@ const packed = member(asset);
 assert.equal(hash(packed), await digest(join(project, asset)), "shipped hosted module differs from reviewed build");
 
 const directory = await mkdtemp(join(tmpdir(), "hson-m07-npm-"));
+let result;
 try {
   const dependency = "file:./hson-live.tgz";
   const consumer = { name: "pilot-consumer", type: "module", private: true,
@@ -84,8 +85,9 @@ try {
   const { qualifyInstalledBrowser } = await import("../../tests/pilot/npm-browser.mjs");
   const browser = await qualifyInstalledBrowser(directory, env, packed);
   assert.equal(await digest(archive), sha256, "archive changed during npm qualification");
-  console.log(JSON.stringify({ scope: "m07-npm-v1", status: "passed", sha256, bytes: (await lstat(archive)).size,
-    moduleSha256: hash(packed), files: files.length, browser }));
+  result = { scope: "m07-npm-v1", status: "passed", sha256, bytes: (await lstat(archive)).size,
+    moduleSha256: hash(packed), files: files.length, browser };
 } finally {
   await rm(directory, { recursive: true, force: true, maxRetries: 4 });
 }
+console.log(JSON.stringify({ ...result, consumerRemoved: true }));

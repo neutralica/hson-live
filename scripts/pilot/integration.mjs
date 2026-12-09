@@ -23,8 +23,12 @@ const completed = (name, result) => !native.has(name) ||
   (result?.witness === name && (!host.has(name) || (Number.isSafeInteger(result.pid) && result.pid > 0)));
 
 function verifyRunner(cwd, commit) {
-  assert.equal(git(cwd, "hash-object", "--no-filters", fileURLToPath(import.meta.url)),
-    git(cwd, "rev-parse", commit + ":scripts/pilot/integration.mjs"), "pilot program must match the reviewed candidate");
+  for (const path of ["scripts/pilot/integration.mjs", "scripts/certify.mjs",
+    "scripts/validation-certification.mjs", "scripts/validation-job.mjs"]) {
+    const local = fileURLToPath(new URL("../../" + path, import.meta.url));
+    assert.equal(git(cwd, "hash-object", "--no-filters", local),
+      git(cwd, "rev-parse", commit + ":" + path), "pilot supervisor must match the candidate: " + path);
+  }
 }
 
 function git(cwd, ...args) {
@@ -98,6 +102,7 @@ export async function runCandidate(execute, npmScript, installFlags) {
 }
 
 export async function certifyPilot(target, { cwd = process.cwd(), reportRoot, cache, control } = {}) {
+  assert.ok(!control || reportRoot, "negative controls require an isolated receipt directory");
   const root = git(cwd, "rev-parse", "--show-toplevel");
   const { commit, tree } = identity(root, target);
   const directory = reportRoot ? resolve(reportRoot, commit) : receiptPath(root, commit);
@@ -154,7 +159,9 @@ export async function certifyPilot(target, { cwd = process.cwd(), reportRoot, ca
           !result.timedOut && cleaned && completed(name, completion);
         row.results.push({ name, command: args, status: passed ? "passed" : "failed", exit: result.code,
           signal: result.signal, cleaned, pid: result.processId, ms: Math.round(performance.now() - started),
-          completion, error: result.cleanupError ?? result.launchError ?? (result.timedOut ? "timed out" : undefined) });
+          completion, error: result.cleanupError ?? result.launchError ??
+            (result.timedOut ? "timed out" : result.leftover ? "owned descendants remained" :
+              result.code === 0 && !completed(name, completion) ? "missing positive completion" : undefined) });
         save();
         if (!passed) throw Error(name + " failed or did not report completion. See " + resolve(attempt, "run.log"));
       }
