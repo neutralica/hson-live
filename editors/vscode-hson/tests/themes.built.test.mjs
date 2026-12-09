@@ -493,6 +493,7 @@ await test("Editor themes", async () => {
     await symlink(fileURLToPath(new URL('../../../src', import.meta.url)), join(ownerFixtureRoot, 'src'), 'dir');
     for (const directory of ['scripts', 'src', 'syntaxes','palettes']) await mkdir(join(ownerFixture, directory));
     for (const relative of ['package.json', 'scripts/build.mjs', 'scripts/generate-themes.mjs', 'scripts/appearance-catalog.mjs',
+      'scripts/third-party-notices.mjs',
       'syntaxes/hson.tmLanguage.json', 'src/appearance.ts', 'src/appearance-model.ts', 'src/appearance-catalog.json', 'palettes/house.json', 'src/appearance-internals.ts', 'src/appearance-bindings.ts', 'src/appearance-branding.generated.ts'])
       await writeFile(join(ownerFixture, relative), await readFile(new URL('../' + relative, import.meta.url)));
     await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), join(ownerFixture, 'node_modules'), 'dir');
