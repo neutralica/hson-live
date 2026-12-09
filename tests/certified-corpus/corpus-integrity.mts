@@ -80,7 +80,5 @@ export function runCorpusIntegrityChecks(): number {
   atomic.hit(materializedCorpusCases.filter(isRejected).filter((entry) => entry.expectedRejection.code === "HSON_JSON_DUPLICATE_PROPERTY").every((entry) =>
     entry.expectedRejection.source !== undefined && entry.expectedRejection.path !== undefined
     && entry.expectedRejection.related?.[0]?.role === "first-declaration"), "24 decoded duplicate evidence");
-  const committed = await readFile("utf8");
-  assert.equal(committed, rendered, "committed review artifact must be current");
   return atomic.count;
 }

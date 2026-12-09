@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { runChild } from "../scripts/validation-job.mjs";
-import { promotionEligibility } from "../scripts/certify.mjs";
+import { certify, promotionEligibility } from "../scripts/certify.mjs";
 import { prepareCommit } from "../scripts/validation-certification.mjs";
 import { integrationPlan } from "../scripts/validation.mjs";
 
@@ -217,6 +217,13 @@ test("promotion uses only the latest complete exact result under the attempt loc
   write({ ...report, run: "attempt-later", status: "failed" });
   assert.equal(await eligible(), false);
   assert.ok(readFileSync(resolve(directory, report.run, "receipt.json")));
+  write(report);
+  const blockedPointer = resolve(directory, "latest.tmp");
+  mkdirSync(blockedPointer);
+  await assert.rejects(certify(commit, { cwd: repository }));
+  assert.equal(await eligible(), false, "failure to initialize an attempt supersedes the old pass");
+  assert.throws(() => readFileSync(resolve(directory, "latest")), { code: "ENOENT" });
+  rmSync(blockedPointer, { recursive: true });
   write(report);
   writeFileSync(file, "new target bytes\n");
   author("add", "--", "evidence.txt");

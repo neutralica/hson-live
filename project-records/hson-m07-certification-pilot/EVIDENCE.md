@@ -81,7 +81,10 @@ its archive-inspection scope.
 
 On cutover, the retained 73-phase baseline receipt verified successfully
 under the certifier extracted from its original commit. The new verifier
-refused to use it as current eligibility.
+refused to use it as current eligibility. Independent review caught an
+obsolete corpus read and a stale-pass risk during receipt initialization.
+The cutover removes the obsolete read and invalidates the previous
+latest pointer under the attempt lock before writing any new result.
 
 The active certifier writes new evidence in the Git common directory under
 `integration-reports/<commit>/<attempt>/`. The exact cutover result,

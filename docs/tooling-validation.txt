@@ -109,9 +109,9 @@ artifact-specific evidence and owner authorization.
 
 Manual authored-Hson review
 
-The focused corpus suite checks all accepted and rejected descriptors and
-the integrity of the generated review. Use npm run corpus:review to regenerate
-the review artifact explicitly. The human worksheet and its verdict ledger
+The focused corpus suite checks all accepted and rejected descriptors,
+descriptor integrity and deterministic review rendering. Use npm run
+corpus:review to regenerate the checked-in artifact explicitly. The human worksheet and its verdict ledger
 have separate manual verifiers. For a historical worksheet audit, populate
 the following path in a disposable checkout with its pinned bytes:
 

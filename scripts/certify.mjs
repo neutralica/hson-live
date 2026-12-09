@@ -22,9 +22,12 @@ function reportsAt(cwd, commit) {
   return resolve(git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"), "integration-reports", commit);
 }
 
-async function withAttemptLock(directory, action) {
+async function withAttemptLock(directory, action, { invalidate = false } = {}) {
   const active = resolve(directory, "active");
   mkdirSync(active, { mode: 0o700 });
+  // Leave the lock in place if invalidation itself fails. A previous pass
+  // must stay ineligible once a new attempt owns this commit.
+  if (invalidate) rmSync(resolve(directory, "latest"), { force: true });
   try { return await action(); }
   finally { rmdirSync(active); }
 }
@@ -106,8 +109,6 @@ export async function certify(target, { cwd = process.cwd(), offlineCache } = {}
     const job = superviseAttempt();
     let temporary, log;
     try {
-      // The latest pointer fails closed even if attempt initialization fails.
-      atomic(resolve(directory, "latest"), "pending\n");
       const attempt = mkdtempSync(resolve(directory, "attempt-"));
       const receipt = { scope, run: basename(attempt), ...candidate, startedAt: new Date().toISOString(),
         status: "running", offline: !!offlineCache, groups: [], processId: process.pid };
@@ -153,7 +154,7 @@ export async function certify(target, { cwd = process.cwd(), offlineCache } = {}
       console.log(receipt.status, resolve(attempt, "receipt.json"));
       return receipt.status === "passed" ? 0 : 1;
     } finally { job.close(); }
-  });
+  }, { invalidate: true });
 }
 
 async function checkWorkingTree(cwd) {
