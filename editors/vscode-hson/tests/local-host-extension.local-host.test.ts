@@ -92,7 +92,7 @@ async function main(): Promise<void> {
     }
   };
   try {
-    if (process.argv.includes("--pilot")) {
+    if (process.argv.includes("--ordinary")) {
       const marker = join(root, "executed");
       const builder = join(root, "restricted-builder.mjs");
       writeFileSync(builder, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "ran");`);

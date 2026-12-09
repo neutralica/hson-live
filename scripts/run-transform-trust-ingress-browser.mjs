@@ -8,8 +8,8 @@ import { join, resolve } from "node:path";
 import { build } from "esbuild";
 import { chromeIsolationArgs } from "./validation-host-flags.mjs";
 
-const pilot = process.argv.includes("--pilot");
-const engine = pilot ? "chrome" : process.env.HSON_TRANSFORM_TEST_BROWSER ?? "chrome";
+const ordinary = process.argv.includes("--ordinary");
+const engine = ordinary ? "chrome" : process.env.HSON_TRANSFORM_TEST_BROWSER ?? "chrome";
 if (engine !== "chrome" && engine !== "firefox") throw new Error("Expected chrome or firefox");
 const firefox = engine === "firefox";
 
@@ -26,7 +26,7 @@ await test("Native " + engine + " HTML trust ingress and DedicatedWorker", async
         "/Applications/Chromium.app/Contents/MacOS/Chromium", "google-chrome", "chromium"];
     for (const candidate of candidates) {
       if (candidate === undefined || (candidate.includes("/") && !existsSync(candidate))) continue;
-      if (pilot && candidate.startsWith("/") && existsSync(candidate)) return candidate;
+      if (ordinary && candidate.startsWith("/") && existsSync(candidate)) return candidate;
       if (spawnSync(candidate, ["--version"], { encoding: "utf8" }).status === 0) return candidate;
     }
     throw new Error("Transform trust-ingress acceptance requires " + engine + ".");
@@ -38,19 +38,19 @@ await test("Native " + engine + " HTML trust ingress and DedicatedWorker", async
   let completed;
   try {
     await copyFile(
-      resolve(repositoryRoot, pilot ? "tests/pilot/trust.html" : "tests/browser/transform-trust-ingress.acceptance.html"),
+      resolve(repositoryRoot, ordinary ? "tests/pilot/trust.html" : "tests/browser/transform-trust-ingress.acceptance.html"),
       join(fixtureRoot, "index.html"),
     );
     const bundleOptions = { bundle: true, format: "esm", platform: "browser", metafile: true };
     const [windowBuild, workerBuild] = await Promise.all([
       build({
         ...bundleOptions,
-        entryPoints: [resolve(repositoryRoot, pilot ? "tests/pilot/trust.mjs" : "tests/browser/transform-trust-ingress.entry.mjs")],
+        entryPoints: [resolve(repositoryRoot, ordinary ? "tests/pilot/trust.mjs" : "tests/browser/transform-trust-ingress.entry.mjs")],
         outfile: join(fixtureRoot, "bundle.js"),
       }),
       build({
         ...bundleOptions,
-        entryPoints: [resolve(repositoryRoot, pilot ? "tests/pilot/trust.mjs" : "tests/browser/transform-trust-ingress.worker.mjs")],
+        entryPoints: [resolve(repositoryRoot, ordinary ? "tests/pilot/trust.mjs" : "tests/browser/transform-trust-ingress.worker.mjs")],
         outfile: join(fixtureRoot, "worker.js"), conditions: ["worker"],
       }),
     ]);
@@ -60,14 +60,12 @@ await test("Native " + engine + " HTML trust ingress and DedicatedWorker", async
       throw new Error("Unexpected Window or worker XML reader condition");
     }
 
-    const control = pilot && process.env.HSON_PILOT_CONTROL;
     let reportResult;
     const browserResult = new Promise((resolveResult) => { reportResult = resolveResult; });
     server = createServer(async (request, response) => {
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
       if (url.pathname === "/__result") {
         response.writeHead(204).end();
-        if (control === "silent-browser") { console.log("Ignored browser result for the negative control"); return; }
         reportResult({ status: url.searchParams.get("status"), detail: url.searchParams.get("detail") });
         return;
       }
@@ -107,20 +105,19 @@ await test("Native " + engine + " HTML trust ingress and DedicatedWorker", async
     const browserClosed = once(browser, "close");
     void browserClosed.catch(() => {});
     await once(browser, "spawn");
-    if (pilot) console.log("Chrome main pid", browser.pid);
-    if (control === "interrupted-browser") browser.kill("SIGKILL");
+    if (ordinary) console.log("Chrome main pid", browser.pid);
     let stderr = "";
     browser.stderr.setEncoding("utf8");
     browser.stderr.on("data", (chunk) => { stderr += chunk; });
     const timed = new Promise((_, reject) => {
-      timeoutId = setTimeout(() => reject(new Error("Transform trust-ingress browser acceptance timed out.\n" + stderr)), control === "silent-browser" ? 4000 : 30_000);
+      timeoutId = setTimeout(() => reject(new Error("Transform trust-ingress browser acceptance timed out.\n" + stderr)), 30_000);
     });
     const exited = browserClosed.then(([code, signal]) => {
       throw Error(engine + " exited " + (signal ?? code) + " before reporting Transform trust-ingress acceptance.\n" + stderr);
     });
     const result = await Promise.race([browserResult, timed, exited]);
     if (result.status !== "pass") throw new Error(result.detail || "Transform trust-ingress browser acceptance failed.");
-    if (pilot && (result.detail !== "Window and Worker" || browser.exitCode !== null || browser.signalCode !== null)) {
+    if (ordinary && (result.detail !== "Window and Worker" || browser.exitCode !== null || browser.signalCode !== null)) {
       throw Error("Incomplete native Window and Worker result: " + JSON.stringify(result));
     }
     process.stdout.write(`Transform trust-ingress browser acceptance passed (${result.detail}).\n`);
@@ -135,5 +132,5 @@ await test("Native " + engine + " HTML trust ingress and DedicatedWorker", async
     if (server !== undefined) await new Promise((resolveClose) => server.close(resolveClose));
     await rm(fixtureRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-  if (pilot && completed) process.send?.({ witness: "window-and-worker", pid: browser.pid });
+  if (ordinary && completed) process.send?.({ witness: "window-and-worker", pid: browser.pid });
 });

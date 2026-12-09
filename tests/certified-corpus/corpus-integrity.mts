@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import {
   corpusCounts,
   corpusFamilyDefinitions,
   materializedCorpusCases,
 } from "./corpus-manifest.mts";
-import { CORPUS_REVIEW_ARTIFACT, renderCorpusReviewArtifact } from "./corpus-review.mts";
+import { renderCorpusReviewArtifact } from "./corpus-review.mts";
 import type { AcceptedCorpusCase, MaterializedCorpusCase, RejectedCorpusCase } from "./corpus-types.mts";
 
 class IntegrityAssertions {
@@ -44,7 +43,7 @@ function isRejected(entry: MaterializedCorpusCase): entry is RejectedCorpusCase 
   return entry.disposition === "reject";
 }
 
-export async function runCorpusIntegrityChecks(): Promise<number> {
+export function runCorpusIntegrityChecks(): number {
   const atomic = new IntegrityAssertions();
   const ids = materializedCorpusCases.map((entry) => entry.id);
   atomic.hit(new Set(ids).size === ids.length, "1 unique case IDs");
@@ -81,7 +80,7 @@ export async function runCorpusIntegrityChecks(): Promise<number> {
   atomic.hit(materializedCorpusCases.filter(isRejected).filter((entry) => entry.expectedRejection.code === "HSON_JSON_DUPLICATE_PROPERTY").every((entry) =>
     entry.expectedRejection.source !== undefined && entry.expectedRejection.path !== undefined
     && entry.expectedRejection.related?.[0]?.role === "first-declaration"), "24 decoded duplicate evidence");
-  const committed = await readFile(CORPUS_REVIEW_ARTIFACT, "utf8");
+  const committed = await readFile("utf8");
   assert.equal(committed, rendered, "committed review artifact must be current");
   return atomic.count;
 }

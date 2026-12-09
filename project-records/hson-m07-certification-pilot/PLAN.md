@@ -35,3 +35,17 @@ Run the ordinary exact check from the managed implementation checkout with `node
 Use `npm run pack:validation` after the reviewed root build, then `node scripts/pilot/npm.mjs <archive.tgz>`. Use the editor build and `npm run vscode:package:built` to produce the VSIX separately. Its inspector and installed journey share `node editors/vscode-hson/tests/integration/run-pilot-installed.mjs <archive.vsix>`, with `--inspect` or `--reserved` respectively. The latter follows the owner's explicit graphical reservation. It has two installer CLI calls, two workbenches, two isolated profile directories and one active renderer driver. Positive installed receipts require both profiles and cleanup.
 
 Fault injection is through the module API with an isolated `reportRoot`. Run a clean pass there first and check `pilotEligible`, then individually exercise `wrong-canonical`, `revoked-execution`, `silent-browser` and `interrupted-browser`. Check that the latest result is failed and the previously passing result is ineligible. For the moving-target control, run with a disposable ref, move it after preparation starts and require refusal after the full witness set. Copy each distribution before removing a notice or changing an asset. Check the appropriate archive-specific error and confirm the ordinary receipt remains eligible.
+
+## Owner-approved cutover
+
+The owner accepted the monitored locked-console result. The normal-use trial
+is deferred and remains unverified. The first exact hson-integration-v1
+result can qualify the cutover candidate. The 73-phase legacy schedule and
+per-phase continuation are retired from the live entrypoint. The historical
+reproduction instructions above apply to the pilot SHA. Use the current
+operating guide for the active policy. [Validation commands](../../docs/tooling-validation.txt)
+
+The two-profile installed VSIX qualification remains pending. Both the new
+qualification implementation and the established installed baseline and
+House capabilities remain available. The cutover requires no desktop
+reservation. Integration is a separate owner action.

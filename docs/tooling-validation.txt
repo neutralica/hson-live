@@ -1,176 +1,124 @@
 Working-tree validation
 
-From the repository root, use the installed root and editor dependencies and run:
+Install the locked root and editor toolchains and run the four-part gate:
 
+    npm ci
+    npm --prefix editors/vscode-hson ci
     npm run check
 
-The routine check runs required source, tool, test, editor and public entrypoint
-projects, HSON and Schema diagnostics, and native regression groups. It builds
-the root and editor once and builds the separate Schema fixtures and root tarball
-once. The routine browser checks exercise document CSS reconciliation and browser
-form state. Scoped SSR runs its Node, Worker and fresh-process paths. The stock
-tsserver check exercises the declared editor plugin and authored project. Ready
-groups continue after independent failures. A working-tree result is development
-evidence for the files and outputs used by that run.
+The working-tree command builds the root library and editor with the
+installed toolchains. Its result applies to the current files and outputs.
+It does not write a promotion receipt.
 
 Exact-commit certification
 
-Review the intended changes and make an ordinary local Git commit. From the
-repository root, certify the reviewed commit with:
+Review the candidate and commit it. Run both commands from its checkout:
 
-    npm run check:certify -- <commit-or-ref> --foreground-vscode
+    npm run check:certify -- <reviewed-sha>
+    npm run check:certify -- --verify-promotion <intended-target> <reviewed-sha>
 
-Use --foreground-vscode only after reserving an unlocked, exclusive console.
-Without it the desktop schedule stops before creating an attempt or changing
-the latest receipt. The current installed VS Code witnesses still need an
-isolated or reserved foreground session. Routine working-tree validation
-does not launch the VS Code integration routes.
+The first command uses a private detached checkout of the resolved commit
+and verifies the complete tracked tree before and after the witnesses. It
+installs the root and editor once from their lockfiles. To use an available
+npm cache offline, append --offline-cache <path> to the certification
+command. The exact checkout and its private scratch paths are removed on
+completion.
 
-Use the full commit SHA when it is available. The command resolves its argument
-once and runs the committed validation program in a private detached checkout.
-It records the commit and tree, verifies the tracked source, and checks the
-entire tree including files omitted by archive attributes. An unrelated edit or
-moving ref in the initiating checkout does not change the tested commit.
-The read-only promotionEligibility function in scripts/certify.mjs compares a
-successful full result, its required phase receipts and its tree with the
-current intended target. Use the validation program matching the target commit
-for this check. Artifact promotion requires its own authorization and a match
-to the tested archive digest.
+The four result groups cover public construction, interchange and types.
+They also cover local state, authority and recovery, real headless Chrome
+with SSR continuation and Window and Worker trust, and stock tsserver
+with the Restricted Mode adapter. Neither the build nor these witnesses needs an
+editor window or a release archive. Every attempt executes all required
+groups before it can pass. A failed witness stops the attempt.
 
-To continue the latest cleanly finalized attempt for an exact candidate, use
-the run directory name from its report:
+Reports use scope hson-integration-v1 and are written under:
 
-    npm run check:certify -- <commit-or-ref> --resume <run-id> --foreground-vscode
+    $(git rev-parse --git-common-dir)/integration-reports/<commit>/<attempt>/
 
-Use the committed certification program matching the candidate. A continuation
-starts with a fresh owned checkout and rebuilds its prerequisites. The root
-source project check and the source, full, dist, dist-full, dist-slow and packed
-Node families may retain positive evidence when their installed dependencies
-(including the editor's TypeScript where used), emitted bytes, archive digests
-and execution conditions match. The resource and resource-full Node phases
-always repeat the ordinary and near-limit SSR peak-RSS checks and other tests
-whose verdicts depend on wall-clock measurements. Graphical
-phases, including installed VSIX consumers, run
-again with the current prepared artifact. Unmatched, unsuccessful and blocked
-phases require fresh execution. The candidate's latest attempt controls
-continuation and promotion, including after a subsequent unsuccessful run.
-The receipt distinguishes executed phases from retained ones and identifies the
-original execution run. Keep each receipt in the continuation chain.
+receipt.json records the candidate commit and tree, preparation and witness
+results, tool versions, host completions and cleanup. run.log contains
+subprocess output and diagnostics. Each receipt lists the command for
+its recorded outcome. The latest attempt controls eligibility. A later failure supersedes an older passing attempt.
 
-A hard kill may leave an active-attempt directory named .active-<commit> in
-validation-reports. Confirm the invocation and its owned processes have ended
-and remove its orphaned checkout before removing that empty directory. A
-running or interrupted receipt cannot serve as a continuation parent. Use
-conventional full certification after recovering such an attempt.
+The verifier compares the target with the reviewed SHA, requires the
+same supervisor source, and checks the latest complete receipt for that
+commit and tree while holding the per-candidate attempt lock. Approval or
+integration changes Git state separately. Any later promotion transaction
+must revalidate under the same lock and compare-and-swap the target ref.
+The verifier itself leaves all Git refs untouched.
 
-Certification installs root and editor dependencies once each from their
-lockfiles and gives each build, fixture action and package one output owner.
-Prepared bytes are shared by readers. The tests that write or invalidate
-compiler evidence use private fixture projects. A failed setup or build blocks
-its own consumers. Other ready groups still run. The run selects installed
-Chrome, installed VS Code and an IPv4 loopback probe. The host drivers require
-their actual rendering, transport, editor and delivery results. The browser
-profiles use mock Keychain and disable background and updater activity. VS Code
-profiles use mock Keychain with in-memory secret storage. Workspace trust
-variants still use their respective trusted or Restricted workspaces.
+The owned child process group is checked for cleanup on exit, including on
+timeout or interruption. A process that deliberately creates its own
+session lies outside the group. A machine failure or hard kill can leave
+an active lock and a private checkout. The running receipt records the
+operator process ID and checkout path. Verify that the recorded invocation
+and test processes have stopped, then discard its owned scratch directory
+and empty active marker before starting a new complete attempt.
 
-The full selection runs the routine groups once and adds native full and packed
-coverage, the SSR near-limit memory test, separate Chrome and HTTP/HTTP2
-delivery, packaging, and editor Node and graphical tests. The graphical routes
-exercise the bundled VS Code TypeScript SDK and locked workspace SDK, trust
-modes, strict native typing, installed VSIX, Appearance, scratchpad restart and
-legibility. Native typing checks require Backspace to preserve a reused authored
-closer and remove a newly generated pair. The keyboard checks compare insertion
-and overtype indentation, caret positions and undo. The editor benchmark remains
-an explicit developer command.
+Historical receipts
 
-Reports are kept under:
+The hson-integration-v1 verifier accepts ordinary receipts from that policy.
+Earlier evidence stays in validation-reports and m07-integration in the
+Git common directory, with the original attempt pointers and lineage.
+Use the certifier or pilot reader from the receipt's recorded commit for
+historical validation. For a legacy certification.json, extract the
+recorded commit into a disposable directory and import scripts/certify.mjs
+from that directory. Call its original promotionEligibility(receipt,
+{ cwd: <repository>, target: <receipt.commit> }) with the live repository
+path so it can read the original Git common directory and continuation
+chain. This is read-only and does not execute the historical schedule.
+For an M07 pilot receipt, the reader at its commit is pilotEligible in
+scripts/pilot/integration.mjs.
 
-    $(git rev-parse --git-common-dir)/validation-reports/<unique-run>/
+Targeted checks
 
-certification.json records the fixed source identity, toolchain, host selection,
-phase outcomes, native file completion and output receipts. run.log contains
-the native test names, subprocess output and phase diagnostics. The result
-becomes successful only after required completion, checked source and removal
-of the invocation's checkout. A nonempty native file result must come from the
-selected file and reach the parent runner through its direct IPC channel. The
-remaining legacy tests use a narrow bridge for their own named cases and
-completed terminal. Native skips, incomplete results, unavailable host
-requirements, blocked work, interruption and unresolved process cleanup fail
-certification. Reports from interrupted or abruptly killed jobs can remain
-incomplete.
-
-Each command owns a POSIX process group. A cancellation, timeout, or surviving
-group is terminated and verified before reuse. The checkout, host profiles,
-npm caches and debug logs belong to that invocation. A process that deliberately
-creates its own session lies outside the process group. Preserve the terminal
-report and its log for the reviewed commit and clean up temporary checkout paths
-left by machine failure or SIGKILL before reuse.
-
-Targeted checks and prepared inputs
-
-Ordinary tests use tests/<name>.test.mts or tests/<name>.test.mjs.
-Add a file in the right family and register its actual named assertions with
-node:test. For a focused file or glob, run:
+Existing Node test families, direct browser and HTTP/HTTP2 commands, full
+stock tsserver fixtures, and the editor's native workbench checks are
+available for the subsystem under change. For a focused file or group:
 
     node scripts/run-node-tests.mjs --files 'tests/hson-array-index.test.mts'
     node scripts/run-node-tests.mjs --files 'tests/*equality.full.test.mts'
     node scripts/run-node-tests.mjs standalone
-
-The standalone suffix uses Node built-ins without npm dependencies. Use .dist
-for distribution consumers, .packed for tarball consumers, .fixtures for built
-Schema fixtures and .editor-dist for root and editor dependencies. Append -full
-to an output family for certification-only cases. The .full and .dist-slow
-families are also included in certification. Resource-sensitive files run in
-the separate serial resource and resource-full phases. Existing resource files
-keep their names for focused commands and corpus references. New files can use
-the .resource and .resource-full suffixes. The ordinary working-tree check
-includes the resource family.
-Browser, stock tsserver and
-HTTP/HTTP2 host drivers have direct npm test commands. To require strict
-native input in a direct editor run, use:
-
-    HSON_REQUIRE_NATIVE_TYPING=1 npm run test:editor-full
     HSON_REQUIRE_NATIVE_TYPING=1 npm run test:editor-typing
 
-Prepare the outputs a direct check uses:
+Use npm run build for compiled runtime output, declarations and Schema CLI.
+npm run build:schema-fixtures prepares Check tooling and Schema consumer
+fixtures. npm run build:editor and npm run build:editor-tests prepare the
+editor and its test bundles. The .dist, .packed, .fixtures, .editor-dist,
+.full and resource families remain selectable with the focused runner.
+Run the resource and browser-engine matrices for the affected changes and
+during periodic qualification. The editor benchmark is a developer command.
 
-    npm run build
+Separate distribution qualification
+
+Use a reviewed build to produce the artifact and pass its exact archive to
+its qualification procedure:
+
     npm run pack:validation
-    npm run build:schema-fixtures
-    npm run build:editor
-    npm run build:editor-tests
+    node scripts/pilot/npm.mjs tmp/validation-artifacts/hson-live.tgz
     npm run vscode:package:built
+    node editors/vscode-hson/tests/integration/run-pilot-installed.mjs <archive.vsix> --inspect
 
-The root build supplies runtime imports, compiled CLI and public declarations.
-The separate Schema fixture build supplies check:tests, check:schema-consumers,
-check:hson-diagnostics and fixture consumers. Editor test bundles are derived
-from tests/*.test.ts in the editor package. Its .built, .dist and .local-host
-suffixes supply the built editor, root distribution and live local-host groups.
-Integration test bundles retain their own launched entrypoints. The installed
-VSIX tests use the prepared archive. The editor benchmark is available with:
-
-    npm --prefix editors/vscode-hson run benchmark
-
-The committed-checkout and native completion controls run in the standalone
-group. They use only a private Git fixture, independent Node subprocesses and
-the actual process and completion policies.
-
+The npm qualifier checks an isolated install, CLI and declarations,
+required notices and the delivered browser module. The VSIX inspector
+checks archive bytes and contents. Installed VSIX qualification must observe
+both the trusted and Restricted profiles using --reserved during an explicit
+desktop reservation. The installed baseline and House paths remain available
+while this procedure awaits its first completed run. Publication requires
+artifact-specific evidence and owner authorization.
 
 Manual authored-Hson review
 
-The full Node selection checks the generated corpus review against the active
-corpus. The human worksheet and its verdict ledger have separate manual
-verifiers. The checked-in worksheet has changed since the historical SHA-256
-pin. For a historical worksheet audit, populate the following path in a
-disposable checkout with its pinned bytes:
+The focused corpus suite checks all accepted and rejected descriptors and
+the integrity of the generated review. Use npm run corpus:review to regenerate
+the review artifact explicitly. The human worksheet and its verdict ledger
+have separate manual verifiers. For a historical worksheet audit, populate
+the following path in a disposable checkout with its pinned bytes:
 
     git show 3b63e69ae06414e14371ea54f30aaf9cd9c86f6c:docs/contracts/authored-hson-review/01-authored-source-verdicts.md
 
-Run validate-authored-source-verdicts.mts from that checkout's root against the
-exported worksheet. The worksheet verifier accepts those exact bytes. The ledger
-verifier and generator require an exact mapping from the reviewed rows and
-amendments to the active corpus. That mapping still needs reconciliation for the
-element fragment and sequence, the runtime-QUID verdict, and the three raw
-quoted-string whitespace cases. The active corpus review can be regenerated
-independently through npm run corpus:review.
+Run validate-authored-source-verdicts.mts from that checkout's root against
+the exported worksheet. The ledger verifier and generator require an exact
+mapping from reviewed rows and amendments to the active corpus. That mapping
+still needs reconciliation for the element fragment and sequence, the
+runtime-QUID verdict, and the three raw quoted-string whitespace cases.

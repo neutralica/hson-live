@@ -70,3 +70,21 @@ The native failure fixture rejects the first real attachment HTTP operation with
 The legacy schedule at the reviewed candidate still produces the same 73 entries and requirements as integrated main. The pilot's eligibility check is advisory pending a serialized Git promotion transaction and owner-approved cutover.
 
 The exact VSIX archive is retained for the pending graphical qualification, along with the small ordinary and distribution receipts. It is 20,503,905 bytes in the project Git evidence directory at `.git/m07-integration/cdf706083bb5dcce125861635d108ab8d8e31e07/qualification/hson-language.vsix`. The producer, installed npm consumer, fault copies, control checkouts, browser profiles and working logs are disposable. The archive can be removed after the identified installed run is recorded.
+
+## Evidence after the cutover decision
+
+The owner accepted the locked-console pilot. The normal unlocked-use trial
+remains unverified and is deferred. The two-profile installed VSIX trial is
+still outstanding. Its archive, implementation and existing installed
+verification capabilities remain available. The static VSIX receipt keeps
+its archive-inspection scope.
+
+On cutover, the retained 73-phase baseline receipt verified successfully
+under the certifier extracted from its original commit. The new verifier
+refused to use it as current eligibility.
+
+The active certifier writes new evidence in the Git common directory under
+`integration-reports/<commit>/<attempt>/`. The exact cutover result,
+checkout cleanup, process starts and second-step promotion verification are
+recorded there. The pilot receipt and the earlier 73-phase archive still
+carry their original policies.

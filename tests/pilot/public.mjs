@@ -80,8 +80,7 @@ function interchange() {
   const complete = { $_tag: "_hson_root", $_content: [leaf] };
   for (const value of [T.fromTrustedHtml("x"), T.fromJsonValue("x"), T.fromJson({ _hson_elem: ["x"] })]) {
     assert.deepEqual(plain(value.toNode()), complete, "complete HTML/JSON text has one primitive carrier");
-    const projected = value.toJson().value();
-    assert.equal(process.env.HSON_PILOT_CONTROL === "wrong-canonical" ? "wrong" : projected, "x",
+    assert.equal(value.toJson().value(), "x",
       "complete HTML/JSON text projected the wrong canonical scalar");
   }
   const nested = { _hson_elem: [{ p: { _hson_elem: ["x"] } }] };

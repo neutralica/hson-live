@@ -149,7 +149,7 @@
     "check:hson-diagnostics": "node --import=tsx scripts/check-hson-diagnostics.mts",
     "check:schema-consumers": "node --import=tsx scripts/hson-schema.mts check --project tests/fixtures/hson-schema-mvp/tsconfig.json && node --import=tsx scripts/hson-schema.mts check --project tests/fixtures/hson-schema-document/tsconfig.json",
     "check:entrypoints": "tsc -p tests/entrypoints/tsconfig.public.json && tsc -p tests/entrypoints/tsconfig.hson-worker.json && tsc -p tests/entrypoints/tsconfig.transform-worker.json && tsc -p tests/entrypoints/tsconfig.livemap-worker.json && tsc -p tests/entrypoints/tsconfig.locus-worker.json && tsc -p tests/entrypoints/tsconfig.ssr-worker.json && tsc -p tests/entrypoints/tsconfig.livehost-node.json && tsc -p tests/entrypoints/tsconfig.livetree-browser.json",
-    "check": "env -u NODE_OPTIONS -u NODE_PATH node scripts/validation.mjs",
+    "check": "env -u NODE_OPTIONS -u NODE_PATH node scripts/certify.mjs --working-tree",
     "test:hosted-bootstrap-browser": "node scripts/run-hosted-bootstrap-browser.mjs",
     "test:schema-editor-tsserver": "node tests/schema-editor-tsserver.acceptance.mjs",
     "test:inline-style-browser": "node --import=tsx scripts/run-inline-style-browser.mjs",
