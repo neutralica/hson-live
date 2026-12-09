@@ -613,7 +613,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(appearanceEditor, vscode.commands.registerCommand("hson.openAppearance", () =>
     appearanceEditor.open().catch(error => { void vscode.window.showErrorMessage(`Hson Appearance: ${String(error)}`); })));
   context.subscriptions.push(start_workspace_diagnostics(host, publisher));
-  const semanticRefresh = new NativeSemanticRefresh();
+  const semanticRefresh = new NativeSemanticRefresh(bindingCache, document => { void appearanceEditor.refreshDecorations(document); });
   context.subscriptions.push(semanticRefresh,
     vscode.languages.registerDocumentSemanticTokensProvider(
       ["hson", "markdown"], {

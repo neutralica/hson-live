@@ -830,6 +830,24 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     }
     return tokens;
   };
+  const response = vscode.Uri.file(join(workspace, "binding-color-response.json"));
+  const report = async (id: string, foregrounds: readonly string[],
+    samples = roles.map(([spelling]) => ({ offset: document.getText().indexOf(spelling), length: spelling.length }))) => {
+    const tokens = samples.map(({ offset, length }, index) => {
+      const position = document.positionAt(offset);
+      const hex = foregrounds[index]!;
+      return { lineText: document.lineAt(position.line).text, character: position.character, length,
+        expected: `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(", ")})` };
+    });
+    await write(vscode.Uri.file(join(workspace, "binding-color-request.json")), JSON.stringify({ id, pairs: [], tokens }));
+    let colors: { id: string; colors: string[]; error?: string } | undefined;
+    await waitFor(async () => {
+      try { colors = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(response)).toString()); return colors?.id === id; }
+      catch { return false; }
+    }, `Missing rendered Event color report: ${id}`);
+    assert.equal(colors?.error, undefined);
+    return colors!.colors;
+  };
   if (rendered) {
     await waitFor(async () => {
       const tokens = await semantic();
@@ -840,23 +858,6 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     }, "Missing exact Event semantic roles");
     const theme = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(
       join(extensionPath, "themes", "hson-house-dark-color-theme.json")))).toString()).semanticTokenColors;
-    const response = vscode.Uri.file(join(workspace, "binding-color-response.json"));
-    const report = async (id: string, foregrounds: readonly string[]) => {
-      const tokens = roles.map(([spelling], index) => {
-        const position = document.positionAt(document.getText().indexOf(spelling));
-        const hex = foregrounds[index]!;
-        return { lineText: document.lineAt(position.line).text, character: position.character, length: spelling.length,
-          expected: `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(", ")})` };
-      });
-      await write(vscode.Uri.file(join(workspace, "binding-color-request.json")), JSON.stringify({ id, pairs: [], tokens }));
-      let colors: { id: string; colors: string[]; error?: string } | undefined;
-      await waitFor(async () => {
-        try { colors = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(response)).toString()); return colors?.id === id; }
-        catch { return false; }
-      }, `Missing rendered Event color report: ${id}`);
-      assert.equal(colors?.error, undefined);
-      return colors!.colors;
-    };
     const houseColors = roles.map(([, role]) => String(theme[role]));
     assert.equal(new Set(await report("event-house", houseColors)).size, roles.length);
     console.log("ok - rendered selector, Action key, qualifier and native property are distinct in the same Event");
@@ -934,8 +935,8 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     const body = "<hson:event on:click local:go <>>";
     const quoted = JSON.stringify(body).replace("hson:", "hson\\u003a");
     const contextual = 'import { hsonLiveMap } from "hson-live";\r\nconst ordinary=' + quoted + ';\r\n'
-      + 'hsonLiveMap.create({bits:{parts:{card:{kind:"document",document:"<p hson:part event:a/>",events:{a:'
-      + quoted + ',b:`' + body + '`}}}}});';
+      + 'hsonLiveMap.create({bits:{parts:{card:{kind:"document",document:"<p hson:part event:a/>",events:{\r\n'
+      + 'a:' + quoted + ',\r\nb:`' + body + '`}}}}});';
     await setSource(contextual);
     await waitFor(async () => {
       const tokens = await semantic();
@@ -944,6 +945,24 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
         && tokens.get(contextual.lastIndexOf("\\u003a"))?.length === 6
         && tokens.get(contextual.indexOf("`<") + 2)?.type === "hsonEventHead";
     }, "Quoted and untagged Part Event semantics did not reach the native provider");
+    const settings = vscode.workspace.getConfiguration("editor", document);
+    const appearance = vscode.workspace.getConfiguration("hson.appearance", document);
+    const previousHighlighting = settings.inspect("semanticHighlighting.enabled")?.workspaceValue;
+    const previousAppearance = appearance.inspect("state")?.workspaceValue;
+    try {
+      await settings.update("semanticHighlighting.enabled", false, vscode.ConfigurationTarget.Workspace);
+      await appearance.update("state", { palettes: [], assignments: { all: "native" },
+        overrides: { all: { "event.action": { dark: { foreground: "#123456" } } } } }, vscode.ConfigurationTarget.Workspace);
+      // Force new authored offsets while the semantic provider is disabled.
+      await setSource("// ordinary string coloring\r\n" + contextual);
+      const text = document.getText(), first = text.indexOf("local:go", text.indexOf("a:" + quoted));
+      const last = text.lastIndexOf("local:go");
+      await report("event-appearance-without-semantics", ["#123456", "#123456"],
+        [first, last].map(at => ({ offset: at + "local:".length, length: 2 })));
+    } finally {
+      await appearance.update("state", previousAppearance, vscode.ConfigurationTarget.Workspace);
+      await settings.update("semanticHighlighting.enabled", previousHighlighting, vscode.ConfigurationTarget.Workspace);
+    }
   }
   const quoted = '<hson:event on:click local:go x:bool="';
   const withEscapes = '<hson:event on:click local:go\r\n note:str="🧪\\\"ok" x:bool="';

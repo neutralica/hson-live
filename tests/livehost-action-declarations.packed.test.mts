@@ -108,6 +108,37 @@ import type { LiveHost, LiveHostActionCatalog, LiveHostCreateInput } from "hson-
 function wrap<A extends LiveHostActionCatalog>(options: LiveHostCreateInput<A>): LiveHost<A> {
   return hsonLiveHost.create(options);
 }
+function forward<A extends LiveHostActionCatalog>(actions: A): LiveHost<A> {
+  return hsonLiveHost.create({ name: "forward", actions });
+}
+// @ts-expect-error A misspelled configuration property is an error.
+hsonLiveHost.create({ name: "typo", actons: {} });
+// @ts-expect-error Catalogs are keyed records.
+hsonLiveHost.create({ name: "array", actions: [] });
+// @ts-expect-error A callable catalog cannot be captured.
+hsonLiveHost.create({ name: "function", actions: () => 123 });
+declare const possible: { required?: true; schema?: typeof Form };
+declare const spread: { args?: { required: true; schema: typeof Form } };
+declare const broadSchema: import("hson-live/hson").HsonSchema;
+hsonLiveHost.create({ name: "partial", actions: {
+  go: { target: "host", args: possible, handler(_ctx, payload) {
+    // @ts-expect-error The required flag can be absent.
+    payload.materialize();
+    // @ts-expect-error The schema can be absent.
+    payload?.materialize().label;
+  } },
+  exact: { target: "host", args: { schema: Form, required: true }, handler(_ctx, payload) {
+    const label: string = payload.materialize().label;
+    return label;
+  } },
+  forwarded: { ...spread, target: "host", handler(_ctx, payload) {
+    // @ts-expect-error The args record can be absent.
+    return payload.materialize().label;
+  } },
+  wide: { target: "host", args: { schema: broadSchema }, handler(_ctx, payload) {
+    return payload?.materialize();
+  } },
+} });
 declare const broad: LiveHostActionCatalog;
 const opaque: LiveHost = hsonLiveHost.create({ name: "pretyped", actions: broad });
 const explicit = hsonLiveHost.create<{ status: { target: "host"; handler: () => number } }>({

@@ -215,6 +215,10 @@ async function serverProbe(forwarder?: "before" | "after") {
       textHash: createHash("sha256").update(source).digest("hex"), requestId: "ordinary-part-event" });
     assert.ok(isRecord(eventPacket) && isRecord(eventPacket.body));
     assert.deepEqual(eventPacket.body.partEvents, [source.indexOf('"<hson:event')]);
+    const metadata = await send(NATIVE_SEMANTIC_COMMAND, { file: eventFile, partEventsOnly: true, textHash: eventPacket.body.textHash });
+    assert.ok(isRecord(metadata) && isRecord(metadata.body));
+    assert.deepEqual(metadata.body, { protocol: NATIVE_SEMANTIC_PROTOCOL, textHash: eventPacket.body.textHash,
+      revision: eventPacket.body.revision, partEvents: eventPacket.body.partEvents });
     for (let n = 0; n < 5; n++) {
       await send("reloadProjects", {});
       await verify();

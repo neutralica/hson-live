@@ -32,6 +32,9 @@ function isStrings(value: unknown): value is string[] {
 function uint(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 }
+export function valid_part_event_starts(value: unknown, length: number): value is number[] {
+  return Array.isArray(value) && value.every(at => uint(at) && at < length);
+}
 function splitsSurrogate(text: string, index: number): boolean {
   const before = text.charCodeAt(index - 1), after = text.charCodeAt(index);
   return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
@@ -99,7 +102,7 @@ export async function read_native_tokens(document: SemanticDocument, textLength:
       if (tokens === undefined) return undefined;
       if (!isRecord(response) || !isRecord(response.body)) return undefined;
       const starts: unknown = response.body.partEvents;
-      if (!Array.isArray(starts) || !starts.every(at => uint(at) && at < textLength)
+      if (!valid_part_event_starts(starts, textLength)
         || start !== 0 && starts.length !== 0) return undefined;
       if (start === 0) partEvents = starts;
       if (revision !== undefined && revision !== response.body.revision) return undefined;

@@ -577,9 +577,10 @@ check("static Part coordinates share write completions and invalid argument rang
     ["map.parts.bits.card.write", true], ["alias.write", true], ['map["parts"]["bits"]["card"]["write"]', true],
     ['map.parts.must("bits").card.write', true], ['family.must("bits", undefined)["card"].write', true],
     ["map.parts[key].card.write", false], ["map.parts.must(key).card.write", false], ["scoped[key].write", false],
-    ['({ must: () => scoped }).must("bits").card.write', false],
+    ['({ must: () => scoped }).must("bits").card.write', false], ['family.must("bits")["snap"]["write"]', false],
   ] as const) {
-    const result = complete(prefix + method + '({ |});' + method + '({label:81});');
+    const declarations = method.includes('"snap"') ? prefix.replace('card:{kind:', 'snap:{kind:') : prefix;
+    const result = complete(declarations + method + '({ |});' + method + '({label:81});');
     assert.deepEqual(result.labels, known ? ["label"] : [], method);
     const issues = static_part_reference_diagnostics(collect_part_source_facts(ts, result.program), ts, result.program.getTypeChecker());
     assert.deepEqual(issues.filter(issue => issue.code === "HSON_PART_ARGUMENT_INVALID")

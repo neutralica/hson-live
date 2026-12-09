@@ -30,6 +30,17 @@ export function register_native_semantic_tokens(typescript: typeof ts, info: ts.
         ? { response: { protocol: NATIVE_SEMANTIC_PROTOCOL, revision: semantic_revision(project) }, responseRequired: true }
         : absent;
     }
+    if (args.partEventsOnly === true) {
+      const project = service.getDefaultProjectForFile(file, true), script = service.getScriptInfoForNormalizedPath(file);
+      if (!project?.languageServiceEnabled || !script || typeof args.textHash !== "string") return absent;
+      const snapshot = script.getSnapshot();
+      if (snapshot.getLength() > SEMANTIC_DOCUMENT_LIMIT) return absent;
+      const text = snapshot.getText(0, snapshot.getLength());
+      if (createHash("sha256").update(text).digest("hex") !== args.textHash) return absent;
+      const starts = partEvents(project, file, text);
+      return { responseRequired: true, response: { protocol: NATIVE_SEMANTIC_PROTOCOL, revision: semantic_revision(project),
+        textHash: args.textHash, partEvents: starts } };
+    }
     if (typeof args.start !== "number" || typeof args.length !== "number"
       || !Number.isSafeInteger(args.start) || args.start < 0 || !Number.isSafeInteger(args.length) || args.length <= 0
       || args.length > NATIVE_REQUEST_LIMIT || typeof args.textHash !== "string" || typeof args.requestId !== "string") return absent;
@@ -69,9 +80,10 @@ export function register_native_semantic_tokens(typescript: typeof ts, info: ts.
       }
       if (!emitted) return absent;
     }
+    const starts = args.start === 0 ? partEvents(project, file, text) : [];
     return { responseRequired: true, response: { protocol: NATIVE_SEMANTIC_PROTOCOL, requestId: args.requestId,
       start: args.start, length: args.length, textHash, revision: semantic_revision(project),
-      partEvents: args.start === 0 ? partEvents(project, file, text) : [],
+      partEvents: starts,
       legend: { tokenTypes: nativeTokenTypes, tokenModifiers: nativeTokenModifiers }, data } };
   });
   sessions.add(session);

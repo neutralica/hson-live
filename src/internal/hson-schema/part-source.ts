@@ -24,6 +24,7 @@ import { read_part_member_source, validate_part_collection } from "../../api/liv
 import { parse_authored_document_library } from "../../api/livemap/livemap.document.quad-authoring.js";
 import { is_locus_document_action_name } from "../../api/locus/locus.document-actions.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
+import { is_reserved_part_member } from "../parts-facade.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
 import { PART_DECLARATION, is_part_scalar_qualifier, type PartArgumentKind, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, part_iterator_declaration, is_part_receiving_attribute, part_receiving_declaration, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
 import { library_source_admission, library_source_field_candidates, library_source_fields, is_object_literal_prototype_setter, is_reserved_selector_property, literal_member, official_library_constructor, official_library_source } from "./library-source.js";
@@ -1390,7 +1391,9 @@ function part_write_target(typescript: typeof ts, checker: ts.TypeChecker, sourc
     const member = literal_member(node, typescript);
     if (member !== undefined) {
       const parent = coordinate(member.owner, steps + 1, next);
-      if (!parent || parent.path.length === 1 && parent.path[0] === "parts" && is_reserved_selector_property(member.name)) return undefined;
+      if (!parent) return undefined;
+      if (parent.path[0] === "parts" && (parent.path.length === 1 && is_reserved_selector_property(member.name)
+        || parent.path.length === 2 && is_reserved_part_member(member.name))) return undefined;
       return { batch: parent.batch, path: [...parent.path, member.name] };
     }
     if (typescript.isCallExpression(node) && !node.questionDotToken) {

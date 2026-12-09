@@ -102,25 +102,24 @@ function http_method(method: string, append: (...routes: readonly LiveHostReques
   return construct;
 }
 
-// Infer the two payload facts from ordinary fields before contextualizing the
-// callbacks. Capture the entire catalog separately for names and host returns.
+// Map the entry properties independently so TypeScript learns the contract
+// before contextualizing its callbacks and retains optional property modifiers.
+type ActionFields<O> = { [K in keyof O]: { [P in keyof O[K]]: O[K][P] } };
+type PresentField<T, K extends string> = {} extends Pick<T, K & keyof T> ? undefined : T[K & keyof T];
 type DataSchema = HsonSchema<unknown, "data">;
-type SchemaFields<S> = { [K in keyof S]: { args?: { schema?: S[K] & DataSchema }; target: string } };
-type RequiredFields<R> = { [K in keyof R]: { args?: { required?: R[K] }; target: string } };
-type ContextualActions<S, R extends Record<keyof S, unknown>> = {
-  [K in keyof S]: CatalogAction<HsonDataValue<S[K] extends DataSchema ? S[K] : DataSchema>
-    | (R[K] extends true ? never : undefined)>;
-};
+type Payload<S, R> = HsonDataValue<S extends DataSchema ? S : DataSchema> | (R extends true ? never : undefined);
+type ContextualAction<Args> = CatalogAction<Payload<PresentField<Args, "schema">, PresentField<Args, "required">>>;
+type ContextualActions<O> = { [K in keyof O]: ContextualAction<PresentField<O[K], "args">> };
 type InvocationEntry<D extends CatalogAction> = (D extends { target: "host" }
   ? { target: "host"; handler: () => ReturnType<D["handler"]> } : { target: "locus"; handler: () => void })
   & (D extends { args: { required: true } } ? { args: { required: true } } : {});
-function create<const S extends object, const R extends Record<keyof S, unknown>, const A extends ContextualActions<S, R>>(
-  input: Omit<LiveHostCreateInput, "actions"> & { actions: A & SchemaFields<S> & RequiredFields<R> },
+function create<const O extends object, const A extends ContextualActions<O>>(
+  input: Omit<LiveHostCreateInput, "actions"> & { actions: A & ActionFields<O> & Record<string, unknown> },
 ): LiveHost<{ [K in keyof A]: InvocationEntry<A[K]> }>;
-// Retain the explicit and pretyped input surface. A concrete inline catalog
-// must satisfy its own contextual contract, including annotated callbacks.
-function create<const A extends LiveHostActionCatalog = {}, I extends LiveHostCreateInput<A> = LiveHostCreateInput<A>>(
-  input: I & LiveHostCreateInput<A> & (I extends { actions: infer E } ? string extends keyof E ? unknown : never : unknown),
+// Preserve explicitly typed catalogs and open-key generic forwarding. Closed
+// inline catalogs receive their per-entry contextual contracts above.
+function create<const A extends LiveHostActionCatalog = {}, const O extends object = Record<string, unknown>>(
+  input: LiveHostCreateInput<A> & { actions?: ActionFields<O> & (string extends keyof O ? unknown : never) },
 ): LiveHost<A>;
 function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInput<A>): LiveHost<A> {
   let requests: LiveHostRequestRoute[] | undefined;
