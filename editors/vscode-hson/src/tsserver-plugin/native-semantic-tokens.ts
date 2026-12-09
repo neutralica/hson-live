@@ -13,7 +13,8 @@ function semantic_revision(project: ts.server.Project): string {
   return identity + ":" + project.getProjectVersion();
 }
 
-export function register_native_semantic_tokens(typescript: typeof ts, info: ts.server.PluginCreateInfo): void {
+export function register_native_semantic_tokens(typescript: typeof ts, info: ts.server.PluginCreateInfo,
+  partEvents: (project: ts.server.Project, file: string, text: string) => number[]): void {
   const session = info.session;
   if (session === undefined || sessions.has(session)) return;
   session.addProtocolHandler(NATIVE_SEMANTIC_COMMAND, request => {
@@ -70,6 +71,7 @@ export function register_native_semantic_tokens(typescript: typeof ts, info: ts.
     }
     return { responseRequired: true, response: { protocol: NATIVE_SEMANTIC_PROTOCOL, requestId: args.requestId,
       start: args.start, length: args.length, textHash, revision: semantic_revision(project),
+      partEvents: args.start === 0 ? partEvents(project, file, text) : [],
       legend: { tokenTypes: nativeTokenTypes, tokenModifiers: nativeTokenModifiers }, data } };
   });
   sessions.add(session);

@@ -1,5 +1,7 @@
 import { is_browser_html_producer, type BrowserHtmlProducer } from "../../internal/browser-html-producer.js";
-import type { LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostApplicationContext, LiveHostHttpMethod,
+import type { HsonDataValue } from "../data/hson-data.js";
+import type { HsonSchema } from "../schema/hson-schema.js";
+import type { CatalogAction, LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostApplicationContext, LiveHostHttpMethod,
   LiveHostRequestResult, LiveHostRequestRoute } from "../../types/livehost.types.js";
 import { is_delivery_document, select_delivery_document, type DeliveryDocument,
   type HostedDocumentLocus, type SelectedDeliveryDocument } from "../../internal/delivery-document.js";
@@ -100,7 +102,27 @@ function http_method(method: string, append: (...routes: readonly LiveHostReques
   return construct;
 }
 
-function create<const A extends LiveHostActionCatalog = {}>(input: LiveHostCreateInput<A>): LiveHost<A> {
+// Infer the two payload facts from ordinary fields before contextualizing the
+// callbacks. Capture the entire catalog separately for names and host returns.
+type DataSchema = HsonSchema<unknown, "data">;
+type SchemaFields<S> = { [K in keyof S]: { args?: { schema?: S[K] & DataSchema }; target: string } };
+type RequiredFields<R> = { [K in keyof R]: { args?: { required?: R[K] }; target: string } };
+type ContextualActions<S, R extends Record<keyof S, unknown>> = {
+  [K in keyof S]: CatalogAction<HsonDataValue<S[K] extends DataSchema ? S[K] : DataSchema>
+    | (R[K] extends true ? never : undefined)>;
+};
+type InvocationEntry<D extends CatalogAction> = (D extends { target: "host" }
+  ? { target: "host"; handler: () => ReturnType<D["handler"]> } : { target: "locus"; handler: () => void })
+  & (D extends { args: { required: true } } ? { args: { required: true } } : {});
+function create<const S extends object, const R extends Record<keyof S, unknown>, const A extends ContextualActions<S, R>>(
+  input: Omit<LiveHostCreateInput, "actions"> & { actions: A & SchemaFields<S> & RequiredFields<R> },
+): LiveHost<{ [K in keyof A]: InvocationEntry<A[K]> }>;
+// Retain the explicit and pretyped input surface. A concrete inline catalog
+// must satisfy its own contextual contract, including annotated callbacks.
+function create<const A extends LiveHostActionCatalog = {}, I extends LiveHostCreateInput<A> = LiveHostCreateInput<A>>(
+  input: I & LiveHostCreateInput<A> & (I extends { actions: infer E } ? string extends keyof E ? unknown : never : unknown),
+): LiveHost<A>;
+function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInput<A>): LiveHost<A> {
   let requests: LiveHostRequestRoute[] | undefined;
   for (const route of input.requests ?? []) (requests ??= []).push(route);
   let ready = input.ready?.bind(input);

@@ -20,7 +20,7 @@ function document(text: string): SemanticDocument {
 const legend = { tokenTypes: nativeTokenTypes, tokenModifiers: nativeTokenModifiers };
 const request = { start: 0, length: 20, textHash: 'digest', requestId: 'request' };
 function packet(data: unknown, changes: Record<string, unknown> = {}) {
-  return { type: 'response', success: true, body: { protocol: NATIVE_SEMANTIC_PROTOCOL, ...request, revision: 'test:1', legend, data, ...changes } };
+  return { type: 'response', success: true, body: { protocol: NATIVE_SEMANTIC_PROTOCOL, ...request, revision: 'test:1', partEvents: [], legend, data, ...changes } };
 }
 
 async function run() {
@@ -52,7 +52,7 @@ async function run() {
   const long = document('x'.repeat(NATIVE_REQUEST_LIMIT + 20));
   const calls: number[] = [];
   const read = async (item: typeof request) => { calls.push(item.length); return packet([], item); };
-  assert.deepEqual(await read_native_tokens(long, NATIVE_REQUEST_LIMIT + 20, 'digest', 'request', read, () => false), { revision: 'test:1', tokens: [] });
+  assert.deepEqual(await read_native_tokens(long, NATIVE_REQUEST_LIMIT + 20, 'digest', 'request', read, () => false), { revision: 'test:1', partEvents: [], tokens: [] });
   assert.deepEqual(calls, [NATIVE_REQUEST_LIMIT, 20]);
   let changed = false;
   assert.equal(await read_native_tokens(doc, 20, 'digest', 'request', async () => { changed = true; return packet(valid); }, () => changed), undefined);
@@ -192,7 +192,8 @@ async function serverProbe(forwarder?: "before" | "after") {
       + 'import { Hson, hsonLiveMap as maps } from "hson-live";\n'
       + 'const keep: number = "bad";\n'
       + 'maps.create({bits:{parts:{card:{kind:"document",document:Hson.document`<button hson:part event:go/>`,'
-      + 'events:{go:Hson.event`<hson:event on:click local:go v:str=^{missing} <> >`}}}}});';
+      + 'events:{go:Hson.event`<hson:event on:click local:go v:str=^{missing} <> >`,'
+      + 'extra:"<hson:event on:click local:extra <> >"}}}}});';
     await mkdir(project);
     await writeFile(eventFile, source);
     await writeFile(join(project, "package.json"), '{"type":"module"}');
@@ -210,6 +211,10 @@ async function serverProbe(forwarder?: "before" | "after") {
         [{ kind: "diagnostic", file: eventFile }]);
     };
     await verify();
+    const eventPacket = await send(NATIVE_SEMANTIC_COMMAND, { file: eventFile, start: 0, length: source.length,
+      textHash: createHash("sha256").update(source).digest("hex"), requestId: "ordinary-part-event" });
+    assert.ok(isRecord(eventPacket) && isRecord(eventPacket.body));
+    assert.deepEqual(eventPacket.body.partEvents, [source.indexOf('"<hson:event')]);
     for (let n = 0; n < 5; n++) {
       await send("reloadProjects", {});
       await verify();

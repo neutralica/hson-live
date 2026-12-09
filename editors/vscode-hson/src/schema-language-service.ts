@@ -215,5 +215,13 @@ export function create_schema_language_service(typescript: typeof ts, service: t
     return { ...result, spans };
   };
   proxy.dispose = () => { completion.clear(); view.dispose(); service.dispose(); };
-  return Object.assign(proxy, { changedDiagnosticFiles: view.changed_diagnostic_files });
+  const partEventStarts = (file: string, text: string): number[] => {
+    const program = view.authoredService.getProgram();
+    const source = program?.getSourceFile(file);
+    if (!program || !source || source.text !== text) return [];
+    return [...view.part_facts(program).partEventLiterals]
+      .filter(literal => literal.getSourceFile() === source && !typescript.isTaggedTemplateExpression(literal.parent))
+      .map(literal => literal.getStart(source));
+  };
+  return Object.assign(proxy, { changedDiagnosticFiles: view.changed_diagnostic_files, partEventStarts });
 }

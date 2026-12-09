@@ -18,7 +18,7 @@ const defaultBindingCache = new HsonBindingCache();
  * Unavailable/invalid snapshots yield to VS Code's native range highlighting. */
 export async function document_semantic_tokens(
   document: vscode.TextDocument, cancellation: vscode.CancellationToken, grammar: Promise<IGrammar>,
-  bindings: HsonBindingCache = defaultBindingCache, refresh?: NativeSemanticRefresh,
+  bindings: HsonBindingCache = defaultBindingCache, refresh?: NativeSemanticRefresh, appearanceChanged?: () => void,
 ): Promise<vscode.SemanticTokens | undefined> {
   const version = document.version, text = document.getText();
   const stale = () => cancellation.isCancellationRequested || document.isClosed || document.version !== version;
@@ -40,8 +40,8 @@ export async function document_semantic_tokens(
       for (const token of binding_highlights(snapshot)) builder.push(new vscode.Range(document.positionAt(token.range.start), document.positionAt(token.range.end)), token.type, [...token.modifiers]);
       return stale() ? undefined : builder.build();
     }
-    const hson = embedded_binding_highlights(loaded, snapshot);
-    if (hson.length === 0) return undefined;
+    const embedded = embedded_binding_highlights(loaded, snapshot);
+    if (!embedded.length && !snapshot.eventCandidates?.size) return undefined;
     await vscode.extensions.getExtension("vscode.typescript-language-features")?.activate();
     if (stale()) return undefined;
     const textHash = createHash("sha256").update(text).digest("hex"), requestId = randomUUID();
@@ -49,9 +49,16 @@ export async function document_semantic_tokens(
     const native = await read_native_tokens(document, text.length, textHash, requestId, request =>
       vscode.commands.executeCommand<unknown>("typescript.tsserverRequest", NATIVE_SEMANTIC_COMMAND,
         { ...request, file: document.uri }, { lowPriority: true }, cancellation), stale);
-    if (stale() || bindings.get(snapshot.document) !== snapshot) return undefined;
-    if (observe?.(native?.revision) === false || native === undefined) return undefined;
+    if (stale()) return undefined;
+    const current = bindings.get(snapshot.document);
+    if (current.document !== snapshot.document) return undefined;
+    if (observe?.(native?.revision) === false) return undefined;
+    const updated = bindings.withPartEvents(current, native?.partEvents ?? []);
+    if (updated !== current) appearanceChanged?.();
+    if (native === undefined) return undefined;
     const builder = new vscode.SemanticTokensBuilder(hsonSemanticLegend);
+    const hson = embedded_binding_highlights(loaded, updated);
+    if (!hson.length) return undefined;
     let hsonIndex = 0;
     for (const token of native.tokens) {
       while (hsonIndex < hson.length && hson[hsonIndex]!.range.end <= token.start) hsonIndex++;
@@ -97,8 +104,12 @@ export class NativeSemanticRefresh implements vscode.Disposable {
       if (this.disposed || document.isClosed || document.version !== version) return false;
       if (order < state.order) return revision !== undefined && revision === state.revision;
       if (revision === undefined) {
+        // The latest failed request can withdraw its decorations. An older
+        // failure cannot clear proof already supplied by a later request.
+        state.order = order;
+        delete state.revision;
         state.attempted = true;
-        return false;
+        return true;
       }
       const changed = state.attempted && state.revision !== revision;
       state.order = order;

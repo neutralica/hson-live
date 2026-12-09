@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
 import { hson_event_host_fixture } from "../../../tests/fixtures/hson-event-host.mjs";
 
+import { runInNewContext } from "node:vm";
+import { Hson } from "../../../src/hson-authoring.js";
 import { tokenize_authored_document_library } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
 import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
@@ -1125,6 +1127,32 @@ check("local Part references pair through the production checkpoint and preserve
   assert.deepEqual(parse_authored_document_library(formatted.slice(formatted.indexOf('<main'), formatted.lastIndexOf('`'))).root,
     parse_authored_document_library(body).root);
   assert.equal(format(formatted), formatted);
+});
+
+check("inserting and overtyping a line-leading closer use the same local indentation", () => {
+  for (const [prefix, key, suffix] of [
+    ["<a [", "]", "]>"], ["<a <", ">", ">>"], ["<a «", "»", "»>"],
+  ] as const) for (const existing of [false, true]) {
+    const line = prefix + "\r\n      ";
+    const text = line + (existing ? suffix : "");
+    const plan = structural_input_plan(structural_editing_evidence("input.hson", "hson", text),
+      line.length, key, { insertSpaces: true, tabSize: 2 });
+    assert.ok(plan);
+    assert.equal(text.slice(0, plan.start) + plan.beforeCursor + "|" + plan.afterCursor + text.slice(plan.end),
+      prefix + "\r\n  " + key + "|" + (existing ? suffix.slice(1) : ""));
+  }
+});
+
+check("framed strings retain their source and decoded values across LF, CRLF and interpolation", () => {
+  for (const newline of ["\n", "\r\n"]) for (const hole of ["", "${word}"]) {
+    const body = ['"', "    alpha", "      beta" + hole, '  "'].join(newline);
+    const source = authored(body, "data");
+    const formatted = format(source);
+    assert.equal(formatted, source);
+    const literal = formatted.slice(formatted.indexOf("`"), formatted.lastIndexOf("`") + 1);
+    const value = runInNewContext("Hson.data.parse" + literal + ".materialize()", { Hson, word: "!" });
+    assert.equal(value, "alpha\n  beta" + (hole ? "!" : ""));
+  }
 });
 
 check("local structural gestures survive independent malformed regions", () => {

@@ -1172,24 +1172,19 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
       && !/[ \t\r\n}>]/.test(text[offset])) return undefined;
     return openingInput(offset, "{", text[offset] === "}" ? "" : "}");
   }
-  if (text.startsWith("/>", offset) && typed === "/" && layout.frames.some(frame => frame.end === offset && frame.closer === "/>")) {
-    return inputPlan(offset, "/", "", offset + 1);
-  }
-  if (text[offset] === typed && offset < region.bodyRange.end
-    && (layout.frames.some(frame => frame.end === offset && frame.closer === typed)
-      || typed === ">" && text[offset - 1] === "/" && layout.frames.some(frame => frame.end === offset - 1 && frame.closer === "/>"))) {
-    return inputPlan(offset, typed, "", offset + 1);
-  }
-  if (typed === "/") return undefined;
   const closerStart = typed === ">" && text[offset - 1] === "/" ? offset - 1 : offset;
+  const existing = text[offset] === typed && offset < region.bodyRange.end
+    ? layout.frames.find(frame => frame.end === closerStart
+      && (frame.closer === typed || frame.closer === "/>" && (typed === "/" || closerStart < offset)))
+    : undefined;
+  const end = existing ? offset + 1 : offset;
+  const overtype = existing ? inputPlan(offset, typed, "", end) : undefined;
+  if (typed === "/" && !existing) return undefined;
   const start = lineStart(text, closerStart);
-  if (start < region.bodyRange.start || !/^[ \t]*$/.test(text.slice(start, closerStart))) return undefined;
+  if (start < region.bodyRange.start || !/^[ \t]*$/.test(text.slice(start, closerStart))) return overtype;
   const frames = openFrames(layout, closerStart);
-  let depth = frames.length - 1;
-  while (depth >= 0) {
-    const opener = frames[depth].opener;
-    if (typed === ">" ? opener === "<" : typed === "]" ? opener === "[" : typed === "»" ? opener === "«" : opener === "{") break;
-    depth--;
-  }
-  return depth < 0 ? undefined : inputPlan(start, editingIndentation(region, options, depth) + text.slice(closerStart, offset) + typed, "", offset);
+  const opener = typed === "]" ? "[" : typed === "»" ? "«" : typed === "}" ? "{" : "<";
+  let depth = existing ? frames.indexOf(existing) : frames.length - 1;
+  while (depth >= 0 && frames[depth].opener !== opener) depth--;
+  return depth < 0 ? overtype : inputPlan(start, editingIndentation(region, options, depth) + text.slice(closerStart, offset) + typed, "", end);
 }

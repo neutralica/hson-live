@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
+import type ts from "typescript";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { linkPackedDependencies, unpackHson } from "./packed-hson.mjs";
@@ -96,4 +98,95 @@ app.actions.invoke("save", { label: "Ada" });
 app.actions.invoke("missing");
 `);
   run(join(root, "node_modules/typescript/bin/tsc"), "--project", "consumer.json", "--pretty", "false");
+
+  const inline = `
+import { hsonLiveHost } from "hson-live/livehost";
+import { Form } from "./out/forms.js";
+import { Status } from "./out/status.js";
+import type { HsonDataValue } from "hson-live/hson";
+import type { LiveHost, LiveHostActionCatalog, LiveHostCreateInput } from "hson-live/livehost";
+function wrap<A extends LiveHostActionCatalog>(options: LiveHostCreateInput<A>): LiveHost<A> {
+  return hsonLiveHost.create(options);
+}
+declare const broad: LiveHostActionCatalog;
+const opaque: LiveHost = hsonLiveHost.create({ name: "pretyped", actions: broad });
+const explicit = hsonLiveHost.create<{ status: { target: "host"; handler: () => number } }>({
+  name: "explicit", actions: { status: { target: "host", handler() { return 1; } } },
+});
+const explicitResult: Promise<number> = explicit.actions.invoke("status");
+const empty = hsonLiveHost.create({ name: "empty" });
+// @ts-expect-error No names are available on an empty catalog.
+empty.actions.invoke("unknown");
+// @ts-expect-error An annotated handler cannot substitute another schema for Form.
+hsonLiveHost.create({ name: "bad", actions: { save: { target: "locus", args: { schema: Form, required: true }, handler(_ctx: unknown, value: HsonDataValue<typeof Status>) { return value; } } } });
+// @ts-expect-error An optional contract cannot call a handler that requires a payload.
+hsonLiveHost.create({ name: "bad", actions: { save: { target: "host", args: { schema: Form }, handler(_ctx: unknown, value: HsonDataValue<typeof Form>) { return value; } } } });
+export const app = hsonLiveHost.create({ name: "inline", actions: {
+  save: { target: "locus", args: { schema: Form, required: true },
+    handler(writer, input) {
+      void writer.stage;
+      const label: string = input.materialize().label;
+      // @ts-expect-error Only the Form schema supplies fields here.
+      void input.materialize().count;
+      return label;
+    },
+    authorize(policy, form) {
+      return policy.connection?.principalId === form.materialize().label;
+    },
+  },
+  status: { target: "host", args: { schema: Status },
+    async handler(host, optional) {
+      // @ts-expect-error Optional payload needs narrowing.
+      void optional.materialize();
+      // @ts-expect-error A host handler has no writer.
+      void host.stage;
+      void host.applicationName;
+      return optional?.materialize().count;
+    },
+  },
+}});
+`;
+  write("inline.ts", inline);
+  const sdk: typeof ts = createRequire(import.meta.url)(process.env.HSON_TEST_HOST_TYPESCRIPT ?? "typescript");
+  const file = join(fixture, "inline.ts");
+  const options: ts.CompilerOptions = { target: sdk.ScriptTarget.ESNext, module: sdk.ModuleKind.NodeNext,
+    declaration: true, emitDeclarationOnly: true, strict: true, exactOptionalPropertyTypes: true, types: [] };
+  const service = sdk.createLanguageService({
+    ...sdk.sys, useCaseSensitiveFileNames: () => sdk.sys.useCaseSensitiveFileNames, getCompilationSettings: () => options, getScriptFileNames: () => [file],
+    getScriptVersion: () => "1", getScriptSnapshot: path => {
+      const source = sdk.sys.readFile(path);
+      return source === undefined ? undefined : sdk.ScriptSnapshot.fromString(source);
+    }, getCurrentDirectory: () => fixture, getDefaultLibFileName: sdk.getDefaultLibFilePath,
+  });
+  try {
+    const diagnostics = service.getSemanticDiagnostics(file);
+    assert.deepEqual(diagnostics.map(d => [d.code, sdk.flattenDiagnosticMessageText(d.messageText, " ")]), []);
+    for (const [prefix, member] of [["writer.", "stage"], ["input.", "materialize"], ["input.materialize().", "label"],
+      ["policy.", "connection"], ["form.", "materialize"], ["host.", "applicationName"], ["optional?.materialize().", "count"]]) {
+      const offset = inline.indexOf(prefix!) + prefix!.length;
+      assert.ok(service.getCompletionsAtPosition(file, offset, {})?.entries.some(entry => entry.name === member), prefix + member);
+    }
+    const emit = service.getEmitOutput(file, true);
+    assert.equal(emit.emitSkipped, false);
+    const declaration = emit.outputFiles.find(output => output.name.endsWith("inline.d.ts"));
+    assert.ok(declaration);
+    write("inline-api.d.ts", declaration.text);
+    write("inline-consumer.ts", `
+import { app } from "./inline-api.js";
+import type { Locus } from "hson-live/locus";
+declare const locus: Locus;
+const result: Promise<number | undefined> = app.actions.invoke("status");
+// @ts-expect-error Host result must retain its inferred type.
+const wrong: Promise<string> = app.actions.invoke("status");
+// @ts-expect-error Save belongs to a Locus.
+app.actions.invoke("save");
+// @ts-expect-error Required payload survives declaration emit.
+app.actions.invokeOn(locus, "save");
+// @ts-expect-error Catalog keys remain exact.
+app.actions.invoke("unknown");
+`);
+    const consumer = sdk.createProgram([join(fixture, "inline-consumer.ts")], options);
+    assert.deepEqual(sdk.getPreEmitDiagnostics(consumer).map(d => sdk.flattenDiagnosticMessageText(d.messageText, " ")), []);
+    console.log("Inline Action declarations and seven member completions passed on TypeScript " + sdk.version);
+  } finally { service.dispose(); }
 });

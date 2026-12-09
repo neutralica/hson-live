@@ -26,7 +26,7 @@ import { is_locus_document_action_name } from "../../api/locus/locus.document-ac
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
 import { PART_DECLARATION, is_part_scalar_qualifier, type PartArgumentKind, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, part_iterator_declaration, is_part_receiving_attribute, part_receiving_declaration, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
-import { library_source_admission, library_source_field_candidates, library_source_fields, is_object_literal_prototype_setter, literal_member, official_library_constructor, official_library_source } from "./library-source.js";
+import { library_source_admission, library_source_field_candidates, library_source_fields, is_object_literal_prototype_setter, is_reserved_selector_property, literal_member, official_library_constructor, official_library_source } from "./library-source.js";
 import { is_event_const_declaration, PartOwnershipWork, static_source_candidates } from "./source-candidates.js";
 import { annotated_data_schema_provenance, resolve_hson_schema_annotation } from "./schema-annotation.js";
 import { evaluate_static_schema_candidate } from "./candidate-evaluation.js";
@@ -190,6 +190,7 @@ export type PartSourceFacts = Readonly<{
   documents: readonly PartDocumentSource[];
   writes: readonly PartWriteSource[];
   actionDeclarations: readonly ActionDeclarationSource[];
+  partEventLiterals: ReadonlySet<EventLiteral>;
   inlineEventLiterals: ReadonlySet<EventLiteral>;
   eventOwners: ReadonlyMap<EventLiteral, ReadonlySet<ts.CallExpression>>;
   parsedEvents: ReadonlyMap<EventLiteral, EventSource>;
@@ -419,6 +420,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   const adjacent = new Map<ts.Expression, EventSources>();
   const contextual = new Map<ts.Expression, Map<EventSources, PartDocumentSource>>();
   const attachedLiterals = new Map<PartDocumentSource, readonly [EventLiteral, PartSourceLocation][]>();
+  const partEventLiterals = new Set<EventLiteral>();
   const inlineEventLiterals = new Set<EventLiteral>();
   const eventOwners = new Map<EventLiteral, Set<ts.CallExpression>>();
   const actionDeclarations: ActionDeclarationSource[] = [];
@@ -1136,7 +1138,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const visit = (node: ts.Node): void => {
       if (typescript.isTaggedTemplateExpression(node)) document(node);
       if (typescript.isCallExpression(node)) {
-        if (typescript.isPropertyAccessExpression(node.expression) && node.expression.name.text === "write") writeCalls.push(node);
+        if (literal_member(node.expression, typescript)?.name === "write") writeCalls.push(node);
         if (typescript.isPropertyAccessExpression(node.expression) && node.expression.name.text === "define"
           && typescript.isPropertyAccessExpression(node.expression.expression) && node.expression.expression.name.text === "actions") actionCalls.push(node);
         recordHostBinding(node);
@@ -1232,6 +1234,14 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                   ? alternatives(source, partOptions, work, depth + 2, link) : undefined;
                 if (source !== undefined && (evidence === undefined || work.exhausted)) {
                   evidence = alternatives(source, partOptions, new PartOwnershipWork(), 0, link);
+                }
+                if (family === "parts" && link && evidence?.lexicalCertain) {
+                  const document = evidence.documents[0];
+                  if (document?.producer === link.producer && document.definitionRoot
+                    && document.partDeclarations.length === 1 && document.partDeclarations[0]?.root
+                    && document.partDeclarations[0].issue === undefined) {
+                    for (const literal of link.events.literals) partEventLiterals.add(literal);
+                  }
                 }
                 return { fields, evidence, value };
               });
@@ -1362,14 +1372,14 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     actionDeclarations.push({ owner, domain: "local", name: name.text, location: location(call.arguments[0]!),
       ...actionContract(options && action_args_keys_valid([...options.keys()], "options") ? options.get("args") : undefined) });
   }
-  const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, inlineEventLiterals, eventIssues, eventLiterals, parsedEvents, eventAttachments };
+  const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, partEventLiterals, inlineEventLiterals, eventIssues, eventLiterals, parsedEvents, eventAttachments };
   sourceFacts.set(program, facts);
   return facts;
 }
 
 function part_write_target(typescript: typeof ts, checker: ts.TypeChecker, sources: Candidates, batches: readonly PartSourceBatch[], call: ts.CallExpression) {
-  if (!typescript.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "write" || call.arguments.length !== 1
-    || call.questionDotToken !== undefined || call.expression.questionDotToken !== undefined) return undefined;
+  const method = literal_member(call.expression, typescript);
+  if (method?.name !== "write" || call.arguments.length !== 1 || call.questionDotToken !== undefined) return undefined;
   const work = new PartOwnershipWork();
   const checked = sources.eligibility(work);
   const coordinate = (input: ts.Expression, steps = 0, depth = 0): { batch: PartSourceBatch; path: string[] } | undefined => {
@@ -1377,10 +1387,23 @@ function part_write_target(typescript: typeof ts, checker: ts.TypeChecker, sourc
     const inspected = sources.inspectExpression(input, work, depth);
     if (!inspected || !checked(input)) return undefined;
     const node = inspected.node, next = inspected.depth + 1;
-    if (typescript.isPropertyAccessExpression(node)) {
-      if (node.questionDotToken !== undefined) return undefined;
-      const parent = coordinate(node.expression, steps + 1, next);
-      return parent === undefined ? undefined : { batch: parent.batch, path: [...parent.path, node.name.text] };
+    const member = literal_member(node, typescript);
+    if (member !== undefined) {
+      const parent = coordinate(member.owner, steps + 1, next);
+      if (!parent || parent.path.length === 1 && parent.path[0] === "parts" && is_reserved_selector_property(member.name)) return undefined;
+      return { batch: parent.batch, path: [...parent.path, member.name] };
+    }
+    if (typescript.isCallExpression(node) && !node.questionDotToken) {
+      const selector = literal_member(node.expression, typescript);
+      if (selector?.name === "must") {
+        const [key] = node.arguments;
+        if (!key || !typescript.isStringLiteral(key) || node.arguments.length > 2) return undefined;
+        const parent = coordinate(selector.owner, steps + 1, next);
+        if (parent?.path.length !== 1 || parent.path[0] !== "parts") return undefined;
+        const declaration = checker.getResolvedSignature(node)?.getDeclaration();
+        return declaration && official_library_source(declaration, "library-selectors.types")
+          ? { batch: parent.batch, path: ["parts", key.text] } : undefined;
+      }
     }
     if (typescript.isIdentifier(node)) {
       const binding = immutable_source_declaration(typescript, checker, node, checked);
@@ -1390,7 +1413,7 @@ function part_write_target(typescript: typeof ts, checker: ts.TypeChecker, sourc
     const batch = batches.find(batch => batch.call === node && batch.eligible);
     return batch === undefined ? undefined : { batch, path: [] };
   };
-  const owner = coordinate(call.expression.expression);
+  const owner = coordinate(method.owner);
   if (owner === undefined || owner.path.length !== 3 || owner.path[0] !== "parts") return undefined;
   const libraries = owner.batch.libraries.filter(library => library.name === owner.path[1] && library.family === "parts");
   const library = libraries.length === 1 ? libraries[0] : undefined;
@@ -1412,8 +1435,7 @@ export function part_write_context(typescript: typeof ts, program: ts.Program, f
   let call: ts.CallExpression | undefined;
   const visit = (node: ts.Node): void => {
     if (node.getStart(file) > offset || node.end < offset) return;
-    if (typescript.isCallExpression(node) && typescript.isPropertyAccessExpression(node.expression)
-      && node.expression.name.text === "write" && node.arguments.length === 1
+    if (typescript.isCallExpression(node) && literal_member(node.expression, typescript)?.name === "write" && node.arguments.length === 1
       && typescript.isObjectLiteralExpression(node.arguments[0]!) && node.arguments[0]!.getStart(file) < offset && offset < node.arguments[0]!.end) call = node;
     typescript.forEachChild(node, visit);
   };

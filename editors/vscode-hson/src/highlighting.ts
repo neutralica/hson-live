@@ -9,7 +9,7 @@ import { loadWASM, OnigScanner, OnigString } from "vscode-oniguruma";
 import { discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import type { HostSourceRange } from "../../../src/internal/embedded-hson/embedded-hson-source.js";
 import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
-import { map_static_hson_range } from "../../../src/internal/embedded-hson/static-hson-source.js";
+import { map_static_hson_range, static_hson_literal_correspondence } from "../../../src/internal/embedded-hson/static-hson-source.js";
 import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { EventBodyCache, type ReuseEventBody } from "./event-body-cache.js";
 import { event_token_type, schema_token_classification, hsonTypeForScope, hsonModifiersForScopes, type HsonTokenType } from "./appearance-internals.js";
@@ -85,7 +85,10 @@ export function embedded_binding_highlights(grammar: IGrammar, snapshot: Binding
   const cached = embeddedHighlights.get(snapshot);
   if (cached?.grammar === grammar) return cached.tokens;
   const { fileName, text } = snapshot.document;
-  const tokens = overlay_binding_highlights(hson_highlights(grammar, fileName, text, snapshot), binding_highlights(snapshot));
+  const lexical = hson_highlights(grammar, fileName, text, snapshot);
+  const contextual = contextual_event_highlights(grammar, snapshot, snapshot.partEventStarts ?? []);
+  const tokens = overlay_binding_highlights(contextual.length ? overlay_binding_highlights(lexical, contextual) : lexical,
+    binding_highlights(snapshot));
   embeddedHighlights.set(snapshot, { grammar, tokens });
   return tokens;
 }
@@ -115,6 +118,22 @@ function event_highlights(grammar: IGrammar, body: string, prefixLength: number)
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, scopes: [], modifiers: [] }));
   });
   return overlay_binding_highlights(hson_literal_highlights(grammar, body, false), overlay);
+}
+
+export function contextual_event_highlights(grammar: IGrammar, snapshot: BindingSnapshot, starts: readonly number[]): readonly HsonHighlight[] {
+  const { text } = snapshot.document;
+  const tokens: HsonHighlight[] = [];
+  for (const start of starts) {
+    const literal = snapshot.eventCandidates?.get(start);
+    if (!literal) continue;
+    const source = static_hson_literal_correspondence(text, literal.getSourceFile(), literal);
+    if (!source) continue;
+    for (const token of event_highlights(grammar, source.runtimeText, source.runtimeText.length)) {
+      const range = map_static_hson_range(source, token.range);
+      if (range) for (const piece of physical_line_ranges(text, range)) tokens.push({ ...token, range: piece });
+    }
+  }
+  return tokens.sort((a, b) => a.range.start - b.range.start);
 }
 
 function schema_highlights(grammar: IGrammar, body: string, prefixLength = body.length): readonly HsonHighlight[] {

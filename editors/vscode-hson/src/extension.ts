@@ -156,7 +156,7 @@ export function activate(context: vscode.ExtensionContext): void {
       return true;
     }
     let ownership = generatedInputs.get(document);
-    if (ownership === undefined && edits.some(edit => edit.generated?.closer)) {
+    if (ownership === undefined && edits.some(edit => edit.generated !== undefined)) {
       ownership = new StructuralInputOwnership(document.version);
       generatedInputs.set(document, ownership);
     }
@@ -193,8 +193,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const eligible = editor !== undefined && language !== undefined && editor.selections.every(selection => selection.isEmpty);
     const smartEnter = eligible && newlinePlans(editor, language).some(plan => plan !== undefined);
     const deletion = eligible ? pairDeletionPlans(editor) : [];
-    const pairDeletion = deletion.every(plan => plan !== undefined)
-      && deletion.some(plan => plan !== undefined && plan.end - plan.start > 1);
+    const pairDeletion = deletion.length > 0 && deletion.every(plan => plan !== undefined);
     void vscode.commands.executeCommand("setContext", "hson.structuralEnter", smartEnter);
     // A document change can precede its caret update. Keep Event Backspace
     // routed through the pending gesture until both have been acknowledged.
@@ -265,6 +264,12 @@ export function activate(context: vscode.ExtensionContext): void {
         const snippet = editor.selections.length === 1
           ? structural_typing_snippet(evidence, document.offsetAt(editor.selection.active), typed) : undefined;
         if (snippet !== undefined) {
+          if (snippet === "{$0") {
+            const offset = document.offsetAt(editor.selection.active);
+            await applyStructuralInput(editor, [{ start: offset, end: offset, beforeCursor: "{", afterCursor: "",
+              generated: { opener: "{", closer: "" } }]);
+            return;
+          }
           await editor.insertSnippet(new vscode.SnippetString(snippet), editor.selection, { undoStopBefore: true, undoStopAfter: true });
           return;
         }
@@ -290,7 +295,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("hson.deleteLeft", () => runInput(async editor => {
       if (editor !== undefined) {
         const plans = pairDeletionPlans(editor);
-        if (plans.some(plan => plan !== undefined && plan.end - plan.start > 1) && await applyStructuralInput(editor, plans)) return;
+        if (await applyStructuralInput(editor, plans)) return;
       }
       await vscode.commands.executeCommand("deleteLeft");
     })),
@@ -617,7 +622,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.languages.registerDocumentSemanticTokensProvider(
       ["typescript", "typescriptreact"], {
         onDidChangeSemanticTokens: semanticRefresh.onDidChangeSemanticTokens,
-        provideDocumentSemanticTokens: (document, cancellation) => document_semantic_tokens(document, cancellation, grammar, bindingCache, semanticRefresh),
+        provideDocumentSemanticTokens: (document, cancellation) => document_semantic_tokens(document, cancellation, grammar, bindingCache,
+          semanticRefresh, () => { void appearanceEditor.refreshDecorations(document); }),
       }, hsonSemanticLegend));
   // TS/TSX islands retain host string metadata, so native bracket colors cannot
   // see them. Standalone Hson and Markdown continue using native colorization.
