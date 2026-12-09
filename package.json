@@ -175,6 +175,7 @@
     "test:livehost-node-http2": "node --import=tsx tests/livehost-node-http2.acceptance.mts",
     "test:livehost-node-hosting": "node --import=tsx tests/livehost-node-hosting.acceptance.mts",
     "check:certify": "env -u NODE_OPTIONS -u NODE_PATH node scripts/certify.mjs",
+    "check:extended": "env -u NODE_OPTIONS -u NODE_PATH node scripts/check-extended.mjs",
     "test:livetree-form-properties-browser": "node scripts/run-livetree-form-properties-browser.mjs",
     "test:editor-node-standalone": "node scripts/run-node-tests.mjs --editor standalone",
     "test:editor-node": "node scripts/run-node-tests.mjs --editor source",

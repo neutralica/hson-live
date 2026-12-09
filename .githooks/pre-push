@@ -1,0 +1,2 @@
+#!/bin/sh
+exec env -u NODE_OPTIONS -u NODE_PATH node "$(dirname "$0")/../scripts/pre-push.mjs"

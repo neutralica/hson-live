@@ -55,6 +55,74 @@ operator process ID and checkout path. Verify that the recorded invocation
 and test processes have stopped, then discard its owned scratch directory
 and empty active marker before starting a new complete attempt.
 
+Extended verification
+
+After installing the root and editor lockfiles as above, run:
+
+    npm run check:extended
+
+The command builds the library, editor and editor test bundles once.
+It checks public TypeScript entrypoints, the authored corpus and Binary
+representation, QUID boundaries, scoped composition and replay, identity,
+Action receipts and recovery fencing, LiveHost delivery, compiler watch,
+native Chrome parser, CSS, forms and continuation, HTTP/1 completion and
+HTTP/2, and the full stock-tsserver, editor Node and local-host checks.
+Native test commands must report every selected result. The process
+supervisor bounds each command and checks process cleanup. All of these
+witnesses can run with the console locked. This command checks the files
+and dependencies in the current checkout.
+
+Main push guard
+
+After updating the primary local main checkout to a reviewed revision
+that carries the hook, inspect the existing hook configuration and
+activate the tracked executable from that stable checkout:
+
+    git config --show-origin --get core.hooksPath
+    git config --local core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"
+
+An absolute path uses the same hook when a push is initiated from another
+branch or linked worktree. This local setting selects the hook directory
+for the repository. Preserve any other required local hooks when changing
+the setting. Each separate clone needs its own activation. Confirm that
+the configured pre-push file is executable and keep the primary hook
+checkout available. A relative .githooks path follows the initiating
+checkout, where older branches can lack the hook.
+
+The guard uses the object ID Git supplies on standard input for the
+destination refs/heads/main. This includes pushes from a different local
+branch to remote main. It rejects deletion of remote main and leaves
+other destinations outside its scope. For a main update, it creates an
+exact disposable checkout, verifies the ordinary receipt, installs from
+both lockfiles, runs extended verification and rechecks eligibility.
+The installed hook supplies the policy and verifies that the outgoing
+supervisor and extended plan match it. All build and test inputs come
+from the outgoing checkout. To adopt a reviewed policy change, update
+the primary hook checkout before using it to push that policy. Any missing, failing or incomplete required result blocks the
+push. An optional HSON_PUSH_OFFLINE_CACHE points both locked installs to
+a prepared offline cache. Node, npm, headless Chrome and loopback must
+be available to the hook.
+
+The hook runs only during a push initiated by an authorized operator.
+Its exit status applies to that attempt. Local controls depend on Git
+using the configured hook path. --no-verify, an unavailable hook in the
+configured directory and pushes from other clones can bypass it. This is
+a local policy without remote enforcement.
+
+Separate qualification responsibilities
+
+Native graphical VS Code qualification remains a relevant-change and
+release check in a reserved desktop session. The two-profile installed
+VSIX run is still outstanding. The exact npm and VSIX archives intended
+for publication need their separate qualification and owner authorization.
+Run compatibility sampling on relevant changes and periodically across
+supported Node, TypeScript, VS Code and browser hosts. Run controlled
+performance and resource comparisons on relevant changes and periodically
+under matched conditions. Successful extended verification provides
+evidence for the selected unattended host and tests. These separate
+obligations still apply. Normal unlocked owner use remains deferred and
+unverified.
+
 Historical receipts
 
 The hson-integration-v1 verifier accepts ordinary receipts from that policy.

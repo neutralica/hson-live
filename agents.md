@@ -64,3 +64,10 @@ If `README.md` already has working-tree changes, treat them as user-owned and do
 - This is a core library, not a demo.
 - Do not add UI, logging, or app-level glue.
 - Do not import Intrastructure unless explicitly directed.
+
+## 7. Validation and push policy
+
+- Use `npm run check` for ordinary working-tree checks after installing the root and editor lockfiles. Use `npm run check:certify -- <sha>` and its `--verify-promotion` mode for exact local integration eligibility. Keep the four-part ordinary gate separate from extended checks.
+- `npm run check:extended` runs broader unattended checks in the current checkout. Use the tracked pre-push hook for owner-authorized updates to a remote `main`. It must verify the exact outgoing commit's ordinary receipt and run extended checks from that commit in a disposable checkout.
+- Read [hook activation and qualification policy](docs/tooling-validation.txt) before a push. Preserve the gate and its positive completion checks. Remote pushes require owner authorization.
+- Keep graphical VS Code checks, qualification of exact npm and VSIX archives, compatibility sampling, and controlled performance and resource measurements on their separate relevant-change, periodic and publication schedules.
