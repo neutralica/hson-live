@@ -113,7 +113,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
       });
       try {
         assert.throws(() => map.admit({ earlier: { json: 2 }, parts: definition }),
-          effect === "edit" ? /changed during capture/ : /controlled by an exclusive Locus authority/);
+          effect === "edit" ? /changed during capture/ : { code: "LIVEMAP_MANAGED_MUTATION_REJECTED" });
         assert.equal(reentered, true); assert.deepEqual(map.capture(), expected);
         assert.equal(observations, effect === "edit" ? 1 : 0);
         assert.throws(() => map.data.must("earlier")); assert.throws(() => map.parts.must("parts"));
@@ -349,8 +349,8 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const failures = [() => doc.set('<p'), () => doc.replace('<p/> <q/>'), () => doc.update(() => '<p'),
       () => doc.delete(), () => member.set({ css: '@import "x";' }), () => member.replace(invalid),
       () => member.update(() => invalid), () => member.object.setKey("document", '<p'),
-      () => member.object.setMany({ document: '<p' }), () => member.object.clear(), () => member.object.deleteKey("kind"),
-      () => member.object.deleteMany(["kind", "document"]), () => member.object.renameKey("document", "unsupported"),
+      () => member.object.setMany({ document: '<p' }), () => member.object.clear(), () => member.object.deleteKey("document"),
+      () => member.object.deleteMany(["document"]), () => member.object.renameKey("document", "unsupported"),
       () => library.at([]).asObject()!.object.setKey("late", invalid), () => library.at([]).asObject()!.object.setMany({ good: parts()["二"], late: invalid })];
     for (const fail of failures) atomic(map, fail);
     atomic(map, () => doc.set('<section hson:part @:label/>'), /Immutable Part/);

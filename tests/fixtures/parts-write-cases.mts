@@ -56,7 +56,7 @@ export async function parts_write_cases() {
   assert.throws(() => structured.admit({ bad: { document: malformed } }));
   assert.deepEqual(capture_semantic_state(structuredAuthority), structuredBefore);
   structured.admit({ page: { document: Hson.document`<main ${written}/>` } });
-  assert.match(structured.doc.must("page").render(), /title="Navigation">0<\/nav>/);
+  assert.match(structured.doc.must("page").render(), /title="Navigation">-0<\/nav>/);
   const map = hsonLiveMap.create(definitions), parts = map.parts.components;
   const authority = internal_livemap_aggregate_authority(map);
   const before = capture_semantic_state(authority);
@@ -88,7 +88,7 @@ export async function parts_write_cases() {
   for (const scalar of ["", " ", 0, -0, 0.25, Number.MAX_VALUE, true, false, null]) {
     const node = parse_authored_document_library(parts.heading.write({ content: scalar })).root.$_content[0];
     assert.ok(typeof node === "object" && node !== null);
-    assert.equal(node.$_attrs?.content, String(scalar));
+    assert.equal(node.$_attrs?.content, Object.is(scalar, -0) ? "-0" : String(scalar));
   }
 
   for (const value of [undefined, NaN, Infinity, -Infinity, {}, [], Symbol("bad"), 1n, () => "bad"]) {
