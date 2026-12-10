@@ -57,6 +57,7 @@ export type AttachedTreeSubject = Readonly<{
   root: () => HsonNode | undefined;
   quid: () => string;
   assertActive: () => void;
+  retired: () => boolean;
   listeners: Set<() => void>;
 }>;
 

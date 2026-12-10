@@ -25,6 +25,8 @@ export type ReceivingDelivery = Readonly<{
 }>;
 
 export type ReceivingPosition = Readonly<{
+  /** Exact root-free composition generation, independent of client-local commits. */
+  generation: object;
   authority: HostedAuthorityFence;
   revision: number;
   mapRevision: number;
@@ -150,7 +152,7 @@ function inverse_effect(effect: LiveMapDocumentPathEffect): LiveMapDocumentPathE
   }
 }
 
-function map_step(path: LiveMapDocumentPath, step: ReceivingGraphStep, reverse: boolean): LiveMapDocumentPath | undefined {
+export function map_receiving_step_path(path: LiveMapDocumentPath, step: ReceivingGraphStep, reverse: boolean): LiveMapDocumentPath | undefined {
   if (step.effect === undefined) return path;
   const effect = reverse ? inverse_effect(step.effect) : step.effect;
   const result = transform_document_path(path, effect);
@@ -179,11 +181,11 @@ export function map_receiving_subject(
   let current: LiveMapDocumentPath | undefined = path;
   if (reverse) {
     for (let index = document.graph.length - 1; index >= 0 && current !== undefined; index--) {
-      current = map_step(current, document.graph[index]!, true);
+      current = map_receiving_step_path(current, document.graph[index]!, true);
     }
   } else {
     for (const step of document.graph) {
-      current = map_step(current, step, false);
+      current = map_receiving_step_path(current, step, false);
       if (current === undefined) break;
     }
   }

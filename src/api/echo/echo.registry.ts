@@ -154,11 +154,11 @@ export function create_registry_echo<
     get appliedRev() { return endpoint.lastAppliedRev; },
     get status() { return recoveryStatus(); },
     get failure() { return failure(); },
-    async synchronize() {
+    async synchronize(fresh = false) {
       const previousIncarnation = endpoint.incarnationId;
       recoveryFailure = undefined;
       try {
-        const result = await endpoint.recover();
+        const result = await endpoint.recover(fresh);
         recoveryFailure = undefined;
         const incarnationId = endpoint.incarnationId;
         if (incarnationId === undefined) throw new Error("Aggregate synchronization completed without authority identity.");

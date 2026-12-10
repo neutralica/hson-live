@@ -36,7 +36,7 @@ import {
   LiveTreeDisposedError,
 } from "../livetree.error.js";
 import { record_livetree_materialization } from "../debug/materialization-profile.js";
-import { assert_document_structural_mutation_allowed } from "../lifecycle/document-binding-state.js";
+import { assert_document_structural_mutation_allowed, is_receiving_document_subject } from "../lifecycle/document-binding-state.js";
 import {
   runtime_for_tree,
   type LiveTreeRuntime,
@@ -92,7 +92,11 @@ function attach_forest<TTree extends AppendTreeLike>(
 ): TTree {
   const targetNode = active_subject_for_tree(target), runtime = runtime_for_tree(target);
   assert_mutation_publication_available(targetNode);
-  for (const branch of branches) assert_mutation_publication_available(active_subject_for_tree(branch));
+  for (const branch of branches) {
+    const subject = active_subject_for_tree(branch);
+    if (is_receiving_document_subject(subject)) throw new LiveTreeAlreadyAttachedError("transfer a received Document subject");
+    assert_mutation_publication_available(subject);
+  }
   assert_document_structural_mutation_allowed(targetNode, "append branches");
   assert_element_receiver(targetNode, "append branches");
   if (branches.length === 0) return target;
@@ -328,7 +332,7 @@ function assert_appendable_forest(
     record_livetree_materialization("appendValidationBranchNodes", subtreeNodes.length);
     const subtreeSet = new Set(subtreeNodes);
     for (const node of subtreeNodes) {
-      if (forestNodes.has(node) || targetSubtree.has(node)) {
+      if (is_receiving_document_subject(node) || forestNodes.has(node) || targetSubtree.has(node)) {
         throw new LiveTreeAlreadyAttachedError("append branch batch");
       }
       forestNodes.add(node);

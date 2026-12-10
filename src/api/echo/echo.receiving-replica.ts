@@ -30,10 +30,12 @@ export function prepare_echo_replica_internal<TActions extends LocusActionPayloa
 ): Readonly<{
   echo: Echo<LiveMap, TActions>;
   map: LiveMap;
-  snapshot: import("../../types/locus.projection.types.js").AuthorityProjectionSnapshot;
+  projection: Pick<import("../../types/locus.projection.types.js").AuthorityProjectionSnapshot, "authority" | "revision" | "projectionDigest">
+    & Readonly<{ documentNames: readonly string[] }>;
   attach: () => Promise<void>;
   detach: () => Promise<void>;
   complete: () => Promise<void>;
+  completeFresh: () => Promise<void>;
   grantInvalidated: () => boolean;
   onAttachmentLost: (listener: (reason: "disconnect" | "fenced" | "ended", error: Error) => void) => () => void;
 }> {
@@ -76,12 +78,16 @@ export function prepare_echo_replica_internal<TActions extends LocusActionPayloa
     return Object.freeze({
       echo: prepared.echo,
       map,
-      snapshot: now.libs,
+      projection: Object.freeze({
+        authority: now.libs.authority, revision: now.libs.revision, projectionDigest: now.libs.projectionDigest,
+        documentNames: Object.freeze(now.libs.libraries.filter(entry => entry.mode === "document").map(entry => entry.name)),
+      }),
       async attach(): Promise<void> {
         prepared.echo.connect();
         await prepared.attach();
       },
       async complete(): Promise<void> { await prepared.complete(); },
+      async completeFresh(): Promise<void> { await prepared.completeFresh(); },
       detach: prepared.detach,
       grantInvalidated: prepared.grantInvalidated,
       onAttachmentLost: prepared.onAttachmentLost,

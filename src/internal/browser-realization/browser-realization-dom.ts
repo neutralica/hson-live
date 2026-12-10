@@ -96,12 +96,13 @@ function assert_retained_kind(plan: BrowserRealizationNode, retained: Node, owne
 export function match_browser_realization_root(
   plan: BrowserRealizationPlan,
   target: Element,
-  options: Readonly<{ allowRuntimeInfrastructure?: boolean; retainRuntimeInfrastructure?: readonly Node[] }> = {},
+  options: Readonly<{ allowRuntimeInfrastructure?: boolean; retainRuntimeInfrastructure?: readonly Node[];
+    allowPriorMarkers?: boolean; retainLocalEditable?: boolean; observe?: (plan: BrowserRealizationNode, native: Node) => void }> = {},
 ): BrowserRealizationMatch {
   const root = get_browser_plan_root(plan);
   const links: Array<Readonly<{ canonicalNode: HsonNode; domNode: Node }>> = [];
   match_node(root, target, target.ownerDocument, links,
-    options.allowRuntimeInfrastructure === true, options.retainRuntimeInfrastructure);
+    options.allowRuntimeInfrastructure === true, options.retainRuntimeInfrastructure, options.allowPriorMarkers, options.observe, target.ownerDocument.defaultView?.Node, options.retainLocalEditable);
   return Object.freeze({ links: Object.freeze(links) });
 }
 
@@ -547,11 +548,15 @@ function match_node(
   links: Array<Readonly<{ canonicalNode: HsonNode; domNode: Node }>>,
   allowRuntimeInfrastructure: boolean,
   retainRuntimeInfrastructure?: readonly Node[],
+  allowPriorMarkers?: boolean,
+  observe?: (plan: BrowserRealizationNode, native: Node) => void,
+  native = ownerDocument.defaultView?.Node,
+  retainLocalEditable = false,
 ): void {
-  const native = ownerDocument.defaultView?.Node;
   if (actual.ownerDocument !== ownerDocument || (native !== undefined && !(actual instanceof native))) {
     throw new Error("Existing browser realization spans more than one owner Document.");
   }
+  observe?.(plan, actual);
   if (plan.kind === "text") {
     if (actual.nodeType !== 3 || actual.nodeValue !== plan.value) {
       throw new Error("Existing browser text boundary or value does not match its realization plan.");
@@ -560,7 +565,7 @@ function match_node(
     return;
   }
   if (plan.kind === "marker") {
-    if (actual.nodeType !== 8 || actual.nodeValue !== plan.value) {
+    if (actual.nodeType !== 8 || (allowPriorMarkers ? !matches_character_value(plan, actual) : actual.nodeValue !== plan.value)) {
       throw new Error("Existing Hson boundary marker is missing, malformed, reordered, or belongs to another plan.");
     }
     if (plan.canonicalNode !== undefined) links.push(Object.freeze({ canonicalNode: plan.canonicalNode, domNode: actual }));
@@ -577,6 +582,7 @@ function match_node(
   }
   validate_attrs(plan, element, allowRuntimeInfrastructure);
   if (plan.kind === "element") links.push(Object.freeze({ canonicalNode: plan.canonicalNode, domNode: element }));
+  if (retainLocalEditable && locally_editable_leaf(plan)) return;
   const target = child_target(element, plan);
   const actualChildren = Array.from(target.childNodes).filter((child) => (
     !allowRuntimeInfrastructure || !is_runtime_infrastructure(child) || retainRuntimeInfrastructure?.includes(child) === true
@@ -589,7 +595,7 @@ function match_node(
     : ownerDocument;
   for (let index = 0; index < plan.children.length; index += 1) {
     match_node(plan.children[index]!, actualChildren[index]!, childOwnerDocument, links,
-      allowRuntimeInfrastructure, retainRuntimeInfrastructure);
+      allowRuntimeInfrastructure, retainRuntimeInfrastructure, allowPriorMarkers, observe, native, retainLocalEditable);
   }
 }
 
@@ -646,4 +652,10 @@ export function get_browser_plan_root(plan: BrowserRealizationPlan): BrowserReal
     throw new Error("Exact browser realization requires one planned Element root.");
   }
   return root;
+}
+
+/** Empty authored editors can contain local browser content without adding authored subjects. */
+export function locally_editable_leaf(plan: BrowserRealizationElement | BrowserRealizationWrapper): boolean {
+  return plan.kind === "element" && plan.namespace === "html" && plan.children.length === 0
+    && plan.attrs.some(({ name, value }) => name === "contenteditable" && ["", "true", "plaintext-only"].includes(value.toLowerCase()));
 }

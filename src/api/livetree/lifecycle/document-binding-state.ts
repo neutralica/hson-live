@@ -61,6 +61,25 @@ export type DocumentBindingNodeRegistration = Readonly<{
   rejectStructuralMutation: (operation: string) => never;
 }>;
 
+const RECEIVING_BINDING_FOR_NODE = new WeakMap<HsonNode, (node: HsonNode) => DocumentBindingNodeRegistration>();
+
+export function route_receiving_document_binding(nodes: readonly HsonNode[],
+  resolve: ((node: HsonNode) => DocumentBindingNodeRegistration) | undefined): void {
+  for (const node of nodes) {
+    if (resolve === undefined) RECEIVING_BINDING_FOR_NODE.delete(node);
+    else RECEIVING_BINDING_FOR_NODE.set(node, resolve);
+  }
+}
+
+export function receiving_document_subject_belongs(node: HsonNode,
+  owner: (node: HsonNode) => DocumentBindingNodeRegistration): boolean {
+  return RECEIVING_BINDING_FOR_NODE.get(node) === owner;
+}
+
+export function is_receiving_document_subject(node: HsonNode): boolean {
+  return RECEIVING_BINDING_FOR_NODE.has(node);
+}
+
 const DOCUMENT_BINDING_FOR_NODE = new WeakMap<HsonNode, DocumentBindingNodeRegistration>();
 
 export function register_document_binding_node(
@@ -77,7 +96,7 @@ export function register_document_binding_node(
 export function document_binding_for_node(
   node: HsonNode,
 ): DocumentBindingNodeRegistration | undefined {
-  return DOCUMENT_BINDING_FOR_NODE.get(node);
+  return DOCUMENT_BINDING_FOR_NODE.get(node) ?? RECEIVING_BINDING_FOR_NODE.get(node)?.(node);
 }
 
 export function unregister_document_binding_node(node: HsonNode, owner: object): void {

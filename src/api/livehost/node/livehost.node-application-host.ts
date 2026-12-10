@@ -1,3 +1,4 @@
+import { DEFAULT_HOSTED_HTTP_REQUEST_MS } from "../../livemap/livemap.hosted-limits.internal.js";
 import { addAbortListener } from "node:events";
 import { create_node_document_host } from "./livehost.node-hosted-document.js";
 import { createServer, type IncomingMessage } from "node:http";
@@ -155,7 +156,7 @@ const PRODUCTION_LIMITS: NodeHostTransportLimits = Object.freeze({
   maxHeaderValueBytes: 8 * 1024,
   maxUrlBytes: 4 * 1024,
   headersTimeoutMs: 10_000,
-  requestTimeoutMs: 15_000,
+  requestTimeoutMs: DEFAULT_HOSTED_HTTP_REQUEST_MS,
   handshakeTimeoutMs: 5_000,
   maxPendingHandshakes: 64,
   maxPayloadBytes: 1024 * 1024,

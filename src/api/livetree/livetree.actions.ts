@@ -10,9 +10,11 @@ import { create_staged_livetree_in_runtime } from "./creation/create-livetree.js
 import { parent_for_node } from "./lifecycle/graph-ownership.js";
 import { assert_mutation_publication_available } from "./lifecycle/mutation-publication.js";
 import { assert_livetree_node_active, observe_livetree_node_terminal } from "./livetree-state.js";
-import type { LiveTree } from "./livetree.js";
+import { construct_exact_runtime_livetree, type LiveTree } from "./livetree.js";
+import type { LifecycleOwner } from "./managers/lifecycle-registry.js";
 import {
   active_subject_for_tree,
+  attached_subject_for_tree,
   report_livetree_runtime_failure,
   runtime_for_node,
   runtime_for_tree,
@@ -22,7 +24,7 @@ type EventSource = Required<Pick<LiveTreeActionContext, "subject" | "event">>;
 type ActionEnvironment = ReturnType<typeof make_local_actions<LiveTreeActionContext, EventSource>>;
 
 const rootHandles = new WeakMap<HsonNode, WeakRef<LiveTree>>();
-const actionEnvironments = new WeakMap<HsonNode, ActionEnvironment>();
+const actionEnvironments = new WeakMap<LifecycleOwner, ActionEnvironment>();
 
 /** Keep the original root handle available for context without retaining unused handles. @internal */
 export function remember_livetree_action_root(tree: LiveTree, node: HsonNode): void {
@@ -42,7 +44,29 @@ function actionRootFor(subject: HsonNode): HsonNode {
   return root;
 }
 
+function attachedActionOwner(tree: LiveTree): Readonly<{ tree: LiveTree; subject: NonNullable<ReturnType<typeof attached_subject_for_tree>> }> | undefined {
+  const attached = attached_subject_for_tree(tree);
+  if (attached === undefined) return undefined;
+  attached.assertActive();
+  const root = attached.root()!;
+  const owner = root === attached.resolve() ? tree : construct_exact_runtime_livetree(root);
+  return { tree: owner, subject: attached_subject_for_tree(owner)! };
+}
+
 export function livetree_actions_for(tree: LiveTree): LiveTreeActions {
+  const attached = attachedActionOwner(tree);
+  if (attached !== undefined) {
+    let environment = actionEnvironments.get(attached.subject);
+    if (environment === undefined) {
+      const owner = attached.tree;
+      environment = make_local_actions<LiveTreeActionContext, EventSource>(
+        source => source === undefined ? { tree: owner } : { tree: owner, subject: source.subject, event: source.event },
+        attached.subject.assertActive,
+      );
+      actionEnvironments.set(attached.subject, environment);
+    }
+    return environment.registry;
+  }
   const subject = active_subject_for_tree(tree);
   const root = actionRootFor(subject);
   const runtime = runtime_for_tree(tree);
@@ -69,7 +93,7 @@ export function livetree_actions_for(tree: LiveTree): LiveTreeActions {
 
 export function parse_livetree_authored_event(source: string): Readonly<{
   listener: InteractionListener;
-  bind: (tree: LiveTree) => Readonly<{ actionOwner: HsonNode; handler: EventListener }>;
+  bind: (tree: LiveTree) => Readonly<{ actionOwner: LifecycleOwner; handler: EventListener }>;
 }> {
   const { kind, key, listener, args } = parse_authored_event(source, "LiveTree.listen.event");
   if (kind !== "browser") {
@@ -84,7 +108,7 @@ export function parse_livetree_authored_event(source: string): Readonly<{
   return {
     listener,
     bind(tree) {
-      const actionOwner = actionRootFor(active_subject_for_tree(tree));
+      const actionOwner = attachedActionOwner(tree)?.subject ?? actionRootFor(active_subject_for_tree(tree));
       const action = actionEnvironments.get(actionOwner)?.resolve(key);
       if (action === undefined) {
         throw new Error(`Unknown local action ${JSON.stringify(key)}. Define it on tree.actions before calling tree.listen.event().`);

@@ -321,6 +321,7 @@ export function prepare_compound_browser_children(owners: readonly OwnerPlan[], 
   }
 
   return {
+    introducedNative: () => [...created],
     qualify: qualifyPrior,
     verifyPredecessor,
     unresolvedNative: () => [...entries.values()].filter(({ plan, node }) =>

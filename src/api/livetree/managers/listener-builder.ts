@@ -1,3 +1,4 @@
+import type { HsonNode } from "../../../core/types.js";
 import { listener_conveniences } from "../../../internal/listener-conveniences.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
 import { get_el_for_node } from "../utils/node-map-helpers.js";
@@ -5,7 +6,6 @@ import { assert_mutation_publication_available } from "../lifecycle/mutation-pub
 // listener-builder.ts
 
 import { ListenerBuilder, ListenOpts, MissingPolicy, ListenerSub, ElemMap } from "../../../types/listen.types.js";
-import type { HsonNode } from "../../../core/types.js";
 import type { InteractionListener } from "../../../types/interaction.descriptor.types.js";
 import type { LiveTree } from "../livetree.js";
 import { assert_livetree_node_active, is_livetree_node_disposed } from "../livetree-state.js";
@@ -40,7 +40,7 @@ type RegistrationConfig = Readonly<{
   preventDefault: boolean;
   stopPropagation: boolean;
   stopImmediatePropagation: boolean;
-  actionOwner?: HsonNode;
+  actionOwner?: LifecycleOwner;
   onNativeOnce?: () => void;
   isCurrent?: () => boolean;
   canInvoke?: () => boolean;
@@ -163,7 +163,7 @@ function addWithOff(
   tree: NativeListenerSubject,
   owningListeners: Set<() => void> | undefined,
   onOff: (release: () => void) => void,
-  actionOwner?: HsonNode,
+  actionOwner?: LifecycleOwner,
   onNativeOnce?: () => void,
   gate?: Readonly<{ canInvoke: () => boolean; once: boolean }>,
 ): (() => void) | undefined {
@@ -243,7 +243,7 @@ function addWithOff(
     set.add(off);
     NATIVE_RELEASE_FOR_OFF.set(off, nativeRelease);
     if ("kind" in owner || !is_livetree_node_disposed(owner)) disposable_add_for_subject(owner, off, "listener", runtime);
-    if (additionalOwner !== undefined && !is_livetree_node_disposed(additionalOwner)) {
+    if (additionalOwner !== undefined && ("kind" in additionalOwner || !is_livetree_node_disposed(additionalOwner))) {
       disposable_add_for_subject(additionalOwner, off, "listener", runtime);
     }
     bindingListeners?.add(off);
@@ -254,7 +254,7 @@ function addWithOff(
     addNative(type, nativeHandler, opts);
     assert_listener_owner(owner);
     if (actionOwner !== undefined) {
-      assert_livetree_node_active(actionOwner, "install authored listener");
+      assert_listener_owner(actionOwner);
       if (nativeRelease.detached) throw new Error("Authored once listener was consumed during native installation.");
     }
   } catch (cause) {
@@ -306,7 +306,7 @@ export function _listeners_debug_hard_reset(): void {
 export function install_livetree_listener(
   tree: NativeListenerSubject, listener: InteractionListener, handler: EventListener,
   { actionOwner, owningListeners, onNativeOnce, isCurrent, canInvoke }: {
-    actionOwner?: HsonNode;
+    actionOwner?: LifecycleOwner;
     owningListeners?: Set<() => void>;
     onNativeOnce?: () => void;
     isCurrent?: () => boolean;
@@ -314,7 +314,7 @@ export function install_livetree_listener(
   } = {},
 ): ListenerSub {
   assert_listener_subject(tree);
-  if (actionOwner !== undefined) assert_livetree_node_active(actionOwner, "install authored listener");
+  if (actionOwner !== undefined) assert_listener_owner(actionOwner);
   return attachListener(tree, listener.event, handler, {
     opts: listener,
     missingPolicy: listener.missingTarget,

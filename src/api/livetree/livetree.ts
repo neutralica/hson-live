@@ -469,8 +469,10 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
 
   /** Whether terminal lifecycle disposal has reached this node. */
   public get isDisposed(): boolean {
+    const attached = attached_subject_for_tree(this);
+    if (attached !== undefined) return attached.retired();
     const node = this.nodeRef.resolveNode();
-    return node ? is_livetree_node_disposed(node) : attached_subject_for_tree(this) !== undefined;
+    return node ? is_livetree_node_disposed(node) : false;
   }
 
   /** Fresh detached, deeply frozen observation of this branch's historic root. */
@@ -493,7 +495,9 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
    * establish historic-root provenance. */
   public adoptRoots(root: HsonNode): this {
     this.assertActive("adopt roots");
-    assert_document_structural_mutation_allowed(active_subject_for_tree(this), "adopt roots");
+    const subject = active_subject_for_tree(this);
+    if (attached_subject_for_tree(this) !== undefined) assert_document_structural_mutation_allowed(subject, "adopt roots");
+    else assert_mutation_publication_available(subject);
     assert_livetree_node_active(root, "adopt disposed root");
     bind_tree_historic_root(this, root);
     return this;
@@ -577,7 +581,7 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
     this.assertActive("access events");
     if (!this.eventsInternal) {
       this.eventsInternal = guard_api_surface(
-        make_tree_events(active_subject_for_tree(this), runtime_for_tree(this)),
+        make_tree_events(attached_subject_for_tree(this) ?? active_subject_for_tree(this), runtime_for_tree(this)),
         () => this.assertActive("access events"),
         this,
       );

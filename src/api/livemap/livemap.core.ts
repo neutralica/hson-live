@@ -473,7 +473,7 @@ function make_livemap_registry_engine(
   const receivingObservers = new Set<ReceivingConsequenceObserver>();
 
   function receiving_position(composition: NonNullable<typeof clientComposition>): ReceivingPosition {
-    return Object.freeze({ authority: composition.authority, revision: composition.revision,
+    return Object.freeze({ generation: composition, authority: composition.authority, revision: composition.revision,
       mapRevision, registryDigest: composition.registry.digest });
   }
 

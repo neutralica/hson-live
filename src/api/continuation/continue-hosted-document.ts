@@ -1,8 +1,10 @@
+import { DEFAULT_HOSTED_HTTP_REQUEST_MS } from "../livemap/livemap.hosted-limits.internal.js";
 import { ReceivingDocumentAttachment } from "../livetree/runtime/receiving-document-attachment.js";
-import type { IncrementalNativeFailure } from "../../internal/browser-realization/native-effects.js";
+import { IncrementalNativeFailure } from "../../internal/browser-realization/native-effects.js";
 import { collect_subtree_nodes } from "../livetree/utils/subtree-traversal.js";
 import { get_dom_for_node, get_node_for_dom } from "../livetree/utils/node-map-helpers.js";
 import { runtime_for_node, subject_for_tree } from "../livetree/runtime/livetree-runtime.js";
+import { browser_realization_content_target } from "../../internal/browser-realization/browser-realization-dom.js";
 import { lower_browser_attribute_value } from "../../internal/browser-realization/browser-realization-plan.js";
 import { prepare_portable_native_handoff } from "./continuation.portable.js";
 import { capture_startup_dom } from "./continuation.startup-dom.js";
@@ -58,12 +60,11 @@ export async function continue_hosted_document_internal(options: HostedContinuat
 /** The browser mount owns the transport from acquisition and Echo owns its connection. */
 export function start_browser_hosted_document(
   view: Window, root: Element, state: Readonly<{ now: LocusSessionNow; document: string; credential: string; endpoint: string }>,
-  direct = false,
 ): Promise<HostedDocumentContinuation> {
   const transport = create_echo_http_transport({ endpoint: new URL(state.endpoint, view.location.origin).href });
   try {
     return prepare_hosted_document_internal({ ...state, root, transport, interactions: {} }, {
-      view, direct, suspend: () => suspend_echo_transport_internal(transport),
+      view, suspend: () => suspend_echo_transport_internal(transport),
     }).start();
   } catch (cause) {
     release_echo_transport_owner_internal(transport);
@@ -77,7 +78,7 @@ type PreparedHostedDocument = Readonly<{
 }>;
 
 /** Prepare a hosted replica and reserve its exact root without inspecting the DOM. @internal */
-type HostedBrowser = Readonly<{ view: Window; direct: boolean; suspend: () => void }>;
+type HostedBrowser = Readonly<{ view: Window; suspend: () => void }>;
 
 export function prepare_hosted_document_internal(options: HostedContinuationOptions, browser?: HostedBrowser): PreparedHostedDocument {
   if (typeof options !== "object" || options === null) {
@@ -97,7 +98,7 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
       throw new Error("Explicit continuation selection is not a document library.");
     }
     const resolved = resolve_continuation_document(replica.map, explicitDocument);
-    const snapshot = replica.snapshot;
+    const snapshot = replica.projection;
     const aggregate = internal_livemap_aggregate_authority(resolved.aggregate);
     const projection = aggregate.clientProjection();
     const selectedName = documentName ?? continuation_document_library_name(resolved.aggregate, resolved.selected);
@@ -106,7 +107,7 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
       || projection.authority.logicalMapId !== snapshot.authority.logicalMapId
       || projection.authority.incarnationId !== snapshot.authority.incarnationId
       || projection.revision !== snapshot.revision
-      || !snapshot.libraries.some((entry) => entry.name === selectedName && entry.mode === "document")) {
+      || !snapshot.documentNames.includes(selectedName)) {
       throw new Error("Hosted continuation authority projection does not match its selected document.");
     }
     if (echo_document_authority_for(resolved.selected) === undefined) {
@@ -115,7 +116,7 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
     const handoffOwner = echo_receiving_document_handoff_internal(echo);
     const handoff = handoffOwner.prepare(selectedName);
     const revision = resolved.selected.rev;
-    const canonicalRoot = browser?.direct ? undefined : capture_continuation_document_root(resolved.selected);
+    const canonicalRoot = browser === undefined ? capture_continuation_document_root(resolved.selected) : undefined;
     const root = options.root;
     const interactions = options.interactions;
     let state: "prepared" | "starting" | "started" | "failed" | "disposed" = "prepared";
@@ -200,20 +201,26 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   let restoreDom: (() => void) | undefined;
   let stopActivation: (() => void) | undefined;
   let stopTerminal: (() => void) | undefined;
-  let qualifyCss: ((assertCurrent: () => void) => void) | undefined;
+  let qualifyCss: ((assertCurrent: () => void) => () => void) | undefined;
+  let verifyCss: ((assertCurrent: () => void) => void) | undefined;
+  let ownsCssCarrier: ((node: Node) => boolean) | undefined;
   let qualifyEvents: ((assertCurrent: () => void) => void) | undefined;
   let stopRetirement: (() => void) | undefined;
   let published = false, closing = false, disposing = false, suspended = false, withdrawn = false;
   let cleanup: (() => void)[] | undefined, nativeFailure: IncrementalNativeFailure | undefined;
+  let recoveringNative = false;
+  let recoveryDeadline: ReturnType<typeof setTimeout> | undefined;
   let withdrawal: (() => void) | undefined;
   let releaseConcealment: (() => void) | undefined;
   const rootDocument = root.ownerDocument, rootParent = root.parentNode;
-  const admittedTopLevel = Array.from(root.childNodes);
+  let admittedTopLevel = Array.from(root.childNodes);
   const initialRootAttrs = new Set(root.getAttributeNames());
-  const canRealize = (): boolean => !closing && !withdrawn && !prepared.grantInvalidated()
+  const canRealize = (): boolean => !closing && !withdrawn
+    && (direct === undefined ? !prepared.grantInvalidated() : !published || echo.session.status === "attached")
     && root.ownerDocument === rootDocument && root.parentNode === rootParent;
-  const canDispatch = (): boolean => published && canRealize() && reflect?.status === "active"
-    && echo.sync.status === "caught_up" && reflect.sourceRevision === resolved.selected.rev;
+  const canDispatch = (): boolean => published && canRealize() && !prepared.grantInvalidated() && reflect?.status === "active"
+    && echo.sync.status === "caught_up"
+    && (direct?.hasQualifiedDispatch() ?? reflect.sourceRevision === resolved.selected.rev);
   const conceal = (): void => {
     const html = rootDocument.defaultView?.HTMLElement;
     if (html === undefined || !(root instanceof html)) return;
@@ -233,9 +240,56 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       throw new Error("Could not conceal hosted Document output.");
     }
   };
+  const reveal = (): void => {
+    releaseConcealment?.();
+    releaseConcealment = undefined;
+  };
+  const recoverNative = async (): Promise<void> => {
+    try {
+      if (closing || withdrawn) return;
+      if (echo.session.status !== "attached") throw new Error("The affected receiving Session is no longer attached.");
+      const deadline = new Promise<never>((_resolve, reject) => {
+        recoveryDeadline = setTimeout(() => reject(new Error("Hosted native recovery exceeded the HTTP request window.")),
+          DEFAULT_HOSTED_HTTP_REQUEST_MS);
+      });
+      await Promise.race([prepared.completeFresh(), deadline]);
+      if (closing || withdrawn) return;
+      if (direct?.hasCurrentRealization() !== true) {
+        throw direct?.failure ?? new Error("Authorized recovery did not realize the current Document.");
+      }
+      nativeFailure = undefined;
+    } catch (cause) {
+      if (closing || withdrawn) return;
+      nativeFailure = new IncrementalNativeFailure(false,
+        new AggregateError([nativeFailure, cause], "Hosted Document could not recover its native realization."),
+        true, nativeFailure?.unresolvedNative);
+      direct?.failedRecovery(nativeFailure);
+      try { conceal(); } finally { closeBrowserMount(); }
+    } finally {
+      clearTimeout(recoveryDeadline);
+      recoveryDeadline = undefined;
+      recoveringNative = false;
+    }
+  };
   const onRealizationFailure = (failure?: IncrementalNativeFailure): void => {
     nativeFailure = failure;
     if (!published || closing || browser === undefined) return;
+    if (direct !== undefined) {
+      if (failure?.verifiedPrior !== true || prepared.grantInvalidated()) {
+        try { conceal(); } catch (cause) {
+          direct.failedRecovery(cause);
+          closeBrowserMount();
+          return;
+        }
+      }
+      if (recoveringNative) return;
+      recoveringNative = true;
+      queueMicrotask(() => {
+        try { if (!closing && direct?.status === "failed") conceal(); }
+        finally { void recoverNative().catch(cause => globalThis.reportError?.(cause)); }
+      });
+      return;
+    }
     if (disposeInteractions !== undefined) {
       // Keep this release reachable for a later withdrawal if native cleanup fails.
       const release = disposeInteractions;
@@ -275,6 +329,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   function closeBrowserMount(): void {
     if (closing) return;
     closing = true;
+    clearTimeout(recoveryDeadline);
     withdrawn ||= prepared.grantInvalidated();
     // A lifecycle signal can arrive in a native reaction during Mirror's
     // current transaction. Fence Events now, then release at its boundary.
@@ -289,11 +344,12 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   function prepareWithdrawal(): () => void {
     const runtime = reflect === undefined ? undefined : runtime_for_tree(reflect.tree);
     const managed = new Set<Node>([...admittedTopLevel, ...direct?.ownedNative().filter(node => node !== root) ?? []]);
-    for (const child of Array.from(root.childNodes)) {
+    for (const child of direct === undefined ? Array.from(root.childNodes) : []) {
       const subject = get_node_for_dom(child);
       if (subject !== undefined && runtime_for_node(subject) === runtime) managed.add(child);
     }
-    const attrs = new Set(initialRootAttrs);
+    const attrs = new Set(direct?.ownedRootAttributes() ?? initialRootAttrs);
+    if (!published) for (const name of initialRootAttrs) attrs.add(name);
     const rootSubject = reflect === undefined || direct !== undefined ? undefined : subject_for_tree(reflect.tree);
     if (rootSubject !== undefined) for (const subject of collect_subtree_nodes(rootSubject, "pre")) {
       const native = get_dom_for_node(subject);
@@ -311,6 +367,11 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       const lowered = lower_browser_attribute_value(name, value, "html");
       if (lowered !== undefined) attrs.add(lowered.name);
     }
+    const preparedOwners = new WeakMap<Node, WeakRef<HsonNode>>();
+    if (direct !== undefined) for (const native of managed) {
+      const subject = get_node_for_dom(native);
+      if (subject !== undefined && direct.ownsMappedSubject(subject)) preparedOwners.set(native, new WeakRef(subject));
+    }
     const unresolvedAttrs = nativeFailure?.unresolvedNative?.attrs?.get(root);
     return () => {
       const failures: unknown[] = [];
@@ -320,10 +381,15 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       for (const native of connected) {
         if (connected.some(parent => parent !== native && parent.contains(native))) continue;
         attempt(() => {
-          const subject = get_node_for_dom(native);
-          if (subject !== undefined && runtime_for_node(subject) !== runtime) {
-            throw new Error("Withdrawn native material is claimed by another realization.");
-          }
+          const owns = (candidate: Node): boolean => {
+            const subject = get_node_for_dom(candidate);
+            if (subject !== undefined && (direct === undefined ? runtime_for_node(subject) !== runtime
+              : preparedOwners.get(candidate)?.deref() !== subject)) return false;
+            if (direct === undefined) return true;
+            const target = candidate.nodeType === 1 ? browser_realization_content_target(candidate as Element) : candidate;
+            return Array.from(target.childNodes).every(owns);
+          };
+          if (!owns(native)) throw new Error("Withdrawn native material overlaps another realization.");
           if (native.parentNode === root || native.isConnected) native.parentNode?.removeChild(native);
         });
       }
@@ -351,7 +417,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   function disposeMount(): void {
     if (disposing || cleanup?.length === 0) return;
     if (browser !== undefined && published && !closing && (reflect?.status === "replacing"
-      || (reflect?.status === "active" && reflect.sourceRevision !== resolved.selected.rev))) {
+      || (reflect?.status === "active" && (direct === undefined
+        ? reflect.sourceRevision !== resolved.selected.rev : !direct.hasCurrentRealization())))) {
       // Mirror still owns its in-flight graph reservation. Fence use and
       // conceal now, then release runtime ownership after the apply unwinds.
       closeBrowserMount();
@@ -360,12 +427,13 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     }
     disposing = true;
     closing = true;
+    clearTimeout(recoveryDeadline);
     withdrawn ||= browser !== undefined && prepared.grantInvalidated();
     const failures: unknown[] = [];
     try {
       if (cleanup === undefined) {
         const canLeaveStatic = browser !== undefined && !withdrawn && reflect?.status === "active"
-          && reflect.sourceRevision === resolved.selected.rev;
+          && (direct?.hasCurrentRealization() ?? reflect.sourceRevision === resolved.selected.rev);
         cleanup = [];
         if (browser !== undefined && !withdrawn && !canLeaveStatic) cleanup.push(conceal);
         cleanup.push(releaseBrowserObservers, () => stopActivation?.(), () => disposeInteractions?.(),
@@ -375,7 +443,10 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           cleanup.push(() => { withdrawal ??= prepareWithdrawal(); withdrawal(); });
         }
         cleanup.push(() => reflect?.dispose());
-        if (browser !== undefined) cleanup.push(() => adoption?.releaseNative(reflect?.tree), echo.dispose);
+        if (browser !== undefined) {
+        if (direct === undefined) cleanup.push(() => adoption?.releaseNative(reflect?.tree));
+        cleanup.push(echo.dispose);
+      }
       }
       cleanup = cleanup.filter(run => {
         try { run(); return false; } catch (cause) { failures.push(cause); return true; }
@@ -399,16 +470,21 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       assertStarting();
       handoffOwner.assert(handoff, handoff.libraryName);
     };
-    const qualifyResources = (assertCurrent: () => void): void => {
-      qualifyCss?.(assertCurrent);
+    const qualifyResources = (assertCurrent: () => void, reconcileEvents = true): (() => void) | undefined => {
+      const checkCss = qualifyCss?.(assertCurrent);
       assertCurrent();
-      qualifyEvents?.(assertCurrent);
+      if (reconcileEvents) qualifyEvents?.(assertCurrent);
+      assertCurrent();
+      if (direct !== undefined) checkCss?.();
+      return checkCss;
     };
     try {
       assertHandoff();
       if (canonicalRoot === undefined) {
         direct = new ReceivingDocumentAttachment(internal_livemap_aggregate_authority(resolved.aggregate),
-          handoff.libraryName, root, { canRealize, canInvoke: canDispatch, qualifyResources, failed: onRealizationFailure });
+          handoff.libraryName, resolved.selected, root, { canRealize, canInvoke: canDispatch, canRead: () => !prepared.grantInvalidated(), initialAdoption: () => !published,
+            ownsCssCarrier: node => ownsCssCarrier?.(node) === true,
+            qualifyResources, failed: onRealizationFailure, reveal });
         adoption = direct.adopt(handoff, assertHandoff);
         reflect = direct;
       } else adoption = adopt_exact_existing_document(canonicalRoot, root, handoff.portableCss, { quads: handoff.quads });
@@ -454,7 +530,11 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     try {
       disposeCssBinding = bind_document_css_tree(reflect.tree, resolved.selected,
         adoption.managedStyles, true, () => reflect!.tree, () => (reflect!.status === "active" || direct?.status === "replacing") && canRealize(),
-        browser === undefined ? undefined : qualify => { qualifyCss = qualify; });
+        browser === undefined ? undefined : (qualify, owns, verify) => {
+          qualifyCss = qualify;
+          ownsCssCarrier = owns;
+          verifyCss = verify;
+        });
     } catch (cause) {
       throw new DocumentContinuationError("adopt", cause);
     }
@@ -474,7 +554,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       throw new DocumentContinuationError("recover", cause);
     }
     try {
-      if (reflect.status !== "active" || reflect.sourceRevision !== resolved.selected.rev) {
+      if (reflect.status !== "active" || !(direct?.hasCurrentRealization() ?? reflect.sourceRevision === resolved.selected.rev)) {
         throw reflect.failure ?? new Error("Mirror is not current after Echo synchronization.");
       }
     } catch (cause) {
@@ -537,16 +617,22 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     });
     startupFaultHook?.("publish", echo);
     stopActivation = schedule_continuation_runtime_activation(() => {
-      if (published && !closing) adoption!.activateRuntimeManagers();
+      if (published && !closing) adoption?.activateRuntimeManagers();
+      if (direct !== undefined) adoption = undefined;
     }, "promise-resolution");
     activate_continuation_root(root);
     assertStarting();
     if (echo.session.status !== "attached" || echo.sync.status !== "caught_up") {
       throw new DocumentContinuationError("recover", new Error("Echo lost its current attachment before publication."));
     }
+    if (direct !== undefined) verifyCss?.(() => {
+      assertStarting();
+      if (!canRealize() || direct?.hasQualifiedDispatch() !== true || echo.sync.status !== "caught_up") throw new Error("Receiving startup resources lost their current qualification.");
+    });
     adoption.commit(() => reflect!.tree, browser === undefined);
     context.settle(true);
     published = true;
+    if (direct !== undefined) admittedTopLevel = [];
     restoreDom = undefined;
     nativeHandoff = undefined;
     return result;

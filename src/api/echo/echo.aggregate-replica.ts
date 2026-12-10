@@ -107,7 +107,7 @@ export type EchoAggregateClient = Readonly<{
   connect: () => Promise<EchoAggregateRecovery>;
   attachTransport: () => LocusDisposer;
   disconnect: () => void;
-  recover: () => Promise<EchoAggregateRecovery>;
+  recover: (fresh?: boolean) => Promise<EchoAggregateRecovery>;
   action: (name: string, payload?: JsonValue) => Promise<LocusClientActionResult> & Readonly<{ request: EchoActionRequest }>;
   retryAction: (request: EchoActionRequest) => Promise<LocusClientActionResult> & Readonly<{ request: EchoActionRequest }>;
   actionStatus: (requestId: string) => Promise<EchoActionStatusResult>;
@@ -432,9 +432,9 @@ function create_registry_echo_semantic_client_internal<
     return options.connection.echo.connect();
   }
 
-  async function recover_feed(): Promise<EchoAggregateRecovery> {
+  async function recover_feed(fresh = false): Promise<EchoAggregateRecovery> {
     for (let attempt = 1; ; attempt += 1) {
-      const opening = recover_once();
+      const opening = recover_once(fresh);
       const generation = nextId;
       try { return await opening; }
       catch (cause) {
@@ -452,7 +452,7 @@ function create_registry_echo_semantic_client_internal<
     }
   }
 
-  function recover_once(): Promise<EchoAggregateRecovery> {
+  function recover_once(fresh: boolean): Promise<EchoAggregateRecovery> {
     if (status === "closed") return Promise.reject(new Error("Hosted aggregate Echo is closed."));
     if (endpoint.session.status === "disposed") return Promise.reject(new Error("Hosted aggregate Echo session is disposed."));
     if (!attachmentAvailable) return Promise.reject(new Error("Hosted aggregate synchronization requires a connected transport."));
@@ -512,7 +512,7 @@ function create_registry_echo_semantic_client_internal<
         type: "recover",
         id,
         logicalMapId: clientLogicalMapId,
-        ...(incarnationId === undefined || registryDigest === undefined || projectionDigest === undefined || authorityRev === undefined
+        ...(fresh || incarnationId === undefined || registryDigest === undefined || projectionDigest === undefined || authorityRev === undefined
           ? {}
           : { cursor: Object.freeze({ incarnationId, registryDigest, projectionDigest,
             projectionSequence, lastAppliedRev: authorityRev,

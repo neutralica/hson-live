@@ -22,6 +22,13 @@ import { encode_portable_document_stylesheet, render_portable_document_styleshee
 export type DocumentCssReusePreparation = Readonly<{ commit: () => void; rollback: () => void }>;
 export type DocumentCssReuse = (document: LiveMapDocumentBindingSource, root: Element, assertCurrent: () => void) => DocumentCssReusePreparation | undefined;
 
+function afterAuthoredHeadContent(style: HTMLStyleElement): boolean {
+  for (let following = style.nextSibling; following !== null; following = following.nextSibling) {
+    if (!is_runtime_infrastructure(following)) return false;
+  }
+  return true;
+}
+
 type Binding = {
   document: LiveMapDocumentBindingSource;
   hosted: boolean;
@@ -53,10 +60,12 @@ export function bind_document_css_tree(
   hosted: boolean,
   currentTree: () => LiveTree = () => tree,
   canProject: () => boolean = () => true,
-  captureQualification?: (qualify: (assertCurrent: () => void) => void) => void,
+  captureQualification?: (qualify: (assertCurrent: () => void) => () => void, ownsCarrier: (node: Node) => boolean,
+    verify: (assertCurrent: () => void) => void) => void,
 ): (preserve?: boolean) => void {
   const owner = document_binding_for_node(active_subject_for_tree(tree))?.owner;
-  if (owner === undefined) throw new Error("Document CSS binding requires active Mirror correspondence.");
+  const consequenceDriven = attached_subject_for_tree(tree) !== undefined;
+  if (owner === undefined) throw new Error("Document CSS binding requires active native correspondence.");
   if (BINDINGS.has(owner)) throw new Error("Mirror already has a document CSS binding.");
   const binding: Binding = { document, hosted, active: true };
   BINDINGS.set(owner, binding);
@@ -94,11 +103,43 @@ export function bind_document_css_tree(
   let pendingFailure: unknown;
   let offRetry = () => {};
   let qualificationGuard: (() => void) | undefined;
+  const carrierCss = (state: ReturnType<typeof document_css_state_internal> | undefined): readonly string[] =>
+    state === undefined ? [] : render_portable_document_stylesheet_carriers(state,
+      subject => "[" + DOCUMENT_CSS_ANCHOR.replace(":", "\\:") + '="' + anchorToken(subject.name) + '"]');
+  const selectHead = (): Element | undefined => Array.from(currentTree().dom.el()?.childNodes ?? [])
+    .find((node): node is Element => node.nodeType === 1 && (node as Element).localName === "head");
+  const matchesCarriers = (next: readonly string[], head: Element | undefined): boolean =>
+    styles.length >= next.length && styles.every((style, index) => index < next.length
+      ? style.parentNode === head && style.textContent === next[index]
+        && style.getAttribute(MANAGED_DOCUMENT_CSS_MARKER) === "managed"
+        && (index + 1 === next.length || style.nextSibling === styles[index + 1])
+        && (!consequenceDriven || (style.ownerDocument === head?.ownerDocument
+          && style.namespaceURI === "http://www.w3.org/1999/xhtml"
+          && (index !== next.length - 1 || afterAuthoredHeadContent(style))))
+      : !style.parentNode);
+  const verifyCurrentCarriers = (assertCurrent: () => void): void => {
+    assertCurrent();
+    const state = document_css_state_internal(document);
+    const next = carrierCss(state);
+    if (lifecycle !== "active" || state === undefined || next.length !== styles.length
+      || !matchesCarriers(next, next.length === 0 ? undefined : selectHead())) {
+      throw new Error("Document CSS carriers changed during Event qualification.");
+    }
+    for (const quid of document_css_subject_identities(encode_portable_document_stylesheet(state), "outbound")) {
+      const node = runtime.quidToNode.get(quid);
+      const element = anchors.get(quid);
+      if (node === undefined || element === undefined || get_el_for_node(node) !== element
+        || element.getAttribute(DOCUMENT_CSS_ANCHOR) !== anchorToken(quid)
+        || element.getAttribute("hson:quid") !== quid) {
+        throw new Error("Document CSS anchor changed during Event qualification.");
+      }
+    }
+    assertCurrent();
+  };
   const reconcilePass = (): void => {
     const phase = lifecycle;
     const state = phase === "active" ? document_css_state_internal(document) : undefined;
-    const next = state === undefined ? [] : render_portable_document_stylesheet_carriers(state,
-      subject => "[" + DOCUMENT_CSS_ANCHOR.replace(":", "\\:") + '="' + anchorToken(subject.name) + '"]');
+    const next = carrierCss(state);
     const demanded = new Set(state === undefined ? [] : document_css_subject_identities(encode_portable_document_stylesheet(state), "outbound"));
     const current = (): boolean => {
       if (phase !== lifecycle) return false;
@@ -119,9 +160,7 @@ export function bind_document_css_tree(
     };
     let head: Element | undefined;
     if (next.length && current()) {
-      const root = currentTree().dom.el();
-      head = Array.from(root?.childNodes ?? []).find((node): node is Element =>
-        node.nodeType === 1 && (node as Element).localName === "head");
+      head = selectHead();
       if (head === undefined) throw new Error("Document CSS realization lost its explicit head.");
       // Exact owned-node inventory includes detached and partly published nodes.
       while (styles.length < next.length && current()) {
@@ -146,11 +185,7 @@ export function bind_document_css_tree(
     // Attempt every removal despite failures. Disposal uses this same path with
     // an empty target, independently of canonical access or Mirror health.
     for (const style of styles.slice(next.length)) attempt(() => { if (style.parentNode) style.remove(); });
-    const matches = (): boolean => styles.length >= next.length && styles.every((style, index) => index < next.length
-      ? style.parentNode === head && style.textContent === next[index]
-        && style.getAttribute(MANAGED_DOCUMENT_CSS_MARKER) === "managed"
-        && (index + 1 === next.length || style.nextSibling === styles[index + 1])
-      : !style.parentNode);
+    const matches = (): boolean => matchesCarriers(next, head);
     if (current() && !matches()) failures.push(new Error("Owned CSS carriers do not match the accepted stylesheet."));
     if (failures.length) throw new AggregateError(failures, "Document CSS carrier reconciliation is incomplete.");
     if (!current()) return;
@@ -225,7 +260,6 @@ export function bind_document_css_tree(
       throw cause;
     }
   };
-  const consequenceDriven = attached_subject_for_tree(tree) !== undefined;
   if (!consequenceDriven) offRetry = observe_document_css_reconciliation_internal(document, () => { if (pending) retry(true); });
   const stop = consequenceDriven ? () => {} : document.commits.observe(() => { retry(true); });
   const deactivate = (): void => {
@@ -271,7 +305,8 @@ export function bind_document_css_tree(
       if (lifecycle !== "active" || running || !canProject()) throw new Error("Document CSS cannot qualify at this realization position.");
       qualificationGuard = assertCurrent;
       try { retry(false); } finally { qualificationGuard = undefined; }
-    });
+      return () => verifyCurrentCarriers(assertCurrent);
+    }, node => styles.some(style => style === node), verifyCurrentCarriers);
   }
   catch (cause) {
     lifecycle = "disposed";

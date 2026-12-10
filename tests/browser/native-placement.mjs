@@ -2,6 +2,7 @@ import { hson } from "../../src/index.ts";
 import { project_livetree } from "../../src/api/livetree/creation/project-live-tree.ts";
 import { runtime_for_tree, subject_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 
+import { wrap_in_tree } from "../../src/api/livetree/creation/create-livetree.ts";
 import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { render_portable_document_stylesheet_carriers } from "../../src/internal/css/portable-document-stylesheet.ts";
@@ -69,7 +70,7 @@ export function observeReceivingPlacement() {
         const installed = version();
         assertVersion(change.after, installed);
         prior = installed;
-        if (mount.mirror.status === "active" && change.graph.length > 0) checkStyles(change.after.css);
+        if (mount.mirror.status === "active" && (change.graph.length > 0 || value.kind === "cut")) checkStyles(change.after.css);
       }
       const sample = {
         kind: value.kind, revision: value.after.revision, mapRevision: value.after.mapRevision,
@@ -271,6 +272,7 @@ export function counterCorrespondence() {
   const version = () => aggregate.currentReceivingDocument("page").document;
   const previous = new WeakRef(version().root);
   const handle = mount.tree.dom.must.treeFromEl(document.querySelector("#inc"));
+  const text = wrap_in_tree(mount.tree, get_node_for_dom(document.querySelector("#count").firstChild));
   const findNodes = root => {
     const nodes = [root];
     for (const node of nodes) for (const child of node.$_content) {
@@ -290,7 +292,31 @@ export function counterCorrespondence() {
         handleCurrent: subject_for_tree(handle) === get_node_for_dom(document.querySelector("#inc"))
           && canonical.has(subject_for_tree(handle)) };
     },
+    independentBranch() {
+      const clone = handle.cloneBranch();
+      clone.id.set("independent-branch");
+      const subject = subject_for_tree(handle), original = get_el_for_node(subject);
+      const parent = original.parentNode, following = original.nextSibling;
+      original.remove();
+      let rejected = false;
+      try { clone.append(handle); } catch { rejected = true; }
+      finally { parent.insertBefore(original, following); }
+      if (!rejected) throw new Error("Attached native subject was transferable while physically detached.");
+      const independent = project_livetree(subject_for_tree(clone), "html", runtime_for_tree(clone), document);
+      document.documentElement.appendChild(independent);
+      globalThis.independentBranch = clone;
+      return get_el_for_node(subject) === original && clone.dom.el() === independent;
+    },
     previousCollected() { return previous.deref() === undefined; },
+    oldTextRetired() { return text.isDisposed; },
+    unauthorizedWrites() {
+      let refused = 0;
+      for (const write of [() => handle.attrs.set("title", "unauthorized"), () => handle.text.set("unauthorized"),
+        () => handle.detach(), () => handle.remove()]) {
+        try { write(); } catch { refused++; }
+      }
+      return refused;
+    },
     markHeapRoot() { globalThis.__m3ReceivingRoot = version().root; },
   };
 }

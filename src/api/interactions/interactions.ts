@@ -198,7 +198,7 @@ function activate_with_tree_provider(
           let target: EventTarget | undefined;
           try {
             subject = descriptor === undefined ? undefined : resolve_local_subject(activation, descriptor);
-            if (descriptor !== undefined && subject !== undefined && is_document_listener_binding(subject)) {
+            if (descriptor !== undefined && subject !== undefined && (consequenceDriven || is_document_listener_binding(subject))) {
               target = resolve_livetree_listener_targets_internal(subject, descriptor.listener.target)[0];
             }
           }
@@ -206,7 +206,7 @@ function activate_with_tree_provider(
           const fingerprint = descriptor === undefined ? undefined : descriptor_fingerprint(descriptor);
           if (descriptor === undefined || subject === undefined
             || native_subject_identity(subject) !== record.node
-            || (is_document_listener_binding(subject) && target !== record.target) || fingerprint !== record.fingerprint) {
+            || ((consequenceDriven || is_document_listener_binding(subject)) && target !== record.target) || fingerprint !== record.fingerprint) {
             record.sub.off();
             records.delete(id);
           }

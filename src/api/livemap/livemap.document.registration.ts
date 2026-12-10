@@ -75,6 +75,23 @@ type LiveMapDocumentIdentityAuthority = LiveMapDocumentMutationController & Read
 
 const authorityForOwner = new WeakMap<object, LiveMapDocumentIdentityAuthority>();
 const participantForAuthority = new WeakMap<object, LiveMapDocumentIdentityParticipant>();
+type ReceivingNativeParticipant = Readonly<{
+  attachCallback: AttachDocumentCallback;
+  listenerBinding: import("../livetree/managers/lifecycle-registry.js").DocumentListenerBinding;
+  quidUnavailable: (quid: string) => boolean;
+}>;
+const receivingNativeForAuthority = new WeakMap<object, ReceivingNativeParticipant>();
+
+/** A receiving mount participates in native custody. It receives no write or identity issuance capability. */
+export function register_livemap_receiving_native(owner: object, participant: ReceivingNativeParticipant): () => void {
+  const authority = require_authority(owner);
+  if (receivingNativeForAuthority.has(authority) || participantForAuthority.has(authority)) {
+    throw new Error("Document already has a native realization.");
+  }
+  receivingNativeForAuthority.set(authority, participant);
+  return () => { if (receivingNativeForAuthority.get(authority) === participant) receivingNativeForAuthority.delete(authority); };
+}
+
 const reservedForAuthority = new WeakMap<object, Set<string>>();
 const reservationForCommit = new WeakMap<LiveMapGraphCommit<LiveMapGraphOp>, LiveMapDocumentIdentityCommitReservation>();
 
@@ -96,7 +113,7 @@ export function register_livemap_document_identity_participant(
 ): () => void {
   const authority = require_authority(owner);
   const current = participantForAuthority.get(authority);
-  if (current !== undefined && current !== participant) {
+  if (receivingNativeForAuthority.has(authority) || (current !== undefined && current !== participant)) {
     throw new LiveMapDocumentIdentityRegistrationError(
       "LIVEMAP_IDENTITY_PARTICIPANT_REQUIRED",
       "LiveMap document identity already has an active local projection participant.",
@@ -113,19 +130,22 @@ export function register_livemap_document_identity_participant(
 /** Reuse the registered projection's namespace for unpublished incoming subject allocation. @internal */
 export function livemap_document_identity_quid_unavailable(owner: object, quid: string): boolean {
   const authority = authorityForOwner.get(owner);
-  return authority === undefined ? false : participantForAuthority.get(authority)?.quidUnavailable?.(quid) ?? false;
+  return authority === undefined ? false : (receivingNativeForAuthority.get(authority)?.quidUnavailable(quid)
+    ?? participantForAuthority.get(authority)?.quidUnavailable?.(quid) ?? false);
 }
 
 /** Resolve the sole explicitly bound Mirror without acquiring canonical identity. @internal */
 export function livemap_document_callback_realization(owner: object): AttachDocumentCallback | undefined {
   const authority = authorityForOwner.get(owner);
-  return authority === undefined ? undefined : participantForAuthority.get(authority)?.attachCallback;
+  return authority === undefined ? undefined : receivingNativeForAuthority.get(authority)?.attachCallback
+    ?? participantForAuthority.get(authority)?.attachCallback;
 }
 
 /** The Library's existing Mirror owns this native binding, independent of element identity. */
 export function livemap_document_listener_binding(owner: object) {
   const authority = authorityForOwner.get(owner);
-  return authority === undefined ? undefined : participantForAuthority.get(authority)?.listenerBinding;
+  return authority === undefined ? undefined : receivingNativeForAuthority.get(authority)?.listenerBinding
+    ?? participantForAuthority.get(authority)?.listenerBinding;
 }
 
 /** Exact installed graph evidence for Mirror's subject correspondence. @internal */

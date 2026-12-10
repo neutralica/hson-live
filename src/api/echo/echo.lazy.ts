@@ -56,7 +56,7 @@ export type ReplicaOptions<TMap extends EchoMap> = Readonly<{
 }>;
 export type ReplicaStrategy = Readonly<{
   sync: EchoSync & Readonly<{
-    synchronize: () => Promise<EchoSyncResult>;
+    synchronize: (fresh?: boolean) => Promise<EchoSyncResult>;
   }>;
   dispose: LocusDisposer;
   readonly grantInvalidated: boolean;
@@ -88,6 +88,7 @@ export function create_lazy_replica_echo_internal<
   attach: () => Promise<EchoSessionResult>;
   detach: () => Promise<void>;
   complete: () => Promise<EchoSyncResult>;
+  completeFresh: () => Promise<EchoSyncResult>;
 }> {
   const logicalMapId = internal_livemap_aggregate_authority(options.map).clientProjection()?.authority.logicalMapId;
   if (logicalMapId === undefined) throw new Error("Echo replica requires an admitted authority projection.");
@@ -181,7 +182,7 @@ export function create_lazy_replica_echo_internal<
     return initialization;
   };
 
-  const recover = (): Promise<EchoSyncResult> => {
+  const recover = (fresh = false): Promise<EchoSyncResult> => {
     if (disposed) {
       return Promise.reject(new EchoSyncError("LOCUS_SYNC_DISPOSED", "Echo synchronization is disposed."));
     }
@@ -213,7 +214,7 @@ export function create_lazy_replica_echo_internal<
     shellStatus = "syncing";
     shellFailure = undefined;
     return initialize()
-      .then((created) => created.sync.synchronize())
+      .then((created) => created.sync.synchronize(fresh))
       .then((result) => {
         shellStatus = "caught_up";
         shellFailure = undefined;
@@ -394,6 +395,7 @@ export function create_lazy_replica_echo_internal<
       try { await connection.endpoint.detachSession(); }
       catch (cause) { if (connection.available) throw cause; }
     },
-    complete: recover,
+    complete: () => recover(),
+    completeFresh: () => recover(true),
   });
 }
