@@ -846,9 +846,9 @@ function capture_snapshot(input: unknown): unknown {
 }
 
 /** Qualify one detached restoration candidate before any compatibility decision. @internal */
-export function own_libraries_snapshot(input: LiveMapSnapshot): LiveMapSnapshot {
+export function own_libraries_snapshot(input: LiveMapSnapshot, scoped = false): LiveMapSnapshot {
   const candidate = capture_snapshot(input);
-  assert_libraries_snapshot_shape(candidate);
+  assert_libraries_snapshot(candidate, scoped);
   assert_libraries_snapshot_bound(candidate);
   return freeze_owned_commit_description(candidate);
 }

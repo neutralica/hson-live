@@ -23,9 +23,10 @@ export function interaction_descriptor(id: string, subject: InteractionSubject, 
 }
 
 /** Normalize a resolved authored attachment through the same Descriptor admission as an imperative edit. */
-export function composed_interaction_value(library: string, attachment: DocumentCompositionInteraction): OrderedProjectedObject {
+export function composed_interaction_value(library: string, attachment: DocumentCompositionInteraction,
+  id = new_interaction_id()): OrderedProjectedObject {
   const { path, listener, kind, key, data, eventArgs } = attachment;
-  return descriptor_to_value(interaction_descriptor(new_interaction_id(), { library, path }, listener, kind, key,
+  return descriptor_to_value(interaction_descriptor(id, { library, path }, listener, kind, key,
     data === undefined ? undefined : hson_data_from_value(data),
     eventArgs === undefined ? undefined : hson_data_from_value(encode_event_argument_plan(eventArgs))));
 }

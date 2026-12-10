@@ -31,3 +31,9 @@ A structural dependency belongs to the nearest Part whose body uses it structura
 Compare completed graph, selected Part coordinates, scoped bindings, styles and exact Event operands before replacement. A region owns the effects of its contained text. New insertions use the completed pending Data and Query result, including Data writes staged after the insertion. The graph and scoped effects use the same completed operation.
 
 Optional descendants can appear and disappear within an enclosing maintained occurrence. An optional maintained root with no enclosing Part requires a separate anchor for an absent occurrence. Establishment fails explicitly at that boundary.
+
+## Q05 implementation decisions
+
+Fresh Locus restoration realizes maintained instructions from trusted definitions. It verifies saved canonical graph, matching scopes, authored CSS and ordered Events within structural regions. A text-only recipe also verifies the owning occurrence's namespace and receiving alias. Omitted output is constructed against restored and configured Data.
+
+Compatible in-place restoration requalifies detached canonical scoped material and attaches obligations to fresh runtime identities before observers run. An original same-map snapshot preserves its recorded obligation coordinates privately. A detached snapshot needs matching configured coordinates. An original Locus cut rejects unknown maintained coordinates, including those of a runtime-inserted region without matching trusted authoring. Portable saves carry canonical state. The application supplies trusted definitions for dynamically established obligations when reconstructing from a detached save.

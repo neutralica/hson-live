@@ -29,6 +29,12 @@ import type {
   HostedAuthorityFence,
 } from "./livemap.hosted.js";
 
+/** Private same-process cut evidence, without portable occurrence identities. */
+export type MaintainedDocumentCoordinates = Readonly<{
+  text: readonly LiveMapDocumentPath[];
+  regions: readonly LiveMapDocumentPath[];
+}>;
+
 /** Detached graph and Document companions shared by selected cuts. @internal */
 export type SelectedLibraryState = Readonly<{
   name: string;
@@ -331,7 +337,9 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   prepare: (writes: readonly LiveMapAggregateWrite[]) => PreparedLiveMapAuthorityTransition;
   /** Prepare private Query obligation changes in the existing aggregate controller. */
   previewMaintained: (members: readonly AuthoredQueryMember[], pending: readonly Readonly<{ name: string; root: HsonNode }>[]) => ReadMaintainedValue;
-  establishInitialComposition: (documents: readonly Readonly<{ name: string; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[] }>[]) => void;
+  maintainedCoordinates: (name: string) => MaintainedDocumentCoordinates | undefined;
+  establishInitialComposition: (documents: readonly Readonly<{ name: string; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[];
+    compositionScopes?: import("./livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord }>[], saved?: ReadonlyMap<string, SelectedLibraryState>) => void;
   establishInitialQueries: (members: readonly AuthoredQueryMember[]) => void;
   prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
     owner?: object) => PreparedLiveMapAuthorityTransition;

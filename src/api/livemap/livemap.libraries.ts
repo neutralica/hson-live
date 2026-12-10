@@ -132,7 +132,7 @@ import { admit_authored_livemap_document, admit_public_livemap_root, admit_owned
 import { make_livemap_array_api } from "./livemap.handle-array.js";
 import { make_livemap_object_api } from "./livemap.handle-object.js";
 import type { LiveMapProjectedPropagation, LiveMapProjectedPropagationWrite } from "./livemap.projected-propagation.js";
-import type { SelectedLibraryState } from "./livemap.internal.js";
+import type { MaintainedDocumentCoordinates, SelectedLibraryState } from "./livemap.internal.js";
 import type { PreparedLiveMapAuthorityTransition } from "./livemap.authority.js";
 import { deliver_livemap_observers } from "./livemap.observer-delivery.js";
 import { is_staged_thenable, make_livemap_staged_writer } from "./livemap.staged.js";
@@ -316,10 +316,12 @@ const DOCUMENT_CSS_COMMIT = new WeakMap<object, (operation: import("../../types/
 const DOCUMENT_SSR_CAPTURE = new WeakMap<object, (demanded: readonly string[]) => import("./livemap.internal.js").DocumentSsrCandidate>();
 const DOCUMENT_SSR_CUT = new WeakMap<object, (options: LiveMapCutOptions, demanded: readonly string[]) => LiveMapHtmlCut>();
 const LOCUS_CUT = new WeakMap<object, (options?: LiveMapCutOptions) => LiveMapCut | LiveMapHtmlCut>();
-const OWNED_LOCUS_CUTS = new WeakMap<LiveMapCut, Readonly<{
+type OwnedLocusCut = Readonly<{
   registry: LiveMapSnapshot["registry"];
   libraries: readonly SelectedLibraryState[];
-}>>();
+  maintained?: ReadonlyMap<string, MaintainedDocumentCoordinates>;
+}>;
+const OWNED_LOCUS_CUTS = new WeakMap<LiveMapCut, OwnedLocusCut>();
 
 /** The same selected cut with identity-neutral scoped Document companions. @internal */
 export function cut_locus_libraries_internal(map: object, options?: LiveMapCutOptions): LiveMapCut | LiveMapHtmlCut {
@@ -328,7 +330,7 @@ export function cut_locus_libraries_internal(map: object, options?: LiveMapCutOp
   return cut(options);
 }
 
-function read_locus_cut(cut: LiveMapCut) {
+function read_locus_cut(cut: LiveMapCut): OwnedLocusCut {
   const owned = OWNED_LOCUS_CUTS.get(cut);
   if (owned !== undefined) return owned;
   const snapshot = own_locus_cut_snapshot_internal(cut);
@@ -708,8 +710,8 @@ export function make_livemap_from_admitted_libraries_internal(
 }
 
 /**
- * Admit selected state as initial Library material. Only omitted Documents
- * need authored realization, and each installed graph receives one owner.
+ * Admit selected state as initial Library material. Reconstruct private
+ * maintenance descriptions from trusted authored definitions.
  * @internal
  */
 export function make_livemap_from_locus_cut_internal(
@@ -767,9 +769,41 @@ export function make_livemap_from_locus_cut_internal(
     return selectedDocuments.has(descriptor.subject.library) ? [] : [normalized];
   });
   validate_interaction_subjects(ordered_projected_array(configuredDescriptors), name => documents.has(name));
-  const map = make_livemap_library_receiver(realize_authored_definitions(initialDefinitions, authoring, undefined, restored),
-    [], undefined, initialCss, false, { saved: savedDescriptors, configured: configuredDescriptors }, "owned", authoring);
-  internal_livemap_aggregate_authority(map).establishInitialQueries(queries);
+  let read: import("./livemap.document.composition.js").ReadMaintainedValue | undefined;
+  const resolve: import("./livemap.document.composition.js").ReadMaintainedValue = reference =>
+    (read ??= preview_maintained_values(queries, new Map(), ordinary_definition_sources(initialDefinitions)))(reference);
+  const containsMaintainedSource = ({ family, validation, root }: OwnedLibraryDefinition) => {
+    if (family !== "document" && validation !== PART_COLLECTION_VALIDATION) return false;
+    const pending = [root];
+    while (pending.length > 0) {
+      const node = pending.pop()!;
+      if (Object.values(node.$_attrs ?? {}).some(value => typeof value === "string" && value.includes("?{"))) return true;
+      for (const child of node.$_content) {
+        if (typeof child === "string" && child.includes("?{")) return true;
+        if (is_Node(child)) pending.push(child);
+      }
+    }
+    return false;
+  };
+  const verifyMaintained = selectedDocuments.size > 0 && definitions.some(containsMaintainedSource);
+  const trusted = verifyMaintained ? initialDefinitions.map(definition =>
+    selectedDocuments.has(definition.name) ? byName.get(definition.name)! : definition) : initialDefinitions;
+  const authored = realize_authored_definitions(trusted, authoring, undefined, verifyMaintained ? undefined : restored, resolve);
+  const established = authored.map((definition, index) =>
+    selectedDocuments.has(definition.name) ? initialDefinitions[index]! : definition);
+  for (const [name, evidence] of saved.maintained ?? []) {
+    const configured = authored.find(document => document.name === name);
+    const paths = (values: readonly (readonly number[])[]) => values.map(value => JSON.stringify(value)).sort();
+    if (JSON.stringify(paths(evidence.text)) !== JSON.stringify(paths(configured?.compositionText?.map(recipe => recipe.path) ?? []))
+      || JSON.stringify(paths(evidence.regions)) !== JSON.stringify(paths(configured?.compositionRegions?.map(recipe => recipe.path) ?? []))) {
+      throw new Error("Trusted definitions do not establish every maintained Part in the supplied Locus cut.");
+    }
+  }
+  const map = make_livemap_library_receiver(established, [], undefined, initialCss, false,
+    { saved: savedDescriptors, configured: configuredDescriptors }, "owned", authoring);
+  const aggregate = internal_livemap_aggregate_authority(map);
+  aggregate.establishInitialQueries(queries);
+  aggregate.establishInitialComposition(authored, restored);
   return map;
 }
 
@@ -963,7 +997,14 @@ function make_livemap_library_receiver(
         ssr !== undefined || document_css_subject_identities(document.css, "inbound").length > 0 ? { quads } : undefined);
       result = Object.freeze({ libs, document: html, html: realization });
     }
-    if (forLocus) OWNED_LOCUS_CUTS.set(result, { registry, libraries: material });
+    if (forLocus) {
+      const maintained = new Map<string, MaintainedDocumentCoordinates>();
+      for (const name of documents) {
+        const obligations = aggregate.maintainedCoordinates(name);
+        if (obligations !== undefined) maintained.set(name, obligations);
+      }
+      OWNED_LOCUS_CUTS.set(result, { registry, libraries: material, maintained });
+    }
     return result;
   }
 

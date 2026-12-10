@@ -1,13 +1,13 @@
 # HsonDeclarative
 ## Language Model and Design Reference
 
-**Reference date:** 17 November 2026 **Scope:** Shared authoring conventions established through Parts and Events, with implications for Queries, Expressions, and Schema.
+**Reference date:** 9 December 2026. This reference covers Parts, Events and Queries v0.1.
 
 ## 1. Purpose and status
 
 HsonDeclarative is the shared HSON authoring vocabulary for describing governed relationships: receiving values, introducing names, resolving references, passing typed arguments, and connecting declarations to the subsystem that interprets them.
 
-Parts and Events are its implemented precedents. Parts use these conventions to construct Documents. Events use them to connect occurrences to registered Actions. Queries, Expressions, and a possible alternate Schema authoring syntax are future consumers of the same conventions, not additional implementations already supplied by this document.
+Parts use these conventions to construct Documents. Events connect occurrences to registered Actions. Queries v0.1 establish named maintained selection results.
 
 This reference distinguishes three statuses. **Implemented** describes capabilities confirmed by the implementation and commit reports in this conversation. **Design direction** describes agreed goals that are not yet a complete implemented contract. **Open** identifies choices that remain unsettled. The reference consolidates the supplied reports and earlier Parts/Event handoffs; it is not a new repository audit or a complete parser specification.
 
@@ -41,7 +41,7 @@ The central convention distinguishes receiving or introducing a local name from 
 
 | Form | Meaning | Current boundary |
 |---|---|---|
-| `type:local=operand` | Introduce a typed local binding. | Implemented in Parts for supported receiving declarations; broader local initialization is proposed. |
+| `type:local=operand` | Introduce a typed local binding. | Parts and Queries support typed lexical initialization. Parts also support receiving declarations. |
 | `name:type=operand` | Supply an outgoing named argument. | Implemented in Part invocations and Events, with consumer-specific qualifier sets. |
 | `%{incoming}` | Refer to an incoming parameter. | Requires an established incoming-argument environment. |
 | `^{local}` | Resolve a name in the applicable lexical environment. | Parts, Part-scoped Events, and supported native Event environments. |
@@ -241,7 +241,7 @@ This is an existing precedent for contextual binding creation, not a general loo
 
 Part arguments and lookups are resolved for a composition occurrence. Accepted output is a Document, not a perpetually executing copy of the source template.
 
-Passing Data into a Part does not automatically establish a maintained dependency on that Data. A future Query or View mechanism must make such relationships explicit rather than retroactively changing ordinary Part references into live subscriptions.
+An ordinary Data argument is captured at composition. A maintained reference introduces provenance that lexical lookups, typed initializers and forwarded Part arguments carry.
 
 ## 7. Events as occurrence-driven declarations
 
@@ -362,7 +362,7 @@ A reference’s spelling does not determine its evaluation time by itself. Its b
 | Part-derived value in an attached Event | Composition of that attachment. | Captured argument value. |
 | Native Event path or operation | Delivery of the native occurrence. | Captured admissible value. |
 | Registered Action | After argument construction and required admission. | Application behavior and permitted result. |
-| Future Query binding | To be defined by Query evaluation/item scope. | Derived value within that scope. |
+| Query binding | Typed locals and `for:` aliases in a Query. | One evaluation or candidate scope. |
 
 Canonical Event Descriptors retain an argument plan where values cannot yet be resolved. The plan records ordered captures, omissions, deferred native paths, or admitted operation descriptions. It contains portable intent, not a native Event, DOM handle, FormData object, or executable closure.
 
@@ -418,23 +418,38 @@ Actual reassignment is separate. It would require rules for updates, observation
 
 Additional outgoing sigils, generalized `obj` typing, dynamic native-operation parameters, and broad nullable traversal remain open extensions rather than prerequisites for a useful local-binding model.
 
-## 12. Implications for Queries
+## 12. Maintained references and Queries v0.1
 
-**Status: design direction.**
+A maintained reference uses `?{deckState}` for a Data Library or `?{presentation/activeSlide}` for a Query collection member. An optional guillemet path selects within the addressed root. For example, `?{deckData «slides.0.title»}` traverses an object member, an array index and another object member. An unquoted numeric segment retains its spelling when addressing an object. A JSON double-quoted segment addresses an exact object key, including a key containing dots or slashes. An incompatible container rejects evaluation. Absence and an admitted null are distinct.
 
-Queries should describe Data selection and derivation, and potentially relationships that maintain derived values. They should reuse the established parameter, binding, lookup, and argument-direction conventions where those meanings apply. This shared vocabulary was part of the earlier Event-to-Query handoff, while execution responsibilities remained distinct. Pasted text(5)
+A Part can consume Data directly in a governed argument, typed local or quoted text. The following Part unpacks a maintained object into a typed local. A later evaluation must still satisfy the `str` assertion.
 
-The current direction is a determinate downward pipeline: a parent operation supplies output to a nested child, continuing through selection, filtering, mapping, and projection or construction. Those operator names describe the proposed roles; they are not a finalized grammar.
+```hson
+<section hson:part
+  data:slide=?{presentation/activeSlide}
+  str:title=^{slide.title}
+  <h2 "^{title}"/>
+/>
+```
 
-A filter may discard nonmatching inputs. This does not require general `if`/`else` branching or effectful Action execution inside a Query. Query evaluation should remain distinct from application behavior and mutation authority.
+The bare Query content in `<hson:query ?{deckData «slides.0»}>` returns the whole selected value. The supported selection operation uses an array candidate index and exact scalar equality.
 
-Authored Query source would be consumed to establish a validated plan or binding structure. A maintained Query need not keep reparsing or executing its source string. Immutable compiled plans may be reusable; the installed relationship and its lifecycle are separate from the source.
+```ts
+const activeSlide = Hson.query`
+<hson:query
+  data:slides=?{deckData «slides»}
+  num:current=?{deckState «currentSlide»}
+  <pick for::ix=^{slides} where={ix IS current}>
+>
+`;
+map.admit({ presentation: { queries: { activeSlide } } });
+```
 
-Integration with existing LiveMap `.feed` is a first-class design goal. Query maintenance should use the established Data-delivery mechanisms where their contracts fit, rather than create a parallel subscription system. `.link` and bidirectional write-through behavior remain deferred. Receiving an authorized projection or feed does not confer authority to modify its origin.
+The Query and its nested `pick` close with `>`. Document Parts and Part invocations close with `/>`. The `pick` result is the first matching array member in canonical order. No match rejects the candidate. The predicate compares lexical scalar operands exactly, including signed zero.
 
-Local bindings are the immediate shared-language requirement. Queries need to distinguish values scoped to one evaluation from values scoped to an individual item or nested stage. They should reuse `%{...}` for inputs and `^{...}` for established locals without inheriting Event-family roots or browser timing.
+The same Query collection shape can be supplied at LiveMap creation. `map.queries.read("presentation/activeSlide")` returns an immutable snapshot of the accepted result. Each Query owns a private canonical result. The authority evaluates maintained relationships against the pending candidate and accepts their required Document consequences in the same transition. Readers receive the completed Document through the existing delivery machinery.
 
-Data-to-Data derivation should also be designed alongside its eventual relationship to living Documents or Views. The shared syntax must not predetermine whether a future Document consumer installs a maintained relationship or performs one-time Part composition.
+A structural Part region can recreate its internal occurrences while surrounding page resources keep their identities. Optional descendants can appear or disappear within an enclosing rooted Part. An optional maintained root that can disappear requires such an enclosing Part.
 
 ## 13. Implications for HsonExp
 
@@ -488,7 +503,7 @@ An extension is incomplete until its authored meaning survives its relevant admi
 | Null-safe native traversal | Not established by the native-null result rule. |
 | `self` or authored `currentTarget` | Not introduced. |
 | Event outcomes | Empty outcome position implemented; nonempty behavior remains future work. |
-| Query syntax and maintained Views | Design direction; no finalized grammar in this reference. |
+| Query syntax | v0.1 supports maintained references, direct results and first-match array selection. |
 | HsonExp | Separate future computation facility. |
 | Concise declarative Schema syntax | Proposed lowering to existing Schema representation. |
 | Native File references and uploads | Deferred; canonical Data remains unchanged. |

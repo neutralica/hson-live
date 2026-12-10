@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bind_locus_http, Hson, hsonLiveMap } from "../src/index.ts";
 import type { Locus } from "../src/types/locus.types.ts";
+import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
+import { decode_livemap_replay_payload } from "../src/api/livemap/livemap.transport.ts";
+import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../src/internal/interaction-storage.ts";
 import { decode_document_scoped_operation } from "../src/api/livemap/livemap.document.scoped-effects.ts";
 import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
 import { is_Node } from "../src/core/node-guards.ts";
@@ -10,8 +13,10 @@ import { interaction_descriptors_from_root } from "../src/internal/interaction-p
 import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.ts";
 import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
 import { deck } from "./fixtures/hson-queries-deck.mts";
-async function receiver(locus: Locus) {
-  const session = await locus.session.create({ libraries: ["page"] });
+async function receiver(locus: Locus, libraries = ["page"], withInteractions = false) {
+  const session = await locus.session.create({
+    libraries, ...(withInteractions ? { systemFeatures: ["interactions"] as const } : {}),
+  });
   const frames: string[] = [];
   const binding = bind_locus_http(locus, { endpoint: "/h1" });
   const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://deck.test/h1", async fetch(input, init) {
@@ -38,12 +43,16 @@ async function receiver(locus: Locus) {
   return { echo, session, frames, dispose() { echo.dispose(); transport.dispose(); binding.dispose(); } };
 }
 
-async function caught(echo: Awaited<ReturnType<typeof receiver>>["echo"], locus: Locus) {
+async function until(condition: () => boolean, message: string) {
   for (let retry = 0; retry < 300; retry++) {
-    if (echo.sync.status === "caught_up" && echo.sync.appliedRev === locus.rev) return;
+    if (condition()) return;
     await new Promise(resolve => setTimeout(resolve, 5));
   }
-  assert.fail(JSON.stringify(echo.sync.debug()));
+  assert.fail(message);
+}
+
+async function caught(echo: Awaited<ReturnType<typeof receiver>>["echo"], locus: Locus) {
+  await until(() => echo.sync.status === "caught_up" && echo.sync.appliedRev === locus.rev, "Deck receiver did not catch up.");
 }
 
 const privateMaterial = /PRIVATE_(?:DECK|SLIDE)|deckData|deckState|presentation\/activeSlide|hson:query|hson-part|slide:data|\?\{|for::ix|ix IS current/;
@@ -233,4 +242,62 @@ test("optional authored navigation admits absence and rejects incompatible conta
   assert.doesNotMatch(page.hson(), /<h2/);
   state.at(["detail"]).replace({ title: null });
   assert.match(page.hson(), /<h2 "null"/);
+});
+
+test("decoded prior and next Event material respects current Document grants", async () => {
+  const locus = hsonLiveMap.locus.create({ ...deck, other: { access: "shared", json: { visible: true } } },
+    { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures }) });
+  const visible = await receiver(locus, ["page"], true);
+  const unselected = await receiver(locus, ["other"], true);
+  try {
+    const cut = visible.session.now({ html: "page" });
+    const content = cut.libs.libraries.map(library => decode_hosted_root(library.root));
+    assert.doesNotMatch(JSON.stringify([cut.html, content]), privateMaterial);
+    const initial = visible.echo.doc.must("page").q("current")!;
+    await locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(1));
+    await Promise.all([caught(visible.echo, locus), caught(unselected.echo, locus)]);
+    await locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(2));
+    await Promise.all([caught(visible.echo, locus), caught(unselected.echo, locus)]);
+    const decoded = visible.frames.flatMap(raw => {
+      const message = JSON.parse(raw);
+      if (message.type !== "commit") return [];
+      return message.commit.commit.operations.flatMap((op: { library: string; payload: string }) =>
+        op.library === INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME ? decode_livemap_replay_payload(op.payload) : []);
+    });
+    assert.equal(decoded.length, 2);
+    const blockEvents = (value: unknown) => (JSON.stringify(value).match(/READ_BLOCK/g) ?? []).length;
+    assert.deepEqual(decoded.map(operation => [blockEvents(operation.prev), blockEvents(operation.next)]), [[1, 2], [2, 0]]);
+    assert.doesNotMatch(JSON.stringify(decoded), privateMaterial);
+    assert.equal(initial.active, false);
+    assert.doesNotMatch(unselected.frames.join("\n"), /READ_BLOCK|Pip Hanson|H\.S\.O\.N|color:navy|margin:7px|PRIVATE_/);
+
+    const retired = visible.echo.doc.must("page").q("current")!;
+    await visible.session.update({ libraries: ["other"], systemFeatures: ["interactions"] });
+    await until(() => !retired.active, "Narrowed Deck grant retained the old slide occurrence.");
+    assert.throws(() => visible.echo.doc.must("page"));
+    const afterNarrowing = visible.frames.length;
+    await locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(3));
+    await caught(visible.echo, locus);
+    assert.doesNotMatch(visible.frames.slice(afterNarrowing).join("\n"), /READ_BLOCK|HTML &lt;|HTML <=>|color:navy|margin:7px|PRIVATE_/);
+  } finally { visible.dispose(); unselected.dispose(); locus.dispose(); }
+});
+
+test("bounded private construction failure rolls back source and region", () => {
+  const map = hsonLiveMap.create({
+    state: { json: { items: Array.from({ length: 120 }, () => 0), copy: "short" } },
+    parts: { parts: {
+      pieces: { kind: "document", document: Hson.document`<section hson:part
+        data:items=?{state «items»}
+        str:copy=?{state «copy»}
+        <p for::index=^{items} "^{index} ^{copy}"/>
+      />` },
+    } },
+    page: { document: Hson.document`<hson-part at=parts/pieces/>` },
+  });
+  const page = map.doc.must("page"), state = map.data.must("state");
+  const before = page.hson();
+  assert.throws(() => state.at(["copy"]).set("x".repeat(50_000)), /composition character limit/i);
+  assert.equal(map.rev, 0);
+  assert.equal(state.snap(["copy"]), "short");
+  assert.equal(page.hson(), before);
 });

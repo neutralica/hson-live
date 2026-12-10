@@ -19,3 +19,7 @@ Q03's focused maintenance and independent review gates passed. Authored local or
 Q03 checkpoint `b0a6a82016aa42e51b414d9f2a5e7701ab98b17d`, tree `28d27c7c4ba925ce1f00d74bccc9942eb3fa08a3`. Exact ordinary certification and promotion verification passed. Receipt `attempt-HHkHVX`.
 
 Q04 completed the hosted Deck composition witness. The positive cases include two, four and one block, optional columns, dynamic code Parts, mutable selected slide content, and a complete insertion composed against a later write in the same batch. The stable surrounding Part retains its lifetime and stylesheet. The ordinary four-group gate passed.
+
+Q04 checkpoint `7aa7b07f80045919ed58df6db4976d7ba9b35da0`, tree `f1955be0209d8305b5c82062d3c5d3f9fba179bc`. Six Deck and seven authored Query controls passed after the container qualification repair. Independent review passed. See [Q04 review](Q04-REVIEW.md).
+
+Q05 passed its native Chrome Deck witness and independent cumulative review. The focused Deck and restoration tests passed 16 cases. The browser uses the existing LiveHost continuation and native Action wire. The saved and decoded payload controls run in the extended policy alongside the existing authority suites. See [Q05 review](Q05-REVIEW.md). The exact-commit eligibility receipt is written to the standard Git integration report directory.
