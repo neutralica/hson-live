@@ -9,7 +9,7 @@ const counter = Hson.document`<html <head/> <body
 />/>`;
 const increment = Hson.event`<hson:event on:click host:INCREMENT <>>`;
 
-export async function runOrdinaryAccessFixture({ sessions, authorizeProjection } = {}) {
+export async function runOrdinaryAccessFixture({ sessions, authorizeProjection, authorizeIncrement } = {}) {
   const locus = hsonLiveMap.locus.create({
     ...deck,
     counterParts: { access: "private", parts: { control: {
@@ -31,7 +31,7 @@ export async function runOrdinaryAccessFixture({ sessions, authorizeProjection }
 
   const executions = [];
   const app = hsonLiveHost.create({ name: "ordinary-access-witness", actions: {
-    INCREMENT: { target: "locus", handler({ data, stage }) {
+    INCREMENT: { target: "locus", authorize: authorizeIncrement, handler({ data, stage }) {
       stage.data.tally.at(["displayed"]).set(data.tally.snap(["displayed"]) + 1);
       executions.push("INCREMENT");
     } },

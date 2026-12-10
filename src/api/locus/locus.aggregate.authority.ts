@@ -51,7 +51,7 @@ import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_prepared_locus_live_transitio
 import { capture_selected_authority_projection_snapshot, authority_projection_state_fingerprint_internal } from "./locus.authority-projection-snapshot.js";
 import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
 import { require_interaction_system_internal } from "../../internal/interaction-storage.js";
-import { authorize_locus_action } from "./locus.action-authorization.js";
+import { authorize_locus_action, current_locus_action_authorization } from "./locus.action-authorization.js";
 import { make_locus_action_context } from "./locus.action-context.js";
 import {
   register_locus_application_port,
@@ -1532,8 +1532,12 @@ export function create_locus_hosted_aggregate_authority_internal<
           ...(connection === undefined ? {} : { connection }),
         });
         if (access === undefined || ordinary === undefined) return authorize_locus_action(prepared.authorize, context);
+        const sessionId = remote.origin.sessionId;
+        const graphAuthorization = sessions().ordinary_projection_authorization(sessionId);
+        const granted = () => graphAuthorization !== undefined
+          && sessions().ordinary_projection_authorization(sessionId) === graphAuthorization
+          && sessions().projection(sessionId)?.includesLibrary(ordinary.document) === true;
         return authorize_locus_action(async () => {
-          const granted = () => sessions().projection(remote.origin.sessionId)?.includesLibrary(ordinary.document) === true;
           if (!granted()) return false;
           const decision = await decide_ordinary_access(access, ordinary.document, connection);
           if (!decision.read || !decision.execute?.includes(request.name) || !granted()) return false;
@@ -1546,7 +1550,7 @@ export function create_locus_hosted_aggregate_authority_internal<
           }
           if (prepared.authorize === undefined) return true;
           return await prepared.authorize(context) === true && granted();
-        }, context);
+        }, context, granted);
       };
       const currentAuthority = (): LocusActionSessionAuthority => {
         const current = remote.currentAuthority();
@@ -1567,7 +1571,8 @@ export function create_locus_hosted_aggregate_authority_internal<
             const authorized = authorization instanceof Promise ? await authorization : authorization;
             const confirmed = currentAuthority();
             if (confirmed === current) {
-              if (!authorized.ok) reject_queued_action(authorized.code, authorized.message);
+              const decision = current_locus_action_authorization(authorized);
+              if (!decision.ok) reject_queued_action(decision.code, decision.message);
               return prepared.run(makeActionContext(writer, remote.origin));
             }
             current = confirmed;

@@ -46,6 +46,7 @@ type SessionRecord = {
   readonly resumable: boolean;
   readonly principalId?: string;
   ordinary?: OrdinaryDocumentScope;
+  ordinaryProjectionAuthorization?: object;
   readonly serverOwned: boolean;
   issuanceContext?: LocusConnectionContext;
   releaseActivity?: LocusDisposer;
@@ -108,6 +109,7 @@ export type LocusSessionManager = Readonly<{
   projection_sequence: (sessionId: LocusSessionId) => number | undefined;
   requested_projection: (sessionId: LocusSessionId) => LocusRequestedProjection | undefined;
   ordinary_scope: (sessionId: LocusSessionId) => OrdinaryDocumentScope | undefined;
+  ordinary_projection_authorization: (sessionId: LocusSessionId) => object | undefined;
   hold_action: (sessionId: LocusSessionId, key: object, epoch: LocusConnectionEpoch,
     context?: LocusConnectionContext) => LocusHeldActionSession | undefined;
   principal_matches: (sessionId: LocusSessionId, context?: LocusConnectionContext) => boolean;
@@ -250,6 +252,7 @@ export function make_locus_session_manager(
     record.releaseActivity = undefined;
     record.onTermination = undefined;
     record.ordinary = undefined;
+    record.ordinaryProjectionAuthorization = undefined;
     record.issuanceContext = undefined;
     record.effectiveProjection = undefined;
     record.requestedProjection = undefined;
@@ -382,6 +385,7 @@ export function make_locus_session_manager(
       resumable,
       ...(context?.principalId === undefined ? {} : { principalId: context.principalId }),
       ordinary,
+      ...(ordinary?.access === undefined ? {} : { ordinaryProjectionAuthorization: {} }),
       serverOwned: attachment === undefined,
       issuanceContext: attachment === undefined ? context : undefined,
       ...(effectiveProjection === undefined ? {} : { effectiveProjection }),
@@ -634,6 +638,8 @@ export function make_locus_session_manager(
       throw new Error("Locus session projection update is stale or unavailable.");
     }
     record.requestedProjection = requested;
+    // An execution-only policy change can leave the wire projection identical.
+    if (record.ordinaryProjectionAuthorization !== undefined) record.ordinaryProjectionAuthorization = {};
     if (next.compositionDigest !== expected.compositionDigest) {
       record.effectiveProjection = next;
       record.projectionSequence += 1;
@@ -700,6 +706,7 @@ export function make_locus_session_manager(
     server_context: sessionId => sessions.get(sessionId)?.issuanceContext,
     server_owned: sessionId => sessions.get(sessionId)?.serverOwned === true,
     ordinary_scope: sessionId => sessions.get(sessionId)?.ordinary,
+    ordinary_projection_authorization: sessionId => sessions.get(sessionId)?.ordinaryProjectionAuthorization,
     key, binding, epoch, credential, projection, projection_sequence, requested_projection, hold_action, principal_matches, disconnected_with_principal,
     update_projection, debug, onChange, dispose });
 }

@@ -6,7 +6,7 @@ import type {
   LocusConnectionContext,
   LocusDisposer,
 } from "../../types/locus.types.js";
-import type { LocusActionAuthorizationResult } from "./locus.action-authorization.js";
+import { current_locus_action_authorization, type LocusActionAuthorizationResult } from "./locus.action-authorization.js";
 import type { LocusActionDedupeStore } from "./locus.actions.js";
 import { make_locus_action_response } from "./locus.action-response.js";
 
@@ -101,7 +101,10 @@ export async function admit_locus_aggregate_external_action(
     const authorized = authorization instanceof Promise ? await authorization : authorization;
     if (!attempt.attachmentCurrent()) return rejectStaleAttachment();
     if (application !== undefined && !application.isAccepting()) return rejectClosedApplication();
-    if (authorized !== undefined && !authorized.ok) return reject(authorized.code, authorized.message);
+    if (authorized !== undefined) {
+      const current = current_locus_action_authorization(authorized);
+      if (!current.ok) return reject(current.code, current.message);
+    }
 
     // The first new receipt reserves execution synchronously. Keep its
     // application work alive even if the initiating attempt cannot settle.

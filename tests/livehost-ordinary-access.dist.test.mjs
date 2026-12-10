@@ -249,3 +249,50 @@ await test("the configured Locus projection authorizer can narrow an ordinary gr
     assert.match(JSON.stringify(decode_hosted_root(snapshot.system.interactions)), /PRIVATE_DESCRIPTOR_VALUE/);
   } finally { await fixture.dispose(); }
 });
+
+for (const [label, gatedCall, discloseEvents] of [["admission", 1, false], ["queue head", 2, true]]) {
+  await test(`completed ordinary recovery fences pending Action authorization at ${label}`, async () => {
+    const entered = Promise.withResolvers(), resume = Promise.withResolvers();
+    let calls = 0;
+    const fixture = await runOrdinaryAccessFixture({ async authorizeIncrement() {
+      calls++;
+      if (calls === gatedCall) {
+        entered.resolve();
+        await resume.promise;
+      }
+      return true;
+    } });
+    const { page, attach } = requests(fixture.url);
+    const feeds = [];
+    let pending;
+    try {
+      const writer = await attach(await page("/counter", "writer"));
+      const first = await writer.feed("ready-before-action");
+      feeds.push(first);
+      const previous = await initial(first);
+      assertCut(previous, "counter", ["INCREMENT"], firstCount);
+
+      pending = writer.request({ type: "action", id: "attempt", name: "INCREMENT",
+        clientId: "writer", requestId: "pending-authorization" });
+      await Promise.race([entered.promise, pending.then(() => assert.fail("Action settled before its authorization paused"))]);
+      fixture.recipients.set("writer", { read: true, discloseEvents });
+      const replaced = await writer.feed("recovery-during-authorization");
+      feeds.push(replaced);
+      const current = await initial(replaced);
+      assertCut(current, "counter", discloseEvents ? ["INCREMENT"] : [], firstCount);
+      if (discloseEvents) assert.equal(current.projectionDigest, previous.projectionDigest);
+
+      resume.resolve();
+      const outcome = await (await pending).json();
+      assert.equal(outcome.error?.code, "LOCUS_ACTION_FORBIDDEN", JSON.stringify(outcome));
+      assert.equal(outcome.delivery, gatedCall === 1 ? "rejected" : "executed");
+      assert.equal(calls, gatedCall);
+      assert.deepEqual(fixture.executions, []);
+      assert.equal(fixture.locus.rev, 0);
+    } finally {
+      resume.resolve();
+      await Promise.allSettled([pending, ...feeds.map(feed => feed.close())]);
+      await fixture.dispose();
+    }
+  });
+}
