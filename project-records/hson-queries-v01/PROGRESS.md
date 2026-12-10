@@ -7,3 +7,7 @@
 - Q01 implementation and independent acceptance review are in progress.
 
 Q01's fixed-plan witnesses and independent acceptance review passed. The four ordinary result groups were started again after the first build detected a concurrent source edit and discarded its outdated compiler output. The focused suites and review disposition are retained in [Q01 review](Q01-REVIEW.md).
+
+Q01's stable working-tree rerun passed all four ordinary groups with native headless Chrome. The verified implementation checkpoint is `97623020fbe1d4b7b5384c21763b533566f150ee`, tree `f828ffac6451b7086c4a2aff6ff830b28a174068`.
+
+Q02 established the approved Deck Query and direct result declaration through both creation and general admission. Focused suites, downstream public types and independent review passed. Same-revision hosted Query admissions use the reserved authority path. See [Q02 review](Q02-REVIEW.md).

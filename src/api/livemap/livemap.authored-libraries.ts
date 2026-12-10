@@ -25,8 +25,9 @@ export function capture_hosted_library_sources_internal(inputs: LiveMapDefinitio
 
 /** @internal */
 export function make_livemap_from_admitted_libraries_internal(definitions: Parameters<typeof installInitial>[0],
-  systems?: Parameters<typeof installInitial>[1], client?: Parameters<typeof installInitial>[2], css?: Parameters<typeof installInitial>[3]) {
-  return installInitial(definitions, systems, client, css, document_authoring);
+  systems?: Parameters<typeof installInitial>[1], client?: Parameters<typeof installInitial>[2], css?: Parameters<typeof installInitial>[3],
+  queries?: Parameters<typeof installInitial>[5]) {
+  return installInitial(definitions, systems, client, css, document_authoring, queries);
 }
 
 /** @internal */
@@ -41,8 +42,9 @@ export function make_livemap_from_exact_libraries_internal<const T extends LiveM
 
 /** @internal */
 export function make_livemap_from_locus_cut_internal(definitions: Parameters<typeof installCut>[0],
-  css: Parameters<typeof installCut>[1], cut: Parameters<typeof installCut>[2], interactions?: Parameters<typeof installCut>[3]) {
-  return installCut(definitions, css, cut, interactions, document_authoring);
+  css: Parameters<typeof installCut>[1], cut: Parameters<typeof installCut>[2], interactions?: Parameters<typeof installCut>[3],
+  queries?: Parameters<typeof installCut>[5]) {
+  return installCut(definitions, css, cut, interactions, document_authoring, queries);
 }
 
 /** @internal */

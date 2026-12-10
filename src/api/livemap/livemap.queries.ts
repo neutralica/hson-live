@@ -1,21 +1,34 @@
 import { HSON_MAX_NESTING } from "../../core/constants.js";
-import { ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { is_ordered_projected_object, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
-import type { HsonNode } from "../../core/types.js";
+import type { HsonNode, Primitive } from "../../core/types.js";
+import { parse_authored_query, type AuthoredQuery, type AuthoredQueryLocal, type AuthoredQueryOperand, type QueryLexicalReference, type QueryResult as AuthoredQueryResult } from "../../internal/authored-queries.js";
+import { is_maintained_definition_name, type AuthoredPathPart, type AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LivePath, LivePathPart } from "../../types/livemap.types.js";
 import { hson_data_from_value, hson_data_value, type HsonDataValue } from "../data/hson-data.js";
 import { qualify_livemap_data } from "./livemap.node-admission.js";
 import { project_bounded_data_path } from "./livemap.editor.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 
-export type QueryReference = Readonly<{ path: LivePath } & (
+type QueryPath = readonly (LivePathPart | AuthoredPathPart)[];
+
+export type QueryReference = Readonly<{ path: QueryPath } & (
   | { kind: "data"; library: LiveMapLibraryIdentity }
   | { kind: "query"; name: string }
 )>;
 
+type QueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: QueryReference }>;
+type DeclaredQueryPlan = Readonly<{
+  kind: "declaration";
+  locals: readonly AuthoredQueryLocal<QueryOperand>[];
+  result: AuthoredQueryResult<QueryOperand>;
+}>;
+
 export type QueryPlan = Readonly<
   | { kind: "reference"; source: QueryReference }
   | { kind: "index"; array: QueryReference; index: QueryReference }
+  | DeclaredQueryPlan
 >;
 
 export type QueryChange = Readonly<
@@ -32,8 +45,46 @@ type QueryResult = Readonly<{
 
 export type QueryResults = ReadonlyMap<string, QueryResult>;
 export type QueryRestoreEvidence = ReadonlyMap<string, HsonDataValue>;
+export type AuthoredQueryMember = Readonly<{ name: string; declaration: AuthoredQuery }>;
 
-const MAX_QUERIES = 256;
+export function capture_query_collection(collection: string, input: unknown, remaining: number): readonly AuthoredQueryMember[] {
+  if (!is_maintained_definition_name(collection) || input === null || typeof input !== "object" || Array.isArray(input)) {
+    throw new TypeError("Query collections require one valid name and a keyed definition object.");
+  }
+  const members = Reflect.ownKeys(input);
+  if (members.length === 0 || members.length > remaining) throw new Error("Query collection member count is outside the allowed range.");
+  return members.map(member => {
+    if (typeof member !== "string" || !is_maintained_definition_name(member)) throw new TypeError("Invalid Query member name.");
+    const source: unknown = Reflect.get(input, member);
+    if (typeof source !== "string") throw new TypeError("Query members require authored Hson.query source.");
+    return { name: `${collection}/${member}`, declaration: parse_authored_query(source) };
+  });
+}
+
+export function bind_query_reference(reference: AuthoredReference,
+  resolveData: (name: string) => LiveMapLibraryIdentity | undefined): QueryReference {
+  if (reference.member !== undefined) return { kind: "query", name: `${reference.library}/${reference.member}`, path: reference.path };
+  const library = resolveData(reference.library);
+  if (library === undefined) {
+    throw new TypeError(`Unknown Data Library ${JSON.stringify(reference.library)} in maintained reference at offset ${reference.start}.`);
+  }
+  return { kind: "data", library, path: reference.path };
+}
+
+export function establish_authored_queries(members: readonly AuthoredQueryMember[],
+  resolveData: (name: string) => LiveMapLibraryIdentity | undefined): readonly QueryChange[] {
+  if (members.length > QUERY_MAX_MEMBERS) throw new Error("Query admission count exceeds the limit.");
+  return members.map(({ name, declaration }) => {
+    const bind = (operand: AuthoredQueryOperand): QueryOperand => operand.kind === "local" ? operand
+      : { kind: "source", reference: bind_query_reference(operand.reference, resolveData) };
+    const locals = declaration.locals.map(local => ({ ...local, operand: bind(local.operand) }));
+    const result = declaration.result.kind === "pick" ? declaration.result
+      : { kind: "value" as const, operand: bind(declaration.result.operand) };
+    return { kind: "establish", name, plan: { kind: "declaration", locals, result } };
+  });
+}
+
+export const QUERY_MAX_MEMBERS = 256;
 const MAX_QUERY_MATERIAL = 4_000_000;
 
 function own_reference(reference: QueryReference): QueryReference {
@@ -42,9 +93,17 @@ function own_reference(reference: QueryReference): QueryReference {
   if (!Number.isSafeInteger(length) || length < 0 || length >= HSON_MAX_NESTING) {
     throw new TypeError("Query path exceeds the canonical nesting limit.");
   }
-  const path: LivePathPart[] = [];
+  const path: (LivePathPart | AuthoredPathPart)[] = [];
   for (let index = 0; index < length; index += 1) {
     const part = source[index];
+    if (typeof part === "object" && part !== null) {
+      const { key, index } = part;
+      if (typeof key !== "string" || !Number.isSafeInteger(index) || index < 0) {
+        throw new TypeError("Query path has an invalid container-qualified segment.");
+      }
+      path.push(Object.freeze({ key, index }));
+      continue;
+    }
     if (typeof part !== "string" && (typeof part !== "number" || !Number.isSafeInteger(part) || part < 0)) {
       throw new TypeError("Query path requires exact keys and nonnegative safe integer indices.");
     }
@@ -59,11 +118,67 @@ function own_plan(plan: QueryPlan): QueryPlan {
   switch (plan.kind) {
     case "reference": return Object.freeze({ kind: "reference", source: own_reference(plan.source) });
     case "index": return Object.freeze({ kind: "index", array: own_reference(plan.array), index: own_reference(plan.index) });
+    case "declaration": {
+      const own_local = (operand: QueryLexicalReference): QueryLexicalReference =>
+        Object.freeze({ kind: "local", name: operand.name, path: Object.freeze([...operand.path]) });
+      const own_operand = (operand: QueryOperand): QueryOperand => operand.kind === "local" ? own_local(operand)
+        : Object.freeze({ kind: "source", reference: own_reference(operand.reference) });
+      const locals = Object.freeze(plan.locals.map(local => Object.freeze({ ...local, operand: own_operand(local.operand) })));
+      const result = plan.result.kind === "pick" ? Object.freeze({ ...plan.result, source: own_local(plan.result.source) })
+        : Object.freeze({ kind: "value" as const, operand: own_operand(plan.result.operand) });
+      return Object.freeze({ kind: "declaration", locals, result });
+    }
   }
 }
 
 function sources(plan: QueryPlan): readonly QueryReference[] {
-  return plan.kind === "reference" ? [plan.source] : [plan.array, plan.index];
+  if (plan.kind === "reference") return [plan.source];
+  if (plan.kind === "index") return [plan.array, plan.index];
+  const operands = plan.locals.map(local => local.operand);
+  if (plan.result.kind === "value") operands.push(plan.result.operand);
+  return operands.flatMap(operand => operand.kind === "source" ? [operand.reference] : []);
+}
+
+function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
+  read: (reference: QueryReference) => OrderedProjectedValue, charge: (amount: number) => void): OrderedProjectedValue {
+  const locals = new Map<string, OrderedProjectedValue>();
+  const lexical = ({ name: local, path }: QueryLexicalReference): OrderedProjectedValue => {
+    let value = locals.get(local);
+    for (const part of path) {
+      charge(1 + (typeof part === "string" && is_ordered_projected_object(value)
+        ? value.entries.length * (part.length + 1) : 0));
+      if (value === undefined) break;
+      value = ordered_projected_value_at(value, [part]);
+    }
+    if (value === undefined) throw new Error(`Query ${name} could not resolve required local ${local}.`);
+    return value;
+  };
+  const operand = (value: QueryOperand) => value.kind === "source" ? read(value.reference) : lexical(value);
+  for (const local of plan.locals) {
+    const value = operand(local.operand);
+    if (local.type === "num" && typeof value !== "number" || local.type === "str" && typeof value !== "string") {
+      throw new TypeError(`Query ${name} local ${local.name} requires ${local.type} Data.`);
+    }
+    locals.set(local.name, value);
+  }
+  const result = plan.result;
+  if (result.kind === "value") return operand(result.operand);
+  const array = lexical(result.source);
+  if (!Array.isArray(array)) throw new TypeError(`Query ${name} pick requires an array.`);
+  const scalar = (binding: string, item: OrderedProjectedValue, index: number): Primitive => {
+    const value = binding === result.index ? index : binding === result.member ? item : locals.get(binding);
+    if (value === undefined || value !== null && typeof value === "object") {
+      throw new TypeError(`Query ${name} predicate binding ${binding} requires scalar Data.`);
+    }
+    if (typeof value === "string") charge(value.length);
+    return value;
+  };
+  for (let index = 0; index < array.length; index += 1) {
+    charge(1);
+    const item: OrderedProjectedValue = array[index];
+    if (Object.is(scalar(result.left, item, index), scalar(result.right, item, index))) return item;
+  }
+  throw new Error(`Query ${name} pick found no matching array member.`);
 }
 
 /** Plans own no Data destinations. The returned inventory is private until candidate installation. */
@@ -75,7 +190,7 @@ export function evaluate_queries(
 ): QueryResults {
   const count = changes.length;
   if (installed.size === 0 && count === 0 && expected === undefined) return installed;
-  if (!Number.isSafeInteger(count) || count < 0 || count > MAX_QUERIES) {
+  if (!Number.isSafeInteger(count) || count < 0 || count > QUERY_MAX_MEMBERS) {
     throw new Error("Query change count exceeds the limit.");
   }
   const pending = new Map<string, Readonly<{ lifetime: object; plan: QueryPlan }>>(installed);
@@ -83,7 +198,7 @@ export function evaluate_queries(
   for (let index = 0; index < count; index += 1) {
     const change = changes[index]!;
     const { name } = change;
-    if (name.length > 1024 || !/^[^./]+\/[^./]+$/.test(name)) throw new TypeError("Query requires a qualified collection/member name.");
+    if (name.length > 2049 || !/^[^./]+\/[^./]+$/.test(name)) throw new TypeError("Query requires a qualified collection/member name.");
     if (touched.has(name)) throw new Error(`Conflicting Query changes for ${name}.`);
     touched.add(name);
     const prior = pending.get(name);
@@ -95,7 +210,7 @@ export function evaluate_queries(
       pending.delete(name);
     }
   }
-  if (pending.size > MAX_QUERIES) throw new Error("Established Query count exceeds the limit.");
+  if (pending.size > QUERY_MAX_MEMBERS) throw new Error("Established Query count exceeds the limit.");
   const waiting = [...pending].sort(([left], [right]) => left < right ? -1 : left === right ? 0 : 1).map(([name, definition]) => {
     const dependencies = sources(definition.plan).flatMap(reference => reference.kind === "query" ? [reference.name] : []);
     for (const dependency of dependencies) {
@@ -128,7 +243,7 @@ export function evaluate_queries(
         throw new Error(`Query ${name} requires a valid array index.`);
       }
       value = read(plan.array, [index]);
-    } else value = read(plan.source);
+    } else value = plan.kind === "declaration" ? evaluate_declaration(plan, name, read, charge) : read(plan.source);
     const prior = installed.get(name);
     if (prior !== undefined && ordered_projected_value_equal(hson_data_value(prior.value), value)) {
       evaluated.set(name, prior);

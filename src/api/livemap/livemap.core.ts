@@ -80,7 +80,7 @@ import {
 import { clone_livemap_document_exact_view, livemap_document_identity_overlay_equal, livemap_document_identity_quids, register_livemap_document_identity_at_path, register_livemap_document_identity_effects, type LiveMapDocumentIdentityEffect } from "./livemap.document.identity.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { classify_live_root_mode, prepare_livemap_root } from "./livemap.document.js";
-import { evaluate_queries, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
+import { establish_authored_queries, evaluate_queries, type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
 import { admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data } from "./livemap.node-admission.js";
 import {
   admit_public_document_graph_operation,
@@ -2219,9 +2219,23 @@ function make_livemap_registry_engine(
     scopes?: DocumentScopedQuadRecord;
   }>;
 
+  function eligible_query_data(library: LiveMapLibraryState | undefined): library is LiveMapLibraryState {
+    return library !== undefined && library.mode !== "document" && library.validation === undefined;
+  }
+
+  function prepare_query_members(members: readonly AuthoredQueryMember[],
+    pending: ReadonlyMap<string, LiveMapLibraryState> = new Map()): readonly QueryChange[] {
+    return establish_authored_queries(members, name => {
+      const binding = libraryRegistry.namedBinding(name);
+      const state = pending.get(name) ?? (binding === undefined ? undefined : libraryRegistry.get(binding.identity));
+      return eligible_query_data(state) ? state.identity : undefined;
+    });
+  }
+
   function prepare_add_libraries(definitions: readonly LibraryAddition[], clientLocal = false, entryManagementFence?: () => void,
     parts: readonly (PartLibraryCandidate | undefined)[] = [],
-    replayedInteractions?: LiveMapLibraryAddOperation["operation"]["interactionAdds"]): Readonly<{
+    replayedInteractions?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
+    queryMembers: readonly AuthoredQueryMember[] = []): Readonly<{
     transition: PreparedLiveMapAuthorityTransition;
     identities: readonly LiveMapLibraryIdentity[];
   }> {
@@ -2235,7 +2249,18 @@ function make_livemap_registry_engine(
     assertManagementCurrent?.();
     const managementGeneration = transitionController.generation;
     const prevRev = mapRevision;
-    if (definitions.length === 0) throw new Error("LiveMap topology batch is empty.");
+    if (queryMembers.length !== 0 && clientComposition !== undefined) {
+      throw new Error("Query admission requires the originating LiveMap authority.");
+    }
+    if (definitions.length === 0) {
+      if (queryMembers.length === 0) throw new Error("LiveMap topology batch is empty.");
+      const changes = prepare_query_members(queryMembers);
+      return Object.freeze({
+        transition: prepare_authority_transition([], false, undefined, undefined, undefined, assertManagementCurrent,
+          undefined, undefined, changes),
+        identities: Object.freeze([]),
+      });
+    }
     assert_livemap_library_count(libraryRegistry.size() + definitions.length);
     for (const { name } of definitions) assert_livemap_library_name(name);
     const generation = identityGeneration;
@@ -2322,6 +2347,15 @@ function make_livemap_registry_engine(
     const names = new Set(application.map(binding => binding.name));
     if (names.size !== application.length || names.has(INTERACTION_RESERVED_LIBRARY_KEY)) {
       throw new Error("LiveMap Library name is duplicated or reserved.");
+    }
+    let nextQueries = queries;
+    if (queryMembers.length > 0) {
+      const pendingQueryData = new Map(prepared.map(({ name, state }) => [name, state]));
+      const pendingQueryByIdentity = new Map(prepared.map(({ state }) => [state.identity, state]));
+      nextQueries = evaluate_queries(queries, identity => {
+        const state = pendingQueryByIdentity.get(identity) ?? libraryRegistry.get(identity);
+        return eligible_query_data(state) ? state.root : undefined;
+      }, prepare_query_members(queryMembers, pendingQueryData));
     }
     const attachments = definitions.flatMap(definition => (definition.compositionInteractions ?? [])
       .map(attachment => ({ library: definition.name, attachment })));
@@ -2425,6 +2459,7 @@ function make_livemap_registry_engine(
         libraryRegistry.add(prepared.map(({ state }) => { mark_quad_document_root(state.root, state.documentQuads); return state; }));
         hostedRegistry = nextRegistry;
         libraryRegistry.installBindings(application);
+        queries = nextQueries;
         if (nextSystem !== undefined && nextSystemRoot !== undefined) {
           systemState = nextSystem;
           systemState.root = nextSystemRoot;
@@ -2464,12 +2499,13 @@ function make_livemap_registry_engine(
 
   function add_libraries(definitions: readonly LibraryAddition[], afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
     beforeInstall?: () => void, parts: readonly (PartLibraryCandidate | undefined)[] = [],
-    interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"]): LiveMapAggregateCommit {
+    interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
+    queryMembers: readonly AuthoredQueryMember[] = []): LiveMapAggregateCommit {
     assert_uncomposed_mutation_allowed();
-    if (definitions.length === 0) return Object.freeze({
+    if (definitions.length === 0 && queryMembers.length === 0) return Object.freeze({
       kind: "aggregate", changed: false, prevRev: mapRevision, rev: mapRevision, operations: Object.freeze([]),
     });
-    const prepared = prepare_add_libraries(definitions, false, undefined, parts, interactionAdds);
+    const prepared = prepare_add_libraries(definitions, false, undefined, parts, interactionAdds, queryMembers);
     // A source-derived candidate retains its original capture fence through all admission validation.
     beforeInstall?.();
     // Serialization may acquire exclusive management after the initial admission permission check.
@@ -3361,11 +3397,19 @@ function make_livemap_registry_engine(
     systemTarget: aggregate_system_target,
     configureLibraries: configure_libraries,
     admit: add_libraries,
-    addOwnedLibraries: (definitions, afterInstall, beforeInstall, interactionAdds) =>
-      add_libraries(definitions, afterInstall, beforeInstall, definitions.map(own_part_candidate), interactionAdds),
+    addOwnedLibraries: (definitions, afterInstall, beforeInstall, interactionAdds, queryMembers) =>
+      add_libraries(definitions, afterInstall, beforeInstall, definitions.map(own_part_candidate), interactionAdds, queryMembers),
     addClientLocalLibraries: add_client_local_libraries,
     assertPublicMutationAllowed: () => transitionController.runUnmanaged(assert_uncomposed_mutation_allowed),
     captureFence: capture_fence,
+    captureAdmissionFence: () => {
+      const position = capture_fence(), generation = transitionController.generation;
+      const management = transitionController.captureManagementPosition();
+      return () => {
+        position(); management();
+        if (generation !== transitionController.generation) throw new Error("LiveMap admission obligations changed.");
+      };
+    },
     captureDocumentSsr: (identity, demanded) => {
       const assertCurrent = capture_fence(), state = require_library(identity);
       if (state.mode !== "document") throw new Error("SSR subject capture requires a document Library.");
@@ -3399,12 +3443,12 @@ function make_livemap_registry_engine(
       check();
       return result;
     },
-    prepareAddOwnedLibrariesManaged: (owner, definitions, assertEntryCurrent, interactionAdds) => {
+    prepareAddOwnedLibrariesManaged: (owner, definitions, assertEntryCurrent, interactionAdds, queryMembers) => {
       const assertManagedEntryCurrent = capture_managed_restoration_fence(owner);
       const assertCurrent = () => { assertEntryCurrent?.(); assertManagedEntryCurrent(); };
       assertCurrent();
       return transitionController.runManaged(owner, () => prepare_add_libraries(definitions, false, assertCurrent,
-        definitions.map(own_part_candidate), interactionAdds));
+        definitions.map(own_part_candidate), interactionAdds, queryMembers));
     },
     prepareAddLibrariesManaged: (owner, definitions, assertEntryCurrent) => {
       const assertManagedEntryCurrent = capture_managed_restoration_fence(owner);
@@ -3668,6 +3712,13 @@ function make_livemap_registry_engine(
     handle: make_internal_path_authority,
     resolveQuid: (quid) => aggregate_quid_locations(libraryRegistry.all()).get(quid),
     prepare: prepare_authority_transition,
+    establishInitialQueries: members => {
+      if (members.length === 0) return;
+      assert_uncomposed_mutation_allowed();
+      const changes = prepare_query_members(members);
+      transitionController.acceptAuthority(prepare_authority_transition([], false, undefined, undefined, undefined,
+        undefined, undefined, undefined, changes));
+    },
     prepareQueryChanges: (changes, writes = [], owner) => {
       const prepare = () => {
         assert_uncomposed_mutation_allowed();

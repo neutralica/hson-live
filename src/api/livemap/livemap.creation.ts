@@ -11,7 +11,7 @@ export function create_live_map<T extends LiveMapDefinitionCandidates>(
 ): LiveMap<LiveMapKnownDefinitions<T>> {
   const authoring = capability === undefined ? defaultAuthoring : read_live_map_authoring(capability);
   const captured = admit_public_livemap_definitions(definitions === undefined ? {} : definitions, false, authoring);
-  return make_livemap_from_admitted_libraries_internal(captured.definitions, [], undefined, captured.css, authoring) as LiveMap<LiveMapKnownDefinitions<T>>;
+  return make_livemap_from_admitted_libraries_internal(captured.definitions, [], undefined, captured.css, authoring, captured.queries) as LiveMap<LiveMapKnownDefinitions<T>>;
 }
 
 /** Bind the documented full-entrypoint default. @internal */

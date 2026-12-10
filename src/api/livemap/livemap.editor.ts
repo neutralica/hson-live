@@ -1,6 +1,7 @@
 // editor.ts
 
 
+import type { AuthoredPathPart } from "../../internal/maintained-reference.js";
 import type { HsonNode, JsonValue, Primitive } from "../../core/types.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { LivePathPart, LivePath, LiveMapEditResult, LiveMapPathKind } from "../../types/livemap.types.js";
@@ -86,13 +87,14 @@ export function project_live_path(root: HsonNode, path: LivePath): OrderedProjec
 
 /** Read a governed path from admitted Data. Collapse canonical primitive carriers
  * before traversing, and account for path lookup and projection before allocation. */
-export function project_bounded_data_path(root: HsonNode, path: LivePath,
+export function project_bounded_data_path(root: HsonNode, path: readonly (LivePathPart | AuthoredPathPart)[],
   charge: (work: number) => void): OrderedProjectedValue | undefined {
   let wrapper = root;
-  for (const part of path) {
+  for (const segment of path) {
     const payload = unwrap_value_payload(wrapper);
     if (payload === undefined) return undefined;
     const value = projected_hson_value_node(payload);
+    const part = typeof segment !== "object" ? segment : value.$_tag === ARR_TAG ? segment.index : segment.key;
     charge(1 + (value.$_tag === OBJ_TAG && typeof part === "string"
       ? value.$_content.length * (part.length + 1) : 0));
     const child = find_child_wrapper(value, part);

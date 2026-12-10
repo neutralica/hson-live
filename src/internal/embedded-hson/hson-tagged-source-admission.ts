@@ -3,6 +3,7 @@ import { admit_hson, reconstruct_hson_interpolated_template } from "../../api/tr
 import { admit_canonical_hson_data_value } from "../../api/data/hson-data-hson.js";
 import { qualify_authored_document_source } from "../../api/document/hson-authored.js";
 import { AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
+import { parse_authored_query } from "../authored-queries.js";
 import { parse_authored_event } from "../authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "../hson-declarative.js";
 import { compile_hson_schema_declaration } from "../hson-schema/authored/compile-source.js";
@@ -102,7 +103,10 @@ export function admit_hson_tagged_source(source: HsonTaggedTemplateSource): stri
     return raw;
   }
   const strings = tagged_template_strings(raw, hson_tagged_escape_ranges(source).length !== 0);
-  if (source.authoringKind === "document") {
+  if (source.authoringKind === "query") {
+    const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [strings, []]);
+    parse_authored_query(template.source);
+  } else if (source.authoringKind === "document") {
     const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [strings, []]);
     qualify_authored_document_source(template.source, new Map());
   } else {
@@ -114,6 +118,7 @@ export function admit_hson_tagged_source(source: HsonTaggedTemplateSource): stri
 
 /** Producer/assignment proof admission, separate from recognizing source for diagnostics. */
 export function admit_hson_tagged_template(typescript: typeof ts, tagged: ts.TaggedTemplateExpression, kind: Exclude<HsonAuthoringKind, "event">): string {
+  if (kind === "query") throw new TypeError("Hson.query returns authored Query source.");
   if (kind === "document") throw new TypeError("Hson.document returns HsonAuthored; canonical document Schema evidence requires explicit canonical qualification and certification.");
   const source = hson_tagged_source(typescript, tagged, kind);
   if (source === undefined || "substitutionRanges" in source) throw new TypeError(`Hson.${kind} proof requires a complete, non-optional, substitution-free tagged template.`);

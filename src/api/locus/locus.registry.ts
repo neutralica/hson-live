@@ -116,7 +116,7 @@ export function create_registry_locus_internal<
     }));
   };
   const governed = make_locus_stage(map, submitStage,
-    (definitions, ownership, css) => submit_mutation(() => authority.add_owned_libraries(definitions, ownership, css)),
+    (definitions, ownership, css, queries) => submit_mutation(() => authority.add_owned_libraries(definitions, ownership, css, queries)),
     assertStageSubmissionAllowed, assertReadable, (): Pick<Locus, "session"> => locus);
 
   function with_client_capture<TResult>(sessionId: LocusSessionId, key: object,

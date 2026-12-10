@@ -44,7 +44,7 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
 export function diagnose_hson_tag(source: HsonTaggedTemplateSource): readonly DocumentDiagnosticSpec[] {
   // Reuse D5's raw-template newline/UTF-16 correspondence, with zero holes.
   const literal = hson_tagged_literal(source);
-  const escapeRanges = source.authoringKind === "event" || source.authoringKind === "schema" ? hson_tagged_escape_ranges(source) : [];
+  const escapeRanges = source.authoringKind === "event" || source.authoringKind === "schema" || source.authoringKind === "query" ? hson_tagged_escape_ranges(source) : [];
   try {
     if (source.authoringKind === "event") {
       parse_hson_event_tagged_source(source, literal.raw, escapeRanges);
@@ -91,8 +91,8 @@ const declarationFailures = new Set(["HSON_LIBRARY_QUAD_INVALID", "HSON_LIBRARY_
   "PORTABLE_RUNTIME_QUID_FORBIDDEN", "HSON_PART_DECLARATION_INVALID"]);
 
 export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, literalQuadsOnly = false): readonly DocumentDiagnosticSpec[] {
-  if (source.authoringKind === "event") return [{
-    message: "Hson.event requires a substitution-free tagged template.",
+  if (source.authoringKind === "event" || source.authoringKind === "query") return [{
+    message: `Hson.${source.authoringKind} requires a substitution-free tagged template.`,
     range: source.substitutionRanges[0]!, source: "Hson", code: HSON_TAGGED_TEMPLATE_REQUIRED,
     precision: "exact", related: [],
   }];

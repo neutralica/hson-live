@@ -11,3 +11,9 @@ Q00's demonstrated candidate ordering, exact comparison, management fencing, com
 ## Q01 implementation decisions
 
 Query-only membership changes use the existing aggregate transition controller and advance its private preparation generation. Ordinary no-ops leave the position unchanged. Derived roots are qualified, private, and associated with the exact producer lifetime. Detached reads use the existing immutable `HsonDataValue` boundary. A local portable capture continues to represent its original canonical Library material. Compatible restore recomputes omitted Query roots from the complete decoded candidate and compares any supplied private result evidence before installation.
+
+## Q02 implementation decisions
+
+Quoted segments use the existing local selector's JSON double-quote convention. An unquoted canonical integer token retains its exact object-key spelling until the actual container is known. The same token indexes an array by its numeric position. A quoted numeric segment always denotes an object key.
+
+Query collections and ordinary Library names resolve in their respective authored contexts. Query membership stays outside static and runtime ordinary Library topology. Existing Part and Event names and quoted alias behavior retain their established admission rules pending a directly relevant change and caller inventory.

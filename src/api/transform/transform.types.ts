@@ -35,6 +35,10 @@ export type HsonAuthored = string & {
   readonly [HSON_AUTHORED_BRAND]: true;
 };
 
+declare const hsonQuerySourceBrand: unique symbol;
+/** Authored Query source validated by Hson.query. Dependencies resolve at admission. */
+export type HsonQuerySource = string & { readonly [hsonQuerySourceBrand]: true };
+
 /** Authored Event source validated by Hson.event. Part bindings resolve at attachment. */
 export type HsonEventSource = string & {
   readonly [HSON_EVENT_SOURCE_BRAND]: true;

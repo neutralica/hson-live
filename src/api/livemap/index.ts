@@ -74,6 +74,7 @@ export type {
   LiveMapDocumentPart,
   LiveMapPartCollection,
   LiveMapPartsLibraryInput,
+  LiveMapQueryCollectionInput,
   LiveMapLibraryDefinition,
   LiveMapDefinitions,
   LiveMapInput,

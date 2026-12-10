@@ -1,3 +1,4 @@
+import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
 import type { LocusHostedProjectionPolicy } from "./locus.projection.js";
 import { await_hosted_authorization, type OrdinaryDocumentAcquisition } from "../../internal/ordinary-hosted-locus.js";
 import { is_locus_document_action_name } from "./locus.document-actions.js";
@@ -264,7 +265,8 @@ export type LocusHostedAggregateSocketServer<
     css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>) => Promise<void>;
   /** @internal Continue sources already owned by public admission. */
   add_owned_libraries: (definitions: readonly OwnedLibraryDefinition[], ownership?: Readonly<Record<string, Exclude<LocusLibraryOwnership, "local">>>,
-    css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>) => Promise<void>;
+    css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>,
+    queries?: readonly AuthoredQueryMember[]) => Promise<void>;
   application: LocusApplicationPort;
   dispatch_message: (message: LocusClientActionMessage) => Promise<LocusActionResponse>;
   create_session: (request: LocusRequestedProjection, options?: import("../../types/locus.types.js").LocusSessionCreateOptions,
@@ -454,10 +456,15 @@ export function create_locus_hosted_aggregate_authority_internal<
 
   async function add_owned_libraries(definitions: readonly OwnedLibraryDefinition[],
     ownership?: Readonly<Record<string, "private" | "shared">>,
-    css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>> = {}): Promise<void> {
+    css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>> = {},
+    queries: readonly AuthoredQueryMember[] = []): Promise<void> {
     if (disposed) throw new Error("Hosted Locus authority is disposed.");
+    if (definitions.length === 0 && queries.length !== 0) {
+      await locus.add_owned_libraries_internal(definitions, undefined, css, queries);
+      return;
+    }
     return install_library_ownership(definitions.map(definition => definition.name), ownership,
-      installed => locus.add_owned_libraries_internal(definitions, installed, css));
+      installed => locus.add_owned_libraries_internal(definitions, installed, css, queries));
   }
 
   async function install_library_ownership(names: readonly string[], ownership: Readonly<Record<string, "private" | "shared">> | undefined,

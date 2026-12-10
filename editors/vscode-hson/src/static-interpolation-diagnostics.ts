@@ -10,7 +10,7 @@ import { diagnose_hson_prefix } from "./tag-admission.js";
 export function static_interpolation_diagnostics(fileName: string, text: string,
   discovery = discover_hson_tagged_templates(fileName, text),
 ): readonly DocumentDiagnosticSpec[] {
-  const templates = discovery.interpolated.filter(({ authoringKind }) => authoringKind !== "schema" && authoringKind !== "event");
+  const templates = discovery.interpolated.filter(({ authoringKind }) => authoringKind !== "schema" && authoringKind !== "event" && authoringKind !== "query");
   if (templates.length === 0) return [];
   // Preserve nullable union constituents and checker inference for reassigned
   // bindings without loading libraries or resolving project imports.
@@ -27,7 +27,7 @@ export function static_interpolation_diagnostics(fileName: string, text: string,
   const diagnostics: DocumentDiagnosticSpec[] = [];
   for (const template of templates) {
     const { authoringKind } = template;
-    if (authoringKind === "schema" || authoringKind === "event") continue;
+    if (authoringKind === "schema" || authoringKind === "event" || authoringKind === "query") continue;
     const invalidPositions = diagnose_hson_prefix(template).filter(diagnostic => diagnostic.code === "HSON_INTERPOLATION_POSITION_INVALID");
     const site = interpolation_site(template, fileName);
     let source = "";

@@ -5,7 +5,8 @@ import type { HsonSourceRange } from "./hson-source-provenance/hson-source-prove
 
 export const DATA_SCHEMA_DECLARATION = "hson:schema:data";
 export const DOCUMENT_SCHEMA_DECLARATION = "hson:schema:document";
-const DOMAINS = [AUTHORED_EVENT_TAG, DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION] as const;
+export const QUERY_DECLARATION = "hson:query";
+const DOMAINS = [AUTHORED_EVENT_TAG, DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION, QUERY_DECLARATION] as const;
 export type HsonDeclarativeDomain = typeof DOMAINS[number];
 
 type SourceHead = Readonly<{

@@ -80,7 +80,8 @@ export type LocusRegistryOptions<TMap extends LiveMap> = LocusConfigurationOptio
 }>;
 
 /** Flat authority Library definition shared by construction and atomic admission. */
-export type LocusLibraryDefinition = LiveMapLibraryDefinition & Readonly<{ access?: "private" | "shared" }>;
+export type LocusLibraryDefinition = (LiveMapLibraryDefinition & Readonly<{ access?: "private" | "shared" }>)
+  | import("./livemap.types.js").LiveMapQueryCollectionInput;
 export type LocusDefinitions = Readonly<Record<string, LocusLibraryDefinition>>;
 export type LocusDefinitionCandidates = Readonly<Record<string,
   import("./livemap.types.js").LiveMapDefinitionCandidates[string] & { readonly access?: "private" | "shared" }>>;

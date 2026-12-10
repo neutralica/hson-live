@@ -77,7 +77,7 @@ check("declaration dispatch selects separate adapters with original names and ra
 check("declaration recognition reserves unsupported hson: names and classifies ordinary HSON separately", () => {
   const unexpected = () => assert.fail("A non-domain source reached a semantic adapter.");
   const adapters = { "hson:event": unexpected, "hson:schema:data": unexpected, "hson:schema:document": unexpected };
-  for (const name of ["hson:query", "hson:schema", "hson:declarative", "hson:custom", "hson:Event", "hson:eventual", "hson:schema-extra", "hson:e"]) {
+  for (const name of ["hson:schema", "hson:declarative", "hson:custom", "hson:Event", "hson:eventual", "hson:schema-extra", "hson:e"]) {
     const source = `<${name} "unfinished`;
     const recognition = recognize_hson_declaration(source);
     assert.equal(recognition.kind, "unsupported");

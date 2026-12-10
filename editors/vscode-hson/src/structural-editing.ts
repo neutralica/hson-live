@@ -112,6 +112,7 @@ function discoverStructuralRegions(
     substitutionRanges?: readonly StructuralRange[];
   }>, closed?: boolean, openSubstitution?: boolean): void => {
     const { authoringKind, bodyRange } = source;
+    if (authoringKind === "query") return;
     const hostStart = authoringKind === "event" ? source.tagRange.start : source.templateRange.start;
     const hostIndentation = /^[ \t]*/.exec(text.slice(lineStart(text, hostStart)))?.[0] ?? "";
     const closingLine = lineStart(text, bodyRange.end);

@@ -1,0 +1,153 @@
+import { hson_lexical_cursor } from "../api/transform/parsers/tokenize-hson.js";
+import { _throw_transform_err } from "../core/errors.js";
+import { dispatch_hson_declaration, QUERY_DECLARATION, recognize_hson_declaration } from "./hson-declarative.js";
+import { scan_maintained_reference, type AuthoredReference } from "./maintained-reference.js";
+import { is_part_parameter_name, part_iterator_declaration, scan_part_reference } from "./part-placeholder.js";
+import type { LivePath } from "../types/livemap.types.js";
+
+export type QueryLexicalReference = Readonly<{ kind: "local"; name: string; path: LivePath }>;
+export type AuthoredQueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: AuthoredReference }>;
+export type AuthoredQueryLocal<T> = Readonly<{
+  name: string;
+  type: "data" | "num" | "str";
+  operand: T;
+}>;
+export type QueryResult<T> = Readonly<
+  | { kind: "value"; operand: T }
+  | { kind: "pick"; source: QueryLexicalReference; member?: string; index?: string; left: string; right: string }
+>;
+export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<AuthoredQueryOperand>[]; result: QueryResult<AuthoredQueryOperand> }>;
+
+export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator"; start: number; end: number }>;
+
+export function observe_authored_query(source: string): readonly AuthoredQuerySpan[] {
+  if (source.length > 128_000) return [];
+  const head = recognize_hson_declaration(source);
+  if ((head.kind !== "recognized" || head.domain !== QUERY_DECLARATION)
+    && (head.kind !== "incomplete" || !QUERY_DECLARATION.startsWith(head.name))) return [];
+  const spans: AuthoredQuerySpan[] = [{ role: "head", ...head.nameRange }];
+  if (head.kind === "recognized") {
+    try { parse_body(source, span => spans.push(span)); }
+    catch { /* Literal prefixes remain available in an incomplete Query. */ }
+  }
+  return spans;
+}
+
+export function parse_authored_query(source: string): AuthoredQuery {
+  return dispatch_hson_declaration(recognize_hson_declaration(source), { [QUERY_DECLARATION]: text => parse_body(text) }, QUERY_DECLARATION);
+}
+
+function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void): AuthoredQuery {
+  const cursor = hson_lexical_cursor(source);
+  const fail = (message: string, position = cursor.position()): never => _throw_transform_err(
+    message, "Hson.query", undefined, undefined, {
+      code: "HSON_QUERY_SOURCE_INVALID", stage: "source-admission",
+      source: { index: position.index, line: position.line, column: position.col },
+    },
+  );
+  if (source.length > 128_000) fail("Query exceeds the authored source limit.");
+  const consume = (character: string) => {
+    if (cursor.peek() !== character) fail(`Expected ${JSON.stringify(character)} in Query declaration.`);
+    cursor.consume(character);
+  };
+  const advance = (end: number) => {
+    while (cursor.offset() < end) cursor.consume(cursor.peek());
+  };
+  const name = (): string => {
+    if (!/^[A-Za-z_:]$/.test(cursor.peek())) fail("Expected a name in Query declaration.");
+    return cursor.bareName();
+  };
+  const assigned = () => {
+    cursor.skipTrivia();
+    consume("=");
+    cursor.skipTrivia();
+  };
+
+  cursor.skipTrivia();
+  consume("<");
+  cursor.skipTrivia();
+  if (name() !== QUERY_DECLARATION) fail("Expected the literal hson:query declaration head.");
+  const declared = new Set<string>();
+  const locals: AuthoredQueryLocal<AuthoredQueryOperand>[] = [];
+  const operand = (): AuthoredQueryOperand => {
+    const at = cursor.offset();
+    const live = scan_maintained_reference(source, at);
+    if (live !== undefined) {
+      advance(live.end);
+      observe?.({ role: "reference", start: at, end: live.end });
+      return { kind: "source", reference: live };
+    }
+    const local = scan_part_reference(source, at);
+    if (local?.namespace === "local" && !local.optional && declared.has(local.name)) {
+      advance(local.end);
+      observe?.({ role: "local", start: at, end: local.end });
+      return { kind: "local", name: local.name, path: local.path };
+    }
+    return fail("Expected a maintained reference or a previously bound local.");
+  };
+  const pick = (): QueryResult<AuthoredQueryOperand> => {
+    consume("<");
+    cursor.skipTrivia();
+    const pickStart = cursor.offset();
+    if (name() !== "pick") fail("Expected pick followed by an array iterator.");
+    observe?.({ role: "operator", start: pickStart, end: cursor.offset() });
+    if (!cursor.skipTrivia()) fail("Expected a separator after pick.");
+    const iteratorPosition = cursor.position();
+    const attribute = name();
+    assigned();
+    const at = cursor.offset();
+    const binding = operand();
+    if (binding.kind !== "local" || !attribute.startsWith("for:")) return fail("Query pick requires an array iterator over a local binding.");
+    const iterator = (() => {
+      try { return part_iterator_declaration(attribute, source.slice(at, cursor.offset())); }
+      catch (error) { return fail(error instanceof Error ? error.message : "Invalid Query iterator.", iteratorPosition); }
+    })();
+    if (!cursor.skipTrivia() || name() !== "where") fail("Expected where after the pick array iterator.");
+    assigned();
+    consume("{");
+    cursor.skipTrivia();
+    const predicate_name = () => {
+      const position = cursor.position();
+      const value = name();
+      if (!is_part_parameter_name(value) || !declared.has(value) && iterator.value !== value && iterator.index !== value) {
+        fail(`Unknown Query predicate binding ${JSON.stringify(value)}.`, position);
+      }
+      observe?.({ role: "local", start: position.index, end: cursor.offset() });
+      return value;
+    };
+    const left = predicate_name();
+    if (!cursor.skipTrivia()) fail("Expected IS between two Query predicate operands.");
+    const isPosition = cursor.position();
+    if (name() !== "IS") fail("Expected IS between two Query predicate operands.", isPosition);
+    observe?.({ role: "operator", start: isPosition.index, end: cursor.offset() });
+    if (!cursor.skipTrivia()) fail("Expected the right Query predicate operand.");
+    const right = predicate_name();
+    cursor.skipTrivia();
+    consume("}");
+    cursor.skipTrivia();
+    consume(">");
+    return { kind: "pick", source: binding, left, right,
+      ...(iterator.value === undefined ? {} : { member: iterator.value }),
+      ...(iterator.index === undefined ? {} : { index: iterator.index }) };
+  };
+
+  if (!cursor.skipTrivia()) fail("Expected a Query result.");
+  while (/^[A-Za-z_]$/.test(cursor.peek())) {
+    const position = cursor.position();
+    const [type, local, extra] = name().split(":");
+    if (type !== "data" && type !== "num" && type !== "str" || local === undefined || !is_part_parameter_name(local) || extra !== undefined) {
+      return fail("Query locals require data:name, num:name or str:name.", position);
+    }
+    if (locals.length >= 64 || declared.has(local)) fail("Query local is duplicated or exceeds the local limit.", position);
+    assigned();
+    locals.push({ type, name: local, operand: operand() });
+    declared.add(local);
+    if (!cursor.skipTrivia()) fail("Expected a separator before the next Query operand.");
+  }
+  const result: QueryResult<AuthoredQueryOperand> = cursor.peek() === "<" ? pick() : { kind: "value", operand: operand() };
+  cursor.skipTrivia();
+  consume(">");
+  cursor.skipTrivia();
+  if (cursor.peek() !== "") fail("Unexpected content after the Query declaration.");
+  return { locals, result };
+}

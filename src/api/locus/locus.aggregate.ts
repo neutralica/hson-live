@@ -18,6 +18,7 @@ import {
   type HostedAuthorityFence,
   type HostedRegistry,
 } from "../livemap/livemap.hosted.js";
+import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
 import type { PreparedLiveMapAuthorityTransition } from "../livemap/livemap.authority.js";
 import { type OwnedLibraryDefinition, prepare_hosted_admitted_libraries_internal } from "../livemap/livemap.libraries.js";
 import { capture_hosted_library_sources_internal } from "../livemap/livemap.authored-libraries.js";
@@ -56,7 +57,8 @@ export type LocusHostedAggregate = Readonly<{
     css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>) => Promise<HostedAggregateCommit>;
   /** Continue sources already owned by the public admission capture. @internal */
   add_owned_libraries_internal: (definitions: readonly OwnedLibraryDefinition[], afterInstall?: () => void,
-    css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>) => Promise<HostedAggregateCommit>;
+    css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>,
+    queries?: readonly AuthoredQueryMember[]) => Promise<HostedAggregateCommit>;
   executeAction: (operation: (writer: LocusHostedAggregateStageWriter) => unknown) => Promise<Readonly<{
     result: HsonDataValue | undefined; completionRev: number;
   }>>;
@@ -101,10 +103,10 @@ export function create_locus_hosted_aggregate_internal(
         throw new Error("Scoped document publication requires Echo support.");
       }
       representation = prepare_locus_live_representation(hosted);
-      if (transition.commit.changed) {
+      if (transition.commit.changed || transition.privateChanged) {
         releaseReservation = aggregate.reserve(transition);
         reservedDecision = true;
-        releaseWitness = options.beforeInstall?.(transition, hosted);
+        if (transition.commit.changed) releaseWitness = options.beforeInstall?.(transition, hosted);
       }
     } catch (cause) {
       aggregate.discard(transition);
@@ -113,14 +115,14 @@ export function create_locus_hosted_aggregate_internal(
       if (disposed && !faulted) aggregate.releaseManagement(owner);
       throw cause;
     }
-    if (!transition.commit.changed) {
+    if (!transition.commit.changed && !transition.privateChanged) {
       // Consume a no-op with the usual validity checks. It has no live successor.
       aggregate.accept(transition);
       return hosted;
     }
     try {
       aggregate.accept(transition, afterInstall);
-      for (const listener of commitListeners === undefined ? [] : [...commitListeners]) {
+      for (const listener of !transition.commit.changed || commitListeners === undefined ? [] : [...commitListeners]) {
         try { listener(hosted, representation); } catch { /* External observers are isolated. */ }
       }
       return hosted;
@@ -205,8 +207,8 @@ export function create_locus_hosted_aggregate_internal(
       return enqueue_libraries(() => prepare_hosted_admitted_libraries_internal(options.map, owner, captured, capturedCss),
         afterInstall);
     }),
-    add_owned_libraries_internal: (definitions, afterInstall, css) => enqueue_libraries(
-      () => prepare_hosted_admitted_libraries_internal(options.map, owner, definitions, css), afterInstall),
+    add_owned_libraries_internal: (definitions, afterInstall, css, queries) => enqueue_libraries(
+      () => prepare_hosted_admitted_libraries_internal(options.map, owner, definitions, css, queries), afterInstall),
     executeAction: (operation) => enqueue(operation),
     run_exclusive,
     on_commit(listener) {

@@ -1,6 +1,6 @@
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 import type { HsonDataValue } from "../data/hson-data.js";
-import type { QueryChange, QueryRestoreEvidence } from "./livemap.queries.js";
+import type { AuthoredQueryMember, QueryChange, QueryRestoreEvidence } from "./livemap.queries.js";
 import type { HsonNode, JsonValue } from "../../core/types.js";
 import type { HsonSchema } from "../transform/transform.types.js";
 import type { LiveMapGraphCommit, LiveMapGraphOp, LiveMapSnapshot, LivePath } from "../../types/livemap.types.js";
@@ -166,7 +166,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   addOwnedLibraries: (definitions: readonly (Parameters<InternalLiveMapAggregateAuthority["admit"]>[0][number]
     & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate }>)[],
     afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void, beforeInstall?: () => void,
-    interactionAdds?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation["operation"]["interactionAdds"]) => LiveMapAggregateCommit;
+    interactionAdds?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation["operation"]["interactionAdds"], queries?: readonly AuthoredQueryMember[]) => LiveMapAggregateCommit;
   /** Admit authorized client-local initializers through the private composition path. @internal */
   addClientLocalLibraries: (definitions: readonly Readonly<{
     name: string;
@@ -183,6 +183,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   assertPublicMutationAllowed: () => void;
   /** Existing aggregate capture fence, also covering non-revisioned identity state. @internal */
   captureFence: () => () => void;
+  captureAdmissionFence: () => () => void;
   /** Explicit bounded SSR subject demand; never reads LiveTree CSS or acquires identity. */
   captureDocumentSsr: (library: LiveMapLibraryIdentity, demanded: readonly string[]) => DocumentSsrCandidate;
   /** Private initial receiver installation after owner-proven sparse acquisition. @internal */
@@ -215,7 +216,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   prepareAddOwnedLibrariesManaged: (owner: object, definitions: readonly (
     Parameters<InternalLiveMapAggregateAuthority["prepareAddLibrariesManaged"]>[1][number]
     & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate }>)[], assertEntryCurrent?: () => void,
-    interactionAdds?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation["operation"]["interactionAdds"]) => Readonly<{
+    interactionAdds?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation["operation"]["interactionAdds"], queries?: readonly AuthoredQueryMember[]) => Readonly<{
     transition: PreparedLiveMapAuthorityTransition; identities: readonly LiveMapLibraryIdentity[];
   }>;
   /** Confirm an unmanaged Library's admitted Schema; different bindings reject. @internal */
@@ -328,6 +329,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   resolveQuid: (quid: string) => LiveMapStructuralTarget | undefined;
   prepare: (writes: readonly LiveMapAggregateWrite[]) => PreparedLiveMapAuthorityTransition;
   /** Prepare private Query obligation changes in the existing aggregate controller. */
+  establishInitialQueries: (members: readonly AuthoredQueryMember[]) => void;
   prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
     owner?: object) => PreparedLiveMapAuthorityTransition;
   readQuery: (name: string) => HsonDataValue | undefined;

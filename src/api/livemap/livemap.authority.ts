@@ -8,6 +8,7 @@ export type PreparedLiveMapAuthorityTransition = Readonly<{
   readonly commit: LiveMapAggregateCommit;
   readonly baseRevision: number;
   readonly nextRevision: number;
+  readonly privateChanged?: true;
   readonly libraryModes: readonly LiveMapRootMode[];
 }>;
 
@@ -156,6 +157,7 @@ export function make_livemap_transition_controller(
       commit,
       baseRevision,
       nextRevision: commit.rev,
+      ...(preparation.privateChanged ? { privateChanged: true as const } : {}),
       libraryModes: Object.freeze([...preparation.libraryModes]),
     });
     authorityRecords.set(token, {

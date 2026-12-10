@@ -1,4 +1,5 @@
 import { tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { observe_authored_query } from "../../../src/internal/authored-queries.js";
 import { authored_event_completion_checkpoint } from "../../../src/internal/hson-declarative.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import * as messages from "./diagnostic-messages.js";
@@ -149,6 +150,17 @@ function schema_highlights(grammar: IGrammar, body: string, prefixLength = body.
   return overlay_binding_highlights(hson_literal_highlights(grammar, body, false), overlay);
 }
 
+function query_highlights(body: string, prefixLength: number): readonly HsonHighlight[] {
+  const literal = raw_hson_template_literal(body, { start: 0, end: prefixLength });
+  return observe_authored_query(literal.raw).flatMap(({ role, start, end }) => {
+    const a = literal.boundaries[start], b = literal.boundaries[end];
+    if (a === undefined || b === undefined) return [];
+    const type: HsonTokenType = role === "operator" ? "hsonOperator" : role === "local" ? "hsonProperty"
+      : role === "reference" ? "hsonType" : "hsonKeyword";
+    return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, scopes: [], modifiers: [] }));
+  });
+}
+
 type HighlightDiscovery = Pick<BindingSnapshot, "tags" | "calls" | "eventHighlights">;
 
 export function hson_highlights(grammar: IGrammar, fileName: string, text: string,
@@ -197,6 +209,7 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
     // still color subsequent literal portions, with all holes omitted from output.
     const prefixLength = (holes[0]?.start ?? source.bodyRange.end) - source.bodyRange.start;
     const tokens = kind === "schema" ? schema_highlights(grammar, body, prefixLength)
+      : kind === "query" ? query_highlights(body, prefixLength)
       : kind !== "event" ? hson_literal_highlights(grammar, body) : reuseEvent === undefined
       ? event_highlights(grammar, body, prefixLength)
       : reuseEvent(JSON.stringify(["incomplete" in island, holes.map(hole => [

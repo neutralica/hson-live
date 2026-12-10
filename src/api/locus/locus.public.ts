@@ -62,8 +62,8 @@ function construct_locus_definition<D extends LocusDefinitionCandidates>(
   }
   const { restore, local: _local, interactions, ...rest } = options;
   const map = restore === undefined
-    ? make_livemap_from_admitted_libraries_internal(captured.definitions, [], undefined, captured.css)
-    : make_livemap_from_locus_cut_internal(captured.definitions, captured.css, restore, interactions);
+    ? make_livemap_from_admitted_libraries_internal(captured.definitions, [], undefined, captured.css, captured.queries)
+    : make_livemap_from_locus_cut_internal(captured.definitions, captured.css, restore, interactions, captured.queries);
   if (options.logicalMapId !== undefined) {
     const aggregate = internal_livemap_aggregate_authority(map);
     const original = aggregate.hostedPosition().authority;

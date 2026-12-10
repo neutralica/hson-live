@@ -176,7 +176,7 @@ export type InterpolatedEmbeddedHsonTemplate = Readonly<{
   expressionRanges: readonly HostSourceRange[];
 }>;
 
-export type HsonAuthoringKind = "canonical" | "data" | "document" | "event" | "schema";
+export type HsonAuthoringKind = "canonical" | "data" | "document" | "event" | "schema" | "query";
 export type HsonTaggedTemplateSource = EmbeddedHsonSource & Readonly<{ authoringKind: HsonAuthoringKind; eventValueImport?: true }>;
 
 /** Host files with an editor syntax-diagnostic surface for tagged Events. */
@@ -187,7 +187,7 @@ export function is_hson_typescript_source_file(fileName: string): boolean {
 }
 
 function is_hson_authoring_kind(value: string): value is HsonAuthoringKind {
-  return value === "canonical" || value === "data" || value === "document" || value === "event" || value === "schema";
+  return value === "canonical" || value === "data" || value === "document" || value === "event" || value === "schema" || value === "query";
 }
 
 /** Read the supported member form. Callers still establish the receiver's import binding. */

@@ -1,0 +1,7 @@
+# Q02 independent review
+
+The language preflight confirmed that the exact Deck Query fits the existing HsonDeclarative head dispatch and literal (for::ix) iterator scanner. A governed reference and the Boolean predicate need their own bounded operand reads. Ordinary Data and Document structural parsing keep their existing meaning.
+
+The initial review found a mismatch between static Library collision checks and the private Query collection namespace, unwanted widening of client-local initializer types, an empty-construction receiver regression, and a repeated read of a path segment field. The revised candidate separates ordinary Library topology from Query membership, rejects shared access and initializer use in the downstream type witness, preserves empty receiver construction, and captures each segment once before qualification.
+
+Final review passed. Independent checks covered mixed hosted Data and forward Query admission, cycle and update rollback, exact traversal, first-match evaluation, distinct public namespaces, detached read types, and UTF-16 diagnostics and highlighting with tracked host ranges. The seven authored and ten obligation witnesses passed after the final capture fix. The tokenizer and tagged-template suites passed with 158 and 37 named results, and focused transition and Locus regressions passed with six and one. The ordinary working-tree check passed all four groups before the final single-read fix. Its native Chrome and worker checks also confirmed the local environment can run hosted browser witnesses.

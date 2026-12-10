@@ -19,10 +19,11 @@ import { _throw_transform_err } from "./core/errors.js";
 import { is_transform_error } from "./core/errors.js";
 import { is_Node } from "./core/node-guards.js";
 import { admit_authored_hson_schema, HsonSchema } from "./api/schema/hson-schema.js";
+import { parse_authored_query } from "./internal/authored-queries.js";
 import { parse_authored_event } from "./internal/authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "./internal/hson-declarative.js";
 export { ANY_DATA, ANY_DOCUMENT } from "./api/schema/hson-schema.js";
-import type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonEventSource, HsonSchemaData } from "./api/transform/transform.types.js";
+import type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonEventSource, HsonQuerySource, HsonSchemaData } from "./api/transform/transform.types.js";
 import type { Tokens } from "./api/transform/token.types.js";
 
 type Substitution = string | number | boolean | null;
@@ -180,6 +181,17 @@ function event_tag(strings: TemplateStringsArray): HsonEventSource {
   return source as HsonEventSource;
 }
 
+/** Validate a reusable Query declaration, preserving authored source coordinates. */
+function query_tag(strings: TemplateStringsArray): HsonQuerySource {
+  if (arguments.length > 1) {
+    _throw_transform_err("Hson.query requires a substitution-free tagged template.", "Hson.query", undefined, undefined,
+      { code: HSON_TAGGED_TEMPLATE_REQUIRED, stage: "template-admission" });
+  }
+  const { source } = reconstruct_hson_interpolated_template(strings, []);
+  parse_authored_query(source);
+  return source as HsonQuerySource;
+}
+
 function schema_tag(strings: TemplateStringsArray): HsonSchema {
   if (arguments.length > 1) {
     _throw_transform_err("Hson.schema requires a substitution-free tagged template.", "Hson.schema", undefined, undefined,
@@ -192,6 +204,7 @@ function schema_tag(strings: TemplateStringsArray): HsonSchema {
 export const Hson = Object.freeze({
   canonical,
   event: event_tag,
+  query: query_tag,
   data: Object.freeze(Object.assign(data_tag, {
     parse: data_parse,
     from: HsonDataValue.from,
@@ -218,7 +231,7 @@ export const Hson = Object.freeze({
   })),
 });
 
-export type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonEventSource, HsonSchemaData, HsonSchema, HsonFromSchema, JsonFromSchema } from "./api/transform/transform.types.js";
+export type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonEventSource, HsonQuerySource, HsonSchemaData, HsonSchema, HsonFromSchema, JsonFromSchema } from "./api/transform/transform.types.js";
 export type {
   BasicValue, HsonAttrs, HsonMeta, HsonNode, ReadonlyHsonNode, HsonSemanticPrimitive, JsonValue, NodeContent, Primitive,
 } from "./core/types.js";

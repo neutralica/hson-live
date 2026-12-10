@@ -11,7 +11,7 @@ export type {
   AuthorityProjectionSnapshot,
   LocusLocalInitializer,
 } from "./types/locus.projection.types.js";
-export type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonEventSource, HsonSchemaData, HsonFromSchema, JsonFromSchema } from "./api/transform/transform.types.js";
+export type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonEventSource, HsonQuerySource, HsonSchemaData, HsonFromSchema, JsonFromSchema } from "./api/transform/transform.types.js";
 export {
   hson,
   hsonCalc,
@@ -137,6 +137,7 @@ export type {
   LiveMapDocumentPart,
   LiveMapPartCollection,
   LiveMapPartsLibraryInput,
+  LiveMapQueryCollectionInput,
   LiveMapLibraryDefinition,
   LiveMapDefinitions,
   LiveMapLibraryAddOperation,

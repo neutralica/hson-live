@@ -88,6 +88,7 @@ export class HsonEditorCompletionCache {
         return start === undefined || end === undefined ? undefined : { start, end };
       }, source => source.replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{"));
     }
+    if (site.authoringKind === "query") return [];
     const interpolated = cached.discovery.interpolated.find(source => source === site);
     if (site.authoringKind === "schema") {
       if (interpolated !== undefined) return [];

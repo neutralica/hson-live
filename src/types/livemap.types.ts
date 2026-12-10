@@ -1248,6 +1248,18 @@ export type LiveMapPartsLibraryInput = Readonly<{
   stylesheet?: never;
 }>;
 
+/** A collection of private Query definitions, keyed by their member names. */
+export type LiveMapQueryCollectionInput = Readonly<{
+  queries: Readonly<Record<string, import("../api/transform/transform.types.js").HsonQuerySource>>;
+  schema?: never;
+  json?: never;
+  hson?: never;
+  document?: never;
+  parts?: never;
+  stylesheet?: never;
+  events?: never;
+}>;
+
 /** Runtime and construction input; omitted Schema selects the family top. */
 export type LiveMapLibraryDefinition =
   | LiveMapPartsLibraryInput
@@ -1257,10 +1269,11 @@ export type LiveMapLibraryDefinition =
 type OptionalLibrarySchema<T> = T extends unknown
   ? Readonly<Omit<T, "schema"> & { schema?: HsonSchema<unknown, HsonSchemaMode> }> : never;
 
-export type LiveMapDefinitions = Readonly<Record<string, LiveMapLibraryDefinition>>;
+type LiveMapAdmissionDefinition = LiveMapLibraryDefinition | LiveMapQueryCollectionInput;
+export type LiveMapDefinitions = Readonly<Record<string, LiveMapAdmissionDefinition>>;
 /** Inference candidates are checked recursively at every public admission. */
 export type LiveMapDefinitionCandidates = Readonly<Record<string,
-  | Exclude<LiveMapLibraryDefinition, { json: unknown }>
+  | Exclude<LiveMapAdmissionDefinition, { json: unknown }>
   | (Omit<Extract<LiveMapLibraryDefinition, { json: unknown }>, "json"> & { readonly json: unknown })>>;
 
 /** Inferred required keys distinguish presence from optional-never annotations in either compiler mode. */
@@ -1288,12 +1301,13 @@ type RequiredDefinitionKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? nev
 /** Library-only representation check. Widened strings and any retain runtime literal semantics. */
 type LibraryJsonRepresentationCheck<T> = T extends HsonCanonical | HsonAuthored ? never : T;
 type LiveMapDefinitionValidity<T, Metadata extends string> = T extends unknown
-  ? (Exclude<keyof T, "json" | "hson" | "document" | "parts" | "schema" | "stylesheet" | "events" | Metadata> extends never ? unknown : never)
+  ? (Exclude<keyof T, "json" | "hson" | "document" | "parts" | "queries" | "schema" | "stylesheet" | "events" | Metadata> extends never ? unknown : never)
     & ("access" extends Metadata ? T extends { access: infer A } ? [A] extends ["private" | "shared"] ? unknown : never : unknown : unknown)
     & (T extends { json: infer V } ? { readonly json: import("../api/data/hson-data.js").HsonDataInputCheck<V> & LibraryJsonRepresentationCheck<V> } : unknown)
     & LiveMapPartsDefinitionCheck<T> & LiveMapDocumentStylesheetCheck<T> & (
-    T extends { parts: unknown } ? Extract<RequiredDefinitionKeys<T>, "json" | "hson" | "document" | "schema" | "stylesheet" | "events"> extends never ? unknown : never
-    : T extends { json: unknown } ? Extract<RequiredDefinitionKeys<T>, "hson" | "document" | "parts" | "stylesheet" | "events"> extends never ? unknown : never
+    T extends { queries: unknown } ? Extract<RequiredDefinitionKeys<T>, "json" | "hson" | "document" | "parts" | "schema" | "stylesheet" | "events" | "access"> extends never ? unknown : never
+    : T extends { parts: unknown } ? Extract<RequiredDefinitionKeys<T>, "json" | "hson" | "document" | "schema" | "stylesheet" | "events"> extends never ? unknown : never
+    : T extends { json: unknown } ? Extract<RequiredDefinitionKeys<T>, "hson" | "document" | "parts" | "queries" | "stylesheet" | "events"> extends never ? unknown : never
     : T extends { hson: string } ? Extract<RequiredDefinitionKeys<T>, "json" | "document" | "parts" | "stylesheet" | "events"> extends never ? unknown : never
     : T extends { document: unknown } ? Extract<RequiredDefinitionKeys<T>, "json" | "hson" | "parts"> extends never ? unknown : never
     : never)
@@ -1306,12 +1320,17 @@ export type LiveMapDefinitionCheck<T, Metadata extends string = never> = 0 exten
 export type LiveMapDefinitionsCheck<T, Metadata extends string = never> = { readonly [K in keyof T]: LiveMapDefinitionCheck<T[K], Metadata> };
 
 /** Only keys named by the type itself establish static topology. */
-type AdmittedDefinition<T> = T extends LiveMapLibraryDefinition ? T
+type AdmittedDefinition<T> = T extends LiveMapAdmissionDefinition ? T
   : T extends { json: infer V } ? Omit<T, "json"> & { readonly json: V & HsonDataInput } : never;
 export type LiveMapAdmittedDefinitions<TLibraries extends LiveMapDefinitionCandidates> = {
   readonly [K in keyof TLibraries]: AdmittedDefinition<TLibraries[K]>;
 };
-export type LiveMapKnownDefinitions<TLibraries extends LiveMapDefinitionCandidates> = LibraryLiteralDefinitions<LiveMapAdmittedDefinitions<TLibraries>>;
+type LiveMapTopologyDefinitions<TDefinitions extends LiveMapDefinitions> = {
+  readonly [K in keyof TDefinitions as [Exclude<NonNullable<TDefinitions[K]>, LiveMapQueryCollectionInput>] extends [never] ? never : K]:
+    Exclude<TDefinitions[K], LiveMapQueryCollectionInput>;
+};
+export type LiveMapKnownDefinitions<TLibraries extends LiveMapDefinitionCandidates> =
+  LibraryLiteralDefinitions<LiveMapTopologyDefinitions<LiveMapAdmittedDefinitions<TLibraries>>>;
 
 /** The shared construction and runtime-admission definition grammar. */
 export type LiveMapInput = LiveMapDefinitions;
@@ -2004,7 +2023,8 @@ type LiveMapCutApi<TMap> = {
 
 /** Successful admission evidence is limited to literal names in this receipt. */
 export type LiveMapAdmittedLibraries<TDefinitions extends LiveMapDefinitions> = Readonly<{
-  [TName in keyof TDefinitions as TName extends string ? string extends TName ? never : TName : never]:
+  [TName in keyof TDefinitions as TDefinitions[TName] extends LiveMapQueryCollectionInput ? never
+    : TName extends string ? string extends TName ? never : TName : never]:
     LiveMapLibraryFacadeForInput<Exclude<TDefinitions[TName], undefined>, Extract<TName, string>>;
 }> & (string extends keyof TDefinitions ? Readonly<Record<string, LiveMapDynamicLibrary | undefined>> : {});
 export type LiveMapLibraryAdmission<TDefinitions extends LiveMapDefinitions> = Readonly<{
@@ -2024,6 +2044,8 @@ export interface LiveMap<TLibraries extends LiveMapDefinitions = LiveMapInput> {
   readonly doc: LibraryFamilySelector<LiveMapEffectiveDefinitions<this>, "local", "doc">;
   readonly data: LibraryFamilySelector<LiveMapEffectiveDefinitions<this>, "local", "data">;
   readonly parts: LibraryFamilySelector<LiveMapEffectiveDefinitions<this>, "local", "parts">;
+  /** Read an accepted, detached result at the qualified collection/member address. */
+  readonly queries: Readonly<{ read(name: string): import("../api/data/hson-data.js").HsonDataValue | undefined }>;
   /** Describe one synchronous, map-wide atomic transition. */
   batch: LiveMapSynchronousAuthoring<LiveMapStagedWriter<this, void>, LiveMapCommit>;
   /** Admit one atomic batch of new libraries into this map's registry. */
