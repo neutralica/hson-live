@@ -242,8 +242,8 @@ function register_applications(
     applicationNames.set(application, name);
     const owner = application_hosting(application);
     const authored = (owner === undefined ? application.requests : owner.requests()) ?? [];
-    const host = authored.some(ordinary_document_route) ? create_node_document_host(application, authored, (route, message) => {
-      log({ type: "hosted-document-diagnostic", code: "LIVEHOST_LOCAL_ACTION_OMITTED", application: name, route, message });
+    const host = authored.some(ordinary_document_route) ? create_node_document_host(application, authored, (route, code, message) => {
+      log({ type: "hosted-document-diagnostic", code, application: name, route, message });
     }) : undefined;
     if (host !== undefined) {
       documentHosts.push(host);

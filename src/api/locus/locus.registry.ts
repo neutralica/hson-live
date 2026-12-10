@@ -1,5 +1,6 @@
 import { register_hosted_delivery_capture } from "../../internal/hosted-delivery-session.js";
-import { await_hosted_authorization, register_ordinary_hosted_locus, type OrdinaryDocumentAcquisition } from "../../internal/ordinary-hosted-locus.js";
+import { await_hosted_authorization, ordinary_event_projection, register_ordinary_hosted_locus,
+  type OrdinaryDocumentAcquisition } from "../../internal/ordinary-hosted-locus.js";
 import type {
   LiveMap,
   LiveMapCutOptions,
@@ -124,7 +125,9 @@ export function create_registry_locus_internal<
     if (disposed || authority.sessions.key(sessionId) !== key) throw new LocusProjectionUnavailableError();
     const effective = authority.sessions.projection(sessionId);
     if (effective === undefined) throw new LocusProjectionUnavailableError();
-    const projected = capture_selected_authority_projection_snapshot(map, effective, true, authority.ordinary_scope(sessionId));
+    const ordinary = authority.ordinary_scope(sessionId);
+    const projected = capture_selected_authority_projection_snapshot(map, effective, true,
+      ordinary === undefined ? undefined : ordinary_event_projection(ordinary));
     const result = consume(projected, effective);
     // Synchronous revocation observers can fence capture or rendering while it is built.
     if (authority.sessions.key(sessionId) !== key || authority.sessions.projection(sessionId) !== effective) throw new LocusProjectionUnavailableError();
@@ -257,7 +260,7 @@ export function create_registry_locus_internal<
   });
   register_locus_map_internal(locus, map);
   register_ordinary_hosted_locus(locus, { create: input => acquire_session(
-    { libraries: [input.document], systemFeatures: ["interactions"] },
+    input.requested,
     input.connection === undefined ? {} : { connection: input.connection }, input),
     credentialGone: authority.credential_gone });
   register_locus_semantic_attachment_internal(locus, ({ notice, connection, onClose, deliveryScope }) =>

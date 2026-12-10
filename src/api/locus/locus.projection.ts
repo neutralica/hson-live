@@ -15,6 +15,7 @@ import type { HostedAuthorityFence, HostedRegistry, HostedRegistryEntry } from "
 
 import { locus_local_initializer_digest, make_locus_application_catalog, type LocusApplicationCatalog } from "./locus.local-initializer.js";
 import type { LiveMap } from "../../types/livemap.types.js";
+import type { OrdinaryAccess, OrdinaryAccessDecision, OrdinaryDocumentScope } from "../../internal/ordinary-hosted-locus.js";
 
 /** Nominal hosted client egress is governed by the stored session projection. */
 export const HOSTED_PROJECTION_EGRESS_COMPLETE = true;
@@ -189,12 +190,28 @@ export function snapshot_locus_requested_projection(input: LocusRequestedProject
 
 function authorized_names(input: unknown): ReadonlySet<string> { return new Set(normalize_names(input ?? [])); }
 
+/** Normalize the application decision at the authority, before it can affect any grant. */
+export async function decide_ordinary_access(access: OrdinaryAccess, document: string,
+  connection?: LocusConnectionContext): Promise<OrdinaryAccessDecision> {
+  try {
+    const { read, discloseEvents, execute } = await access.decide(document, connection?.principalId);
+    if (typeof read !== "boolean" || (discloseEvents !== undefined && typeof discloseEvents !== "boolean")) {
+      throw new LocusProjectionUnavailableError();
+    }
+    return { read, discloseEvents, execute: normalize_names(execute ?? []) };
+  } catch {
+    throw new LocusProjectionUnavailableError();
+  }
+}
+
 /** Called before session creation; no session exists if normalization or authorization fails. */
 export function normalize_locus_effective_projection(
   policy: LocusHostedProjectionPolicy,
   request: LocusRequestedProjection | undefined,
   connection?: LocusConnectionContext,
+  ordinary?: OrdinaryDocumentScope,
 ): LocusEffectiveProjection | Promise<LocusEffectiveProjection> {
+  if (ordinary?.access !== undefined) return normalize_ordinary_projection(policy, request, connection, ordinary, ordinary.access);
   const requested = request == null ? policy.defaultProjection ?? EMPTY_REQUEST : normalize_request(request);
   const decision = policy.authorizeProjection === undefined || (requested.libraries.length === 0 && (requested.systemFeatures?.length ?? 0) === 0)
     ? EMPTY_GRANT
@@ -203,6 +220,32 @@ export function normalize_locus_effective_projection(
     }));
   if (decision instanceof Promise) return decision.then((grant) => materialize_effective_projection(policy, requested, grant));
   return materialize_effective_projection(policy, requested, decision);
+}
+
+export async function normalize_ordinary_projection(policy: LocusHostedProjectionPolicy, request: LocusRequestedProjection | undefined,
+  connection: LocusConnectionContext | undefined, scope: OrdinaryDocumentScope, access: OrdinaryAccess,
+  admittedDecision?: OrdinaryAccessDecision): Promise<LocusEffectiveProjection> {
+  const requested = request === undefined ? EMPTY_REQUEST : normalize_request(request);
+  const document = scope.document;
+  if (!requested.libraries.includes(document) || policy.ownership.get(document) !== "shared"
+    || !policy.registry.libraries.some(entry => entry.name === document && entry.mode === "document")) {
+    return materialize_effective_projection(policy, EMPTY_REQUEST, EMPTY_GRANT);
+  }
+  const decision = admittedDecision ?? await decide_ordinary_access(access, document, connection);
+  if (!decision.read) return materialize_effective_projection(policy, EMPTY_REQUEST, EMPTY_GRANT);
+
+  const eligibleEvents = access.eventActions.length !== 0 && requested.systemFeatures?.includes("interactions") === true;
+  const proposal: LocusRequestedProjection = Object.freeze({ libraries: Object.freeze([document]),
+    systemFeatures: Object.freeze<LocusProjectionSystemFeature[]>(eligibleEvents && decision.discloseEvents === true ? ["interactions"] : []) });
+  const ceiling = policy.authorizeProjection === undefined ? proposal : await policy.authorizeProjection(Object.freeze({
+    requested: proposal, ...policy.authority, ...(connection === undefined ? {} : { connection }),
+  }));
+  const effective = materialize_effective_projection(policy, proposal, {
+    libraries: ceiling.libraries, systemFeatures: ceiling.systemFeatures,
+  });
+  if (effective.includesLibrary(document) && eligibleEvents && decision.discloseEvents !== false
+    && !effective.hasSystemFeature("interactions")) scope.onEventOmitted?.();
+  return effective;
 }
 
 function materialize_effective_projection(

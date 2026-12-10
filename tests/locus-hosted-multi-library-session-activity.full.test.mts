@@ -472,7 +472,7 @@ await check("cancellation releases pending ordinary creation, including late gra
         if (phase === "retention" && snapshot.retainedSessionCount > 0) abort.abort(reason);
       });
       const pending = ordinary_hosted_locus(locus).create({ document: "page", deliveryScope: {},
-        applicationIdentity: {}, signal: abort.signal });
+        requested: { libraries: ["page"] }, applicationIdentity: {}, signal: abort.signal });
       const rejected = assert.rejects(pending, cause => cause === reason);
       await entered.promise;
       if (phase === "authorization") abort.abort(reason);

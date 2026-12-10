@@ -7,6 +7,7 @@ import { is_delivery_document, select_delivery_document, type DeliveryDocument,
   type HostedDocumentLocus, type SelectedDeliveryDocument } from "../../internal/delivery-document.js";
 import { create_application_actions } from "./livehost.actions.js";
 import { register_application_admission } from "../../internal/application-admission.js";
+import type { OrdinaryAccess } from "../../internal/ordinary-hosted-locus.js";
 
 type ResponseHandler = (request: Request, context: LiveHostApplicationContext) => LiveHostRequestResult | Promise<LiveHostRequestResult>;
 type RequestHandler = ResponseHandler | BrowserHtmlProducer | DeliveryDocument;
@@ -24,6 +25,17 @@ export type LiveHostCreateInput<A extends LiveHostActionCatalog = LiveHostAction
   Partial<Pick<LiveHostApplication, "dispose">> & Readonly<{ actions?: A }>;
 
 const documentRoutes = new WeakMap<LiveHostRequestRoute, DeliveryDocument | true>();
+const ordinaryAccess = new WeakMap<LiveHostRequestRoute, OrdinaryAccess>();
+
+/** Internal route binding used to qualify the ordinary authoring contract. */
+export function register_ordinary_access(route: LiveHostRequestRoute, access: OrdinaryAccess): void {
+  if (!documentRoutes.has(route) || ordinaryAccess.has(route)) throw new TypeError("Ordinary Document access cannot be bound to this route.");
+  ordinaryAccess.set(route, Object.freeze({ eventActions: Object.freeze([...access.eventActions]), decide: access.decide }));
+}
+
+export function ordinary_route_access(route: LiveHostRequestRoute): OrdinaryAccess | undefined {
+  return ordinaryAccess.get(route);
+}
 type Deliver = (selected: SelectedDeliveryDocument) => Promise<Response>;
 type RequestDispatch = (this: LiveHostRequestRoute, request: Request, context: LiveHostApplicationContext, deliver?: Deliver) =>
   Response | Promise<Response>;

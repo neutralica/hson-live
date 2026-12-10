@@ -37,7 +37,7 @@ await test("ordinary Documents retain attachment, Action owner and receipt isola
   const mount = {}, signal = new AbortController().signal;
   const port = ordinary_hosted_locus(locus);
   const issue = (applicationIdentity: object) => port.create({ document: "home", connection: origin,
-    deliveryScope: mount, applicationIdentity, signal });
+    requested: { libraries: ["home"] }, deliveryScope: mount, applicationIdentity, signal });
   const transport = (deliveryScope?: object, principalId = "alice") => attach_locus_semantic_transport_internal(locus,
     { notice() {}, connection: { principalId }, deliveryScope });
   const connect = (to: ReturnType<typeof transport>, credential: string) =>

@@ -78,7 +78,7 @@ events.case_begin("cancelled-installation", "a cancelled attachment installation
   const binder = bind_locus_http_internal(locus, "/_hson", scope);
   try {
     const owned = await ordinary_hosted_locus(locus).create({ document: "page", deliveryScope: scope,
-      applicationIdentity: {}, signal: new AbortController().signal, connection: context });
+      requested: { libraries: ["page"] }, applicationIdentity: {}, signal: new AbortController().signal, connection: context });
     const attach = { type: "session-attach", id: "attach", credential: owned.session.credential };
     const permit = async () => true;
     const first = await binder.handle(request(attach), context, permit);

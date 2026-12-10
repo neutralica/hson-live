@@ -1,4 +1,17 @@
-import type { LocusConnectionContext, LocusSession } from "../types/locus.types.js";
+import type { LocusConnectionContext, LocusRequestedProjection, LocusSession } from "../types/locus.types.js";
+
+/** Application policy for a selected Document. This is a server-only contract. */
+export type OrdinaryAccessDecision = Readonly<{
+  read: boolean;
+  discloseEvents?: boolean;
+  execute?: readonly string[];
+}>;
+
+export type OrdinaryAccess = Readonly<{
+  /** Host Action names whose operand-free Events are eligible on this route. */
+  eventActions: readonly string[];
+  decide(document: string, principalId: string | undefined): OrdinaryAccessDecision | Promise<OrdinaryAccessDecision>;
+}>;
 
 /** Server-only identity of one Application route and the Document it delivered. */
 export type OrdinaryDocumentScope = Readonly<{
@@ -7,14 +20,23 @@ export type OrdinaryDocumentScope = Readonly<{
   applicationIdentity: object;
   /** The HTTP origin and anonymity of the authorized establishment. */
   credentialContext?: string;
+  access?: OrdinaryAccess;
   onLocalActionOmitted?: (document: string, action: string) => void;
+  onEventOmitted?: () => void;
 }>;
 
 /** The selected Document supplies the host-directed Event contract in every deployment mode. */
-export type OrdinaryEventProjection = Pick<OrdinaryDocumentScope, "document" | "onLocalActionOmitted">;
+export type OrdinaryEventProjection = Pick<OrdinaryDocumentScope, "document" | "onLocalActionOmitted" | "onEventOmitted">
+  & Readonly<{ eventActions: readonly string[] | undefined }>;
+
+export function ordinary_event_projection(scope: OrdinaryDocumentScope): OrdinaryEventProjection {
+  return { document: scope.document, eventActions: scope.access?.eventActions,
+    onLocalActionOmitted: scope.onLocalActionOmitted, onEventOmitted: scope.onEventOmitted };
+}
 
 export type OrdinaryDocumentAcquisition = OrdinaryDocumentScope & Readonly<{
   connection?: LocusConnectionContext;
+  requested: LocusRequestedProjection;
   signal: AbortSignal;
 }>;
 

@@ -9,7 +9,7 @@ import type { HsonNode } from "../../core/types.js";
 import type { HsonSchemaData } from "../transform/transform.types.js";
 import type { AuthorityProjectionSnapshot, LocusProjectionSystemFeature } from "../../types/locus.projection.types.js";
 import type { LocusEffectiveProjection } from "./locus.projection.js";
-import type { OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
+import { ordinary_event_projection, type OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
 import { locus_projection_contract_digest } from "./locus.projection.js";
 import { decode_hosted_root, encode_hosted_root, make_hosted_registry, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
 import { HsonSchema } from "../schema/hson-schema.js";
@@ -325,7 +325,9 @@ export function capture_locus_session_authority_projection_snapshot(
   try {
     const effective = sessions.projection(sessionId);
     if (effective === undefined) return fail();
-    return capture_selected_authority_projection_snapshot(map, effective, scoped, sessions.ordinary_scope(sessionId));
+    const scope = sessions.ordinary_scope(sessionId);
+    return capture_selected_authority_projection_snapshot(map, effective, scoped,
+      scope === undefined ? undefined : ordinary_event_projection(scope));
   } catch { return fail(); }
 }
 

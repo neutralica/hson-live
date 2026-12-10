@@ -6,7 +6,7 @@ import type { Locus, LocusSession } from "../../../types/locus.types.js";
 import { ordinary_hosted_locus } from "../../../internal/ordinary-hosted-locus.js";
 import { ignition_path } from "../../continuation/hosted-ignition.js";
 import { bind_locus_http_internal } from "../../locus/locus.http.js";
-import { direct_ordinary_authority, ordinary_document_route } from "../livehost.facade.js";
+import { direct_ordinary_authority, ordinary_document_route, ordinary_route_access } from "../livehost.facade.js";
 import { ordinary_connection, ordinary_credential_context, type OrdinaryDocumentMount } from "../livehost.document-delivery.js";
 
 const hash = (value: string | Uint8Array): string => createHash("sha256").update(value).digest("hex");
@@ -26,7 +26,7 @@ type InternalRoute = Readonly<{
 type HostedLocus = Pick<Locus, "session">;
 
 export function create_node_document_host(application: LiveHostApplication, authored: readonly LiveHostRequestRoute[],
-  diagnose?: (route: string, message: string) => void) {
+  diagnose?: (route: string, code: string, message: string) => void) {
   const lifetime = new AbortController();
   const ownership = application_hosting(application);
   const admission = ownership?.signal;
@@ -114,9 +114,17 @@ export function create_node_document_host(application: LiveHostApplication, auth
       if (seen.size === 64) message = "Further local Action omission diagnostics for this route are suppressed.";
       seen.add(message);
       // An application logger may reenter the authority. Report outside graph capture and publication.
-      queueMicrotask(() => diagnose(routeLabel, message));
+      queueMicrotask(() => diagnose(routeLabel, "LIVEHOST_LOCAL_ACTION_OMITTED", message));
     }
-    mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare, onLocalActionOmitted });
+    let omittedEvents = false;
+    function onEventOmitted(): void {
+      if (diagnose === undefined || omittedEvents) return;
+      omittedEvents = true;
+      queueMicrotask(() => diagnose(routeLabel, "LIVEHOST_EVENT_DISCLOSURE_OMITTED",
+        "Ordinary delivery omitted an eligible Event. Check recipient Event disclosure and the operand-free Event contract."));
+    }
+    mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare,
+      access: ordinary_route_access(page), onLocalActionOmitted, onEventOmitted });
     routes.push({
       page, method: "GET", matches: path => asset !== undefined && path === prefix + asset.filename,
       async handle() {

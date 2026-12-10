@@ -74,8 +74,14 @@ export function project_interaction_state_internal(root: HsonNode, includedDocum
     if (library !== ordinary.document) return false;
     // One admitted Event is one registration with one destination. Omitting
     // the registration also omits its native effects and argument plan.
-    if (descriptor.entries.find(([key]) => key === "kind")?.[1] === "locus") return true;
     const action = descriptor.entries.find(([key]) => key === "key")?.[1];
+    if (descriptor.entries.find(([key]) => key === "kind")?.[1] === "locus") {
+      if (ordinary.eventActions === undefined) return true;
+      if (typeof action !== "string" || !ordinary.eventActions.includes(action)) return false;
+      if (!descriptor.entries.some(([key]) => key === "payload" || key === "eventArgs")) return true;
+      ordinary.onEventOmitted?.();
+      return false;
+    }
     if (typeof action === "string") ordinary.onLocalActionOmitted?.(library, action);
     return false;
   });

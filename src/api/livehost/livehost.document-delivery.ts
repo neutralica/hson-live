@@ -1,5 +1,5 @@
 import { type SelectedDeliveryDocument, type HostedDocumentLocus } from "../../internal/delivery-document.js";
-import { ordinary_hosted_locus } from "../../internal/ordinary-hosted-locus.js";
+import { ordinary_hosted_locus, type OrdinaryAccess } from "../../internal/ordinary-hosted-locus.js";
 import { hosted_delivery_session } from "../../internal/hosted-delivery-session.js";
 import type { LiveHostApplicationContext, LiveHostPrincipal } from "../../types/livehost.types.js";
 import type { LocusConnectionContext, LocusSession } from "../../types/locus.types.js";
@@ -8,7 +8,9 @@ import { LocusProjectionUnavailableError } from "../locus/locus.projection.js";
 
 export type OrdinaryDocumentMount = Readonly<{
   applicationIdentity: object;
+  access?: OrdinaryAccess;
   onLocalActionOmitted?: (document: string, action: string) => void;
+  onEventOmitted?: () => void;
   signal: AbortSignal;
   prepare(locus: HostedDocumentLocus): Readonly<{
     endpoint: string;
@@ -46,10 +48,11 @@ export async function deliver_livehost_document(selected: SelectedDeliveryDocume
   try {
     const connection = ordinary_connection(context);
     const paths = mount.prepare(locus);
-    const owned = await ordinary_hosted_locus(locus).create({ document: selected.name, connection,
+    const owned = await ordinary_hosted_locus(locus).create({ document: selected.name, connection, access: mount.access,
+      requested: { libraries: [selected.name], systemFeatures: mount.access?.eventActions.length === 0 ? [] : ["interactions"] },
       deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity,
       credentialContext: ordinary_credential_context(new URL(request.url), context.principal), signal,
-      ...(mount.onLocalActionOmitted === undefined ? {} : { onLocalActionOmitted: mount.onLocalActionOmitted }) });
+      onLocalActionOmitted: mount.onLocalActionOmitted, onEventOmitted: mount.onEventOmitted });
     // From acquisition to first egress the HTTP request owns abandonment.
     const release = () => { signal.removeEventListener("abort", release); owned.release(); };
     try {

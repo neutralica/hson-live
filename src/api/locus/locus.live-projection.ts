@@ -170,8 +170,8 @@ export function project_prepared_locus_live_transition(
     entry.library !== INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME && effective.includesLibrary(entry.library)) ?? [];
   if (includeInteractions && beforeSystemRoot !== undefined && afterSystemRoot !== undefined && beforeSystemRoot !== afterSystemRoot) {
     const includedDocuments = new Set(effective.libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
-    const previous = project_interaction_state_internal(beforeSystemRoot, includedDocuments,
-      ordinary === undefined ? undefined : { document: ordinary.document });
+    const previous = project_interaction_state_internal(beforeSystemRoot, includedDocuments, ordinary === undefined
+      ? undefined : { document: ordinary.document, eventActions: ordinary.eventActions });
     const next = project_interaction_state_internal(afterSystemRoot, includedDocuments, ordinary);
     if (!canonical_hson_graph_equal(previous, next)) {
       const payload = encode_livemap_replay_transport([Object.freeze({

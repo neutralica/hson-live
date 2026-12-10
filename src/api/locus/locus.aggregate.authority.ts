@@ -2,7 +2,8 @@ import { assert_shareable_authored_part_source, assert_shareable_part_collection
 import { materialize_projected_hson_node } from "../../core/projected-value-graph.js";
 import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
 import type { LocusHostedProjectionPolicy } from "./locus.projection.js";
-import { await_hosted_authorization, type OrdinaryDocumentAcquisition } from "../../internal/ordinary-hosted-locus.js";
+import { await_hosted_authorization, ordinary_event_projection,
+  type OrdinaryDocumentAcquisition, type OrdinaryDocumentScope } from "../../internal/ordinary-hosted-locus.js";
 import { is_locus_document_action_name } from "./locus.document-actions.js";
 import type { OwnedLibraryDefinition } from "../livemap/livemap.libraries.js";
 import { own_document_quads } from "../livemap/livemap.document.quad.js";
@@ -42,7 +43,9 @@ import { EMPTY_LOCUS_ACTION_DEDUPE_DIAGNOSTICS, make_locus_action_dedupe_store,
   qualify_locus_action_dedupe_options } from "./locus.actions.js";
 import { make_locus_action_response, type LocusActionResponse } from "./locus.action-response.js";
 import { EMPTY_LOCUS_SESSION_DIAGNOSTICS, make_locus_session_manager, qualify_locus_session_options, type LocusActionSessionAuthority, type LocusHeldActionSession } from "./locus.session.js";
-import { hosted_delivery_projection, LocusProjectionUnavailableError, make_locus_hosted_projection_policy, normalize_locus_effective_projection, runtime_locus_ownership_entries, snapshot_locus_requested_projection, type LocusEffectiveProjection } from "./locus.projection.js";
+import { decide_ordinary_access, hosted_delivery_projection, LocusProjectionUnavailableError, make_locus_hosted_projection_policy,
+  normalize_locus_effective_projection, normalize_ordinary_projection, runtime_locus_ownership_entries,
+  snapshot_locus_requested_projection, type LocusEffectiveProjection } from "./locus.projection.js";
 import type { prepare_locus_live_representation } from "./locus.live-projection.js";
 import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_prepared_locus_live_transition, projected_registry_digest, type LocusLiveProjectedEvent } from "./locus.live-projection.js";
 import { capture_selected_authority_projection_snapshot, authority_projection_state_fingerprint_internal } from "./locus.authority-projection-snapshot.js";
@@ -416,6 +419,11 @@ export function create_locus_hosted_aggregate_authority_internal<
     return `locus-session-${Date.now().toString(36)}-${generatedSessionId.toString(36)}`;
   }
 
+  function ordinary_events(sessionId: LocusSessionId) {
+    const scope = sessions().ordinary_scope(sessionId);
+    return scope === undefined ? undefined : ordinary_event_projection(scope);
+  }
+
   function publish(commit: import("../livemap/livemap.hosted.js").HostedAggregateCommit,
     representation: ReturnType<typeof prepare_locus_live_representation>): void {
     if (disposed || recipients === undefined) return;
@@ -433,7 +441,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       }
       try {
         const event = project_prepared_locus_live_transition(commit, representation, effective, roots.before, roots.after,
-          sessions().ordinary_scope(connection.sessionId));
+          ordinary_events(connection.sessionId));
         const output = projected_live_output(connection, event, effective);
         const bytes = encoded_bytes(output);
         if (bytes + MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES > maxWireBytes
@@ -546,10 +554,15 @@ export function create_locus_hosted_aggregate_authority_internal<
     }
     catch { return Promise.reject(new LocusProjectionUnavailableError()); }
     const resumable = creation.resumable ?? true;
+    const scope: OrdinaryDocumentScope | undefined = ordinary === undefined ? undefined : Object.freeze({
+      document: ordinary.document, deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity,
+      credentialContext: ordinary.credentialContext, access: ordinary.access,
+      onLocalActionOmitted: ordinary.onLocalActionOmitted, onEventOmitted: ordinary.onEventOmitted,
+    });
     return locus.run_exclusive(async () => {
       if (disposed) throw new LocusProjectionUnavailableError();
       signal.throwIfAborted();
-      const decision = normalize_locus_effective_projection(projectionPolicy, requested, context);
+      const decision = normalize_locus_effective_projection(projectionPolicy, requested, context, scope);
       const effective = await (decision instanceof Promise ? await_hosted_authorization(decision, signal) : decision);
       if (disposed) throw new LocusProjectionUnavailableError();
       signal.throwIfAborted();
@@ -557,11 +570,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         entry.mode === "document" && entry.name === ordinary.document)) throw new LocusProjectionUnavailableError();
       const sessionId = next_session_id();
       signal.throwIfAborted();
-      const created = sessions().create(sessionId, resumable, undefined, context, effective, requested,
-        ordinary === undefined ? undefined : Object.freeze({ document: ordinary.document,
-          deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity,
-          credentialContext: ordinary.credentialContext,
-          onLocalActionOmitted: ordinary.onLocalActionOmitted }));
+      const created = sessions().create(sessionId, resumable, undefined, context, effective, requested, scope);
       if (!created.ok || sessions().projection(sessionId) !== effective) throw new LocusProjectionUnavailableError();
       const key = sessions().key(sessionId);
       if (key === undefined) throw new LocusProjectionUnavailableError();
@@ -617,7 +626,8 @@ export function create_locus_hosted_aggregate_authority_internal<
       const attachedContext = connection?.graphContext;
       const authorizationContext = connection === undefined ? suppliedContext ?? serverContext
         : attachedContext ?? authorization_context_snapshot(connection.context);
-      const authorized = await normalize_locus_effective_projection(projectionPolicy, requested, authorizationContext);
+      const authorized = await normalize_locus_effective_projection(projectionPolicy, requested, authorizationContext,
+        sessions().ordinary_scope(sessionId));
       const current = sessions().projection(sessionId);
       // The first delivery claim can narrow this exact grant during an async
       // authorizer. That change must not discard a pending authority withdrawal.
@@ -668,7 +678,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       install_graph_qualification(connection, next, authorizationContext, false);
       try {
         const snapshot = reconcile || added.length > 0
-          ? capture_selected_authority_projection_snapshot(map, next, true, sessions().ordinary_scope(sessionId)) : undefined;
+          ? capture_selected_authority_projection_snapshot(map, next, true, ordinary_events(sessionId)) : undefined;
         const topology = snapshot === undefined || reconcile ? undefined : projection_change_topology(added, snapshot);
         const event: LocusHostedProjectionChange = Object.freeze({
           type: "projection-change", id: connection.subscription.recoveryId,
@@ -914,7 +924,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     let snapshot: AuthorityProjectionSnapshot | undefined;
     if (reason !== undefined || cursor?.initialSessionBinding !== undefined || cursor?.initialStateFingerprint !== undefined) {
       try {
-        snapshot = capture_selected_authority_projection_snapshot(map, effective, true, sessions().ordinary_scope(sessionId));
+        snapshot = capture_selected_authority_projection_snapshot(map, effective, true, ordinary_events(sessionId));
       } catch {
         reject(connection, "LOCUS_SYNC_CUT_FAILED", "Current authorized state could not be captured within the transfer contract.", request.id);
         return;
@@ -1137,7 +1147,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     let normalized: LocusEffectiveProjection | Promise<LocusEffectiveProjection>;
     try {
       capturedContext = authorization_context_snapshot(context);
-      normalized = normalize_locus_effective_projection(projectionPolicy, requested, capturedContext);
+      normalized = normalize_locus_effective_projection(projectionPolicy, requested, capturedContext, sessions().ordinary_scope(sessionId));
     } catch { return finish(undefined); }
     return normalized instanceof Promise ? normalized.then(finish, () => finish(undefined)) : finish(normalized);
   }
@@ -1509,6 +1519,8 @@ export function create_locus_hosted_aggregate_authority_internal<
         return Object.freeze({ ok: false, code: "LOCUS_UNKNOWN_ACTION", message: `Unknown Locus action: ${request.name}` });
       }
       const prepared: PreparedLocusAction = prepare(admittedPayload);
+      const ordinary = sessions().ordinary_scope(remote.origin.sessionId);
+      const access = ordinary?.access;
       const authorize = ({ epoch, connection }: LocusActionSessionAuthority) => {
         const context: LiveHostActionAuthorizationContext = Object.freeze({
           action: request.name,
@@ -1519,7 +1531,22 @@ export function create_locus_hosted_aggregate_authority_internal<
           incarnationId: locus.incarnationId,
           ...(connection === undefined ? {} : { connection }),
         });
-        return authorize_locus_action(prepared.authorize, context);
+        if (access === undefined || ordinary === undefined) return authorize_locus_action(prepared.authorize, context);
+        return authorize_locus_action(async () => {
+          const granted = () => sessions().projection(remote.origin.sessionId)?.includesLibrary(ordinary.document) === true;
+          if (!granted()) return false;
+          const decision = await decide_ordinary_access(access, ordinary.document, connection);
+          if (!decision.read || !decision.execute?.includes(request.name) || !granted()) return false;
+          // The retained graph grant can still name this Document while a new
+          // attachment or recovery is waiting for an explicit Locus decision.
+          if (projectionPolicy.authorizeProjection !== undefined) {
+            const requested = sessions().requested_projection(remote.origin.sessionId);
+            const current = await normalize_ordinary_projection(projectionPolicy, requested, connection, ordinary, access, decision);
+            if (!current.includesLibrary(ordinary.document) || !granted()) return false;
+          }
+          if (prepared.authorize === undefined) return true;
+          return await prepared.authorize(context) === true && granted();
+        }, context);
       };
       const currentAuthority = (): LocusActionSessionAuthority => {
         const current = remote.currentAuthority();
