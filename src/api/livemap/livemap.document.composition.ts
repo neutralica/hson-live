@@ -22,7 +22,7 @@ import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { is_document_quad_name, type DocumentQuadAdmission } from "./livemap.document.quad.js";
 import { parse_authored_document_library } from "./livemap.document.quad-authoring.js";
 import { lower_internal_document_content_remove } from "./livemap.document.logical.js";
-import { resolve_document_path, validate_document_path } from "./livemap.document.path.js";
+import { document_path_is_prefix, resolve_document_path, validate_document_path } from "./livemap.document.path.js";
 import type { PortableDocumentQuads, LiveMapGraphOp, LiveMapDocumentPath } from "../../types/livemap.types.js";
 import type { HsonData } from "../transform/transform.types.js";
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
@@ -199,6 +199,23 @@ export type DocumentTextRecipe = Readonly<{
   owner: LiveMapDocumentPath;
   render: (read: ReadMaintainedValue) => string;
 }>;
+type ReadPartSource = (collection: string, member: string) => DocumentCompositionSource;
+export type DocumentRegionRecipe = Readonly<{
+  path: LiveMapDocumentPath;
+  render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue) => DocumentComposition;
+}>;
+export type DocumentComposition = Readonly<{
+  root: HsonNode;
+  quads?: PortableDocumentQuads;
+  styles: readonly DocumentCompositionStyle[];
+  interactions: readonly DocumentCompositionInteraction[];
+  textRecipes: readonly DocumentTextRecipe[];
+  regions: readonly DocumentRegionRecipe[];
+  selections: readonly Selection[];
+  scoped: DocumentScopedQuadRecord;
+  identityDemands: readonly (readonly number[])[];
+}>;
+type RegionDemand = { changedStructure: boolean; rootCanDisappear?: true; parent?: RegionDemand };
 type Landmark = Readonly<{ node: HsonNode; path: readonly number[] }>;
 type PartBinding = (Readonly<{ kind: "scalar" | PartScalarQualifier; value: Primitive | undefined }>
   | Readonly<{ kind: "data"; value: OrderedProjectedValue | undefined }>
@@ -220,6 +237,7 @@ type PartEnvironment = {
   readonly readMaintained?: ReadMaintainedValue;
   readonly textRecipes: WeakMap<HsonNode, DocumentTextRecipe["render"]>;
   readonly argumentReads: WeakMap<HsonNode, Map<string, MaintainedPartValue>>;
+  readonly region: RegionDemand;
   omitted?: (node: HsonNode) => boolean;
   optionalConnectors?: ReadonlySet<HsonNode>;
   authoredArguments?: ReadonlyMap<HsonNode, readonly string[]>;
@@ -232,6 +250,7 @@ type Occurrence = Readonly<{
   landmarks: ReadonlyMap<string, Landmark>;
   shellNames: ReadonlyMap<HsonNode, string>;
   collection?: string;
+  region?: RegionDemand;
   scopes: readonly ConfigurationScope[];
   style?: { css: DocumentCssRecord; demanded: ReadonlyMap<HsonNode, string>; subjects: Map<string, readonly number[]>; absent: Set<string> };
 }>;
@@ -277,12 +296,11 @@ export function expand_document_composition(
   sourceName: string,
   readShell: (name: string) => DocumentCompositionSource,
   limits: Readonly<{ maxDepth: number; maxNodes: number; maxCharacters: number; configuration?: Configuration }>,
-  readPart: (collection: string, member: string) => DocumentCompositionSource,
+  readPart: ReadPartSource,
   receiver: "document" | "content" = "content",
   readMaintained?: ReadMaintainedValue,
-): Readonly<{ root: HsonNode; quads?: PortableDocumentQuads; styles: readonly DocumentCompositionStyle[];
-  interactions: readonly DocumentCompositionInteraction[]; textRecipes: readonly DocumentTextRecipe[];
-  scoped: DocumentScopedQuadRecord; identityDemands: readonly (readonly number[])[] }> {
+  rootArguments?: ReadonlyMap<string, PartBinding>,
+): DocumentComposition {
   const sources = new Map<string, Map<string, DocumentCompositionSource>>();
   const part = (collection: string, member: string): DocumentCompositionSource => {
     assert_hson_identifier_name(collection, "Library");
@@ -431,6 +449,8 @@ export function expand_document_composition(
   const styles: NonNullable<Occurrence["style"]>[] = [];
   const interactions: DocumentCompositionInteraction[] = [];
   const textRecipes: DocumentTextRecipe[] = [];
+  const selectedParts: Selection[] = [];
+  const regions: Array<DocumentRegionRecipe & { demand: RegionDemand }> = [];
   let bindingCount = 0, pathSegments = 0;
   const scopedPath = (coordinate: readonly number[]) => {
     if (coordinate.length > DOCUMENT_SCOPED_QUAD_LIMITS.pathDepth
@@ -663,7 +683,8 @@ export function expand_document_composition(
       const coordinates = part_coordinates(attrs.lib, attrs.at, frame.occurrence.collection);
       if (coordinates.issue !== undefined) throw new TypeError(coordinates.issue);
       let { library: lib, member } = coordinates;
-      const parameters = new Map<string, PartBinding>();
+      const rootPreset = frame.outputPath.length === 0 && frames.length === 1 ? rootArguments : undefined;
+      const parameters = new Map(rootPreset ?? []);
       const context = `${JSON.stringify(`${configuration?.use?.lib ?? lib}/${configuration?.use?.at ?? member}`)} at ${JSON.stringify([...frame.outputPath, frame.output.length])}`;
       for (const raw of parameterNames) {
         const argument = part_argument_name(raw);
@@ -750,12 +771,18 @@ export function expand_document_composition(
       if (typeof lib !== "string" || typeof member !== "string") throw new TypeError("Composition Part coordinates must be strings.");
       const definition = part(lib, member);
       const authoredArguments = frame.occurrence.parameters?.authoredArguments?.get(item);
-      validateArguments(definition, authoredArguments ?? parameterNames, `${lib}/${member}`);
+      if (rootPreset === undefined) validateArguments(definition, authoredArguments ?? parameterNames, `${lib}/${member}`);
+      const localRegion: RegionDemand = { changedStructure: false, parent: frame.occurrence.region };
+      const signature = analysis(definition);
       const environment: PartEnvironment = { bindings: parameters, locals: new Map(), context, selected: `${lib}/${member}`,
-        readMaintained, textRecipes: new WeakMap(), argumentReads: new WeakMap(),
-        signature: analysis(definition), ...(definition.events === undefined ? {} : { events: definition.events }) };
+        region: localRegion, readMaintained, textRecipes: new WeakMap(), argumentReads: new WeakMap(),
+        signature, ...(definition.events === undefined ? {} : { events: definition.events }) };
       const selected = { ...definition, root: substitute_part_parameters(definition, analysis(definition), environment, limits.maxCharacters - characters, preparation, (connector, inspectInterface, local) => validateConnector(connector, lib, local, inspectInterface)) };
       const content = selected.root.$_content;
+      if (localRegion.rootCanDisappear) {
+        if (localRegion.parent === undefined) throw new TypeError("An optional maintained Part root requires an enclosing Part occurrence.");
+        localRegion.parent.changedStructure = true;
+      }
       if (is_Node(content[0]) && environment.omitted?.(content[0])) {
         chargeOmitted(content[0]);
         if (style !== undefined && styledName !== undefined) style.absent.add(styledName);
@@ -763,6 +790,7 @@ export function expand_document_composition(
         continue;
       }
       const selection: Selection = { collection: lib, member };
+      selectedParts.push(selection);
       if (active.get(lib)?.has(member)) {
         const chain = frames.flatMap(current => current.selection === undefined ? [] : [label(current.selection)]);
         throw new Error(`Recursive document composition cycle: ${[...chain, label(selection)].join(" -> ")}.`);
@@ -784,12 +812,40 @@ export function expand_document_composition(
       const childScope = scope(childOccurrence, [], configuration ?? frame.selectionConfiguration);
       const childCustomization: RootCustomization = { attrs: customization.attrs,
         text: customization.text };
+      {
+        const names = [...new Set([...receiving, ...localNames, ...rootAliases])];
+
+        const shell: DocumentCompositionSource = {
+          root: { $_tag: ROOT_TAG, $_content: [{ $_tag: "hson-part", $_attrs: { at: `${lib}/${member}` }, $_content: [] }] },
+          ...(names[0] === undefined ? {} : { quads: [{ name: names[0], path: validate_document_path([0]) }] }),
+        };
+        const configured = configuration ?? frame.selectionConfiguration;
+        const rerender = { ...limits, configuration: configured === undefined && !hasOverrides(childCustomization) ? undefined
+          : { attrs: childCustomization.attrs, text: childCustomization.text, at: configured?.at ?? [] } };
+        regions.push({
+          path: validate_document_path(coordinate), demand: localRegion,
+          render: (parts, values) => {
+            if (names.length > 1) throw new Error("A maintained Part region requires one receiving name.");
+            const refreshed = new Map<string, PartBinding>();
+            for (const [name, binding] of parameters) {
+              const read = binding.maintained;
+              if (read === undefined) refreshed.set(name, binding);
+              else {
+                if (binding.kind === "doc") throw new Error("A maintained Data operand cannot produce a Document argument.");
+                refreshed.set(name, asserted_part_binding(binding.kind, read(values), read));
+              }
+            }
+            return expand_document_composition("maintained Part", () => shell, rerender, parts, "content", values, refreshed);
+          },
+        });
+      }
       singleRoot(content, childCustomization);
       push({ source: content, output: frame.output, outputPath: frame.outputPath, index: 0, selection, owner: frame.owner,
         ...(style === undefined || styledName === undefined ? {} : { styledConnector: { name: styledName, style, start: frame.output.length } }),
         ...(receiving.length === 0 ? {} : { receiving: { names: receiving, start: frame.output.length } }),
         customization: childCustomization, scope: childScope,
-        occurrence: { ...childOccurrence, parameters: environment, scopes: [childScope] },
+        occurrence: { ...childOccurrence, parameters: environment, scopes: [childScope],
+          region: localRegion },
       });
       const selections = active.get(lib) ?? new Set<string>();
       selections.add(member);
@@ -892,10 +948,20 @@ export function expand_document_composition(
     [occurrence.root, ...occurrence.bindings.map(binding => binding.path)]), ...finalStyles.flatMap(style => style.subjects.map(subject => subject.path))]) {
     demands.set(JSON.stringify(path), path);
   }
+  const maintainedRegions = regions.filter(({ demand }) => {
+    if (!demand.changedStructure) return false;
+    for (let parent = demand.parent; parent !== undefined; parent = parent.parent) {
+      if (parent.changedStructure) return false;
+    }
+    return true;
+  });
   return Object.freeze({ root: realizedRoot, scoped, identityDemands: Object.freeze([...demands.values()]),
     interactions: Object.freeze(interactions.map(item => Object.freeze({ ...item, path: finalize(item.path) }))),
-    styles: Object.freeze(finalStyles),
-    textRecipes: Object.freeze(textRecipes.map(recipe => Object.freeze({ ...recipe, path: finalize(recipe.path), owner: finalize(recipe.owner) }))),
+    styles: Object.freeze(finalStyles), selections: Object.freeze(selectedParts),
+    textRecipes: Object.freeze(textRecipes
+      .filter(recipe => !maintainedRegions.some(region => document_path_is_prefix(region.path, recipe.path)))
+      .map(recipe => Object.freeze({ ...recipe, path: finalize(recipe.path), owner: finalize(recipe.owner) }))),
+    regions: Object.freeze(maintainedRegions.map(({ path, render }) => Object.freeze({ path: finalize(path), render }))),
     ...(associations.length === 0 ? {} : { quads: Object.freeze(associations.map(association => Object.freeze({ ...association, path: finalize(association.path) }))) }) });
 }
 
@@ -975,6 +1041,7 @@ function resolve_part_event_reference(site: PartEventReference, node: HsonNode, 
   try {
     const binding = resolve_part_reference(site.reference, part_environment_at(environment, node), allowAbsent);
     if (binding.kind === "doc") throw new TypeError("Event arguments require Data. Document bindings cannot be sent.");
+    if (binding.maintained !== undefined && environment !== undefined) environment.region.changedStructure = true;
     return binding.value;
   } catch (cause) {
     return fail_part_event_reference(cause instanceof Error ? cause.message : String(cause), site, node, attribute, cause);
@@ -1043,11 +1110,17 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       else if (typeof child === "string") budget.text(child.length);
     }
   };
+  const sourceRoot = source.root.$_content[0];
+  const optionalRoot = is_Node(sourceRoot) && Object.hasOwn(sourceRoot.$_attrs ?? {}, PART_OPTIONAL);
   const append = (node: HsonNode, output: NodeContent, locals: ReadonlyMap<string, PartBinding>,
     localNames: PartLocalNames, depth: number, repeated = false): void => {
     const iterator = repeated ? undefined : analysis.iterators.get(node);
     if (iterator !== undefined) {
       const binding = resolve_part_reference(iterator.source, { ...environment, locals });
+      if (binding.maintained !== undefined) {
+        environment.region.changedStructure = true;
+        if (optionalRoot) environment.region.rootCanDisappear = true;
+      }
       if (binding.value === undefined && (iterator.source.optional || binding.optionalAbsence)) { emptyBody(node, locals, depth); return; }
       const collection = binding.kind === "data" ? binding.value : undefined;
       const array = iterator.kind === "array" && Array.isArray(collection) ? collection : undefined;
@@ -1105,26 +1178,41 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       : attribute === undefined ? undefined : part_literal_sigils(node.$_attrs, attribute);
     return part_scoped_text_references(value, literal);
   };
+  const observeOptional = (node: HsonNode): void => {
+    for (let current: HsonNode | undefined = node; current !== undefined; current = parents.get(current)) {
+      if (!optional.has(current)) continue;
+      environment.region.changedStructure = true;
+      if (current === copy.$_content[0]) environment.region.rootCanDisappear = true;
+    }
+  };
   const observe = (reference: PartReference, node: HsonNode): void => {
-    if (resolve_part_reference(reference, part_environment_at(environment, node), true).value !== undefined) present.add(node);
+    const binding = resolve_part_reference(reference, part_environment_at(environment, node), true);
+    if (binding.maintained !== undefined) observeOptional(node);
+    if (binding.value !== undefined) present.add(node);
+  };
+  const observeMaintained = (reference: AuthoredReference, node: HsonNode): void => {
+    observeOptional(node);
+    if (required_maintained_reader(environment.readMaintained)(reference) !== undefined) present.add(node);
   };
   transform_part_parameter_strings(copy, (value, node, _owner, attribute) => {
-    if (attribute !== undefined && maintained_argument(node.$_attrs ?? {}, attribute, value) !== undefined) {
-      present.add(node);
+    const authored = attribute === undefined ? undefined : maintained_argument(node.$_attrs ?? {}, attribute, value);
+    if (authored !== undefined) {
+      observeMaintained(authored, node);
       return value;
     }
     for (const reference of matches(value, node, attribute)) {
       if ("namespace" in reference) observe(reference, node);
-      else if (required_maintained_reader(environment.readMaintained)(reference) !== undefined) present.add(node);
+      else observeMaintained(reference, node);
     }
     return value;
   }, observe, undefined, {
     scalarArgument(value, node, kind, attribute) {
-      if (maintained_argument(node.$_attrs ?? {}, attribute, value) !== undefined) { present.add(node); return; }
+      const authored = maintained_argument(node.$_attrs ?? {}, attribute, value);
+      if (authored !== undefined) { observeMaintained(authored, node); return; }
       if (kind === "str" && typeof value === "string" && value.includes("?{")) {
         for (const reference of matches(value, node, attribute)) {
           if ("namespace" in reference) observe(reference, node);
-          else if (required_maintained_reader(environment.readMaintained)(reference) !== undefined) present.add(node);
+          else observeMaintained(reference, node);
         }
         return;
       }
@@ -1232,8 +1320,8 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     };
     if (selected.some(use => use.read !== undefined)) {
       if (node.$_tag === STR_TAG) environment.textRecipes.set(node, render);
-      else if (attribute !== undefined && node.$_tag.toLowerCase() !== "hson-part") {
-        throw new TypeError("Maintained Part attributes require structural composition.");
+      else if (attribute !== undefined && (node.$_tag.toLowerCase() !== "hson-part" || attribute === "at" || attribute === "lib")) {
+        environment.region.changedStructure = true;
       }
       if (attribute !== undefined && node.$_tag.toLowerCase() === "hson-part") {
         const reads = environment.argumentReads.get(node) ?? new Map<string, MaintainedPartValue>();

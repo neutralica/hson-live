@@ -44,8 +44,8 @@ import { LiveMapDocumentMutationError } from "./livemap.error.js";
 import { clone_live_root } from "./livemap.editor.js";
 import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { TransformError } from "../../core/errors.js";
-import { capture_exact_hson_graph } from "../../internal/exact-node-qualification.js";
-import { admit_public_livemap_root, is_livemap_primitive_slot, qualify_livemap_content, qualify_livemap_document } from "./livemap.node-admission.js";
+import { capture_exact_hson_graph, capture_parsed_hson_graph } from "../../internal/exact-node-qualification.js";
+import { admit_authored_livemap_document, is_livemap_primitive_slot, qualify_livemap_content, qualify_livemap_document } from "./livemap.node-admission.js";
 import {
   build_livemap_document_identity_overlay,
   LiveMapDocumentIdentityError,
@@ -801,7 +801,7 @@ export function admit_public_document_graph_operation(operation: LiveMapGraphOp)
     case "ensure-quid": throw new Error("Public graph operations cannot install generated identity.");
     case "replace-root": {
       must_exact_keys(selected, ["domain", "op", "mode", "root"], "replace-content");
-      const root = admit_public_livemap_root(selected.root, "document", "LiveMap graph operation");
+      const root = admit_authored_livemap_document(selected.root, "LiveMap graph operation");
       return { ...capture_public_instruction({ ...selected, root: null }), root };
     }
     case "insert-content": {
@@ -965,7 +965,8 @@ function normalize_content_index(input: unknown, operation: DocumentOperation): 
 function clone_content(input: unknown, operation: DocumentOperation, publicInput = false): LiveMapDocumentContent {
   if (typeof input === "object" && input !== null) {
     try {
-      return capture_exact_hson_graph(input, `LiveMap.${operation}`, publicInput);
+      return publicInput ? capture_parsed_hson_graph(input, `LiveMap.${operation}`)
+        : capture_exact_hson_graph(input, `LiveMap.${operation}`, false);
     } catch (cause) {
       if (cause instanceof TransformError && cause.code === "PORTABLE_RUNTIME_QUID_FORBIDDEN") throw cause;
       throw mutation_error("INVALID_DOCUMENT_REPLACEMENT", operation, "replacement node storage is not exact", cause);
@@ -1033,7 +1034,8 @@ function insertion_content(endpoint: HsonNode, content: LiveMapDocumentContent):
 export function make_internal_document_content_carrier(
   contentInput: LiveMapDocumentContent,
 ): HsonNode {
-  const content = clone_content(contentInput, "insert-content");
+  const content = is_Node(contentInput) ? capture_parsed_hson_graph(contentInput, "LiveMap.insert-content", false)
+    : clone_content(contentInput, "insert-content");
   const carrier: HsonNode = { $_tag: ELEM_TAG, $_content: [] };
   qualify_content_slot(carrier, content, "insert-content", false);
   carrier.$_content.push(insertion_content(carrier, content));

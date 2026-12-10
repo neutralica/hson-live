@@ -52,8 +52,8 @@ export function capture_exact_hson_graph(input: unknown, operation: string, port
 }
 
 /** The caller owns this freshly parsed HSON graph. Retain its scanner evidence. */
-export function capture_parsed_hson_graph(input: HsonNode, operation: string): HsonNode {
-  return capture_graph(input, operation, true, false, (source, target) => {
+export function capture_parsed_hson_graph(input: unknown, operation: string, portable = true): HsonNode {
+  return capture_graph(input, operation, portable, false, (source, target) => {
     copy_event_attachments(source, target);
     copy_part_literal_sigils(source, target);
   });

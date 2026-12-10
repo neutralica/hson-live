@@ -23,3 +23,11 @@ Query collections and ordinary Library names resolve in their respective authore
 Compile a text recipe from the authored string and the exact scope's bindings. Keep references and assertions through lexical selection and forwarding. Apply each changed text recipe through the existing scoped Document operation path. Use the installed occurrence identity and canonical path transforms for ownership and retirement.
 
 Hosted Part collections containing maintained instructions must remain private. Check initial definitions and later admissions, and check both sides of accepted Part source edits before publication. Captured ordinary Data within static definitions remains eligible for existing sharing rules.
+
+## Q04 implementation decisions
+
+A structural dependency belongs to the nearest Part whose body uses it structurally. An enclosing structural obligation owns the nested composition it emits. Forwarding an input alone leaves the enclosing Part and its resources mounted. The existing scope preparer retires an affected region and installs its completed successor.
+
+Compare completed graph, selected Part coordinates, scoped bindings, styles and exact Event operands before replacement. A region owns the effects of its contained text. New insertions use the completed pending Data and Query result, including Data writes staged after the insertion. The graph and scoped effects use the same completed operation.
+
+Optional descendants can appear and disappear within an enclosing maintained occurrence. An optional maintained root with no enclosing Part requires a separate anchor for an absent occurrence. Establishment fails explicitly at that boundary.

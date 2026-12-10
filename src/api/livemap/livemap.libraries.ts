@@ -175,6 +175,7 @@ export type OwnedLibraryDefinition = CanonicalLibraryDefinition & Readonly<{ par
   compositionInteractions?: ReturnType<typeof expand_document_composition>["interactions"];
   documentInteractions?: readonly import("../../core/ordered-projected-value.js").OrderedProjectedObject[];
   compositionText?: readonly import("./livemap.document.composition.js").DocumentTextRecipe[];
+  compositionRegions?: readonly import("./livemap.document.composition.js").DocumentRegionRecipe[];
 }>;
 
 function require_source_authoring(authoring: DocumentAuthoring | undefined): DocumentAuthoring {
@@ -702,7 +703,7 @@ export function make_livemap_from_admitted_libraries_internal(
   const map = make_livemap_library_receiver(realized, systems, clientSnapshot, css, false, undefined, "owned", authoring);
   const aggregate = internal_livemap_aggregate_authority(map);
   aggregate.establishInitialQueries(queries);
-  aggregate.establishInitialText(realized);
+  aggregate.establishInitialComposition(realized);
   return map;
 }
 
@@ -1020,6 +1021,7 @@ function make_livemap_library_receiver(
         ...(definition.compositionScopes === undefined ? {} : { compositionScopes: definition.compositionScopes }),
         ...(definition.compositionInteractions === undefined ? {} : { compositionInteractions: definition.compositionInteractions }),
         ...(definition.compositionText === undefined ? {} : { compositionText: definition.compositionText }),
+        ...(definition.compositionRegions === undefined ? {} : { compositionRegions: definition.compositionRegions }),
         ...(definition.documentInteractions === undefined ? {} : { documentInteractions: definition.documentInteractions }),
         hsonSchema: schema,
         ...(definition.validation === undefined ? {} : { validation: definition.validation }),

@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { bind_locus_http, Hson, hsonLiveMap } from "../src/index.ts";
+import type { Locus } from "../src/types/locus.types.ts";
+import { decode_document_scoped_operation } from "../src/api/livemap/livemap.document.scoped-effects.ts";
+import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
+import { is_Node } from "../src/core/node-guards.ts";
+import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
+import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.ts";
+import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.ts";
+import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
+import { deck } from "./fixtures/hson-queries-deck.mts";
+async function receiver(locus: Locus) {
+  const session = await locus.session.create({ libraries: ["page"] });
+  const frames: string[] = [];
+  const binding = bind_locus_http(locus, { endpoint: "/h1" });
+  const transport = hsonLiveMap.echo.transport.http({ endpoint: "http://deck.test/h1", async fetch(input, init) {
+    const response = await binding.handle(new Request(input, init), {});
+    if (response.body === null) return response;
+    if (!response.headers.get("content-type")?.includes("ndjson")) {
+      frames.push(await response.clone().text());
+      return response;
+    }
+    let pending = "";
+    const decoder = new TextDecoder();
+    const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        pending += decoder.decode(chunk, { stream: true });
+        const lines = pending.split("\n");
+        pending = lines.pop()!;
+        frames.push(...lines.filter(Boolean));
+        controller.enqueue(chunk);
+      },
+    }));
+    return new Response(body, { status: response.status, headers: response.headers });
+  } });
+  const echo = await hsonLiveMap.echo.create({ now: structuredClone(session.now()), credential: session.credential!, transport });
+  return { echo, session, frames, dispose() { echo.dispose(); transport.dispose(); binding.dispose(); } };
+}
+
+async function caught(echo: Awaited<ReturnType<typeof receiver>>["echo"], locus: Locus) {
+  for (let retry = 0; retry < 300; retry++) {
+    if (echo.sync.status === "caught_up" && echo.sync.appliedRev === locus.rev) return;
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.fail(JSON.stringify(echo.sync.debug()));
+}
+
+const privateMaterial = /PRIVATE_(?:DECK|SLIDE)|deckData|deckState|presentation\/activeSlide|hson:query|hson-part|slide:data|\?\{|for::ix|ix IS current/;
+
+function blockCount(html: string) {
+  const first = html.match(/<div[^>]+class="column"[^>]*>(.*?)<\/div>/s);
+  assert.ok(first);
+  return first[1]!.match(/<(?:h1|p|pre)(?:\s|>)/g)?.length ?? 0;
+}
+
+function effects(frames: readonly string[]) {
+  return frames.flatMap(raw => {
+    const message = JSON.parse(raw);
+    if (message.type !== "commit") return [];
+    return message.commit.commit.operations.map((operation: { domain: string; effect?: { graph: string } }) => {
+      assert.equal(operation.domain, "document");
+      assert.ok(operation.effect);
+      return { ...operation.effect, operation: decode_document_scoped_operation(operation.effect.graph) };
+    });
+  });
+}
+
+test("Deck maintains actual slide structure and publishes only completed scoped effects", async () => {
+  const locus = hsonLiveMap.locus.create(deck, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+  const client = await receiver(locus);
+  try {
+    const page = client.echo.doc.must("page");
+    const html = () => client.session.now({ html: "page" }).html;
+    const current = page.q("current"), outside = page.q("navigation");
+    assert.ok(current && outside);
+    const stableId = outside.quid;
+    assert.equal(blockCount(html()), 2);
+    assert.match(html(), /view == state/);
+    assert.match(page.css.snapshot(), /color:navy/);
+    assert.match(page.css.snapshot(), /margin:7px/);
+
+    for (const [index, count] of [[1, 4], [2, 1], [3, 2], [2, 1]] as const) {
+      const start = client.frames.length;
+      await locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(index));
+      await caught(client.echo, locus);
+      assert.equal(blockCount(html()), count);
+      assert.equal(page.q("navigation")?.quid, stableId);
+      assert.equal(outside.active, true);
+      assert.equal(current.active, false);
+      assert.equal(html().match(/class="column"/g)?.length, index === 3 ? 2 : 1);
+      assert.equal(html().includes("<code"), index === 3);
+      assert.equal((page.css.snapshot().match(/color:navy/g) ?? []).length, index === 1 ? 2 : index === 3 ? 1 : 0);
+      assert.match(page.css.snapshot(), /margin:7px/);
+      const changes = effects(client.frames.slice(start));
+      assert.equal(changes.length, 1);
+      assert.equal(changes[0].operation.op, "replace-content");
+      assert.ok(changes[0].retired.length > 0 && changes[0].created.length > 0);
+      assert.doesNotMatch(JSON.stringify(changes), privateMaterial);
+    }
+
+    const before = html(), rev = locus.rev, kept = page.q("current")!;
+    await assert.rejects(locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(99)));
+    await assert.rejects(locus.stage(writer => writer.data.must("deckData").at(["slides", 2, "column1", 0, "kind"]).set("missingPart")));
+    assert.equal(locus.rev, rev);
+    assert.equal(html(), before);
+    assert.equal(locus.data.must("deckState").snap(["currentSlide"]), 2);
+    assert.equal(locus.data.must("deckData").snap(["slides", 2, "column1", 0, "kind"]), "paragraph");
+
+    const noDifference = client.frames.length;
+    await locus.stage(writer => writer.data.must("deckData").at(["slides", 2, "id"]).set("PRIVATE_SLIDE_UPDATED"));
+    await caught(client.echo, locus);
+    assert.equal(kept.active, true);
+    assert.equal(effects(client.frames.slice(noDifference)).length, 0);
+    await locus.stage(writer => writer.data.must("deckData").at(["slides", 2, "column1", 0, "content"]).set("Updated in place"));
+    await caught(client.echo, locus);
+    assert.match(html(), /Updated in place/);
+    assert.equal(outside.active, true);
+    assert.doesNotMatch(JSON.stringify(client.session.now({ html: "page" })), privateMaterial);
+    assert.doesNotMatch(client.frames.join("\n"), privateMaterial);
+  } finally { client.dispose(); locus.dispose(); }
+});
+
+test("the first hosted insertion contains the final slide of the same candidate", async () => {
+  const locus = hsonLiveMap.locus.create({ ...deck, page: { access: "shared", document: '<html <head/> <body <main/>/>/>' } },
+    { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+  const client = await receiver(locus);
+  try {
+    const node = parse_authored_document_library('<hson-part at=components/slide slide:data=?{presentation/activeSlide}/>').root.$_content[0];
+    assert.ok(is_Node(node));
+    await locus.stage(writer => {
+      writer.doc.must("page").at([1, 0]).asElement().insert(0, node);
+      writer.data.must("deckState").at(["currentSlide"]).set(1);
+    });
+    await caught(client.echo, locus);
+    const changes = effects(client.frames);
+    assert.equal(changes.length, 1);
+    const operation = changes[0].operation;
+    assert.equal(operation.op, "insert-content");
+    assert.match(JSON.stringify(operation.content), /Hypercontent Structured Object Notation/);
+    assert.doesNotMatch(JSON.stringify(operation), /Pip Hanson|view == state/);
+    assert.doesNotMatch(JSON.stringify(changes), privateMaterial);
+    assert.equal(blockCount(client.session.now({ html: "page" }).html), 4);
+  } finally { client.dispose(); locus.dispose(); }
+});
+
+test("a forwarding Part stays mounted and an optional nested Part can appear and disappear", () => {
+  const map = hsonLiveMap.create({
+    input: { json: { slide: {} } },
+    parts: { parts: {
+      shell: { kind: "document", document: Hson.document`<main hson:part data:slide=?{input «slide»}
+        <header @:banner "Stable"/>
+        <hson-part @:slide at=parts/slide slide:data=^{slide}/>
+      />` },
+      slide: { kind: "document", document: Hson.document`<section hson:part data:slide=%{slide}
+        <hson-part at=parts/title slide:data=^{slide}/>
+      />` },
+      title: { kind: "document", document: Hson.document`<h2 hson:part part:optional data:slide=%{slide} "^{slide.title?}"/>` },
+    } },
+    page: { document: Hson.document`<hson-part at=parts/shell @:shell/>` },
+  });
+  const page = map.doc.must("page"), shell = page.q("shell"), banner = shell?.q("banner");
+  assert.ok(shell && banner);
+  assert.doesNotMatch(page.hson(), /<h2/);
+  map.data.must("input").at(["slide"]).replace({ title: "Present" });
+  assert.match(page.hson(), /<h2 "Present"/);
+  assert.equal(shell.active && banner.active, true);
+  map.data.must("input").at(["slide", "title"]).delete();
+  assert.doesNotMatch(page.hson(), /<h2/);
+  assert.equal(shell.active && banner.active, true);
+});
+
+test("an unchanged region graph still maintains exact signed-zero Event arguments", () => {
+  const map = hsonLiveMap.create({
+    input: { json: { number: -0 } },
+    parts: { parts: {
+      button: { kind: "document", document: Hson.document`<button hson:part num:n=?{input «number»} event:inspect "Stable label"/>`,
+        events: { inspect: Hson.event`<hson:event on:click local:INSPECT value:num=^{n} <>>` } },
+    } },
+    page: { document: Hson.document`<hson-part at=parts/button/>` },
+  });
+  const read = () => {
+    const authority = internal_livemap_aggregate_authority(map);
+    const root = authority.systemRoot(authority.interactionSystem());
+    const args = interaction_descriptors_from_root(projected_value_from_hson_node(root!));
+    assert.equal(args.length, 1);
+    return ordered_projected_value_at(args[0], ["args", "value"]);
+  };
+  assert.equal(read(), -0);
+  map.data.must("input").at(["number"]).set(0);
+  assert.equal(read(), 0);
+});
+
+test("a different selected Part never leaves the previous definition's maintained text behind", () => {
+  const map = hsonLiveMap.create({
+    state: { json: { kind: "left", left: "same", right: "same" } },
+    parts: { parts: {
+      choose: { kind: "document", document: Hson.document`<div hson:part str:kind=?{state «kind»}
+        <hson-part @:body at=^{kind}/>
+      />` },
+      left: { kind: "document", document: Hson.document`<p hson:part "?{state «left»}"/>` },
+      right: { kind: "document", document: Hson.document`<p hson:part "?{state «right»}"/>` },
+    } },
+    page: { document: Hson.document`<main <hson-part @:chooser at=parts/choose/>/>` },
+  });
+  const page = map.doc.must("page"), state = map.data.must("state");
+  const first = page.q("chooser")?.q("body");
+  assert.ok(first);
+  state.at(["kind"]).set("right");
+  assert.equal(first.active, false);
+  const successor = page.q("chooser")?.q("body");
+  assert.ok(successor);
+  state.at(["left"]).set("Unselected");
+  assert.equal(successor.active, true);
+  assert.doesNotMatch(page.hson(), /Unselected/);
+  state.at(["right"]).set("Selected");
+  assert.match(page.hson(), /Selected/);
+});
+
+test("optional authored navigation admits absence and rejects incompatible container shape", () => {
+  const map = hsonLiveMap.create({
+    state: { json: { detail: { title: "Visible" } } },
+    parts: { parts: {
+      slide: { kind: "document", document: Hson.document`<section hson:part <h2 part:optional "?{state «detail.title»}"/>/>` },
+    } },
+    page: { document: Hson.document`<hson-part at=parts/slide/>` },
+  });
+  const state = map.data.must("state"), page = map.doc.must("page");
+  assert.throws(() => state.at(["detail"]).set("incompatible"), /canonical container/);
+  assert.equal(map.rev, 0);
+  assert.match(page.hson(), /Visible/);
+  state.at(["detail", "title"]).delete();
+  assert.doesNotMatch(page.hson(), /<h2/);
+  state.at(["detail"]).replace({ title: null });
+  assert.match(page.hson(), /<h2 "null"/);
+});

@@ -1,4 +1,4 @@
-import type { DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
+import type { DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
@@ -44,6 +44,7 @@ export type PreparedDocumentScopedComposition = DocumentScopedQuadContext & Read
   steps: readonly Readonly<{ operation: DocumentGraphOp; styles: readonly DocumentCompositionStyle[];
     interactions?: readonly DocumentCompositionInteraction[];
     textRecipes?: readonly DocumentTextRecipe[];
+    regions?: readonly DocumentRegionRecipe[];
     context: DocumentScopedQuadContext; scopes: DocumentScopedQuads }>[];
   changed: boolean;
   assertCurrent: () => void;
@@ -203,7 +204,8 @@ export function document_scoped_quads_equal(left: DocumentScopedQuads, right: Do
  * @internal
  */
 export function prepare_document_scoped_operations(before: DocumentScopedQuadContext, scopes: DocumentScopedQuads,
-  operations: readonly LiveMapGraphOp[], authority: DocumentScopedCompositionAuthority): PreparedDocumentScopedComposition {
+  operations: readonly LiveMapGraphOp[], authority: DocumentScopedCompositionAuthority,
+  completedRegion?: Composition): PreparedDocumentScopedComposition {
   authority.assertCurrent();
   encode_document_scoped_quads(scopes, before, []);
   let context: DocumentScopedQuadContext = { owner: before.owner, root: before.root, overlay: before.overlay, issued: before.issued };
@@ -212,9 +214,9 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
   for (const input of operations) {
     let operation = admit_public_document_graph_operation(input);
     const content = operation.op === "insert-content" ? operation.content : operation.op === "replace-content" ? operation.replacement : undefined;
-    let composition: Composition | undefined;
+    let composition = completedRegion;
     const authoredContent = is_Node(content) && has_part_connector(content);
-    if (authoredContent || operation.op === "replace-root" && authority.lowerAuthored !== undefined) {
+    if (composition === undefined && (authoredContent || operation.op === "replace-root" && authority.lowerAuthored !== undefined)) {
       if (authority.lowerAuthored === undefined) throw new Error("Document source authoring is unavailable for this operation.");
       if (authoredContent && (operation.op === "insert-content" || operation.op === "replace-content")) {
         qualify_document_composition_operand(context.root, context.overlay, operation);
@@ -234,6 +236,7 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
     let styles: readonly DocumentCompositionStyle[] = [];
     let interactions: readonly DocumentCompositionInteraction[] | undefined;
     let textRecipes: readonly DocumentTextRecipe[] | undefined;
+    let regions: readonly DocumentRegionRecipe[] | undefined;
     if (composition !== undefined && (operation.op === "replace-root" || operation.op === "insert-content" || operation.op === "replace-content")) {
       const prefix = operation.op === "replace-root" ? undefined : [...operation.target.path, operation.index];
       const relocate = (path: readonly number[]) => validate_document_path(prefix === undefined ? path : [...prefix, ...path.slice(1)]);
@@ -249,13 +252,15 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
       if (composition.textRecipes.length) textRecipes = composition.textRecipes.map(recipe => ({
         ...recipe, path: relocate(recipe.path), owner: relocate(recipe.owner),
       }));
+      if (composition.regions.length) regions = composition.regions.map(region => ({ ...region, path: relocate(region.path) }));
     }
     changed ||= !canonical_graph_equal(context.root, next.root) || !livemap_document_identity_overlay_equal(context.overlay, next.overlay)
       || !document_scoped_quads_equal(state, nextScopes);
     context = next; state = nextScopes;
     steps.push(Object.freeze({ operation: planned.operation, context, scopes: state, styles: Object.freeze(styles),
       ...(interactions === undefined ? {} : { interactions: Object.freeze(interactions) }),
-      ...(textRecipes === undefined ? {} : { textRecipes: Object.freeze(textRecipes) }) }));
+      ...(textRecipes === undefined ? {} : { textRecipes: Object.freeze(textRecipes) }),
+      ...(regions === undefined ? {} : { regions: Object.freeze(regions) }) }));
     authority.assertCurrent();
   }
   authority.assertCurrent();

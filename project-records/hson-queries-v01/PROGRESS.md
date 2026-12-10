@@ -15,3 +15,7 @@ Q02 established the approved Deck Query and direct result declaration through bo
 Q02 checkpoint `a9585da70e5d5792c46c187031bce2ce2e1ae795`, tree `803740476185b379f493c732339398653d064a11`.
 
 Q03's focused maintenance and independent review gates passed. Authored local order, typed bare passage and quoted interpolation survive Hson.document, and source custody tests cover strings supplied by the host and Part.write. See [Q03 review](Q03-REVIEW.md).
+
+Q03 checkpoint `b0a6a82016aa42e51b414d9f2a5e7701ab98b17d`, tree `28d27c7c4ba925ce1f00d74bccc9942eb3fa08a3`. Exact ordinary certification and promotion verification passed. Receipt `attempt-HHkHVX`.
+
+Q04 completed the hosted Deck composition witness. The positive cases include two, four and one block, optional columns, dynamic code Parts, mutable selected slide content, and a complete insertion composed against a later write in the same batch. The stable surrounding Part retains its lifetime and stylesheet. The ordinary four-group gate passed.

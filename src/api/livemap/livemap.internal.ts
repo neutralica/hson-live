@@ -1,4 +1,4 @@
-import type { DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
+import type { DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 import type { HsonDataValue } from "../data/hson-data.js";
 import type { AuthoredQueryMember, QueryChange, QueryRestoreEvidence } from "./livemap.queries.js";
@@ -165,7 +165,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     beforeInstall?: () => void) => LiveMapAggregateCommit;
   /** Same-admission storage from the private source owner; raw inputs use admit. */
   addOwnedLibraries: (definitions: readonly (Parameters<InternalLiveMapAggregateAuthority["admit"]>[0][number]
-    & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate; compositionText?: readonly DocumentTextRecipe[] }>)[],
+    & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[] }>)[],
     afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void, beforeInstall?: () => void,
     interactionAdds?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation["operation"]["interactionAdds"], queries?: readonly AuthoredQueryMember[]) => LiveMapAggregateCommit;
   /** Admit authorized client-local initializers through the private composition path. @internal */
@@ -216,7 +216,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   /** Continue owned source admission under the same exact management grant. */
   prepareAddOwnedLibrariesManaged: (owner: object, definitions: readonly (
     Parameters<InternalLiveMapAggregateAuthority["prepareAddLibrariesManaged"]>[1][number]
-    & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate; compositionText?: readonly DocumentTextRecipe[] }>)[], assertEntryCurrent?: () => void,
+    & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[] }>)[], assertEntryCurrent?: () => void,
     interactionAdds?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation["operation"]["interactionAdds"], queries?: readonly AuthoredQueryMember[]) => Readonly<{
     transition: PreparedLiveMapAuthorityTransition; identities: readonly LiveMapLibraryIdentity[];
   }>;
@@ -331,7 +331,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   prepare: (writes: readonly LiveMapAggregateWrite[]) => PreparedLiveMapAuthorityTransition;
   /** Prepare private Query obligation changes in the existing aggregate controller. */
   previewMaintained: (members: readonly AuthoredQueryMember[], pending: readonly Readonly<{ name: string; root: HsonNode }>[]) => ReadMaintainedValue;
-  establishInitialText: (documents: readonly Readonly<{ name: string; compositionText?: readonly DocumentTextRecipe[] }>[]) => void;
+  establishInitialComposition: (documents: readonly Readonly<{ name: string; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[] }>[]) => void;
   establishInitialQueries: (members: readonly AuthoredQueryMember[]) => void;
   prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
     owner?: object) => PreparedLiveMapAuthorityTransition;

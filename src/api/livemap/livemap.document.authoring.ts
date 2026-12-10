@@ -27,9 +27,9 @@ function compose(name: string, source: DocumentCompositionSource, readPart: Read
 function realize(name: string, source: DocumentCompositionSource, readPart: ReadDocumentPart, readMaintained?: ReadMaintainedValue) {
   const normalized = { ...source, root: normalize_document_root(source.root) };
   if (!has_part_connector(normalized.root)) return complete_document_source(normalized);
-  const { root, quads, scoped, styles, interactions, textRecipes } = compose(name, normalized, readPart, readMaintained);
+  const { root, quads, scoped, styles, interactions, textRecipes, regions } = compose(name, normalized, readPart, readMaintained);
   return { root, ...(quads === undefined ? {} : { quads }),
-    compositionScopes: scoped, compositionStyles: styles, compositionInteractions: interactions, compositionText: textRecipes };
+    compositionScopes: scoped, compositionStyles: styles, compositionInteractions: interactions, compositionText: textRecipes, compositionRegions: regions };
 }
 
 /** Lower only authored operands. The graph planner still interprets and applies the ordered edit. */

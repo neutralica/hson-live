@@ -231,7 +231,13 @@ export function evaluate_queries(
     const { name, definition } = waiting.splice(ready, 1)[0]!;
     const read = (reference: QueryReference, suffix: LivePath = []): OrderedProjectedValue => {
       const root = reference.kind === "data" ? dataRoot(reference.library) : evaluated.get(reference.name)?.root;
-      const value = root === undefined ? undefined : project_bounded_data_path(root, [...reference.path, ...suffix], charge);
+      let value: OrderedProjectedValue | undefined;
+      try {
+        value = root === undefined ? undefined : project_bounded_data_path(root, [...reference.path, ...suffix], charge);
+      } catch (cause) {
+        if (!(cause instanceof TypeError)) throw cause;
+        throw new TypeError(`Query ${name} could not resolve its required source or path: ${cause.message}`, { cause });
+      }
       if (value === undefined) throw new Error(`Query ${name} could not resolve its required source or path.`);
       return value;
     };

@@ -95,6 +95,10 @@ export function project_bounded_data_path(root: HsonNode, path: readonly (LivePa
     if (payload === undefined) return undefined;
     const value = projected_hson_value_node(payload);
     const part = typeof segment !== "object" ? segment : value.$_tag === ARR_TAG ? segment.index : segment.key;
+    if (value.$_tag === ARR_TAG ? typeof part !== "number" || !Number.isSafeInteger(part) || part < 0 || Object.is(part, -0)
+      : value.$_tag !== OBJ_TAG || typeof part !== "string") {
+      throw new TypeError("Invalid maintained path segment for the canonical container.");
+    }
     charge(1 + (value.$_tag === OBJ_TAG && typeof part === "string"
       ? value.$_content.length * (part.length + 1) : 0));
     const child = find_child_wrapper(value, part);

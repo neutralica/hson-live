@@ -1,5 +1,6 @@
-import { attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
-import type { DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
+import { attach_maintained_document_regions, prepare_maintained_region_operation, track_maintained_document_regions,
+  MAX_MAINTAINED_REGIONS, type MaintainedDocumentRegion, attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
+import type { DocumentComposition, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import { qualify_document_material, qualify_flat_document_companions, take_qualified_document_material, type FlatDocumentCompanions, type QualifiedDocument,
   type QualifiedDocumentMaterial } from "./livemap.document-material.js";
 import type { LiveMapLibraryBinding } from "./livemap.library.js";
@@ -365,6 +366,7 @@ function make_livemap_registry_engine(
   }>;
 
   let queries: QueryResults = new Map();
+  let documentRegions: ReadonlyMap<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]> = new Map();
   let documentText: ReadonlyMap<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]> = new Map();
   const aggregateObservers: Array<(commit: LiveMapAggregateCommit) => void> = [];
   const preparedSystemRoots = new WeakMap<PreparedLiveMapAuthorityTransition, HsonNode>();
@@ -1180,6 +1182,8 @@ function make_livemap_registry_engine(
     };
 
     let nextText = documentText;
+    let nextRegions = documentRegions;
+    const newTextOwners = new Set<string>(), newRegionOwners = new Set<string>();
     let preview: ReadMaintainedValue | undefined;
     const preview_candidate_reader = (): ReadMaintainedValue => {
       if (preview !== undefined) return preview;
@@ -1201,7 +1205,7 @@ function make_livemap_registry_engine(
     };
 
     function apply_scoped_write(library: LiveMapLibraryState, write: Extract<LiveMapAggregateWrite, { kind: "graph" | "css" }>,
-      derived?: MaintainedDocumentText): void {
+      derived?: MaintainedDocumentText, completedRegion?: DocumentComposition): void {
       const target = aggregate_target(library.identity, write.target.path);
       if (write.kind === "css" && target.path.length !== 0) throw new Error("CSS operations require a document Library root.");
       const candidate = candidate_for(library.identity);
@@ -1234,14 +1238,28 @@ function make_livemap_registry_engine(
         next = prepare_document_scoped_css_operation(before, cssOperation, ordinal, capturePublication);
       } else {
         next = prepare_document_scoped_library_styles(prepare_document_scoped_operations(before, before.scopes, [write.operation],
-          scopedAuthority), before.stylesheet, before, capturePublication);
+          scopedAuthority, completedRegion), before.stylesheet, before, capturePublication);
       }
       const step = next.steps[0], effect = next.effects?.[0];
       if (step !== undefined) {
+        const beforeRegions = nextRegions.get(library.identity) ?? [];
+        const retained = track_maintained_document_regions(beforeRegions, step.operation, before.overlay, next.overlay);
+        const incoming = step.regions === undefined ? [] : attach_maintained_document_regions(step.regions,
+          next.root, next.overlay, readPartCandidate, preview_candidate_reader());
+        for (const region of incoming) newRegionOwners.add(region.owner);
+        if (retained !== beforeRegions || incoming.length !== 0) {
+          const edited = new Map(nextRegions);
+          const current = incoming.length === 0 ? retained : [...retained, ...incoming];
+          if (current.length === 0) edited.delete(library.identity);
+          else edited.set(library.identity, current);
+          nextRegions = edited;
+          assert_region_budget(nextRegions);
+        }
         const beforeText = nextText.get(library.identity) ?? [];
         const tracked = track_maintained_document_text(beforeText, step.operation, next.overlay, derived);
         const added = step.textRecipes === undefined ? [] : attach_maintained_document_text(step.textRecipes,
           next.root, next.overlay, preview_candidate_reader());
+        for (const recipe of added) newTextOwners.add(recipe.owner);
         if (tracked !== beforeText || added.length !== 0) {
           if (nextText === documentText) nextText = new Map(documentText);
           const edited = nextText instanceof Map ? nextText : new Map(nextText);
@@ -1543,12 +1561,28 @@ function make_livemap_registry_engine(
     };
     const nextQueries = evaluate_queries(queries, completedDataRoot, queryChanges);
     const readText = candidate_maintained_reader(nextQueries, completedDataRoot);
+    for (const [identity, regions] of nextRegions) {
+      const library = require_library(identity);
+      for (const region of regions) {
+        const current = candidates.get(identity);
+        const overlay = current !== undefined && is_aggregate_document_candidate(current)
+          ? current.overlay : require_document_overlay(library.documentOverlay);
+        const prepared = prepare_maintained_region_operation(region, current?.root ?? library.root, overlay, readPartCandidate, readText);
+        if (prepared !== undefined) {
+          if (newRegionOwners.has(region.owner)) throw new Error("New Part region must already match the completed candidate.");
+          apply_scoped_write(library, { kind: "graph",
+            target: aggregate_target(identity, document_operation_path(prepared.operation)), operation: prepared.operation },
+          undefined, prepared.composition);
+        }
+      }
+    }
     for (const [identity, recipes] of nextText) {
       const library = require_library(identity);
       for (const recipe of recipes) {
         const current = candidates.get(identity)?.root ?? library.root;
         const operation = prepare_maintained_text_operation(recipe, current, readText);
         if (operation !== undefined) {
+          if (newTextOwners.has(recipe.owner)) throw new Error("New maintained text must already match the completed candidate.");
           apply_scoped_write(library, { target: aggregate_target(identity, document_operation_path(operation)), kind: "graph", operation }, recipe);
         }
       }
@@ -1888,7 +1922,7 @@ function make_livemap_registry_engine(
     let publicationQueued = false;
     const prepared = transitionController.prepareAuthority({
       commit,
-      privateChanged: nextQueries !== queries || nextText !== documentText,
+      privateChanged: nextQueries !== queries || nextText !== documentText || nextRegions !== documentRegions,
       assertManagementCurrent,
       libraryModes: Object.freeze([...candidates.values()].map((candidate) => candidate.library.mode)),
       release: () => {
@@ -1949,6 +1983,7 @@ function make_livemap_registry_engine(
         }
         queries = nextQueries;
         documentText = nextText;
+        documentRegions = nextRegions;
         mapRevision = commit.rev;
         if (receivingRevision !== undefined && clientComposition !== undefined) {
           clientComposition = Object.freeze({ ...clientComposition, revision: receivingRevision });
@@ -2273,9 +2308,26 @@ function make_livemap_registry_engine(
     compositionScopes?: DocumentScopedQuadRecord;
     compositionInteractions?: readonly DocumentCompositionInteraction[];
     compositionText?: readonly DocumentTextRecipe[];
+    compositionRegions?: readonly DocumentRegionRecipe[];
     documentInteractions?: readonly OrderedProjectedObject[];
     scopes?: DocumentScopedQuadRecord;
   }>;
+
+  function assert_region_budget(regions: ReadonlyMap<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]>): void {
+    let count = 0;
+    for (const entries of regions.values()) {
+      count += entries.length;
+      if (count > MAX_MAINTAINED_REGIONS) throw new Error("Maintained Part region count exceeds the LiveMap limit.");
+    }
+  }
+
+  function read_installed_part(collection: string, member: string) {
+    const binding = libraryRegistry.namedBinding(collection);
+    const selected = binding?.validation === PART_COLLECTION_VALIDATION
+      ? read_admitted_part_member(project_installed_data(binding.identity, [member]), member) : undefined;
+    if (selected === undefined) throw new Error(`Unknown Part member ${JSON.stringify([collection, member])}.`);
+    return selected;
+  }
 
   function eligible_query_data(library: LiveMapLibraryState | undefined): library is LiveMapLibraryState {
     return library !== undefined && library.mode !== "document" && library.validation === undefined;
@@ -2438,17 +2490,26 @@ function make_livemap_registry_engine(
       }, prepare_query_members(queryMembers, pendingQueryData));
     }
     let nextText: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]> | undefined;
+    let nextRegions: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]> | undefined;
     const pendingRoots = new Map(prepared.filter(({ state }) => eligible_query_data(state)).map(({ name, state }) => [name, state.root]));
     const readText = maintained_value_reader(nextQueries, name => {
       const identity = query_data_identity(name);
       return pendingRoots.get(name) ?? (identity === undefined ? undefined : query_data_root(identity));
     });
     for (const [index, definition] of definitions.entries()) {
-      if (!definition.compositionText?.length) continue;
+      if (!definition.compositionText?.length && !definition.compositionRegions?.length) continue;
       const { state } = prepared[index]!;
-      (nextText ??= new Map(documentText)).set(state.identity,
-        attach_maintained_document_text(definition.compositionText, state.root, require_document_overlay(state.documentOverlay), readText));
+      const overlay = require_document_overlay(state.documentOverlay);
+      if (definition.compositionText?.length) {
+        (nextText ??= new Map(documentText)).set(state.identity,
+          attach_maintained_document_text(definition.compositionText, state.root, overlay, readText));
+      }
+      if (definition.compositionRegions?.length) {
+        (nextRegions ??= new Map(documentRegions)).set(state.identity,
+          attach_maintained_document_regions(definition.compositionRegions, state.root, overlay, readPart, readText));
+      }
     }
+    if (nextRegions !== undefined) assert_region_budget(nextRegions);
     const attachments = definitions.flatMap(definition => (definition.compositionInteractions ?? [])
       .map(attachment => ({ library: definition.name, attachment })));
     const documentInteractions = definitions.flatMap(definition => definition.documentInteractions ?? []);
@@ -2553,6 +2614,7 @@ function make_livemap_registry_engine(
         libraryRegistry.installBindings(application);
         queries = nextQueries;
         if (nextText !== undefined) documentText = nextText;
+        if (nextRegions !== undefined) documentRegions = nextRegions;
         if (nextSystem !== undefined && nextSystemRoot !== undefined) {
           systemState = nextSystem;
           systemState.root = nextSystemRoot;
@@ -2920,7 +2982,7 @@ function make_livemap_registry_engine(
       if (generation !== transitionController.generation) throw new Error("Restoration authority changed during preparation.");
     };
     checkRestore();
-    if (documentText.size > 0) throw new Error("Restoring maintained Parts requires authoritative reconstruction.");
+    if (documentText.size > 0 || documentRegions.size > 0) throw new Error("Restoring maintained Parts requires authoritative reconstruction.");
     const hosted = portable_registry_state();
     const systemState = interaction_state();
     snapshot = own_libraries_snapshot(snapshot);
@@ -3807,26 +3869,33 @@ function make_livemap_registry_engine(
     resolveQuid: (quid) => aggregate_quid_locations(libraryRegistry.all()).get(quid),
     prepare: prepare_authority_transition,
     previewMaintained: (members, pending) => preview_maintained_values(members, queries, pending, query_data_identity, query_data_root),
-    establishInitialText: documents => {
-      if (!documents.some(document => document.compositionText?.length)) return;
+    establishInitialComposition: documents => {
+      if (!documents.some(document => document.compositionText?.length || document.compositionRegions?.length)) return;
       assert_uncomposed_mutation_allowed();
       const position = capture_fence(), management = transitionController.captureManagementPosition();
       const read = candidate_maintained_reader(queries);
       const next = new Map(documentText);
+      const regions = new Map(documentRegions);
       for (const document of documents) {
-        if (!document.compositionText?.length) continue;
+        if (!document.compositionText?.length && !document.compositionRegions?.length) continue;
         const binding = libraryRegistry.namedBinding(document.name);
         if (binding === undefined) throw new Error("Maintained initial Document is unavailable.");
         const state = require_library(binding.identity);
-        next.set(state.identity, attach_maintained_document_text(document.compositionText, state.root,
-          require_document_overlay(state.documentOverlay), read));
+        const overlay = require_document_overlay(state.documentOverlay);
+        if (document.compositionText?.length) {
+          next.set(state.identity, attach_maintained_document_text(document.compositionText, state.root, overlay, read));
+        }
+        if (document.compositionRegions?.length) {
+          regions.set(state.identity, attach_maintained_document_regions(document.compositionRegions, state.root, overlay, read_installed_part, read));
+        }
       }
+      assert_region_budget(regions);
       position(); management();
       transitionController.acceptAuthority(transitionController.prepareAuthority({
         commit: Object.freeze({ kind: "aggregate", changed: false, prevRev: mapRevision, rev: mapRevision, operations: Object.freeze([]) }),
         privateChanged: true, libraryModes: [], assertManagementCurrent: management,
         baseStillCurrent: () => { position(); return true; },
-        install: () => { documentText = next; }, notify: () => {},
+        install: () => { documentText = next; documentRegions = regions; }, notify: () => {},
       }));
     },
     establishInitialQueries: members => {
