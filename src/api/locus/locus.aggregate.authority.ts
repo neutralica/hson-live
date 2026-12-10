@@ -5,7 +5,8 @@ import type { LocusHostedProjectionPolicy } from "./locus.projection.js";
 import { await_hosted_authorization, ordinary_event_projection,
   type OrdinaryDocumentAcquisition, type OrdinaryDocumentScope } from "../../internal/ordinary-hosted-locus.js";
 import { is_locus_document_action_name } from "./locus.document-actions.js";
-import type { OwnedLibraryDefinition } from "../livemap/livemap.libraries.js";
+import { resolve_livemap_library_internal, type OwnedLibraryDefinition } from "../livemap/livemap.libraries.js";
+import { with_action_document } from "../../internal/action-document.js";
 import { own_document_quads } from "../livemap/livemap.document.quad.js";
 import { clone_live_root } from "../livemap/livemap.editor.js";
 import { resolve_document_css_action_subjects } from "../../internal/css/document-css-action-subjects.js";
@@ -89,7 +90,9 @@ import type {
   LocusHostedProjectionChange,
   LocusHostedAggregateSemanticAttachment,
 } from "./locus.aggregate.transport.internal.js";
+import { guard_locus_action_settlement, unavailable_locus_action_settlement } from "./locus.transport.internal.js";
 import type {
+  LocusActionSettlementGuard,
   LocusFiniteOperationRequest,
   LocusFiniteOperationOutcome,
   LocusAttachmentNotice,
@@ -419,6 +422,17 @@ export function create_locus_hosted_aggregate_authority_internal<
     return `locus-session-${Date.now().toString(36)}-${generatedSessionId.toString(36)}`;
   }
 
+  function document_binding_current(name: string, binding: object): boolean {
+    return !disposed && resolve_livemap_library_internal(map, name)?.handle === binding;
+  }
+
+  function ordinary_action_qualification(sessionId: LocusSessionId, ordinary: OrdinaryDocumentScope): object | undefined {
+    if (sessions().ordinary_scope(sessionId) !== ordinary
+      || !document_binding_current(ordinary.document, ordinary.documentBinding)
+      || sessions().projection(sessionId)?.includesLibrary(ordinary.document) !== true) return undefined;
+    return sessions().ordinary_projection_authorization(sessionId);
+  }
+
   function ordinary_events(sessionId: LocusSessionId) {
     const scope = sessions().ordinary_scope(sessionId);
     return scope === undefined ? undefined : ordinary_event_projection(scope);
@@ -534,6 +548,13 @@ export function create_locus_hosted_aggregate_authority_internal<
   }
 
   function eligible_projection(sessionId: LocusSessionId, effective: LocusEffectiveProjection): LocusEffectiveProjection {
+    const ordinary = sessions().ordinary_scope(sessionId);
+    if (ordinary !== undefined && ordinary_action_qualification(sessionId, ordinary) === undefined) {
+      // An ended ordinary relationship can receive an empty recovery cut but cannot rejoin.
+      const empty = normalize_locus_effective_projection(projectionPolicy, { libraries: [] });
+      if (empty instanceof Promise) throw new Error("Empty graph grant cannot require application authorization.");
+      return empty;
+    }
     const key = sessions().key(sessionId);
     return key !== undefined && hostedDelivery.has(key) ? hosted_delivery_projection(effective) : effective;
   }
@@ -555,21 +576,26 @@ export function create_locus_hosted_aggregate_authority_internal<
     catch { return Promise.reject(new LocusProjectionUnavailableError()); }
     const resumable = creation.resumable ?? true;
     const scope: OrdinaryDocumentScope | undefined = ordinary === undefined ? undefined : Object.freeze({
-      document: ordinary.document, deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity,
+      document: ordinary.selected.name, documentBinding: ordinary.selected.binding,
+      deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity,
       credentialContext: ordinary.credentialContext, access: ordinary.access,
       onLocalActionOmitted: ordinary.onLocalActionOmitted, onEventOmitted: ordinary.onEventOmitted,
     });
     return locus.run_exclusive(async () => {
       if (disposed) throw new LocusProjectionUnavailableError();
       signal.throwIfAborted();
+      const selectionCurrent = () => scope === undefined || document_binding_current(scope.document, scope.documentBinding);
+      if (!selectionCurrent()) throw new LocusProjectionUnavailableError();
       const decision = normalize_locus_effective_projection(projectionPolicy, requested, context, scope);
       const effective = await (decision instanceof Promise ? await_hosted_authorization(decision, signal) : decision);
       if (disposed) throw new LocusProjectionUnavailableError();
       signal.throwIfAborted();
-      if (ordinary !== undefined && !effective.libraries.some(entry =>
-        entry.mode === "document" && entry.name === ordinary.document)) throw new LocusProjectionUnavailableError();
+      if (scope !== undefined && (!selectionCurrent() || !effective.includesLibrary(scope.document))) {
+        throw new LocusProjectionUnavailableError();
+      }
       const sessionId = next_session_id();
       signal.throwIfAborted();
+      if (!selectionCurrent()) throw new LocusProjectionUnavailableError();
       const created = sessions().create(sessionId, resumable, undefined, context, effective, requested, scope);
       if (!created.ok || sessions().projection(sessionId) !== effective) throw new LocusProjectionUnavailableError();
       const key = sessions().key(sessionId);
@@ -1133,7 +1159,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         if (!canRequalify) throw new LocusProjectionUnavailableError();
         return refresh_graph_projection(connection, current, capturedContext, false);
       }
-      // A hard policy rejection retires graph access without altering retained Action eligibility.
+      // This completed decision can also end ordinary participation by withdrawing its Document.
       const decided = next ?? normalize_locus_effective_projection(projectionPolicy, { libraries: [] });
       if (decided instanceof Promise) throw new Error("Empty graph grant cannot require application authorization.");
       sessions().update_projection(sessionId, previous, eligible_projection(sessionId, decided), requested);
@@ -1348,7 +1374,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       applicationOwner = owner;
       return () => release_application(owner);
     },
-    async invoke(action) {
+    async invoke(action, selected) {
       const owner = applicationOwner;
       if (disposed || owner == null || !owner.binding.accepting()) {
         return Object.freeze({
@@ -1366,7 +1392,12 @@ export function create_locus_hosted_aggregate_authority_internal<
           payload: undefined,
           run: () => locus.executeAction(writer => {
             if (applicationOwner !== owner) reject_queued_action("LOCUS_ACTION_FORBIDDEN", "The owning application is unavailable.");
-            return action.run(makeActionContext(writer, directOrigin));
+            const context = makeActionContext(writer, directOrigin);
+            if (selected === undefined) return action.run(context);
+            if (!document_binding_current(selected.name, selected.binding)) {
+              reject_queued_action("LOCUS_ACTION_FORBIDDEN", "The selected Document is unavailable.");
+            }
+            return with_action_document(context, selected.name, () => action.run(context));
           }),
         });
       } finally {
@@ -1396,7 +1427,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       ? applicationOwner ?? undefined : undefined;
     const key = sessions().key(origin.sessionId);
     let heldSession: LocusHeldActionSession | undefined;
-    const remote = { origin, connection, currentAuthority: () => heldSession?.current() };
+    const remote = { origin, connection, ordinary, attachmentCurrent, currentAuthority: () => heldSession?.current() };
     return admit_locus_aggregate_external_action(actionAuthority, {
       message: request,
       ...(ordinary === undefined ? {} : { receiptScope: sessions().binding(origin.sessionId) }),
@@ -1440,9 +1471,12 @@ export function create_locus_hosted_aggregate_authority_internal<
         if (qualification instanceof Promise) await qualification;
       } catch { /* Document admission rejects an unqualified attachment below. */ }
     }
-    const admitted = await admit_external_action(request, origin, connection.context, current, () => connection.graphQualified);
-    if (!attachment_current(connection, capturedSessionId, capturedEpoch)) return;
-    settle_operation(connection, admitted);
+    const ordinary = sessions().ordinary_scope(capturedSessionId);
+    const { response, settled } = await admit_external_action(request, origin, connection.context, current, () => connection.graphQualified);
+    if (!current()) return;
+    const guard = settled && ordinary !== undefined
+      ? ordinary_settlement_guard(connection, capturedSessionId, capturedEpoch, ordinary) : undefined;
+    settle_action_outcome(connection, request.id, response, guard);
   }
 
   function validate_action_request(
@@ -1450,6 +1484,8 @@ export function create_locus_hosted_aggregate_authority_internal<
     remote?: Readonly<{
       origin: SessionActionOrigin;
       connection: LocusConnectionContext | undefined;
+      ordinary: OrdinaryDocumentScope | undefined;
+      attachmentCurrent: () => boolean;
       currentAuthority: () => LocusActionSessionAuthority | undefined;
     }>,
     owner?: ApplicationOwner,
@@ -1519,9 +1555,9 @@ export function create_locus_hosted_aggregate_authority_internal<
         return Object.freeze({ ok: false, code: "LOCUS_UNKNOWN_ACTION", message: `Unknown Locus action: ${request.name}` });
       }
       const prepared: PreparedLocusAction = prepare(admittedPayload);
-      const ordinary = sessions().ordinary_scope(remote.origin.sessionId);
-      const access = ordinary?.access;
-      const authorize = ({ epoch, connection }: LocusActionSessionAuthority) => {
+      const { ordinary } = remote;
+      const sessionId = remote.origin.sessionId;
+      const authorize = ({ epoch, connection }: LocusActionSessionAuthority, authorityCurrent: () => boolean) => {
         const context: LiveHostActionAuthorizationContext = Object.freeze({
           action: request.name,
           session: Object.freeze({
@@ -1531,25 +1567,27 @@ export function create_locus_hosted_aggregate_authority_internal<
           incarnationId: locus.incarnationId,
           ...(connection === undefined ? {} : { connection }),
         });
-        if (access === undefined || ordinary === undefined) return authorize_locus_action(prepared.authorize, context);
-        const sessionId = remote.origin.sessionId;
-        const graphAuthorization = sessions().ordinary_projection_authorization(sessionId);
-        const granted = () => graphAuthorization !== undefined
-          && sessions().ordinary_projection_authorization(sessionId) === graphAuthorization
-          && sessions().projection(sessionId)?.includesLibrary(ordinary.document) === true;
+        if (ordinary === undefined) return authorize_locus_action(prepared.authorize, context);
+        const qualification = ordinary_action_qualification(sessionId, ordinary);
+        const granted = () => qualification !== undefined && authorityCurrent()
+          && applicationOwner === owner
+          && ordinary_action_qualification(sessionId, ordinary) === qualification;
+        const { access } = ordinary;
+        const authorizer = prepared.authorize;
         return authorize_locus_action(async () => {
           if (!granted()) return false;
-          const decision = await decide_ordinary_access(access, ordinary.document, connection);
-          if (!decision.read || !decision.execute?.includes(request.name) || !granted()) return false;
-          // The retained graph grant can still name this Document while a new
-          // attachment or recovery is waiting for an explicit Locus decision.
+          const decision = access === undefined ? undefined : await decide_ordinary_access(access, ordinary.document, connection);
+          if (decision !== undefined && (!decision.read || !decision.execute?.includes(request.name) || !granted())) return false;
+          // A new attachment can have a retained read grant while its Locus decision is pending.
           if (projectionPolicy.authorizeProjection !== undefined) {
-            const requested = sessions().requested_projection(remote.origin.sessionId);
-            const current = await normalize_ordinary_projection(projectionPolicy, requested, connection, ordinary, access, decision);
-            if (!current.includesLibrary(ordinary.document) || !granted()) return false;
+            const requested = sessions().requested_projection(sessionId);
+            const effective = access === undefined
+              ? await normalize_locus_effective_projection(projectionPolicy, requested, connection)
+              : await normalize_ordinary_projection(projectionPolicy, requested, connection, ordinary, access, decision);
+            if (!effective.includesLibrary(ordinary.document) || !granted()) return false;
           }
-          if (prepared.authorize === undefined) return true;
-          return await prepared.authorize(context) === true && granted();
+          if (authorizer === undefined) return decision !== undefined;
+          return await with_action_document(context, ordinary.document, () => authorizer(context), granted) === true && granted();
         }, context, granted);
       };
       const currentAuthority = (): LocusActionSessionAuthority => {
@@ -1563,17 +1601,22 @@ export function create_locus_hosted_aggregate_authority_internal<
         ok: true,
         payload: admittedPayload,
         redactExecutionFailure: true,
-        authorize: () => authorize({ epoch: remote.origin.epoch, connection: remote.connection }),
+        authorize: () => authorize({ epoch: remote.origin.epoch, connection: remote.connection }, remote.attachmentCurrent),
         run: () => locus.executeAction(async writer => {
           let current = currentAuthority();
           for (;;) {
-            const authorization = authorize(current);
+            const entered = current;
+            const authorization = authorize(entered, () => remote.currentAuthority() === entered);
             const authorized = authorization instanceof Promise ? await authorization : authorization;
             const confirmed = currentAuthority();
             if (confirmed === current) {
               const decision = current_locus_action_authorization(authorized);
               if (!decision.ok) reject_queued_action(decision.code, decision.message);
-              return prepared.run(makeActionContext(writer, remote.origin));
+              const context = makeActionContext(writer, remote.origin);
+              // The qualified turn owns the binding until outcome settlement; later
+              // withdrawal fences other invocations and the reply, not this handler.
+              return ordinary === undefined ? prepared.run(context)
+                : with_action_document(context, ordinary.document, () => prepared.run(context));
             }
             current = confirmed;
           }
@@ -1609,6 +1652,34 @@ export function create_locus_hosted_aggregate_authority_internal<
     } finally { release(); }
   }
 
+  function ordinary_settlement_guard(connection: HostedAttachment, sessionId: LocusSessionId, epoch: number,
+    ordinary: OrdinaryDocumentScope): LocusActionSettlementGuard {
+    const qualification = ordinary_action_qualification(sessionId, ordinary);
+    return {
+      current: () => qualification !== undefined && attachment_current(connection, sessionId, epoch)
+        && connection.graphQualified && ordinary_action_qualification(sessionId, ordinary) === qualification,
+      async authorizeRead() {
+        try {
+          const grant = await normalize_locus_effective_projection(projectionPolicy,
+            sessions().requested_projection(sessionId), connection.graphContext, ordinary);
+          return grant.includesLibrary(ordinary.document);
+        } catch { return false; }
+      },
+    };
+  }
+
+  function settle_action_outcome(connection: HostedAttachment, id: string, outcome: LocusFiniteOperationOutcome,
+    guard?: LocusActionSettlementGuard): void {
+    if (guard !== undefined) {
+      if (!guard.current()) {
+        settle_operation(connection, unavailable_locus_action_settlement(id));
+        return;
+      }
+      guard_locus_action_settlement(outcome, guard);
+    }
+    settle_operation(connection, outcome);
+  }
+
   async function action_status(connection: HostedAttachment, request: Extract<HostedRequest, { type: "action-status" }>): Promise<void> {
     const binding = bind_session(connection);
     if (!(binding instanceof Promise ? await binding : binding) || connection.sessionId === undefined || connection.sessionEpoch === undefined) {
@@ -1618,10 +1689,17 @@ export function create_locus_hosted_aggregate_authority_internal<
     }
     const capturedSessionId = connection.sessionId;
     const capturedEpoch = connection.sessionEpoch;
-    if (!attachment_current(connection, capturedSessionId, capturedEpoch)) return;
+    const current = () => attachment_current(connection, capturedSessionId, capturedEpoch);
+    if (!current()) return;
+    const ordinary = sessions().ordinary_scope(capturedSessionId);
+    const guard = ordinary === undefined ? undefined : ordinary_settlement_guard(connection, capturedSessionId, capturedEpoch, ordinary);
+    if (guard?.current() === false) {
+      settle_operation(connection, unavailable_locus_action_settlement(request.id));
+      return;
+    }
     const status = actionRequests().status(request.clientId, request.requestId, connection.context?.principalId,
-      sessions().ordinary_scope(capturedSessionId) === undefined ? undefined : sessions().binding(capturedSessionId));
-    if (!attachment_current(connection, capturedSessionId, capturedEpoch)) return;
+      ordinary === undefined ? undefined : sessions().binding(capturedSessionId));
+    if (!current()) return;
     if (!status.ok) {
       settle_operation(connection, Object.freeze({
         type: "session-rejected",
@@ -1631,13 +1709,14 @@ export function create_locus_hosted_aggregate_authority_internal<
       }));
       return;
     }
-    settle_operation(connection, Object.freeze({
-      type: "action-status",
+    const outcome = Object.freeze({
+      type: "action-status" as const,
       id: request.id,
       requestId: request.requestId,
       state: status.state,
       ...(status.outcome === undefined ? {} : { outcome: status.outcome }),
-    }));
+    });
+    settle_action_outcome(connection, request.id, outcome, guard);
   }
 
   function dispatch_request(connection: HostedAttachment, request: LocusFiniteOperationRequest): void | Promise<void> {

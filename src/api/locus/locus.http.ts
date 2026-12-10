@@ -1,3 +1,4 @@
+import { await_hosted_authorization } from "../../internal/ordinary-hosted-locus.js";
 import type { LocusConnectionContext } from "../../types/locus.types.js";
 import type { LocusAttachmentNotice } from "./locus.transport.internal.js";
 import type { LocusFiniteOperationRequest, LocusSemanticAttachment } from "./locus.transport.internal.js";
@@ -5,6 +6,9 @@ import {
   attach_locus_semantic_transport_internal,
   LocusSynchronizationInvalidation,
   locus_publication_byte_limit_internal,
+  authorize_locus_action_settlement,
+  locus_action_settlement_current,
+  unavailable_locus_action_settlement,
 } from "./locus.transport.internal.js";
 import { decode_request, encode_downstream_message } from "./locus.semantic-codec.internal.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted-limits.internal.js";
@@ -227,6 +231,14 @@ export function bind_locus_http_internal(locus: object, endpoint: string, delive
     attachment = entry.attachment;
     try {
       const outcome = await attachment.operations.submit(decoded as LocusFiniteOperationRequest);
+      if (deliveryScope !== undefined && (decoded.type === "action" || decoded.type === "action-status")) {
+        const authorized = await await_hosted_authorization(authorize_locus_action_settlement(outcome), signal);
+        if (signal.aborted || current(token, context) !== entry) return rejectCapability();
+        if (await permission(entry.credential, true) !== true || current(token, context) !== entry) return rejectCapability();
+        if (!authorized || !locus_action_settlement_current(outcome)) {
+          return response(unavailable_locus_action_settlement(decoded.id));
+        }
+      }
       const result = response(outcome);
       if (outcome.type === "session-detached" || outcome.type === "session-ended") close(entry);
       return result;

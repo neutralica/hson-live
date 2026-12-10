@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { bind_locus_http, hsonLiveMap } from "../src/index.ts";
 import { bind_locus_http_internal } from "../src/api/locus/locus.http.js";
 import { ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.js";
+import { select_delivery_document } from "../src/internal/delivery-document.js";
 import { create_test_event_emitter } from "./test-events.mjs";
 
 
@@ -77,7 +78,7 @@ events.case_begin("cancelled-installation", "a cancelled attachment installation
   const scope = {}, controller = new AbortController();
   const binder = bind_locus_http_internal(locus, "/_hson", scope);
   try {
-    const owned = await ordinary_hosted_locus(locus).create({ document: "page", deliveryScope: scope,
+    const owned = await ordinary_hosted_locus(locus).create({ selected: select_delivery_document(locus.doc.must("page")), deliveryScope: scope,
       requested: { libraries: ["page"] }, applicationIdentity: {}, signal: new AbortController().signal, connection: context });
     const attach = { type: "session-attach", id: "attach", credential: owned.session.credential };
     const permit = async () => true;

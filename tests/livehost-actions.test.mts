@@ -6,6 +6,7 @@ import { ANY_DATA, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type LiveHost
   type LiveHostActionDefinition, type LocusActionContext, type LocusActionTerminalOutcome, type LocusInteractionDescriptor } from "../src/index.ts";
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import { ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.ts";
+import { select_delivery_document } from "../src/internal/delivery-document.ts";
 import { application_admission } from "../src/internal/application-admission.ts";
 
 const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
@@ -36,7 +37,7 @@ await test("ordinary Documents retain attachment, Action owner and receipt isola
   } } });
   const mount = {}, signal = new AbortController().signal;
   const port = ordinary_hosted_locus(locus);
-  const issue = (applicationIdentity: object) => port.create({ document: "home", connection: origin,
+  const issue = (applicationIdentity: object) => port.create({ selected: select_delivery_document(locus.doc.must("home")), connection: origin,
     requested: { libraries: ["home"] }, deliveryScope: mount, applicationIdentity, signal });
   const transport = (deliveryScope?: object, principalId = "alice") => attach_locus_semantic_transport_internal(locus,
     { notice() {}, connection: { principalId }, deliveryScope });

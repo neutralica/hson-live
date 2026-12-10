@@ -385,7 +385,7 @@ export function make_locus_session_manager(
       resumable,
       ...(context?.principalId === undefined ? {} : { principalId: context.principalId }),
       ordinary,
-      ...(ordinary?.access === undefined ? {} : { ordinaryProjectionAuthorization: {} }),
+      ...(ordinary === undefined ? {} : { ordinaryProjectionAuthorization: {} }),
       serverOwned: attachment === undefined,
       issuanceContext: attachment === undefined ? context : undefined,
       ...(effectiveProjection === undefined ? {} : { effectiveProjection }),
@@ -638,8 +638,11 @@ export function make_locus_session_manager(
       throw new Error("Locus session projection update is stale or unavailable.");
     }
     record.requestedProjection = requested;
-    // An execution-only policy change can leave the wire projection identical.
-    if (record.ordinaryProjectionAuthorization !== undefined) record.ordinaryProjectionAuthorization = {};
+    // Replace the authorization even when the wire projection is identical.
+    // A qualified loss of the selected Document ends this Action participation.
+    if (record.ordinary !== undefined && record.ordinaryProjectionAuthorization !== undefined) {
+      record.ordinaryProjectionAuthorization = next.includesLibrary(record.ordinary.document) ? {} : undefined;
+    }
     if (next.compositionDigest !== expected.compositionDigest) {
       record.effectiveProjection = next;
       record.projectionSequence += 1;

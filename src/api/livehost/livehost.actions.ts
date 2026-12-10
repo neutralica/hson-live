@@ -3,8 +3,10 @@ import { is_locus_document_action_name } from "../locus/locus.document-actions.j
 import { action_args_error, capture_action_args, type ActionArgsInput } from "../../internal/action-args.js";
 import { locus_application_port, type LocusApplicationBinding, type LocusApplicationPort,
   type PreparedLocusAction } from "../../internal/application-actions.js";
+import { select_delivery_document, type DeliveryDocument, type HostedDocumentLocus,
+  type SelectedDeliveryDocument } from "../../internal/delivery-document.js";
 import type { LiveHost, LiveHostActionCatalog, LiveHostActionContext } from "../../types/livehost.types.js";
-import type { Locus } from "../../types/locus.types.js";
+import type { Locus, LocusActionTerminalOutcome } from "../../types/locus.types.js";
 type CapturedAction = Readonly<{ target: "host"; run: (payload: HsonDataValue | undefined) => unknown }>
   | Readonly<{ target: "locus"; prepare: (payload: HsonDataValue | undefined) => PreparedLocusAction }>;
 
@@ -62,10 +64,11 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
 ): Readonly<{
   public: Pick<LiveHost<A>, "actions" | "bind" | "dispose">;
   soleLocus(): Locus | undefined;
+  invokeOnDocument(document: DeliveryDocument, name: string, input?: ActionArgsInput): Promise<LocusActionTerminalOutcome>;
   afterDrain(release: () => void): () => void;
 }> {
   const catalog = capture_actions(entries, Object.freeze({ applicationName }));
-  const bindings = new Map<Locus, { port: LocusApplicationPort; release: () => void }>();
+  const bindings = new Map<HostedDocumentLocus, { locus: Locus; port: LocusApplicationPort; release: () => void }>();
   const active = new Set<Promise<void>>();
   let releases: Set<() => void> | undefined;
   let disposed: Promise<void> | undefined;
@@ -91,12 +94,27 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
     },
   };
 
+  async function invokeOn(locus: HostedDocumentLocus, name: string, input?: ActionArgsInput,
+    selected?: SelectedDeliveryDocument): Promise<LocusActionTerminalOutcome> {
+    assertAccepting();
+    const target = bindings.get(locus);
+    if (target === undefined) throw new Error("The Locus is not bound to this Application.");
+    const prepare = binding.resolve(name);
+    if (prepare === undefined) throw new Error(`Unknown Locus Action ${JSON.stringify(name)}.`);
+    const release = track();
+    try {
+      const action = prepare(input === undefined ? undefined : admit_data_input(input));
+      assertAccepting();
+      return await target.port.invoke(action, selected);
+    } finally { release(); }
+  }
+
   const publicActions: Pick<LiveHost<A>, "actions" | "bind" | "dispose"> = {
     bind(locus) {
       assertAccepting();
       const port = locus_application_port(locus);
       if (port === undefined) throw new TypeError("Application Actions require a concrete Locus.");
-      bindings.set(locus, { port, release: port.bind(binding, () => { bindings.delete(locus); }) });
+      bindings.set(locus, { locus, port, release: port.bind(binding, () => { bindings.delete(locus); }) });
     },
     actions: {
       invoke(name, ...[input]) {
@@ -113,19 +131,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
           } finally { release(); }
         })() as Promise<Awaited<ReturnType<A[typeof name]["handler"]>>>;
       },
-      async invokeOn(locus, name, ...[input]: [ActionArgsInput?]) {
-        assertAccepting();
-        const target = bindings.get(locus);
-        if (target === undefined) throw new Error("The Locus is not bound to this Application.");
-        const prepare = binding.resolve(name);
-        if (prepare === undefined) throw new Error(`Unknown Locus Action ${JSON.stringify(name)}.`);
-        const release = track();
-        try {
-          const action = prepare(input === undefined ? undefined : admit_data_input(input));
-          assertAccepting();
-          return await target.port.invoke(action);
-        } finally { release(); }
-      },
+      invokeOn: (locus, name, ...[input]: [ActionArgsInput?]) => invokeOn(locus, name, input),
     },
     dispose() {
       if (disposed !== undefined) return disposed;
@@ -152,7 +158,14 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   };
   return {
     public: publicActions,
-    soleLocus: () => bindings.size === 1 ? bindings.keys().next().value : undefined,
+    soleLocus: () => bindings.size === 1 ? bindings.values().next().value?.locus : undefined,
+    async invokeOnDocument(document, name, input) {
+      assertAccepting();
+      const selected = select_delivery_document(document);
+      const issuer = selected.authority?.();
+      if (issuer === undefined) throw new Error("The selected Document has no issuing Locus.");
+      return invokeOn(issuer, name, input, selected);
+    },
     afterDrain(release) {
       assertAccepting();
       (releases ??= new Set()).add(release);

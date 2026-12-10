@@ -40,7 +40,7 @@ await test("ordinary Event projection preserves each host registration and omits
   }
   const report: [string, string][] = [];
   const requested = { libraries: ["home"], systemFeatures: ["interactions"] } as const;
-  const input = { document: "home", requested, applicationIdentity: {}, deliveryScope: {}, signal: new AbortController().signal };
+  const input = { selected: select_delivery_document(locus.doc.home), requested, applicationIdentity: {}, deliveryScope: {}, signal: new AbortController().signal };
   try {
     const port = ordinary_hosted_locus(locus);
     const quiet = await port.create(input);

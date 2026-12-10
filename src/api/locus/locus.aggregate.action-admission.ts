@@ -73,14 +73,18 @@ export function capture_locus_action_message(message: LocusClientActionMessage):
   return Object.freeze({ ...fields, id, name });
 }
 
+type ActionAttemptResult = Readonly<{ response: LocusClientActionResult; settled: boolean }>;
+
 /** Authority-owned admission for one decoded remote action attempt. */
 export async function admit_locus_aggregate_external_action(
   authority: LocusAggregateActionAuthorityInternals,
   attempt: LocusAggregateExternalActionAttempt,
-): Promise<LocusClientActionResult> {
+): Promise<ActionAttemptResult> {
   const { message } = attempt;
   const stable = message.requestId !== undefined && message.clientId !== undefined;
-  const reject = (code: string, detail: string) => rejectionResponse(authority, message, code, detail, stable);
+  const reject = (code: string, detail: string): ActionAttemptResult =>
+    ({ response: rejectionResponse(authority, message, code, detail, stable), settled: false });
+  const settle = (response: LocusClientActionResult): ActionAttemptResult => ({ response, settled: true });
   const rejectStaleAttachment = () => reject("LOCUS_SESSION_ATTACHMENT_FENCED",
     "Locus session attachment is no longer authoritative.");
   const rejectClosedApplication = () => reject("LOCUS_ACTION_FORBIDDEN",
@@ -121,7 +125,7 @@ export async function admit_locus_aggregate_external_action(
     const run = () => authority.executeAction(validated);
     if (!stable) {
       const releaseActivity = acquireExecutionActivity();
-      return run().then(outcome => make_locus_action_response(message.id, outcome)).finally(releaseActivity);
+      return run().then(outcome => settle(make_locus_action_response(message.id, outcome))).finally(releaseActivity);
     }
 
     return authority.actionRequests().execute({
@@ -135,7 +139,7 @@ export async function admit_locus_aggregate_external_action(
       acquireExecutionActivity,
       run,
     }).then(result => result.ok
-      ? make_locus_action_response(message.id, result.outcome, message.requestId, result.delivery, message.attemptId)
+      ? settle(make_locus_action_response(message.id, result.outcome, message.requestId, result.delivery, message.attemptId))
       : reject(result.code, result.message));
   } finally {
     // Return the settlement Promise so admission relinquishes its separate hold

@@ -8,6 +8,7 @@ import { create_livehost_locus_registry_internal } from "../src/api/livehost/ser
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { make_locus_activity_controller } from "../src/api/locus/locus.activity.ts";
 import { ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.ts";
+import { select_delivery_document } from "../src/internal/delivery-document.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
@@ -471,7 +472,7 @@ await check("cancellation releases pending ordinary creation, including late gra
       locus.activity.onChange(snapshot => {
         if (phase === "retention" && snapshot.retainedSessionCount > 0) abort.abort(reason);
       });
-      const pending = ordinary_hosted_locus(locus).create({ document: "page", deliveryScope: {},
+      const pending = ordinary_hosted_locus(locus).create({ selected: select_delivery_document(locus.doc.must("page")), deliveryScope: {},
         requested: { libraries: ["page"] }, applicationIdentity: {}, signal: abort.signal });
       const rejected = assert.rejects(pending, cause => cause === reason);
       await entered.promise;

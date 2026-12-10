@@ -1,3 +1,4 @@
+import type { SelectedDeliveryDocument } from "./delivery-document.js";
 import type { LocusConnectionContext, LocusRequestedProjection, LocusSession } from "../types/locus.types.js";
 
 /** Application policy for a selected Document. This is a server-only contract. */
@@ -16,6 +17,7 @@ export type OrdinaryAccess = Readonly<{
 /** Server-only identity of one Application route and the Document it delivered. */
 export type OrdinaryDocumentScope = Readonly<{
   document: string;
+  documentBinding: object;
   deliveryScope: object;
   applicationIdentity: object;
   /** The HTTP origin and anonymity of the authorized establishment. */
@@ -34,7 +36,8 @@ export function ordinary_event_projection(scope: OrdinaryDocumentScope): Ordinar
     onLocalActionOmitted: scope.onLocalActionOmitted, onEventOmitted: scope.onEventOmitted };
 }
 
-export type OrdinaryDocumentAcquisition = OrdinaryDocumentScope & Readonly<{
+export type OrdinaryDocumentAcquisition = Omit<OrdinaryDocumentScope, "document" | "documentBinding"> & Readonly<{
+  selected: SelectedDeliveryDocument;
   connection?: LocusConnectionContext;
   requested: LocusRequestedProjection;
   signal: AbortSignal;

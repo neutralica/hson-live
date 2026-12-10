@@ -1,10 +1,14 @@
 import type { LiveHostApplication, LiveHostRequestRoute } from "../types/livehost.types.js";
+import type { ActionArgsInput } from "./action-args.js";
+import type { DeliveryDocument } from "./delivery-document.js";
+import type { LocusActionTerminalOutcome } from "../types/locus.types.js";
 import type { Locus } from "../types/locus.types.js";
 
 type ApplicationAdmission = Readonly<{
   signal: AbortSignal;
   requests(): readonly LiveHostRequestRoute[] | undefined;
   soleLocus(): Locus | undefined;
+  invokeOnDocument(document: DeliveryDocument, name: string, input?: ActionArgsInput): Promise<LocusActionTerminalOutcome>;
   afterDrain(release: () => void): () => void;
 }>;
 const admission = new WeakMap<LiveHostApplication, ApplicationAdmission>();

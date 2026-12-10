@@ -2181,7 +2181,7 @@ function make_document_library(
   register_document_quad_lookup(facade, quadLookup);
   register_document_quad_lookup(documentApi, quadLookup);
   const selected = Object.freeze(facade);
-  register_delivery_document(selected, { name: library.name, assertCurrent() {
+  register_delivery_document(selected, { name: library.name, binding: selected, assertCurrent() {
     aggregate.assertPublicMutationAllowed();
     aggregate.librarySchema(library.identity);
   } });

@@ -6,6 +6,8 @@ export type DeliveryDocument = Readonly<{ mode: "document"; render: BrowserHtmlP
 export type HostedDocumentLocus = Pick<Locus, "session">;
 export type SelectedDeliveryDocument = Readonly<{
   name: string;
+  /** Exact runtime binding of the original Document, shared by its governed facade. */
+  binding: object;
   authority?: () => HostedDocumentLocus;
   assertCurrent(): void;
 }>;
@@ -13,7 +15,7 @@ export type SelectedDeliveryDocument = Readonly<{
 const documents = new WeakMap<object, SelectedDeliveryDocument>();
 
 export function register_delivery_document(handle: DeliveryDocument, selected: SelectedDeliveryDocument): void {
-  documents.set(handle, selected);
+  documents.set(handle, Object.freeze(selected));
 }
 
 export function is_delivery_document(input: unknown): input is DeliveryDocument {

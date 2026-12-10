@@ -48,7 +48,7 @@ export async function deliver_livehost_document(selected: SelectedDeliveryDocume
   try {
     const connection = ordinary_connection(context);
     const paths = mount.prepare(locus);
-    const owned = await ordinary_hosted_locus(locus).create({ document: selected.name, connection, access: mount.access,
+    const owned = await ordinary_hosted_locus(locus).create({ selected, connection, access: mount.access,
       requested: { libraries: [selected.name], systemFeatures: mount.access?.eventActions.length === 0 ? [] : ["interactions"] },
       deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity,
       credentialContext: ordinary_credential_context(new URL(request.url), context.principal), signal,

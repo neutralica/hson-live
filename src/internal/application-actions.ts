@@ -1,3 +1,4 @@
+import type { SelectedDeliveryDocument } from "./delivery-document.js";
 import type { HsonDataInput, HsonDataValue } from "../api/data/hson-data.js";
 import type { LiveHostActionAuthorizationContext } from "../types/livehost.types.js";
 import type { LocusActionContext, LocusActionTerminalOutcome } from "../types/locus.types.js";
@@ -17,7 +18,7 @@ export type LocusApplicationBinding = Readonly<{
 
 export type LocusApplicationPort = Readonly<{
   bind: (binding: LocusApplicationBinding, onClose: () => void) => () => void;
-  invoke: (action: PreparedLocusAction) => Promise<LocusActionTerminalOutcome>;
+  invoke: (action: PreparedLocusAction, selected?: SelectedDeliveryDocument) => Promise<LocusActionTerminalOutcome>;
 }>;
 
 const locusPorts = new WeakMap<object, LocusApplicationPort>();

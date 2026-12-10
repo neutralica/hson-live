@@ -302,7 +302,7 @@ export function make_locus_stage<TMap extends LiveMap>(
           }),
         });
         register_governed_document(handle, document);
-        register_delivery_document(handle, { name, authority, assertCurrent() {
+        register_delivery_document(handle, { name, binding: document, authority, assertCurrent() {
           assertReadable();
           if (require_livemap_library_internal(map, name) !== document) throw new Error("Stale Document handle.");
         } });

@@ -259,9 +259,12 @@ export function create_registry_locus_internal<
     },
   });
   register_locus_map_internal(locus, map);
-  register_ordinary_hosted_locus(locus, { create: input => acquire_session(
-    input.requested,
-    input.connection === undefined ? {} : { connection: input.connection }, input),
+  register_ordinary_hosted_locus(locus, {
+    async create(input) {
+      if (input.selected.authority?.() !== locus) throw new LocusProjectionUnavailableError();
+      return acquire_session(input.requested,
+        input.connection === undefined ? {} : { connection: input.connection }, input);
+    },
     credentialGone: authority.credential_gone });
   register_locus_semantic_attachment_internal(locus, ({ notice, connection, onClose, deliveryScope }) =>
     authority.attach(notice, connection, onClose, deliveryScope), authority.debug().effectiveLiveWireBytes);

@@ -24,6 +24,32 @@ export type LocusFiniteOperationOutcome = Extract<LocusServerMessage, {
   type: "ack" | "error" | "action-status" | "session-created" | "session-attached"
     | "session-detached" | "session-rejected" | "session-ended";
 }>;
+export type LocusActionSettlementGuard = Readonly<{
+  current: () => boolean;
+  authorizeRead: () => Promise<boolean>;
+}>;
+const actionSettlementGuards = new WeakMap<LocusFiniteOperationOutcome, LocusActionSettlementGuard>();
+
+/** Preserve Locus qualification until the transport finishes authorizing egress. */
+export function guard_locus_action_settlement(outcome: LocusFiniteOperationOutcome, guard: LocusActionSettlementGuard): void {
+  actionSettlementGuards.set(outcome, guard);
+}
+
+export async function authorize_locus_action_settlement(outcome: LocusFiniteOperationOutcome): Promise<boolean> {
+  const guard = actionSettlementGuards.get(outcome);
+  if (guard === undefined) return true;
+  return guard.current() && await guard.authorizeRead();
+}
+
+export function locus_action_settlement_current(outcome: LocusFiniteOperationOutcome): boolean {
+  return actionSettlementGuards.get(outcome)?.current() !== false;
+}
+
+export function unavailable_locus_action_settlement(id: string) {
+  return Object.freeze({ type: "session-rejected" as const, id, code: "LOCUS_SESSION_ATTACHMENT_FENCED" as const,
+    message: "Locus Action settlement is unavailable for this participation." });
+}
+
 export type LocusSynchronizationOutput = LocusHostedAggregateSynchronizationOutput;
 export type LocusCanonicalPublication = LocusHostedAggregateCanonicalPublication;
 export type LocusTransientEventOutput = Extract<LocusServerMessage, { type: "event" }>;

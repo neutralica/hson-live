@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { withChrome } from "../../scripts/pilot/chrome.mjs";
 import { firstCount, runOrdinaryAccessFixture } from "../fixtures/livehost-ordinary-access.mjs";
+import { runParticipationFixture } from "../fixtures/livehost-ordinary-participation.mjs";
 
 const selector = (id) => "document.getElementById(" + JSON.stringify(id) + ")";
 
@@ -85,6 +86,42 @@ await test("real Chrome follows the same resident counter and Deck across separa
         await Promise.all([slide(writer, "Hson"), slide(observer, "Hson")]);
         assert.deepEqual(executions, ["INCREMENT", "NEXT_SLIDE"]);
         assert.equal(locus.data.deckState.snap(["currentSlide"]), 1);
+      });
+    });
+  } finally { await fixture.dispose(); }
+});
+
+await test("real Chrome delivers the selected counter while its finite Action response is paused", async () => {
+  const fixture = await runParticipationFixture();
+  try {
+    await withChrome(async left => {
+      await arrive(left, fixture, "/counter", "writer", "inc");
+      await clickListener(left, "inc", true);
+      await count(left, 10);
+      await withChrome(async right => {
+        await arrive(right, fixture, "/counter", "writer", "inc");
+        await clickListener(right, "inc", true);
+        await count(right, 70);
+        const paused = [];
+        left.events.set("Fetch.requestPaused", paused);
+        await left.command("Fetch.enable", { patterns: [{ urlPattern: "*/session", requestStage: "Response" }] });
+        try {
+          await trustedClick(left, "inc");
+          await count(left, 11);
+          await count(right, 70);
+          const ack = paused.find(event => event.request.postData?.includes('"type":"action"'));
+          assert.ok(ack, JSON.stringify(paused));
+          const response = await left.command("Fetch.getResponseBody", { requestId: ack.requestId });
+          const body = response.base64Encoded ? Buffer.from(response.body, "base64").toString() : response.body;
+          assert.equal(JSON.parse(body).type, "ack");
+          assert.deepEqual(fixture.values(), [11, 70]);
+        } finally { await left.command("Fetch.disable"); }
+
+        await trustedClick(right, "inc");
+        await count(right, 71);
+        await count(left, 11);
+        assert.deepEqual(fixture.runs, ["counterLeft", "counterRight"]);
+        assert.deepEqual(fixture.values(), [11, 71]);
       });
     });
   } finally { await fixture.dispose(); }
