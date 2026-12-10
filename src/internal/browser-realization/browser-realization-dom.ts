@@ -1,4 +1,7 @@
 import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from "./document-css-anchors.js";
+import { NativeEffects } from "./native-effects.js";
+import { parent_for_node } from "../../api/livetree/lifecycle/graph-ownership.js";
+import { runtime_for_node } from "../../api/livetree/runtime/livetree-runtime.js";
 import type { HsonNode } from "../../core/types.js";
 import {
   BROWSER_HTML_NAMESPACE,
@@ -114,6 +117,337 @@ export function assert_browser_realization_mappings(match: BrowserRealizationMat
   }
 }
 
+export function plan_mounted_browser_owner(owner: HsonNode, candidate = owner): BrowserRealizationElement | undefined {
+  const element = get_el_for_node(owner);
+  if (element === undefined) return;
+  const plan = plan_browser_realization(candidate, {
+    parentNamespace: browser_parent_namespace_for_target(element, owner.$_tag), capability: "dom",
+  });
+  const root = plan.roots[0];
+  if (root?.kind !== "element") throw new Error("Mounted owner did not produce one Element plan.");
+  return candidate === owner ? root : { ...root, canonicalNode: owner };
+}
+
+/** Pin the actual parent and the canonical placement at this operation's predecessor.
+ * A root owned by the caller can be detached. A mapped descendant cannot be. */
+export function capture_owned_native_position(owner: HsonNode): () => boolean {
+  const element = get_el_for_node(owner);
+  if (element === undefined) return () => get_el_for_node(owner) === undefined;
+  const document = element.ownerDocument;
+  const position = element.parentNode;
+  const runtime = runtime_for_node(owner);
+  const parent = nearest_mapped_parent(owner);
+  const parentPosition = parent === undefined ? undefined : capture_owned_native_position(parent);
+  const plan = plan_mounted_browser_owner(parent ?? owner)!;
+  const target = parent === undefined ? undefined : child_target(get_el_for_node(parent)!, plan);
+  // Complex derived owners retain their existing lowering path. Their direct
+  // native parent still has to stay in the mapped parent's realization.
+  const route = parent === undefined ? undefined : plan_native_position(plan.children, owner);
+  const match = parent === undefined ? plan : route?.at(-1)?.plan ?? plan_mounted_browser_owner(owner)!;
+  return () => {
+    if (get_el_for_node(owner) !== element || get_node_for_dom(element) !== owner
+      || runtime_for_node(owner) !== runtime || element.ownerDocument !== document || element.parentNode !== position
+      || !matches_native_kind(match, element, document)) return false;
+    if (parent === undefined) return true;
+    if (nearest_mapped_parent(owner) !== parent || !parentPosition!()) return false;
+    if (route === undefined) return false;
+    let container = target!;
+    for (const { index, plan: step } of route) {
+      const native = direct_children(container)[index];
+      if (native === undefined || !matches_native_kind(step, native, container.ownerDocument)) return false;
+      if (step.kind !== "wrapper") return native === element;
+      if (get_node_for_dom(native) !== undefined) return false;
+      container = native as Element;
+    }
+    return false;
+  };
+}
+
+function plan_native_position(children: readonly BrowserRealizationNode[], owner: HsonNode):
+  readonly Readonly<{ index: number; plan: BrowserRealizationNode }>[] | undefined {
+  for (const [index, child] of children.entries()) {
+    if (child.canonicalNode === owner) return [{ index, plan: child }];
+    if (child.kind !== "wrapper") continue;
+    const nested = plan_native_position(child.children, owner);
+    if (nested !== undefined) return [{ index, plan: child }, ...nested];
+  }
+}
+
+export function nearest_mapped_parent(owner: HsonNode): HsonNode | undefined {
+  for (let parent = parent_for_node(owner); parent !== undefined; parent = parent_for_node(parent)) {
+    if (get_el_for_node(parent) !== undefined) return parent;
+  }
+}
+
+type PreciseChildren = Readonly<{
+  qualify: () => void;
+  apply: (effects: NativeEffects, assertCurrent: () => void) => void;
+  verify: () => void;
+  verifyPublished: () => void;
+}>;
+
+/** Lower one contiguous fresh insertion, one removal/replacement, or scalar
+ * changes over the same children. Any retained movement falls outside this proof. */
+export function prepare_precise_browser_children(
+  before: BrowserRealizationElement,
+  after: BrowserRealizationElement,
+  owns: () => boolean,
+  runtime: LiveTreeRuntime,
+): PreciseChildren | undefined {
+  if (before.canonicalNode !== after.canonicalNode || before.childTarget !== "element" || after.childTarget !== "element"
+    || before.children.some(child => child.kind === "wrapper") || after.children.some(child => child.kind === "wrapper")) return;
+  const prior = before.children, next = after.children;
+  let start = 0;
+  while (start < Math.min(prior.length, next.length) && same_slot(prior[start]!, next[start]!)) start++;
+  let oldEnd = prior.length, newEnd = next.length;
+  while (oldEnd > start && newEnd > start && same_slot(prior[oldEnd - 1]!, next[newEnd - 1]!)) { oldEnd--; newEnd--; }
+  const retiring = prior.slice(start, oldEnd);
+  const incoming = next.slice(start, newEnd);
+  if (retiring.length > 1 || (retiring.length === 1 && incoming.length > 1)
+    || retiring.some(child => child.canonicalNode === undefined)
+    || incoming.some(child => child.canonicalNode === undefined)
+    || retiring.some(child => next.some(candidate => same_slot(child, candidate)))) return;
+
+  // The projected planner can retain CharacterData under a retired sibling
+  // (for example a maintained Deck slide). Carry that exact correspondence
+  // only inside this replacement. Retained elements and cross-owner movement
+  // still require the separate placement machinery.
+  const oldCharacters = new Map<HsonNode, BrowserRealizationNode>();
+  const carried = new Set<HsonNode>();
+  if (retiring.length === 1 && incoming.length === 1) visit_plan(retiring[0]!, (plan, direct) => {
+    if (direct && plan.canonicalNode !== undefined && (plan.kind === "text" || plan.kind === "marker")) {
+      oldCharacters.set(plan.canonicalNode, plan);
+    }
+  });
+  let unsupported = false;
+  for (const child of incoming) visit_plan(child, (plan, direct) => {
+    const subject = plan.canonicalNode;
+    if (subject === undefined || get_dom_for_node(subject) === undefined) return;
+    const prior = oldCharacters.get(subject);
+    if (!direct || prior === undefined || !same_slot(prior, plan) || child === plan) unsupported = true;
+    else carried.add(subject);
+  });
+  if (unsupported) return;
+
+  const element = get_el_for_node(before.canonicalNode)!;
+  const document = element.ownerDocument;
+  let priorNodes: Node[] = [], priorRaw: Node[] = [];
+  let expected: Node[] = [];
+  let resultNodes: Node[] = [];
+  const subjects = new Map<Node, BrowserRealizationNode>();
+  const placeholders = new Map<Node, HsonNode>();
+  const transfers: Array<{ source: Node; placeholder: Node; from: BrowserRealizationNode; value: string }> = [];
+  const at = (nodes: readonly Node[]): boolean => owns() && same_nodes(direct_children(element), nodes)
+    && nodes.every(node => matches_owned_child(subjects.get(node)!, node, document, runtime));
+  const verifyNodes = (plans: readonly BrowserRealizationNode[], nodes: readonly Node[]): boolean => (
+    plans.length === nodes.length && plans.every((plan, index) =>
+      matches_owned_child(plan, nodes[index]!, document, runtime) && matches_character_value(plan, nodes[index]!))
+  );
+  const verifyPublished = (): void => {
+    if (!at(resultNodes) || !verifyNodes(next, resultNodes)
+      || next.some((plan, index) => plan.kind === "marker" && resultNodes[index]!.nodeValue !== plan.value)
+      || incoming.some((plan, index) => !matches_owned_subtree(plan, resultNodes[start + index]!, document, runtime, true))) {
+      throw new Error("Mounted native children do not match the qualified successor.");
+    }
+  };
+  return {
+    qualify() {
+      priorRaw = Array.from(element.childNodes);
+      priorNodes = priorRaw.filter(node => !is_runtime_infrastructure(node));
+      if (priorNodes.length !== prior.length) throw new Error("Mounted native predecessor child count changed.");
+      priorNodes.forEach((node, index) => subjects.set(node, prior[index]!));
+      if (!at(priorNodes) || !verifyNodes(prior, priorNodes)
+        || retiring.some((plan, index) => !matches_owned_subtree(plan, priorNodes[start + index]!, document, runtime))) {
+        throw new Error("Mounted native children do not match the qualified predecessor.");
+      }
+      expected = priorNodes;
+    },
+    apply(effects, assertCurrent) {
+      const fresh = incoming.map(child => materialize_node(child, runtime, document, "linked", (plan, source, realm) => {
+        const subject = plan.canonicalNode!;
+        if (!carried.has(subject) || (plan.kind !== "text" && plan.kind !== "marker")) return;
+        if (!matches_owned_child(plan, source, realm, runtime)) throw new Error("Retained CharacterData realm or kind changed.");
+        const placeholder = plan.kind === "text" ? realm.createTextNode(plan.value) : realm.createComment(plan.value);
+        placeholders.set(placeholder, subject);
+        transfers.push({ source, placeholder, from: oldCharacters.get(subject)!, value: plan.value });
+        return placeholder;
+      }));
+      fresh.forEach((node, index) => subjects.set(node, incoming[index]!));
+      assertCurrent();
+      if (!at(priorNodes) || !same_nodes(Array.from(element.childNodes), priorRaw) || !verifyNodes(prior, priorNodes)
+        || fresh.some((node, index) => node.parentNode != null || !matches_owned_subtree(incoming[index]!, node, document, runtime, true, placeholders))) {
+        throw new Error("Native placement changed during detached materialization.");
+      }
+      const retired = retiring.length === 0 ? undefined : priorNodes[start]!;
+      const anchor = priorNodes[oldEnd] ?? null;
+      const native = document.defaultView?.Node?.prototype;
+      const run = (introduced: Node | undefined, removed: Node | undefined, insertion: number): void => {
+        const previous = expected;
+        const desired = previous.slice();
+        desired.splice(insertion, removed === undefined ? 0 : 1, ...(introduced === undefined ? [] : [introduced]));
+        // Canonical append ends before the runtime-owned tail (such as ordered
+        // stylesheet carriers). An inverse uses the exact raw sibling anchor.
+        const raw: Node[] = Array.from(element.childNodes);
+        const nextAnchor = removed !== undefined ? removed.nextSibling ?? null
+          : previous[insertion] ?? (previous.length === 0 ? element.firstChild : previous.at(-1)!.nextSibling) ?? null;
+        const afterRaw = raw.slice();
+        const rawIndex = removed !== undefined ? raw.indexOf(removed) : nextAnchor === null ? raw.length : raw.indexOf(nextAnchor);
+        if (rawIndex < 0) throw new Error("Native sibling anchor left the qualified owner.");
+        afterRaw.splice(rawIndex, removed === undefined ? 0 : 1, ...(introduced === undefined ? [] : [introduced]));
+        effects.write(
+          () => at(previous) && same_nodes(Array.from(element.childNodes), raw) && (introduced === undefined || introduced.parentNode == null
+            && matches_owned_subtree(subjects.get(introduced)!, introduced, document, runtime, false, placeholders)),
+          () => at(desired) && same_nodes(Array.from(element.childNodes), afterRaw) && (removed === undefined || removed.parentNode == null
+            && matches_owned_subtree(subjects.get(removed)!, removed, document, runtime)),
+          () => {
+            if (removed === undefined) element.insertBefore(introduced!, nextAnchor);
+            else if (introduced === undefined) element.removeChild(removed);
+            else element.replaceChild(introduced, removed);
+          },
+          () => {
+            if (removed === undefined) (native?.removeChild ?? element.removeChild).call(element, introduced!);
+            else if (introduced === undefined) (native?.insertBefore ?? element.insertBefore).call(element, removed, nextAnchor);
+            else (native?.replaceChild ?? element.replaceChild).call(element, removed, introduced);
+          },
+        );
+        expected = desired;
+        assertCurrent();
+      };
+      if (retired !== undefined) run(fresh[0], retired, start);
+      else for (let index = 0; index < fresh.length; index++) run(fresh[index], undefined, start + index);
+      resultNodes = [...priorNodes.slice(0, start), ...fresh, ...priorNodes.slice(oldEnd)];
+      if (!at(resultNodes) || (anchor !== null && anchor.parentNode !== element)) {
+        throw new Error("Mounted owner lost its qualified native successor.");
+      }
+      const transferred = new Set<HsonNode>();
+      for (const { source, placeholder, from, value } of transfers) {
+        if (!matches_owned_subtree(retiring[0]!, retired!, document, runtime, false, undefined, transferred)
+          || !matches_owned_subtree(incoming[0]!, fresh[0]!, document, runtime, true, placeholders)) {
+          throw new Error("Carried CharacterData source or destination changed during placement.");
+        }
+        const sourceParent = source.parentNode, destination = placeholder.parentNode;
+        if (!sourceParent || !destination || !retired?.contains(sourceParent) || !fresh[0]?.contains(destination)) {
+          throw new Error("Carried CharacterData lost its retiring or fresh owner.");
+        }
+        const previousSource = Array.from(sourceParent.childNodes);
+        const previousDestination = Array.from(destination.childNodes);
+        const remaining = previousSource.filter(child => child !== source);
+        const landed = previousDestination.map(child => child === placeholder ? source : child);
+        const anchor = source.nextSibling;
+        const hasOwners = () => at(resultNodes) && retired.parentNode == null && retired.contains(sourceParent)
+          && fresh[0]!.contains(destination) && get_node_for_dom(source) === from.canonicalNode
+          && source.ownerDocument === document && placeholder.ownerDocument === document;
+        const beforeTransfer = () => hasOwners() && same_nodes(Array.from(sourceParent.childNodes), previousSource)
+          && same_nodes(Array.from(destination.childNodes), previousDestination);
+        const afterTransfer = () => hasOwners() && placeholder.parentNode == null
+          && same_nodes(Array.from(sourceParent.childNodes), remaining) && same_nodes(Array.from(destination.childNodes), landed);
+        effects.write(beforeTransfer, afterTransfer, () => destination.replaceChild(source, placeholder), () => {
+          (native?.replaceChild ?? destination.replaceChild).call(destination, placeholder, source);
+          if (!hasOwners() || !same_nodes(Array.from(sourceParent.childNodes), remaining)
+            || !same_nodes(Array.from(destination.childNodes), previousDestination) || source.parentNode != null) {
+            throw new Error("Carried CharacterData inverse lost its source or destination.");
+          }
+          (native?.insertBefore ?? sourceParent.insertBefore).call(sourceParent, source, anchor);
+        });
+        assertCurrent();
+        write_character_data(effects, source, value, afterTransfer);
+        assertCurrent();
+        transferred.add(from.canonicalNode!);
+      }
+      for (const [index, plan] of next.entries()) {
+        if (plan.kind !== "text" && plan.kind !== "marker") continue;
+        const node = resultNodes[index]!;
+        write_character_data(effects, node, plan.value, () =>
+          at(resultNodes) && matches_owned_child(plan, node, document, runtime));
+        assertCurrent();
+      }
+    },
+    verify() {
+      verifyPublished();
+      if (retiring.some((plan, index) => {
+        const node = priorNodes[start + index]!;
+        return node.parentNode != null || !matches_owned_subtree(plan, node, document, runtime, false, undefined, carried);
+      })) throw new Error("Retired native subject lost its qualified detached placement.");
+    },
+    verifyPublished,
+  };
+}
+
+function same_slot(left: BrowserRealizationNode, right: BrowserRealizationNode): boolean {
+  if (left.kind !== right.kind || left.canonicalNode !== right.canonicalNode) return false;
+  if (left.kind === "marker" && right.kind === "marker") return left.markerKind === right.markerKind;
+  return left.canonicalNode !== undefined;
+}
+
+function visit_plan(plan: BrowserRealizationNode, visit: (node: BrowserRealizationNode, direct: boolean) => void, direct = true): void {
+  visit(plan, direct);
+  if (plan.kind === "element" || plan.kind === "wrapper") for (const child of plan.children) {
+    visit_plan(child, visit, direct && plan.kind === "element" && plan.childTarget === "element");
+  }
+}
+
+function write_character_data(effects: NativeEffects, node: Node, value: string, owns: () => boolean): void {
+  const previous = node.nodeValue;
+  if (previous === value) return;
+  effects.write(() => owns() && node.nodeValue === previous, () => owns() && node.nodeValue === value,
+    () => { node.nodeValue = value; }, () => {
+      const prototype = node.ownerDocument?.defaultView?.Node?.prototype;
+      const setter = prototype && Object.getOwnPropertyDescriptor(prototype, "nodeValue")?.set;
+      if (setter) setter.call(node, previous); else node.nodeValue = previous;
+    });
+}
+
+function direct_children(target: Element | DocumentFragment): Node[] {
+  return Array.from(target.childNodes).filter(node => !is_runtime_infrastructure(node));
+}
+
+function same_nodes(left: readonly Node[], right: readonly Node[]): boolean {
+  return left.length === right.length && left.every((node, index) => node === right[index]);
+}
+
+function matches_native_kind(plan: BrowserRealizationNode, node: Node, document: Document): boolean {
+  const nativeNode = document.defaultView?.Node;
+  if (node.ownerDocument !== document || (nativeNode !== undefined && !(node instanceof nativeNode))) return false;
+  if (plan.kind === "text" || plan.kind === "marker") return node.nodeType === (plan.kind === "text" ? 3 : 8);
+  if (node.nodeType !== 1) return false;
+  const element = node as Element;
+  return element.namespaceURI === (plan.namespace === "html" ? BROWSER_HTML_NAMESPACE : BROWSER_SVG_NAMESPACE)
+    && element.localName === plan.localName;
+}
+
+function matches_owned_child(plan: BrowserRealizationNode, node: Node, document: Document, runtime: LiveTreeRuntime): boolean {
+  if (!matches_native_kind(plan, node, document)) return false;
+  const subject = plan.canonicalNode;
+  return subject === undefined ? get_node_for_dom(node) === undefined
+    : get_dom_for_node(subject) === node && get_node_for_dom(node) === subject && runtime_for_node(subject) === runtime;
+}
+
+function matches_character_value(plan: BrowserRealizationNode, node: Node): boolean {
+  if (plan.kind === "text") return node.nodeValue === plan.value;
+  if (plan.kind !== "marker") return true;
+  // Attribute-only updates leave an existing marker's fingerprint in place.
+  // Its kind, ordinal and exact surrounding correspondence qualify the slot.
+  return /^hson-boundary:[0-9a-f]{16}:/.test(node.nodeValue ?? "")
+    && node.nodeValue!.slice(30) === plan.value.slice(30);
+}
+
+function matches_owned_subtree(plan: BrowserRealizationNode, node: Node, document: Document, runtime: LiveTreeRuntime,
+  checkAttrs = false, placeholders?: ReadonlyMap<Node, HsonNode>, omitted?: ReadonlySet<HsonNode>): boolean {
+  if (plan.canonicalNode !== undefined && placeholders?.get(node) === plan.canonicalNode) {
+    return matches_native_kind(plan, node, document) && matches_character_value(plan, node);
+  }
+  if (!matches_owned_child(plan, node, document, runtime) || !matches_character_value(plan, node)) return false;
+  if (plan.kind !== "element" && plan.kind !== "wrapper") return true;
+  const element = node as Element;
+  if (checkAttrs) validate_attrs(plan, element, true);
+  const target = child_target(element, plan);
+  const children = direct_children(target);
+  const expected = omitted === undefined ? plan.children : plan.children.filter(child =>
+    child.canonicalNode === undefined || !omitted.has(child.canonicalNode));
+  return expected.length === children.length && expected.every((child, index) =>
+    matches_owned_subtree(child, children[index]!, target.ownerDocument, runtime, checkAttrs, placeholders, omitted));
+}
+
 /** Rebuild one ordinary owner's realized children from the same plan, retaining mapped nodes. @internal */
 export function reconcile_browser_realization_children(
   owner: HsonNode,
@@ -141,10 +475,13 @@ function materialize_node(
   runtime: LiveTreeRuntime,
   ownerDocument: Document,
   identityAuthority: BrowserProjectionIdentityAuthority,
+  stageRetained?: (plan: BrowserRealizationNode, retained: Node, ownerDocument: Document) => Node | undefined,
 ): Node {
   if (plan.canonicalNode !== undefined) {
     const retained = get_dom_for_node(plan.canonicalNode);
     if (retained !== undefined) {
+      const staged = stageRetained?.(plan, retained, ownerDocument);
+      if (staged !== undefined) return staged;
       if (retained.ownerDocument !== ownerDocument) {
         throw new Error("A retained browser realization cannot move between documents implicitly.");
       }
@@ -180,7 +517,7 @@ function materialize_node(
   }
   for (const attr of plan.attrs) element.setAttribute(attr.name, attr.value);
   const target = child_target(element, plan);
-  for (const child of plan.children) target.appendChild(materialize_node(child, runtime, ownerDocument, identityAuthority));
+  for (const child of plan.children) target.appendChild(materialize_node(child, runtime, ownerDocument, identityAuthority, stageRetained));
   return element;
 }
 

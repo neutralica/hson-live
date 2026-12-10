@@ -1,3 +1,6 @@
+import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from "../../../internal/browser-realization/document-css-anchors.js";
+import { NativeEffects, write_native_attribute } from "../../../internal/browser-realization/native-effects.js";
+import { capture_owned_native_position } from "../../../internal/browser-realization/browser-realization-dom.js";
 import { assert_mutation_publication_available, begin_mutation_publication } from "../lifecycle/mutation-publication.js";
 import { SVG_TAGS } from "../../../core/all-html-tags.js";
 import { HSON_META_MARKUP_PREFIX } from "../../../core/constants.js";
@@ -46,7 +49,6 @@ import {
   active_subject_for_tree,
 } from "../runtime/livetree-runtime.js";
 import { lower_browser_attribute_value } from "../../../internal/browser-realization/browser-realization-plan.js";
-import { restore_dom_attrs } from "../lifecycle/mutation-dom.js";
 import { receiver_role } from "../lifecycle/mutation-qualification.js";
 import { qualify_exact_hson_graph } from "../../../internal/exact-node-qualification.js";
 
@@ -169,6 +171,7 @@ export function apply_projected_attrs_replacement(
   node: HsonNode,
   values: CanonicalPublicAttrs,
   nativeIdentity?: Readonly<{ quid: string | undefined }>,
+  stageNative?: (element: Element, current: CanonicalPublicAttrs, next: CanonicalPublicAttrs) => void,
 ): void {
   const next = decode_public_attrs(values);
   const current = decode_public_attrs(node.$_attrs ?? {});
@@ -178,7 +181,11 @@ export function apply_projected_attrs_replacement(
   if (!canonical_public_attrs_equal(current, next)) {
     if (Object.keys(next).length === 0) delete node.$_attrs;
     else node.$_attrs = clone_node(next);
-    project_attrs_replacement(node, current, next);
+    const element = get_el_for_node(node);
+    if (element !== undefined) {
+      if (stageNative !== undefined) stageNative(element, current, next);
+      else realize_attrs_replacement(element, current, next, new NativeEffects(), () => true);
+    }
   }
   // Native identity is a derived projection, independent of public attrs. Only
   // the bound owner supplies this request after proving accepted CSS demand.
@@ -455,29 +462,18 @@ function apply_attrs_replacement<TTree extends LiveTree>(
   qualify_exact_hson_graph(candidate, "attrs replacement", receiver_role(node), true);
   const element = get_el_for_node(node);
   if (element !== undefined) {
-    const attrs: [string, string][] = [];
-    for (const name of element.getAttributeNames()) {
-      assertCurrent();
-      const value = element.getAttribute(name);
-      assertCurrent();
-      if (value !== null) attrs.push([name, value]);
-    }
+    // Discover the current native attribute footprint while the graph is still
+    // unchanged. No restoration follows a read or qualification failure.
+    element.getAttributeNames();
     assertCurrent();
+    const effects = new NativeEffects();
+    const owns = capture_owned_native_position(node);
     try {
-      realize_attrs_replacement(element, current, next, assertCurrent);
+      assertCurrent();
+      realize_attrs_replacement(element, current, next, effects, owns, assertCurrent);
       assertCurrent();
     } catch (cause) {
-      try {
-        // Restore this exact native element through its owning realm, keeping
-        // listeners and identity. Browser/application side effects are not a
-        // transaction and are not represented as canonical acceptance.
-        restore_dom_attrs(element, attrs);
-        assertCurrent();
-      } catch (restorationFailure) {
-        throw new AggregateError([cause, restorationFailure],
-          "LiveTree attrs: native realization failed and native restoration failed.", { cause });
-      }
-      throw cause;
+      throw effects.compensate(cause);
     }
   }
   assertCurrent();
@@ -486,35 +482,47 @@ function apply_attrs_replacement<TTree extends LiveTree>(
   return tree;
 }
 
-function project_attrs_replacement(
-  node: HsonNode,
-  current: CanonicalPublicAttrs,
-  next: CanonicalPublicAttrs,
-): void {
-  const element = get_el_for_node(node);
-  if (element !== undefined) realize_attrs_replacement(element, current, next);
+function lower_native_attrs(element: Element, attrs: CanonicalPublicAttrs): Map<string, string> {
+  const namespace = element.namespaceURI === "http://www.w3.org/2000/svg" ? "svg" : "html";
+  const result = new Map<string, string>();
+  for (const [name, value] of Object.entries(attrs)) {
+    const entry = lower_browser_attribute_value(name, value, namespace);
+    if (entry !== undefined) result.set(entry.name, entry.value);
+  }
+  return result;
 }
 
-function realize_attrs_replacement(
+export function assert_lowered_native_attrs(element: Element, attrs: CanonicalPublicAttrs): void {
+  const expected = lower_native_attrs(element, attrs);
+  for (const [name, value] of expected) {
+    if (element.getAttribute(name) !== value) throw new Error("Native attributes differ from their qualified lowering.");
+  }
+  for (const name of element.getAttributeNames()) {
+    if (name === HSON_QUID_MARKUP_NAME || (name === DOCUMENT_CSS_ANCHOR && document_css_anchor_matches(element))) continue;
+    if (!expected.has(name)) throw new Error("Native realization contains an unowned attribute.");
+  }
+}
+
+export function realize_attrs_replacement(
   element: Element,
   current: CanonicalPublicAttrs,
   next: CanonicalPublicAttrs,
+  effects: NativeEffects,
+  owns: () => boolean,
   assertCurrent: () => void = () => {},
 ): void {
-  // Author defaults through native attribute reflection; do not force dirty
-  // current form properties after writing authored attributes.
-  const namespace = element.namespaceURI === "http://www.w3.org/2000/svg" ? "svg" : "html";
-  for (const [name, value] of Object.entries(current)) {
-    assertCurrent();
-    if (!Object.prototype.hasOwnProperty.call(next, name)) {
-      element.removeAttribute(lower_browser_attribute_value(name, value, namespace)?.name ?? name);
+  const old = lower_native_attrs(element, current), desired = lower_native_attrs(element, next);
+  // Native reflection maintains authored defaults and dirty current properties.
+  for (const name of old.keys()) {
+    if (!desired.has(name)) {
+      assertCurrent();
+      write_native_attribute(effects, element, name, null, owns);
+      assertCurrent();
     }
   }
-  for (const [name, value] of Object.entries(next)) {
+  for (const [name, value] of desired) {
     assertCurrent();
-    const lowered = lower_browser_attribute_value(name, value, namespace);
-    if (lowered === undefined) element.removeAttribute(name);
-    else element.setAttribute(lowered.name, lowered.value);
+    write_native_attribute(effects, element, name, value, owns);
     assertCurrent();
   }
 }

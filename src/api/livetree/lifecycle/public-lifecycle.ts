@@ -1,5 +1,9 @@
+import { NativeEffects } from "../../../internal/browser-realization/native-effects.js";
+import { capture_owned_native_position, nearest_mapped_parent, plan_mounted_browser_owner,
+  prepare_precise_browser_children } from "../../../internal/browser-realization/browser-realization-dom.js";
+import { ELEM_TAG } from "../../../core/constants.js";
 import { begin_mutation_publication } from "./mutation-publication.js";
-import { content_target_for_owner, prepare_terminal_dom, capture_dom_placement, restore_dom_children } from "./mutation-dom.js";
+import { content_target_for_owner, prepare_terminal_dom, prepare_precise_retirement, capture_dom_placement, restore_dom_children } from "./mutation-dom.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
 import { notify_livetree_realizations_internal } from "../runtime/livetree-runtime.js";
 import { qualify_owned_content } from "./mutation-qualification.js";
@@ -12,6 +16,7 @@ import { dispose_node_deep } from "../utils/dispose-node.js";
 import { get_el_for_node } from "../utils/node-map-helpers.js";
 import { append_detached_content } from "../methods/appends.js";
 import {
+  parent_for_node,
   release_node_parent,
   release_subtree_ownership,
   unlink_node_from_parent,
@@ -113,12 +118,45 @@ export function remove_livetree_terminal(
   if (is_livetree_node_disposed(node)) return;
   assert_not_browser_owned_root(node, "remove");
 
-  const placement = capture_dom_placement(collect_subtree_nodes(node, "pre"));
-  const endPublication = begin_mutation_publication([node], placement.containers);
+  const parent = parent_for_node(node);
+  const owner = nearest_mapped_parent(node);
+  const prior = owner === undefined ? undefined : plan_mounted_browser_owner(owner);
+  const owns = owner === undefined ? () => false : capture_owned_native_position(owner);
+  let precise: ReturnType<typeof prepare_precise_browser_children>;
+  if (prior !== undefined && parent !== undefined && owner !== undefined
+    && (parent === owner || parent.$_tag === ELEM_TAG && parent_for_node(parent) === owner)) {
+    const remaining = parent.$_content.filter(child => child !== node);
+    const candidate = { ...owner, $_content: parent === owner ? remaining : owner.$_content.flatMap(child =>
+      child !== parent ? [child] : remaining.length === 0 ? [] : [{ ...parent, $_content: remaining }]) };
+    const successor = plan_mounted_browser_owner(owner, candidate)!;
+    precise = prepare_precise_browser_children(prior, successor, owns, runtime);
+  }
+  const placement = precise === undefined ? capture_dom_placement(collect_subtree_nodes(node, "pre")) : undefined;
+  const container = owner === undefined ? undefined : content_target_for_owner(owner);
+  const endPublication = begin_mutation_publication([node], placement?.containers ?? (container ? [container] : []));
   try {
-    prepare_terminal_dom([node]);
+    if (precise === undefined) prepare_terminal_dom([node]);
+    else {
+      const effects = new NativeEffects();
+      const assertCurrent = () => {
+        if (!owns() || parent_for_node(node) !== parent) throw new Error("LiveTree removal lost its qualified owner.");
+      };
+      let restoreListeners: (() => void) | undefined;
+      try {
+        precise.qualify();
+        precise.apply(effects, assertCurrent);
+        restoreListeners = prepare_precise_retirement([node], runtime, effects, assertCurrent, owns, () => {});
+        precise.verify();
+      } catch (cause) {
+        let failure = cause;
+        try { restoreListeners?.(); } catch (error) {
+          failure = new AggregateError([cause, error], "LiveTree removal and listener restoration failed.", { cause });
+        }
+        throw effects.compensate(failure);
+      }
+    }
     unlink_node_from_parent(node);
-    dispose_node_deep(node, runtime, false, true);
+    dispose_node_deep(node, runtime, false, precise === undefined ? true : "preserve");
     release_subtree_ownership(node);
   } finally { endPublication(); }
   notify_livetree_realizations_internal(runtime);

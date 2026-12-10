@@ -57,15 +57,33 @@ const NATIVE_RELEASE_FOR_OFF = new WeakMap<() => void, NativeListenerRelease>();
 /** Stage native release before terminal acceptance. Rollback restores active
  * registrations. A target that removes and then throws can change their order:
  * EventTarget can re-add a listener only at the end of its listener list. @internal */
-export function prepare_native_listener_release(nodes: readonly HsonNode[], runtime: LiveTreeRuntime): () => void {
+export function prepare_native_listener_release(nodes: readonly HsonNode[], runtime: LiveTreeRuntime,
+  assertCurrent: () => void = () => {}, canRestore: () => boolean = () => true): () => void {
   // An authored listener can be indexed by both its subject and its action owner.
   const disposers = new Set(nodes.flatMap(node => [...(runtime.ownerDisposables.get(node) ?? [])]));
   const releases = [...disposers]
     .flatMap(off => { const release = NATIVE_RELEASE_FOR_OFF.get(off); return release && !release.detached ? [release] : []; });
   const completed = new Set<NativeListenerRelease>();
-  const restore = (): void => { for (const release of completed) release.restore(); completed.clear(); };
-  try { for (const release of releases) { completed.add(release); release.remove(); } }
-  catch (cause) { restore(); throw cause; }
+  const restore = (): void => {
+    const failures: unknown[] = [];
+    for (const release of completed) {
+      try { release.restore(); } catch (cause) { failures.push(cause); }
+    }
+    completed.clear();
+    if (failures.length) throw new AggregateError(failures, "Native listener restoration failed.");
+  };
+  try {
+    for (const release of releases) {
+      completed.add(release);
+      release.remove();
+      assertCurrent();
+    }
+  } catch (cause) {
+    try { if (canRestore()) restore(); } catch (failure) {
+      throw new AggregateError([cause, failure], "Native listener release and restoration failed.", { cause });
+    }
+    throw cause;
+  }
   return restore;
 }
 
@@ -383,6 +401,7 @@ export function build_listener(
   tree: NativeListenerSubject,
   owningListeners?: Set<() => void>,
   authorEvent?: (source: string) => ListenerSub,
+  canInvoke?: () => boolean,
 ): ListenerBuilder {
   let opts: ListenOpts = {};
   let missingPolicy: MissingPolicy = "warn";
@@ -404,6 +423,7 @@ export function build_listener(
       preventDefault: stops.preventDefault ?? false,
       stopPropagation: stops.stopPropagation ?? false,
       stopImmediatePropagation: stops.stopImmediatePropagation ?? false,
+      ...(canInvoke === undefined ? {} : { canInvoke }),
     });
     reset();
     return config;

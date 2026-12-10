@@ -135,14 +135,14 @@ export function activate_interactions(options: InteractionActivationOptions): ()
 /** Document lifecycle owns this provider; public activation retains fixed-tree semantics. @internal */
 export function activate_document_interactions_internal(
   options: InteractionActivationOptions, currentTree: () => LiveTree, reportDefault?: DefaultFailureReporter,
-  canInvoke?: () => boolean,
+  canInvoke?: () => boolean, captureQualification?: (qualify: (assertCurrent: () => void) => void) => void,
 ): () => void {
-  return activate_with_tree_provider(options, currentTree, reportDefault, canInvoke);
+  return activate_with_tree_provider(options, currentTree, reportDefault, canInvoke, captureQualification);
 }
 
 function activate_with_tree_provider(
   options: InteractionActivationOptions, currentTree?: () => LiveTree, reportDefault?: DefaultFailureReporter,
-  canInvoke?: () => boolean,
+  canInvoke?: () => boolean, captureQualification?: (qualify: (assertCurrent: () => void) => void) => void,
 ): () => void {
   const activation = snapshot_activation(options, currentTree);
   const aggregate = internal_livemap_aggregate_authority(activation.map);
@@ -159,8 +159,13 @@ function activate_with_tree_provider(
   let stopRestore: (() => void) | undefined;
   let stopRealizations: (() => void) | undefined;
 
+  let qualificationFailures: unknown[] | undefined;
+  let qualificationGuard: (() => void) | undefined;
   const report = (descriptor: InteractionDescriptor, phase: InteractionFailure["phase"], cause: unknown,
     duringExtraction = false): void => {
+    if (!duringExtraction && (phase === "listener-installation" || phase === "subject-resolution")) {
+      qualificationFailures?.push(cause);
+    }
     try {
       const failure = Object.freeze({ descriptor, phase, cause });
       if (activation.onFailure !== undefined) activation.onFailure(failure);
@@ -179,6 +184,7 @@ function activate_with_tree_provider(
         const desiredById = new Map(desired.map((descriptor) => [descriptor.id, descriptor] as const));
 
         for (const [id, record] of [...records]) {
+          qualificationGuard?.();
           const descriptor = desiredById.get(id);
           let subject: NativeListenerSubject | undefined;
           let target: EventTarget | undefined;
@@ -245,12 +251,14 @@ function activate_with_tree_provider(
           nextInstalledIndex = index + 1;
         }
         for (const [id, record] of [...records]) {
+          qualificationGuard?.();
           if (record.state.consumed || retained.has(id)) continue;
           record.sub.off();
           records.delete(id);
         }
 
         for (const descriptor of desired) {
+          qualificationGuard?.();
           if (disposed) break;
           if (descriptor.subject.library !== activation.document || records.has(descriptor.id)) continue;
           let subject: NativeListenerSubject | undefined;
@@ -389,6 +397,14 @@ function activate_with_tree_provider(
     activationInitializationHook?.();
     reconcile();
     initializing = false;
+    captureQualification?.(assertCurrent => {
+      if (disposed || reconciling) throw new Error("Canonical Event realization is unavailable for publication.");
+      const failures: unknown[] = [];
+      qualificationFailures = failures;
+      qualificationGuard = assertCurrent;
+      try { reconcile(); } finally { qualificationFailures = undefined; qualificationGuard = undefined; }
+      if (failures.length) throw new AggregateError(failures, "Canonical Event realization did not qualify.");
+    });
   } catch (cause) {
     try { dispose(); } catch { /* Preserve the initialization failure after complete rollback attempts. */ }
     throw cause;

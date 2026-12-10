@@ -99,12 +99,14 @@ not a statement that Mirror or DOM realization succeeded. Read projected or
 runtime state explicitly through `asyncTree.sync` and inspect Mirror status
 separately.
 
-Native form editing remains browser-owned realization state: unrelated accepted
-document changes do not reset a dirty control, and denial does not roll native
-state back. A bound `form.setValue(...)` or `form.setChecked(...)` performs no
-independent property write. When accepted canonical evidence changes that same
-field, Mirror explicitly realizes the accepted `.value` or `.checked` property,
-including on an already-dirty input, textarea, or select as applicable.
+Native form editing remains browser-owned. Bound `form.setValue(...)` and
+`form.setChecked(...)`, including their async counterparts, submit authored
+attribute changes. On an input, `value` and `checked` set the defaults. The
+browser can retain dirty current values and checkedness. Textarea defaults come
+from child text, and select defaults come from the options' `selected`
+attributes. Setting a bound textarea or select's `value` attribute leaves
+those defaults alone. Bound `form.setSelected(...)` rejects. Standalone setters
+operate on the current native properties.
 
 Hosted QUID demand is local to the Echo replica LiveMap. An unquidded bound
 node can acquire a client-local QUID without a Locus request, authority

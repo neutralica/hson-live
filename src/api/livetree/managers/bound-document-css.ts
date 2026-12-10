@@ -51,6 +51,8 @@ export function bind_document_css_tree(
   initialStyles: readonly HTMLStyleElement[],
   hosted: boolean,
   currentTree: () => LiveTree = () => tree,
+  canProject: () => boolean = () => true,
+  captureQualification?: (qualify: (assertCurrent: () => void) => void) => void,
 ): (preserve?: boolean) => void {
   const owner = document_binding_for_node(active_subject_for_tree(tree))?.owner;
   if (owner === undefined) throw new Error("Document CSS binding requires active Mirror correspondence.");
@@ -90,13 +92,18 @@ export function bind_document_css_tree(
   let pending = false, running = false, requested = false, queued = false;
   let pendingFailure: unknown;
   let offRetry = () => {};
+  let qualificationGuard: (() => void) | undefined;
   const reconcilePass = (): void => {
     const phase = lifecycle;
     const state = phase === "active" ? document_css_state_internal(document) : undefined;
     const next = state === undefined ? [] : render_portable_document_stylesheet_carriers(state,
       subject => "[" + DOCUMENT_CSS_ANCHOR.replace(":", "\\:") + '="' + anchorToken(subject.name) + '"]');
     const demanded = new Set(state === undefined ? [] : document_css_subject_identities(encode_portable_document_stylesheet(state), "outbound"));
-    const current = (): boolean => phase === lifecycle;
+    const current = (): boolean => {
+      if (phase !== lifecycle) return false;
+      if (phase === "active") qualificationGuard?.();
+      return true;
+    };
     // Add before switching styles; remove obsolete identity only after the old
     // stylesheet is gone. Every native call may synchronously request disposal.
     for (const quid of demanded) {
@@ -178,7 +185,7 @@ export function bind_document_css_tree(
     }
   };
   const reconcile = (): void => {
-    if (lifecycle === "disposed") return;
+    if (lifecycle === "disposed" || (lifecycle === "active" && !canProject())) return;
     pending = true;
     if (running) { requested = true; return; }
     running = true;
@@ -256,7 +263,14 @@ export function bind_document_css_tree(
     if (failure !== undefined) throw failure;
   };
   const offRetirement = hosted ? observe_client_library_retirement_internal(document, dispose) : undefined;
-  try { reconcile(); }
+  try {
+    reconcile();
+    captureQualification?.(assertCurrent => {
+      if (lifecycle !== "active" || running || !canProject()) throw new Error("Document CSS cannot qualify at this realization position.");
+      qualificationGuard = assertCurrent;
+      try { retry(false); } finally { qualificationGuard = undefined; }
+    });
+  }
   catch (cause) {
     lifecycle = "disposed";
     offRetry();

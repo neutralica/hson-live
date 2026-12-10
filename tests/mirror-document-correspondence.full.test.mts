@@ -167,7 +167,7 @@ check("post-commit DOM application failure has a distinct code", () => {
   const map = element(`<main <a/>/>`);
   const binding = _reflect_document_for_runtime_test(documentRuntime, map);
   const rootDom = mount(retained_subject(binding.tree));
-  rootDom.failReplace = true;
+  rootDom.failInsert = true;
   map.document.content.insert(path(0), 1, projected_element(`<a/>`));
   assert.equal(binding.failure?.code, DOCUMENT_MIRROR_STRUCTURAL_UPDATE_FAILED_ERROR_CODE);
   binding.dispose();

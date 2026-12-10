@@ -116,7 +116,7 @@ check("DOM application failure leaves the accepted registry commit intact", () =
   const dom = mount(retained_subject(binding.tree));
   const before = binding.tree.node, child = raw_node(retained_subject(binding.tree), [0, 0]), native = dom.childNodes[0];
   const runtime = runtime_for_tree(binding.tree), claims = [...runtime.quidToNode], issued = [...runtime.issuedQuids];
-  dom.failReplace = true;
+  dom.failInsert = true;
   const commit = page.document.content.insert(path(0), 1, projected_element(`<a/>`));
   assert.equal(commit.changed, true);
   assert.equal(page.rev, 1);
@@ -125,8 +125,45 @@ check("DOM application failure leaves the accepted registry commit intact", () =
   assert.deepEqual(binding.tree.node, before); assert.equal(dom.childNodes[0], native);
   assert.equal(raw_node(retained_subject(binding.tree), [0, 0]), child);
   assert.deepEqual([...runtime.quidToNode], claims); assert.deepEqual([...runtime.issuedQuids], issued);
-  dom.failReplace = false;
+  dom.failInsert = false;
   binding.dispose();
+});
+
+check("native reaction can accept a newer revision without publishing stale realization", () => {
+  const page = element('<main <a title="before"/>/>'), binding = hsonMirror(page);
+  const dom = mount(retained_subject(binding.tree)), retained = dom.childNodes[0];
+  const insert = dom.insertBefore;
+  dom.insertBefore = function(child, anchor) {
+    const result = insert.call(this, child, anchor);
+    page.document.attrs.set(path(0, 1), "title", "accepted during native placement");
+    return result;
+  };
+  try {
+    page.document.content.insert(path(0), 0, projected_element('<a title="new"/>'));
+    assert.equal(page.rev, 2);
+    assert.equal(page.document.attrs.get(path(0, 1), "title"), "accepted during native placement");
+    assert.equal(binding.status, "failed");
+    assert.equal(binding.sourceRevision, 0);
+    assert.deepEqual([...dom.childNodes], [retained]);
+  } finally { binding.dispose(); }
+});
+
+check("connected native writes cannot publish fresh mismatched authored attrs", () => {
+  const page = element('<main <a title="before"/>/>'), binding = hsonMirror(page);
+  const dom = mount(retained_subject(binding.tree)), retained = dom.childNodes[0];
+  const insert = dom.insertBefore;
+  dom.insertBefore = function(child, anchor) {
+    const result = insert.call(this, child, anchor);
+    (child as FakeElement).setAttribute("title", "native reaction");
+    return result;
+  };
+  try {
+    page.document.content.insert(path(0), 0, projected_element('<a title="accepted"/>'));
+    assert.equal(page.document.attrs.get(path(0, 0), "title"), "accepted");
+    assert.equal(binding.status, "failed");
+    assert.equal(binding.sourceRevision, 0);
+    assert.deepEqual([...dom.childNodes], [retained]);
+  } finally { binding.dispose(); }
 });
 
 check("fresh inserted and replaced values materialize shared occurrences independently", () => {

@@ -1,3 +1,4 @@
+import { NativeEffects } from "../../../internal/browser-realization/native-effects.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
 import { assert_mutation_publication_available, begin_mutation_publication } from "../lifecycle/mutation-publication.js";
 import { content_target_for_owner, restore_dom_children, prepare_terminal_dom, capture_dom_placement } from "../lifecycle/mutation-dom.js";
@@ -23,7 +24,7 @@ import {
 } from "../lifecycle/document-binding-state.js";
 import { release_node_parent, release_subtree_ownership } from "../lifecycle/graph-ownership.js";
 import { dispose_node_deep } from "../utils/dispose-node.js";
-import { reconcile_browser_realization_children } from "../../../internal/browser-realization/browser-realization-dom.js";
+import { capture_owned_native_position, plan_mounted_browser_owner, prepare_precise_browser_children, reconcile_browser_realization_children } from "../../../internal/browser-realization/browser-realization-dom.js";
 import {
   notify_livetree_realizations_internal,
   default_livetree_runtime,
@@ -302,31 +303,49 @@ function mutate_text(node: HsonNode, value: Primitive, kind: "set" | "add" | "in
   const displaced = previous.filter((item): item is HsonNode => is_Node(item) && !next.includes(item));
   const prior = node.$_content, element = content_target_for_owner(node);
   const oldDom = element ? Array.from(element.childNodes) : [];
+  const before = plan_mounted_browser_owner(node);
+  const after = before === undefined ? undefined : plan_mounted_browser_owner(node,
+    { ...node, $_content: [{ ...bucket, $_content: next }] });
+  const owns = capture_owned_native_position(node);
+  const precise = before === undefined || after === undefined ? undefined
+    : prepare_precise_browser_children(before, after, owns, runtime);
+  const effects = new NativeEffects();
+  const assertCurrent = (): void => {
+    assert_livetree_node_active(node, "text." + kind);
+    if (!owns()) throw new Error("LiveTree text subject lost its qualified native placement.");
+  };
   let restoreDisplaced: (() => void) | undefined;
   const placement = capture_dom_placement(displaced.flatMap(root => collect_subtree_nodes(root, "pre")));
   const endPublication = begin_mutation_publication([node, bucket, leaf], [...placement.containers, ...(element ? [element] : [])]);
   try {
     try {
-      restoreDisplaced = prepare_terminal_dom(displaced);
+      if (precise === undefined) restoreDisplaced = prepare_terminal_dom(displaced);
+      else precise.qualify();
       bucket.$_content = next;
       if (!existing) node.$_content = [bucket];
-      if (element) reconcile_browser_realization_children(node, runtime);
+      if (element && precise === undefined) reconcile_browser_realization_children(node, runtime);
       if (!existing) claim_node_parent(bucket, node);
       claim_node_parent(leaf, bucket);
       bind_graph_runtime(bucket, runtime);
+      if (precise !== undefined) {
+        precise.apply(effects, assertCurrent);
+        precise.verify();
+      }
     } catch (cause) {
+      const compensated = effects.compensate(cause);
       bucket.$_content = previous; node.$_content = prior;
       restoreDisplaced?.();
-      if (element) restore_dom_children(element, oldDom);
-      get_dom_for_node(leaf)?.parentNode?.removeChild(get_dom_for_node(leaf)!); unlinkNode(leaf);
+      if (element && precise === undefined) restore_dom_children(element, oldDom);
+      if (precise === undefined) get_dom_for_node(leaf)?.parentNode?.removeChild(get_dom_for_node(leaf)!);
+      unlinkNode(leaf);
       release_node_parent(leaf, bucket);
       if (!existing) release_node_parent(bucket, node);
       release_nodes_runtime(existing ? [leaf] : [leaf, bucket], runtime);
-      throw cause;
+      throw compensated;
     }
     for (const root of displaced) {
       release_node_parent(root, bucket);
-      dispose_node_deep(root, runtime, false, true); release_subtree_ownership(root);
+      dispose_node_deep(root, runtime, false, precise === undefined ? true : "preserve"); release_subtree_ownership(root);
     }
   } finally { endPublication(); }
   if (element) notify_livetree_realizations_internal(runtime);

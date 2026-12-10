@@ -1,0 +1,238 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { build } from "esbuild";
+import { readFile } from "node:fs/promises";
+import { Hson, hsonLiveHost, hsonLiveMap } from "../src/index.ts";
+import { start_node_application_host } from "../src/api/livehost/node/index.ts";
+import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
+import { deck } from "../tests/fixtures/hson-queries-deck.mts";
+import { withChrome } from "./pilot/chrome.mjs";
+
+// Run the ordinary SSR bootstrap. Intercept the asset in Chrome and expose only
+// the result for assertions. The host's installed asset stays untouched.
+async function observingBootstrap() {
+  const bundled = await build({ entryPoints: ["src/api/continuation/hosted-bootstrap.ts"], bundle: true,
+    format: "esm", target: "es2022", platform: "browser", write: false, plugins: [{
+      name: "native-placement-observations", setup(builder) {
+        builder.onLoad({ filter: /hosted-bootstrap\.ts$/ }, async ({ path }) => {
+          const source = await readFile(path, "utf8");
+          const hook = ".catch(report_failure);";
+          assert.equal(source.split(hook).length, 2);
+          return { loader: "ts", contents:
+            'import { nativePlacementProbe, standalonePlacement } from "../../../tests/browser/native-placement.mjs";\n'
+            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, standalonePlacement })).catch(report_failure);") };
+        });
+      },
+    }],
+  });
+  return Buffer.from(bundled.outputFiles[0].contents).toString("base64");
+}
+
+const fixture = { ...deck, components: { ...deck.components, parts: { ...deck.components.parts,
+  navigation: { ...deck.components.parts.navigation, document: Hson.document`
+    <nav @:nav hson:part id="navigation" <button id="next" event:click "Next"/>
+      <form <input id="draft" value="base"/>/> "neighbor"/>` },
+} }, page: { ...deck.page, document: Hson.document`
+  <html <head <title "Deck"/>/> <body <main @:page id="page"
+    <hson-part @:current at=components/slide slide:data=?{presentation/activeSlide}/>
+    <hson-part @:navigation at=components/navigation/>
+    <aside id="side" "side"/>
+  />/>/>` } };
+
+const counter = {
+  tally: { access: "private", json: 0 },
+  controls: { access: "private", parts: { counter: {
+    document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
+    events: { increment: Hson.event`<hson:event on:click host:INCREMENT <>>` },
+  } } },
+  page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part at=controls/counter/>/>/>` },
+};
+
+async function serve(isCounter) {
+  const locus = hsonLiveMap.locus.create(isCounter ? counter : fixture,
+    { authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }) });
+  let calls = 0, session;
+  const action = isCounter ? "INCREMENT" : "NEXT_SLIDE";
+  const app = hsonLiveHost.create({ name: isCounter ? "placement-counter" : "placement-deck", actions: {
+    [action]: { target: "locus", authorize({ session: current }) { session = current.sessionId; return true; },
+      handler({ stage, data }) {
+        calls++;
+        const name = isCounter ? "tally" : "deckState", key = isCounter ? [] : ["currentSlide"];
+        stage.data.must(name).at(key).set(data.must(name).snap(key) + 1);
+      } },
+    READ_BLOCK: { target: "locus", authorize: () => true, handler() {} },
+    INVALID_SLIDE: { target: "locus", authorize: () => false, handler() {} },
+    DENIED_SLIDE: { target: "locus", authorize: () => false, handler() {} },
+  } });
+  app.bind(locus);
+  app.GET("/page", locus.doc.must("page"));
+  const host = await start_node_application_host({ applications: [app], host: "127.0.0.1", port: 0 });
+  return { url: host.httpUrl + "/page", locus, calls: () => calls,
+    revoke() { assert.equal(locus.session.get(session)?.revoke(), true); },
+    async dispose() { await host.dispose(); await app.dispose(); locus.dispose(); } };
+}
+
+await test("Native Chrome precise placement, compensation and hosted withdrawal", async () => {
+  const asset = await observingBootstrap();
+  const completed = [];
+  const chrome = await withChrome(async ({ command, evaluate, until, events }) => {
+    const requests = [];
+    events.set("Fetch.requestPaused", requests);
+    await command("Page.enable");
+    const mount = async app => {
+      await command("Fetch.enable", { patterns: [{ urlPattern: "*bootstrap-*.js" }] });
+      await command("Page.navigate", { url: app.url });
+      await until("document.querySelector('[data-hson-ignition]') !== null", "ordinary SSR did not reach bootstrap");
+      for (let attempt = 0; !requests.length && attempt < 100; attempt++) {
+        await evaluate("new Promise(resolve => setTimeout(resolve, 20))");
+      }
+      assert.equal(requests.length, 1);
+      await command("Fetch.fulfillRequest", { requestId: requests.shift().requestId, responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "text/javascript" }], body: asset });
+      await command("Fetch.disable");
+      await until("!!globalThis.nativePlacementMount", "ordinary bootstrap did not publish the mount");
+    };
+    const using = async (isCounter, run) => {
+      const app = await serve(isCounter);
+      try { await mount(app); await run(app); }
+      finally { await command("Page.navigate", { url: "about:blank" }); await app.dispose(); }
+    };
+    const settle = revision => until(`nativePlacementMount.echo.sync.appliedRev === ${revision}`, "receiver did not settle");
+    await using(true, async app => {
+      assert.equal(await evaluate("standalonePlacement()"), true);
+      completed.push("standalone");
+      await evaluate(`globalThis.inc = document.querySelector('#inc'); globalThis.countText = document.querySelector('#count').firstChild;
+        inc.focus(); globalThis.tallyMutations = []; globalThis.tallyObserver = new MutationObserver(batch => tallyMutations.push(...batch));
+        tallyObserver.observe(inc.parentNode, { subtree: true, childList: true, characterData: true }); true`);
+      const { x, y } = await evaluate("(() => { const r = inc.getBoundingClientRect(); return { x: r.x+r.width/2, y: r.y+r.height/2 }; })()");
+      for (const type of ["mousePressed", "mouseReleased"]) await command("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      await settle(1);
+      assert.equal(await evaluate(`document.activeElement === inc && inc === document.querySelector('#inc')
+        && countText === document.querySelector('#count').firstChild && countText.data === '1'
+        && nativePlacementMount.mirror.sourceRevision === 1
+        && tallyMutations.some(record => record.type === 'characterData')
+        && tallyMutations.every(record => record.type !== 'childList')`), true);
+      assert.equal(app.calls(), 1);
+      completed.push("counter");
+    });
+
+    await using(false, async app => {
+      await evaluate(`globalThis.probe = nativePlacementProbe(); const draft = document.querySelector('#draft');
+        draft.focus(); draft.select(); true`);
+      await command("Input.insertText", { text: "user draft" });
+      const prepareCaret = () => evaluate(`document.querySelector('#draft').setSelectionRange(1,4,'backward'); probe.arm('caret'); true`);
+      const insert = id => parse_authored_document_library(`<aside id="${id}" "new"/>`).root.$_content[0];
+      const check = async (name, arm, change, verify) => {
+        await arm();
+        const before = await evaluate("probe.snapshot()");
+        await app.locus.stage(change);
+        await settle(app.locus.rev);
+        const after = await evaluate("probe.snapshot()");
+        const failure = after.cursors[1] === "failed" && await evaluate(`(() => {
+          const errors = e => !e ? [] : [e.message, ...errors(e.cause), ...(e.errors ?? []).flatMap(errors)];
+          return errors(nativePlacementMount.mirror.failure);
+        })()`);
+        assert.deepEqual(after.cursors, [app.locus.rev, "active", app.locus.rev], failure ? JSON.stringify(failure) : name);
+        assert.deepEqual(after.same, [true, true, true, true], name);
+        assert.equal(after.attached && !after.removedTracked, true, name);
+        assert.equal(after.focus, before.focus, name);
+        assert.deepEqual(after.range, before.range, name);
+        assert.deepEqual(after.form, before.form, name);
+        assert.deepEqual(after.events, [], name);
+        assert.equal(after.css, true, name);
+        assert.deepEqual(await evaluate("probe.fire()"), ["bound", "tree", "independent"], name);
+        verify(after);
+        completed.push(name);
+      };
+      const doc = writer => writer.doc.must("page");
+      await check("before", prepareCaret, writer => doc(writer).at([1,0]).asElement().insert(1, insert("before")),
+        after => assert.deepEqual(after.children, [[[], ["before"]]]));
+      await check("after", prepareCaret, writer => doc(writer).at([1,0]).asElement().insert(3, insert("after")),
+        after => assert.deepEqual(after.children, [[[], ["after"]]]));
+      await check("remove", prepareCaret, writer => doc(writer).at([1,0,4]).delete(),
+        after => assert.deepEqual(after.children, [[["side"], []]]));
+      const prepareRange = () => evaluate("probe.arm('range'); true");
+      await check("adjacent text", prepareRange, writer => doc(writer).at([1,0,2,2]).asText().replace("updated neighbor"),
+        after => { assert.deepEqual(after.children, []); assert.equal(after.char, 1); });
+      await check("attributes", prepareRange, writer => doc(writer).at([1,0,2]).asElement().attrs.set("title", "fresh"),
+        after => assert.deepEqual(after.attrs, ["title"]));
+      await check("replacement", prepareRange, writer => writer.data.must("deckState").at(["currentSlide"]).set(1),
+        after => { assert.equal(after.children.length, 1); assert.equal(after.title, "Hson"); });
+      await evaluate(`document.querySelector('#draft').focus(); document.querySelector('#draft').setSelectionRange(1,4,'backward'); probe.arm('caret'); true`);
+      await command("Input.imeSetComposition", { text: "かな", selectionStart: 2, selectionEnd: 2 });
+      assert.ok((await evaluate("probe.snapshot()")).events.some(([type, trusted]) => type === "compositionstart" && trusted));
+      await check("replacement during composition", () => evaluate("probe.arm('caret'); true"),
+        writer => writer.data.must("deckState").at(["currentSlide"]).set(2),
+        after => assert.equal(after.title, "H.S.O.N"));
+      await command("Input.imeSetComposition", { text: "漢字", selectionStart: 2, selectionEnd: 2 });
+      await command("Input.insertText", { text: "確" });
+      const follow = (await evaluate("probe.snapshot()")).events;
+      assert.ok(follow.some(([type, trusted]) => type === "compositionupdate" && trusted));
+      assert.ok(follow.every(([type]) => type !== "compositionstart" && type !== "blur"));
+      await evaluate("probe.close(); true");
+    });
+
+    await using(false, async app => {
+      await evaluate("globalThis.probe = nativePlacementProbe(); globalThis.fault = probe.fault('disposal'); true");
+      await app.locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(1));
+      await until("nativePlacementMount.mirror.status === 'disposed'", "native callback disposal did not close the mount");
+      const state = await evaluate("probe.snapshot()");
+      assert.equal(app.locus.rev, 1);
+      assert.equal(state.cursors[2], 0);
+      assert.equal(state.hidden, true);
+      assert.deepEqual(await evaluate("probe.fire()"), ["independent"]);
+      await evaluate("fault.restore(); true");
+      completed.push("disposal during placement");
+    });
+    for (const fault of ["before", "after", "inverse", "displaced", "reentrant"]) await using(false, async app => {
+      await evaluate(`globalThis.probe = nativePlacementProbe(); globalThis.fault = probe.fault(${JSON.stringify(fault)});
+        probe.arm('caret'); true`);
+      assert.deepEqual(await evaluate("nativePlacementMount.echo.action('NEXT_SLIDE').then(r => [r.type, r.completionRev])"), ["ack", 1]);
+      await settle(1);
+      const state = await evaluate("probe.snapshot()");
+      assert.deepEqual(state.cursors, [1, "failed", 0], fault);
+      assert.equal(app.locus.rev, 1);
+      assert.equal(state.removedTracked, false);
+      const details = await evaluate("fault.result()");
+      assert.equal(details.calls, fault === "displaced" ? 0 : 1, fault);
+      if (fault === "before" || fault === "displaced") assert.deepEqual(state.children, [], fault);
+      if (fault === "after" || fault === "reentrant") { assert.equal(state.children.length, 2); assert.equal(state.title, "view == state"); }
+      if (fault === "inverse") {
+        assert.equal(details.inverse, 1); assert.equal(state.title, "Hson");
+        assert.ok(details.errors.includes("native primary inverse") && details.errors.includes("native inverse refused"));
+      }
+      if (fault === "displaced") assert.equal(details.displaced, true);
+      if (fault === "reentrant") assert.deepEqual(details.hostileCallbackCalls, ["independent"]);
+      assert.equal(state.hidden, true);
+      assert.deepEqual(await evaluate("probe.fire()"), ["independent"]);
+      await evaluate("document.querySelector('#next').click(); fault.restore(); true");
+      {
+        await evaluate(`globalThis.independent = document.createComment('outside managed ownership');
+          document.documentElement.append(independent); true`);
+        if (fault === "inverse") await evaluate(`globalThis.failedWithdrawal = 0;
+          const root = document.documentElement, remove = root.removeChild;
+          root.removeChild = function(child) {
+            if (child === document.body && failedWithdrawal++ === 0) throw Error("body withdrawal refused");
+            return remove.call(this, child);
+          };
+          globalThis.reportError = () => {}; true`);
+        app.revoke();
+        await until("nativePlacementMount.mirror.status === 'disposed'", "failed hosted mount did not withdraw");
+        if (fault === "inverse") {
+          assert.equal(await evaluate(`failedWithdrawal === 1 && !!document.querySelector('#page')
+            && getComputedStyle(document.documentElement).display === 'none'
+            && !document.querySelector('style[data-hson-managed-document-css]')`), true);
+          await evaluate("delete document.documentElement.removeChild; nativePlacementMount.dispose(); true");
+        }
+        assert.equal(await evaluate(`independent.parentNode === document.documentElement
+          && !document.querySelector('#page') && !document.querySelector('#navigation')
+          && !document.querySelector('style[data-hson-managed-document-css]')`), true);
+        assert.deepEqual(await evaluate("probe.fire()"), ["independent"]);
+      }
+      assert.equal(app.calls(), 1);
+      completed.push("fault " + fault);
+    });
+  });
+  assert.equal(completed.length, 15);
+  console.log(JSON.stringify({ witness: "precise native placement", ...chrome, completed }));
+});

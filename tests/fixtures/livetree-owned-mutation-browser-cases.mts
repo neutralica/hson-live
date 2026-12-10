@@ -71,22 +71,24 @@ export function owned_mutation_browser_cases(): number {
     host.append(branch); must(dom.firstChild === native, "retry did not reuse native Element"); host.remove();
   });
   check("factory batches do not publish earlier identities on failure", () => {
-    const host = new LiveTree(n("main")), dom = mount(host), before = accounting(host), original = dom.replaceChildren;
+    const host = new LiveTree(n("main")), dom = mount(host), before = accounting(host), original = dom.insertBefore;
     rejects(() => host.create.tags(["p", "xmlbad"] as never)); must(accounting(host) === before, "invalid names published");
-    dom.replaceChildren = () => { throw new Error("injected factory attachment failure"); };
+    dom.insertBefore = () => { throw new Error("injected factory attachment failure"); };
     try { rejects(() => host.create.tags(["p", "i"])); must(accounting(host) === before && dom.childNodes.length === 0, "factory batch leaked"); }
-    finally { dom.replaceChildren = original; }
+    finally { dom.insertBefore = original; }
     const children = host.create.tags(["p", "i"]).array(); must(children.length === 2 && children[0]!.quid !== children[1]!.quid, "valid factory identity"); host.remove();
   });
   check("fallible detach/remove native cleanup is atomic with listeners and resources", () => {
     for (const operation of ["detach", "remove"] as const) {
       const host = new LiveTree(n("main", n("_hson_elem", n("button")))), dom = mount(host), child = host.find.must.byTag("button"), native = child.dom.el()!;
       let clicks = 0, disposed = 0; child.listen.onClick(() => clicks++); child.events.on("dispose", () => disposed++);
-      const before = host.node, account = accounting(host), original = native.remove;
-      native.remove = () => { throw new Error("injected native cleanup failure"); };
+      const before = host.node, account = accounting(host), original = native.remove, removeChild = dom.removeChild;
+      const refuse = () => { throw new Error("injected native cleanup failure"); };
+      if (operation === "detach") native.remove = refuse;
+      else dom.removeChild = refuse;
       try { rejects(() => child[operation]()); must(JSON.stringify(host.node) === JSON.stringify(before) && accounting(host) === account, "cleanup changed owner");
         must(!child.isDisposed && dom.firstChild === native, "failed cleanup retired or unmounted"); native.dispatchEvent(new Event("click")); must(clicks === 1 && disposed === 0, "failed cleanup released resources");
-      } finally { native.remove = original; }
+      } finally { native.remove = original; dom.removeChild = removeChild; }
       child[operation](); must(subject_for_tree(host).$_content.length === 0, "last relationship remains"); if (operation === "detach") { host.append(child); must(dom.firstChild === native, "detached reuse lost native identity"); }
       host.remove(); child.remove();
     }

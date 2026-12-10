@@ -139,7 +139,7 @@ for (const phase of ["capture", "snapshot names", "snapshot value", "namespace",
       if (phase === "set") f.el.setAttribute = function(name, value) { callback(); FakeElement.prototype.setAttribute.call(this, name, value); };
       if (phase === "remove") f.el.removeAttribute = function(name) { callback(); FakeElement.prototype.removeAttribute.call(this, name); };
       if (phase === "restore") {
-        f.el.setAttribute = () => { throw original; };
+        f.el.setAttribute = function(name, value) { FakeElement.prototype.setAttribute.call(this, name, value); throw original; };
         f.prototype.setAttribute = function(name, value) { callback(); FakeElement.prototype.setAttribute.call(this, name, value); };
         assert.throws(() => f.tree.attrs.replace(values), error => error === original); f.unchanged();
       } else {
@@ -166,7 +166,10 @@ for (const phase of ["capture", "snapshot", "set", "remove"]) check(`${phase}: c
     if (phase === "remove") f.el.removeAttribute = function(name) { FakeElement.prototype.removeAttribute.call(this, name); remap(); };
     assert.throws(() => f.tree.attrs.replace(values), /correspondence changed|restoration failed/);
     assert.deepEqual(f.tree.node, f.before); assert.equal(f.tree.dom.el(), replacement); assert.equal(replacement.attrs.size, 0);
-    assert.deepEqual([...f.el.attrs].sort(), [...f.attrs].sort());
+    const previous = new Map(f.attrs);
+    if (phase === "set") { previous.set("a", "rejected"); previous.delete("b"); previous.delete("c"); }
+    if (phase === "remove") previous.delete("b");
+    assert.deepEqual([...f.el.attrs].sort(), [...previous].sort());
     link_node_to_el(f.subject, f.el as unknown as Element);
     f.el.setAttribute = FakeElement.prototype.setAttribute; f.el.removeAttribute = FakeElement.prototype.removeAttribute;
     f.el.getAttribute = FakeElement.prototype.getAttribute;

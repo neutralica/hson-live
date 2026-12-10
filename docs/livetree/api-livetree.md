@@ -598,6 +598,12 @@ tree.form.setSelected(value, opts?)
 tree.form.getSelected()
 ```
 
+Standalone form setters operate on current native properties. In a Document
+binding, the sync and async `setValue` and `setChecked` methods author
+attributes. Inputs reflect these as defaults and follow the browser's dirty
+state rules. Textarea defaults come from child text and select defaults from
+the options' `selected` attributes. Bound `setSelected` rejects.
+
 Form options:
 
 ```ts

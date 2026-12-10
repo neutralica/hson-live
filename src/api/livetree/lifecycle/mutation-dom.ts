@@ -1,8 +1,9 @@
+import { write_native_attribute, type NativeEffects } from "../../../internal/browser-realization/native-effects.js";
 import { browser_realization_content_target } from "../../../internal/browser-realization/browser-realization-dom.js";
 import { prepare_native_listener_release } from "../managers/listener-builder.js";
 import { runtime_for_node, default_livetree_runtime, type LiveTreeRuntime } from "../runtime/livetree-runtime.js";
 import type { HsonNode } from "../../../core/types.js";
-import { get_dom_for_node, get_el_for_node } from "../utils/node-map-helpers.js";
+import { get_dom_for_node, get_el_for_node, get_node_for_dom } from "../utils/node-map-helpers.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
 import { HSON_QUID_MARKUP_NAME } from "../quid/data-quid.js";
 
@@ -85,4 +86,27 @@ export function prepare_terminal_dom(roots: readonly HsonNode[], runtime: LiveTr
     restoreListeners = prepare_native_listener_release(nodes, runtime);
   } catch (cause) { restore(); throw cause; }
   return restore;
+}
+
+
+/** Stage terminal resources after a qualified placement has retired the roots.
+ * Descendants remain in the detached subtree until their runtime ownership ends. */
+export function prepare_precise_retirement(
+  roots: readonly HsonNode[], runtime: LiveTreeRuntime, effects: NativeEffects, assertCurrent: () => void,
+  canCompensate: () => boolean, onListenerWrite: () => void,
+): () => void {
+  const nodes = roots.flatMap(root => collect_subtree_nodes(root, "post"));
+  for (const node of nodes) {
+    const element = get_el_for_node(node);
+    if (element === undefined) continue;
+    const parent = element.parentNode, document = element.ownerDocument;
+    write_native_attribute(effects, element, HSON_QUID_MARKUP_NAME, null,
+      () => canCompensate() && get_node_for_dom(element) === node && element.parentNode === parent
+        && element.ownerDocument === document && !element.isConnected);
+    assertCurrent();
+  }
+  return prepare_native_listener_release(nodes, runtime, () => {
+    onListenerWrite();
+    assertCurrent();
+  }, canCompensate);
 }

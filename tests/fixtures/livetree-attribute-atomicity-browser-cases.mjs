@@ -129,7 +129,7 @@ export async function attribute_atomicity_browser_cases(check) {
       if (phase === "set") el.setAttribute = function(name, value) { callback(); set.call(this, name, value); };
       if (phase === "remove") el.removeAttribute = function(name) { callback(); prototype.removeAttribute.call(this, name); };
       if (phase === "restore") {
-        el.setAttribute = () => { throw new Error("force recovery"); };
+        el.setAttribute = function(name, value) { set.call(this, name, value); throw new Error("force recovery"); };
         prototype.setAttribute = function(name, value) { callback(); set.call(this, name, value); };
       }
       try {
@@ -145,7 +145,7 @@ export async function attribute_atomicity_browser_cases(check) {
     const f = fixture(), replacement = document.createElement("button"), native = f.el.setAttribute;
     f.el.setAttribute = function(name, value) { native.call(this, name, value); link_node_to_el(f.subject, replacement); };
     rejected(() => f.tree.attrs.replace({ a: "rejected" }));
-    equal(canonical(f.tree), f.before); equal(attrs(f.el), f.native); equal(replacement.attributes.length, 0);
+    equal(canonical(f.tree), f.before); equal(f.el.getAttribute("a"), "rejected"); equal(replacement.attributes.length, 0);
     must(f.tree.dom.el() === replacement, "test remapping did not occur");
     link_node_to_el(f.subject, f.el); delete f.el.setAttribute;
     f.tree.attrs.set("later", "valid"); equal(f.el.getAttribute("a"), "before"); f.tree.remove();

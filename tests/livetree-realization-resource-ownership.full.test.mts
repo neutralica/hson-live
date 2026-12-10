@@ -55,6 +55,8 @@ class RuntimeElement {
   readonly listeners = new Map<string, Set<ListenerRecord>>();
   readonly attrs = new Map<string, string>();
 
+  constructor(readonly localName: string) {}
+
   addEventListener(
     type: string,
     listener: EventListenerOrEventListenerObject | null,
@@ -91,12 +93,13 @@ class RuntimeElement {
   replaceChildren(): void {}
   setAttribute(name: string, value: string): void { this.attrs.set(name, value); }
   getAttribute(name: string): string | null { return this.attrs.get(name) ?? null; }
+  getAttributeNames(): string[] { return [...this.attrs.keys()]; }
   removeAttribute(name: string): void { this.attrs.delete(name); }
   remove(): void { this.isConnected = false; }
 }
 
 function attach(node: HsonNode): RuntimeElement {
-  const target = new RuntimeElement();
+  const target = new RuntimeElement(node.$_tag);
   link_node_to_el(node, target as unknown as Element);
   return target;
 }
@@ -252,10 +255,14 @@ await check("compatible Mirror reuse preserves resources on the same exact subje
   const tree = _create_livetree_for_runtime_test(runtime, original).adoptRoots(retained_historic_root(binding.tree));
   const acquired = tree.quid;
   const target = attach(original);
+  target.setAttribute("hson:quid", acquired);
   let calls = 0;
   tree.listen.onClick(() => { calls += 1; });
 
   map.document.attrs.set(path(0, 0), "title", "same");
+  assert.equal(binding.status, "active");
+  assert.equal(binding.sourceRevision, 1);
+  assert.equal(target.getAttribute("title"), "same");
   assert.equal(raw_node(retained_subject(binding.tree), [0, 0]), original);
   assert.equal(typeof acquired, "string");
   assert.equal(get_el_for_node(original), target);

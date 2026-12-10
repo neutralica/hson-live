@@ -1,3 +1,8 @@
+import type { IncrementalNativeFailure } from "../../internal/browser-realization/native-effects.js";
+import { collect_subtree_nodes } from "../livetree/utils/subtree-traversal.js";
+import { get_dom_for_node, get_node_for_dom } from "../livetree/utils/node-map-helpers.js";
+import { runtime_for_node, subject_for_tree } from "../livetree/runtime/livetree-runtime.js";
+import { lower_browser_attribute_value } from "../../internal/browser-realization/browser-realization-plan.js";
 import { prepare_portable_native_handoff } from "./continuation.portable.js";
 import { capture_startup_dom } from "./continuation.startup-dom.js";
 import type { ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
@@ -192,8 +197,54 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   let restoreDom: (() => void) | undefined;
   let stopActivation: (() => void) | undefined;
   let stopTerminal: (() => void) | undefined;
+  let qualifyCss: ((assertCurrent: () => void) => void) | undefined;
+  let qualifyEvents: ((assertCurrent: () => void) => void) | undefined;
   let stopRetirement: (() => void) | undefined;
-  let published = false, closing = false, disposed = false, suspended = false, withdrawn = false;
+  let published = false, closing = false, disposing = false, suspended = false, withdrawn = false;
+  let cleanup: (() => void)[] | undefined, nativeFailure: IncrementalNativeFailure | undefined;
+  let withdrawal: (() => void) | undefined;
+  let releaseConcealment: (() => void) | undefined;
+  const rootDocument = root.ownerDocument, rootParent = root.parentNode;
+  const admittedTopLevel = Array.from(root.childNodes);
+  const initialRootAttrs = new Set(root.getAttributeNames());
+  const canRealize = (): boolean => !closing && !withdrawn && !prepared.grantInvalidated()
+    && root.ownerDocument === rootDocument && root.parentNode === rootParent;
+  const canDispatch = (): boolean => published && canRealize() && reflect?.status === "active"
+    && echo.sync.status === "caught_up" && reflect.sourceRevision === resolved.selected.rev;
+  const conceal = (): void => {
+    const html = rootDocument.defaultView?.HTMLElement;
+    if (html === undefined || !(root instanceof html)) return;
+    const style = root.style;
+    if (releaseConcealment === undefined) {
+      const prior = style.getPropertyValue("display"), priority = style.getPropertyPriority("display");
+      const hadStyle = root.hasAttribute("style");
+      releaseConcealment = () => {
+        if (style.getPropertyValue("display") !== "none" || style.getPropertyPriority("display") !== "important") return;
+        if (prior) style.setProperty("display", prior, priority);
+        else style.removeProperty("display");
+        if (!hadStyle && root.getAttribute("style") === "") root.removeAttribute("style");
+      };
+    }
+    style.setProperty("display", "none", "important");
+    if (style.getPropertyValue("display") !== "none" || style.getPropertyPriority("display") !== "important") {
+      throw new Error("Could not conceal hosted Document output.");
+    }
+  };
+  const onRealizationFailure = (failure?: IncrementalNativeFailure): void => {
+    nativeFailure = failure;
+    if (!published || closing || browser === undefined) return;
+    if (disposeInteractions !== undefined) {
+      // Keep this release reachable for a later withdrawal if native cleanup fails.
+      const release = disposeInteractions;
+      queueMicrotask(() => { try { release(); } catch { /* Disposal will retry pending releases. */ } });
+    }
+    if (failure?.verifiedPrior !== true || prepared.grantInvalidated()) conceal();
+    else queueMicrotask(() => {
+      if (!closing) {
+        try { conceal(); } catch (cause) { globalThis.reportError?.(cause); }
+      }
+    });
+  };
   const hide = (event: PageTransitionEvent): void => {
     if (closing) return;
     if (!published) context.cancel(new Error("Hosted Document navigation cancelled startup."));
@@ -210,10 +261,13 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     }
   };
   const releaseBrowserObservers = (): void => {
-    stopTerminal?.();
-    stopRetirement?.();
-    browser?.view.removeEventListener("pagehide", hide);
-    browser?.view.removeEventListener("pageshow", show);
+    const failures: unknown[] = [];
+    for (const release of [stopTerminal, stopRetirement,
+      () => browser?.view.removeEventListener("pagehide", hide),
+      () => browser?.view.removeEventListener("pageshow", show)]) {
+      try { release?.(); } catch (cause) { failures.push(cause); }
+    }
+    if (failures.length) throw new AggregateError(failures, "Hosted lifecycle observer release did not finish.");
   };
   function closeBrowserMount(): void {
     if (closing) return;
@@ -223,36 +277,105 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     // current transaction. Fence Events now, then release at its boundary.
     queueMicrotask(() => {
       try { disposeMount(); }
-      catch {
-        try { console.warn("[HSON hosted Document] Could not completely release the hosted Document."); }
+      catch (cause) {
+        try { globalThis.reportError?.(cause); }
         catch { /* Reporting is outside disposal. */ }
       }
     });
   }
-  function withdrawReceivedDocument(): void {
-    root.replaceChildren();
-    for (const attribute of Array.from(root.attributes)) root.removeAttributeNode(attribute);
+  function prepareWithdrawal(): () => void {
+    const runtime = reflect === undefined ? undefined : runtime_for_tree(reflect.tree);
+    const managed = new Set<Node>(admittedTopLevel);
+    for (const child of Array.from(root.childNodes)) {
+      const subject = get_node_for_dom(child);
+      if (subject !== undefined && runtime_for_node(subject) === runtime) managed.add(child);
+    }
+    const attrs = new Set(initialRootAttrs);
+    const rootSubject = reflect === undefined ? undefined : subject_for_tree(reflect.tree);
+    if (rootSubject !== undefined) for (const subject of collect_subtree_nodes(rootSubject, "pre")) {
+      const native = get_dom_for_node(subject);
+      if (native !== undefined && native !== root && native.isConnected
+        && get_node_for_dom(native) === subject && runtime_for_node(subject) === runtime) managed.add(native);
+    }
+    for (const [node, subject] of nativeFailure?.unresolvedNative?.nodes ?? []) {
+      const owner = get_node_for_dom(node);
+      if (owner === undefined || owner === subject) managed.add(node);
+    }
+    for (const [name, value] of Object.entries(rootSubject?.$_attrs ?? {})) {
+      const lowered = lower_browser_attribute_value(name, value, "html");
+      if (lowered !== undefined) attrs.add(lowered.name);
+    }
+    const unresolvedAttrs = nativeFailure?.unresolvedNative?.attrs?.get(root);
+    return () => {
+      const failures: unknown[] = [];
+      const attempt = (run: () => void): void => { try { run(); } catch (cause) { failures.push(cause); } };
+      attempt(conceal);
+      const connected = [...managed].filter(node => node.isConnected || node.parentNode === root);
+      for (const native of connected) {
+        if (connected.some(parent => parent !== native && parent.contains(native))) continue;
+        attempt(() => {
+          const subject = get_node_for_dom(native);
+          if (subject !== undefined && runtime_for_node(subject) !== runtime) {
+            throw new Error("Withdrawn native material is claimed by another realization.");
+          }
+          if (native.parentNode === root || native.isConnected) native.parentNode?.removeChild(native);
+        });
+      }
+      if ([...managed].some(native => native.isConnected || native.parentNode === root)) {
+        failures.push(new Error("Managed native output remains connected after withdrawal."));
+      }
+      for (const [name, value] of unresolvedAttrs ?? []) {
+        if (value !== null && root.getAttribute(name) === value) attrs.add(name);
+      }
+      for (const name of attrs) {
+        // Keep concealment through the final call if any material remains.
+        if (name === "style" && failures.length) continue;
+        attempt(() => {
+          root.removeAttribute(name);
+          if (root.hasAttribute(name)) throw new Error("A withdrawn native attribute remains present.");
+        });
+      }
+      if (failures.length === 0) attempt(() => releaseConcealment?.());
+      if (failures.length) {
+        attempt(conceal);
+        throw new AggregateError(failures, "Hosted Document withdrawal was incomplete.");
+      }
+    };
   }
   function disposeMount(): void {
-    if (disposed) return;
-    disposed = true;
+    if (disposing || cleanup?.length === 0) return;
+    if (browser !== undefined && published && !closing && reflect?.status === "active"
+      && reflect.sourceRevision !== resolved.selected.rev) {
+      // Mirror still owns its in-flight graph reservation. Fence use and
+      // conceal now, then release runtime ownership after the apply unwinds.
+      closeBrowserMount();
+      conceal();
+      return;
+    }
+    disposing = true;
     closing = true;
     withdrawn ||= browser !== undefined && prepared.grantInvalidated();
     const failures: unknown[] = [];
-    const clean = (run: (() => void) | undefined): void => {
-      try { run?.(); } catch (cause) { failures.push(cause); }
-    };
-    clean(releaseBrowserObservers);
-    clean(stopActivation);
-    clean(disposeInteractions);
-    clean(() => disposeCssBinding?.(browser !== undefined && !withdrawn && reflect?.status === "active"));
-    clean(() => reflect?.dispose());
-    if (browser !== undefined) {
-      clean(() => adoption?.releaseNative(reflect?.tree));
-      if (withdrawn) clean(withdrawReceivedDocument);
-      clean(echo.dispose);
-    }
-    clean(releaseRoot);
+    try {
+      if (cleanup === undefined) {
+        const canLeaveStatic = browser !== undefined && !withdrawn && reflect?.status === "active"
+          && reflect.sourceRevision === resolved.selected.rev;
+        cleanup = [];
+        if (browser !== undefined && !withdrawn && !canLeaveStatic) cleanup.push(conceal);
+        cleanup.push(releaseBrowserObservers, () => stopActivation?.(), () => disposeInteractions?.(),
+          () => disposeCssBinding?.(canLeaveStatic));
+        if (browser !== undefined && withdrawn) {
+          // Capture exact ownership before dropping Mirror or adoption mappings.
+          cleanup.push(() => { withdrawal ??= prepareWithdrawal(); withdrawal(); });
+        }
+        cleanup.push(() => reflect?.dispose());
+        if (browser !== undefined) cleanup.push(() => adoption?.releaseNative(reflect?.tree), echo.dispose);
+      }
+      cleanup = cleanup.filter(run => {
+        try { run(); return false; } catch (cause) { failures.push(cause); return true; }
+      });
+      if (cleanup.length === 0 || !withdrawn) releaseRoot();
+    } finally { disposing = false; }
     if (failures.length) throw new AggregateError(failures, "Hosted continuation disposal failed.");
   }
   try {
@@ -296,6 +419,12 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
         resolved.selected,
         adoption.tree,
         runtime_for_tree(adoption.tree),
+        { canRealize, failed: onRealizationFailure, ownTreeCallbacks: browser !== undefined,
+          qualifyResources: assertCurrent => {
+            qualifyCss?.(assertCurrent);
+            assertCurrent();
+            qualifyEvents?.(assertCurrent);
+          } },
       );
       if (reflect.status !== "active" || reflect.sourceRevision !== revision) {
         throw new Error("Mirror did not establish exact correspondence at the captured revision.");
@@ -313,7 +442,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     });
     try {
       disposeCssBinding = bind_document_css_tree(reflect.tree, resolved.selected,
-        adoption.managedStyles, true, () => reflect!.tree);
+        adoption.managedStyles, true, () => reflect!.tree, () => reflect!.status === "active" && canRealize(),
+        browser === undefined ? undefined : qualify => { qualifyCss = qualify; });
     } catch (cause) {
       throw new DocumentContinuationError("adopt", cause);
     }
@@ -356,6 +486,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           assertStarting();
         }
         const dispatch: InteractionActionDispatcher = async (actionKey, payload) => {
+          if (!canDispatch()) return;
           const outcome = await echo.action(actionKey, payload);
           if (outcome.type === "ack" && outcome.ok === true) return;
           const error = new Error(outcome.error.message, { cause: outcome.error });
@@ -374,7 +505,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           // A retained rollback tree does not authorize live interaction work.
           if (reflect!.status !== "active") throw new Error("Document interaction binding is not active.");
           return reflect!.tree;
-        }, report_hosted_action_failure, () => published && !closing && echo.sync.status === "caught_up");
+        }, report_hosted_action_failure, canDispatch,
+        browser === undefined ? undefined : qualify => { qualifyEvents = qualify; });
       } catch (cause) {
         throw new DocumentContinuationError("interactions", cause);
       }
@@ -419,7 +551,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     try { restoreDom?.(); } catch (failure) { failures.push(failure); }
     try { nativeHandoff?.finish(); } catch (failure) { failures.push(failure); }
     if (browser !== undefined && prepared.grantInvalidated()) {
-      try { withdrawReceivedDocument(); } catch (failure) { failures.push(failure); }
+      try { prepareWithdrawal()(); } catch (failure) { failures.push(failure); }
     }
     releaseRoot();
     try { echo.dispose(); } catch (failure) { failures.push(failure); }

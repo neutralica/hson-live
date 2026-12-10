@@ -28,7 +28,9 @@ function check(name: string, fn: () => void): void {
 class RealmText {
   readonly nodeType = 3;
   parentNode: RealmElement | null = null;
-  public constructor(public data: string) {}
+  public constructor(public data: string, public readonly ownerDocument: RealmDocument) {}
+  get nodeValue(): string { return this.data; }
+  set nodeValue(value: string) { this.data = value; }
   get textContent(): string { return this.data; }
 }
 
@@ -48,7 +50,7 @@ class RealmParser {
 
 class RealmDocument {
   public constructor(public readonly defaultView: Record<string, unknown> | null) {}
-  createTextNode(value: string): RealmText { return new RealmText(value); }
+  createTextNode(value: string): RealmText { return new RealmText(value, this); }
 }
 
 class RealmElement {
@@ -76,6 +78,9 @@ class RealmElement {
     public readonly ownerDocument: RealmDocument,
   ) {}
 
+  get localName(): string { return this.tagName.toLowerCase(); }
+  get firstChild(): RealmText | RealmElement | null { return this.childNodes[0] ?? null; }
+
   addEventListener(type: string, listener: EventListener): void {
     const listeners = this.listeners.get(type) ?? new Set<EventListener>();
     listeners.add(listener);
@@ -93,6 +98,13 @@ class RealmElement {
     child.parentNode = this;
     const index = reference === null ? this.childNodes.length : this.childNodes.indexOf(reference);
     this.childNodes.splice(index < 0 ? this.childNodes.length : index, 0, child);
+  }
+  replaceChild(child: RealmText | RealmElement, retired: RealmText | RealmElement): void {
+    const index = this.childNodes.indexOf(retired);
+    if (index < 0) throw new Error("Missing realm child.");
+    this.childNodes.splice(index, 1, child);
+    child.parentNode = this;
+    retired.parentNode = null;
   }
   removeChild(child: RealmText | RealmElement): void {
     const index = this.childNodes.indexOf(child);
@@ -166,9 +178,11 @@ check("form and text operations narrow locally without ambient constructors or N
     assert.equal(inputTree.form.getValue(), "local");
 
     const host = new RealmElement("MAIN", document);
-    host.appendChild(new RealmText("old"));
     const textTree = mappedTree("main", host);
+    textTree.text.set("old");
+    const original = host.firstChild;
     textTree.text.set("next");
+    assert.notEqual(host.firstChild, original);
     assert.equal((host.childNodes[0] as RealmText).data, "next");
     inputTree.remove();
     textTree.remove();

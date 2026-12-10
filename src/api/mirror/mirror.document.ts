@@ -1,3 +1,7 @@
+import { begin_mutation_publication } from "../livetree/lifecycle/mutation-publication.js";
+import { IncrementalNativeFailure, NativeEffects } from "../../internal/browser-realization/native-effects.js";
+import { capture_owned_native_position } from "../../internal/browser-realization/browser-realization-dom.js";
+import { realize_attrs_replacement } from "../livetree/managers/attr-handle.js";
 import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from "../../internal/browser-realization/document-css-anchors.js";
 import { ELEM_TAG, STR_TAG, VAL_TAG, HSON_META_QUID, ROOT_TAG } from "../../core/constants.js";
 import { canonical_hson_graph_difference } from "../../core/canonical-hson-equal.js";
@@ -60,6 +64,7 @@ import {
   DOCUMENT_MIRROR_NODE_KIND_MISMATCH_ERROR_CODE,
   DOCUMENT_MIRROR_QUID_COLLISION_ERROR_CODE,
   DOCUMENT_MIRROR_UPDATE_FAILED_ERROR_CODE,
+  DOCUMENT_MIRROR_STRUCTURAL_UPDATE_FAILED_ERROR_CODE,
   DOCUMENT_MIRROR_QUID_MISMATCH_ERROR_CODE,
   DOCUMENT_MIRROR_REVISION_GAP_ERROR_CODE,
   DOCUMENT_MIRROR_ROOT_REPLACEMENT_FAILED_ERROR_CODE,
@@ -180,14 +185,16 @@ export function reflect_existing_document_in_runtime(
   map: ReflectableDocumentMap,
   existingTree: LiveTree,
   runtime: LiveTreeRuntime,
+  nativeLifecycle?: Readonly<{ canRealize: () => boolean; failed: (nativeFailure?: IncrementalNativeFailure) => void; ownTreeCallbacks: boolean; qualifyResources: (assertCurrent: () => void) => void }>,
 ): DocumentMirror {
-  return reflect_document_binding_in_runtime(map, runtime, existingTree);
+  return reflect_document_binding_in_runtime(map, runtime, existingTree, nativeLifecycle);
 }
 
 function reflect_document_binding_in_runtime(
   map: ReflectableDocumentMap,
   runtime: LiveTreeRuntime,
   borrowedTree: LiveTree | undefined,
+  nativeLifecycle?: Readonly<{ canRealize: () => boolean; failed: (nativeFailure?: IncrementalNativeFailure) => void; ownTreeCallbacks: boolean; qualifyResources: (assertCurrent: () => void) => void }>,
 ): DocumentMirror {
   if (ACTIVE_DOCUMENT_BINDINGS.has(map)) {
     throw new DocumentMirrorError(
@@ -245,6 +252,16 @@ function reflect_document_binding_in_runtime(
   let currentRevision = capturedRevision;
   let currentFailure: DocumentMirrorError | undefined;
   let updatesApplied = 0;
+  let observing = false;
+  let interrupted = false;
+  let notifyRealizations = false;
+  const canRealize = (): boolean => currentStatus === "active" && (nativeLifecycle?.canRealize() ?? true);
+  const callbackCurrent = (): boolean => {
+    try {
+      return canRealize() && !observing && map.rev === currentRevision
+        && livemap_document_root_for_realization(map.document) === acceptedRoot;
+    } catch { return false; }
+  };
   let wholeCorrespondenceBuilds = 0;
   let incrementalCorrespondenceUpdates = 0;
   let correspondenceEntriesChanged = 0;
@@ -256,6 +273,7 @@ function reflect_document_binding_in_runtime(
   let rootRegistration: DocumentBindingNodeRegistration | undefined;
   // LiveTree removes entries on off(), once, and subject retirement.
   const callbackListeners = new Set<() => void>();
+  const nativeCallbacks = Object.freeze({ canInvoke: callbackCurrent, releases: callbackListeners });
   let listenerDocument: Document | undefined;
   const listenerBinding: DocumentListenerBinding = Object.freeze({
     kind: "document", get realization() { return active_subject_for_tree(tree); }, library: map.document, runtime, listeners: callbackListeners,
@@ -267,7 +285,7 @@ function reflect_document_binding_in_runtime(
       return listenerDocument;
     },
     assertActive() {
-      if (currentStatus !== "active") throw new Error("Document native listener requires an active Mirror.");
+      if (!canRealize()) throw new Error("Document native listener requires an active Mirror.");
       void map.rev;
     },
   });
@@ -295,7 +313,7 @@ function reflect_document_binding_in_runtime(
 
   // Publish the fail-closed state before releasing callbacks so any cleanup
   // reentry observes a terminal binding and cannot delegate another mutation.
-  const fail = (failure: DocumentMirrorError): void => {
+  const fail = (failure: DocumentMirrorError, nativeFailure?: IncrementalNativeFailure): void => {
     if (currentStatus === "failed" || currentStatus === "disposed") return;
     currentFailure = failure;
     currentStatus = "failed";
@@ -306,17 +324,19 @@ function reflect_document_binding_in_runtime(
     offAuthorityPosition = undefined;
     offIdentityParticipant?.();
     offIdentityParticipant = undefined;
-    offRetirement?.();
-    offRetirement = undefined;
-    try { release_callback_listeners(); } catch { /* Preserve the binding failure. */ }
+    const failures: unknown[] = [];
+    try { nativeLifecycle?.failed(nativeFailure); } catch (cause) { failures.push(cause); }
+    try { release_callback_listeners(); } catch (cause) { failures.push(cause); }
+    if (failures.length) currentFailure = new DocumentMirrorError(failure.code, failure.message,
+      new AggregateError([failure, ...failures], "Document realization failure containment was incomplete.", { cause: failure }));
   };
 
   const assert_delegation_ready = (registration: ProjectedRegistration): void => {
     if (currentStatus === "failed") throw currentFailure;
-    if (currentStatus !== "active") {
+    if (!callbackCurrent()) {
       throw new DocumentMirrorError(
         DOCUMENT_MIRROR_UPDATE_FAILED_ERROR_CODE,
-        "Document binding is not active for canonical attribute delegation.",
+        "Document binding is not current for canonical delegation.",
       );
     }
     validate_bound_registration(registration);
@@ -637,6 +657,7 @@ function reflect_document_binding_in_runtime(
     });
     rootRegistration = Object.freeze({
       owner,
+      ...(nativeLifecycle?.ownTreeCallbacks === true ? { nativeCallbacks } : {}),
       canonicalTarget,
       canonicalPath: canonicalTarget.path,
       requireCanonicalIdentity: (): never => {
@@ -675,6 +696,7 @@ function reflect_document_binding_in_runtime(
     let registration: ProjectedRegistration;
     registration = Object.freeze({
       owner,
+      ...(nativeLifecycle?.ownTreeCallbacks === true ? { nativeCallbacks } : {}),
       node,
       canonicalPath: path,
       canonicalTarget,
@@ -1162,9 +1184,7 @@ function reflect_document_binding_in_runtime(
   const attach_callback: AttachDocumentCallback = (path, install) => {
     const assertCurrent = (): void => {
       // An exact restore can replace the accepted graph at the same revision.
-      if (map.rev !== currentRevision
-        || livemap_document_root_for_realization(map.document) !== acceptedRoot
-        || currentStatus !== "active") {
+      if (!callbackCurrent()) {
         throw new Error("Document native listener requires a current browser realization.");
       }
     };
@@ -1172,7 +1192,7 @@ function reflect_document_binding_in_runtime(
     if ("kind" in path) {
       const document = listenerBinding.document;
       if (document === undefined) throw new Error("Document Library has no browser realization.");
-      const sub = install(build_listener(listenerBinding, callbackListeners));
+      const sub = install(build_listener(listenerBinding, callbackListeners, undefined, callbackCurrent));
       try {
         assertCurrent();
         if (listenerBinding.document !== document) throw new Error("Document listener realm changed during registration.");
@@ -1191,7 +1211,7 @@ function reflect_document_binding_in_runtime(
       throw new Error("Document native listener subject changed during registration.");
     }
     const subject = wrap_in_tree(tree, registration.node);
-    const sub = install(build_listener(subject, callbackListeners));
+    const sub = install(build_listener(subject, callbackListeners, undefined, callbackCurrent));
     try {
       if (currentStatus !== "active" || subject.isDisposed || subject.dom.el() !== element) {
         throw new Error("Document native listener realization closed during registration.");
@@ -1429,6 +1449,19 @@ function reflect_document_binding_in_runtime(
       || operation.op === "remove-content"
       || operation.op === "move-content"
       || operation.op === "replace-content");
+    // Accepted-state evidence preserves publication order even when a local
+    // watcher has already queued a successor before this observation begins.
+    // A successor accepted during our native calls invalidates this apply.
+    const admittedRevision = map.rev;
+    const admittedRoot = livemap_document_root_for_realization(map.document);
+    const assertCurrent = (): void => {
+      if (interrupted || !canRealize() || map.rev !== admittedRevision
+        || livemap_document_root_for_realization(map.document) !== admittedRoot
+        || (nativeLifecycle?.ownTreeCallbacks === true && (admittedRevision !== commit.rev || admittedRoot !== evidence.root))) {
+        throw new Error("Accepted Document position changed during native realization.");
+      }
+    };
+    assertCurrent();
     if (hasStructuralOperation) {
       for (const registration of registrations) validate_bound_registration(registration);
       const plan = plan_document_structural_transaction(
@@ -1448,28 +1481,44 @@ function reflect_document_binding_in_runtime(
       let appliedIdentityClaims: readonly LiveMapDocumentIdentityAppliedClaim[] = Object.freeze([]);
       const restoreCorrespondence = capture_correspondence();
       try {
-        apply_document_structural_transaction(plan, () => {
+        const verifyPublished = apply_document_structural_transaction(plan, () => {
           // A moved subject may register against this commit's overlay,
           // so its preflighted runtime QUID must already be present.
           appliedIdentityClaims = identityReservation?.apply() ?? Object.freeze([]);
           reconcile_correspondence_incrementally(commit.ops, evidence.overlay);
           for (const claim of appliedIdentityClaims) refresh_registration_at_path(claim.path, evidence.overlay);
           for (const registration of registrations) validate_bound_registration(registration);
-        });
+        }, assertCurrent, canRealize);
+        if (verifyPublished !== undefined) {
+          // Native Event installation uses the existing public mutation guard.
+          // Qualify owned companions after the graph/native reservation ends
+          // while the observed revision and authoring fence remain latched.
+          try {
+            nativeLifecycle?.qualifyResources(assertCurrent);
+            assertCurrent();
+            verifyPublished();
+          } catch (cause) {
+            throw new IncrementalNativeFailure(false, cause, false);
+          }
+        }
       } catch (cause) {
-        identityReservation?.rollback();
-        restoreCorrespondence();
-        throw cause;
+        const failures: unknown[] = [];
+        if (!(cause instanceof IncrementalNativeFailure) || cause.projectedRestored) {
+          try { identityReservation?.rollback(); } catch (error) { failures.push(error); }
+        }
+        if (currentStatus !== "disposed" && (!(cause instanceof IncrementalNativeFailure) || cause.projectedRestored)) {
+          try { restoreCorrespondence(); } catch (error) { failures.push(error); }
+        }
+        throw new DocumentMirrorError(DOCUMENT_MIRROR_STRUCTURAL_UPDATE_FAILED_ERROR_CODE,
+          "Mounted DOM structural projection failed.", failures.length === 0 ? cause
+            : new AggregateError([cause, ...failures], "Projected correspondence compensation failed.", { cause }));
       }
       currentRevision = commit.rev;
       acceptedRoot = evidence.root;
       updatesApplied += 1;
-      if (plan.affectedOwners.length > 0) notify_livetree_realizations_internal(runtime);
+      notifyRealizations = plan.affectedOwners.length > 0;
       return;
     }
-
-    const appliedIdentityClaims = identityReservation?.apply() ?? Object.freeze([]);
-    for (const claim of appliedIdentityClaims) refresh_registration_at_path(claim.path, evidence.overlay);
 
     const planned = new Map<ProjectedRegistration, CanonicalPublicAttrs>();
     for (const operation of commit.ops) {
@@ -1478,20 +1527,64 @@ function reflect_document_binding_in_runtime(
       validate_bound_registration(registration);
       planned.set(registration, read_document_root_attrs(evidence.root, registration.canonicalTarget));
     }
-
-    for (const [registration, attrs] of planned) {
-      apply_projected_attrs_replacement(registration.node, attrs);
-    }
-    for (const [registration, attrs] of planned) {
-      validate_bound_registration(registration);
-      const projected = read_projected_attrs(registration.node);
-      if (!canonical_public_attrs_equal(projected, attrs)) {
-        throw new DocumentMirrorError(
-          DOCUMENT_MIRROR_UPDATE_FAILED_ERROR_CODE,
-          "Projected attributes do not match the canonical final state.",
-        );
+    const subjects = [...planned].map(([registration, after]) => {
+      const { node } = registration;
+      return { registration, node, stored: node.$_attrs, before: read_projected_attrs(node), after,
+        owns: capture_owned_native_position(node) };
+    });
+    const effects = new NativeEffects();
+    let verifiedPrior = false;
+    const restoreCorrespondence = hasIdentityRegistration ? capture_correspondence() : undefined;
+    const endPublication = begin_mutation_publication(subjects.map(({ node }) => node));
+    try {
+      for (const subject of subjects) {
+        if (!subject.owns()) throw new Error("Projected attribute subject lost its predecessor placement.");
+        validate_dom_attrs(subject.registration, subject.before);
       }
-      validate_dom_attrs(registration, attrs);
+      verifiedPrior = true;
+      const appliedIdentityClaims = identityReservation?.apply() ?? Object.freeze([]);
+      for (const claim of appliedIdentityClaims) refresh_registration_at_path(claim.path, evidence.overlay);
+      for (const { node, after, owns } of subjects) apply_projected_attrs_replacement(node, after, undefined,
+        (element, prior, next) => realize_attrs_replacement(element, prior, next, effects, () => canRealize() && owns(), assertCurrent));
+      for (const { registration, after, owns } of subjects) {
+        if (!owns()) throw new Error("Projected attribute subject lost its successor placement.");
+        validate_bound_registration(registration);
+        validate_dom_attrs(registration, after);
+      }
+      assertCurrent();
+    } catch (cause) {
+      const compensation = effects.compensate(cause);
+      const failures: unknown[] = [];
+      if (compensation !== cause) failures.push(compensation);
+      for (const { node, stored } of subjects) {
+        if (stored === undefined) delete node.$_attrs; else node.$_attrs = stored;
+      }
+      try { identityReservation?.rollback(); } catch (error) { failures.push(error); }
+      if (currentStatus !== "disposed") {
+        try { restoreCorrespondence?.(); } catch (error) { failures.push(error); }
+      }
+      if (verifiedPrior && canRealize()) {
+        try {
+          for (const subject of subjects) {
+            if (!subject.owns()) throw new Error("Projected attribute predecessor placement changed.");
+            validate_dom_attrs(subject.registration, subject.before);
+          }
+        } catch (error) { failures.push(error); }
+      }
+      const primary = failures.length === 0 ? cause : new AggregateError([cause, ...failures],
+        "Projected attribute compensation was incomplete.", { cause });
+      const verified = verifiedPrior && canRealize() && failures.length === 0;
+      throw new IncrementalNativeFailure(verified, primary, true, verified ? undefined : { attrs: effects.attributeWrites });
+    } finally { endPublication(); }
+    try {
+      nativeLifecycle?.qualifyResources(assertCurrent);
+      assertCurrent();
+      for (const { registration, after, owns } of subjects) {
+        if (!owns()) throw new Error("Attribute placement changed during resource realization.");
+        validate_dom_attrs(registration, after);
+      }
+    } catch (cause) {
+      throw new IncrementalNativeFailure(false, cause, false);
     }
     currentRevision = commit.rev;
     acceptedRoot = evidence.root;
@@ -1500,17 +1593,29 @@ function reflect_document_binding_in_runtime(
 
   const on_observation = (observation: LiveMapCommitObservation): void => {
     if (currentStatus === "replacing") {
-      fail(new DocumentMirrorError(
-        DOCUMENT_MIRROR_ROOT_REPLACEMENT_FAILED_ERROR_CODE,
-        "A reentrant document observation interrupted compatible root convergence.",
-      ));
+      fail(new DocumentMirrorError(DOCUMENT_MIRROR_ROOT_REPLACEMENT_FAILED_ERROR_CODE,
+        "A reentrant document observation interrupted compatible root convergence."));
+      return;
+    }
+    if (observing) {
+      interrupted = true;
       return;
     }
     if (currentStatus !== "active") return;
+    observing = true;
     try {
       apply_observation(observation as LiveMapCommitObservation<LiveMapGraphOp>);
     } catch (cause) {
-      fail(as_binding_error(cause, DOCUMENT_MIRROR_UPDATE_FAILED_ERROR_CODE, "Document attribute projection failed."));
+      const nativeFailure = cause instanceof DocumentMirrorError ? cause.cause : cause;
+      fail(as_binding_error(cause, DOCUMENT_MIRROR_UPDATE_FAILED_ERROR_CODE, "Document projection failed."),
+        nativeFailure instanceof IncrementalNativeFailure ? nativeFailure : undefined);
+    } finally {
+      observing = false;
+      interrupted = false;
+    }
+    if (notifyRealizations) {
+      notifyRealizations = false;
+      if (currentStatus === "active") notify_livetree_realizations_internal(runtime);
     }
   };
 
@@ -1538,6 +1643,7 @@ function reflect_document_binding_in_runtime(
     )));
     offAuthorityPosition = internal_authority_position_observer(map)?.((revision) => {
       if (currentStatus !== "active") return;
+      if (observing) { interrupted = true; return; }
       if (revision === currentRevision) return; // A graph commit or snapshot already supplied this position.
       if (revision !== currentRevision + 1) {
         fail(new DocumentMirrorError(

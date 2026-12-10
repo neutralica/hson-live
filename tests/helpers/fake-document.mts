@@ -1,6 +1,10 @@
 class FakeNode {
   parentNode: FakeElement | FakeFragment | undefined;
   isConnected = false;
+  get nextSibling(): FakeNode | null {
+    const parent = this.parentNode;
+    return parent?.childNodes[parent.childNodes.indexOf(this) + 1] ?? null;
+  }
   readonly ownerDocument = fakeDocument;
 
   remove(): void {
@@ -44,6 +48,7 @@ export class FakeStyle {
 }
 
 export class FakeElement extends FakeNode {
+  get firstChild(): FakeNode | null { return this.childNodes[0] ?? null; }
   readonly nodeType: number = 1;
   readonly childNodes = new FakeChildList();
   readonly attrs = new Map<string, string>();
@@ -52,6 +57,7 @@ export class FakeElement extends FakeNode {
   readonly content: FakeFragment | undefined;
   replaceWrites = 0;
   failReplace = false;
+  failInsert = false;
   beforeReplace: (() => void) | undefined;
   readonly listeners = new Map<string, Set<Readonly<{
     listener: EventListenerOrEventListenerObject;
@@ -78,6 +84,7 @@ export class FakeElement extends FakeNode {
   }
 
   insertBefore(node: FakeNode, reference: FakeNode | null): FakeNode {
+    if (this.failInsert) throw new Error("forced structural DOM failure");
     if (node instanceof FakeFragment) {
       for (const child of [...node.childNodes]) this.insertBefore(child, reference);
       return node;
@@ -90,6 +97,15 @@ export class FakeElement extends FakeNode {
   }
 
   removeChild(node: FakeNode): FakeNode { remove_child(this, node); return node; }
+
+  replaceChild(node: FakeNode, old: FakeNode): FakeNode {
+    const index = this.childNodes.indexOf(old);
+    if (index < 0 || node.parentNode !== undefined) throw new Error("Unexpected fake replacement.");
+    this.childNodes.splice(index, 1, node);
+    node.parentNode = this;
+    old.parentNode = undefined;
+    return old;
+  }
 
   replaceChildren(...nodes: FakeNode[]): void {
     if (this.failReplace) throw new Error("forced structural DOM failure");

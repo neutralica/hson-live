@@ -45,6 +45,7 @@ export type DocumentBindingNodeRegistration = Readonly<{
   canonicalTarget: LiveMapDocumentRequestTarget;
   canonicalPath: readonly number[];
   persistedQuid?: string;
+  nativeCallbacks?: Readonly<{ canInvoke: () => boolean; releases: Set<() => void> }>;
   requireCanonicalIdentity: () => string;
   /** Project accepted document-CSS demand without changing canonical identity or attrs. */
   projectCssIdentity?: (required: boolean) => void;

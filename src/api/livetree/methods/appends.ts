@@ -1,3 +1,4 @@
+import { NativeEffects, write_native_attribute } from "../../../internal/browser-realization/native-effects.js";
 import { assert_mutation_publication_available, begin_mutation_publication } from "../lifecycle/mutation-publication.js";
 import { content_target_for_owner, restore_dom_children, capture_dom_placement } from "../lifecycle/mutation-dom.js";
 import { plan_browser_realization, browser_element_namespace } from "../../../internal/browser-realization/browser-realization-plan.js";
@@ -43,7 +44,8 @@ import {
   active_historic_root_for_tree,
   inherit_trees_historic_root,
 } from "../runtime/livetree-runtime.js";
-import { reconcile_browser_realization_children, assert_retained_browser_realization_compatibility } from "../../../internal/browser-realization/browser-realization-dom.js";
+import { capture_owned_native_position, plan_mounted_browser_owner, prepare_precise_browser_children,
+  reconcile_browser_realization_children, assert_retained_browser_realization_compatibility } from "../../../internal/browser-realization/browser-realization-dom.js";
 
 type AppendTreeLike = Pick<LiveTree, "node" | "hostRootNode" | "adoptRoots">;
 
@@ -126,22 +128,36 @@ function attach_forest<TTree extends AppendTreeLike>(
     { parentNamespace: liveElement.namespaceURI === SVG_NS && targetNode.$_tag !== "svg" ? "svg" : "html", capability: "dom" });
   const plans = liveElement ? roots.filter(root => !root.$_tag.startsWith("_hson_") && projection_needs_local_identity(root))
     .map(root => plan_full_livetree_quid_graph(root, runtime)) : [];
-  const quidWrites: Array<{ element: Element; prior: string | null }> = [];
+  const effects = new NativeEffects();
+  const position = liveElement === undefined ? undefined : capture_owned_native_position(targetNode);
+  const priorPlan = plan_mounted_browser_owner(targetNode);
+  let precise: ReturnType<typeof prepare_precise_browser_children>;
+  let legacyNative = false;
+  const assertCurrent = (): void => {
+    active_subject_for_tree(target);
+    for (const branch of branches) active_subject_for_tree(branch);
+    if (position !== undefined && !position()) throw new Error("LiveTree append receiver lost native placement.");
+  };
   const endPublication = begin_mutation_publication([targetNode, bucket, ...roots], [...restorePositions.containers, ...(contentTarget ? [contentTarget] : [])]);
   try {
-    if (liveElement) {
-      const fragment = contentTarget!.ownerDocument!.createDocumentFragment();
-      const ns = liveElement.namespaceURI === SVG_NS ? "svg" : "html";
-      for (const root of roots) fragment.appendChild(stage_livetree_projection(root, ns, runtime, contentTarget!.ownerDocument!));
-      // Keep staged nodes detached until the complete owner plan is installed.
-    }
     bucket.$_content = children;
     if (!container) { targetNode.$_content = [bucket]; claim_node_parent(bucket, targetNode); }
     for (const root of roots) claim_node_parent(root, bucket);
-    if (liveElement) reconcile_browser_realization_children(targetNode, runtime);
-    // Recheck handles after native staging, before identity or context publication.
-    active_subject_for_tree(target);
-    for (const branch of branches) active_subject_for_tree(branch);
+    if (priorPlan !== undefined && position !== undefined && [...priorMappings.values()].every(dom => dom === undefined)) {
+      precise = prepare_precise_browser_children(priorPlan, plan_mounted_browser_owner(targetNode)!, position, runtime);
+    }
+    if (precise !== undefined) {
+      precise.qualify();
+      assertCurrent();
+      precise.apply(effects, assertCurrent);
+    } else if (liveElement) {
+      legacyNative = true;
+      const fragment = contentTarget!.ownerDocument!.createDocumentFragment();
+      const ns = liveElement.namespaceURI === SVG_NS ? "svg" : "html";
+      for (const root of roots) fragment.appendChild(stage_livetree_projection(root, ns, runtime, contentTarget!.ownerDocument!));
+      reconcile_browser_realization_children(targetNode, runtime);
+    }
+    assertCurrent();
     assert_graph_runtime_available(targetNode, runtime);
     for (const plan of plans) plan.revalidate();
     // Install internal identity after native reconciliation. Observable markup
@@ -157,14 +173,21 @@ function attach_forest<TTree extends AppendTreeLike>(
     for (const plan of plans) plan.preserveIssuedHistory();
     for (const plan of plans) for (const [node, quid] of plan.identities) {
       const element = get_el_for_node(node);
-      if (element && element.getAttribute(HSON_QUID_MARKUP_NAME) !== quid) {
-        Object.defineProperty(quidWrites, quidWrites.length, { value: { element, prior: element.getAttribute(HSON_QUID_MARKUP_NAME) }, writable: true, enumerable: true, configurable: true });
-        element.setAttribute(HSON_QUID_MARKUP_NAME, quid);
+      if (element !== undefined) {
+        const owns = capture_owned_native_position(node);
+        write_native_attribute(effects, element, HSON_QUID_MARKUP_NAME, quid, owns);
+        assertCurrent();
       }
     }
+    precise?.verify();
     inherit_trees_historic_root(branches, target);
   } catch (cause) {
-    for (const plan of [...plans].reverse()) plan.rollback();
+    const compensated = effects.compensate(cause);
+    const failures: unknown[] = [];
+    const recover = (run: () => void): void => {
+      try { run(); } catch (failure) { failures.push(failure); }
+    };
+    for (const plan of [...plans].reverse()) recover(plan.rollback);
     // Headless factory root acquisition is also operation-local. Preserve every
     // earlier claim and ledger entry. Mounted plan rollback already preserves
     // any observable history; headless factory candidates remain unpublished.
@@ -183,17 +206,18 @@ function attach_forest<TTree extends AppendTreeLike>(
     for (const root of roots) release_node_parent(root, bucket);
     if (!container) release_node_parent(bucket, targetNode);
     if (!container) release_nodes_runtime([bucket], runtime);
-    if (contentTarget) restore_dom_children(contentTarget, domBefore);
-    restorePositions();
-    for (const { element, prior } of quidWrites) {
-      const native = element.ownerDocument?.defaultView?.Element.prototype;
-      if (prior === null) (native?.removeAttribute ?? element.removeAttribute).call(element, HSON_QUID_MARKUP_NAME);
-      else (native?.setAttribute ?? element.setAttribute).call(element, HSON_QUID_MARKUP_NAME, prior);
+    if (legacyNative) {
+      if (contentTarget !== undefined) recover(() => restore_dom_children(contentTarget, domBefore));
+      recover(restorePositions);
     }
     for (const node of incomingNodes) if (priorMappings.get(node) === undefined) {
-      get_dom_for_node(node)?.parentNode?.removeChild(get_dom_for_node(node)!); unlinkNode(node);
+      const native = get_dom_for_node(node);
+      if (legacyNative && native?.parentNode) recover(() => native.parentNode!.removeChild(native));
+      unlinkNode(node);
     }
-    throw new LiveTreeBatchError(LIVETREE_BATCH_ATTACHMENT_ERROR_CODE, "LiveTree attachment failed without publication.", cause);
+    throw new LiveTreeBatchError(LIVETREE_BATCH_ATTACHMENT_ERROR_CODE, "LiveTree attachment failed without publication.",
+      failures.length === 0 ? compensated : new AggregateError([compensated, ...failures],
+        "LiveTree attachment compensation was incomplete.", { cause }));
   }
   finally { endPublication(); }
   record_livetree_materialization("hsonHostInsertions", roots.length);
