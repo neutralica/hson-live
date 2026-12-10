@@ -19,7 +19,7 @@ import type { LiveMapDocumentPart } from "../../src/types/livemap.types.ts";
 
 function fixture(count: number, authored = true) {
   const parts = Object.fromEntries(Array.from({ length: 4 }, (_, i): [string, LiveMapDocumentPart] => [`p${i}`, {
-    kind: "document", document: '<section hson:part @:root '
+    document: '<section hson:part @:root '
       + (i < 3 ? `<hson-part at="p${i + 1}"/>` : '') + '/>', stylesheet: ':scope{color:red}',
   }]));
   const document = '<main ' + (authored ? '@:_00000000j ' : '')

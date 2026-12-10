@@ -152,9 +152,18 @@ is an architectural fit for ordered response streams, not a tested runtime.
 
 LiveMap owns local state, Locus owns authority state, and Echo owns composed replica/client state. Locus takes flat keyed definitions plus separate configuration: `locus.create({ page: { document, access: "shared", stylesheet } }, options)`. Access defaults to private. `options.local` holds client-local initializers outside authority state. `await locus.admit(definitions)` admits a later atomic authority batch. Local `map.admit(definitions)` returns `{ commit, libraries }`. Definitions discriminate with exactly one of `json`, `hson`, `document`, or `parts`. Select them through `.data`, `.doc`, or `.parts`; callable lookups are optional, `.must(name)` requires a match, and known safe names support property access. `locus.doc.must("page").css.stylesheet(cssText)` replaces a complete governed document stylesheet; `.css(operation)` applies a granular canonical CSS mutation. `locus.cut({ data, documents })` captures selected installed authority state, including private Libraries. `session.now(...)` captures an authorized client scope. Restore a saved cut with `hsonLiveMap.locus.create(definitions, { ...options, restore: cut })`. The application owns publication and can lose accepted changes made after its last successful save. `session.update(request, context?)` expands or contracts a retained grant through the ordinary authorizer. Echo reconciles shared state while preserving client-owned local roots, Schemas, CSS, handles, and Mirror continuity. `echo.rev` tracks composed client state; `echo.sync.appliedRev` tracks processed authority revisions.
 
+Use `map.queries.names()` or `locus.queries.names()` to discover established
+Query addresses such as `presentation/activeSlide`. Call
+`locus.queries.read("presentation/activeSlide", ["id"])` to inspect a path,
+or omit the path to read the entire accepted result. Reads return an immutable
+`HsonDataValue` with the usual exact serialization and materialization methods,
+or `undefined` when the Query or path is absent. Locus inspection is available
+during the authority's lifetime. Detached results remain readable after later
+writes or disposal.
+
 ### 6. Parts — deferred authored invocation
 
-Admit `{ components: { parts: { heading: { kind: "document", document: '<h2 hson:part "%{content}"/>' } } } }`
+Admit `{ components: { parts: { heading: { document: '<h2 hson:part "%{content}"/>' } } } }`
 and select the member through `map.parts.must("components").at(["heading"])`.
 Its `.write({ content: "Hello" })` returns detached `HsonAuthored` connector source.
 Receiving admission resolves the immutable definition in the receiving owner and

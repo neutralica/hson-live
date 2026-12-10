@@ -9,7 +9,7 @@ export function review_admission_management() {
   const results: boolean[] = [];
   for (const replacementWork of [false, true]) {
     const map = hsonLiveMap.create({
-      parts: { parts: { leaf: { kind: 'document', document: '<button hson:part @:root/>' } } },
+      parts: { parts: { leaf: { document: '<button hson:part @:root/>' } } },
       initial: { json: 0 },
     });
     const a = authority(map), owner = {}, replacement = {};

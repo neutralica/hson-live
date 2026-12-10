@@ -175,7 +175,7 @@ await check("Part reference editor errors do not enter Schema Watch failure poli
     "hson-live": [join(root, "dist/index.d.ts")],
   } }, files: ["consumer.ts"] }));
   const text = (body: string) => 'import { Hson, hsonLiveMap } from "hson-live";\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`' + body + '` }, components: { parts: { heading: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
+    + 'hsonLiveMap.create({ page: { document: Hson.document`' + body + '` }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
   const watch = create_schema_compiler_project_watch(config, (_config, program) => ({ schemas: [], overlays: [],
     diagnostics: static_schema_candidate_diagnostics(ts, program).map(diagnostic => diagnostic.message) }), () => {});
   try {

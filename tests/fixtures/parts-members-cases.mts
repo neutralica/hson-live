@@ -10,9 +10,9 @@ import { make_portable_aggregate_commit } from "../../src/api/livemap/livemap.ho
 import { admit_projected_value } from "../../src/core/projected-value-admission.js";
 import { PARTS_FACADE_RESERVED } from "../../src/internal/parts-facade.js";
 
-const heading = { kind: "document", document: Hson.document`<h1 hson:part "Initial"/>`, stylesheet: "h1{color:red}" } as const;
-const replacement = { kind: "document", document: '<h2 hson:part "Replacement"/>', stylesheet: "h2{color:blue}" } as const;
-const definitions = { components: { parts: { heading, submit: { kind: "document" as const, document: "<button hson:part/>" } } } };
+const heading = { document: Hson.document`<h1 hson:part "Initial"/>`, stylesheet: "h1{color:red}" } as const;
+const replacement = { document: '<h2 hson:part "Replacement"/>', stylesheet: "h2{color:blue}" } as const;
+const definitions = { components: { parts: { heading, submit: { document: "<button hson:part/>" } } } };
 
 export async function parts_member_cases() {
   await locus_observation_lifetime_cases();
@@ -75,10 +75,10 @@ export async function parts_member_cases() {
   } finally { receiver.releaseManagement(manager); }
 
   for (const invalid of [
-    { kind: "data", document: "<p/>" }, { kind: "document", document: 3 },
-    { kind: "document", document: "<p hson:part/><p/>" }, { kind: "document", document: "<p" },
-    { kind: "document", document: "<p hson:part/>", stylesheet: 1 },
-    { kind: "document", document: "<p hson:part/>", schema: undefined },
+    { kind: "data", document: "<p/>" }, { document: 3 },
+    { document: "<p hson:part/><p/>" }, { document: "<p" },
+    { document: "<p hson:part/>", stylesheet: 1 },
+    { document: "<p hson:part/>", schema: undefined },
   ]) {
     const capture = map.capture();
     assert.throws(() => Reflect.apply(member.replace, undefined, [invalid]));
@@ -90,7 +90,7 @@ export async function parts_member_cases() {
     assert.deepEqual(map.capture(), capture);
   }
   const opaqueStylesheet = hsonLiveMap.create({ components: { parts: {
-    malformedText: { kind: "document", document: "<p hson:part/>", stylesheet: "p {" },
+    malformedText: { document: "<p hson:part/>", stylesheet: "p {" },
   } } });
   assert.equal(opaqueStylesheet.parts.components.malformedText.snap()?.stylesheet, "p {");
   let expired: (() => unknown)[] = [];

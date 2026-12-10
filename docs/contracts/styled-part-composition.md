@@ -6,7 +6,7 @@ Qualifiers are `data`, `doc`, `str`, and `num`. Unqualified scalar arguments
 retain their existing syntax.
 
 A governed Part collection is an inert object data Library. Its keyed members are
-exact `{ kind: "document", document: string, css?: CssMap, stylesheet?: string }` records with exactly
+exact `{ document: string, css?: CssMap, stylesheet?: string, events?: Record<string, string> }` records with exactly
 one ordinary, non-connector element root. Admission permanently binds each name to
 its complete definition for the lifetime of its authoritative owner. Collections
 may admit new names; existing definitions cannot be edited, replaced (even with an
@@ -19,9 +19,9 @@ portable registry/topology state and is enforced on reconstruction as well as
 mutation. A lookalike ordinary data object is not a governed collection. Collection
 admission neither registers separate member Libraries nor issues runtime identity
 for Part definitions. The marker and low-level collection-admission helpers remain internal. Public admission is
-`{ components: { parts: { heading: { kind: "document", document: '<h2 hson:part "%{content}"/>' } } } }`.
-`kind: "document"` is required on every member. Neither the Parts Library nor its
-members accept a supplemental `schema`, including an explicitly present undefined key.
+`{ components: { parts: { heading: { document: '<h2 hson:part "%{content}"/>' } } } }`.
+The `document` property defines the member. The Parts Library and its members
+reject a supplemental `schema`, including an explicitly present undefined key.
 Every definition's single authored root requires the valueless `hson:part` flag.
 Missing, valued, nested, and connector declarations reject complete-candidate admission,
 including uninvoked and optional definitions. The declaration stays in stored source;
@@ -106,7 +106,7 @@ import { Hson, hsonLiveMap } from "hson-live";
 
 const map = hsonLiveMap.create({
   components: { parts: {
-    heading: { kind: "document", document: '<h2 hson:part "%{content}"/>', css: { color: "navy" } },
+    heading: { document: '<h2 hson:part "%{content}"/>', css: { color: "navy" } },
   } },
 });
 const invocation = map.parts.must("components").heading.write({ content: "Hello" });
@@ -199,7 +199,7 @@ for reserved names and forwarding rules.
 ```ts
 const map = hsonLiveMap.create({
   components: { parts: {
-    panel: { kind: "document", document: Hson.document`
+    panel: { document: Hson.document`
       <section hson:part data:model=%{payload} doc:extra=%{content}
         <h2 "%{title}"/>
         <p "^{model.count}"/>

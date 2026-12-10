@@ -2,7 +2,7 @@ import { hsonLiveMap, type HsonSchema, type LocusActionContext, type LocusDefini
 import type { DataValueRead } from "../src/core/data-value.types.js";
 declare const schema: HsonSchema<{ rows: readonly { title: string }[]; optional?: number }, "data">;
 const definitions = { deck: { json: { rows: [] }, schema }, page: { document: "<main/>", stylesheet: "main{color:red}", access: "shared" },
-  components: { parts: { button: { kind: "document", document: "<button hson:part/>", stylesheet: "button{color:red}" } } } } as const satisfies LocusDefinitions;
+  components: { parts: { button: { document: "<button hson:part/>", stylesheet: "button{color:red}" } } } } as const satisfies LocusDefinitions;
 const loc = hsonLiveMap.locus.create(definitions);
 loc.data.deck.schema.get() satisfies typeof schema;
 loc.data.deck.at(["rows", 0, "title"]).snap() satisfies string | undefined;
@@ -88,7 +88,7 @@ declare const uncertainShape: { document: string } | { document: string; json: u
 // @ts-expect-error A possible contradictory definition must not be hidden by a valid union branch.
 loc.admit({ bad: uncertainShape });
 // @ts-expect-error Parts member Schema claims remain forbidden under either optional mode.
-loc.admit({ bad: { parts: { button: { kind: "document", document: "<button hson:part/>", schema: undefined } } } });
+loc.admit({ bad: { parts: { button: { document: "<button hson:part/>", schema: undefined } } } });
 
 const structured = { color: "red", "--tone": "blue", width: { value: 2, unit: "em" },
   "& > body": { marginTop: undefined }, "@:heading": { _hover: { color: "pink" } },

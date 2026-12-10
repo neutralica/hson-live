@@ -4,24 +4,23 @@ import { hsonLiveMap, type LiveMapPartCollection, type LiveMapDocumentPart,
 import type { LocusLibraryDefinition } from "hson-live/locus";
 
 const document: HsonAuthored = Hson.document`<h1 hson:part "%{title}"/>`;
-const parts = { header: { kind: "document", document, stylesheet: "h1{color:red}" } } satisfies LiveMapPartCollection;
+const parts = { header: { document, stylesheet: "h1{color:red}" } } satisfies LiveMapPartCollection;
 const definition = { parts } satisfies LiveMapLibraryDefinition;
 const catalog = { ...definition } as const satisfies LocusLibraryDefinition;
 const map = hsonLiveMap.create({ parts: definition });
 const part: LiveMapDocumentPart | undefined = map.parts.must("parts").at(["header"]).snap();
 const text: string | undefined = map.parts.must("parts").at(["header", "document"]).snap();
-const kind: "document" | undefined = map.parts.must("parts").at(["header", "kind"]).snap();
 // @ts-expect-error CSS fields cannot be selected as public paths.
 map.parts.must("parts").at(["header", "stylesheet"]);
 const css: string | undefined = map.parts.must("parts").at(["header"]).snap()?.stylesheet;
-map.parts.must("parts").at(["new"]).set({ kind: "document", document: "<p hson:part/>" });
+map.parts.must("parts").at(["new"]).set({ document: "<p hson:part/>" });
 map.batch(writer => { writer.parts.must("parts").at(["header", "document"]).set("<h2 hson:part/>"); });
 map.cut({ data: ["parts"] });
 // @ts-expect-error Parts are data Libraries, not document Libraries.
 map.cut({ documents: ["parts"] });
 // @ts-expect-error Data Libraries have no document QUAD lookup.
 map.parts.must("parts").q("header");
-// @ts-expect-error The contract's kind is fixed.
+// @ts-expect-error Part definitions have no discriminator path.
 map.parts.must("parts").at(["header", "kind"]).set("data");
 // @ts-expect-error Part documents must be strings.
 map.parts.must("parts").at(["header", "document"]).set(1);
@@ -31,12 +30,12 @@ const locus = hsonLiveMap.locus.create({ parts: catalog });
 const locusText: string | undefined = locus.parts.must("parts").at(["header", "document"]).snap();
 void locus.parts.must("parts").at(["header", "document"]).set("<h3 hson:part/>");
 void locus.stage(writer => { writer.parts.must("parts").at(["header", "document"]).set("<h4 hson:part/>"); });
-// @ts-expect-error Locus retains the Part contract's fixed kind.
+// @ts-expect-error Locus Part definitions have no discriminator path.
 void locus.parts.must("parts").at(["header", "kind"]).set("data");
 void locus.admit({ "later": { ...definition, access: "shared" } });
 hsonLiveMap.create().admit({ later: definition });
 
-declare const schema: HsonSchema<{ header: { kind: "document"; document: string } }, "data">;
+declare const schema: HsonSchema<{ header: { document: string } }, "data">;
 const explicit: LiveMapPartsLibraryInput = { parts };
 const governed = hsonLiveMap.create({ parts: explicit });
 const schemaValue: LiveMapPartCollection = governed.parts.must("parts").snap();
@@ -48,24 +47,34 @@ const mixed: LiveMapLibraryDefinition = { parts, json: {} };
 // @ts-expect-error A document definition cannot also select Parts.
 const mixedDocument: LiveMapLibraryDefinition = { parts, document: "<p/>" };
 // @ts-expect-error Unsupported Part kind.
-const invalidKind: LiveMapPartCollection = { bad: { kind: "data", document: "<p/>" } };
+const invalidKind: LiveMapPartCollection = { bad: { kind: "document", document: "<p hson:part/>" } };
+const retiredMember = { kind: "document", document } as const;
+// @ts-expect-error Inferred construction rejects the retired discriminator.
+hsonLiveMap.create({ parts: { parts: { retiredMember } } });
+// @ts-expect-error Locus admission rejects the retired discriminator.
+void locus.admit({ more: { parts: { retiredMember } } });
+declare const possibleMember: { readonly document: string } | typeof retiredMember;
+// @ts-expect-error Every variant of an inferred Part must use the current record.
+hsonLiveMap.create({ parts: { parts: { possibleMember } } });
+// @ts-expect-error A proposed replacement checks every possible Part record.
+map.parts.must("parts").at(["new"]).replace(possibleMember);
 // @ts-expect-error Part CSS is raw text.
-const invalidCss: LiveMapDocumentPart = { kind: "document", document, stylesheet: {} };
+const invalidCss: LiveMapDocumentPart = { document, stylesheet: {} };
 // @ts-expect-error A Part member does not admit Schema.
-const memberSchema: LiveMapDocumentPart = { kind: "document", document, schema };
+const memberSchema: LiveMapDocumentPart = { document, schema };
 // @ts-expect-error The internal validation marker is not public admission syntax.
 const marker: LiveMapLibraryDefinition = { json: parts, validation: "hson-part-collection-v1" };
-void [part, text, kind, css, locusText, schemaValue, schemaHandle, locusValue,
+void [part, text, css, locusText, schemaValue, schemaHandle, locusValue,
   mixed, mixedDocument, invalidKind, invalidCss, memberSchema, marker];
 
 // These checks also run through the Worker entrypoint's import of this fixture.
 // Exercise inference directly: a fresh standalone Part annotation is insufficient.
 // @ts-expect-error Part members cannot select a Schema through constructor inference.
-hsonLiveMap.create({ parts: { parts: { p: { kind: "document", document: "<p hson:part/>", schema: {} } } } });
+hsonLiveMap.create({ parts: { parts: { p: { document: "<p hson:part/>", schema: {} } } } });
 // @ts-expect-error Initial Locus inference must reject the same member-level field.
-hsonLiveMap.locus.create({ "parts": { parts: { p: { kind: "document", document: "<p hson:part/>", schema: {} } }, access: "private" } });
+hsonLiveMap.locus.create({ "parts": { parts: { p: { document: "<p hson:part/>", schema: {} } }, access: "private" } });
 
-const validPart = { kind: "document", document, stylesheet: "" } as const;
+const validPart = { document, stylesheet: "" } as const;
 const invalidPart = { ...validPart, schema: {} };
 const invalidParts = { header: invalidPart };
 const copiedInvalidParts = { ...invalidParts };
@@ -84,7 +93,7 @@ map.admit({ later: { parts: invalidParts } });
 // @ts-expect-error Dynamic Locus admission retains the public Part contract.
 void locus.admit({ "later": { parts: invalidParts, access: "private" } });
 
-const validCollection: LiveMapPartCollection = { header: validPart, plain: { kind: "document", document }, schema: validPart };
+const validCollection: LiveMapPartCollection = { header: validPart, plain: { document }, schema: validPart };
 hsonLiveMap.create({ parts: { parts: validCollection } });
 hsonLiveMap.locus.create({ "parts": { parts: validCollection, access: "private" } });
 map.parts.must("parts").at(["header"]).set(validPart);
@@ -123,7 +132,7 @@ hsonLiveMap.create({ parts: { parts: invalidSnapshotParts } });
 const invalidCopy: LiveMapPartCollection = { ...copiedParts, header: invalidPart };
 
 // Intrinsic Parts writes and ordinary data fields named schema remain supported.
-const schemaPart = { kind: "document", document } as const;
+const schemaPart = { document } as const;
 governed.parts.must("parts").at(["header"]).set(schemaPart);
 governed.batch(writer => { writer.parts.must("parts").at(["header"]).replace(schemaPart); });
 void typedLocus.parts.must("parts").at(["header"]).set(schemaPart);
@@ -158,7 +167,7 @@ void [rejectedInput, rejectedDefinition];
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
 hsonLiveMap.create({ parts: { parts, schema: schema } });
 declare const narrowSchema: HsonSchema<{ header: {
-  kind: "document"; document: string; css?: "h1{color:red}";
+  document: string; css?: "h1{color:red}";
 } }, "data">;
 // @ts-expect-error Supplemental Parts Schema is unsupported regardless of its evidence shape.
 hsonLiveMap.create({ parts: { parts, schema: narrowSchema } });
@@ -284,7 +293,7 @@ emptyMap.parts.must("parts").at(["header"]).set(badKind);
 emptyMap.parts.must("parts").at(["header"]).set(badDocument);
 // @ts-expect-error Member writes retain forbidden Schema and intrinsic field constraints.
 emptyMap.parts.must("parts").at(["header"]).set(badCss);
-emptyMap.parts.must("parts").at(["header"]).set({ kind: "document", document: "<p hson:part/>", stylesheet: "p{color:blue}" });
+emptyMap.parts.must("parts").at(["header"]).set({ document: "<p hson:part/>", stylesheet: "p{color:blue}" });
 
 // emptyMap.batch writes preserve the intrinsic contract.
 emptyMap.batch(writer => { writer.parts.must("parts").at([]).replace({}); });
@@ -317,7 +326,7 @@ emptyMap.batch(writer => { writer.parts.must("parts").at(["header"]).set(badKind
 emptyMap.batch(writer => { writer.parts.must("parts").at(["header"]).set(badDocument); });
 // @ts-expect-error Member writes retain forbidden Schema and intrinsic field constraints.
 emptyMap.batch(writer => { writer.parts.must("parts").at(["header"]).set(badCss); });
-emptyMap.batch(writer => { writer.parts.must("parts").at(["header"]).set({ kind: "document", document: "<p hson:part/>", stylesheet: "p{color:blue}" }); });
+emptyMap.batch(writer => { writer.parts.must("parts").at(["header"]).set({ document: "<p hson:part/>", stylesheet: "p{color:blue}" }); });
 
 // directLocus writes preserve the intrinsic contract.
 void emptyLocus.parts.must("parts").at([]).replace({});
@@ -350,7 +359,7 @@ void emptyLocus.parts.must("parts").at(["header"]).set(badKind);
 void emptyLocus.parts.must("parts").at(["header"]).set(badDocument);
 // @ts-expect-error Member writes retain forbidden Schema and intrinsic field constraints.
 void emptyLocus.parts.must("parts").at(["header"]).set(badCss);
-void emptyLocus.parts.must("parts").at(["header"]).set({ kind: "document", document: "<p hson:part/>", stylesheet: "p{color:blue}" });
+void emptyLocus.parts.must("parts").at(["header"]).set({ document: "<p hson:part/>", stylesheet: "p{color:blue}" });
 
 // emptyLocus.stage writes preserve the intrinsic contract.
 void emptyLocus.stage(writer => { writer.parts.must("parts").at([]).replace({}); });
@@ -383,12 +392,12 @@ void emptyLocus.stage(writer => { writer.parts.must("parts").at(["header"]).set(
 void emptyLocus.stage(writer => { writer.parts.must("parts").at(["header"]).set(badDocument); });
 // @ts-expect-error Member writes retain forbidden Schema and intrinsic field constraints.
 void emptyLocus.stage(writer => { writer.parts.must("parts").at(["header"]).set(badCss); });
-void emptyLocus.stage(writer => { writer.parts.must("parts").at(["header"]).set({ kind: "document", document: "<p hson:part/>", stylesheet: "p{color:blue}" }); });
+void emptyLocus.stage(writer => { writer.parts.must("parts").at(["header"]).set({ document: "<p hson:part/>", stylesheet: "p{color:blue}" }); });
 
 // Ordinary data Libraries retain custom Schema projections, including staged Locus writes.
 const ordinaryGoverned = hsonLiveMap.create({ data: { json: invalidParts, schema } });
 const ordinaryLocus = hsonLiveMap.locus.create({ "data": { json: invalidParts, schema, access: "private" } });
-const ordinaryValue: { header: { kind: "document"; document: string } } = ordinaryGoverned.data.must("data").snap();
+const ordinaryValue: { header: { document: string } } = ordinaryGoverned.data.must("data").snap();
 const ordinarySchema: typeof schema = ordinaryGoverned.data.must("data").schema.get();
 ordinaryGoverned.data.must("data").at(["header"]).replace(schemaPart);
 ordinaryGoverned.batch(writer => { writer.data.must("data").at(["header"]).set(schemaPart); });
@@ -489,4 +498,4 @@ hsonLiveMap.create({ parts: { parts: { header: maybeUndefinedMember } } });
 
 // @ts-expect-error Member updater inference retains required forbidden keys.
 map.parts.must("parts").at(["header"]).update(() => undefinedMemberSchema);
-map.parts.must("parts").at(["header"]).update(() => ({ kind: "document", document: "<p hson:part/>", stylesheet: "p{color:blue}" }));
+map.parts.must("parts").at(["header"]).update(() => ({ document: "<p hson:part/>", stylesheet: "p{color:blue}" }));

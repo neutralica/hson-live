@@ -9,7 +9,7 @@ import { create_registry_locus_internal } from "../../src/api/locus/locus.regist
 import { parse_hson_exact_runtime } from "../../src/internal/exact-runtime-hson-codec.js";
 
 const Count = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
-const components = { button: { kind: "document" as const, document: '<button hson:part @:label "Hello"/>', stylesheet: ':scope{color:red}' } };
+const components = { button: { document: '<button hson:part @:label "Hello"/>', stylesheet: ':scope{color:red}' } };
 const document = '<html <head/> <body <hson-part lib="components" at="button"/>/>/>';
 function capture(locus: Locus) {
   const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));

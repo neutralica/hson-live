@@ -21,16 +21,16 @@ await test("Part CSS evidence agrees with runtime and retains missing-member dia
       ' , css: { "--probe": Hson.document`<p/>` }'];
     const lines = ['import { Hson, hsonLiveMap } from "hson-live";', 'declare const opaque: any;'];
     for (const tag of ["p", "h1"]) for (const [index, css] of variants.entries()) {
-      lines.push(`const ${tag}${index} = {page:{document:Hson.document\`<hson-part lib="bits" at="title"/>\`}, bits:{parts:{title:{kind:"document",document:Hson.document\`<${tag} hson:part/>\`${css}}}}};`);
+      lines.push(`const ${tag}${index} = {page:{document:Hson.document\`<hson-part lib="bits" at="title"/>\`}, bits:{parts:{title:{document:Hson.document\`<${tag} hson:part/>\`${css}}}}};`);
     }
-    for (const css of variants) lines.push(`hsonLiveMap.create({page:{document:Hson.document\`<hson-part lib="bits" at="missing"/>\`},bits:{parts:{title:{kind:"document",document:Hson.document\`<p hson:part/>\`${css}}}}});`);
-    lines.push('hsonLiveMap.create({page:{document:Hson.document`<hson-part lib="bits" at="title"/>`},bits:{parts:{title:{kind:"document",document:Hson.document`<p hson:part/>`,css:undefined}}}});');
+    for (const css of variants) lines.push(`hsonLiveMap.create({page:{document:Hson.document\`<hson-part lib="bits" at="missing"/>\`},bits:{parts:{title:{document:Hson.document\`<p hson:part/>\`${css}}}}});`);
+    lines.push('hsonLiveMap.create({page:{document:Hson.document`<hson-part lib="bits" at="title"/>`},bits:{parts:{title:{document:Hson.document`<p hson:part/>`,css:undefined}}}});');
     lines.push('const opaqueParts = {bits:{parts:opaque}};');
-    lines.push('const opaqueCss = {bits:{parts:{title:{kind:"document",document:"<p hson:part/>",css:opaque}}}};');
-    lines.push('const invalidCss = {bits:{parts:{title:{kind:"document",document:"<p hson:part/>",css:{color:false}}}}};');
-    lines.push('const nonCss = {bits:{parts:{title:{kind:"document",document:"<p hson:part/>",extra:undefined}}}};');
-    lines.push('const invalidMember = {bits:{parts:{title:{kind:"document",document:"<p hson:part/>",css:undefined},bad:{kind:"document",document:"<p"}}}};');
-    lines.push('function shadow(undefined: unknown) { const shadowed = {bits:{parts:{title:{kind:"document",document:"<p hson:part/>",css:undefined}}}}; return shadowed; }');
+    lines.push('const opaqueCss = {bits:{parts:{title:{document:"<p hson:part/>",css:opaque}}}};');
+    lines.push('const invalidCss = {bits:{parts:{title:{document:"<p hson:part/>",css:{color:false}}}}};');
+    lines.push('const nonCss = {bits:{parts:{title:{document:"<p hson:part/>",extra:undefined}}}};');
+    lines.push('const invalidMember = {bits:{parts:{title:{document:"<p hson:part/>",css:undefined},bad:{document:"<p"}}}};');
+    lines.push('function shadow(undefined: unknown) { const shadowed = {bits:{parts:{title:{document:"<p hson:part/>",css:undefined}}}}; return shadowed; }');
     const source = lines.join("\n");
     const file = join(directory, "input.ts");
     writeFileSync(file, source);
@@ -57,7 +57,7 @@ await test("Part CSS evidence agrees with runtime and retains missing-member dia
       assert.equal(actual.kind, tag === "p" ? "invalid" : "valid", `${tag}: ${css}`);
       if (actual.kind === "invalid") assert.equal(actual.issue.code, "INVALID_LITERAL");
       const authoredCss = index === 0 ? {} : index === 1 ? { css: undefined } : index === 2 ? { css: { color: undefined } } : index === 3 ? { css: { color: "blue" } } : { css: { "--probe": "<p/>" } };
-      const runtime = () => hsonLiveMap.create({page:{document:'<hson-part lib="bits" at="title"/>',schema}, bits:{parts:{title:{kind:"document",document:`<${tag} hson:part/>`,...authoredCss}}}});
+      const runtime = () => hsonLiveMap.create({page:{document:'<hson-part lib="bits" at="title"/>',schema}, bits:{parts:{title:{document:`<${tag} hson:part/>`,...authoredCss}}}});
       if (tag === "p") assert.throws(runtime, (error: unknown) => typeof error === "object" && error !== null && "issues" in error && Array.isArray(error.issues) && error.issues[0]?.code === "INVALID_LITERAL");
       else assert.doesNotThrow(runtime);
     }

@@ -590,6 +590,7 @@ function editingLayout(text: string, region: StructuralRegion): EditingLayout {
   const references: EditingReference[] = [];
   const maintainedSigils = new Set<number>();
   const comments = new Map<number, number>();
+  const quotedFragments: { quote: number; start: number; end: number; frames: readonly EditingFrame[] }[] = [];
   const end = region.bodyRange.end;
   let holeIndex = 0;
   for (let offset = region.bodyRange.start; offset < end;) {
@@ -612,13 +613,18 @@ function editingLayout(text: string, region: StructuralRegion): EditingLayout {
       const comment = char === "/";
       let closed = false;
       offset += comment ? 2 : 1;
-      const observe = char === '"' && region.authoredDocument && documentReferencePosition(text, start, stack, comments, true);
+      const quoteFrames = char === '"' && region.authoredDocument ? [...stack] : undefined;
       let fragment = offset;
+      const recordFragment = (finish: number) => {
+        if (quoteFrames !== undefined && text.slice(fragment, finish).includes("?")) {
+          quotedFragments.push({ quote: start, start: fragment, end: finish, frames: quoteFrames });
+        }
+      };
       // A host interpolation is opaque even when it occurs inside a Hson string.
       while (offset < end) {
         const substitution = region.protectedRanges[holeIndex];
         if (substitution?.start === offset) {
-          if (observe) quotedEditingReferences(text, fragment, offset, references, maintainedSigils);
+          recordFragment(offset);
           holeIndex++;
           offset = fragment = substitution.end;
           continue;
@@ -629,7 +635,7 @@ function editingLayout(text: string, region: StructuralRegion): EditingLayout {
         if (!comment && current === "\\" && offset + 1 < Math.min(end, substitution?.start ?? end)) offset++;
         offset++;
       }
-      if (observe) quotedEditingReferences(text, fragment, offset - (closed ? 1 : 0), references, maintainedSigils);
+      recordFragment(offset - (closed ? 1 : 0));
       if (comment) comments.set(offset, start);
       protectedRanges.push({ start, end: closed ? offset : offset + 1 });
       continue;
@@ -686,6 +692,13 @@ function editingLayout(text: string, region: StructuralRegion): EditingLayout {
       offset += closer.length;
     } else offset++;
   }
+  // A Part flag can appear after the attribute that contains the reference.
+  for (const fragment of quotedFragments) {
+    if (documentReferencePosition(text, fragment.quote, fragment.frames, comments, true)) {
+      quotedEditingReferences(text, fragment.start, fragment.end, references, maintainedSigils);
+    }
+  }
+  references.sort((a, b) => a.start - b.start);
   const layout = { frames, protectedRanges, references, maintainedSigils };
   editingLayouts.set(region, layout);
   return layout;

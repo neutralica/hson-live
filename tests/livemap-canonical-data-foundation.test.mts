@@ -210,7 +210,7 @@ test("a native LiveMap admits authored Libraries into its existing owner", () =>
   assert.deepEqual(commits, [1]);
   const admitted = map.admit({
     page: { document: '<main <hson-part lib="parts" at="panel"/>/>' },
-    parts: { parts: { panel: { kind: "document", document: '<button hson:part "Ready"/>' } } },
+    parts: { parts: { panel: { document: '<button hson:part "Ready"/>' } } },
   }, documentAuthoring);
   assert.equal(admitted.libraries.page, map.doc.must("page"));
   assert.equal(internal_livemap_aggregate_authority(map), graph);

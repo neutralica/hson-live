@@ -419,7 +419,7 @@ async function runQueryProviders(workspace: string): Promise<void> {
     'const active = Hson.query`<hson:query ?{input}>`;',
     'const slide = Hson.document`<p hson:part data:slide=%{slide} "Active: ?{presentation/activeSlide «id»}"/>`;',
     'const page = Hson.document`<hson-part at=parts/slide slide:data=?{presentation/activeSlide}/>`;',
-    'hsonLiveMap.create({ input: { json: { id: "one" } }, presentation: { queries: { activeSlide: active } }, parts: { parts: { slide: { kind: "document", document: slide } } }, page: { document: page } });',
+    'hsonLiveMap.create({ input: { json: { id: "one" } }, presentation: { queries: { activeSlide: active } }, parts: { parts: { slide: { document: slide } } }, page: { document: page } });',
   ].join("\n").replace(' «id»}"/>', ' «id»}: ^{slide.id}"/>');
   const incomplete = prefix + 'const active = Hson.query`<hso`;';
   await vscode.workspace.fs.writeFile(uri, Buffer.from(incomplete));
@@ -429,12 +429,12 @@ async function runQueryProviders(workspace: string): Promise<void> {
     edit.replace(new vscode.Range(0, 0, document.lineCount, 0), text));
   const diagnostics = () => vscode.languages.getDiagnostics(uri);
   try {
-    await waitFor(() => diagnostics().some(issue => issue.code === "HSON_QUERY_SOURCE_INVALID"),
+    await waitFor(() => diagnostics().some(issue => issue.code === "HSON_DECLARATIVE_NAME_INCOMPLETE"),
       "Incomplete Query must publish an authored syntax diagnostic");
     const completion = async (prefixText: string, label: string) => {
       const at = document.positionAt(document.getText().indexOf(prefixText) + prefixText.length);
       await waitFor(async () => {
-        const result = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", uri, at);
+        const result = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", uri, at, undefined, 100);
         return result?.items.some(item => (typeof item.label === "string" ? item.label : item.label.label) === label
           && item.detail?.includes("Hson Query")) ?? false;
       }, "Missing incomplete Query completion " + label);
@@ -476,9 +476,9 @@ async function runPartCompletions(workspace: string): Promise<void> {
   const producer = vscode.Uri.file(join(workspace, "declarative-schema", "parts.ts"));
   const heading = 'Hson.document`<h1 hson:part title="%{Title-Case}" "%{content}"/>`';
   const typed = 'Hson.document`<p hson:part str:label=%{headline} "^{label}"/>`';
-  const parts = 'import { Hson } from "hson-live";\nexport const parts = { heading: { kind: "document", document: ' + heading
-    + ' }, nav: { kind: "document", document: Hson.document`<nav hson:part "%{current}"/>` }, structured: { kind: "document", document: Hson.document`<p hson:part data:local=%{payload} "^{local}"/>` }, structure: { kind: "document", document: Hson.document`<main hson:part doc:local=%{content} <hson-part ^{local}/>/>` },'
-    + ' typed: { kind: "document", document: ' + typed + ' } } as const;';
+  const parts = 'import { Hson } from "hson-live";\nexport const parts = { heading: { document: ' + heading
+    + ' }, nav: { document: Hson.document`<nav hson:part "%{current}"/>` }, structured: { document: Hson.document`<p hson:part data:local=%{payload} "^{local}"/>` }, structure: { document: Hson.document`<main hson:part doc:local=%{content} <hson-part ^{local}/>/>` },'
+    + ' typed: { document: ' + typed + ' } } as const;';
   await vscode.workspace.fs.writeFile(producer, Buffer.from(parts));
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\r\nimport { parts } from "./parts.js";\r\nconst loc = hsonLiveMap.locus.create({ components: { parts } });\r\nconst page = Hson.document`';
   const suffix = '`;\r\nconst untouched = "keep";';
@@ -535,7 +535,7 @@ async function runPartCompletions(workspace: string): Promise<void> {
     ['<style media="%{content}" id=%{co|}/>', 'content', '<style media="%{content}" id=%{content}/>'],
   ]) {
     const before = 'import { Hson, hsonLiveMap } from "hson-live";\r\nconst page = Hson.document`';
-    const after = '`;\r\nconst loc = hsonLiveMap.create({ components: { parts: { heading: { kind: "document", document: page } } } });';
+    const after = '`;\r\nconst loc = hsonLiveMap.create({ components: { parts: { heading: { document: page } } } });';
     const marked = before + body + after;
     await replace(document, marked.replace('|', ''));
     const spelling = await completions(marked.indexOf('|'), label);
@@ -546,7 +546,7 @@ async function runPartCompletions(workspace: string): Promise<void> {
   }
   const writeSetup = 'import { Hson, hsonLiveMap } from "hson-live";\r\nimport { parts } from "./parts.js";\r\n'
     + 'const loc = hsonLiveMap.create({ components: { parts }, owned: { parts: {'
-    + ' heading: { kind: "document", document: ' + heading + ' }, typed: { kind: "document", document: ' + typed + ' } } } });\r\n';
+    + ' heading: { document: ' + heading + ' }, typed: { document: ' + typed + ' } } } });\r\n';
   const writePrefix = writeSetup + 'const owned = loc.parts.owned; owned.heading.write({ ';
   for (const [input, label, expected, finish] of [
     ['Tit|', 'Title-Case', '"Title-Case": "|"'],
@@ -629,7 +629,7 @@ async function runPartCompletions(workspace: string): Promise<void> {
   assert.ok(!result?.items.some(item => (typeof item.label === "string" ? item.label : item.label.label) === "heading"));
   for (const body of ['<main lib="co|"/>', '<main // at="he|"\n/>', '<main "at=he|"/>', '<main ${(() => { /* at=he| */ return "x"; })()}/>',
     '<hson-part lib=|"co', String.raw`<hson-part lib=|"co\q"/>`, '<script title="%{content}" <span id="%{co|}"/>/>', '<style media="%{content}" <span "%{co|}"/>/>', String.raw`<h1 title="%{content}" id="%{\u00|63o}"/>`]) {
-    await replace(document, prefix + body.replace("|", "") + suffix + '\r\nconst owned = hsonLiveMap.create({ own: { parts: { item: { kind: "document", document: page } } } });');
+    await replace(document, prefix + body.replace("|", "") + suffix + '\r\nconst owned = hsonLiveMap.create({ own: { parts: { item: { document: page } } } });');
     const result = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', uri, document.positionAt(prefix.length + body.indexOf("|")), undefined, 100);
     assert.ok(!result?.items.some(item => /Parts Library|Part member|Part argument|Part parameter/.test(item.detail ?? "")), body);
   }
@@ -655,7 +655,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     'import { Hson, hsonLiveHost, hsonLiveMap as maps, type LiveHostActionDefinition } from "hson-live";',
     'import { Args } from "./args.js";',
     'const owner = ' + (domain === "host" ? 'maps.locus.create' : 'maps.create') + '({ cards: { parts: { button: {',
-    '  kind: "document", document: Hson.document`<button hson:part'
+    '  document: Hson.document`<button hson:part'
       + (input === undefined ? '' : ' str:label=%{label?}') + ' event:go/>`, events: {',
     '    go: Hson.event`<hson:event on:click ' + domain + ':' + key,
     '      ' + args + ' <>>` }',
@@ -716,7 +716,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     console.log("ok - " + domain + " Action distinguishes an omitted interpolation from a supplied empty string");
   }
 
-  const member = (name: string, receiver: string) => name + ':{kind:"document",document:Hson.document`<button hson:part '
+  const member = (name: string, receiver: string) => name + ':{document:Hson.document`<button hson:part '
     + receiver + ' event:' + name + '/>`,events:{' + name + ':shared}}';
   const invoke = (name: string, input = "") => '<hson-part at=cards/' + name + input + '/>';
   const probe = 'probe:str="checked"';
@@ -786,7 +786,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await write(bridge, genuine);
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\r\nimport { Hson as E } from "hson-live/hson";\r\n'
     + 'export const go = E.event`<hson:event on:pointer:d local:deck.move\r\n  note:str="é🧪" x:num=^{pointer.clientXx} selection:data=^{row.label} <>>`;\r\n';
-  const attachment = 'hsonLiveMap.create({ bits: { parts: { card: { kind: "document", document: '
+  const attachment = 'hsonLiveMap.create({ bits: { parts: { card: { document: '
     + 'Hson.document`<button hson:part data:row=%{rows} event:go/>`, events: {go} } } } });';
   await write(uri, prefix + attachment);
   const document = await vscode.workspace.openTextDocument(uri);
@@ -994,7 +994,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     const body = "<hson:event on:click local:go <>>";
     const quoted = JSON.stringify(body).replace("hson:", "hson\\u003a");
     const contextual = 'import { hsonLiveMap } from "hson-live";\r\nconst ordinary=' + quoted + ';\r\n'
-      + 'hsonLiveMap.create({bits:{parts:{card:{kind:"document",document:"<p hson:part event:a/>",events:{\r\n'
+      + 'hsonLiveMap.create({bits:{parts:{card:{document:"<p hson:part event:a/>",events:{\r\n'
       + 'a:' + quoted + ',\r\nb:`' + body + '`}}}}});';
     await setSource(contextual);
     await waitFor(async () => {
@@ -1252,7 +1252,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   const cursor = await setListener("<hson:event on:click lo| <>>");
   assert.ok(!(await labels(cursor)).some(item => name(item) === "local:"));
   const actionFixture = (domain: "host" | "local") => {
-    const definitions = '{bits:{parts:{card:{kind:"document",document:Hson.document`<button hson:part event:go/>`,events:{go:source}}}}}';
+    const definitions = '{bits:{parts:{card:{document:Hson.document`<button hson:part event:go/>`,events:{go:source}}}}}';
     const application = domain === "host"
       ? 'const locus=hsonLiveMap.locus.create(' + definitions + ');'
         + 'const advance:LiveHostActionDefinition<undefined,"locus",true>={target:"locus",handler(){},args:{required:true}};'
@@ -1349,7 +1349,7 @@ async function runPartDiagnosticPublication(workspace: string, stem: string): Pr
   await write(path("scope.ts"), scopeText(["entry", "row"]));
   await write(path(stem + ".ts"), 'export const ev="<hson:event on:click local:go a:data=^{entry.title} b:data=^{row.title} <>>";');
   await write(path("app.ts"), 'import {hsonLiveMap as maps} from "hson-live"; import {ev} from "./' + stem + '.js"; import {doc} from "./scope.js";'
-    + 'maps.create({assets:{parts:{panel:{kind:"document",document:doc,events:{go:ev}}}}});');
+    + 'maps.create({assets:{parts:{panel:{document:doc,events:{go:ev}}}}});');
   const scope = await vscode.workspace.openTextDocument(path("scope.ts"));
   const consumer = await vscode.workspace.openTextDocument(path("app.ts"));
   await vscode.window.showTextDocument(consumer);
@@ -1390,7 +1390,7 @@ async function runPartDiagnosticPublication(workspace: string, stem: string): Pr
   assert.deepEqual(await locate(), [target(scope)]);
   const extra = new vscode.WorkspaceEdit();
   extra.insert(consumer.uri, consumer.positionAt(consumer.getText().length), '\n'
-    + 'maps.create({page:{document:"<main/>",events:{go:ev}},bits:{parts:{card:{kind:"document",'
+    + 'maps.create({page:{document:"<main/>",events:{go:ev}},bits:{parts:{card:{'
     + 'document:"<button hson:part data:entry=%{rows} data:row=%{rows} event:go/>",events:{go:ev}}}}});\n'
     + 'import {hsonLiveTree} from "hson-live"; hsonLiveTree.create.button().listen.event(ev);');
   assert.ok(await vscode.workspace.applyEdit(extra));
@@ -2204,7 +2204,7 @@ import { UserSchema } from "./schema.js";
 const loc = hsonLiveMap.locus.create({
   deck: { json: { user: { age: 37 } }, schema: UserSchema },
   page: { document: Hson.document\`<main/>\` },
-  components: { parts: { submit: { kind: "document", document: Hson.document\`<button hson:part/>\` } } },
+  components: { parts: { submit: { document: Hson.document\`<button hson:part/>\` } } },
 });
 `;
   await vscode.workspace.fs.writeFile(libraryUri, Buffer.from(libraryPrefix));

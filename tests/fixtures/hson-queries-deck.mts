@@ -52,16 +52,16 @@ export const deck = {
   ] } },
   deckState: { access: "private", json: { currentSlide: 0 } },
   components: { access: "private", parts: {
-    slide: { kind: "document", document: slide },
-    column: { kind: "document", document: column },
-    title: { kind: "document", document: Hson.document`<h1 @:title hson:part "%{title}"/>` },
-    subtitle: { kind: "document", document: Hson.document`<h2 @:sub hson:part "%{subtitle}"/>` },
-    heading: { kind: "document", document: Hson.document`<h1 @:heading hson:part data:block=%{block} event:click "^{block.content}"/>`,
+    slide: { document: slide },
+    column: { document: column },
+    title: { document: Hson.document`<h1 @:title hson:part "%{title}"/>` },
+    subtitle: { document: Hson.document`<h2 @:sub hson:part "%{subtitle}"/>` },
+    heading: { document: Hson.document`<h1 @:heading hson:part data:block=%{block} event:click "^{block.content}"/>`,
       css: { color: "navy" }, events: { click: Hson.event`<hson:event on:click host:READ_BLOCK <>>` } },
-    paragraph: { kind: "document", document: Hson.document`<p @:paragraph hson:part data:block=%{block} "^{block.content}"/>` },
-    code: { kind: "document", document: Hson.document`<pre @:code hson:part data:block=%{block} <code language=^{block.language} "^{block.content}"/>/>` },
-    footer: { kind: "document", document: Hson.document`<footer @:footer hson:part "%{footer}"/>` },
-    navigation: { kind: "document", document: Hson.document`<nav @:nav hson:part id="navigation"
+    paragraph: { document: Hson.document`<p @:paragraph hson:part data:block=%{block} "^{block.content}"/>` },
+    code: { document: Hson.document`<pre @:code hson:part data:block=%{block} <code language=^{block.language} "^{block.content}"/>/>` },
+    footer: { document: Hson.document`<footer @:footer hson:part "%{footer}"/>` },
+    navigation: { document: Hson.document`<nav @:nav hson:part id="navigation"
       <button id="next" event:click "Next"/>
       <button id="invalid" event:click-invalid "Invalid"/>
       <button id="denied" event:click-denied "Denied"/>

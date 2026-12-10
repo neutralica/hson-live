@@ -138,7 +138,7 @@ await check("Library addition and mutation publish no partial state or identity"
 
 await check("D2 direct Part Data rejects before writing; source validation stays at composition", () => {
   const map = hsonLiveMap.create({ components: { parts: {
-    value: { kind: "document", document: '<p hson:part data:d="%{incoming}" "^{d}"/>' },
+    value: { document: '<p hson:part data:d="%{incoming}" "^{d}"/>' },
   } } });
   const part = map.parts.components.value, owner = internal_livemap_aggregate_authority(map);
   const before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();
@@ -263,10 +263,10 @@ await check("reserved Document names reject across authored and structural admis
     }
     const partSource = "<main hson:part <'" + name + "'/>/>";
     assert.throws(() => hsonLiveMap.create({ components: { parts: {
-      bad: { kind: "document", document: partSource },
+      bad: { document: partSource },
     } } }), /authored-reserved-name/);
     assert.throws(() => hsonLiveMap.locus.create({ components: { parts: {
-      bad: { kind: "document", document: partSource },
+      bad: { document: partSource },
     } } }), /authored-reserved-name/);
     // Mutate a producer-created canonical graph only as a malformed rejection input.
     const graph = hsonTransform.fromHson("<valid/>").toNode();
@@ -329,7 +329,7 @@ await check("reserved name diagnostics identify the authored source point", () =
 
 await check("Part Document inputs and Schema controls retain their existing contracts", () => {
   const map = hsonLiveMap.create({ components: { parts: {
-    host: { kind: "document", document: '<main hson:part doc:c="%{content}" <hson-part ^{c}/>/>' },
+    host: { document: '<main hson:part doc:c="%{content}" <hson-part ^{c}/>/>' },
   } } });
   const good = map.parts.components.host.write({ content: '<custom-element title="$_meta" "42"/>' });
   map.admit({ page: { document: good } });

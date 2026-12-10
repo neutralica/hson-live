@@ -134,7 +134,7 @@ export function run_attribute_quoting_cases(): number {
   assert.equal(hsonTransform.fromNode(node).toHson().serialize(), '<p title="literal\\\\n"/>');
   checks += 6;
 
-  const part = (document: string): { kind: "document"; document: string } => ({ kind: "document", document });
+  const part = (document: string): { document: string } => ({ document });
   for (const quoted of [false, true]) {
     const operand = (value: string) => quoted ? JSON.stringify(value) : value;
     const map = hsonLiveMap.create({ components: { parts: {

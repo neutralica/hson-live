@@ -15,12 +15,12 @@ export async function hosted_delivery_cases(): Promise<void> {
   const ordinary = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <p "Native content includes data-hson-ignition as text"/>/>/>', access: 'shared' },
     literal: { json: '<aside hson:part/>', access: 'shared' },
-    sharedParts: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'shared' },
+    sharedParts: { parts: { card: { document: '<aside hson:part/>' } }, access: 'shared' },
   }, {
     local: [
       { name: 'draft', initializer: { json: { value: 0 } } },
       { name: 'panel', initializer: { document: '<aside/>', stylesheet: 'aside{color:red}' } },
-      { name: 'templates', initializer: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } } } },
+      { name: 'templates', initializer: { parts: { card: { document: '<aside hson:part/>' } } } },
     ],
     authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
   });
@@ -68,7 +68,7 @@ export async function hosted_delivery_cases(): Promise<void> {
   const concurrent = hsonLiveMap.locus.create({
     page: { document: '<main/>', access: 'shared' },
     withdraw: { json: true, access: 'shared' },
-    parts: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'shared' },
+    parts: { parts: { card: { document: '<aside hson:part/>' } }, access: 'shared' },
   }, { authorizeProjection: ({ requested }) => requested.libraries.includes('withdraw')
     ? { libraries: requested.libraries }
     : new Promise(resolve => { authorizeWithdrawal = () => resolve({ libraries: requested.libraries }); }) });
@@ -90,7 +90,7 @@ export async function hosted_delivery_cases(): Promise<void> {
   const locus = hsonLiveMap.locus.create({
     page: { document: '<html <head/> <body <main <p "Original"/>/>/>/>', access: 'shared' },
     secrets: { json: { password: 'private-data-sentinel' }, access: 'private' },
-    ui: { parts: { card: { kind: 'document', document: '<aside hson:part/>' } }, access: 'private' },
+    ui: { parts: { card: { document: '<aside hson:part/>' } }, access: 'private' },
   }, { authorizeProjection: () => ({ libraries: ["page"] }), sessions: { schedule: (delay, callback) => { assert.equal(delay, 30_000); timers.add(callback); return () => { timers.delete(callback); }; } } });
   try {
     const session = await locus.session.create({ libraries: ['page'] });

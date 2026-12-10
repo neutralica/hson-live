@@ -19,10 +19,10 @@ function fixture() {
     scoreboard: { json: { blue: { title: "initial" }, points: 0 } },
     presentation: { queries: { activeObject } },
     score: { parts: {
-      caller: { kind: "document", document: caller },
-      title: { kind: "document", document: Hson.document`<h2 hson:part str:caption=%{caption} "^{caption}"/>` },
-      direct: { kind: "document", document: subtitle },
-      capture: { kind: "document", document: capturedText },
+      caller: { document: caller },
+      title: { document: Hson.document`<h2 hson:part str:caption=%{caption} "^{caption}"/>` },
+      direct: { document: subtitle },
+      capture: { document: capturedText },
     } },
     page: { document: Hson.document`<main @:shell
       <hson-part @:first at=score/caller/>
@@ -59,8 +59,8 @@ test("direct Data object arguments and escaped or host-resolved question sigils 
   const map = hsonLiveMap.create({
     d: { json: { slide: { title: "?{noRescan}" }, score: true } },
     parts: { parts: {
-      title: { kind: "document", document: capturedText },
-      literal: { kind: "document", document: Hson.document`<p hson:part "\u003f{escape} ${text} ?{d «${"score"}»} ?{d «score»}"/>` },
+      title: { document: capturedText },
+      literal: { document: Hson.document`<p hson:part "\u003f{escape} ${text} ?{d «${"score"}»} ?{d «score»}"/>` },
     } },
     page: { document: Hson.document`<main <hson-part at=parts/title slide:data=?{d «slide»}/> <hson-part at=parts/literal/>/>` },
   });
@@ -132,9 +132,9 @@ test("nested quoted arguments preserve repeated live operands and exact path key
   const map = hsonLiveMap.create({
     d: { json: { title: "first", "a^{literal}.b": "exact", secret: "authority-only" } },
     parts: { parts: {
-      outer: { kind: "document", document: outer },
-      child: { kind: "document", document: Hson.document`<h2 hson:part str:caption=%{caption} "^{caption}"/>` },
-      literal: { kind: "document", document: Hson.document`<p hson:part "%{text}"/>` },
+      outer: { document: outer },
+      child: { document: Hson.document`<h2 hson:part str:caption=%{caption} "^{caption}"/>` },
+      literal: { document: Hson.document`<p hson:part "%{text}"/>` },
     } },
     page: { document: Hson.document`<main <hson-part at=parts/outer/>/>` },
   });
@@ -152,7 +152,7 @@ test("maintained operands remain prohibited in inline handlers and style bodies"
   ]) {
     assert.throws(() => hsonLiveMap.create({
       input: { json: { value: "placeholder" } },
-      parts: { parts: { item: { kind: "document", document } } },
+      parts: { parts: { item: { document } } },
       page: { document: Hson.document`<main <hson-part at=parts/item/>/>` },
     }), /placeholders.*unsupported/);
   }
@@ -163,7 +163,7 @@ test("host text cannot introduce a lexical read of a live local", () => {
   const item = Hson.document`<p hson:part str:secret=?{d «note»} "${fake} ^{${"secret"}} ^{secret}"/>`;
   const map = hsonLiveMap.create({
     d: { json: { note: "visible" } },
-    parts: { parts: { item: { kind: "document", document: item } } },
+    parts: { parts: { item: { document: item } } },
     page: { document: Hson.document`<main <hson-part at=parts/item/>/>` },
   });
   assert.match(map.doc.must("page").hson(), /\^\{secret\} \^\{secret\} visible/);
@@ -173,8 +173,8 @@ test("quoted scalar passage produces text while a bare scalar operand retains it
   const compose = (document: string) => hsonLiveMap.create({
     d: { json: { n: -0 } },
     parts: { parts: {
-      outer: { kind: "document", document },
-      inner: { kind: "document", document: Hson.document`<h2 hson:part str:x=%{caption} "^{x}"/>` },
+      outer: { document },
+      inner: { document: Hson.document`<h2 hson:part str:x=%{caption} "^{x}"/>` },
     } },
     page: { document: Hson.document`<main <hson-part at=parts/outer/>/>` },
   });
@@ -192,22 +192,22 @@ test("quoted scalar passage produces text while a bare scalar operand retains it
 test("Part.write preserves literal scalar arguments through a later authored invocation", () => {
   const map = hsonLiveMap.create({
     d: { json: { key: "private-value" } },
-    parts: { parts: { child: { kind: "document", document: Hson.document`<p hson:part "%{caption}"/>` } } },
+    parts: { parts: { child: { document: Hson.document`<p hson:part "%{caption}"/>` } } },
   });
   const invocation = map.parts.must("parts").child.write({ caption: "?{d «key»}" });
-  map.admit({ outer: { parts: { wrap: { kind: "document", document: Hson.document`<section hson:part ${invocation}/>` } } },
+  map.admit({ outer: { parts: { wrap: { document: Hson.document`<section hson:part ${invocation}/>` } } },
     page: { document: Hson.document`<main <hson-part at=outer/wrap/>/>` } });
   assert.match(map.doc.must("page").render(), /\?\{d «key»\}/);
   assert.doesNotMatch(map.doc.must("page").render(), /private-value/);
 });
 
 test("maintained Part source cannot enter a shared Library", async () => {
-  const maintained = { item: { kind: "document", document: Hson.document`<p hson:part "?{d «key»}"/>` } } as const;
-  const staticParts = { item: { kind: "document", document: Hson.document`<p hson:part "\u003f{d «key»}"/>` } } as const;
+  const maintained = { item: { document: Hson.document`<p hson:part "?{d «key»}"/>` } } as const;
+  const staticParts = { item: { document: Hson.document`<p hson:part "\u003f{d «key»}"/>` } } as const;
   assert.throws(() => hsonLiveMap.locus.create({
     d: { json: { key: "private-value" } }, parts: { parts: maintained, access: "shared" },
   }), /requires a private collection/);
-  const encodedOpening = { item: { kind: "document", document: String.raw`<p hson:part "?\u007bd «key»}"/>` } } as const;
+  const encodedOpening = { item: { document: String.raw`<p hson:part "?\u007bd «key»}"/>` } } as const;
   assert.throws(() => hsonLiveMap.locus.create({
     d: { json: { key: "private-value" } }, parts: { parts: encodedOpening, access: "shared" },
   }), /requires a private collection/);

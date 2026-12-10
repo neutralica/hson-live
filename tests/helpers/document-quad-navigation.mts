@@ -1,7 +1,7 @@
 /** Shared authored occurrence topology for raw and governed QUAD navigation. */
 export const quad_invocation = (name: string, member = "nav") => `<hson-part @:${name} lib="parts" at="${member}"/>`;
 export function quad_navigation_definitions(body: string) {
-  const part = (document: string) => ({ kind: "document" as const, document });
+  const part = (document: string) => ({ document });
   return { parts: { parts: {
     leaf: part('<aside hson:part @:root <span @:label "Leaf"/>/>'),
     nav: part('<nav hson:part @:root <div @:wrap <button @:buttonOne "One"/>/> <hson-part @:inner at="leaf"/>/>'),

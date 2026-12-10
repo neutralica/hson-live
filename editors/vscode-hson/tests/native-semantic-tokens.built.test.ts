@@ -191,7 +191,7 @@ async function serverProbe(forwarder?: "before" | "after") {
     const source = 'export const Label = Hson.schema`<hson:schema:data <string>>`;\n'
       + 'import { Hson, hsonLiveMap as maps } from "hson-live";\n'
       + 'const keep: number = "bad";\n'
-      + 'maps.create({bits:{parts:{card:{kind:"document",document:Hson.document`<button hson:part event:go/>`,'
+      + 'maps.create({bits:{parts:{card:{document:Hson.document`<button hson:part event:go/>`,'
       + 'events:{go:Hson.event`<hson:event on:click local:go v:str=^{missing} <> >`,'
       + 'extra:"<hson:event on:click local:extra <> >"}}}}});';
     await mkdir(project);
@@ -253,7 +253,7 @@ async function serverProbe(forwarder?: "before" | "after") {
       + 'Hson.event`<div/>`;';
     const consumerText = 'import { Hson, hsonLiveMap } from "hson-live";\n'
       + 'import { go } from "./producer.js";\n'
-      + 'hsonLiveMap.create({bits:{parts:{card:{kind:"document",document:Hson.document`<button hson:part event:go/>`,events:{go}}}}});';
+      + 'hsonLiveMap.create({bits:{parts:{card:{document:Hson.document`<button hson:part event:go/>`,events:{go}}}}});';
     await mkdir(lifecycle);
     await writeFile(join(lifecycle, "package.json"), '{"type":"module"}');
     await writeFile(join(lifecycle, "tsconfig.json"), JSON.stringify({ compilerOptions: { module: "NodeNext", strict: true,

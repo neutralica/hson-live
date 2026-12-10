@@ -33,6 +33,11 @@ test("the approved Deck Query selects each complete canonical slide and follows 
   const map = hsonLiveMap.create({ ...deck_sources(), presentation: { queries: { activeSlide, firstSlide } } });
   const active = () => map.queries.read("presentation/activeSlide")!;
   const first = active();
+  assert.deepEqual(map.queries.names(), ["presentation/activeSlide", "presentation/firstSlide"]);
+  assert.ok(Object.isFrozen(map.queries.names()));
+  assert.equal(map.queries.read("presentation/activeSlide", ["column1", 0, "content"])?.toHson(), '"one"');
+  assert.equal(map.queries.read("presentation/activeSlide", ["column1", "0"]), undefined);
+  assert.equal(map.queries.read("presentation/activeSlide", ["absent"]), undefined);
   assert.deepEqual(first.materialize(), { title: "first", column1: [{ kind: "heading", content: "one" }] });
   assert.deepEqual(map.queries.read("presentation/firstSlide")?.materialize(), first.materialize());
   assert.equal(map.rev, 0);
@@ -125,8 +130,8 @@ test("nested Parts forward direct maintained scalar operands without rescanning 
   const map = hsonLiveMap.create({
     input: { json: { label: "?{unbound}", amount: 7 } },
     parts: { parts: {
-      wrapper: { kind: "document", document: Hson.document`<main hson:part <hson-part at=parts/leaf label:str=?{input«label»} amount:num=?{input «amount»}/>/>` },
-      leaf: { kind: "document", document: Hson.document`<p hson:part str:l=%{label} num:n=%{amount} "^{l}:^{n}"/>` },
+      wrapper: { document: Hson.document`<main hson:part <hson-part at=parts/leaf label:str=?{input«label»} amount:num=?{input «amount»}/>/>` },
+      leaf: { document: Hson.document`<p hson:part str:l=%{label} num:n=%{amount} "^{l}:^{n}"/>` },
     } },
     page: { document: Hson.document`<hson-part at=parts/wrapper/>` },
   });
@@ -174,12 +179,25 @@ test("Query syntax diagnostics and editor evidence use the authored UTF-16 sourc
 test("Locus accepts private Query-only admission and later source-only writes without changing public topology", async () => {
   const locus = hsonLiveMap.locus.create(deck_sources());
   const revision = locus.rev;
+  const inspection = locus.queries;
   try {
+    assert.deepEqual(inspection.names(), []);
     await locus.admit({ presentation: { queries: { activeSlide } } });
+    assert.deepEqual(inspection.names(), ["presentation/activeSlide"]);
+    const prior = inspection.read("presentation/activeSlide", ["title"]);
+    assert.equal(prior?.scalar(), "first");
     assert.equal(locus.rev, revision);
-    await locus.stage(writer => { writer.data.must("deckState").at(["currentSlide"]).set(1); });
+    await locus.stage(writer => {
+      writer.data.must("deckState").at(["currentSlide"]).set(1);
+      assert.equal(inspection.read("presentation/activeSlide", ["title"])?.scalar(), "first");
+    });
     assert.equal(locus.rev, revision + 1);
+    assert.equal(inspection.read("presentation/activeSlide", ["title"])?.scalar(), "second");
     await assert.rejects(locus.stage(writer => { writer.data.must("deckState").at(["currentSlide"]).set(3); }), /no matching/);
+    assert.equal(inspection.read("presentation/activeSlide", ["title"])?.scalar(), "second");
+    assert.equal(prior?.scalar(), "first");
     assert.equal(locus.rev, revision + 1);
   } finally { locus.dispose(); }
+  assert.throws(() => inspection.names(), /Disposed Locus/);
+  assert.throws(() => inspection.read("presentation/activeSlide"), /Disposed Locus/);
 });

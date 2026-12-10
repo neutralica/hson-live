@@ -13,7 +13,7 @@ declare const Page: HsonSchema<PageGraph, "document">;
 const definitions = {
   page: { document: '<main <b "text"/>/>', schema: Page },
   state: { json: { count: 1 }, schema: State },
-  components: { parts: { submit: { kind: "document" as const, document: "<button hson:part/>" } } },
+  components: { parts: { submit: { document: "<button hson:part/>" } } },
 };
 const map = hsonLiveMap.create(definitions);
 map.doc.page.snap() satisfies string;

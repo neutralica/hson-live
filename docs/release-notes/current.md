@@ -8,7 +8,7 @@
 - LiveMap, Locus, Echo replicas, read contexts, and writers select `data`, `doc`, and `parts`; the former `.lib(...)` selector is removed.
 - Local `admit()` returns `{ commit, libraries }`; shape commands use `.object` and `.array`.
 - Part definitions require the valueless `hson:part` flag on their single root; governed realization removes it before publication. Definitions without it are invalid.
-- Part members require `kind: "document"`, authored `document`, optional structured `css: CssMap`, and separate textual `stylesheet`; protected CSS fields require whole definitions.
+- Part members use authored `document` with optional structured `css: CssMap` and textual `stylesheet`. Protected CSS fields require whole definitions. Existing authoring records must remove `kind: "document"` before admission.
 - `part.write(args?)` authors a deferred receiver-relative invocation; `Hson.document` returns `HsonAuthored`. Quoted interpolation supports prefixes, suffixes, and multiple scalar slots.
 - Locus application cuts and authorized hosted SSR and continuation support scoped Part Documents. Public local LiveMap capture and cut support flat Documents.
 

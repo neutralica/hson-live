@@ -221,13 +221,13 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
 
   await check("Part writing encodes admitted values and composition recovers exact forwarding", () => {
     const map = hsonLiveMap.create({ components: { parts: {
-      value: { kind: "document", document: '<p hson:part data:d="%{incoming}" "^{d}"/>' },
-      leaf: { kind: "document", document: '<p hson:part data:d="%{incoming}" "^{d.label}:^{d.count}"/>' },
-      outer: { kind: "document", document: '<main hson:part data:d="%{incoming}" <hson-part at="leaf" incoming:data="^{d.child}"/>/>' },
-      nested: { kind: "document", document: '<section hson:part <hson-part at="leaf" incoming:data="{\\"label\\":\\"literal\\",\\"count\\":-0}"/>/>' },
-      list: { kind: "document", document: '<ul hson:part data:d="%{incoming}" <li per:key:value="^{d}" "^{key}:^{value}"/>/>' },
-      document: { kind: "document", document: '<main hson:part doc:d="%{incoming}" <hson-part ^{d}/>/>' },
-      optional: { kind: "document", document: '<p hson:part data:d="%{incoming?}" "^{d.label?}"/>' },
+      value: { document: '<p hson:part data:d="%{incoming}" "^{d}"/>' },
+      leaf: { document: '<p hson:part data:d="%{incoming}" "^{d.label}:^{d.count}"/>' },
+      outer: { document: '<main hson:part data:d="%{incoming}" <hson-part at="leaf" incoming:data="^{d.child}"/>/>' },
+      nested: { document: '<section hson:part <hson-part at="leaf" incoming:data="{\\"label\\":\\"literal\\",\\"count\\":-0}"/>/>' },
+      list: { document: '<ul hson:part data:d="%{incoming}" <li per:key:value="^{d}" "^{key}:^{value}"/>/>' },
+      document: { document: '<main hson:part doc:d="%{incoming}" <hson-part ^{d}/>/>' },
+      optional: { document: '<p hson:part data:d="%{incoming?}" "^{d.label?}"/>' },
     } } });
     const owner = internal_livemap_aggregate_authority(map), before = capture_semantic_state(owner);
     for (const text of literals) {

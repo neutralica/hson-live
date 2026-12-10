@@ -14,7 +14,7 @@ const libraries = hsonLiveMap.create({
   page: { document: '<main "Ready"/>' },
   authored: { document: Hson.document`<main "Ready"/>` },
   state: { json: { count: 0 } },
-  components: { parts: { button: { kind: "document", document: "<button hson:part />" } } },
+  components: { parts: { button: { document: "<button hson:part />" } } },
 });
 const page = libraries.doc.must("page");
 reflect_document(page) satisfies DocumentMirror;

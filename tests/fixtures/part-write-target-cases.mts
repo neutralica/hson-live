@@ -3,9 +3,9 @@ type WriteCase = Readonly<{ name: string; source: string; kind?: Kind; completeC
 type Options = Readonly<{ prefix?: string; after?: string; alias?: true; libraries?: string; completeCollection?: boolean; attachedEvent?: boolean; memberQualified?: boolean }>;
 
 const documentRecord = (kind: Kind, marker = "", metadata = "") =>
-  `{kind:"document",document:'<p hson:part ${kind}:label=%{needed}${marker} "^{label}"/>'${metadata}}`;
+  `{document:'<p hson:part ${kind}:label=%{needed}${marker} "^{label}"/>'${metadata}}`;
 const str = documentRecord("str"), num = documentRecord("num");
-const peer = '{kind:"document",document:"<i hson:part/>"}';
+const peer = '{document:"<i hson:part/>"}';
 const declarations = 'import {hsonLiveMap as maps} from "hson-live";\n'
   + 'declare const opaque:any, flag:boolean, key:string;\n';
 const writes = '\nmap.parts.g.p.write({other:0, needed:81});\nmap.parts.g.p.write({needed:"ok", other:0});'
@@ -48,7 +48,7 @@ export const part_write_target_cases: readonly WriteCase[] = [
   sample("unresolved", 'p:flag ? ' + str + ' : ' + num),
   sample("one-observed", 'p:flag ? ' + str + ' : opaque'),
   sample("unavailable", 'q:' + str + ',p:false ? ' + str + ' : opaque'),
-  sample("wrong-kind", 'p:true ? ' + str.replace('"document"', '"other"') + ' : ' + num),
+  sample("retired-kind", 'p:true ? ' + documentRecord("str", "", ',kind:"document"') + ' : ' + num),
   sample("single-use-constant", 'p:true ? R : opaque', "num", { prefix: 'const R=' + num + ' as const;' }),
   sample("reused-constant", 'p:true ? R : opaque,q:R', undefined, { prefix: 'const R=' + num + ' as const;' }),
   sample("shadowed-private", 'p:R', "str", { prefix: 'const R=' + str + '; function other(R:number){return R;}' }),
@@ -64,13 +64,13 @@ export const part_write_target_cases: readonly WriteCase[] = [
     { prefix: 'export const style={color:"blue"};' }),
   sample("exported-coordinate", "", undefined, { prefix: 'export const parts={p:' + str + '};', libraries: '{g:{parts}}' }),
   sample("conditional-document-alias", 'p:R', "str",
-    { prefix: 'const R={kind:"document",document:true ? \'<p hson:part str:label=%{needed} "^{label}"/>\' : opaque} as const;' }),
+    { prefix: 'const R={document:true ? \'<p hson:part str:label=%{needed} "^{label}"/>\' : opaque} as const;' }),
   sample("duplicate-peer", '1:opaque,p:' + str + ',["1"]:opaque', "str"),
   sample("same-observation", 'p:flag ? R : R', undefined, { prefix: 'const R=' + num + ' as const;' }),
-  sample("invalid-style", 'p:true ? ' + str.replace('kind:', 'css:5,kind:') + ' : ' + num),
-  sample("invalid-style-alias", 'p:true ? ' + str.replace('kind:', 'css:bad,kind:') + ' : ' + num,
+  sample("invalid-style", 'p:true ? ' + documentRecord("str", "", ',css:5') + ' : ' + num),
+  sample("invalid-style-alias", 'p:true ? ' + documentRecord("str", "", ',css:bad') + ' : ' + num,
     undefined, { prefix: 'const bad=5;' }),
-  sample("custom-prototype", 'p:true ? ' + str.replace('kind:', '__proto__:{x:1},kind:') + ' : ' + num),
+  sample("custom-prototype", 'p:true ? ' + str.replace('{document:', '{__proto__:{x:1},document:') + ' : ' + num),
   sample("modified-selected-branch", 'p:true ? R : ' + num, undefined,
     { prefix: 'const R=' + str + '; R.document="<i hson:part/>";' }),
   sample("modified-through-alias", 'p:A', undefined,
@@ -95,14 +95,14 @@ export const part_write_target_cases: readonly WriteCase[] = [
   sample("own-prototype-name", '["__proto__"]:' + peer + ',p:' + str, "str", { completeCollection: true }),
   sample("null-prototype-path", "", "str",
     { libraries: '{__proto__:null,g:{__proto__:null,parts:{__proto__:null,p:' + str + '}}}', completeCollection: true }),
-  sample("unrelated-custom-prototype", 'q:' + num.replace('kind:', '__proto__:{x:1},kind:') + ',p:' + str, "str"),
+  sample("unrelated-custom-prototype", 'q:' + num.replace('{document:', '{__proto__:{x:1},document:') + ',p:' + str, "str"),
 ];
 
 const namespaceImport = 'import * as relay from "./namespace-relay.js"; ';
 const namedNamespace = 'import {group as imported} from "./namespace-relay.js"; ';
 const change = 'function change(value: object) { Reflect.get(value, "item").document="<i hson:part/>"; } ';
 const recordSource = 'import {Hson} from "hson-live";\n'
-  + 'export const item={kind:"document" as const,document:Hson.document`<p hson:part str:label=%{needed} "^{label}"/>`};\n'
+  + 'export const item={document:Hson.document`<p hson:part str:label=%{needed} "^{label}"/>`};\n'
   + 'export const other={document:"<i/>"};';
 const namespaceRelay = 'export * as group from "./namespace-record.js";';
 const namespaceSource = declarations + 'import {item} from "./namespace-record.js";\nimport "./namespace-reference.js";\n'

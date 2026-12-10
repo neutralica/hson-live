@@ -343,7 +343,8 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   establishInitialQueries: (members: readonly AuthoredQueryMember[]) => void;
   prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
     owner?: object) => PreparedLiveMapAuthorityTransition;
-  readQuery: (name: string) => HsonDataValue | undefined;
+  queryNames: () => readonly string[];
+  readQuery: (name: string, path?: LivePath) => HsonDataValue | undefined;
   queryLifetime: (name: string) => object | undefined;
   withPublicBatch: <T>(callback: () => T) => T;
   /** Prepare through the Locus-owned management claim. @internal */

@@ -29,7 +29,7 @@ export function normalize_part_css_authoring(input: unknown, path: readonly (str
   const output: Record<string, unknown> = Object.create(null);
   const fields = css_data_entries(input);
   if (path.length === 1 && fields.some(([key]) => key === "css" || key === "stylesheet")
-    && !(fields.some(([key]) => key === "kind") && fields.some(([key]) => key === "document"))) {
+    && !fields.some(([key, value]) => key === "document" && typeof value === "string")) {
     throw new TypeError("Part CSS writes require a complete definition.");
   }
   for (const [key, value] of fields) {

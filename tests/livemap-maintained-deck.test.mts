@@ -157,14 +157,14 @@ test("a forwarding Part stays mounted and an optional nested Part can appear and
   const map = hsonLiveMap.create({
     input: { json: { slide: {} } },
     parts: { parts: {
-      shell: { kind: "document", document: Hson.document`<main hson:part data:slide=?{input «slide»}
+      shell: { document: Hson.document`<main hson:part data:slide=?{input «slide»}
         <header @:banner "Stable"/>
         <hson-part @:slide at=parts/slide slide:data=^{slide}/>
       />` },
-      slide: { kind: "document", document: Hson.document`<section hson:part data:slide=%{slide}
+      slide: { document: Hson.document`<section hson:part data:slide=%{slide}
         <hson-part at=parts/title slide:data=^{slide}/>
       />` },
-      title: { kind: "document", document: Hson.document`<h2 hson:part part:optional data:slide=%{slide} "^{slide.title?}"/>` },
+      title: { document: Hson.document`<h2 hson:part part:optional data:slide=%{slide} "^{slide.title?}"/>` },
     } },
     page: { document: Hson.document`<hson-part at=parts/shell @:shell/>` },
   });
@@ -183,7 +183,7 @@ test("an unchanged region graph still maintains exact signed-zero Event argument
   const map = hsonLiveMap.create({
     input: { json: { number: -0 } },
     parts: { parts: {
-      button: { kind: "document", document: Hson.document`<button hson:part num:n=?{input «number»} event:inspect "Stable label"/>`,
+      button: { document: Hson.document`<button hson:part num:n=?{input «number»} event:inspect "Stable label"/>`,
         events: { inspect: Hson.event`<hson:event on:click local:INSPECT value:num=^{n} <>>` } },
     } },
     page: { document: Hson.document`<hson-part at=parts/button/>` },
@@ -204,11 +204,11 @@ test("a different selected Part never leaves the previous definition's maintaine
   const map = hsonLiveMap.create({
     state: { json: { kind: "left", left: "same", right: "same" } },
     parts: { parts: {
-      choose: { kind: "document", document: Hson.document`<div hson:part str:kind=?{state «kind»}
+      choose: { document: Hson.document`<div hson:part str:kind=?{state «kind»}
         <hson-part @:body at=^{kind}/>
       />` },
-      left: { kind: "document", document: Hson.document`<p hson:part "?{state «left»}"/>` },
-      right: { kind: "document", document: Hson.document`<p hson:part "?{state «right»}"/>` },
+      left: { document: Hson.document`<p hson:part "?{state «left»}"/>` },
+      right: { document: Hson.document`<p hson:part "?{state «right»}"/>` },
     } },
     page: { document: Hson.document`<main <hson-part @:chooser at=parts/choose/>/>` },
   });
@@ -230,7 +230,7 @@ test("optional authored navigation admits absence and rejects incompatible conta
   const map = hsonLiveMap.create({
     state: { json: { detail: { title: "Visible" } } },
     parts: { parts: {
-      slide: { kind: "document", document: Hson.document`<section hson:part <h2 part:optional "?{state «detail.title»}"/>/>` },
+      slide: { document: Hson.document`<section hson:part <h2 part:optional "?{state «detail.title»}"/>/>` },
     } },
     page: { document: Hson.document`<hson-part at=parts/slide/>` },
   });
@@ -286,7 +286,7 @@ test("bounded private construction failure rolls back source and region", () => 
   const map = hsonLiveMap.create({
     state: { json: { items: Array.from({ length: 120 }, () => 0), copy: "short" } },
     parts: { parts: {
-      pieces: { kind: "document", document: Hson.document`<section hson:part
+      pieces: { document: Hson.document`<section hson:part
         data:items=?{state «items»}
         str:copy=?{state «copy»}
         <p for::index=^{items} "^{index} ^{copy}"/>

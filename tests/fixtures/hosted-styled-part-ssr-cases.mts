@@ -13,8 +13,8 @@ import { encode_hosted_root } from "../../src/api/livemap/livemap.hosted.ts";
 
 async function hosted_subject_fixture(page: string, css?: string, writable = false) {
   const locus = hsonLiveMap.locus.create({ "PRIVATE_PARTS_SENTINEL": { ...{ parts: {
-      button: { kind: "document", document: '<button hson:part id="%{id}" "Styled"/>', css: { color: 'rgb(12,34,56)' } },
-      unused: { kind: "document", document: '<i hson:part "PRIVATE_UNUSED_SENTINEL"/>', stylesheet: 'i{color:rgb(98,76,54)}' },
+      button: { document: '<button hson:part id="%{id}" "Styled"/>', css: { color: 'rgb(12,34,56)' } },
+      unused: { document: '<i hson:part "PRIVATE_UNUSED_SENTINEL"/>', stylesheet: 'i{color:rgb(98,76,54)}' },
     } }, access: "private" }, "page": { document: page, ...(css === undefined ? {} : { stylesheet: css }), access: "shared" }, "ungranted": { document: '<aside "UNGRANTED_DOCUMENT_SENTINEL"/>', access: "shared" } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, ...(writable ? { writableDocuments: ["page"] } : {}) }) });
   try {
     const session = await locus.session.create({ libraries: ["page", "PRIVATE_PARTS_SENTINEL"] });

@@ -258,7 +258,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
       local: [
         { name: "draft", initializer: { json: { value: 0 }, schema: Draft } },
         { name: "panel", initializer: { document: "<aside/>", stylesheet: "aside{color:red}" } },
-        { name: "templates", initializer: { parts: { card: { kind: "document", document: "<aside hson:part/>" } } } },
+        { name: "templates", initializer: { parts: { card: { document: "<aside hson:part/>" } } } },
       ],
       authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }),
     });
@@ -324,7 +324,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
     const Draft = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
     const locus = hsonLiveMap.locus.create({
       page: { document: "<main/>", access: "shared" },
-      catalog: { parts: { row: { kind: "document", document: Markup } }, access: "shared" },
+      catalog: { parts: { row: { document: Markup } }, access: "shared" },
       literal: { json: { value: Markup }, access: "shared" },
       withdrawn: { document: "<article/>", access: "shared" },
     }, {

@@ -100,7 +100,7 @@ const files: Readonly<Record<string, string>> = {
     'declare const fakeHson: typeof Hson, fakeMaps: typeof hsonLiveMap;',
     'const Impostor = fakeHson.schema`<hson:schema:data <object <\'name\' <string>>>>`;',
     'const fakeConstructor = fakeMaps.create({ bits: { parts: {} } });',
-    'const genuine = hsonLiveMap.create({ bits: { parts: { heading: { kind: "document", document } } } });',
+    'const genuine = hsonLiveMap.create({ bits: { parts: { heading: { document } } } });',
     assignment("invalidProducer", "Invalid"), assignment("impostorProducer", "Impostor"),
     'const genuineSibling = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;',
     assignment("sibling", "genuineSibling"),

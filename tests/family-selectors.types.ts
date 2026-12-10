@@ -7,7 +7,7 @@ declare const maybeSchema: typeof Deck | undefined;
 declare const broadSchema: HsonSchema | undefined;
 const map = hsonLiveMap.create({
   page: { document: '<main/>' }, deck: { json: { slides: [] }, schema: Deck },
-  components: { parts: { button: { kind: "document", document: '<button hson:part/>' } } },
+  components: { parts: { button: { document: '<button hson:part/>' } } },
   name: { document: '<aside/>' }, must: { document: '<aside/>' }, then: { document: '<aside/>' },
   array: { json: [1] },
   __defineGetter__: { document: "<main/>" }, __defineSetter__: { document: "<main/>" },
@@ -108,14 +108,14 @@ if (parts.source === "client-local") {
   parts.source satisfies "client-local";
   // @ts-expect-error Client-local Parts cannot attach supplemental Schemas.
   parts.schema.use(ANY_DATA);
-  parts.at(["button"]).set({ kind: "document", document: "<button hson:part/>" });
+  parts.at(["button"]).set({ document: "<button hson:part/>" });
   parts.at(["button", "document"]).set("<button hson:part/>");
-  parts.at(["button"]).replace({ kind: "document", document: "<button hson:part/>" });
+  parts.at(["button"]).replace({ document: "<button hson:part/>" });
   parts.at(["button"]).delete();
 } else {
   parts.source satisfies "authority-projected";
   // @ts-expect-error Projected Parts remain read-only.
-  parts.at(["button"]).set({ kind: "document", document: "<button hson:part/>" });
+  parts.at(["button"]).set({ document: "<button hson:part/>" });
   // @ts-expect-error Projected Parts cannot attach Schemas.
   parts.schema.use(ANY_DATA);
 }

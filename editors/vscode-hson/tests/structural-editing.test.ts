@@ -77,6 +77,7 @@ check("maintained reference navigation pairs while Query and Part source are inc
     ["query", "<hson:query ?{deckData |}>", "[", "«", "»"],
     ["query", "<hson:query invalid ?{deckData|", "[", "«", "»"],
     ["document", '<p hson:part "?{deckData |', "[", "«", "»"],
+    ["document", '<p title="?{deckData |}" hson:part/>', "[", "«", "»"],
     ["document", '<hson-part at=parts/x slide:data=?{deckData|/>', "[", "«", "»"],
     ["document", '<//tag\np hson:part data:slide=//input\n?{deckData |', "[", "«", "»"],
     ["document", '<p hson:part <hson-part value:num="?{deckData |}"/>/>', "[", "[", ""],
@@ -418,7 +419,7 @@ check("authored document formatting preserves nested QUADs, connector admission,
     const formattedBody = result.slice(hostPrefix.length, -2);
     assert.deepEqual(parse_authored_document_library(formattedBody), parse_authored_document_library(body));
     const map = hsonLiveMap.create({
-      parts: { parts: { content: { kind: "document", document: '<article hson:part "Body"/>' } } },
+      parts: { parts: { content: { document: '<article hson:part "Body"/>' } } },
       page: { document: formattedBody },
     });
     const page = map.doc.must("page");

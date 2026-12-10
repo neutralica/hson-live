@@ -48,7 +48,7 @@ type PublicPartPath<P extends LivePath> = P extends readonly [unknown, infer Fie
 type Result<F> = F extends (...args: never[]) => infer T ? T : never;
 type Proposal<P extends LivePath> = P extends readonly [] ? LiveMapPartCollection : LiveMapDocumentPart;
 type CompleteCss<T> = Extract<keyof T, CssField> extends never ? unknown
-  : T extends { kind: "document"; document: string } ? unknown : never;
+  : T extends { document: string } ? unknown : never;
 type Check<P extends LivePath, T> = P extends readonly [] ? LiveMapPartMembersCheck<T> : CompleteCss<T> & LiveMapPartInputCheck<T>;
 type MemberPatch = Partial<Omit<LiveMapDocumentPart, CssField>> & { css?: never; stylesheet?: never };
 type Write<L, K extends keyof L, P extends LivePath> =

@@ -20,7 +20,7 @@ export function forwarding_fixture({ shape = forwarding_shape, value = forwardin
     + 'const S=Hson.schema`<hson:schema:data <object ' + shape + '>>`;\nconst input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`;\n'
     + 'const A=Hson.document`' + intermediate + '`;\nconst B=Hson.document`' + body + '`;\n'
     + 'const page=Hson.document`<hson-part at="components/A" incoming:data="${input.toHson()}"/>`;\n'
-    + 'const map=maps.create({components:{parts:{A:{kind:"document",document:A},B:{kind:"document",document:B}}},page:{document:page}});';
+    + 'const map=maps.create({components:{parts:{A:{document:A},B:{document:B}}},page:{document:page}});';
 }
 
 /** Same immutable definitions and receiving interfaces, with detached TS roots. */
@@ -38,7 +38,7 @@ export function run_forwarding_editor_cases(): void {
   const directSource = forwarding_fixture({ forward: '^{outer.nested}', body })
     .replace('const page=', 'const T=Hson.schema`<hson:schema:data <object <\'nested\' <object <\'title\' <boolean> \'kind\' <exact "heading">>>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<nested <title true kind "heading">>`;const page=')
     .replace('<hson-part at="components/A" incoming:data="${input.toHson()}"/>', '<main <hson-part at="components/A" incoming:data="${input.toHson()}"/> <hson-part at="components/A" incoming:data="${other.toHson()}"/>/>')
-    .replace('B:{kind:"document",document:B}', 'B:{kind:"document",document:B},quote:{kind:"document",document:"<p hson:part/>"},heading:{kind:"document",document:"<h1 hson:part/>"}');
+    .replace('B:{document:B}', 'B:{document:B},quote:{document:"<p hson:part/>"},heading:{document:"<h1 hson:part/>"}');
   try { for (const source of [directSource, directSource
     .replace('<main <hson-part at="components/A" incoming:data="${input.toHson()}"/> <hson-part at="components/A" incoming:data="${other.toHson()}"/>/>', '<main/>')
     + '\nmap.parts.components.A.write({incoming:input});\nmap.parts.components.A.write({incoming:other});']) {

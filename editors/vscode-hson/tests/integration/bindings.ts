@@ -288,8 +288,8 @@ export async function run_binding_intelligence(workspace: string, extensionPath:
   const contractText = 'import {Hson} from "hson-live/hson"; export const contract = Hson.document`<main hson:part data:model=%{payload} <p title=^{model.title}/>/>';
   const contract = await open(project, 'contract.ts', contractText + '`;');
   const source = 'import {Hson} from "hson-live/hson"; import {hsonLiveMap} from "hson-live/livemap"; import {contract} from "./contract.js";\n'
-    + 'const loc = hsonLiveMap.create({page:{document:Hson.document`<hson-part at="components/x"/>`}, components:{parts:{x:{kind:"document",document:contract}}}});\n'
-    + 'const components = {heading:{kind:"document",document:"<h1 hson:part/>"}} as const; const other = hsonLiveMap.locus.create({components:{parts:components}});\ncomponents.heading; other.parts.components.heading;';
+    + 'const loc = hsonLiveMap.create({page:{document:Hson.document`<hson-part at="components/x"/>`}, components:{parts:{x:{document:contract}}}});\n'
+    + 'const components = {heading:{document:"<h1 hson:part/>"}} as const; const other = hsonLiveMap.locus.create({components:{parts:components}});\ncomponents.heading; other.parts.components.heading;';
   const app = await open(project, 'app.ts', source);
   await vscode.window.showTextDocument(app);
   let related: vscode.Diagnostic | undefined;
@@ -308,7 +308,7 @@ export async function run_binding_intelligence(workspace: string, extensionPath:
   assert.ok(direct.length && governed.length);
   assert.deepEqual(governed, direct, 'native mapped member points to the same authored heading key');
   const conflictSource = 'import {Hson} from "hson-live/hson"; import {hsonLiveMap} from "hson-live/livemap";\n'
-    + 'hsonLiveMap.locus.create({components:{parts:{x:{kind:"document",document:Hson.document`' + conflictingPart() + '`}}}});';
+    + 'hsonLiveMap.locus.create({components:{parts:{x:{document:Hson.document`' + conflictingPart() + '`}}}});';
   const conflict = await open(project, 'conflicting-contract.ts', conflictSource);
   await vscode.window.showTextDocument(conflict);
   let conflictIssue: vscode.Diagnostic | undefined;

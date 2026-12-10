@@ -56,7 +56,7 @@ for (const ext of ["ts", "tsx", "mts", "cts", "local.ts"]) {
 }
 const proofSource = 'import { Hson, type HsonData } from "hson-live";\nconst S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\nconst bad: HsonData<typeof S> = Hson.data`<name 3>`;';
 writeFileSync(file("proof.ts"), proofSource);
-const partProducer = 'import { Hson } from "hson-live";\nexport const parts = { heading: { kind: "document", document: Hson.document`<h1 hson:part title="%{Title-Case}" "%{content}"/>` }, nav: { kind: "document", document: Hson.document`<nav hson:part "%{current}"/>` } } as const;';
+const partProducer = 'import { Hson } from "hson-live";\nexport const parts = { heading: { document: Hson.document`<h1 hson:part title="%{Title-Case}" "%{content}"/>` }, nav: { document: Hson.document`<nav hson:part "%{current}"/>` } } as const;';
 writeFileSync(file("parts.ts"), partProducer);
 const originals = new Map(readdirSync(directory).map(name => [name, readFileSync(file(name))]));
 const child = spawn(process.execPath, [serverPath, "--globalPlugins", plugin, "--pluginProbeLocations", extension, "--disableAutomaticTypingAcquisition", "--logVerbosity", "verbose", "--logFile", file("server.log")], { stdio: ["pipe", "pipe", "pipe"] });
@@ -174,6 +174,32 @@ try {
     await edit(schema);
     const repaired = await request("completionInfo", { file: file("completion-ts.ts"), ...location(completionSource, offset) });
     assert.deepEqual(repaired.entries.map(entry => entry.name), ["name"]);
+  });
+  await check("bundled Query completion and maintained Part diagnostics reach stock tsserver", async () => {
+    const imports = 'import { Hson, hsonLiveMap } from "hson-live";\n';
+    for (const [body, label, prefix] of [
+      ["<hso", "hson:query", "hso"], ["<hson:query data:rows=?{input} <pi", "pick", "pi"],
+    ]) {
+      const source = imports + 'const active = Hson.query`' + body + '`;';
+      await editConsumer(source);
+      const end = source.lastIndexOf(prefix) + prefix.length;
+      const completions = await request("completionInfo", { file: file("consumer.ts"), ...location(source, end) });
+      const entry = completions.entries.find(entry => entry.name === label);
+      assert.deepEqual(entry?.replacementSpan, { start: location(source, end - prefix.length), end: location(source, end) });
+    }
+    const valid = imports + [
+      'const active = Hson.query`<hson:query ?{input}>`;',
+      'const slide = Hson.document`<p hson:part data:slide=%{slide} "^{slide.id}"/>`;',
+      'const page = Hson.document`<hson-part at=parts/slide slide:data=?{presentation/active}/>`;',
+      'hsonLiveMap.create({ input: { json: { id: "one" } }, presentation: { queries: { active } }, parts: { parts: { slide: { document: slide } } }, page: { document: page } });',
+    ].join("\n");
+    await editConsumer(valid.replace("slide:data=?{presentation/active}", 'slide:data="invalid"'));
+    const malformed = (await diagnostics("consumer.ts")).filter(issue => issue.code === 95002);
+    assert.equal(malformed.length, 1);
+    assert.match(malformed[0].text, /Invalid serialized data for "slide"/);
+    await editConsumer(valid);
+    assert.deepEqual((await diagnostics("consumer.ts")).filter(issue => issue.code === 95002), []);
+    await editConsumer(consumer);
   });
   await check("packaged contextual completion covers collections, tuples, unions and literals in all TS extensions", async () => {
     for (const name of new Set(contextualRequests.map(item => item.file))) {
@@ -356,7 +382,7 @@ import { Thing, Page } from "./schema.js";
 const loc = hsonLiveMap.locus.create({
   deck: { json: { name: "Ada" }, schema: Thing },
   page: { document: Hson.document\`<main "hello"/>\`, schema: Page },
-  components: { parts: { submit: { kind: "document", document: Hson.document\`<button hson:part/>\` } } },
+  components: { parts: { submit: { document: Hson.document\`<button hson:part/>\` } } },
 });
 `;
     for (const [expression, present, absent] of [
@@ -585,14 +611,14 @@ const loc = hsonLiveMap.locus.create({
       ['<style media="%{content}" id=%{co|}/>', 'content', '<style media="%{content}" id=%{content}/>'],
     ]) {
       const before = 'import { Hson, hsonLiveMap } from "hson-live";\r\nconst page = Hson.document`';
-      const after = '`;\r\nconst loc = hsonLiveMap.create({ components: { parts: { heading: { kind: "document", document: page } } } });';
+      const after = '`;\r\nconst loc = hsonLiveMap.create({ components: { parts: { heading: { document: page } } } });';
       const marked = before + body + after, source = marked.replace('|', ''); await editConsumer(source);
       const spelling = (await request("completionInfo", { file: file("consumer.ts"), ...location(source, marked.indexOf("|")) })).entries.find(entry => entry.name === label);
       assert.ok(spelling, body);
       assert.equal(source.slice(0, offsetAt(source, spelling.replacementSpan.start)) + spelling.insertText + source.slice(offsetAt(source, spelling.replacementSpan.end)), before + expected + after);
     }
     for (const body of ['<hson-part lib=|"co', String.raw`<hson-part lib=|"co\q"/>`, '<script title="%{content}" <span id="%{co|}"/>/>', '<style media="%{content}" <span "%{co|}"/>/>', String.raw`<h1 title="%{content}" id="%{\u00|63o}"/>`]) {
-      const after = '`;\r\nconst owned = hson.liveMap.create({ parts: { parts: { item: { kind: "document", document: page } } } });';
+      const after = '`;\r\nconst owned = hson.liveMap.create({ parts: { parts: { item: { document: page } } } });';
       const source = prefix + body.replace('|', '') + after; await editConsumer(source);
       const result = await request('completionInfo', { file: file('consumer.ts'), ...location(source, prefix.length + body.indexOf('|')) }).catch(error => {
         if (!/No content available/.test(error.message)) throw error;
@@ -612,7 +638,7 @@ const loc = hsonLiveMap.locus.create({
   });
   await check("bundled static Part diagnostics use authored ranges and withdraw on unsaved repair or uncertainty", async () => {
     const prefix = 'import { Hson, hsonLiveMap as maps } from "hson-live";\r\nconst page = Hson.document`';
-    const suffix = '`;\r\nconst loc = maps.create({ page: { document: page }, components: { parts: { heading: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
+    const suffix = '`;\r\nconst loc = maps.create({ page: { document: page }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
     for (const [body, message, anchor] of [
       [String.raw`<hson-part lib="\u0061bsent" at="heading"/>`, /Unknown Parts Library/, '"\\u0061bsent"'],
       ['<hson-part lib="components" at="absent"/>', /Unknown Part member/, '"absent"'],
@@ -643,9 +669,9 @@ const loc = hsonLiveMap.locus.create({
       'import { Hson, hsonLiveMap } from "hson-live";',
       'const loc = hsonLiveMap.create({',
       '  bits: { parts: {',
-      '    typed: { kind: "document", document: Hson.document`<button hson:part data:args=%{args} event:go/>`,',
+      '    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`,',
       '      events: { go: "<hson:event on:click local:deck.go selection:data=^{args} <> >" } },',
-      '    scalar: { kind: "document", document: Hson.document`<button hson:part event:go/>`,',
+      '    scalar: { document: Hson.document`<button hson:part event:go/>`,',
       '      events: { go: "<hson:event on:click local:deck.go selection:data=%{text} <> >" } },',
       '  } },',
       '  page: { document: Hson.document`<main <hson-part lib="bits" at="scalar" text="hi"/> <hson-part lib="bits" at="typed" args:data="<>"/>/>` },',
@@ -687,7 +713,7 @@ const loc = hsonLiveMap.locus.create({
     assert.deepEqual(partialErrors[0].start, location(partial, partial.indexOf("^{unknown}")));
     const reused = valid.replace('const loc', 'const shared = Hson.document`<button hson:part event:go/>`;\nconst loc')
       .replace('document: Hson.document`<button hson:part event:go/>`', 'document: shared')
-      .replace('    scalar:', '    other: { kind: "document", document: shared, events: { go: "<hson:event on:click local:other selection:data=%{other} <> >" } },\n    scalar:')
+      .replace('    scalar:', '    other: { document: shared, events: { go: "<hson:event on:click local:other selection:data=%{other} <> >" } },\n    scalar:')
       .replace(' <hson-part lib="bits" at="typed"', ' <hson-part lib="bits" at="other" other="hi"/> <hson-part lib="bits" at="typed"');
     assert.deepEqual(await hsonErrors(reused), []);
     for (const [source, message, span] of [
@@ -709,7 +735,7 @@ const loc = hsonLiveMap.locus.create({
     const table = '{ go: "<hson:event on:click local:deck.go selection:data=^{args.item} <> >" }';
     const scoped = [
       'import { Hson, hsonLiveMap } from "hson-live";',
-      'const scopedMap = hsonLiveMap.create({ bits: { parts: { scoped: { kind: "document", events: ' + table + ',',
+      'const scopedMap = hsonLiveMap.create({ bits: { parts: { scoped: {  events: ' + table + ',',
       '  document: Hson.document`<section hson:part data:args=%{args} data:items=%{items}',
       '    <button event:go/>',
       '    <div for:row:args=^{items} <div for:args=^{row.items} <button event:go/>/> <button event:go/>/>',
@@ -760,8 +786,8 @@ const loc = hsonLiveMap.locus.create({
       'declare const fragment: string;',
       'const go = "<hson:event on:click local:go selection:data=^{args.item} <> >";',
       'hsonLiveMap.create({ bits: { parts: {',
-      '  first: { kind: "document", events: { go }, document: Hson.document`<button hson:part data:args=%{args} event:go/>` },',
-      '  second: { kind: "document", events: { go }, document: Hson.document`<section hson:part <button event:go/> <button event:go/>/>` },',
+      '  first: {  events: { go }, document: Hson.document`<button hson:part data:args=%{args} event:go/>` },',
+      '  second: {  events: { go }, document: Hson.document`<section hson:part <button event:go/> <button event:go/>/>` },',
       '} } });',
     ].join("\n");
     const sameErrors = await hsonErrors(shared);
@@ -794,7 +820,7 @@ const loc = hsonLiveMap.locus.create({
     ].join("\n");
     const resolved = '<section hson:part data:row=%{rows} <button event:go/>/>';
     const unresolved = '<section hson:part <button event:go/>/>';
-    const part = (body, events) => '{ kind: "document", document: Hson.document`' + body + '`, events: ' + events + ' }';
+    const part = (body, events) => '{ document: Hson.document`' + body + '`, events: ' + events + ' }';
     const source = (first = part(resolved, '{ go: shared }'), second) => prefix
       + '\nhsonLiveMap.create({ bits: { parts: { first: ' + first + (second === undefined ? '' : ', second: ' + second) + ' } } });';
     const cases = [
@@ -837,7 +863,7 @@ const loc = hsonLiveMap.locus.create({
       'import { Hson, hsonLiveMap, type HsonDataValue } from "hson-live";',
       'const Shape = Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;',
       'const input: HsonDataValue<typeof Shape> = Hson.data.parse`<title "present">`;',
-      'hsonLiveMap.create({ bits: { parts: { card: { kind: "document",',
+      'hsonLiveMap.create({ bits: { parts: { card: { ',
       '  document: Hson.document`<main hson:part data:args=%{args} <button event:go/> <div <button event:go/>/>/>`,',
       '  events: { go: "<hson:event on:click local:go selection:data=^{args.missing} <> >" },',
       '} } }, page: { document: Hson.document`<article <hson-part at="bits/card" args:data="${input.toHson()}"/> <hson-part at="bits/card" args:data="${input.toHson()}"/>/>` } });',
@@ -896,7 +922,7 @@ const loc = hsonLiveMap.locus.create({
     const source = [
       'import { Hson, hsonLiveMap } from "hson-live";',
       'const Args = Hson.schema`<hson:schema:data <object <\'selection\' <string>>>>`;',
-      'const map = hsonLiveMap.create({ bits: { parts: { card: { kind: "document",',
+      'const map = hsonLiveMap.create({ bits: { parts: { card: { ',
       '  document: Hson.document`<p hson:part str:local=%{label?} event:go/>`,',
       '  events: { go: "<hson:event on:click local:go ' + operand + ' <> >" },',
       '} } }, page: { document: Hson.document`<hson-part at=bits/card/>` } });',

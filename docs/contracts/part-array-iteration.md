@@ -77,7 +77,6 @@ can directly decorate an ordinary connector with `at="^{block.kind}"` and
 const map = hsonLiveMap.create({
   components: { parts: {
     Column: {
-      kind: "document",
       document: Hson.document`<section hson:part data:blocks="%{blocks}"
         <hson-part for:block:i="^{blocks}"
           lib="components" at="^{block.kind}" block:data="^{block}"/>
@@ -85,13 +84,11 @@ const map = hsonLiveMap.create({
       css: { "& .content": { fontWeight: "bold" } },
     },
     Heading: {
-      kind: "document",
       document: Hson.document`<h1 hson:part data:block="%{block}"
         class="content" "^{block.text}"/>`,
       css: { color: "blue" },
     },
     Paragraph: {
-      kind: "document",
       document: Hson.document`<p hson:part data:block="%{block}"
         class="content" "^{block.text}"/>`,
       css: { color: "red" },

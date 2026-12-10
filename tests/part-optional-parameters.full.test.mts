@@ -15,7 +15,7 @@ import { repository_typescript_worker } from "./helpers/repository-typescript-wo
 import { test } from "node:test";
 
 async function checkAcceptance() {
-  const part = (document: string, stylesheet?: string) => ({ kind: "document" as const, document, ...(stylesheet === undefined ? {} : { stylesheet }) });
+  const part = (document: string, stylesheet?: string) => ({ document, ...(stylesheet === undefined ? {} : { stylesheet }) });
   const fixture = (document: string) => hsonLiveMap.create({ components: { parts: { x: part(document) } } });
   const signature = (document: string) => analyze_part_definition(parse_authored_document_library(document).root);
   let groups = 0;

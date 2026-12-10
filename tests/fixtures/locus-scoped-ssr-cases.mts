@@ -16,14 +16,14 @@ const authorizeProjection: LocusProjectionAuthorizer = ({ requested, connection 
   libraries: connection?.principalId === "denied" ? ["data"] : requested.libraries,
 });
 export const definition = [{ "parts": { parts: {
-    panel: { kind: "document", document: '<section hson:part @:root id="%{id}" <hson-part @:child at="leaf"/>/>', stylesheet: 'section{border:3px solid black}' },
-    leaf: { kind: "document", document: '<button hson:part @:root class="raw-leaf" <span @:label "Visible"/>/>',
+    panel: { document: '<section hson:part @:root id="%{id}" <hson-part @:child at="leaf"/>/>', stylesheet: 'section{border:3px solid black}' },
+    leaf: { document: '<button hson:part @:root class="raw-leaf" <span @:label "Visible"/>/>',
       // Equivalent textual controls exercise CSS-significant values before and after adoption.
       stylesheet: '.raw-leaf{--text-nbsp:\u00a0red\u00a0;--text-space:\\ ;--text-hex:\\31 } .raw-leaf span{font-family:\u00a0review\u00a0}',
       css: { '--review-nbsp': '\u00a0red\u00a0', '--review-space': '\\ ', '--review-hex': '\\31 ', fontFamily: '\u00a0review\u00a0', '--tone': 'rgb(10,20,30)', padding: '7px', '@:label': { color: 'var(--tone)' }, $media: { '(min-width: 0px)': { '@:label': { '--structured-media': 'present' } } } } },
-    global: { kind: "document", document: '<aside hson:part "Bare"/>', stylesheet: '@keyframes pulse{from{opacity:0}to{opacity:1}}@property --tone{syntax:"<color>";inherits:true;initial-value:red}' },
-    bare: { kind: "document", document: '<aside hson:part "Bare"/>' },
-    unused: { kind: "document", document: '<i hson:part "PRIVATE_TEMPLATE"/>', stylesheet: 'i{--private:PRIVATE_CSS}' },
+    global: { document: '<aside hson:part "Bare"/>', stylesheet: '@keyframes pulse{from{opacity:0}to{opacity:1}}@property --tone{syntax:"<color>";inherits:true;initial-value:red}' },
+    bare: { document: '<aside hson:part "Bare"/>' },
+    unused: { document: '<i hson:part "PRIVATE_TEMPLATE"/>', stylesheet: 'i{--private:PRIVATE_CSS}' },
   }, access: "private" }, "secret": { document: '<html <head/> <body "PRIVATE_DOCUMENT"/>/>', stylesheet: 'body{--private:PRIVATE_LIBRARY_CSS}', access: "private" }, "page": { ...page, stylesheet: 'p{color:red}p{CoLoR:rgb(40,50,60)}#left{--own:11px}#right{--own:13px}section{margin-left:var(--own)}', access: "shared" }, "flat": { document: '<html <head/> <body <p "Flat"/>/>/>', stylesheet: 'p{color:navy}', access: "shared" }, "bare": { document: '<main <hson-part lib="parts" at="bare"/>/>', access: "shared" }, "data": { json: { n: 0 }, access: "shared" } }, { authorizeProjection }] as const;
 export function node(source: string) {
   const value = hsonTransform.fromHson(source).toNode().$_content[0];
@@ -58,8 +58,8 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
     const slide = Hson.data.parse`<title "Visible" no -0 private "PRIVATE_ARGUMENT">`;
     const control = (data: string) => Hson.document`<hson-part lib="parts" at="leaf" slide:data="${data}"/>`;
     const locus = hsonLiveMap.locus.create({ parts: {access:'private', parts: {
-      panel: {kind:'document', document:'<section hson:part doc:control="%{control}" @:root <hson-part @:child ^{control}/>/>', stylesheet:':scope{color:red}'},
-      leaf: {kind:'document', document:'<b hson:part data:slide="%{slide}" @:root title="^{slide.title}" "^{slide.no}"/>'},
+      panel: {document:'<section hson:part doc:control="%{control}" @:root <hson-part @:child ^{control}/>/>', stylesheet:':scope{color:red}'},
+      leaf: {document:'<b hson:part data:slide="%{slide}" @:root title="^{slide.title}" "^{slide.no}"/>'},
     }}, page: {access:'shared', document:Hson.document`<html <head/> <body <hson-part @:one lib="parts" at="panel" control:doc="${control((slide).toHson())}"/> <hson-part @:two lib="parts" at="panel" control:doc="${control((slide).toHson())}"/>/>/>`} }, { authorizeProjection: ({requested}) => ({libraries:requested.libraries}) });
     try {
       const session = await locus.session.create({libraries:['page','parts']});

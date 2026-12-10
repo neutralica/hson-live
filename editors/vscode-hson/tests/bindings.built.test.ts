@@ -56,7 +56,7 @@ check("Part Event literals receive exact cooked-to-host roles only at project-pr
   const backtick = "`" + event.replace(" on:", "\r\n  on:") + "`";
   const source = 'import { hsonLiveMap } from "hson-live";\r\n'
     + 'const ordinary = ' + quoted + ';\r\n'
-    + 'hsonLiveMap.create({bits:{parts:{card:{kind:"document",document:"<p hson:part event:a/>",'
+    + 'hsonLiveMap.create({bits:{parts:{card:{document:"<p hson:part event:a/>",'
     + 'events:{a:' + quoted + ',b:' + backtick + '}}}}});';
   const root = resolve(__dirname, "../../..");
   const file = resolve(root, "tests/m03-color-fixture.mts");

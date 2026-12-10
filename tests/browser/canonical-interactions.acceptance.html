@@ -147,7 +147,7 @@
       const check = (condition, message) => { if (!condition) throw new Error(message); };
       const source = flags => `<hson:event on:key:down local:run ${flags} pressed:str=^{key.key} offset:num="-0" <> >`;
       const compose = flags => hsonLiveMap.create({
-        parts: { parts: { control: { kind: "document", document: '<button hson:part id="option-subject" event:run/>',
+        parts: { parts: { control: { document: '<button hson:part id="option-subject" event:run/>',
           events: { run: source(flags) } } } },
         page: { document: '<main <hson-part at=parts/control/><button id="outside"/>/>' },
       });
@@ -412,8 +412,7 @@
       } finally { window.removeEventListener("error", onError); standalone.remove(); }
 
       const composed = hsonLiveMap.create({
-        parts: { parts: { control: { kind: "document",
-          document: '<button hson:part id="control" data:slide=%{slide} event:move event:down/>',
+        parts: { parts: { control: { document: '<button hson:part id="control" data:slide=%{slide} event:move event:down/>',
           events: { move: move.replace('offset:num="-0"', 'slide:data=^{slide} note:str=^{slide.note?} offset:num="-0"'), down } } } },
         page: { document: '<main <hson-part at=parts/control slide:data="<index -0>"/>/>' },
       });
@@ -492,8 +491,7 @@
       });
 
       const composed = hsonLiveMap.create({
-        parts: { parts: { control: { kind: "document",
-          document: `<button hson:part id="native-vocab" num:offset=%{offset} ${cases.map(({ name }) => `event:${name}`).join(" ")}/>`,
+        parts: { parts: { control: { document: `<button hson:part id="native-vocab" num:offset=%{offset} ${cases.map(({ name }) => `event:${name}`).join(" ")}/>`,
           events: Object.fromEntries(cases.map(({ name, source }) => [name, source("^{offset}", "note:str=%{note?}")])) } } },
         page: { document: '<main <hson-part at=parts/control offset:num="-0"/>/>' },
       });
@@ -578,7 +576,7 @@
       const eventSource = (family, key, fields, flags = "") => `<hson:event on:${family} local:${key} ${flags} ${fields} <> >`;
       const changeFields = 'tag:str=^{change.target.tagName} id:str=^{change.target.id} name:str=^{change.target.name} type:str=^{change.target.type} value:data=^{change.target.value}';
       const map = hsonLiveMap.create({
-        parts: { parts: { text: { kind: "document", document: '<input hson:part id="entry" name="entry" event:edit/>',
+        parts: { parts: { text: { document: '<input hson:part id="entry" name="entry" event:edit/>',
           events: { edit: eventSource("input", "EDIT", 'value:str=^{input.target.value}') } } } },
         page: {
           document: `<main <hson-part at=parts/text/> <textarea id="notes" name="notes"/>
@@ -709,7 +707,7 @@
       const source = (event, key, fields = "", flags = "") => `<hson:event on:${event} local:${key} ${flags} ${fields} <> >`;
       const fields = 'email:str=^{formdata:get("email")} absent:str=^{formdata:get("missing")} empty:str=^{formdata:get("empty")} tags:arr=^{formdata:getAll("tag")} missing:arr=^{formdata:getAll("missing")} upload:bool=^{formdata:has("upload")} no:bool=^{formdata:has("missing")} id:str=^{formdata.target.id}';
       const map = hsonLiveMap.create({
-        parts: { parts: { form: { kind: "document", document: `<form hson:part id="profile" @:form event:submit event:data
+        parts: { parts: { form: { document: `<form hson:part id="profile" @:form event:submit event:data
           <input name="email" value="original" required="required"/><input name="empty" value=""/>
           <input name="tag" value="first"/><input name="tag" value="second"/><input name="upload" type="file"/>
           <button name="save" value="yes" id="save"/>/>`, events: {
@@ -1069,8 +1067,7 @@
       const calls = [], authorizations = [], failures = [], requests = [], wire = [];
       const locus = hsonLiveMap.locus.create({
         state: { json: { x: 0, offset: 0 }, schema: stateSchema, access: "shared" },
-        parts: { access: "private", parts: { slide: { kind: "document",
-          document: '<button hson:part id="host-control" data:slide=%{slide} event:run/>',
+        parts: { access: "private", parts: { slide: { document: '<button hson:part id="host-control" data:slide=%{slide} event:run/>',
           events: { run: `<hson:event ${selector} ${keys ? "window" : "document"} capture preventDefault stopImmediateProp host:move x:num=^{${coordinate}} slide:data=^{slide} offset:num="-0"${keyboardFields} <> >` } } } },
         page: { access: "shared", document: '<hson-part at=parts/slide slide:data="<index -0>"/>' },
       }, {
@@ -1964,7 +1961,6 @@
         page: { access: "shared", document: '<hson-part lib="parts" at="controls"/>' },
         parts: { access: "private", parts: {
           controls: {
-            kind: "document",
             document: Hson.document`<main hson:part
               ${serialized}
               <button id="panel" event:panel "Panel"/>
@@ -1980,7 +1976,6 @@
             },
           },
           extra: {
-            kind: "document",
             document: Hson.document`<button hson:part id="extra" event:panel "Extra"/>`,
             events: { panel: "<hson:event on:click local:deck.panel offset:data={null} <> >" },
           },

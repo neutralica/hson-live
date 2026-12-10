@@ -21,7 +21,7 @@ import type { LiveMapCut } from "../../src/types/livemap.types.js";
 import type { DocumentCssRecord } from "../../src/types/document-css.types.js";
 import type { LocusActionContext } from "../../src/types/locus.core.types.js";
 
-const part = { kind: "document", document: '<p hson:part "Private"/>' } as const;
+const part = { document: '<p hson:part "Private"/>' } as const;
 const disposed = { name: "Error", message: "Disposed Locus authority." };
 
 export async function locus_observation_lifetime_cases() {

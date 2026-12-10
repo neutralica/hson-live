@@ -112,12 +112,11 @@ export function read_part_member_source(key: string, member: OrderedProjectedVal
   assert_hson_identifier_name(key, "Part");
   if (!is_ordered_projected_object(member)) throw new TypeError("Part requires a data record.");
   const fields = new Map(member.entries);
-  if ([...fields.keys()].some(name => name !== "kind" && name !== "document" && name !== "css" && name !== "stylesheet" && name !== "events")
-    || fields.get("kind") !== "document" || typeof fields.get("document") !== "string") {
-    throw new TypeError("Part requires kind, authored document, and optional css/stylesheet and events; member Schema is unsupported.");
-  }
   const source = fields.get("document");
-  if (typeof source !== "string") throw new TypeError("Part document requires authored Hson text.");
+  if (typeof source !== "string" || [...fields.keys()].some(name =>
+    name !== "document" && name !== "css" && name !== "stylesheet" && name !== "events")) {
+    throw new TypeError("Part requires an authored document and accepts optional css, stylesheet and events; member Schema is unsupported.");
+  }
   const authored = parse_authored_document_library(source);
   const root = admit_authored_livemap_document(authored.root, "Part document");
   const element = root.$_content[0];

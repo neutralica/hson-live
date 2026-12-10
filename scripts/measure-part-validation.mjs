@@ -26,11 +26,11 @@ export async function run(runtime, scopedOnly = false) {
   for (const size of scopedOnly ? [] : [10, 100]) for (const css of [false, true]) {
     const paragraph = '<p title="%{title}" "A fixed paragraph with a receiving title and repeated immutable body text."/>';
     const parts = Object.fromEntries(Array.from({length: size}, (_, i) => ['p' + i, {
-      kind: 'document', document: '<article hson:part @:root ' + paragraph.repeat(40)
+      document: '<article hson:part @:root ' + paragraph.repeat(40)
         + (i < 3 ? '<hson-part lib="parts" at="p' + (i + 1) + '" title="Nested"/>' : '') + '/>',
       ...(css ? {css: {'@:root': {color:'red',display:'block'}}, stylesheet:'p{margin:0}'} : {})
     }]));
-    const definition = {kind:'document', document:'<b hson:part "Added"/>'};
+    const definition = {document:'<b hson:part "Added"/>'};
     const make = (withPage = false) => hsonLiveMap.create({parts:{parts},...(withPage?{page:{document:'<main/>'}}:{})});
     for (const operation of ['admission','observations','fresh-write','retained-write','addition','composition','locus-setter']) {
       const timings = [], counts = [];
@@ -68,8 +68,7 @@ export async function run(runtime, scopedOnly = false) {
     ...[40, 400, 1200].map(ordinaryParagraphs => ({dimension:'document-content', ordinaryParagraphs, invocations:3})),
     ...[3, 5, 16, 32].map(invocations => ({dimension:'scoped-occurrences', ordinaryParagraphs:40, invocations})),
   ];
-  const parts = Object.fromEntries(Array.from({length:4}, (_, i) => ['p'+i, {kind:'document',
-    document:'<section hson:part @:root <p "Fixed Part body"/>'
+  const parts = Object.fromEntries(Array.from({length:4}, (_, i) => ['p'+i, {document:'<section hson:part @:root <p "Fixed Part body"/>'
       + (i < 3 ? '<hson-part at="p'+(i+1)+'"/>' : '') + '/>',
     css:{'@:root':{color:'red'}}, stylesheet:':scope{display:block}',
   }]));

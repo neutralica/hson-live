@@ -1143,7 +1143,7 @@ function make_livemap_library_receiver(
     get actions(): InteractionLocalBehaviors { return actions ??= make_livemap_actions(map); },
     get rev() { return aggregate.revision(); },
     ...make_family_selectors(resolve),
-    queries: Object.freeze({ read: aggregate.readQuery }),
+    queries: Object.freeze({ names: aggregate.queryNames, read: aggregate.readQuery }),
     batch,
     admit,
     replay: (commit: LiveMapCommit): LiveMapCommit => {

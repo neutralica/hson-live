@@ -53,7 +53,7 @@ function shared_projection(map: LiveMap) {
   return capture_selected_authority_projection_snapshot(map, effective);
 }
 
-const part = (document: string) => ({ kind: "document" as const, document });
+const part = (document: string) => ({ document });
 const navigation = (body: string) => hsonLiveMap.create(quad_navigation_definitions(body));
 
 export function document_q_cases(check: (name: string, run: () => void) => void): void {

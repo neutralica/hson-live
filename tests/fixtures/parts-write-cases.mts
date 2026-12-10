@@ -6,31 +6,30 @@ import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.id
 import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.js";
 import { direct_data_part_cases } from "./direct-data-admission-cases.mts";
 
-const heading = { kind: "document", document: '<h1 hson:part "%{content}"/>' } as const;
-const blank = { kind: "document", document: "<hr hson:part/>" } as const;
+const heading = { document: '<h1 hson:part "%{content}"/>' } as const;
+const blank = { document: "<hr hson:part/>" } as const;
 const definitions = { components: { parts: { heading, blank } }, ordinary: { json: { heading } } };
 
 export async function parts_write_cases() {
   direct_data_part_cases();
-  const renamed = hsonLiveMap.create({ parts: { parts: { x: { kind: "document",
-    document: '<p hson:part data:model="%{style}" data:other="%{__proto__}" "^{model.title}:^{other}"/>' } } } });
+  const renamed = hsonLiveMap.create({ parts: { parts: { x: { document: '<p hson:part data:model="%{style}" data:other="%{__proto__}" "^{model.title}:^{other}"/>' } } } });
   const protectedNames = Object.fromEntries([['style', Hson.data.from({ title: 'Own' })], ['__proto__', Hson.data.from(false)]]);
   const encoded = renamed.parts.parts.x.write(protectedNames);
   assert.match(encoded, /style:data=/); assert.match(encoded, /__proto__:data=/);
   renamed.admit({ page: { document: encoded } });
   assert.equal(renamed.doc.must('page').render(), '<!doctype html><html><head></head><body><p>Own:false</p></body></html>');
 
-  const changed = hsonLiveMap.create({ parts: { parts: { x: { kind: "document", document: '<p hson:part "%{value}"/>' } } } });
+  const changed = hsonLiveMap.create({ parts: { parts: { x: { document: '<p hson:part "%{value}"/>' } } } });
   const scalarCapture = changed.parts.parts.x.write({ value: '<b/>' });
-  assert.throws(() => changed.parts.parts.x.replace({ kind: "document", document: '<main hson:part doc:c="%{value}" <hson-part ^{c}/>/>' }), /Immutable Part/);
-  const other = hsonLiveMap.create({ parts: { parts: { x: { kind: "document", document: '<main hson:part doc:c="%{value}" <hson-part ^{c}/>/>' } } } });
+  assert.throws(() => changed.parts.parts.x.replace({ document: '<main hson:part doc:c="%{value}" <hson-part ^{c}/>/>' }), /Immutable Part/);
+  const other = hsonLiveMap.create({ parts: { parts: { x: { document: '<main hson:part doc:c="%{value}" <hson-part ^{c}/>/>' } } } });
   assert.throws(() => other.admit({ bad: { document: scalarCapture } }), /receiving interface/);
   const documentCapture = other.parts.parts.x.write({ value: '<b/>' });
   assert.throws(() => changed.admit({ bad: { document: documentCapture } }), /receiving interface/);
   assert.equal(changed.doc('bad'), undefined);
 
   const optional = hsonLiveMap.create({ parts: { parts: {
-    x: { kind: "document", document: '<p hson:part part:optional data:d="%{payload}" "^{d.title}"/>' },
+    x: { document: '<p hson:part part:optional data:d="%{payload}" "^{d.title}"/>' },
   } } });
   for (const [name, value] of [['empty', {}], ['present', { title: 'Visible' }]] as const) {
     const written = optional.parts.parts.x.write({ payload: Hson.data.from(value) });
@@ -41,7 +40,7 @@ export async function parts_write_cases() {
     assert.doesNotMatch(result, /part:optional|hson-part|payload:data/);
   }
 
-  const structured = hsonLiveMap.create({ components: { parts: { nav: { kind: "document", document: '<nav hson:part data:slide="%{payload}" title="^{slide.title}" "^{slide.no}"/>' } } } });
+  const structured = hsonLiveMap.create({ components: { parts: { nav: { document: '<nav hson:part data:slide="%{payload}" title="^{slide.title}" "^{slide.no}"/>' } } } });
   const structuredAuthority = internal_livemap_aggregate_authority(structured);
   const structuredBefore = capture_semantic_state(structuredAuthority), structuredIssued = structuredAuthority.identityEpoch().issued();
   const slide = Hson.data.parse`<title "Navigation" no -0>`;
@@ -142,7 +141,7 @@ export async function parts_write_cases() {
 
   for (const trap of ["getPrototypeOf", "ownKeys", "getOwnPropertyDescriptor"] as const) {
     const hostile = new Proxy({ content: "outer" }, { [trap](target: object, key: PropertyKey) {
-      parts.at([]).object.setKey(trap, { kind: "document", document: `<hr hson:part title="${trap}"/>` });
+      parts.at([]).object.setKey(trap, { document: `<hr hson:part title="${trap}"/>` });
       return trap === "getPrototypeOf" ? Reflect.getPrototypeOf(target)
         : trap === "ownKeys" ? Reflect.ownKeys(target) : Reflect.getOwnPropertyDescriptor(target, key);
     } });
@@ -151,10 +150,10 @@ export async function parts_write_cases() {
   }
 
   // Source is detached from both caller arguments and the originating definitions.
-  assert.throws(() => retained.replace({ kind: "document", document: '<h3 hson:part "%{content}"/>' }), /Immutable Part/);
+  assert.throws(() => retained.replace({ document: '<h3 hson:part "%{content}"/>' }), /Immutable Part/);
   const receiving = hsonLiveMap.create({ components: { parts: {
-    heading: { kind: "document", document: '<h2 hson:part title="%{content}" "%{content}"/>' }, blank,
-    scalars: { kind: "document", document: '<p hson:part n="%{count}" enabled="%{enabled}" empty="%{empty}" "%{ExactCase}:%{count}:%{enabled}:%{empty}"/>' },
+    heading: { document: '<h2 hson:part title="%{content}" "%{content}"/>' }, blank,
+    scalars: { document: '<p hson:part n="%{count}" enabled="%{enabled}" empty="%{empty}" "%{ExactCase}:%{count}:%{enabled}:%{empty}"/>' },
   } } });
   receiving.admit({ page: { document: Hson.document`<section ${invocation} ${parts.blank.write()}/>` } });
   const pageText = JSON.stringify(receiving.doc.must("page").root());
@@ -212,8 +211,8 @@ export async function parts_write_cases() {
 
   // Existing admission owns nested occurrence lifetimes, local QUADs, and CSS.
   const styled = hsonLiveMap.create({ components: { parts: {
-    leaf: { kind: "document", document: '<b hson:part @:root "leaf"/>', css: { color: "blue" } },
-    panel: { kind: "document", document: '<article hson:part @:root <hson-part @:child at="leaf"/>/>', css: { color: "red" } },
+    leaf: { document: '<b hson:part @:root "leaf"/>', css: { color: "blue" } },
+    panel: { document: '<article hson:part @:root <hson-part @:child at="leaf"/>/>', css: { color: "red" } },
   } } });
   const styledAuthority = internal_livemap_aggregate_authority(styled);
   const styledBefore = capture_semantic_state(styledAuthority);

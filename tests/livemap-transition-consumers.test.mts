@@ -146,7 +146,7 @@ test("Locus requests the bounded publication while the candidate is pending", as
 
 test("standalone scoped CSS publishes the owned operation it admitted", () => {
   const map = hsonLiveMap.create({
-    parts: { parts: { item: { kind: "document", document: '<button hson:part/>', stylesheet: ':scope{color:red}' } } },
+    parts: { parts: { item: { document: '<button hson:part/>', stylesheet: ':scope{color:red}' } } },
     page: { document: '<main <hson-part @:part lib="parts" at="item"/>/>' },
   });
   const aggregate = internal_livemap_aggregate_authority(map);
@@ -166,7 +166,7 @@ test("standalone scoped CSS publishes the owned operation it admitted", () => {
 
 test("authored Part insertion qualifies the original operand in its candidate slot", () => {
   const map = hsonLiveMap.create({
-    parts: { parts: { item: { kind: "document", document: '<button hson:part "Ok"/>' } } },
+    parts: { parts: { item: { document: '<button hson:part "Ok"/>' } } },
     page: { document: "<main <i/>/>" },
   });
   const page = map.doc.must("page");

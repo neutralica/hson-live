@@ -429,14 +429,14 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
   const localEvent = '"<hson:event on:click local:run <> >"';
   const hostEvent = '"<hson:event on:click host:run <> >"';
   const optionalEvent = '"<hson:event on:click local:go selection:str=%{label} <> >"';
-  const definitions = '{ components: { parts: { button: { kind: "document", document: "<button hson:part event:run/>", events: { run: ' + hostEvent
+  const definitions = '{ components: { parts: { button: { document: "<button hson:part event:run/>", events: { run: ' + hostEvent
     + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } }';
   const source = 'import { Hson, hsonLiveMap } from "hson-live";\n'
     + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="absent" at="heading"/>` } });\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="absent"/>` }, components: { parts: { heading: { kind: "document", document: "<h1 hson:part/>" } } } });\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="heading" extra="x"/>` }, components: { parts: { heading: { kind: "document", document: Hson.document`<h1 hson:part "%{content}"/>` } } } });\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part at=components/typed count:num="1e309"/>` }, components: { parts: { typed: { kind: "document", document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
-    + 'const map = hsonLiveMap.create({ components: { parts: { button: { kind: "document", document: "<button hson:part event:run/>", events: { run: ' + localEvent + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="absent"/>` }, components: { parts: { heading: { document: "<h1 hson:part/>" } } } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="heading" extra="x"/>` }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part at=components/typed count:num="1e309"/>` }, components: { parts: { typed: { document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
+    + 'const map = hsonLiveMap.create({ components: { parts: { button: { document: "<button hson:part event:run/>", events: { run: ' + localEvent + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } });\n'
     + 'map.actions.define("run", () => {}, { args: { required: true } });\n'
     + 'import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live";\n'
     + 'const locus = hsonLiveMap.locus.create(' + definitions + ');\n'
@@ -444,11 +444,11 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     + 'const app = hsonLiveHost.create({ name: "fixture", actions: { run } });\n'
     + 'app.bind(locus);\n'
     + 'const Args = Hson.schema`<hson:schema:data <object <\'selection\' <string>>>>`;\n'
-    + 'const optional = hsonLiveMap.create({ components: { parts: { card: { kind: "document", document: "<p hson:part str:local=%{label?} event:go/>",'
+    + 'const optional = hsonLiveMap.create({ components: { parts: { card: { document: "<p hson:part str:local=%{label?} event:go/>",'
     + ' events: { go: ' + optionalEvent + ' } } } },'
     + ' page: { document: Hson.document`<hson-part at=components/card/>` } });\n'
     + 'optional.actions.define("go", () => {}, { args: { schema: Args } });\n'
-    + 'hsonLiveMap.create({ components: { parts: { broken: { kind: "document", document: Hson.document`<button hson:part "^{missing}"/>` } } } });\n';
+    + 'hsonLiveMap.create({ components: { parts: { broken: { document: Hson.document`<button hson:part "^{missing}"/>` } } } });\n';
   writeFileSync(consumer, source);
   const config = join(directory, "tsconfig.json");
   const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, {
@@ -503,8 +503,8 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
     'const Page = Hson.schema`<hson:schema:document any>`;',
     'hsonLiveMap.create({',
     '  bits: { parts: {',
-    '    typed: { kind: "document", document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: "<hson:event on:pointer:down local:deck.go selection:data=^{args} x:num=^{pointer.clientX} <> >" } },',
-    '    scalar: { kind: "document", document: Hson.document`<button hson:part event:go/>`, events: { go: "<hson:event on:key:up local:deck.go selection:data=%{text} key:str=^{key.key} ctrl:data=^{key.ctrlKey} <> >" } },',
+    '    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: "<hson:event on:pointer:down local:deck.go selection:data=^{args} x:num=^{pointer.clientX} <> >" } },',
+    '    scalar: { document: Hson.document`<button hson:part event:go/>`, events: { go: "<hson:event on:key:up local:deck.go selection:data=%{text} key:str=^{key.key} ctrl:data=^{key.ctrlKey} <> >" } },',
     '  } },',
     '  page: { document: Hson.document`<html <head/> <body <hson-part lib="bits" at="typed" args:data="<>"/> <hson-part lib="bits" at="scalar" text="hi"/>/>/>`, schema: Page },',
     '});',

@@ -75,7 +75,7 @@ Hson.data.from(() => 1);
 Hson.data.from(undefined);
 // @ts-expect-error Nested carriers require explicit materialization.
 Hson.data.from({ nested: certified });
-const map = hsonLiveMap.create({ state: { json: certified, schema: A }, parts: { parts: { p: { kind: "document", document: '<p hson:part data:x="%{x}" "^{x}"/>' } } } });
+const map = hsonLiveMap.create({ state: { json: certified, schema: A }, parts: { parts: { p: { document: '<p hson:part data:x="%{x}" "^{x}"/>' } } } });
 map.data.state.at([]).replace(certified);
 map.parts.parts.p.write({ x: certified });
 // @ts-expect-error Part inputs do not accept arbitrary object instances.

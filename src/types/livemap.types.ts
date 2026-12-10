@@ -1231,7 +1231,7 @@ export type LiveMapLibraryInput = LiveMapDataLibraryInput | LiveMapDocumentLibra
 
 /** One governed Part definition. Admission permanently binds its name and complete value
  * to its authoritative owner. Authored Hson strings, including HsonAuthored, are accepted. */
-export type LiveMapDocumentPart = Readonly<{ kind: "document"; document: string; css?: import("../core/style.types.js").CssMap | undefined;
+export type LiveMapDocumentPart = Readonly<{ document: string; css?: import("../core/style.types.js").CssMap | undefined;
   stylesheet?: string; events?: Readonly<Record<string, string>>; schema?: never }>;
 
 /** Append-only governed definitions. Proposals may construct new names atomically;
@@ -1279,8 +1279,12 @@ export type LiveMapDefinitionCandidates = Readonly<Record<string,
 /** Inferred required keys distinguish presence from optional-never annotations in either compiler mode. */
 type LiveMapPartSchemaCheck<TInput> = [Extract<TInput, { readonly schema: unknown }>] extends [never] ? unknown : never;
 
-export type LiveMapPartInputCheck<TInput> = LiveMapPartSchemaCheck<TInput> & (TInput extends { readonly css: infer TStyle }
-  ? { readonly css: import("../core/style.types.js").CssMapInputCheck<TStyle> } : unknown);
+type UnknownPartKeys<TInput> = TInput extends unknown ? Exclude<keyof TInput, keyof LiveMapDocumentPart> : never;
+
+export type LiveMapPartInputCheck<TInput> = LiveMapPartSchemaCheck<TInput>
+  & ([UnknownPartKeys<TInput>] extends [never] ? unknown : never)
+  & (TInput extends { readonly css: infer TStyle }
+    ? { readonly css: import("../core/style.types.js").CssMapInputCheck<TStyle> } : unknown);
 export type LiveMapPartMembersCheck<TParts> = {
   readonly [TKey in keyof TParts]: LiveMapPartInputCheck<TParts[TKey]>;
 };
@@ -2044,8 +2048,13 @@ export interface LiveMap<TLibraries extends LiveMapDefinitions = LiveMapInput> {
   readonly doc: LibraryFamilySelector<LiveMapEffectiveDefinitions<this>, "local", "doc">;
   readonly data: LibraryFamilySelector<LiveMapEffectiveDefinitions<this>, "local", "data">;
   readonly parts: LibraryFamilySelector<LiveMapEffectiveDefinitions<this>, "local", "parts">;
-  /** Read an accepted, detached result at the qualified collection/member address. */
-  readonly queries: Readonly<{ read(name: string): import("../api/data/hson-data.js").HsonDataValue | undefined }>;
+  /** Inspect the accepted Query results owned by this map. */
+  readonly queries: Readonly<{
+    /** Established collection/member addresses in lexical order. */
+    names(): readonly string[];
+    /** Read a detached exact value at the address and an optional Data path. */
+    read(name: string, path?: LivePath): import("../api/data/hson-data.js").HsonDataValue | undefined;
+  }>;
   /** Describe one synchronous, map-wide atomic transition. */
   batch: LiveMapSynchronousAuthoring<LiveMapStagedWriter<this, void>, LiveMapCommit>;
   /** Admit one atomic batch of new libraries into this map's registry. */

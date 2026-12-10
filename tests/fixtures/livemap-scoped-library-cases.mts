@@ -23,7 +23,7 @@ import type { LiveMapGraphOp } from "../../src/types/livemap.types.ts";
 const source = (text: string) => {
   const parsed = parse_authored_document_library(text); return { root: parsed.root, quads: parsed.declarations };
 };
-const part = (document: string, css?: string) => ({ kind: "document" as const, document, ...(css === undefined ? {} : { stylesheet: css }) });
+const part = (document: string, css?: string) => ({ document, ...(css === undefined ? {} : { stylesheet: css }) });
 const definitions = {
   leaf: part('<b hson:part @:root/>', ':scope{color:blue}'),
   panel: part('<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', ':scope{color:red}'),

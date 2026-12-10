@@ -8,7 +8,7 @@ export async function representation_required_cases() {
   const map = hsonLiveMap.create({
     state: { json: { value: [1], nullable: null } },
     page: { document: '<main @:page <b @:subject "before"/>/>' },
-    parts: { parts: { submit: { kind: "document", document: "<button hson:part/>" } } },
+    parts: { parts: { submit: { document: "<button hson:part/>" } } },
   });
   const aggregate = internal_livemap_aggregate_authority(map);
   const before = map.capture(), issued = enumerate_livemap_issued_quids(aggregate.identityEpoch().issued());
@@ -39,7 +39,7 @@ export async function representation_required_cases() {
   const part = map.parts.parts.submit, partMust = part.must;
   const definition = partMust.snap(); Reflect.set(definition, "document", "<aside/>");
   assert.equal(partMust.snap().document, "<button hson:part/>");
-  assert.deepEqual(Hson.data.fromSource(partMust.hson()).materialize(), { kind: "document", document: "<button hson:part/>" });
+  assert.deepEqual(Hson.data.fromSource(partMust.hson()).materialize(), { document: "<button hson:part/>" });
   assert.equal("render" in part, false); assert.equal("data" in part, false);
   assert.throws(() => part.delete(), /Immutable Part/);
   assert.equal(part.snap()?.document, "<button hson:part/>");

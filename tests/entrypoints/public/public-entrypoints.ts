@@ -696,7 +696,7 @@ const narrowEvent = HsonSubpath.event`<hson:event on:click local:RUN <> >`;
 type EventSourceIdentity = [Expect<Equal<HsonEventSource, AuthoringEventSource>>,
   Expect<Equal<typeof authoredEvent, HsonEventSource>>, Expect<Equal<typeof narrowEvent, HsonEventSource>>];
 const eventText: string = authoredEvent;
-const eventPart = { kind: "document", document: Hson.document`<button hson:part event:click/>`,
+const eventPart = { document: Hson.document`<button hson:part event:click/>`,
   events: { click: narrowEvent, plain: eventText } } satisfies LiveMapDocumentPart;
 // @ts-expect-error Raw strings do not carry the validated Event source type.
 const unvalidatedEvent: HsonEventSource = eventText;

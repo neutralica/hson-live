@@ -91,9 +91,9 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
     ];
     const items = kind === 'array' ? entries : { heading: entries[0], text: entries[1] };
     const definitions = { parts: { parts: {
-      Column: { kind: 'document', document: `<section hson:part data:items="%{items}" <hson-part ${kind === 'array' ? 'for:item:i' : 'per:i:item'}="^{items}" at="^{item.kind}" item:data="^{item}"/> <ul <li for:label="^{items${kind === 'array' ? '[0]' : '.heading'}.labels}" "^{label}"/>/>/>`, css: { '& .content': { paddingLeft: '7px' }, '& li': { marginLeft: '9px' } } },
-      Heading: { kind: 'document', document: '<h1 hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'red' } },
-      Text: { kind: 'document', document: '<p hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'blue' } },
+      Column: { document: `<section hson:part data:items="%{items}" <hson-part ${kind === 'array' ? 'for:item:i' : 'per:i:item'}="^{items}" at="^{item.kind}" item:data="^{item}"/> <ul <li for:label="^{items${kind === 'array' ? '[0]' : '.heading'}.labels}" "^{label}"/>/>/>`, css: { '& .content': { paddingLeft: '7px' }, '& li': { marginLeft: '9px' } } },
+      Heading: { document: '<h1 hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'red' } },
+      Text: { document: '<p hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'blue' } },
     } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="Column" items:data="${Hson.data.from(items).toHson()}"/> <p class="content" id="iter-outside" "Outside"/>/>/>` } };
     const iteration = hsonLiveMap.create(definitions);
     const iterationOwner = internal_livemap_aggregate_authority(iteration);

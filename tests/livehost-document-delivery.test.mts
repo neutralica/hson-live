@@ -26,7 +26,7 @@ await test("ordinary Event projection preserves each host registration and omits
     home: { document: '<main <hson-part at="pieces/control"/>/>', access: "shared",
       events: { keep: "<hson:event on:click host:PAGE_HOST <> >", omit: "<hson:event on:click local:PAGE_LOCAL <> >" } },
     hidden: { document: "<aside/>", access: "shared", events: { hidden: "<hson:event on:click local:HIDDEN_LOCAL <> >" } },
-    pieces: { parts: { control: { kind: "document", document: "<button hson:part event:localClick event:hostClick/>",
+    pieces: { parts: { control: { document: "<button hson:part event:localClick event:hostClick/>",
       events: { localClick: "<hson:event on:click local:PART_LOCAL preventDefault stopImmediateProp <> >",
         hostClick: "<hson:event on:click host:PART_HOST <> >" } } } },
   }, { authorizeProjection: () => ({ libraries: ["home", "hidden"], systemFeatures: interactions ? ["interactions"] : [] }) });

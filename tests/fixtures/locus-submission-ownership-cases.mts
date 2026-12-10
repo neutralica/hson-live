@@ -556,7 +556,7 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
 
   await check("scoped Part QUAD convenience writes capture values while retaining occurrence authority", async () => {
     const locus = hsonLiveMap.locus.create({
-      parts: { parts: { panel: { kind: "document", document: '<section hson:part @:root <span @:label/>/>' } } },
+      parts: { parts: { panel: { document: '<section hson:part @:root <span @:label/>/>' } } },
       page: { document: '<html <head/> <body <hson-part @:left lib="parts" at="panel"/> <hson-part @:right lib="parts" at="panel"/>/>/>' },
     });
     try {
@@ -571,9 +571,9 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
   });
 
   await check("Parts convenience writes capture normalized CSS while preserving authored transport", async () => {
-    const locus = hsonLiveMap.locus.create({ parts: { parts: { card: { kind: "document", document: '<div hson:part/>' } } } });
+    const locus = hsonLiveMap.locus.create({ parts: { parts: { card: { document: '<div hson:part/>' } } } });
     try {
-      const value = { kind: "document", document: '<section hson:part/>', css: { color: "red", width: undefined } };
+      const value = { document: '<section hson:part/>', css: { color: "red", width: undefined } };
       const pending = Reflect.apply(locus.parts.must("parts").at([]).set, undefined, [{ added: value }]);
       value.css.color = "blue"; value.document = '<aside hson:part/>'; await pending;
       const part = locus.parts.must("parts").at(["added"]); assert.ok(part);

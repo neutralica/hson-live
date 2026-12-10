@@ -12,7 +12,7 @@ import { structured_part_stylesheet } from '../../src/internal/css/structured-cs
 import { trim_managed_css } from '../../src/internal/css/managed-css-lexical.ts';
 import { internal_livemap_aggregate_authority as authority } from '../../src/api/livemap/livemap.internal.ts';
 
-const part = { kind:'document' as const, document:'<p hson:part @:label/>', css:{width:1,'& a':{color:'red'},'@:label':{color:'red'},$media:{screen:{color:'red'}}} };
+const part = { document:'<p hson:part @:label/>', css:{width:1,'& a':{color:'red'},'@:label':{color:'red'},$media:{screen:{color:'red'}}} };
 const define = () => hsonLiveMap.create({parts:{parts:{p:part}}});
 const record = (input: unknown) => structured_part_stylesheet(input,new Set(['label']));
 
@@ -55,7 +55,7 @@ export async function structured_css_review_cases(check: (name: string, run: () 
         assert.deepEqual(library.at([]).snap(),library.snap());
         assert.deepEqual(Reflect.apply(library.at([]).snap,undefined,[['p','document']]),library.snap());
         assert.equal(library.at(['p','document']).snap(),part.document);
-        assert.equal(library.p.at(['kind']).snap(),'document');
+        assert.equal(library.p.at(['document']).snap(),part.document);
         assert.match(library.p.write(),/hson-part/);
       }
       assert.equal((await application.actions.invokeOn(l, 'readSnapshots')).state, 'succeeded');
@@ -118,9 +118,9 @@ export async function structured_css_review_cases(check: (name: string, run: () 
       assert.throws(()=>p.replace({...part,css} as never));assert.deepEqual(m.capture(),before);
     }
     assert.equal(reads,0);
-    const data=hsonLiveMap.create({data:{json:{kind:'document',document:'<p hson:part/>',css:{color:true},stylesheet:false}},parts:{parts:{css:part}}});
+    const data=hsonLiveMap.create({data:{json:{document:'<p hson:part/>',css:{color:true},stylesheet:false}},parts:{parts:{css:part}}});
     data.data.data.at(['css','color']).set(false);data.data.data.at(['stylesheet']).set(true);
-    assert.equal(data.data.data.snap(['css','color']),false);assert.equal(data.parts.parts.at(['css']).snap()?.kind,'document');
+    assert.equal(data.data.data.snap(['css','color']),false);assert.equal(data.parts.parts.at(['css']).snap()?.document,part.document);
     assert.throws(()=>data.parts.parts.at(['css','css'] as never),/field access/);
     assert.throws(()=>data.data.data.at(['css']).set({color:undefined} as never));
   });

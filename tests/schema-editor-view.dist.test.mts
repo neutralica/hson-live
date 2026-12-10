@@ -334,7 +334,7 @@ const P = Hson.schema\`<hson:schema:document any>\`;
 const loc = hsonLiveMap.locus.create({
   deck: { json: { name: "Ada", values: [1] }, schema: S },
   page: { document: Hson.document\`<main "body"/>\`, schema: P, access: "shared" },
-  components: { parts: { submit: { kind: "document", document: Hson.document\`<button hson:part "submit"/>\` }, snap: { kind: "document", document: Hson.document\`<span hson:part/>\` } } },
+  components: { parts: { submit: { document: Hson.document\`<button hson:part "submit"/>\` }, snap: { document: Hson.document\`<span hson:part/>\` } } },
 });
 const selected = loc.data.must("deck", S);
 const optional = loc.data("deck", S);
@@ -799,7 +799,7 @@ check("rejected Part producers retain source errors without receiving Schema con
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n'
     + 'const Page = Hson.schema`<hson:schema:document any>`;\n';
   const receiving = (producer: string) => 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="bits" at="title"/>`, schema: Page },'
-    + ` bits: { parts: { title: { kind: "document", document: ${producer} } } } });\n`;
+    + ` bits: { parts: { title: { document: ${producer} } } } });\n`;
   const test = project("rejected-part-producers", { "index.ts": prefix });
   const config = test.file("tsconfig.json");
   writeFileSync(config, JSON.stringify({ compilerOptions: { ...test.options, target: "ESNext", module: "NodeNext", moduleResolution: "NodeNext" }, files: [test.file("index.ts")] }));

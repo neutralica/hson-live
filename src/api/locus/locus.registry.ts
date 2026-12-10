@@ -220,6 +220,13 @@ export function create_registry_locus_internal<
 
   const locus = Object.freeze({
     doc: governed.doc, data: governed.data, parts: governed.parts,
+    queries: Object.freeze({
+      names() { assertReadable(); return map.queries.names(); },
+      read(name: string, path?: Parameters<LiveMap["queries"]["read"]>[1]) {
+        assertReadable();
+        return map.queries.read(name, path);
+      },
+    }),
     cut(cutOptions?: LiveMapCutOptions) {
       assertReadable();
       return cut_locus_libraries_internal(map, cutOptions);

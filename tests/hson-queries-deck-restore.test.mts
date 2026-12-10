@@ -137,7 +137,7 @@ test("restore rejects a stripped maintained text namespace", () => {
   const map = hsonLiveMap.create({
     d: { json: { title: "Visible" } },
     parts: { parts: {
-      card: { kind: "document", document: Hson.document`<section hson:part <p @:title "?{d «title»}"/>/>` },
+      card: { document: Hson.document`<section hson:part <p @:title "?{d «title»}"/>/>` },
     } },
     page: { document: Hson.document`<hson-part @:card at=parts/card/>` },
   });

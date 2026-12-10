@@ -31,7 +31,7 @@ import { document_css_subject_identities } from "../../src/internal/css/css-iden
 import { encode_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.ts";
 
-export const part = (document: string, css?: string) => ({ kind: "document" as const, document, ...(css === undefined ? {} : { stylesheet: css }) });
+export const part = (document: string, css?: string) => ({ document, ...(css === undefined ? {} : { stylesheet: css }) });
 export const doc = (map: LiveMap, name = "page"): LiveMapDocumentLibrary => {
   const selected = map.doc.must(name); if (selected.mode !== "document") throw Error("document"); return selected;
 };
@@ -166,12 +166,12 @@ export function document_composition_cases(check: (name: string, run: () => void
       '<p hson:part=""/>', '<p hson:part="true"/>', '<p hson:part="hson:part"/>', '<p hson:part=hson:part/>',
       '<p hson:part=/>', '<p HSON:PART/>', '<p hson:part <b HSON:PART/>/>', '<p hson:part hson:part/>', '<p hson:part <b hson:part/>/>',
       '<p hson:part <hson-part hson:part at="x"/>/>']) {
-      atomic(map, () => map.admit({ invalid: { parts: { unused: { kind: 'document', document } } } }));
-      atomic(map, () => map.parts.parts.x.replace({ kind: 'document', document }));
+      atomic(map, () => map.admit({ invalid: { parts: { unused: { document } } } }));
+      atomic(map, () => map.parts.parts.x.replace({ document }));
     }
     // Omission cannot hide invalid definitions, including an uninvoked sibling.
     atomic(map, () => map.admit({ invalid: { parts: {
-      omitted: part('<p hson:part part:optional/>'), unused: { kind: 'document', document: '<p/>' },
+      omitted: part('<p hson:part part:optional/>'), unused: { document: '<p/>' },
     } }, omitted: { document: '<hson-part lib="invalid" at="omitted"/>' } }), /hson:part/);
     for (const document of ['<p hson:part/>', '<p HSON:PART/>', '<p Hson:part="x"/>', '<main <p hson:part/>/>', '<hson-part hson:part lib="parts" at="x" label="x"/>']) {
       atomic(map, () => map.admit({ invalid: { document } }), /hson:part/);

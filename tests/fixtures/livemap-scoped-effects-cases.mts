@@ -32,11 +32,11 @@ const move = (p: readonly number[], from: number, to: number): LiveMapGraphOp =>
 const remove = (p: readonly number[], index: number): LiveMapGraphOp => ({ domain: "graph", op: "remove-content", target: target(p), index });
 function sender(text = '<main <hson-part @:left lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>') {
   const map = hsonLiveMap.create({ parts: { parts: {
-    leaf: { kind: "document", document: '<b hson:part @:root <span @:label "click"/>/>', stylesheet: ':scope{color:blue} [hson\\:quad="label"]{opacity:.5}' },
-    panel: { kind: "document", document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', stylesheet: '@media screen{:scope{color:red}}' },
-    green: { kind: "document", document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', stylesheet: ':scope{color:green}' },
-    plain: { kind: "document", document: '<i hson:part/>' },
-    globals: { kind: "document", document: '<em hson:part @:root/>', stylesheet: ':scope{animation:pulse 1s} @keyframes pulse{to{opacity:1}} @property --tone{syntax:"<color>";inherits:false;initial-value:red}' },
+    leaf: { document: '<b hson:part @:root <span @:label "click"/>/>', stylesheet: ':scope{color:blue} [hson\\:quad="label"]{opacity:.5}' },
+    panel: { document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', stylesheet: '@media screen{:scope{color:red}}' },
+    green: { document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', stylesheet: ':scope{color:green}' },
+    plain: { document: '<i hson:part/>' },
+    globals: { document: '<em hson:part @:root/>', stylesheet: ':scope{animation:pulse 1s} @keyframes pulse{to{opacity:1}} @property --tone{syntax:"<color>";inherits:false;initial-value:red}' },
   } }, page: { document: '<main/>' }, other: { json: { n: 0 } } });
   const a = authority(map), owner = a.libraries()[1]!;
   map.doc.must("page").css.stylesheet('main{padding:7px}');

@@ -6,11 +6,11 @@ import type { LocusLibraryDefinition } from "hson-live/locus";
 
 // Deck-shaped authored definitions: no internal factory or validation marker.
 export const deckParts = {
-  header: { kind: "document", document: Hson.document`<header hson:part <h1 "%{title}"/>/>`, stylesheet: "h1{color:purple}" },
-  para: { kind: "document", document: Hson.document`<p hson:part "%{text}"/>` },
-  code: { kind: "document", document: Hson.document`<pre hson:part <code "%{source}"/>/>`, stylesheet: "pre{white-space:pre-wrap}" },
-  nav: { kind: "document", document: Hson.document`<nav hson:part <a href="%{href}" "%{label}"/>/>`, stylesheet: "" },
-  list: { kind: "document", document: Hson.document`<ul hson:part <li "%{item}"/>/>` },
+  header: { document: Hson.document`<header hson:part <h1 "%{title}"/>/>`, stylesheet: "h1{color:purple}" },
+  para: { document: Hson.document`<p hson:part "%{text}"/>` },
+  code: { document: Hson.document`<pre hson:part <code "%{source}"/>/>`, stylesheet: "pre{white-space:pre-wrap}" },
+  nav: { document: Hson.document`<nav hson:part <a href="%{href}" "%{label}"/>/>`, stylesheet: "" },
+  list: { document: Hson.document`<ul hson:part <li "%{item}"/>/>` },
 } satisfies LiveMapPartCollection;
 const deck = Hson.document`<main
   <hson-part lib="parts" at="header" title="Deck title"/>
@@ -39,26 +39,26 @@ function writePartMember<TResult>(
 export async function public_parts_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {
   await check("governed placement accepts script/style own attributes and rejects descendant placeholders", () => {
     for (const document of ['<script hson:part src="/app.js" type="%{Mixed-Case}"/>', '<style hson:part media=%{Mixed-Case}/>']) {
-      const map = hsonLiveMap.create({ components: { parts: { item: { kind: "document", document } } },
+      const map = hsonLiveMap.create({ components: { parts: { item: { document } } },
         page: { document: '<main <hson-part lib="components" at="item" Mixed-Case="screen"/>/>' } });
       assert.match(JSON.stringify(map.doc.must("page").snap()), /screen/);
       assert.doesNotMatch(JSON.stringify(map.doc.must("page").snap()), /%\{/);
     }
     for (const document of ['<script hson:part <span title="%{bad}"/>/>', '<style hson:part <p id=%{bad}/>/>', '<script hson:part "%{bad}"/>', '<p hson:part onclick="%{bad}"/>', '<p hson:part style="color:%{bad}"/>']) {
-      assert.throws(() => hsonLiveMap.create({ components: { parts: { item: { kind: "document", document } } },
+      assert.throws(() => hsonLiveMap.create({ components: { parts: { item: { document } } },
         page: { document: '<main <hson-part lib="components" at="item" bad="x"/>/>' } }), document);
     }
   });
   await check("public widened Parts access rejects supplemental Schema without publication", () => {
-    const map = hsonLiveMap.create({ parts: { parts: { p: { kind: "document", document: "<p hson:part/>" } } }, ordinary: { json: 1 } });
+    const map = hsonLiveMap.create({ parts: { parts: { p: { document: "<p hson:part/>" } } }, ordinary: { json: 1 } });
     const name: string = "parts", selected = map.parts.must(name), before = map.capture(), schema = selected.schema.get();
     let observations = 0; const stop = map.commits.observe(() => observations++);
     try {
-      for (const supplemental of [ANY_DATA, Hson.schema`<hson:schema:data <object <'p' <object <'kind' <string> 'document' <string>>>>>>`]) {
+      for (const supplemental of [ANY_DATA, Hson.schema`<hson:schema:data <object <'p' <object <'document' <string>>>>>>`]) {
         assert.throws(() => Reflect.get(selected.schema, "use")(supplemental), /Part collections do not support supplemental Schema/);
         assert.deepEqual(map.capture(), before); assert.equal(selected.schema.get(), schema); assert.equal(observations, 0);
       }
-      assert.throws(() => map.parts.must("parts").at(["p"]).replace({ kind: "document", document: "<aside hson:part/>" }), /Immutable Part/);
+      assert.throws(() => map.parts.must("parts").at(["p"]).replace({ document: "<aside hson:part/>" }), /Immutable Part/);
       assert.equal(map.parts.must("parts").at(["p", "document"]).snap(), "<p hson:part/>");
       assert.equal(map.data.must("ordinary").snap(), 1);
     } finally { stop(); }
@@ -131,11 +131,11 @@ export async function public_parts_cases(check: (name: string, run: () => void |
     let mapEvents = 0, locusEvents = 0;
     map.commits.observe(() => mapEvents++); locus.commits.observe(() => locusEvents++);
     const bad: unknown[] = [null, [], 1, "{}", { x: null }, { x: { kind: "data", document: "<p/>" } },
-      { x: { kind: "document", document: 1 } }, { x: { kind: "document", document: "<p" } },
-      { x: { kind: "document", document: "<p hson:part/><p/>" } }, { x: { kind: "document", document: "<p hson:part/>", stylesheet: 1 } },
-      { x: { kind: "document", document: "<p hson:part/>", stylesheet: undefined } },
-      { x: { kind: "document", document: "<p hson:part/>", schema: {} } },
-      { good: deckParts.para, late: { kind: "document", document: "<p" } }];
+      { x: { document: 1 } }, { x: { document: "<p" } },
+      { x: { document: "<p hson:part/><p/>" } }, { x: { document: "<p hson:part/>", stylesheet: 1 } },
+      { x: { document: "<p hson:part/>", stylesheet: undefined } },
+      { x: { document: "<p hson:part/>", schema: {} } },
+      { good: deckParts.para, late: { document: "<p" } }];
     try {
       for (const parts of bad) {
         const invalid = { parts };
@@ -156,7 +156,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
   });
 
   await check("public Parts reject supplemental Schemas at every admission surface atomically", async () => {
-    const custom = Hson.schema`<hson:schema:data <object <'para' <object <'kind' <string> 'document' <string>>>>>>`;
+    const custom = Hson.schema`<hson:schema:data <object <'para' <object <'document' <string>>>>>>`;
     const map = hsonLiveMap.create({ state: { json: 1 } });
     const locus = hsonLiveMap.locus.create({ "state": { json: 1, access: "shared" } });
     let mapEvents = 0, locusEvents = 0;
@@ -417,7 +417,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
       };
       const invalidMembers = [
         { ...deckParts.para, schema: {} }, { ...deckParts.para, schema: undefined },
-        { ...deckParts.para, kind: "data" }, { ...deckParts.para, document: 1 },
+        { ...deckParts.para, kind: "data" }, { ...deckParts.para, kind: "document" }, { ...deckParts.para, document: 1 },
         { ...deckParts.para, css: 1 }, { ...deckParts.para, css: null },
         { ...deckParts.para, extra: "unsupported" }, { ...deckParts.para, document: "<p" },
         { ...deckParts.para, document: "<p/><p/>" },
@@ -432,22 +432,22 @@ export async function public_parts_cases(check: (name: string, run: () => void |
           await unchanged(() => replace(extraMember));
           for (const method of ["set", "replace"] as const) await unchanged(() => member(method, invalid));
         }
-        await unchanged(() => member("replace", { kind: "document", document: '<p hson:part "replaced"/>' }));
+        await unchanged(() => member("replace", { document: '<p hson:part "replaced"/>' }));
         await unchanged(() => member("set", { stylesheet: "p{color:blue}" }));
-        await unchanged(() => member("set", { kind: "document", document: '<p hson:part "replaced"/>', stylesheet: "p{color:blue}" }));
+        await unchanged(() => member("set", { document: '<p hson:part "replaced"/>', stylesheet: "p{color:blue}" }));
         await unchanged(() => member("set", deckParts.para));
         assert.equal(selected.at(["para", "document"]).snap(), deckParts.para.document);
         assert.ok(changes > 0);
         if (route === "LiveMap staged") await unchanged(async () => {
           map.batch(writer => {
             writer.parts.must("parts").at(["para", "document"]).set('<p hson:part "valid prefix"/>');
-            writer.parts.must("parts").at(["para", "kind"]).set("data" as never);
+            writer.parts.must("parts").at(["para", "document"]).set(1 as never);
           });
         });
         if (route === "Locus staged") await unchanged(async () => {
           await locus.stage(writer => {
             writer.parts.must("parts").at(["para", "document"]).set('<p hson:part "valid prefix"/>');
-            writer.parts.must("parts").at(["para", "kind"]).set("data" as never);
+            writer.parts.must("parts").at(["para", "document"]).set(1 as never);
           });
         });
       } finally { stop(); locus.dispose(); }
@@ -456,7 +456,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
 
   await check("ordinary data Libraries retain custom Schema admission and mutation", async () => {
     const schema = Hson.schema`<hson:schema:data <object <'para' <object <'kind' <string> 'document' <string>>>>>>`;
-    const definition = { json: { para: deckParts.para }, schema };
+    const definition = { json: { para: { kind: "document", ...deckParts.para } }, schema };
     const map = hsonLiveMap.create({ data: definition });
     const locus = hsonLiveMap.locus.create({ "data": { ...definition, access: "private" } });
     try {
@@ -477,7 +477,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
   });
 
   await check("CSS-free Deck composition uses private Parts and scalar parameters", () => {
-    const parts = Object.fromEntries(Object.entries(deckParts).map(([name, part]) => [name, { kind: part.kind, document: part.document }]));
+    const parts = Object.fromEntries(Object.entries(deckParts).map(([name, part]) => [name, { document: part.document }]));
     const locus = hsonLiveMap.locus.create({ "parts": { parts, access: "private" }, "page": { document: deck, access: "shared" } });
     try {
       const page = locus.doc.must("page");
@@ -492,7 +492,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
   await check("public Parts capture configuration once and detach definitions", () => {
     for (const dynamic of [false, true]) {
       let reads = 0;
-      const parts: { para: { kind: "document"; document: string } } = { para: { ...deckParts.para } };
+      const parts: { para: { document: string } } = { para: { ...deckParts.para } };
       const definition = { get parts() { reads++; return parts; } };
       const map = dynamic ? hsonLiveMap.create() : hsonLiveMap.create({ parts: definition });
       if (dynamic) map.admit({ parts: definition });
@@ -505,7 +505,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
   });
 
   await check("public dynamic Locus delivers scoped subject CSS while CSS fragments still require a document shell", async () => {
-    const parts = { styled: { kind: "document" as const, document: '<p hson:part @:label/>', stylesheet: '[hson\\:quad="label"]{color:red}' } };
+    const parts = { styled: { document: '<p hson:part @:label/>', stylesheet: '[hson\\:quad="label"]{color:red}' } };
     const locus = hsonLiveMap.locus.create({ "parts": { parts, access: "private" } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
     try {
       const revision = locus.rev;

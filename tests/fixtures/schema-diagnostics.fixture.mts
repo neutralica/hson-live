@@ -421,7 +421,7 @@ export function run_schema_diagnostic_cases(): void {
   const page: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence «<tag "h1">»>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const pageCompiled = compiled_hson_schema_of(page);
   const shell = '<html <head/> <body <main <hson-part lib="bits" at="title" text="Hello"/>/>/>/>';
-  const parts = { title: { kind: "document", document: '<h1 hson:part "%{text}"/>' } } satisfies LiveMapPartCollection;
+  const parts = { title: { document: '<h1 hson:part "%{text}"/>' } } satisfies LiveMapPartCollection;
   const inventory = new Map<string, unknown>([["bits", parts]]);
   const candidateDoc = { source: shell, family: "document" } as const;
   const library = { kind: "document-library", name: "page" } as const;
@@ -430,20 +430,20 @@ export function run_schema_diagnostic_cases(): void {
   assert.equal(evaluate_static_schema_candidate(pageCompiled, candidateDoc, { ...library, parts: inventory }).kind, "valid");
   assert.equal(evaluate_static_schema_candidate(pageCompiled, { source: shell, family: "canonical" }, { ...library, parts: inventory }).kind, "valid");
   const invalid = evaluate_static_schema_candidate(pageCompiled, candidateDoc,
-    { ...library, parts: new Map([["bits", { title: { kind: "document", document: '<p hson:part "%{text}"/>' } }]]) });
+    { ...library, parts: new Map([["bits", { title: { document: '<p hson:part "%{text}"/>' } }]]) });
   assert.equal(invalid.kind, "invalid");
   if (invalid.kind === "invalid") {
     assert.equal(invalid.issue.expected, '"h1"'); assert.equal(invalid.issue.received, '"p"');
     assert.equal(invalid.range, undefined, "Realized paths must not masquerade as authored source ranges");
   }
   // The existing complete collection validator also checks unused members.
-  for (const unavailable of [undefined, {}, { title: parts.title, broken: { kind: "document", document: "<h1" } },
-    { title: { kind: "document", document: '<h1 hson:part <hson-part at="title"/>/>' } }]) {
+  for (const unavailable of [undefined, {}, { title: parts.title, broken: { document: "<h1" } },
+    { title: { document: '<h1 hson:part <hson-part at="title"/>/>' } }]) {
     assert.equal(evaluate_static_schema_candidate(pageCompiled, candidateDoc, { ...library, parts: new Map([["bits", unavailable]]) }).kind, "unknown");
   }
   const nested = new Map<string, unknown>([["bits", {
-    title: { kind: "document", document: '<h1 hson:part <hson-part at="child"/>/>' },
-    child: { kind: "document", document: '<span hson:part/>' },
+    title: { document: '<h1 hson:part <hson-part at="child"/>/>' },
+    child: { document: '<span hson:part/>' },
   }]]);
   assert.equal(evaluate_static_schema_candidate(pageCompiled,
     { source: '<html <head/> <body <main <hson-part lib="bits" at="title"/>/>/>/>', family: "document" }, { ...library, parts: nested }).kind, "valid");

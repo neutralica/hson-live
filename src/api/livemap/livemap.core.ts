@@ -5,6 +5,8 @@ import { qualify_document_material, qualify_flat_document_companions, take_quali
   type QualifiedDocumentMaterial } from "./livemap.document-material.js";
 import type { LiveMapLibraryBinding } from "./livemap.library.js";
 import { classify_data_root_mode, qualify_data_material, take_qualified_data_material, type QualifiedDataMaterial } from "./livemap.data-installation.js";
+import { hson_data_from_value, hson_data_value } from "../data/hson-data.js";
+import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { assert_complete_document } from "../../internal/complete-document-validation.js";
 import { css_subject } from "../../internal/css/relative-selector.js";
 import { canonical_flat_correspondence, flat_document_fingerprint, type DocumentFlatEffect } from "./livemap.document.flat-effects.js";
@@ -4029,7 +4031,15 @@ function make_livemap_registry_engine(
       };
       return owner === undefined ? transitionController.runUnmanaged(prepare) : transitionController.runManaged(owner, prepare);
     },
-    readQuery: name => queries.get(name)?.value,
+    queryNames: () => Object.freeze([...queries.keys()].sort()),
+    readQuery: (name, path = []) => {
+      const selected = queries.get(name)?.value;
+      if (selected === undefined) return undefined;
+      const checked = must_live_path(path);
+      if (checked.length === 0) return selected;
+      const value = ordered_projected_value_at(hson_data_value(selected), checked);
+      return value === undefined ? undefined : hson_data_from_value(value);
+    },
     queryLifetime: name => queries.get(name)?.lifetime,
     withPublicBatch: transitionController.withPublicBatch,
     prepareManaged: (owner, writes, scopedDocuments) => transitionController.runManaged(

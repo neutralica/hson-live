@@ -285,15 +285,12 @@ function part_write_source(typescript: typeof ts, sources: Candidates, name: str
   fields: ReadonlyMap<string, ts.Expression>, document: PartDocumentSource, work: PartOwnershipWork, depth: number): boolean {
   if (!sources.projectablePrototype(record, work, depth) || document.librarySourceAdmission !== "qualified"
     || !document.signature && !document.declaredWriteKinds) return false;
-  const kind = fields.get("kind");
-  const kinds = kind && sources.candidates(kind, "json", work, depth + 2);
-  if (!kinds?.length || !kinds.every(candidate => "json" in candidate && candidate.json === "document")) return false;
   const source = part_value(typescript, sources, document.producer, work, depth + 2);
   if (!source.known) return false;
-  const observed: Record<string, unknown> = { kind: "document", document: source.value };
+  const observed: Record<string, unknown> = { document: source.value };
   for (const [key, expression] of fields) {
     if (!work.charge()) return false;
-    if (key === "kind" || key === "document" || key === "events") continue;
+    if (key === "document" || key === "events") continue;
     if (key !== "css" && key !== "stylesheet") return false;
     const style = sources.partStyleLiteral(expression, work, depth + 2);
     if (!style.known) return false;
@@ -1242,10 +1239,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 const selected = node === selectedRecord;
                 const fields = typescript.isObjectLiteralExpression(node) ? recordFields(node, selected ? work : undefined, depth) : undefined;
                 const source = fields?.get("document"), events = fields?.get("events");
-                const kind = fields?.get("kind");
-                const partShape = fields && [...fields.keys()].every(key => ["kind", "document", "events", "css", "stylesheet"].includes(key));
+                const partShape = fields && [...fields.keys()].every(key => ["document", "events", "css", "stylesheet"].includes(key));
                 const adjacentEvents = source !== undefined && literalParts && partShape
-                  && directRecord(member.value) === node && kind && typescript.isStringLiteralLike(kind) && kind.text === "document"
+                  && directRecord(member.value) === node
                   ? events === undefined ? missingEvents : eventSources(events) : undefined;
                 // Both proofs inherit the Library and member costs. Event linking
                 // cannot spend Part's remaining work, including on an observation retry.

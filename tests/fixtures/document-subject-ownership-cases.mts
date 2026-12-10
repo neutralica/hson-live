@@ -11,7 +11,7 @@ import type { DocumentQuadOccurrenceScope } from "../../src/api/livemap/livemap.
 import { resolve_value_node } from "../../src/api/livemap/livemap.editor.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 
-const components = { parts: { button: { kind: "document", document: '<button hson:part @:source/>' } } } as const;
+const components = { parts: { button: { document: '<button hson:part @:source/>' } } } as const;
 const layout = { document: '<html <head/> <body <hson-part lib="components" at="button"/> <hson-part lib="components" at="button"/>/>/>' };
 const first = path([0,0,1,0,0]), second = path([0,0,1,0,1]);
 

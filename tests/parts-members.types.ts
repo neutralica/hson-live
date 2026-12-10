@@ -4,12 +4,12 @@ import type { LocusActionContext, LocusDataLocation, ReadDataLocation } from "hs
 import type { Echo } from "hson-live/echo";
 
 const definitions = { components: { parts: {
-  heading: { kind: "document", document: Hson.document`<h1 hson:part/>` },
-  submit: { kind: "document", document: Hson.document`<button hson:part/>` },
-  snap: { kind: "document", document: "<p hson:part/>" },
-  call: { kind: "document", document: "<p hson:part/>" },
-  __defineGetter__: { kind: "document", document: "<p hson:part/>" },
-  then: { kind: "document", document: "<p hson:part/>" },
+  heading: { document: Hson.document`<h1 hson:part/>` },
+  submit: { document: Hson.document`<button hson:part/>` },
+  snap: { document: "<p hson:part/>" },
+  call: { document: "<p hson:part/>" },
+  __defineGetter__: { document: "<p hson:part/>" },
+  then: { document: "<p hson:part/>" },
 } } } as const;
 const map = hsonLiveMap.create(definitions);
 const parts = map.parts.components;
@@ -17,11 +17,12 @@ parts.heading.snap() satisfies LiveMapDocumentPart | undefined;
 parts.heading.at(["document"]).snap() satisfies string | undefined;
 // @ts-expect-error CSS-field navigation is forbidden on authenticated Parts.
 parts.heading.at(["stylesheet"]).snap() satisfies string | undefined;
-parts.heading.at(["kind"]).snap() satisfies "document" | undefined;
+// @ts-expect-error The retired authoring discriminator is not a Part field.
+parts.heading.at(["kind"]).snap();
 parts.heading.watch(value => value?.document satisfies string | undefined);
 parts.heading.asObject()?.object.keys();
-parts.heading.set({ kind: "document", document: "<h1 hson:part/>", stylesheet: "h1{color:red}" });
-parts.heading.replace({ kind: "document", document: "<h2 hson:part/>" });
+parts.heading.set({ document: "<h1 hson:part/>", stylesheet: "h1{color:red}" });
+parts.heading.replace({ document: "<h2 hson:part/>" });
 parts.heading.delete();
 parts.call.snap(); // Parts facades are objects, not functions.
 parts.snap() satisfies LiveMapPartCollection;
@@ -85,14 +86,14 @@ uncertain.parts.components?.heading;
 
 const locus = hsonLiveMap.locus.create(definitions);
 locus.parts.components.heading.snap() satisfies LiveMapDocumentPart | undefined;
-void locus.parts.components.heading.set({ kind: "document", document: "<h1 hson:part/>", stylesheet: "" });
+void locus.parts.components.heading.set({ document: "<h1 hson:part/>", stylesheet: "" });
 void locus.stage(writer => {
-  writer.parts.components.heading.replace({ kind: "document", document: "<h3 hson:part/>" });
+  writer.parts.components.heading.replace({ document: "<h3 hson:part/>" });
   // @ts-expect-error Stages have no observation API.
   writer.parts.components.heading.snap();
 });
 map.batch(writer => {
-  writer.parts.components.heading.set({ kind: "document", document: "<h1 hson:part/>", stylesheet: "" });
+  writer.parts.components.heading.set({ document: "<h1 hson:part/>", stylesheet: "" });
   writer.parts.components.heading.asObject().object.setMany({ document: "<h3/>" });
   // @ts-expect-error Stage expiration is not bypassed by standalone document realization.
   writer.parts.components.heading.render();
@@ -333,8 +334,8 @@ ANY_DATA.certify(undefined);
 
 // Document edits return the aggregate stream, including CSS installation/retirement.
 const optionalParts = hsonLiveMap.create({ parts: { parts: {
-  optional: { kind: 'document', document: Hson.document`<p hson:part part:optional data:d="%{payload}" "^{d.title}"/>`, stylesheet: 'p{color:red}' },
-  ordinary: { kind: 'document', document: Hson.document`<b hson:part/>`, stylesheet: 'b{color:blue}' },
+  optional: { document: Hson.document`<p hson:part part:optional data:d="%{payload}" "^{d.title}"/>`, stylesheet: 'p{color:red}' },
+  ordinary: { document: Hson.document`<b hson:part/>`, stylesheet: 'b{color:blue}' },
 } }, page: { document: Hson.document`<main <i/>/>` } });
 const replacementCommit = optionalParts.doc.must('page').document.content.replace({ kind: 'path', path: [0, 0] }, 0,
   { $_tag: 'hson-part', $_attrs: { lib: 'parts', at: 'optional', 'payload:data': '<>' }, $_content: [] });

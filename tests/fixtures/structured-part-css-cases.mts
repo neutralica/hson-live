@@ -17,14 +17,14 @@ const style: CssMap = { color: 'red', borderRadius: { value: 50, unit: '%' },
   __before: { color: 'blue' }, '@:current': { fontWeight: 'bold', '& > i': { color: 'green' }, _focus: { outline: '0' } },
   $media: { '(max-width: 480px)': { gap: '0.5rem', '& a': { fontSize: '.85rem' }, '@:current': { fontWeight: 900 } },
     '(prefers-reduced-motion: reduce)': { transition: 'none' } } };
-const part = (css: unknown = style, document = nav) => ({ kind: 'document' as const, document, css });
+const part = (css: unknown = style, document = nav) => ({ document, css });
 const sheet = (css: unknown) => structured_part_stylesheet(css, new Set(['current','previous','next']));
 function admit(css: unknown, document = nav) {
   return hsonLiveMap.create({ parts: { parts: { nav: part(css, document) } } } as never);
 }
 function realized() {
-  return hsonLiveMap.create({ parts: { parts: { nav: { kind: 'document', document: nav, stylesheet: ':scope{color:blue}', css: style },
-    outer: { kind: 'document', document: '<section hson:part <hson-part at="nav"/>/>', css: { padding: 3 } } } },
+  return hsonLiveMap.create({ parts: { parts: { nav: { document: nav, stylesheet: ':scope{color:blue}', css: style },
+    outer: { document: '<section hson:part <hson-part at="nav"/>/>', css: { padding: 3 } } } },
     page: { document: '<html <head/> <body <hson-part lib="parts" at="outer"/> <hson-part lib="parts" at="nav"/>/>/>' } });
 }
 export async function structured_css_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {
@@ -72,7 +72,7 @@ export async function structured_css_cases(check: (name: string, run: () => void
       const m = hsonLiveMap.create(), a = authority(m); let calls=0;
       allocator(a.identityEpoch().owner,()=>{calls++;return '123456789';});
       const before=m.capture();
-      try { assert.throws(()=>m.admit({parts:{parts:{child:{kind:'document',document:'<i hson:part @:current/>'},nav:part({'@:current':{color:'red'}},document)}}} as never)); }
+      try { assert.throws(()=>m.admit({parts:{parts:{child:{document:'<i hson:part @:current/>'},nav:part({'@:current':{color:'red'}},document)}}} as never)); }
       finally { allocator(a.identityEpoch().owner,undefined); }
       assert.equal(calls,0); assert.deepEqual(m.capture(),before);
     }
@@ -140,7 +140,7 @@ export async function structured_css_cases(check: (name: string, run: () => void
     t.css.setProp('color',undefined);assert.equal(t.css.get.color(),undefined);
   });
   await check('hosted snapshots carry scoped structured contributions without private source', async () => {
-    const l=hsonLiveMap.locus.create({parts:{parts:{nav:{kind:'document',document:nav,css:style}}},
+    const l=hsonLiveMap.locus.create({parts:{parts:{nav:{document:nav,css:style}}},
       page:{document:'<html <head/> <body <hson-part lib="parts" at="nav"/> <hson-part lib="parts" at="nav"/>/>/>',access:'shared'}},
       {authorizeProjection:({requested})=>({libraries:requested.libraries})});
     try { const session=await l.session.create({libraries:['page']});const cut=session.now({html:'page'});

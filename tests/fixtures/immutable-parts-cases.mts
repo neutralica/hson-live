@@ -16,9 +16,9 @@ import { admit_part_library, PART_COLLECTION_VALIDATION } from "../../src/api/li
 import { make_livemap_registry_authority } from "../../src/api/livemap/livemap.core.js";
 import type { LiveMapAggregateWrite } from "../../src/api/livemap/livemap.library.js";
 
-const part = { kind: "document", document: '<p hson:part @:label "%{text}"/>',
+const part = { document: '<p hson:part @:label "%{text}"/>',
   css: { "@:label": { color: "red" } }, stylesheet: "p{display:block}" } as const;
-const other = { kind: "document", document: '<aside hson:part "Other"/>' } as const;
+const other = { document: '<aside hson:part "Other"/>' } as const;
 const graph = (value: unknown) => projected_value_to_hson_root(admit_projected_value(value));
 const snapshotFixture = () => hsonLiveMap.create({ parts: { parts: { p: part } }, state: { json: { count: 1 } },
   page: { document: "<main/>" } });
@@ -51,7 +51,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
     const conflict = { name: 'TypeError', message: 'Conflicting Part local binding "x".' };
     try {
       for (const attributes of ['data:x=%{a} doc:x=%{b}', 'doc:x=%{b} data:x=%{a}']) {
-        const document = '<section hson:part ' + attributes + ' <p title=^{x}/>/>', member = { kind: 'document' as const, document };
+        const document = '<section hson:part ' + attributes + ' <p title=^{x}/>/>', member = { document };
         for (const invalid of [member, { ...member, events: {} }]) {
           const definitions = { components: { parts: { good: other, invalid } } };
           assert.throws(() => hsonLiveMap.create(definitions), conflict);
@@ -76,7 +76,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       ['<p hson:part "^{missing}"/>', 'Missing Part local declaration "missing".'],
       ['<p hson:part data:d="%{payload}" "%{payload}"/>', 'Conflicting Part input "payload".'],
     ]) {
-      const definition = { kind: "document" as const, document };
+      const definition = { document };
       const map = hsonLiveMap.create({ parts: { parts: { deferred: definition } } });
       assert.deepEqual(map.parts.parts.deferred.snap(), definition);
       assert.throws(() => map.parts.parts.deferred.write(), { name: "TypeError", message });
@@ -87,13 +87,13 @@ export async function immutable_part_cases(check: (name: string, run: () => void
   });
 
   await check("a stored receiver can await its invocation argument and a later connector target", () => {
-    const outer = { kind: "document" as const, document: '<p hson:part str:title=%{text} <hson-part at=leaf label:str=^{title}/>/>' };
+    const outer = { document: '<p hson:part str:title=%{text} <hson-part at=leaf label:str=^{title}/>/>' };
     const map = hsonLiveMap.create({ parts: { parts: { outer } } });
     assert.deepEqual(map.parts.parts.outer.snap(), outer);
     assert.throws(() => map.parts.parts.outer.write(), { message: "Part parts/outer is missing str input text. Expected: text: str." });
     const document = map.parts.parts.outer.write({ text: "ready" });
     assert.throws(() => map.admit({ page: { document } }), { message: 'Unknown Part member "parts/leaf".' });
-    map.parts.parts.at([]).object.setKey("leaf", { kind: "document", document: '<b hson:part str:label=%{label} "^{label}"/>' });
+    map.parts.parts.at([]).object.setKey("leaf", { document: '<b hson:part str:label=%{label} "^{label}"/>' });
     map.admit({ page: { document } });
     assert.match(map.doc.must("page").render(), /<p><b>ready<\/b><\/p>/);
   });
@@ -101,14 +101,14 @@ export async function immutable_part_cases(check: (name: string, run: () => void
   await check("completed new Parts may be temporarily malformed, while unused final additions retain source diagnostics", () => {
     const map = snapshotFixture();
     map.batch(writer => {
-      writer.parts.parts.at([]).object.setKey("constructed", { kind: "document", document: "<broken" });
+      writer.parts.parts.at([]).object.setKey("constructed", { document: "<broken" });
       writer.parts.parts.at(["constructed", "document"]).set(other.document);
-      writer.parts.parts.at([]).object.setKey("discarded", { kind: "document", document: "<broken" });
+      writer.parts.parts.at([]).object.setKey("discarded", { document: "<broken" });
       writer.parts.parts.at(["discarded"]).delete();
     });
     assert.deepEqual(map.parts.parts.at(["constructed"]).snap(), other);
     assert.equal(map.parts.parts.at(["discarded"]).snap(), undefined);
-    const duplicate = { kind: "document" as const, document: '<p hson:part\n <b @:same/>\n <i @:same/>/>' };
+    const duplicate = { document: '<p hson:part\n <b @:same/>\n <i @:same/>/>' };
     const diagnostics = (run: () => unknown) => {
       try { run(); } catch (error) {
         assert.ok(error instanceof Error);
@@ -130,7 +130,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
           target: { kind: "path", path: validate_document_path([0, 0, 1, 0]) }, index: 1,
           content: { $_tag: "hson-part", $_attrs: { lib: "parts", at: "p" }, $_content: [] } });
         writer.parts.parts.at([]).object.setKey("first", duplicate);
-        writer.parts.parts.at([]).object.setKey("second", { kind: "document", document: "<broken" });
+        writer.parts.parts.at([]).object.setKey("second", { document: "<broken" });
       }));
       assert.deepEqual(actual, expected);
       throw new Error("verified source diagnostic");
@@ -141,7 +141,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
     for (const competing of ["document", "replay", "consumer-before-replay"]) {
       const map = snapshotFixture(), authority = owner(map), [parts, data, page] = authority.libraries();
       const addition: LiveMapAggregateWrite = { target: authority.target(parts!, []), kind: "set-key", key: "invalid",
-        value: admit_projected_value({ kind: "document", document: '<p hson:part\n <b @:same/>\n <i @:same/>/>' }) };
+        value: admit_projected_value({ document: '<p hson:part\n <b @:same/>\n <i @:same/>/>' }) };
       const replay: LiveMapAggregateWrite = { target: authority.target(data!, ["count"]), kind: "replay-data",
         operation: { kind: "set", path: ["count"], prev: 999, next: 2 } };
       const consumer: LiveMapAggregateWrite = { target: authority.target(page!, []), kind: "graph", operation: {
@@ -167,7 +167,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
   await check("queued Part admission owns source and structured CSS before returning to caller aliases", async () => {
     const loc = hsonLiveMap.locus.create({ state: { json: { count: 0 } } });
     try {
-      const source = { kind: "document" as const, document: '<p hson:part @:root "Captured"/>', css: { "@:root": { color: "red" } } };
+      const source = { document: '<p hson:part @:root "Captured"/>', css: { "@:root": { color: "red" } } };
       const admitted = structuredClone(source);
       const pending = loc.admit({ parts: { parts: { p: source } } });
       source.document = "<broken"; source.css["@:root"].color = "blue";
@@ -179,7 +179,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
 
   await check("independent raw admission cannot borrow an owned Part candidate from an extra input field", () => {
     const borrowed = admit_part_library({ valid: other });
-    const raw = { root: graph({ invalid: { kind: "document", document: "<broken" } }), family: "data" as const,
+    const raw = { root: graph({ invalid: { document: "<broken" } }), family: "data" as const,
       validation: PART_COLLECTION_VALIDATION, part: borrowed };
     assert.throws(() => make_livemap_registry_authority([raw]));
     const inherited = Object.getOwnPropertyDescriptor(Object.prototype, "part");
@@ -201,7 +201,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
     const failures = [() => member.set(part), () => member.replace(part), () => member.delete(),
       () => member.update(value => value!), () => member.at(["document"]).set(part.document),
       () => refined.object.setKey("document", part.document), () => refined.object.setMany({ document: part.document }),
-      () => refined.object.deleteMany(["kind"]), () => refined.object.renameKey("document", "kind"),
+      () => refined.object.deleteMany(["document"]), () => refined.object.renameKey("document", "kind"),
       () => refined.object.clear(), () => root.object.setKey("p", part), () => root.object.setMany({ p: part }),
       () => root.object.deleteKey("p"), () => root.object.deleteMany(["p"]), () => root.object.renameKey("p", "new"),
       () => root.object.clear(), () => root.replace({ p: part }), () => root.set({ p: part }),
@@ -234,16 +234,16 @@ export async function immutable_part_cases(check: (name: string, run: () => void
   });
 
   await check("new Part members construct atomically, preserve editable sources and resolve later nested dependencies", () => {
-    const source = { kind: "document" as const, document: '<b hson:part "Authored"/>' };
+    const source = { document: '<b hson:part "Authored"/>' };
     const map = fixture(), root = map.parts.parts.at([]);
     root.object.setKey("authored", source); source.document = '<i hson:part/>';
     assert.equal(root.at(["authored"]).snap()?.document, '<b hson:part "Authored"/>');
     const deferred = map.parts.parts.p.write({ text: "Deferred" });
     map.batch(writer => {
       const collection = writer.parts.parts.at([]).object;
-      collection.setKey("constructed", { kind: "document", document: "<i hson:part/>" });
+      collection.setKey("constructed", { document: "<i hson:part/>" });
       writer.parts.parts.at(["constructed", "document"]).set('<strong hson:part "Final"/>');
-      collection.setKey("parent", { kind: "document", document: '<section hson:part <hson-part lib="parts" at="later"/>/>' });
+      collection.setKey("parent", { document: '<section hson:part <hson-part lib="parts" at="later"/>/>' });
     });
     const before = capture_semantic_state(owner(map));
     assert.throws(() => map.admit({ unavailable: { document: root.at(["parent"]).write() } }), /Unknown Part member/);
@@ -261,7 +261,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
     assert.ok(owner(map).identityEpoch().issued().size > 0);
     rejection(map, () => root.object.setMany({ distinct: other, p: part }));
     rejection(map, () => map.batch(writer => { writer.parts.parts.at([]).object.setKey("valid", other);
-      writer.parts.parts.at([]).object.setKey("invalid", { kind: "document", document: "<broken" }); }), /./);
+      writer.parts.parts.at([]).object.setKey("invalid", { document: "<broken" }); }), /./);
     assert.equal(root.at(["valid"]).snap(), undefined);
   });
 

@@ -427,6 +427,8 @@ export type Locus<TMap extends LiveMap = LiveMap> = Readonly<{
   readonly doc: LibraryFamilySelector<LiveMapEffectiveDefinitions<TMap>, "locus", "doc">;
   readonly data: LibraryFamilySelector<LiveMapEffectiveDefinitions<TMap>, "locus", "data">;
   readonly parts: LibraryFamilySelector<LiveMapEffectiveDefinitions<TMap>, "locus", "parts">;
+  /** Inspect accepted Query results under this authority's lifetime. */
+  readonly queries: LiveMap["queries"];
   cut: LibraryCut;
   commits: LibraryCommits;
   admit: <const D extends LocusDefinitionCandidates>(

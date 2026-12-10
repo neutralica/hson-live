@@ -28,13 +28,13 @@ function rejects_unsupported(admit: (value: unknown) => unknown): void {
 
 export function direct_data_part_cases(): void {
   const map = hsonLiveMap.create({ components: { parts: {
-    value: { kind: "document", document: '<p hson:part data:record="%{incoming}" "^{record}"/>' },
-    record: { kind: "document", document: '<p hson:part data:record="%{incoming}" "^{record.label}:^{record.count}"/>' },
-    list: { kind: "document", document: '<ul hson:part data:items="%{incoming}" <li for:item="^{items}" "^{item}"/>/>' },
-    entries: { kind: "document", document: '<ul hson:part data:items="%{incoming}" <li per::item="^{items}" "^{item}"/>/>' },
-    forward: { kind: "document", document: '<main hson:part data:record="%{incoming}" <hson-part at="record" incoming:data="^{record}"/>/>' },
-    scalar: { kind: "document", document: '<p hson:part "%{incoming}"/>' },
-    document: { kind: "document", document: '<main hson:part doc:record="%{incoming}" <hson-part ^{record}/>/>' },
+    value: { document: '<p hson:part data:record="%{incoming}" "^{record}"/>' },
+    record: { document: '<p hson:part data:record="%{incoming}" "^{record.label}:^{record.count}"/>' },
+    list: { document: '<ul hson:part data:items="%{incoming}" <li for:item="^{items}" "^{item}"/>/>' },
+    entries: { document: '<ul hson:part data:items="%{incoming}" <li per::item="^{items}" "^{item}"/>/>' },
+    forward: { document: '<main hson:part data:record="%{incoming}" <hson-part at="record" incoming:data="^{record}"/>/>' },
+    scalar: { document: '<p hson:part "%{incoming}"/>' },
+    document: { document: '<main hson:part doc:record="%{incoming}" <hson-part ^{record}/>/>' },
   } } });
   const parts = map.parts.components, owner = internal_livemap_aggregate_authority(map);
   const before = capture_semantic_state(owner), issued = owner.identityEpoch().issued();

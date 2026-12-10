@@ -41,7 +41,7 @@ await test("Scoped canonical interactions activate only their selected subjects"
       { id: "save", subject: subject("page", 1), listener, kind: "locus", key: "save", payload: { value: 7 } }];
     const actions: unknown[] = [];
     const locus = hsonLiveMap.locus.create({
-      parts: { access: "private", parts: { button: { kind: "document", document: '<button hson:part @:root/>' } } },
+      parts: { access: "private", parts: { button: { document: '<button hson:part @:root/>' } } },
       page: { access: "shared", document: scopedPage },
       other: { access: "shared", document: `<html <head/> <body ${part}/>/>` },
       flat: { access: "shared", document: '<html <head/> <body <button/>/>/>' },
@@ -150,7 +150,7 @@ await test("Scoped canonical interactions activate only their selected subjects"
   // Implicit selection still works when the sole public Document is scoped.
   {
     const locus = hsonLiveMap.locus.create({ parts: { access: "private", parts: {
-      button: { kind: "document", document: '<button hson:part/>' },
+      button: { document: '<button hson:part/>' },
     } }, page: { access: "shared", document: scopedPage } }, { interactions: [browser("left", "page", 0)] });
     const map = locus_map_internal(locus);
     const mirror = hsonMirror(map.doc.must("page"));
