@@ -172,6 +172,8 @@ export function create_locus_hosted_aggregate_internal(
     if (writes.length === 0) return Object.freeze({ result, commit: undefined, completionRev: options.map.rev });
 
     const scoped = options.scopedDocuments === true || options.scopedDocuments === "auto" && writes.some(write => {
+      // A staged shape assertion does not submit a Document effect.
+      if (write.kind === "graph" && write.assertDocumentShape !== undefined) return false;
       if (write.target.library !== undefined && aggregate.documentScopes(write.target.library) !== undefined) return true;
       if (write.kind !== "graph") return false;
       const op = write.operation;

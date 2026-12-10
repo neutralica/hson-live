@@ -1363,9 +1363,10 @@ function make_livemap_registry_engine(
           continue;
         }
         if (write.kind === "graph" && write.assertDocumentShape !== undefined) {
-          const candidate = candidate_for(library.identity);
-          if (!is_aggregate_document_candidate(candidate) || write.logicalLocation === undefined) throw new Error("Document refinement requires logical coordinates.");
-          const value = read_livemap_document_logical_location(candidate.root, "document", write.logicalLocation);
+          if (library.mode !== "document" || write.logicalLocation === undefined) throw new Error("Document refinement requires logical coordinates.");
+          // Check the current candidate in command order without enlisting an untouched Document.
+          const root = candidates.get(library.identity)?.root ?? library.root;
+          const value = read_livemap_document_logical_location(root, "document", write.logicalLocation);
           const shape = value === undefined ? "missing" : is_ordinary_element_node(value) ? "element" : is_Node(value) ? "root" : "text";
           if (write.assertDocumentShape === "present" ? shape === "missing" : shape !== write.assertDocumentShape) throw new Error(`Document location is not ${write.assertDocumentShape}.`);
           continue;

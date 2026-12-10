@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bind_locus_http, Hson, hsonLiveMap } from "../src/index.ts";
+import { bind_locus_http, Hson, hsonLiveMap, hsonTransform } from "../src/index.ts";
 import type { Locus } from "../src/types/locus.types.ts";
-import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
+import type { LocusProjectionAuthorizer } from "../src/types/locus.projection.types.ts";
+import type { LiveMapCommit } from "../src/types/livemap.types.ts";
+import { decode_hosted_root, decode_portable_aggregate_commit, PORTABLE_AGGREGATE_COMMIT_FORMAT } from "../src/api/livemap/livemap.hosted.ts";
 import { decode_livemap_replay_payload } from "../src/api/livemap/livemap.transport.ts";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../src/internal/interaction-storage.ts";
 import { decode_document_scoped_operation } from "../src/api/livemap/livemap.document.scoped-effects.ts";
 import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
 import { is_Node } from "../src/core/node-guards.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
+import { echo_map_internal, locus_map_internal } from "../src/internal/governor-maps.ts";
 import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.ts";
 import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.ts";
 import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
@@ -74,6 +77,148 @@ function effects(frames: readonly string[]) {
     });
   });
 }
+
+const deckWithPrivateNote = { ...deck, privateNote: { access: "private", json: { memo: "initial" } } } as const;
+const authorizeDeckProjection: LocusProjectionAuthorizer = ({ requested }) => ({ libraries: requested.libraries });
+
+test("unused staged Deck locations preserve a private write and its recipient progress", async () => {
+  const outcomes = [];
+  for (const access of ["none", "select", "element", "other refinements"] as const) {
+    const locus = hsonLiveMap.locus.create(deckWithPrivateNote, { authorizeProjection: authorizeDeckProjection });
+    const client = await receiver(locus);
+    try {
+      await caught(client.echo, locus);
+      const start = client.frames.length;
+      const page = locus.doc.must("page"), note = locus.data.must("privateNote");
+      const initialPage = page.root();
+      const initialReplica = client.echo.doc.must("page").root();
+      const commits: LiveMapCommit[] = [];
+      const stop = locus.commits.observe(commit => commits.push(commit));
+      try {
+        assert.equal(locus.rev, 0);
+        assert.equal(note.snap(["memo"]), "initial");
+        await locus.stage(writer => {
+          if (access === "select") writer.doc.must("page").at([1, 0]);
+          if (access === "element") writer.doc.must("page").at([1, 0]).asElement();
+          if (access === "other refinements") {
+            const document = writer.doc.must("page");
+            document.at([0, 0, 0]).asText();
+            writer.data.must("deckData").at(["slides"]).asArray();
+            writer.data.must("deckState").at([]).asObject();
+            assert.ok(writer.parts.must("components").slide);
+          }
+          writer.data.must("privateNote").at(["memo"]).set("new");
+        });
+        await caught(client.echo, locus);
+      } finally { stop(); }
+      assert.equal(locus.rev, 1);
+      assert.equal(note.snap(["memo"]), "new");
+      assert.deepEqual(page.root(), initialPage);
+      assert.deepEqual(client.echo.doc.must("page").root(), initialReplica);
+      assert.equal(client.echo.data("privateNote"), undefined);
+      const frames = client.frames.slice(start);
+      const [message] = frames.map(raw => JSON.parse(raw));
+      assert.equal(frames.length, 1);
+      assert.equal(message.type, "progress");
+      assert.deepEqual(Object.keys(message.progress).sort(), ["incarnationId", "logicalMapId", "prevRev", "registryDigest", "rev"]);
+      assert.deepEqual([message.progress.prevRev, message.progress.rev], [0, 1]);
+      assert.equal(message.projectionSequence, 0);
+      assert.doesNotMatch(frames[0]!, /privateNote|"memo"|"initial"|"new"/);
+      assert.equal(commits.length, 1);
+      assert.deepEqual(commits[0]!.operations.map(entry => entry.library), ["privateNote"]);
+      outcomes.push({ revision: locus.rev, note: note.snap(), commits });
+    } finally { client.dispose(); locus.dispose(); }
+  }
+  for (const outcome of outcomes.slice(1)) assert.deepEqual(outcome, outcomes[0]);
+});
+
+test("staged Deck shape assertions preserve qualified edits, atomic rejection and scope lifetime", async () => {
+  const locus = hsonLiveMap.locus.create(deckWithPrivateNote, { authorizeProjection: authorizeDeckProjection });
+  const client = await receiver(locus);
+  try {
+    await caught(client.echo, locus);
+    const page = locus.doc.must("page"), replica = client.echo.doc.must("page");
+    const note = locus.data.must("privateNote"), state = locus.data.must("deckState");
+    const map = locus_map_internal(locus), aggregate = internal_livemap_aggregate_authority(map);
+    assert.throws(() => aggregate.captureSelectedLibraries(["page"], false), /Scoped document capture requires Echo or a Locus cut/);
+    assert.throws(() => map.batch(writer => writer.doc.must("page").at([1, 0]).asElement().attrs.set("title", "bypass")), /managed/);
+
+    let start = client.frames.length;
+    await page.at([1, 0]).asElement()!.attrs.set("title", "governed");
+    await caught(client.echo, locus);
+    assert.equal(replica.at([1, 0]).asElement()!.attrs.get("title"), "governed");
+    assert.deepEqual(effects(client.frames.slice(start)).map(effect => effect.operation.op), ["set-attr"]);
+
+    start = client.frames.length;
+    const marker = hsonTransform.fromHson('<meta name="cr01"/>').toNode().$_content[0];
+    assert.ok(is_Node(marker));
+    assert.equal(page.at([0, 1]).kind(), "missing");
+    await locus.stage(writer => {
+      writer.data.must("privateNote").at(["memo"]).set("mixed-private");
+      writer.data.must("deckState").at(["currentSlide"]).set(1);
+      const head = writer.doc.must("page").at([0]).asElement();
+      head.insert(1, marker);
+      head.at([1]).asElement().attrs.set("content", "mixed");
+    });
+    await caught(client.echo, locus);
+    assert.deepEqual([locus.rev, note.snap(["memo"]), state.snap(["currentSlide"])], [2, "mixed-private", 1]);
+    assert.equal(page.at([0, 1]).asElement()!.attrs.get("content"), "mixed");
+    assert.equal(replica.at([0, 1]).asElement()!.attrs.get("content"), "mixed");
+    assert.match(replica.hson(), /Hypercontent Structured Object Notation/);
+    const mixed = client.frames.slice(start), changes = effects(mixed);
+    assert.deepEqual(mixed.map(raw => JSON.parse(raw).type), ["commit"]);
+    assert.deepEqual(changes.map(effect => [effect.ordinal, effect.operation.op]), [[0, "insert-content"], [1, "set-attr"], [2, "replace-content"]]);
+    assert.equal(changes[0].after, changes[1].before);
+    assert.equal(changes[1].after, changes[2].before);
+    assert.doesNotMatch(mixed[0]!, /privateNote|mixed-private|deckState/);
+    const projected = JSON.parse(mixed[0]!).commit.commit;
+    const registry = internal_livemap_aggregate_authority(echo_map_internal(client.echo)).hostedRegistry();
+    const bindings = new Map(registry.libraries.map(binding => [binding.name, binding]));
+    assert.throws(() => decode_portable_aggregate_commit({ ...projected, format: PORTABLE_AGGREGATE_COMMIT_FORMAT },
+      { digest: projected.registryDigest }, bindings), /Hosted client operation contains missing or unexpected fields/);
+
+    let expired: () => void = () => assert.fail("stage did not run");
+    const snapshot = () => ({ rev: locus.rev, note: note.snap(), state: state.snap(), page: page.root(), replica: replica.root(), frames: client.frames.length });
+    const before = snapshot();
+    await locus.stage(writer => {
+      const location = writer.doc.must("page").at([1, 0]).asElement();
+      expired = () => location.attrs.set("title", "expired");
+    });
+    await assert.rejects(locus.stage(writer => {
+      writer.doc.must("page").at([]).asRoot();
+    }), /Document location is not root/);
+    await assert.rejects(locus.stage(writer => {
+      writer.data.must("privateNote").at(["memo"]).set("rejected");
+      expired();
+    }), /Expired staged authoring scope/);
+    await assert.rejects(locus.stage(writer => {
+      writer.data.must("privateNote").at(["memo"]).set("rejected");
+      writer.doc.must("page").at([1, 0]).asElement().attrs.set("title", "rejected");
+      writer.doc.must("page").at([1, 0, 99]).asElement();
+    }), /Document location is not element/);
+    await assert.rejects(locus.stage(writer => {
+      writer.data.must("privateNote").at(["memo"]).set("rejected");
+      writer.doc.must("page").at([1, 0]).asElement().attrs.setMany({ "$_quid": "forged" });
+    }), /unprotected names/);
+    assert.deepEqual(snapshot(), before);
+  } finally { client.dispose(); locus.dispose(); }
+});
+
+test("unused scoped assertions do not enable scoped preparation for a flat root replacement", async () => {
+  const locus = hsonLiveMap.locus.create({ ...deckWithPrivateNote, flat: { access: "shared", document: "<main/>" } });
+  try {
+    const root = hsonTransform.fromHson("<aside/>").toNode();
+    const initial = locus.doc.must("flat").root();
+    for (const obtainLocation of [false, true]) {
+      await assert.rejects(locus.stage(writer => {
+        if (obtainLocation) writer.doc.must("page").at([1, 0]).asElement();
+        writer.doc.must("flat").graph({ domain: "graph", op: "replace-root", mode: "document", root });
+      }), /unsupported graph operation "replace-root"/);
+      assert.equal(locus.rev, 0);
+      assert.deepEqual(locus.doc.must("flat").root(), initial);
+    }
+  } finally { locus.dispose(); }
+});
 
 test("Deck maintains actual slide structure and publishes only completed scoped effects", async () => {
   const locus = hsonLiveMap.locus.create(deck, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
