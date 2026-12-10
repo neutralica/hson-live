@@ -3,12 +3,14 @@ import { test } from "node:test";
 import { createServer } from "node:http";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { Hson, hsonLiveHost, hsonLiveMap } from "../src/index.ts";
 import { bind_locus_http } from "../src/api/locus/index.ts";
 import { deliver_hosted_document } from "../src/api/ssr/index.ts";
 import { start_node_application_host } from "../src/api/livehost/node/index.ts";
 import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
 import { deck } from "../tests/fixtures/hson-queries-deck.mts";
+import { runParticipationFixture } from "../tests/fixtures/livehost-ordinary-participation.mjs";
 import { receivingRetainingPath } from "./receiving-heap-evidence.mjs";
 import { withChrome } from "./pilot/chrome.mjs";
 
@@ -471,6 +473,91 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
         && nativePlacementMount.mirror.sourceRevision === 0 && displaced.ownerDocument !== document`), true);
       completed.push("different native realm refuses dispatch and realization");
     });
+    const selected = await runParticipationFixture();
+    const egress = Promise.withResolvers(), release = Promise.withResolvers();
+    try {
+      await command("Network.enable");
+      await command("Network.setExtraHTTPHeaders", { headers: { "x-witness-role": "writer" } });
+      await mount({ url: selected.url + "/counter" }, undefined);
+      await until(`nativePlacementMount.echo.sync.status === 'caught_up'
+        && document.querySelector('#count').textContent === '10'`, "selected counter did not settle");
+      const [retained] = selected.locus.session.debug().sessions;
+      const session = selected.locus.session.get(retained.sessionId);
+      assert.ok(session);
+
+      const point = await evaluate(`(() => {
+        globalThis.nativeRecoveryHold = () => new Promise(resolve => { globalThis.continueRecovery = resolve; });
+        globalThis.selectedButton = document.querySelector('#inc');
+        globalThis.selectedHandle = nativePlacementMount.tree.dom.must.treeFromEl(selectedButton);
+        Object.defineProperty(document.querySelector('#count').firstChild, 'nodeValue', {
+          configurable: true, get() { return this.data; }, set() { throw Error('selected Text refused'); }
+        });
+        selectedButton.addEventListener('click', event => { globalThis.selectedTrusted = event.isTrusted; }, { once: true });
+        const rect = selectedButton.getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      })()`);
+      let authorizations = 0;
+      selected.onRouteAuthorization(async context => {
+        if (context.headers.get("x-witness-operation") === "failed-realization" && ++authorizations === 2) {
+          egress.resolve();
+          await release.promise;
+        }
+        return { ok: true };
+      });
+      await command("Network.setExtraHTTPHeaders", { headers: {
+        "x-witness-role": "writer", "x-witness-operation": "failed-realization",
+      } });
+      const sent = [], responses = [], failures = [];
+      events.set("Network.requestWillBeSent", sent);
+      events.set("Network.responseReceived", responses);
+      events.set("Network.loadingFailed", failures);
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await command("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+      }
+      await Promise.race([egress.promise, delay(5_000, undefined, { ref: false }).then(async () => {
+        const observed = await evaluate(`[globalThis.selectedTrusted, nativePlacementMount.echo.sync.status,
+          nativePlacementMount.echo.sync.appliedRev, nativePlacementMount.mirror.status]`);
+        assert.fail("trusted Action did not reach finite egress: " + JSON.stringify({ authorizations, runs: selected.runs, observed }));
+      })]);
+      await settle(1);
+      assert.deepEqual(await evaluate(`({
+        trusted: selectedTrusted, status: nativePlacementMount.mirror.status,
+        realized: nativePlacementMount.mirror.sourceRevision, text: document.querySelector('#count')?.textContent,
+        sameButton: selectedButton === document.querySelector('#inc'), recoveryWaiting: !!continueRecovery
+      })`), { trusted: true, status: "failed", realized: 0, text: "10", sameButton: true, recoveryWaiting: true });
+      assert.deepEqual(selected.runs, ["counterLeft"]);
+      assert.deepEqual(selected.values(), [11, 70]);
+      assert.equal(selected.locus.rev, 1);
+      assert.equal(selected.locus.actionRequests.debug().retainedTerminalCount, 1);
+      const action = sent.find(entry => entry.request.postData?.includes('"type":"action"'));
+      assert.ok(action, "trusted Event did not send an Action request");
+      assert.ok(!responses.some(entry => entry.requestId === action.requestId), "finite outcome reached Chrome early");
+
+      await evaluate(`globalThis.localComment = document.createComment('independently owned');
+        document.documentElement.append(localComment); true`);
+      selected.recipients.set("writer", { read: false });
+      const scope = { libraries: ["counterLeft"], systemFeatures: ["interactions"] };
+      assert.equal((await session.update(scope)).changed, true);
+      await until("nativePlacementMount.mirror.status === 'disposed' && !document.querySelector('#count')",
+        "known read withdrawal did not terminate the failed realization");
+      assert.equal(await evaluate(`continueRecovery(); selectedButton.click();
+        selectedHandle.isDisposed && !selectedButton.isConnected && localComment.parentNode === document.documentElement`), true);
+      assert.deepEqual(selected.runs, ["counterLeft"]);
+
+      release.resolve();
+      for (let attempt = 0; !failures.some(entry => entry.requestId === action.requestId) && attempt < 150; attempt++) await delay(40);
+      assert.equal(failures.find(entry => entry.requestId === action.requestId)?.canceled, true);
+      assert.ok(!responses.some(entry => entry.requestId === action.requestId), "withdrawn Action delivered a finite outcome");
+      assert.equal(selected.locus.actionRequests.debug().retainedTerminalCount, 1);
+      completed.push("trusted Action receipt and read withdrawal during failed realization");
+    } finally {
+      release.resolve();
+      for (const name of ["Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFailed"]) events.delete(name);
+      await command("Network.setExtraHTTPHeaders", { headers: {} });
+      await command("Page.navigate", { url: "about:blank" });
+      await selected.dispose();
+    }
+
     for (const fault of ["before", "after", "inverse", "displaced", "reentrant"]) await using(false, async app => {
       await observe();
       await evaluate(`globalThis.nativeRecoveryHold = () => new Promise(() => {});
@@ -537,7 +624,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       completed.push("fault " + fault);
     });
   });
-  assert.equal(completed.length, 29);
+  assert.equal(completed.length, 30);
   console.log(JSON.stringify({ witness: "precise native placement", ...chrome, completed }));
 });
 
