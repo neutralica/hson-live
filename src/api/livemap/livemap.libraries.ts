@@ -411,7 +411,9 @@ function reconcile_document_css(document: object): void {
   }
   if (failures.length) throw new AggregateError(failures, "Document CSS native reconciliation is incomplete.");
 }
-const CLIENT_PROJECTION_RECONCILE = new WeakMap<object, (owner: object, snapshot: PortableAggregateSnapshot | ClientProjectionInstallation, scoped?: boolean, assertAcceptance?: () => void) => void>();
+type ReceivingDelivery = import("./livemap.receiving-consequence.js").ReceivingDelivery;
+type ReceivingTopologyToken = import("./livemap.receiving-consequence.js").ReceivingTopologyToken;
+const CLIENT_PROJECTION_RECONCILE = new WeakMap<object, (owner: object, snapshot: PortableAggregateSnapshot | ClientProjectionInstallation, scoped?: boolean, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => void>();
 const CLIENT_LOCAL_LIBRARY_ADMISSION = new WeakMap<object, (definitions: readonly CanonicalLibraryDefinition[],
   css: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>, installed?: () => void, assertAcceptance?: () => void, interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
   localAuthoring?: DocumentAuthoring) => LiveMapCommit>();
@@ -499,9 +501,10 @@ export function install_client_projected_topology_internal(
   expectedDigest: string,
   system?: Readonly<{ format: "hson-exact-value"; payload: string }>,
   assertAcceptance?: () => void,
-): void {
+): ReceivingTopologyToken | undefined {
   const aggregate = internal_livemap_aggregate_authority(map);
   const assertCurrent = aggregate.captureManagedRestorationFence(owner);
+  const capture = aggregate.prepareReceivingTopology(owner);
   const current = aggregate.clientProjection();
   if (current === undefined) throw new Error("Projected topology requires a composed client LiveMap.");
   const { definitions, interactionAdds } = capture_topology_addition(operation, true);
@@ -534,11 +537,15 @@ export function install_client_projected_topology_internal(
     aggregate.discard(prepared.transition);
     throw cause;
   }
+  let accepted: ReceivingTopologyToken | undefined;
   aggregate.accept(prepared.transition, () => {
     prepared.afterInstall();
     installSystem?.();
-    aggregate.extendClientProjectionManaged(owner, operation.operation.libraries.map((entry) => entry.name), expectedDigest);
+    const names = operation.operation.libraries.map(entry => entry.name);
+    aggregate.extendClientProjectionManaged(owner, names, expectedDigest);
+    accepted = capture?.(names);
   });
+  return accepted;
 }
 
 /** Stage the public definition grammar through the map's managed authority. @internal */
@@ -605,10 +612,11 @@ export function observe_client_library_retirement_internal(value: object, listen
 /** Reconcile only the managed authority partition of an existing composed map. @internal */
 export function reconcile_client_projection_snapshot_internal(
   map: LiveMap, owner: object, snapshot: PortableAggregateSnapshot | ClientProjectionInstallation, scoped = false, assertAcceptance?: () => void,
+  delivery?: ReceivingDelivery,
 ): void {
   const reconcile = CLIENT_PROJECTION_RECONCILE.get(map);
   if (reconcile === undefined) throw new Error("Client projection reconciliation requires a composed LiveMap.");
-  reconcile(owner, snapshot, scoped, assertAcceptance);
+  reconcile(owner, snapshot, scoped, assertAcceptance, delivery);
 }
 
 /** True only for the dedicated local multi-library public facade. @internal */
@@ -1334,7 +1342,7 @@ function make_livemap_library_receiver(
       },
     });
   });
-  if (clientRegistry !== undefined) CLIENT_PROJECTION_RECONCILE.set(libraries, (owner, snapshot, scoped, assertAcceptance) => {
+  if (clientRegistry !== undefined) CLIENT_PROJECTION_RECONCILE.set(libraries, (owner, snapshot, scoped, assertAcceptance, delivery) => {
     const assertCurrent = aggregate.captureManagedRestorationFence(owner);
     if (!is_client_projection_installation(snapshot)) snapshot = own_portable_aggregate_snapshot(snapshot, scoped);
     assertCurrent();
@@ -1373,7 +1381,7 @@ function make_livemap_library_receiver(
       for (const facade of retiredFacades) {
         deliver_livemap_observers([...(CLIENT_LIBRARY_RETIREMENT.get(facade) ?? [])], listener => listener(), "library-retirement");
       }
-    }, scoped, assertAcceptance);
+    }, scoped, assertAcceptance, delivery);
   });
   return map;
 }

@@ -1,0 +1,21 @@
+# P13-M2 decisions
+
+The approved P13-F Option A makes LiveMap the owner of verified receiving semantics and reserves native realization for LiveTree. This candidate introduces the private accepted consequence as an internal LiveMap observation. It keeps the present projected graph and Mirror planner as a comparison control.
+
+## One transition borrow
+
+The receiver captures exact before and after composition positions, Library bindings, canonical roots, sparse overlays and scoped lifetime records. It records the affected canonical owner's ordered edges and, where different, the nearest ordinary owner's edges. A replacement also carries the ordered edges of explicitly retained replacement owners. These are semantic coordinates. They give a later mount the material needed to qualify its own parents, anchors and browser-derived structure.
+
+The graph records carry admitted path displacement and exact, partial replacement lineage. A consumer can resolve a base occurrence forward or a successor occurrence backward. The mapping follows the occurrence through each operation and stops at retirement or introduction. Structural carriers and primitive slots participate even without QUIDs. Descendants of a retained replacement subject need separate continuity evidence. A Text carrier and its scalar slot have different lifetimes. The counter's maintained update replaces its unquidded carrier. A direct scalar edit inside a carrier preserves the carrier. Native reuse is a separate decision. A graph-identical flat cut can retain its exact existing root and overlay. A reconstructed scoped cut, replaced root or overlay, or changed issuer incarnation ends the prior occurrence generation.
+
+The ordered CSS records describe verified intermediate ownership effects, including a transient rule whose owner is gone by the final candidate. A realization consumes the final accepted ordered stylesheet. Shared Event evidence uses the verified ordered shared partitions. A complete cut includes the partition even when equivalent descriptor values will attach to fresh subjects. The authority consequence excludes client-local Libraries and Event material. Actual private progress advances the authority position with an empty Document footprint. Additive topology, complete cuts, per-Library withdrawal and terminal withdrawal use their existing distinct acceptance boundaries.
+
+## Expiration
+
+Callbacks receive one synchronous borrow of a complete installation. The existing publication queue preserves ordering while checks on the exact successor generation suppress obsolete delivery. Consumers must recheck the borrow before publishing work and keep borrowed references within the callback. Revoking the borrow clears its cell. Settled consequence storage consists of registered callbacks. Installed semantic state stays with the owning map. A superseded observation supplies no predecessor bridge. A consumer that missed that predecessor needs to requalify a usable base or establish a fresh cut.
+
+## Later retirement
+
+M3 can target Mirror's separate graph-operation replay and shadow validation when single-graph realization has independent coverage of affected native owners, exact mounted subjects and native postconditions. The accepted path displacement and lineage can replace repeated semantic registration transforms once mount-local correspondence is complete. M4 can evaluate removal of the hosted projected root, copied registrations and indexes, and projected-shell rollback or convergence once their remaining callers migrate. Preserve portable replay, local replay and collision checks, independent SSR and native validation, owned CSS/Events, and current failure and recovery fencing.
+
+Stable handle resolution still needs mount-local occurrence correspondence across JavaScript root replacements, binding and grant checks on every authorized use, and lifetime handling for unquidded Text, replacement lineage and fresh cuts. Template content, browser wrapper synthesis, SVG and other native lowering boundaries remain native responsibilities. Semantic continuity requires evidence beyond a shared path or tag. Some equal-looking flat instructions are suppressed by current acceptance and carry no accepted movement intent.

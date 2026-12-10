@@ -1,3 +1,4 @@
+import type { ReceivingDelivery, ReceivingTopologyToken } from "../livemap/livemap.receiving-consequence.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { hson_schema_source_digest } from "../schema/hson-schema.js";
 import type { DocumentAuthoring } from "../livemap/livemap.document.authoring.js";
@@ -367,6 +368,19 @@ function create_registry_echo_semantic_client_internal<
       && endpoint.session.epoch === active.sessionEpoch;
   }
 
+  function receivingDelivery(assertCurrent: () => void, afterDigest = projectionDigest,
+    afterSequence = projectionSequence): ReceivingDelivery {
+    const before = Object.freeze({ digest: projectionDigest, sequence: projectionSequence });
+    const after = Object.freeze({ digest: afterDigest, sequence: afterSequence });
+    return Object.freeze({ before, after, assertCurrent: () => {
+      assertCurrent();
+      // Cut installation can publish before Echo advances its authorized grant cursor.
+      if (![before, after].some(position => position.digest === projectionDigest && position.sequence === projectionSequence)) {
+        throw new Error("Receiving consequence grant has been superseded.");
+      }
+    } });
+  }
+
   function retireReceived(): void {
     cutSessionBinding = undefined;
     initialStateFingerprint = undefined;
@@ -384,7 +398,9 @@ function create_registry_echo_semantic_client_internal<
     }));
     const composition = client_projection_installation_internal(snapshot);
     const assertManagement = replica.captureManagementFence();
-    replica.restoreHosted(composition, assertManagement);
+    replica.restoreHosted(composition, assertManagement, {
+      ...receivingDelivery(assertManagement, digest), terminalWithdrawal: true,
+    });
     assertManagement();
     replace_client_projection_identity_internal(map, projectionDigest, snapshot);
     projectionDigest = digest;
@@ -764,7 +780,8 @@ function create_registry_echo_semantic_client_internal<
       }
     } else {
       if (replica.clientProjection() === undefined) throw new Error("Hosted projected restore requires a composed client LiveMap.");
-      replica.restoreHosted(composition, assertAcceptance);
+      replica.restoreHosted(composition, assertAcceptance,
+        receivingDelivery(assertManagement, snapshot.projectionDigest, active.projectionSequence));
     }
     const assertInstalledCut = () => {
       const installed = replica.clientProjection();
@@ -852,7 +869,8 @@ function create_registry_echo_semantic_client_internal<
           bind_client_projection_identity_internal(created, snapshot, true);
         }
       } else {
-        replica.restoreHosted(composition, assertAcceptance);
+        replica.restoreHosted(composition, assertAcceptance,
+          receivingDelivery(assertInvocation, nextDigest, message.sequence));
         assertProjectionPosition();
         if (replica.clientProjection()?.revision !== message.authorityRev) throw new Error("Projection changed during reconciliation publication.");
         advance_client_projection_identity_internal(map, incarnationId, projectionDigest, nextDigest, message.systemFeatures);
@@ -884,6 +902,7 @@ function create_registry_echo_semantic_client_internal<
     }
     const oldNames = new Set(oldEntries.map((entry) => entry.name));
     const added = message.libraries.filter((entry) => !oldNames.has(entry.name));
+    let topologyEvidence: ReceivingTopologyToken | undefined;
     if (added.length === 0) {
       if (map === undefined || message.topology !== undefined || message.system !== undefined
         || message.registryDigest !== registryDigest) {
@@ -920,7 +939,7 @@ function create_registry_echo_semantic_client_internal<
         observeInstalledPosition(created);
         bind_client_projection_identity_internal(created, empty);
       }
-      replica.installProjectedTopology(topology, message.registryDigest, message.system, assertAcceptance);
+      topologyEvidence = replica.installProjectedTopology(topology, message.registryDigest, message.system, assertAcceptance);
       assertInvocation();
       if (replica.clientProjection()?.registry.digest !== message.registryDigest) {
         throw new Error("Hosted projection topology installation is incomplete.");
@@ -928,12 +947,14 @@ function create_registry_echo_semantic_client_internal<
     }
     if (map === undefined) throw new Error("Hosted projection change requires a composed client map.");
     assertProjectionPosition();
+    const delivery = receivingDelivery(assertInvocation, nextDigest, message.sequence);
     advance_client_projection_identity_internal(map, incarnationId, projectionDigest, message.projectionDigest, message.systemFeatures);
     projectionDigest = message.projectionDigest;
     registryDigest = message.registryDigest;
     projectionFeatures = message.systemFeatures;
     projectionSequence = message.sequence;
     installedInitializerDigest = message.initializerDigest;
+    if (topologyEvidence !== undefined) replica.publishReceivingTopology(topologyEvidence, delivery);
     const assertSeedPosition = replica.captureRestorationFence();
     install_client_local_initializers_internal(map, local, () => { assertSeedPosition(); assertInvocation(); }, localAuthoring);
     assertInvocation();
@@ -959,12 +980,12 @@ function create_registry_echo_semantic_client_internal<
         throw new Error("Projected topology commit is incompatible with this Echo map.");
       }
       if (localAuthoring === undefined) assert_hosted_projection_without_parts(admitted.topology.operation.libraries);
-      replica.installProjectedTopology(admitted.topology, admitted.registryDigest, undefined, assertAcceptance);
+      const topology = replica.installProjectedTopology(admitted.topology, admitted.registryDigest, undefined, assertAcceptance);
       assertInvocation();
       if (replica.clientProjection()?.revision !== admitted.prevRev) throw new Error("Topology advanced during publication.");
       replica.advanceHostedProgress(Object.freeze({ logicalMapId: clientLogicalMapId,
         incarnationId, registryDigest: admitted.registryDigest,
-        prevRev: admitted.prevRev, rev: admitted.rev }));
+        prevRev: admitted.prevRev, rev: admitted.rev }), assertInvocation, receivingDelivery(assertInvocation), topology ?? null);
       registryDigest = admitted.registryDigest;
       authorityRev = replica.clientProjection()?.revision ?? admitted.rev;
       assertInvocation();
@@ -973,7 +994,7 @@ function create_registry_echo_semantic_client_internal<
       return;
     }
     const commit = Object.freeze({ ...admitted, registryDigest });
-    if (map !== undefined) replica.replayHosted(commit, authorityRev, assertAcceptance);
+    if (map !== undefined) replica.replayHosted(commit, authorityRev, assertAcceptance, receivingDelivery(assertInvocation));
     // Publication can accept independent newer work. Never restore the older cursor.
     authorityRev = replica.clientProjection()?.revision ?? commit.rev;
     assertInvocation();
@@ -997,7 +1018,7 @@ function create_registry_echo_semantic_client_internal<
       throw new Error("Hosted progress is not contiguous with the Echo authority cursor.");
     }
     assertAcceptance();
-    if (map !== undefined) replica.advanceHostedProgress(progress);
+    if (map !== undefined) replica.advanceHostedProgress(progress, assertAcceptance, receivingDelivery(assertInvocation));
     authorityRev = replica.clientProjection()?.revision ?? progress.rev;
     assertInvocation();
     publishAuthorityPosition(assertInvocation);

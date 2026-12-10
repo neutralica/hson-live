@@ -1,6 +1,6 @@
 import { ROOT_TAG } from "../../core/constants.js";
 import { is_Node } from "../../core/node-guards.js";
-import type { HsonNode, Primitive } from "../../core/types.js";
+import type { HsonNode, Primitive, ReadonlyHsonNode } from "../../core/types.js";
 import type {
   LiveMapDocumentMode,
   LiveMapDocumentPath,
@@ -114,11 +114,17 @@ export function encode_document_path(path: LiveMapDocumentPath): string {
 
 /** Resolve one validated path through canonical `$_content` ownership. */
 export function resolve_document_path(
-  root: HsonNode,
+  root: HsonNode, mode: LiveMapDocumentMode, path: LiveMapDocumentPath,
+): HsonNode | Primitive;
+export function resolve_document_path(
+  root: ReadonlyHsonNode, mode: LiveMapDocumentMode, path: LiveMapDocumentPath,
+): ReadonlyHsonNode | Primitive;
+export function resolve_document_path(
+  root: ReadonlyHsonNode,
   mode: LiveMapDocumentMode,
   path: LiveMapDocumentPath,
-): HsonNode | Primitive {
-  let endpoint: HsonNode | Primitive = document_path_base(root, mode);
+): ReadonlyHsonNode | Primitive {
+  let endpoint: ReadonlyHsonNode | Primitive = document_path_base(root, mode);
   for (const [segmentIndex, segment] of path.entries()) {
     if (!is_Node(endpoint)) {
       throw new LiveMapDocumentPathError(
@@ -136,7 +142,7 @@ export function resolve_document_path(
         segment,
       );
     }
-    const next: HsonNode | Primitive | undefined = endpoint.$_content[segment];
+    const next: ReadonlyHsonNode | Primitive | undefined = endpoint.$_content[segment];
     if (next === undefined) {
       throw new LiveMapDocumentPathError(
         "DOCUMENT_PATH_OUT_OF_RANGE",
@@ -279,7 +285,7 @@ export function transform_document_path(
   return Object.freeze({ kind: "unchanged", path });
 }
 
-function document_path_base(root: HsonNode, mode: LiveMapDocumentMode): HsonNode {
+function document_path_base<T extends ReadonlyHsonNode>(root: T, mode: LiveMapDocumentMode): T {
   if (mode !== "document" || root.$_tag !== ROOT_TAG) {
     throw new LiveMapDocumentPathError("DOCUMENT_ROOT_UNAVAILABLE", "the owned internal document root is unavailable");
   }

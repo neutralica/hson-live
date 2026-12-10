@@ -1,10 +1,16 @@
+import { validate_document_path as path, document_path_is_prefix, resolve_document_path } from "../src/api/livemap/livemap.document.path.ts";
+import { assert_correspondence, compare_planner, observe_consequences } from "./helpers/receiving-consequence.mts";
+import { capture_current_test_snapshot, open_test_ordinary_receiver, publish_test_writes } from "./helpers/authority-current.mts";
+import { make_livemap_client_composition_from_portable_aggregate_internal } from "../src/api/livemap/livemap.libraries.ts";
+import type { DocumentGraphOp } from "../src/api/livemap/livemap.document.lineage.ts";
+import type { LiveMapAggregateCommit } from "../src/api/livemap/livemap.library.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bind_locus_http, Hson, hsonLiveMap, hsonTransform } from "../src/index.ts";
 import type { Locus } from "../src/types/locus.types.ts";
 import type { LocusProjectionAuthorizer } from "../src/types/locus.projection.types.ts";
 import type { LiveMapCommit } from "../src/types/livemap.types.ts";
-import { decode_hosted_root, decode_portable_aggregate_commit, PORTABLE_AGGREGATE_COMMIT_FORMAT } from "../src/api/livemap/livemap.hosted.ts";
+import { decode_hosted_root, decode_portable_aggregate_commit, make_portable_aggregate_commit, PORTABLE_AGGREGATE_COMMIT_FORMAT } from "../src/api/livemap/livemap.hosted.ts";
 import { decode_livemap_replay_payload } from "../src/api/livemap/livemap.transport.ts";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../src/internal/interaction-storage.ts";
 import { decode_document_scoped_operation } from "../src/api/livemap/livemap.document.scoped-effects.ts";
@@ -223,6 +229,11 @@ test("unused scoped assertions do not enable scoped preparation for a flat root 
 test("Deck maintains actual slide structure and publishes only completed scoped effects", async () => {
   const locus = hsonLiveMap.locus.create(deck, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   const client = await receiver(locus);
+  const authority = internal_livemap_aggregate_authority(echo_map_internal(client.echo));
+  const consequences = observe_consequences(authority);
+  let commit: LiveMapAggregateCommit | undefined;
+  const off = authority.observe(value => { commit = value; });
+  const identity = authority.libraryBindings().find(binding => binding.name === "page")!.identity;
   try {
     const page = client.echo.doc.must("page");
     const html = () => client.session.now({ html: "page" }).html;
@@ -235,9 +246,29 @@ test("Deck maintains actual slide structure and publishes only completed scoped 
     assert.match(page.css.snapshot(), /margin:7px/);
 
     for (const [index, count] of [[1, 4], [2, 1], [3, 2], [2, 1]] as const) {
-      const start = client.frames.length;
+      const start = client.frames.length, before = authority.root(identity), overlay = authority.documentOverlay(identity);
+      const countBefore = consequences.count;
+      consequences.inspect(value => {
+        assert.equal(value.documents.length, 1);
+        assert.equal(value.delivery?.before.digest, value.delivery?.after.digest);
+        assert.ok(value.delivery?.before.digest);
+        assert.equal(value.delivery?.before.sequence, 0);
+        const document = value.documents[0]!;
+        assert.equal(document.before?.overlay, overlay);
+        assert.equal(document.after?.root, authority.root(identity));
+        const [step] = document.graph;
+        assert.equal(document.graph.length, 1);
+        assert.ok(step?.effect?.kind === "replace");
+        assert.equal(step.effect.index, 0);
+        const removed = path([...step.effect.parent, 0]);
+        assert_correspondence(document, coordinate => document_path_is_prefix(removed, coordinate) ? undefined : coordinate);
+        assert.ok(commit);
+        compare_planner(authority, document, commit, before, [path([0, 0, 1, 0, 0])]);
+      });
       await locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(index));
       await caught(client.echo, locus);
+      assert.equal(consequences.count, countBefore + 1);
+      consequences.expired();
       assert.equal(blockCount(html()), count);
       assert.equal(page.q("navigation")?.quid, stableId);
       assert.equal(outside.active, true);
@@ -261,18 +292,157 @@ test("Deck maintains actual slide structure and publishes only completed scoped 
     assert.equal(locus.data.must("deckState").snap(["currentSlide"]), 2);
     assert.equal(locus.data.must("deckData").snap(["slides", 2, "column1", 0, "kind"]), "paragraph");
 
-    const noDifference = client.frames.length;
+    const noDifference = client.frames.length, countBefore = consequences.count;
+    consequences.inspect(value => {
+      assert.equal(value.kind, "progress");
+      assert.deepEqual(value.documents, []);
+      assert.equal(value.events, undefined);
+      assert.equal(value.before.mapRevision, value.after.mapRevision);
+    });
     await locus.stage(writer => writer.data.must("deckData").at(["slides", 2, "id"]).set("PRIVATE_SLIDE_UPDATED"));
     await caught(client.echo, locus);
     assert.equal(kept.active, true);
     assert.equal(effects(client.frames.slice(noDifference)).length, 0);
+    assert.equal(consequences.count, countBefore + 1);
+    consequences.inspect(() => {});
     await locus.stage(writer => writer.data.must("deckData").at(["slides", 2, "column1", 0, "content"]).set("Updated in place"));
     await caught(client.echo, locus);
     assert.match(html(), /Updated in place/);
     assert.equal(outside.active, true);
     assert.doesNotMatch(JSON.stringify(client.session.now({ html: "page" })), privateMaterial);
     assert.doesNotMatch(client.frames.join("\n"), privateMaterial);
-  } finally { client.dispose(); locus.dispose(); }
+
+    const beforeMove = authority.root(identity), countBeforeMove = consequences.count;
+    consequences.inspect(value => {
+      const document = value.documents[0]!, effect = document.graph[0]?.effect;
+      assert.equal(document.graph.length, 1); assert.ok(effect?.kind === "move");
+      assert.deepEqual([effect.from, effect.to], [1, 0]);
+      assert_correspondence(document, coordinate => {
+        const index = coordinate[effect.parent.length];
+        return !document_path_is_prefix(effect.parent, coordinate) || index === undefined || index > 1
+          ? coordinate : path([...effect.parent, 1 - index, ...coordinate.slice(effect.parent.length + 1)]);
+      });
+      assert.ok(commit);
+      compare_planner(authority, document, commit, beforeMove, [path([0, 0, 1, 0, 0])]);
+    });
+    await locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().move(1, 0));
+    await caught(client.echo, locus);
+    assert.equal(consequences.count, countBeforeMove + 1);
+  } finally { off(); consequences.stop(); client.dispose(); locus.dispose(); }
+});
+
+test("the elementary counter consequence accounts for its unquidded Text replacement", async () => {
+  const locus = hsonLiveMap.locus.create({
+    tally: { access: "private", json: 0 },
+    controls: { access: "private", parts: { counter: {
+      document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
+      events: { increment: Hson.event`<hson:event on:click host:INCREMENT <>>` },
+    } } },
+    page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part at=controls/counter/>/>/>` },
+  }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures }) });
+  const client = await receiver(locus, ["page"], true);
+  const authority = internal_livemap_aggregate_authority(echo_map_internal(client.echo));
+  const consequences = observe_consequences(authority);
+  const identity = authority.libraryBindings().find(binding => binding.name === "page")!.identity;
+  const before = authority.root(identity);
+  let commit: LiveMapAggregateCommit | undefined;
+  const off = authority.observe(value => { commit = value; });
+  try {
+    consequences.inspect(value => {
+      assert.equal(value.kind, "update"); assert.equal(value.documents.length, 1);
+      assert.equal(value.events, undefined);
+      const document = value.documents[0]!, step = document.graph[0]!;
+      assert.ok(document.before && document.after && step.effect?.kind === "replace");
+      assert.equal(document.graph.length, 1);
+      const slot = path([...step.effect.parent, step.effect.index]);
+      assert.equal(document.before.overlay.quidAtPath(slot), undefined);
+      assert.equal(document.after.overlay.quidAtPath(slot), undefined);
+      const oldText = step.owners?.[0]?.before.edges[step.effect.index];
+      const newText = step.owners?.[0]?.after.edges[step.effect.index];
+      assert.ok(is_Node(oldText) && is_Node(newText));
+      assert.deepEqual(oldText.$_content, ["0"]);
+      assert.deepEqual(newText.$_content, ["1"]);
+      assert_correspondence(document, coordinate => document_path_is_prefix(slot, coordinate) ? undefined : coordinate);
+      assert.ok(commit);
+      const output = path([0, 0, 1, 0, 0, 0, 0]);
+      const resolved = resolve_document_path(before, "document", output);
+      assert.ok(is_Node(resolved) && resolved.$_tag === "output" && resolved.$_attrs?.id === "count");
+      compare_planner(authority, document, commit, before, [output]);
+    });
+    await locus.stage(writer => writer.data.must("tally").at([]).set(1));
+    await caught(client.echo, locus);
+    assert.equal(consequences.count, 1);
+    consequences.expired();
+    assert.match(client.echo.doc.must("page").hson(), /id="count" "1"/);
+  } finally { off(); consequences.stop(); client.dispose(); locus.dispose(); }
+});
+
+test("flat receive covers exact scalar and attribute changes in one accepted candidate", () => {
+  const source = hsonLiveMap.create({ page: { document: '<main "before"/>' } });
+  const owner = internal_livemap_aggregate_authority(source), identity = owner.libraryBindings()[0]!.identity;
+  const receiverMap = make_livemap_client_composition_from_portable_aggregate_internal(capture_current_test_snapshot(owner));
+  const authority = internal_livemap_aggregate_authority(receiverMap), receiver = open_test_ordinary_receiver(receiverMap);
+  const consequences = observe_consequences(authority);
+  const main = path([0, 0, 1, 0, 0]), carrier = path([...main, 0, 0]), slot = path([...carrier, 0]);
+  try {
+    const { hosted } = publish_test_writes(owner, [
+      { target: owner.target(identity, main), kind: "graph",
+        operation: { domain: "graph", op: "set-attr", target: { kind: "path", path: main }, name: "title", value: "received" } },
+      { target: owner.target(identity, carrier), kind: "graph",
+        operation: { domain: "graph", op: "replace-content", target: { kind: "path", path: carrier }, index: 0, replacement: "after" } },
+    ]);
+    const wire = make_portable_aggregate_commit(hosted)!;
+    assert.ok(wire);
+    consequences.inspect(value => {
+      assert.equal(value.documents.length, 1);
+      const document = value.documents[0]!;
+      const [attrs, scalar] = document.graph;
+      assert.deepEqual(document.graph.map(step => step.index), [0, 1]);
+      assert.equal(attrs?.attrs?.before?.title, undefined);
+      assert.equal(attrs?.attrs?.after?.title, "received");
+      assert.deepEqual(scalar?.owners?.map(change => change.before.path), [carrier, main]);
+      assert.deepEqual(scalar?.owners?.[0]?.before.edges, ["before"]);
+      assert.deepEqual(scalar?.owners?.[0]?.after.edges, ["after"]);
+      assert_correspondence(document, coordinate => document_path_is_prefix(slot, coordinate) ? undefined : coordinate);
+    });
+    receiver.replay(wire);
+    assert.equal(consequences.count, 1);
+    consequences.expired();
+  } finally { consequences.stop(); receiver.dispose(); }
+});
+
+test("admitted replacement lineage carries a retained occurrence across a replaced owner", () => {
+  const source = hsonLiveMap.create({ page: { document: '<main <section <b "keep"/>/>/>' } });
+  const owner = internal_livemap_aggregate_authority(source), identity = owner.libraryBindings()[0]!.identity;
+  const receiverMap = make_livemap_client_composition_from_portable_aggregate_internal(capture_current_test_snapshot(owner));
+  const authority = internal_livemap_aggregate_authority(receiverMap), receiver = open_test_ordinary_receiver(receiverMap);
+  const consequences = observe_consequences(authority);
+  const parent = path([0, 0, 1, 0, 0, 0]), oldOwner = path([...parent, 0]);
+  const from = path([...oldOwner, 0, 0]), to = path([...oldOwner, 0, 1]);
+  try {
+    const authored = parse_authored_document_library('<article <i/> <b "keep"/>/>').root.$_content[0];
+    assert.ok(is_Node(authored));
+    const operation: DocumentGraphOp = { domain: "graph", op: "replace-content",
+      target: { kind: "path", path: parent }, index: 0, replacement: authored,
+      lineage: [{ source: path([0, 0]), destination: path([0, 1]) }] };
+    const { hosted } = publish_test_writes(owner, [{ target: owner.target(identity, parent), kind: "graph", operation }]);
+    const wire = make_portable_aggregate_commit(hosted)!;
+    assert.ok(wire);
+    consequences.inspect(value => {
+      const [document] = value.documents;
+      assert.ok(document?.before && document.after);
+      assert.equal(document.before.overlay.quidAtPath(from), undefined);
+      assert.equal(document.after.overlay.quidAtPath(to), undefined);
+      assert.deepEqual(document.graph[0]?.owners?.map(pair => [pair.before.path, pair.after.path]),
+        [[parent, parent], [path(parent.slice(0, -1)), path(parent.slice(0, -1))], [from, to]]);
+      assert_correspondence(document, coordinate => {
+        if (coordinate.length === from.length && document_path_is_prefix(from, coordinate)) return to;
+        return document_path_is_prefix(oldOwner, coordinate) ? undefined : coordinate;
+      });
+    });
+    receiver.replay(wire);
+    assert.equal(consequences.count, 1); consequences.expired();
+  } finally { consequences.stop(); receiver.dispose(); }
 });
 
 test("the first hosted insertion contains the final slide of the same candidate", async () => {

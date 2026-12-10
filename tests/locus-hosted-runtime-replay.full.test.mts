@@ -1,3 +1,4 @@
+import { observe_consequences } from "./helpers/receiving-consequence.mts";
 import { publish_test_topology, capture_current_test_snapshot, project_test_transition } from "./helpers/authority-current.mts";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
@@ -172,17 +173,17 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   const topologyLocal = topologyClient.data.must("preferences");
   const topologyReplica = create_echo_aggregate_replica_capability_internal(topologyClient);
   const { hosted: topologyCommit } = publish_test_topology(topologySource,
-    { visible: { json: { value: 1 } }, hidden: { json: { secret: "PURE_HIDDEN_SENTINEL" } } });
+    { visible: { json: { value: 1 } }, page: { document: "<main/>" }, hidden: { json: { secret: "PURE_HIDDEN_SENTINEL" } } });
   const afterTopology = capture_current_test_snapshot(sourceAggregate);
   const visiblePolicy = make_locus_hosted_projection_policy(afterTopology.registry, afterTopology.authority,
-    [{ name: "visible", ownership: "shared" }, { name: "hidden", ownership: "private" }],
-    { libraries: ["visible"] }, ({ requested }) => ({ libraries: requested.libraries }));
-  const visibleProjection = normalize_locus_effective_projection(visiblePolicy, { libraries: ["visible"] });
+    [{ name: "visible", ownership: "shared" }, { name: "page", ownership: "shared" }, { name: "hidden", ownership: "private" }],
+    { libraries: ["visible", "page"] }, ({ requested }) => ({ libraries: requested.libraries }));
+  const visibleProjection = normalize_locus_effective_projection(visiblePolicy, { libraries: ["visible", "page"] });
   if (visibleProjection instanceof Promise || topologyCommit === undefined) throw new Error("Missing topology projection.");
   const projectedAdd = project_test_transition(topologyCommit, visibleProjection);
   assert.equal(projectedAdd.kind, "commit");
   if (projectedAdd.kind !== "commit" || projectedAdd.commit.topology === undefined) throw new Error("Missing projected add.");
-  assert.deepEqual(projectedAdd.commit.topology.operation.libraries.map((entry) => entry.name), ["visible"]);
+  assert.deepEqual(projectedAdd.commit.topology.operation.libraries.map((entry) => entry.name), ["visible", "page"]);
   assert.equal(JSON.stringify(projectedAdd).includes("PURE_HIDDEN_SENTINEL"), false);
   const admittedTopology = decode_locus_live_projected_envelope_internal(Object.freeze({
     format: LOCUS_LIVE_PROJECTED_WIRE_FORMAT,
@@ -195,10 +196,31 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
     registryDigest: projectedAdd.commit.previousRegistryDigest ?? "" }));
   assert.deepEqual(admittedTopology.topology, projectedAdd.commit.topology);
   const clientRevBeforeAdd = topologyClient.rev;
-  topologyReplica.installProjectedTopology(projectedAdd.commit.topology, projectedAdd.commit.registryDigest);
-  topologyReplica.advanceHostedProgress({ logicalMapId: beforeTopology.authority.logicalMapId,
-    incarnationId: beforeTopology.authority.incarnationId,
-    registryDigest: projectedAdd.commit.registryDigest, prevRev: 0, rev: 1 });
+  const receiverAuthority = internal_livemap_aggregate_authority(topologyClient);
+  const consequences = observe_consequences(receiverAuthority);
+  consequences.inspect(value => {
+    assert.equal(value.kind, "topology");
+    assert.equal(value.before.revision, 0); assert.equal(value.after.revision, 1);
+    assert.equal(value.before.registryDigest, projectedAdd.commit.previousRegistryDigest);
+    assert.equal(value.after.registryDigest, projectedAdd.commit.registryDigest);
+    assert.equal(value.documents.length, 1);
+    const [introduced] = value.documents;
+    assert.equal(introduced?.before, undefined);
+    assert.equal(introduced?.after?.binding.name, "page");
+    assert.equal(introduced?.after?.root, receiverAuthority.root(introduced.after.binding.identity));
+    assert.equal(introduced?.reset, true);
+  });
+  try {
+    const token = topologyReplica.installProjectedTopology(projectedAdd.commit.topology, projectedAdd.commit.registryDigest);
+    assert.ok(token);
+    assert.equal(consequences.count, 0);
+    topologyReplica.advanceHostedProgress({ logicalMapId: beforeTopology.authority.logicalMapId,
+      incarnationId: beforeTopology.authority.incarnationId,
+      registryDigest: projectedAdd.commit.registryDigest, prevRev: 0, rev: 1 }, undefined, undefined, token);
+    const position = { digest: visibleProjection.digest, sequence: 0 };
+    topologyReplica.publishReceivingTopology(token, { before: position, after: position, assertCurrent() {} });
+    assert.equal(consequences.count, 1); consequences.expired();
+  } finally { consequences.stop(); }
   assert.equal(topologyClient.rev, clientRevBeforeAdd + 1);
   assert.equal(topologyClient.data.must("preferences"), topologyLocal);
   assert.equal(topologyClient.data.must("visible").mode, "data-object");

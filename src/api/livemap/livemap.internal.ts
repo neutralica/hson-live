@@ -3,6 +3,7 @@ import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.
 import type { HsonDataValue } from "../data/hson-data.js";
 import type { AuthoredQueryMember, QueryChange, QueryRestoreEvidence } from "./livemap.queries.js";
 import type { HsonNode, JsonValue } from "../../core/types.js";
+import type { ReceivingConsequenceObserver, ReceivingDelivery, ReceivingTopologyToken } from "./livemap.receiving-consequence.js";
 import type { HsonSchema } from "../transform/transform.types.js";
 import type { LiveMapGraphCommit, LiveMapGraphOp, LiveMapSnapshot, LivePath } from "../../types/livemap.types.js";
 import type { LiveMapIdentityEpochController } from "./livemap.identity-epoch.js";
@@ -288,9 +289,9 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   restoreClientHostedManaged: (owner: object, snapshot: import("./livemap.hosted.internal.types.js").PortableAggregateSnapshot
       | import("./livemap.hosted.internal.types.js").ClientProjectionInstallation,
     afterTopologyInstall?: (projected: readonly Readonly<{ name: string; identity: LiveMapLibraryIdentity }>[],
-      retired: readonly LiveMapLibraryIdentity[]) => void, scoped?: boolean, assertAcceptance?: () => void) => void;
+      retired: readonly LiveMapLibraryIdentity[]) => void, scoped?: boolean, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => void;
   /** Apply a transport snapshot while this aggregate is client-managed. @internal */
-  replayClientHostedManaged: (owner: object, commit: import("./livemap.hosted.js").PortableAggregateCommit | import("./livemap.hosted.js").PrivateScopedAggregateCommit, authorityRev?: number, scoped?: boolean, assertAcceptance?: () => void) => LiveMapAggregateCommit;
+  replayClientHostedManaged: (owner: object, commit: import("./livemap.hosted.js").PortableAggregateCommit | import("./livemap.hosted.js").PrivateScopedAggregateCommit, authorityRev?: number, scoped?: boolean, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => LiveMapAggregateCommit;
   /** Apply a transport commit while this aggregate is client-managed. @internal */
   /** Advance a managed replica through one effect-free authority revision. @internal */
   advanceHostedProgressManaged: (owner: object, progress: Readonly<{
@@ -299,7 +300,13 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     registryDigest: string;
     prevRev: number;
     rev: number;
-  }>) => number;
+  }>, assertAcceptance?: () => void, delivery?: ReceivingDelivery,
+    topology?: ReceivingTopologyToken | null) => number;
+  /** Bounded evidence for the separate additive projection path. @internal */
+  prepareReceivingTopology: (owner: object) => ((names: readonly string[]) => ReceivingTopologyToken | undefined) | undefined;
+  publishReceivingTopology: (owner: object, topology: ReceivingTopologyToken, delivery: ReceivingDelivery) => void;
+  /** One synchronous borrow of the complete, current receiving transition. @internal */
+  observeReceivingConsequences: (observer: ReceivingConsequenceObserver) => () => void;
   /**
    * Authority position, including commits, progress, and snapshot installation.
    * The internal installed phase is for lifetime guards only: coherent identity

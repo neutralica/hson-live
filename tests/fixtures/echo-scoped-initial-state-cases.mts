@@ -1,6 +1,7 @@
 import { restore_test_projected_cut, receive_test_scoped_successor, open_test_projected_replica as receive } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
+import { observe_consequences } from "../helpers/receiving-consequence.mts";
 import assert from "node:assert/strict";
 import { read_document_quad } from "../../src/internal/governed-document.ts";
 import { hsonLiveMap, hsonTransform, enable_interactions, add_interaction } from "../../src/index.ts";
@@ -78,7 +79,9 @@ function unchanged(cap: Receiver, run: () => void) {
   const systemId = a.systemState("@hson/canonical-interactions"), system = systemId === undefined ? undefined : a.systemRoot(systemId);
   let commits = 0, positions = 0;
   const off = map.commits.observe(() => commits++), stop = a.observeAuthorityPosition(() => positions++), installed = a.observeAuthorityPosition(() => positions++, "installed");
-  try { run(); } finally { off(); stop(); installed(); }
+  const consequences = observe_consequences(a);
+  try { run(); } finally { off(); stop(); installed(); consequences.stop(); }
+  assert.equal(consequences.count, 0);
   assert.equal(map.rev, rev); assert.deepEqual(a.clientProjection(), position); assert.equal(a.hostedRegistry(), registry);
   assert.equal(a.identityEpoch().issued(), ledger); assert.equal(a.identityEpoch().current(), epoch);
   assert.deepEqual(a.libraries(), ids); assert.equal(commits, 0); assert.equal(positions, 0);

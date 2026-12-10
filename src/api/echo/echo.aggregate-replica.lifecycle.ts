@@ -1,3 +1,4 @@
+import type { ReceivingDelivery, ReceivingTopologyToken } from "../livemap/livemap.receiving-consequence.js";
 import type { ClientProjectionInstallation, PortableAggregateSnapshot } from "../livemap/livemap.hosted.internal.types.js";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusDisposer } from "../../types/locus.types.js";
@@ -14,19 +15,20 @@ export type EchoAggregateReplicaCapability = EchoReplicaCapability<LiveMap | und
   attachMap: (map: LiveMap) => void;
   hostedPosition: () => Readonly<{ authority: HostedAuthorityFence; revision: number; registryDigest: string }>;
   clientProjection: () => Readonly<{ authority: HostedAuthorityFence; registry: HostedRegistry; revision: number; libraries: readonly string[] }> | undefined;
-  restoreHosted: (snapshot: PortableAggregateSnapshot | ClientProjectionInstallation, assertAcceptance?: () => void) => void;
+  restoreHosted: (snapshot: PortableAggregateSnapshot | ClientProjectionInstallation, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => void;
   captureRestorationFence: () => () => void;
   captureManagementFence: () => () => void;
-  replayHosted: (commit: Omit<PortableAggregateCommit, "operations"> & Pick<PrivateScopedAggregateCommit, "operations">, authorityRev?: number, assertAcceptance?: () => void) => number;
+  replayHosted: (commit: Omit<PortableAggregateCommit, "operations"> & Pick<PrivateScopedAggregateCommit, "operations">, authorityRev?: number, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => number;
   installProjectedTopology: (operation: LiveMapLibraryAddOperation, expectedRegistryDigest: string,
-    system?: Readonly<{ format: "hson-exact-value"; payload: string }>, assertAcceptance?: () => void) => void;
+    system?: Readonly<{ format: "hson-exact-value"; payload: string }>, assertAcceptance?: () => void) => ReceivingTopologyToken | undefined;
+  publishReceivingTopology: (topology: ReceivingTopologyToken, delivery: ReceivingDelivery) => void;
   advanceHostedProgress: (progress: Readonly<{
     logicalMapId: string;
     incarnationId: string;
     registryDigest: string;
     prevRev: number;
     rev: number;
-  }>) => number;
+  }>, assertAcceptance?: () => void, delivery?: ReceivingDelivery, topology?: ReceivingTopologyToken | null) => number;
 }>;
 
 /** @internal Construct an aggregate replica independently of endpoint/session mechanics. */
@@ -81,11 +83,11 @@ export function create_echo_aggregate_replica_capability_internal(
       const check = map === undefined ? () => {} : internal_livemap_aggregate_authority(map).captureManagedRestorationFence(owner);
       return () => { if (disposed) throw terminalError(); check(); };
     },
-    restoreHosted(snapshot, assertAcceptance): void {
+    restoreHosted(snapshot, assertAcceptance, delivery): void {
       if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
-      reconcile_client_projection_snapshot_internal(map, owner, snapshot, true, assertAcceptance);
+      reconcile_client_projection_snapshot_internal(map, owner, snapshot, true, assertAcceptance, delivery);
     },
-    replayHosted(commit, authorityRev, assertAcceptance): number {
+    replayHosted(commit, authorityRev, assertAcceptance, delivery): number {
       if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
       const aggregate = internal_livemap_aggregate_authority(map);
       const assertCurrent = aggregate.captureManagedRestorationFence(owner);
@@ -94,21 +96,25 @@ export function create_echo_aggregate_replica_capability_internal(
       const ordinary = commit.operations.filter(entry => entry.domain !== "document");
       check();
       if (ordinary.length === commit.operations.length) {
-        return aggregate.replayClientHostedManaged(owner, { ...commit, operations: ordinary }, authorityRev, false, check).rev;
+        return aggregate.replayClientHostedManaged(owner, { ...commit, operations: ordinary }, authorityRev, false, check, delivery).rev;
       }
       return aggregate.replayClientHostedManaged(owner, {
         authority: commit.authority, registryDigest: commit.registryDigest,
         prevRev: commit.prevRev, rev: commit.rev, operationCount: commit.operations.length, operations: commit.operations,
-      }, authorityRev, true, check).rev;
+      }, authorityRev, true, check, delivery).rev;
     },
-    installProjectedTopology(operation, expectedRegistryDigest, system, assertAcceptance): void {
+    installProjectedTopology(operation, expectedRegistryDigest, system, assertAcceptance): ReceivingTopologyToken | undefined {
       if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
-      install_client_projected_topology_internal(map, owner, operation, expectedRegistryDigest, system, assertAcceptance);
+      return install_client_projected_topology_internal(map, owner, operation, expectedRegistryDigest, system, assertAcceptance);
     },
-    advanceHostedProgress(progress): number {
+    publishReceivingTopology(topology, delivery) {
+      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
+      internal_livemap_aggregate_authority(map).publishReceivingTopology(owner, topology, delivery);
+    },
+    advanceHostedProgress(progress, assertAcceptance, delivery, topology): number {
       if (disposed) throw terminalError();
       if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
-      return internal_livemap_aggregate_authority(map).advanceHostedProgressManaged(owner, progress);
+      return internal_livemap_aggregate_authority(map).advanceHostedProgressManaged(owner, progress, assertAcceptance, delivery, topology);
     },
     markRecovering(): void {
       if (disposed) return;

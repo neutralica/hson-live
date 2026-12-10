@@ -1,3 +1,5 @@
+import { observe_consequences } from "./helpers/receiving-consequence.mts";
+import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
@@ -97,10 +99,22 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   const authorityMapRev = authority.rev;
   const clientRev = map.rev;
   const oldAdded = map.data.must("added");
+  const receiving = internal_livemap_aggregate_authority(map), consequences = observe_consequences(receiving);
+  const pageBinding = receiving.libraryBindings().find(binding => binding.name === "page")!;
+  consequences.inspect(value => {
+    assert.equal(value.kind, "cut");
+    assert.equal(value.before.revision, value.after.revision);
+    assert.notEqual(value.delivery?.before.digest, value.delivery?.after.digest);
+    const [document] = value.documents;
+    assert.equal(document?.before?.binding.identity, pageBinding.identity);
+    assert.equal(document?.after?.root, document?.before?.root);
+    assert.equal(document?.reset, undefined);
+  });
   const contraction = await server.sessions.updateProjection(sessionId,
     { libraries: ["page"] });
   assert.equal(contraction.changed, true);
   await reopen();
+  assert.equal(consequences.count, 1); consequences.expired();
   assert.equal(contraction.authorityRev, authorityRev);
   assert.equal(server.rev, authorityRev);
   assert.equal(authority.rev, authorityMapRev);
@@ -114,16 +128,31 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.equal(retained_subject(mirror.tree), tree);
   process.stdout.write("ok - live contraction removes only projected authority state\n");
 
+  consequences.inspect(value => {
+    assert.equal(value.kind, "topology");
+    assert.equal(value.before.revision, value.after.revision);
+    assert.deepEqual(value.documents, []);
+    assert.notEqual(value.delivery?.before.digest, value.delivery?.after.digest);
+  });
   const regrant = await server.sessions.updateProjection(sessionId,
     { libraries: ["page", "added"] });
   assert.equal(regrant.changed, true);
+  assert.equal(consequences.count, 2);
   const newAdded = map.data.must("added");
   assert.notEqual(newAdded, oldAdded);
   if (!("snap" in newAdded)) throw new Error("Expected regranted data Library.");
   assert.equal(newAdded.snap(["value"]), 2);
   assert.throws(() => oldAdded.snap(["value"]), /authority|map/i);
+  consequences.inspect(value => {
+    assert.equal(value.kind, "cut");
+    const [document] = value.documents;
+    assert.equal(document?.before?.binding.identity, pageBinding.identity);
+    assert.equal(document?.after, undefined);
+    assert.equal(document?.reset, true);
+  });
   await server.sessions.updateProjection(sessionId, { libraries: [] });
-  await reopen();
+  try { await reopen(); } finally { consequences.stop(); }
+  assert.equal(consequences.count, 3); consequences.expired();
   assert.throws(() => map.doc.must("page"), /Unknown/);
   assert.throws(() => map.data.must("added"), /Unknown/);
   assert.throws(() => map.data.must("batchVisible"), /Unknown/);

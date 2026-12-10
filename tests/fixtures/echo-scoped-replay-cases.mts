@@ -1,3 +1,5 @@
+import { assert_correspondence, observe_consequences } from "../helpers/receiving-consequence.mts";
+import { map_receiving_subject } from "../../src/api/livemap/livemap.receiving-consequence.ts";
 import { receive_test_scoped_successor, capture_current_test_snapshot, open_test_managed_replica as replica, project_test_transition } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { cssSubject, ruleFixture, replace_structured_fixture } from "../helpers/structured-css-fixture.mts";
@@ -91,7 +93,9 @@ function unchanged(r: Receiver, run: () => void) {
   let observations = 0, positions = 0, installations = 0;
   const off = r.map.commits.observe(() => observations++), stop = r.a.observeAuthorityPosition(() => positions++);
   const stopInstalled = r.a.observeAuthorityPosition(() => installations++, "installed");
-  try { run(); } finally { off(); stop(); stopInstalled(); }
+  const consequences = observe_consequences(r.a);
+  try { run(); } finally { off(); stop(); stopInstalled(); consequences.stop(); }
+  assert.equal(consequences.count, 0);
   assert.equal(r.map.rev, rev); assert.deepEqual(r.a.clientProjection(), projection); assert.equal(r.a.hostedRegistry(), registry);
   assert.equal(r.a.identityEpoch().issued(), issued); assert.equal(r.a.identityEpoch().current(), epoch);
   assert.equal(JSON.stringify(r.a.systemRoot(system)), descriptors);
@@ -104,6 +108,13 @@ const ids = (r: Receiver) => new Set(enumerate_livemap_issued_quids(r.a.identity
 const copy = <T,>(value: T): T => structuredClone(value);
 function delivered(f: Awaited<ReturnType<typeof fixture>>, r: Receiver, batch: PrivateScopedAggregateCommit) {
   const before = r.map.rev, observed: unknown[] = [], installed: unknown[] = [];
+  const consequences = observe_consequences(r.a);
+  consequences.inspect(value => {
+    assert.equal(value.kind, "update"); assert.equal(value.owner, r.a);
+    assert.equal(value.before.revision, batch.prevRev); assert.equal(value.after.revision, batch.rev);
+    assert.ok(value.documents.every(change => change.after?.binding.identity === r.library));
+    if (value.events !== undefined) assert.doesNotMatch(JSON.stringify(value.events), /local-nav/);
+  });
   const stop = r.a.observeAuthorityPosition(() => {
     installed.push([r.map.rev, r.a.clientProjection()!.revision]);
   }, "installed");
@@ -113,13 +124,101 @@ function delivered(f: Awaited<ReturnType<typeof fixture>>, r: Receiver, batch: P
       canonical_graph_equal(project_interaction_state_internal(f.a.systemRoot(f.a.systemState("@hson/canonical-interactions")!), new Set(["page"])),
         project_interaction_state_internal(r.a.systemRoot(r.a.systemState("@hson/canonical-interactions")!), new Set(["page"])))]);
   });
-  assert.equal(receive_test_scoped_successor(r.cap, batch), before + 1); off(); stop();
+  try { assert.equal(receive_test_scoped_successor(r.cap, batch), before + 1); }
+  finally { off(); stop(); consequences.stop(); }
+  assert.equal(consequences.count, 1);
+  consequences.expired();
   assert.deepEqual(installed, [[before + 1, batch.rev]]);
   assert.deepEqual(observed, [[before + 1, batch.rev, true, true]]);
   assert.equal(r.a.clientProjection()!.revision, batch.rev);
 }
 
 export async function echo_scoped_cases(check: (name: string, run: () => Promise<void>) => Promise<void>) {
+  await check("one scoped consequence covers exact moved, introduced, retired and unaddressed occurrences", async () => {
+    const f = await fixture(), r = f.receive();
+    const consequences = observe_consequences(r.a);
+    try {
+      delivered(f, r, (await f.stage(w => { insert(w); insert(w, 1); })).batch);
+      const before = r.a.root(r.library), overlay = r.a.documentOverlay(r.library);
+      const owner = target.path, first = path([...owner, 0]), second = path([...owner, 1]), footer = path([...owner, 2]);
+      const started = r.a.clientProjection()!.revision;
+      const moved = await f.stage(w => {
+        page(w).content.move(target, 0, 1);
+        page(w).attrs.set({ kind: "path", path: footer }, "title", "qualified");
+        replace(w, 0, "green");
+        page(w).content.move(target, 2, 1);
+      });
+      const falseSurvival = copy(moved.batch);
+      const replaced = falseSurvival.operations.find(op => op.domain === "document" && "retired" in op.effect && op.effect.retired.length > 0);
+      assert.ok(replaced && replaced.domain === "document");
+      assert.ok("retired" in replaced.effect);
+      const retired = replaced.effect.retired;
+      Object.assign(replaced.effect, { retired: [] });
+      unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, falseSurvival)));
+      const falseRetirement = copy(moved.batch);
+      const firstMove = falseRetirement.operations[0]!;
+      assert.ok(firstMove.domain === "document");
+      Object.assign(firstMove.effect, { retired });
+      unchanged(r, () => assert.throws(() => receive_test_scoped_successor(r.cap, falseRetirement)));
+
+      consequences.inspect(value => {
+        assert.equal(value.before.revision, started);
+        assert.equal(value.documents.length, 1);
+        const document = value.documents[0]!;
+        assert.equal(document.before?.root, before);
+        assert.equal(document.before?.overlay, overlay);
+        assert.equal(document.after?.root, r.a.root(r.library));
+        assert.equal(document.after?.overlay, r.a.documentOverlay(r.library));
+        const [move, attrs, replacement, last] = document.graph;
+        assert.deepEqual(document.graph.map(step => step.index), [0, 1, 2, 3]);
+        assert.deepEqual(move?.effect, { kind: "move", parent: owner, from: 0, to: 1 });
+        assert.deepEqual(attrs?.attrs, { path: footer, before: undefined, after: { title: "qualified" } });
+        assert.deepEqual(replacement?.effect, { kind: "replace", parent: owner, index: 0 });
+        const expectedOwners = [owner, path(owner.slice(0, -1))];
+        assert.deepEqual([move, replacement, last].map(step => step?.owners?.map(affected => affected.before.path)),
+          [expectedOwners, expectedOwners, expectedOwners]);
+        const tags = (edges: readonly unknown[] | undefined) => edges?.map(edge => is_Node(edge) ? edge.$_tag : edge);
+        assert.deepEqual(tags(move?.owners?.[0]?.before.edges), ["section", "section", "footer"]);
+        assert.deepEqual(tags(replacement?.owners?.[0]?.after.edges), ["section", "section", "footer"]);
+        assert.deepEqual(tags(last?.owners?.[0]?.after.edges), ["section", "footer", "section"]);
+        assert_correspondence(document, coordinate => {
+          if (!owner.every((part, index) => coordinate[index] === part)) return coordinate;
+          if (coordinate[owner.length] === 1) return undefined;
+          if (coordinate[owner.length] === 0) return path([...footer, ...coordinate.slice(first.length)]);
+          if (coordinate[owner.length] === 2) return path([...second, ...coordinate.slice(first.length)]);
+          return coordinate;
+        });
+        assert.deepEqual(map_receiving_subject(document, first), footer);
+        assert.equal(document.css.length, 1);
+        assert.equal(document.css[0]?.index, 2);
+        assert.deepEqual(document.css[0]?.after, document.after?.css);
+        assert.ok(value.events?.operations?.length);
+      });
+      delivered(f, r, moved.batch);
+      assert.equal(consequences.count, 2);
+      consequences.expired();
+    } finally { consequences.stop(); r.cap.dispose(); f.locus.dispose(); }
+  });
+  await check("transient scoped CSS effects keep their order while the final owner set excludes them", async () => {
+    const f = await fixture(), r = f.receive(), consequences = observe_consequences(r.a);
+    try {
+      const { batch } = await f.stage(w => {
+        insert(w, 0, "green");
+        page(w).content.remove(target, 0);
+      });
+      consequences.inspect(value => {
+        assert.equal(value.documents.length, 1);
+        const document = value.documents[0]!;
+        assert.deepEqual(document.css.map(step => step.index), [0, 1]);
+        assert.deepEqual(document.css[0]?.after, document.css[1]?.before);
+        assert.deepEqual(document.before?.css, document.after?.css);
+        assert.notDeepEqual(document.css[0]?.after, document.after?.css);
+        assert_correspondence(document, coordinate => coordinate);
+      });
+      delivered(f, r, batch);
+      assert.equal(consequences.count, 1); consequences.expired();
+    } finally { consequences.stop(); r.cap.dispose(); f.locus.dispose(); }
+  });
   await check("recursive projected handles follow authenticated replay and retire on equal-content occurrence replacement", async () => {
     const f = await fixture(), r = f.receive();
     try {

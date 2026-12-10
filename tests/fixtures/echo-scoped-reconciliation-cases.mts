@@ -1,4 +1,5 @@
-import { receive_test_scoped_successor } from "../helpers/authority-current.mts";
+import { observe_consequences, assert_correspondence } from "../helpers/receiving-consequence.mts";
+import { restore_test_projected_cut, receive_test_scoped_successor } from "../helpers/authority-current.mts";
 import { assert_unchanged_library_root } from "../helpers/unchanged-library-root.mts";
 import { create_locus_fixture } from "../helpers/locus-definition-fixture.mts";
 import assert from "node:assert/strict";
@@ -813,7 +814,17 @@ export async function terminal_progress_open_cases(check: (name: string, run: ()
       feed.end({ kind: "invalid", cause: Error("Graph feed failed first") });
       assert.equal(h.echo.diagnostics().status, "failed");
       assert.equal(h.echo.map!.doc.must("page"), held);
-      h.endSession();
+      const consequences = observe_consequences(h.a);
+      consequences.inspect(value => {
+        assert.equal(value.kind, "withdrawal");
+        assert.equal(value.before.revision, value.after.revision);
+        assert.ok(value.delivery?.before.digest !== value.delivery?.after.digest);
+        assert.deepEqual(value.documents.map(document => document.before?.binding.name).sort(), ["page", "zpage"]);
+        assert.ok(value.documents.every(document => document.after === undefined && document.reset));
+        assert.deepEqual(value.events?.after, []);
+      });
+      try { h.endSession(); } finally { consequences.stop(); }
+      assert.equal(consequences.count, 1); consequences.expired();
       assert.equal(h.echo.session.status, "ended");
       assert.equal(h.echo.diagnostics().status, "failed");
       assert.throws(() => h.echo.map!.doc.must("page"), /unknown/i);
@@ -989,7 +1000,16 @@ export async function retry_progress_publication_cases(check: (name: string, run
         }, "installed");
         const later = h.a.observeAuthorityPosition(rev => { late.push(rev); assert_position(h, 4, true, "live"); }, "installed");
         const stop = h.echo.map!.commits.observe(() => commits++);
-        assert.equal(h.echo.replica.advanceHostedProgress(progress(2)), 3);
+        const consequences = observe_consequences(h.a);
+        consequences.inspect(value => {
+          assert.equal(value.kind, "progress");
+          assert.equal(value.before.revision, 3);
+          assert.equal(value.after.revision, 4);
+          assert.deepEqual(value.documents, []);
+        });
+        try { assert.equal(h.echo.replica.advanceHostedProgress(progress(2)), 3); }
+        finally { consequences.stop(); }
+        assert.equal(consequences.count, 1); consequences.expired();
         off(); later(); stop();
         assert.deepEqual(seen, [3, 4]); assert.deepEqual(late, [4, 4]); assert.equal(commits, 0);
         assert_position(h, 4, true, "live"); grant();
@@ -1053,14 +1073,55 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
 
   await check("graph-identical reconciliation retires every occurrence and descriptor ownership remains complete", async () => {
     const f = await fixture(), h = receiving(f), r = view(h.echo.replica), old = r.scopes(), graph = r.a.root(r.id);
+    const consequences = observe_consequences(h.a);
+    consequences.inspect(value => {
+      assert.equal(value.kind, "cut");
+      const document = value.documents.find(change => change.before?.binding.identity === r.id);
+      assert.ok(document?.reset);
+      assert.equal(document.before?.root, graph);
+      assert.equal(document.after?.root, r.a.root(r.id));
+      assert.notEqual(document.before?.overlay, document.after?.overlay);
+      assert_correspondence(document, () => undefined);
+      assert.match(JSON.stringify(value.events?.after), /shared-footer/);
+      assert.doesNotMatch(JSON.stringify(value.events?.after), /hidden-event|local-nav/);
+    });
     try {
       await f.stage(w => page(w).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, 0, node('<hson-part lib="parts" at="panel"/>')));
       await finish(h); assert.ok(canonical_hson_graph_equal(r.a.root(r.id), graph));
+      assert.equal(consequences.count, 1); consequences.expired();
       for (const scope of r.scopes()) assert.ok(!old.some(previous => previous.lifetime === scope.lifetime));
       same(f, h.echo.replica);
       assert.match(JSON.stringify(r.a.systemRoot(r.a.systemState("@hson/canonical-interactions")!)), /shared-footer/);
       assert.doesNotMatch(JSON.stringify(r.a.systemRoot(r.a.systemState("@hson/canonical-interactions")!)), /hidden-event/);
-    } finally { h.dispose(); f.l.dispose(); }
+    } finally { consequences.stop(); h.dispose(); f.l.dispose(); }
+  });
+
+  await check("a same-authority-revision cut supersedes older root-generation publication", async () => {
+    const f = await fixture(), h = receiving(f), r = view(h.echo.replica);
+    const consequences = observe_consequences(h.a);
+    try {
+      await finish(h);
+      const snapshot = f.state(), revision = snapshot.revision, base = h.a.root(r.id);
+      let displaced: typeof base | undefined;
+      const stop = h.a.observeRestore(() => {
+        if (displaced !== undefined) return;
+        displaced = h.a.root(r.id);
+        restore_test_projected_cut(h.echo.replica, snapshot);
+      });
+      consequences.inspect(value => {
+        if (displaced === undefined) return;
+        assert.equal(value.kind, "cut");
+        assert.equal(value.before.revision, revision);
+        assert.equal(value.after.revision, revision);
+        const document = value.documents.find(change => change.before?.binding.identity === r.id);
+        assert.equal(document?.before?.root, displaced);
+        assert.equal(document?.after?.root, h.a.root(r.id));
+      });
+      try { restore_test_projected_cut(h.echo.replica, snapshot); } finally { stop(); }
+      assert.equal(consequences.count, 2, "only the initial and newer cuts were delivered");
+      assert.notEqual(displaced, base); assert.notEqual(displaced, h.a.root(r.id));
+      consequences.expired();
+    } finally { consequences.stop(); h.dispose(); f.l.dispose(); }
   });
 
   const failures: readonly [string, (feed: Awaited<ReturnType<ReturnType<typeof receiving>["begin"]>>) => void][] = [
