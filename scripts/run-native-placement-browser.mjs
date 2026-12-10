@@ -19,8 +19,8 @@ async function observingBootstrap() {
           const hook = ".catch(report_failure);";
           assert.equal(source.split(hook).length, 2);
           return { loader: "ts", contents:
-            'import { nativePlacementProbe, standalonePlacement } from "../../../tests/browser/native-placement.mjs";\n'
-            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, standalonePlacement })).catch(report_failure);") };
+            'import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement } from "../../../tests/browser/native-placement.mjs";\n'
+            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement })).catch(report_failure);") };
         });
       },
     }],
@@ -28,7 +28,7 @@ async function observingBootstrap() {
   return Buffer.from(bundled.outputFiles[0].contents).toString("base64");
 }
 
-const fixture = { ...deck, components: { ...deck.components, parts: { ...deck.components.parts,
+const fixture = { ...deck, privateNote: { access: "private", json: { memo: "initial" } }, components: { ...deck.components, parts: { ...deck.components.parts,
   navigation: { ...deck.components.parts.navigation, document: Hson.document`
     <nav @:nav hson:part id="navigation" <button id="next" event:click "Next"/>
       <form <input id="draft" value="base"/>/> "neighbor"/>` },
@@ -51,7 +51,7 @@ const counter = {
 async function serve(isCounter) {
   const locus = hsonLiveMap.locus.create(isCounter ? counter : fixture,
     { authorizeProjection: () => ({ libraries: ["page"], systemFeatures: ["interactions"] }) });
-  let calls = 0, session;
+  let calls = 0, reads = 0, session;
   const action = isCounter ? "INCREMENT" : "NEXT_SLIDE";
   const app = hsonLiveHost.create({ name: isCounter ? "placement-counter" : "placement-deck", actions: {
     [action]: { target: "locus", authorize({ session: current }) { session = current.sessionId; return true; },
@@ -60,14 +60,14 @@ async function serve(isCounter) {
         const name = isCounter ? "tally" : "deckState", key = isCounter ? [] : ["currentSlide"];
         stage.data.must(name).at(key).set(data.must(name).snap(key) + 1);
       } },
-    READ_BLOCK: { target: "locus", authorize: () => true, handler() {} },
+    READ_BLOCK: { target: "locus", authorize: () => true, handler() { reads++; } },
     INVALID_SLIDE: { target: "locus", authorize: () => false, handler() {} },
     DENIED_SLIDE: { target: "locus", authorize: () => false, handler() {} },
   } });
   app.bind(locus);
   app.GET("/page", locus.doc.must("page"));
   const host = await start_node_application_host({ applications: [app], host: "127.0.0.1", port: 0 });
-  return { url: host.httpUrl + "/page", locus, calls: () => calls,
+  return { url: host.httpUrl + "/page", locus, calls: () => calls, reads: () => reads,
     revoke() { assert.equal(locus.session.get(session)?.revoke(), true); },
     async dispose() { await host.dispose(); await app.dispose(); locus.dispose(); } };
 }
@@ -98,9 +98,18 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       finally { await command("Page.navigate", { url: "about:blank" }); await app.dispose(); }
     };
     const settle = revision => until(`nativePlacementMount.echo.sync.appliedRev === ${revision}`, "receiver did not settle");
+    const observe = () => evaluate("globalThis.receiving = observeReceivingPlacement(); true");
+    const take = (revision, delivered = true) => evaluate("receiving.take()").then(result => {
+      assert.equal(result.samples.length, 1);
+      const state = result.samples[0];
+      assert.equal(state.revision, revision);
+      assert.deepEqual(result.later, delivered ? [revision] : []);
+      return state;
+    });
     await using(true, async app => {
       assert.equal(await evaluate("standalonePlacement()"), true);
       completed.push("standalone");
+      await observe();
       await evaluate(`globalThis.inc = document.querySelector('#inc'); globalThis.countText = document.querySelector('#count').firstChild;
         inc.focus(); globalThis.tallyMutations = []; globalThis.tallyObserver = new MutationObserver(batch => tallyMutations.push(...batch));
         tallyObserver.observe(inc.parentNode, { subtree: true, childList: true, characterData: true }); true`);
@@ -113,10 +122,16 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
         && tallyMutations.some(record => record.type === 'characterData')
         && tallyMutations.every(record => record.type !== 'childList')`), true);
       assert.equal(app.calls(), 1);
+      const state = await take(1);
+      assert.equal(state.kind, "update");
+      assert.equal(state.realized, state.mapRevision);
+      assert.equal(state.graph, 1);
+      await evaluate("receiving.stop(); true");
       completed.push("counter");
     });
 
     await using(false, async app => {
+      await observe();
       await evaluate(`globalThis.probe = nativePlacementProbe(); const draft = document.querySelector('#draft');
         draft.focus(); draft.select(); true`);
       await command("Input.insertText", { text: "user draft" });
@@ -142,6 +157,18 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
         assert.equal(after.css, true, name);
         assert.deepEqual(await evaluate("probe.fire()"), ["bound", "tree", "independent"], name);
         verify(after);
+        const consequence = await take(app.locus.rev);
+        assert.equal(consequence.status, "active");
+        assert.equal(consequence.kind, "update");
+        assert.equal(consequence.realized, consequence.mapRevision);
+        assert.ok(consequence.graph > 0);
+        if (name === "replacement") {
+          assert.ok(consequence.css > 0 && consequence.events > 0, JSON.stringify(consequence));
+          assert.deepEqual(consequence.listeners, [[true, consequence.realized - 1], [true, consequence.realized - 1]]);
+          await evaluate("document.querySelector('.column h1').click(); true");
+          for (let turn = 0; app.reads() === 0 && turn < 100; turn++) await evaluate("new Promise(r => setTimeout(r, 20))");
+          assert.equal(app.reads(), 1, "Fresh Event target did not invoke the authorized Action exactly once");
+        }
         completed.push(name);
       };
       const doc = writer => writer.doc.must("page");
@@ -169,7 +196,23 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       const follow = (await evaluate("probe.snapshot()")).events;
       assert.ok(follow.some(([type, trusted]) => type === "compositionupdate" && trusted));
       assert.ok(follow.every(([type]) => type !== "compositionstart" && type !== "blur"));
-      await evaluate("probe.close(); true");
+      const beforeProgress = await evaluate("probe.snapshot()");
+      await evaluate("probe.takeMutations()");
+      await app.locus.stage(writer => {
+        writer.doc.must("page").at([1,0]).asElement();
+        writer.data.must("privateNote").at(["memo"]).set("new");
+      });
+      assert.equal(app.locus.data.must("privateNote").snap(["memo"]), "new");
+      await settle(app.locus.rev);
+      const progress = await take(app.locus.rev);
+      assert.equal(progress.kind, "progress");
+      assert.deepEqual([progress.graph, progress.css, progress.events, progress.listeners.length], [0, 0, 0, 0]);
+      assert.equal(progress.status, "active");
+      assert.equal(progress.realized, beforeProgress.cursors[2]);
+      assert.equal(progress.mapRevision, beforeProgress.cursors[2]);
+      assert.equal(await evaluate("probe.takeMutations()"), 0, "Private progress caused a native mutation");
+      await evaluate("receiving.stop(); probe.close(); true");
+      completed.push("CR01 private progress");
     });
 
     await using(false, async app => {
@@ -184,13 +227,32 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       await evaluate("fault.restore(); true");
       completed.push("disposal during placement");
     });
+    await using(true, async app => {
+      await observe();
+      await evaluate("receiving.disconnectOnRead(); true");
+      await app.locus.stage(writer => writer.data.must("tally").at([]).set(1));
+      await until("document.querySelector('#count').textContent === '1' && nativePlacementMount.echo.sync.status !== 'caught_up'",
+        "Reentrant disconnect did not follow the accepted counter installation");
+      const state = await take(1, false);
+      assert.equal(state.kind, "update");
+      assert.equal(state.realized, state.mapRevision);
+      assert.equal(app.locus.rev, 1);
+      await evaluate("receiving.stop(); true");
+      completed.push("reentrant consequence expiration");
+    });
     for (const fault of ["before", "after", "inverse", "displaced", "reentrant"]) await using(false, async app => {
+      await observe();
       await evaluate(`globalThis.probe = nativePlacementProbe(); globalThis.fault = probe.fault(${JSON.stringify(fault)});
         probe.arm('caret'); true`);
       assert.deepEqual(await evaluate("nativePlacementMount.echo.action('NEXT_SLIDE').then(r => [r.type, r.completionRev])"), ["ack", 1]);
       await settle(1);
       const state = await evaluate("probe.snapshot()");
       assert.deepEqual(state.cursors, [1, "failed", 0], fault);
+      const consequence = await take(1);
+      assert.equal(consequence.kind, "update", fault);
+      assert.equal(consequence.status, "failed", fault);
+      assert.equal(consequence.realized, 0, fault);
+      assert.ok(consequence.graph > 0, fault);
       assert.equal(app.locus.rev, 1);
       assert.equal(state.removedTracked, false);
       const details = await evaluate("fault.result()");
@@ -228,11 +290,17 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
           && !document.querySelector('#page') && !document.querySelector('#navigation')
           && !document.querySelector('style[data-hson-managed-document-css]')`), true);
         assert.deepEqual(await evaluate("probe.fire()"), ["independent"]);
+        const withdrawal = await take(1);
+        assert.equal(withdrawal.kind, "withdrawal", fault);
+        assert.equal(withdrawal.retired, true, fault);
+        assert.notEqual(withdrawal.status, "active", fault);
+        assert.equal(withdrawal.realized, 0, fault);
       }
       assert.equal(app.calls(), 1);
+      await evaluate("receiving.stop(); probe.close(); true");
       completed.push("fault " + fault);
     });
   });
-  assert.equal(completed.length, 15);
+  assert.equal(completed.length, 17);
   console.log(JSON.stringify({ witness: "precise native placement", ...chrome, completed }));
 });

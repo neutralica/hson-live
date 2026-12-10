@@ -2,7 +2,114 @@ import { hson } from "../../src/index.ts";
 import { project_livetree } from "../../src/api/livetree/creation/project-live-tree.ts";
 import { runtime_for_tree, subject_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 
+import { echo_map_internal } from "../../src/internal/governor-maps.ts";
+import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
+import { render_portable_document_stylesheet_carriers } from "../../src/internal/css/portable-document-stylesheet.ts";
+import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from "../../src/internal/browser-realization/document-css-anchors.ts";
+import { get_el_for_node } from "../../src/api/livetree/utils/node-map-helpers.ts";
+
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+// This observes the receiving map behind the same SSR mount exercised below.
+// Retain borrow handles only to check expiration, and record scalar observations.
+export function observeReceivingPlacement() {
+  const mount = globalThis.nativePlacementMount;
+  const aggregate = internal_livemap_aggregate_authority(echo_map_internal(mount.echo));
+  const library = aggregate.libraryBindings().find(binding => binding.name === "page").identity;
+  const version = () => ({ root: aggregate.root(library), overlay: aggregate.documentOverlay(library),
+    scopes: aggregate.documentScopes(library), css: aggregate.stylesheet(library) });
+  let prior = version(), failure, disconnectOnRead = false;
+  const samples = [], borrows = [], later = [], listeners = [];
+
+  const add = EventTarget.prototype.addEventListener;
+  function observeAdd(type, ...args) {
+    const result = add.call(this, type, ...args);
+    if (type === "click" && this instanceof Element && this.matches(".column h1")) {
+      listeners.push([this.isConnected, mount.mirror.sourceRevision]);
+    }
+    return result;
+  }
+  EventTarget.prototype.addEventListener = observeAdd;
+
+  function assertVersion(actual, expected) {
+    assert(actual.binding.identity === library, "Consequence belongs to another Library binding");
+    for (const field of ["root", "overlay", "scopes", "css"]) {
+      assert(actual[field] === expected[field], "Consequence version does not match exact " + field);
+    }
+  }
+  function checkStyles(css) {
+    const carriers = [...document.querySelectorAll("style[data-hson-managed-document-css]")];
+    const runtime = runtime_for_tree(mount.tree);
+    const rendered = render_portable_document_stylesheet_carriers(css, subject => {
+      const element = get_el_for_node(runtime.quidToNode.get(subject.name));
+      assert(element?.isConnected && document_css_anchor_matches(element), "Accepted CSS subject has no qualified native anchor");
+      const name = DOCUMENT_CSS_ANCHOR.replace(":", "\\:");
+      return "[" + name + '="' + element.getAttribute(DOCUMENT_CSS_ANCHOR) + '"]';
+    });
+    assert(rendered.length === carriers.length && carriers.every((style, index) => style.textContent === rendered[index]
+      && (index === 0 || carriers[index - 1].nextSibling === style)), "Native CSS order differs from the accepted consequence");
+  }
+
+  const stop = aggregate.observeReceivingConsequences(borrow => {
+    borrows.push(borrow);
+    try {
+      const value = borrow.read();
+      const projection = aggregate.clientProjection();
+      assert(value.owner === aggregate && value.after.authority === projection.authority
+        && value.after.revision === projection.revision && value.after.registryDigest === projection.registry.digest
+        && value.after.mapRevision === aggregate.revision(), "Consequence does not describe the installed receiving position");
+      assert(value.delivery?.after.digest && Number.isSafeInteger(value.delivery.after.sequence), "Missing Echo delivery fence");
+      const change = value.documents.find(entry => (entry.after ?? entry.before).binding.identity === library);
+      assert(value.documents.length === (change === undefined ? 0 : 1), "Unselected Document escaped the consequence");
+      if (value.kind === "update" && change) {
+        assert(change.before && change.after, "Document update lost a verified endpoint");
+      }
+      if (change?.before) assertVersion(change.before, prior);
+      if (change?.after) {
+        const installed = version();
+        assertVersion(change.after, installed);
+        prior = installed;
+        if (mount.mirror.status === "active" && change.graph.length > 0) checkStyles(change.after.css);
+      }
+      const sample = {
+        kind: value.kind, revision: value.after.revision, mapRevision: value.after.mapRevision,
+        realized: mount.mirror.sourceRevision, status: mount.mirror.status,
+        graph: change?.graph.length ?? 0, css: change?.css.length ?? 0,
+        events: value.events?.operations?.length ?? 0, retired: !!change?.before && !change.after,
+        listeners: listeners.splice(0),
+      };
+      assert(borrow.read() === value, "Synchronous read lost the current consequence during native observation");
+      if (disconnectOnRead) {
+        mount.echo.disconnect();
+        let invalidated = false;
+        try { borrow.read(); } catch { invalidated = true; }
+        assert(invalidated, "Borrow remained readable after its Echo delivery was superseded");
+      }
+      samples.push(sample);
+    } catch (cause) { failure = cause; }
+  });
+  const stopLater = aggregate.observeReceivingConsequences(borrow => {
+    try { later.push(borrow.read().after.revision); } catch (cause) { failure = cause; }
+  });
+
+  return {
+    disconnectOnRead() { disconnectOnRead = true; },
+    take() {
+      if (failure !== undefined) throw failure;
+      for (const borrow of borrows.splice(0)) {
+        let reason;
+        try { borrow.read(); } catch (cause) { reason = cause; }
+        assert(/borrow has ended/.test(reason?.message), "Consequence borrow escaped synchronous publication");
+      }
+      return { samples: samples.splice(0), later: later.splice(0) };
+    },
+    stop() {
+      EventTarget.prototype.addEventListener = add;
+      stopLater();
+      stop();
+    },
+  };
+}
 
 export function nativePlacementProbe() {
   const mount = globalThis.nativePlacementMount;
@@ -42,6 +149,12 @@ export function nativePlacementProbe() {
       const prior = callbacks.length;
       nav.dispatchEvent(new Event("placement-witness"));
       return callbacks.slice(prior);
+    },
+    takeMutations() {
+      records.push(...observer.takeRecords());
+      const count = records.length;
+      records = [];
+      return count;
     },
     snapshot() {
       records.push(...observer.takeRecords());
