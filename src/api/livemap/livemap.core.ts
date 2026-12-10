@@ -80,6 +80,7 @@ import {
 import { clone_livemap_document_exact_view, livemap_document_identity_overlay_equal, livemap_document_identity_quids, register_livemap_document_identity_at_path, register_livemap_document_identity_effects, type LiveMapDocumentIdentityEffect } from "./livemap.document.identity.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { classify_live_root_mode, prepare_livemap_root } from "./livemap.document.js";
+import { evaluate_queries, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
 import { admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data } from "./livemap.node-admission.js";
 import {
   admit_public_document_graph_operation,
@@ -361,6 +362,7 @@ function make_livemap_registry_engine(
     }>) => void;
   }>;
 
+  let queries: QueryResults = new Map();
   const aggregateObservers: Array<(commit: LiveMapAggregateCommit) => void> = [];
   const preparedSystemRoots = new WeakMap<PreparedLiveMapAuthorityTransition, HsonNode>();
   const pendingHostedPublication = new WeakMap<PreparedLiveMapAuthorityTransition, () => HostedAggregateCommit>();
@@ -936,12 +938,15 @@ function make_livemap_registry_engine(
     entryManagementFence?: () => void,
     receivingFlat: ReadonlyMap<LiveMapLibraryIdentity, DocumentFlatEffect> = no_flat_receiving_effects,
     receivingProvenance?: ReadonlyMap<LiveMapAggregateWrite | DocumentFlatEffect, ReceivingReplayProvenance>,
+    queryChanges?: readonly QueryChange[],
   ): PreparedLiveMapAuthorityTransition {
+    const preparedGeneration = transitionController.generation;
     const managementOwner = transitionController.managedExecutionOwner();
     const capturePublication = clientComposition === undefined && managementOwner !== undefined;
     // Replay must retain the grant captured before caller-controlled decoding.
     // Direct aggregate preparation captures before inspecting writes/operations.
-    const assertManagementCurrent = entryManagementFence ?? (managementOwner === undefined ? undefined
+    const assertManagementCurrent = entryManagementFence ?? (managementOwner === undefined
+      ? transitionController.captureManagementPosition()
       : transitionController.captureManagementFence(managementOwner));
     assertManagementCurrent?.();
     if (clientComposition === undefined) transitionController.assertPublicMutationAllowed();
@@ -963,17 +968,16 @@ function make_livemap_registry_engine(
     const assertPreparationCurrent = () => {
       assertManagementCurrent?.();
       assertPreparationBase();
+      if (transitionController.generation !== preparedGeneration) throw new Error("LiveMap obligations or authority changed during preparation.");
       // Local work may survive authority-only progress. A receiving candidate
       // must remain bound to the exact projection position it prepared against.
       if (receivingRevision !== undefined && clientComposition !== receivingComposition) {
         throw new Error("Echo receiving authority position changed during preparation.");
       }
     };
-    const preparedGeneration = transitionController.generation;
     const assertScopedCurrent = () => {
       assertPreparationCurrent();
       transitionController.assertLocalIdentityAllowed();
-      if (transitionController.generation !== preparedGeneration) throw new Error("Scoped transition preparation changed.");
     };
     let scopedCandidates: Map<LiveMapLibraryIdentity, PreparedDocumentScopedLibrary> | undefined;
     let scopedOrdinals: Map<LiveMapLibraryIdentity, number> | undefined;
@@ -1683,6 +1687,11 @@ function make_livemap_registry_engine(
       }
     }
 
+    const nextQueries = evaluate_queries(queries, identity => {
+      const library = libraryRegistry.get(identity);
+      if (library === undefined || library.mode === "document" || library.validation !== undefined) return undefined;
+      return candidates.get(identity)?.root ?? library.root;
+    }, queryChanges);
     const beforeActive = initialActiveQuids;
     const afterStates = libraryRegistry.all().map((library) => {
       const candidate = candidates.get(library.identity);
@@ -1823,6 +1832,7 @@ function make_livemap_registry_engine(
     let publicationQueued = false;
     const prepared = transitionController.prepareAuthority({
       commit,
+      privateChanged: nextQueries !== queries,
       assertManagementCurrent,
       libraryModes: Object.freeze([...candidates.values()].map((candidate) => candidate.library.mode)),
       release: () => {
@@ -1881,13 +1891,14 @@ function make_livemap_registry_engine(
         if (systemCandidate !== undefined) {
           overwrite_hson_node(systemCandidate.system.root, systemCandidate.root);
         }
+        queries = nextQueries;
         mapRevision = commit.rev;
         if (receivingRevision !== undefined && clientComposition !== undefined) {
           clientComposition = Object.freeze({ ...clientComposition, revision: receivingRevision });
         }
         documentStateByAggregate.set(commit, capture_observed_documents());
-        publishInstalledPosition();
       },
+      observeInstalled: publishInstalledPosition,
       notify: (acceptedCommit) => {
         publicationQueued = true;
         enqueuePublication(() => {
@@ -2218,7 +2229,9 @@ function make_livemap_registry_engine(
       if (clientComposition === undefined) throw new Error("Client-local topology admission requires a composed LiveMap.");
     } else transitionController.assertPublicMutationAllowed();
     const executionOwner = transitionController.managedExecutionOwner();
-    const assertManagementCurrent = entryManagementFence ?? (executionOwner === undefined ? undefined : transitionController.captureManagementFence(executionOwner));
+    const assertManagementCurrent = entryManagementFence ?? (executionOwner === undefined
+      ? transitionController.captureManagementPosition()
+      : transitionController.captureManagementFence(executionOwner));
     assertManagementCurrent?.();
     const managementGeneration = transitionController.generation;
     const prevRev = mapRevision;
@@ -2616,6 +2629,7 @@ function make_livemap_registry_engine(
     snapshot: LiveMapSnapshot,
     afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
     checkRestore = capture_fence(),
+    expectedQueries?: QueryRestoreEvidence,
   ): PortableQuadRestoration {
     if (clientComposition !== undefined) {
       throw new Error("Client projection topology requires hosted synchronization.");
@@ -2720,6 +2734,9 @@ function make_livemap_registry_engine(
       .filter(({ state, prepared, newlyInstalled, css }) => newlyInstalled || !canonical_graph_equal(state.root, prepared.root)
         || (css !== undefined && !portable_document_stylesheet_equal(stylesheet(state.identity), css)))
       .map(({ state }) => state.identity));
+    const nextQueries = evaluate_queries(queries, identity => candidates.find(({ state }) =>
+      state.identity === identity && state.mode !== "document" && state.validation === undefined)?.prepared.root,
+    undefined, expectedQueries);
     // Portable restoration starts a fresh identity epoch. Existing shared
     // records remain live; removed/replaced identities disappear from lookup.
     checkRestore();
@@ -2737,6 +2754,7 @@ function make_livemap_registry_engine(
     systemState.root = systemRoot;
     hostedRegistry = registry;
     libraryRegistry.installBindings(bindings.filter(binding => binding.scope === undefined));
+    queries = nextQueries;
     mapRevision = snapshot.revision;
     for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
     transitionController.invalidate();
@@ -2760,10 +2778,12 @@ function make_livemap_registry_engine(
     snapshot: LiveMapSnapshot,
     afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
     currentTopologyOnly = false,
+    expectedQueries?: QueryRestoreEvidence,
   ): PortableQuadRestoration {
     const position = capture_fence(), generation = transitionController.generation;
     const owner = transitionController.managedExecutionOwner();
-    const grant = owner === undefined ? undefined : transitionController.captureManagementFence(owner);
+    const grant = owner === undefined ? transitionController.captureManagementPosition()
+      : transitionController.captureManagementFence(owner);
     const checkRestore = () => {
       position(); grant?.();
       assert_uncomposed_mutation_allowed();
@@ -2790,7 +2810,7 @@ function make_livemap_registry_engine(
       throw new Error("LiveMap restore requires the current Library topology; install a different capture in a fresh map.");
     }
     if (snapshot.registry.digest !== hosted.registry.digest) {
-      return restore_local_topology(snapshot, afterTopologyInstall, checkRestore);
+      return restore_local_topology(snapshot, afterTopologyInstall, checkRestore, expectedQueries);
     }
     if (snapshot.format !== LIVEMAP_LIBRARIES_SNAPSHOT_FORMAT
       || snapshot.registryDigest !== hosted.registry.digest
@@ -2899,6 +2919,9 @@ function make_livemap_registry_engine(
       throw new Error("Hosted aggregate snapshot omitted configured transactional system state.");
     }
     encode_hosted_root(systemCandidate.root);
+    const nextQueries = evaluate_queries(queries, identity => candidates.find(({ library }) =>
+      library.identity === identity && library.mode !== "document" && library.validation === undefined)?.root,
+    undefined, expectedQueries);
     checkRestore();
     for (const candidate of candidates) {
       Object.assign(candidate.library, {
@@ -2912,6 +2935,7 @@ function make_livemap_registry_engine(
     systemCandidate.state.root = systemCandidate.root;
     mapIdentityEpoch.replace(reserved);
     identityGeneration += 1;
+    queries = nextQueries;
     mapRevision = snapshot.revision;
     transitionController.invalidate();
     for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
@@ -3498,8 +3522,8 @@ function make_livemap_registry_engine(
     captureLibraries: capture_libraries_aggregate,
     stylesheet,
     commitStylesheet: commit_stylesheet,
-    restoreLibraries: (snapshot, afterTopologyInstall, currentTopologyOnly) => transitionController.runUnmanaged(
-      () => restore_libraries_aggregate(snapshot, afterTopologyInstall, currentTopologyOnly)),
+    restoreLibraries: (snapshot, afterTopologyInstall, currentTopologyOnly, expectedQueries) => transitionController.runUnmanaged(
+      () => restore_libraries_aggregate(snapshot, afterTopologyInstall, currentTopologyOnly, expectedQueries)),
     restorePortableLibraries: (snapshot) => restore_libraries_aggregate(snapshot),
     restorePortableLibrariesWithCorrespondence: (snapshot) => {
       return restore_libraries_aggregate(snapshot);
@@ -3644,6 +3668,15 @@ function make_livemap_registry_engine(
     handle: make_internal_path_authority,
     resolveQuid: (quid) => aggregate_quid_locations(libraryRegistry.all()).get(quid),
     prepare: prepare_authority_transition,
+    prepareQueryChanges: (changes, writes = [], owner) => {
+      const prepare = () => {
+        assert_uncomposed_mutation_allowed();
+        return prepare_authority_transition(writes, false, undefined, undefined, undefined, undefined, undefined, undefined, changes);
+      };
+      return owner === undefined ? transitionController.runUnmanaged(prepare) : transitionController.runManaged(owner, prepare);
+    },
+    readQuery: name => queries.get(name)?.value,
+    queryLifetime: name => queries.get(name)?.lifetime,
     withPublicBatch: transitionController.withPublicBatch,
     prepareManaged: (owner, writes, scopedDocuments) => transitionController.runManaged(
       owner,

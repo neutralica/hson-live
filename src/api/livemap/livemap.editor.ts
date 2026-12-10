@@ -84,6 +84,34 @@ export function project_live_path(root: HsonNode, path: LivePath): OrderedProjec
   return valueNode === undefined ? undefined : projected_value_from_hson_node(valueNode);
 }
 
+/** Read a governed path from admitted Data. Collapse canonical primitive carriers
+ * before traversing, and account for path lookup and projection before allocation. */
+export function project_bounded_data_path(root: HsonNode, path: LivePath,
+  charge: (work: number) => void): OrderedProjectedValue | undefined {
+  let wrapper = root;
+  for (const part of path) {
+    const payload = unwrap_value_payload(wrapper);
+    if (payload === undefined) return undefined;
+    const value = projected_hson_value_node(payload);
+    charge(1 + (value.$_tag === OBJ_TAG && typeof part === "string"
+      ? value.$_content.length * (part.length + 1) : 0));
+    const child = find_child_wrapper(value, part);
+    if (child === undefined) return undefined;
+    wrapper = child;
+  }
+  const value = unwrap_value_payload(wrapper);
+  if (value === undefined) return undefined;
+  const measure = (node: HsonNode): void => {
+    charge(1 + node.$_tag.length);
+    for (const item of node.$_content) {
+      if (is_Node(item)) measure(item);
+      else charge(typeof item === "string" ? item.length + 1 : 1);
+    }
+  };
+  measure(value);
+  return projected_value_from_hson_node(value);
+}
+
 /** Shape reads are restricted to admitted installed Data graphs; no container projection. */
 export function kind_live_path(root: HsonNode, path: LivePath): LiveMapPathKind {
   const node = qualified_live_value(root, path);

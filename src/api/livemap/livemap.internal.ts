@@ -1,4 +1,6 @@
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
+import type { HsonDataValue } from "../data/hson-data.js";
+import type { QueryChange, QueryRestoreEvidence } from "./livemap.queries.js";
 import type { HsonNode, JsonValue } from "../../core/types.js";
 import type { HsonSchema } from "../transform/transform.types.js";
 import type { LiveMapGraphCommit, LiveMapGraphOp, LiveMapSnapshot, LivePath } from "../../types/livemap.types.js";
@@ -272,7 +274,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   stylesheet: (library: LiveMapLibraryIdentity) => import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
   commitStylesheet: (library: LiveMapLibraryIdentity, operation: import("../../types/livemap.types.js").LiveMapCssOp) => LiveMapAggregateCommit;
   restoreLibraries: (snapshot: LiveMapSnapshot, afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
-    currentTopologyOnly?: boolean) => void;
+    currentTopologyOnly?: boolean, expectedQueries?: QueryRestoreEvidence) => void;
   restorePortableLibraries: (snapshot: LiveMapSnapshot) => void;
   /** QUID-free network snapshot; installs a fresh local identity epoch. @internal */
   restoreClientHostedManaged: (owner: object, snapshot: import("./livemap.hosted.internal.types.js").PortableAggregateSnapshot
@@ -325,6 +327,11 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   handle: (library: LiveMapLibraryIdentity, path: LivePath) => InternalLiveMapPathAuthority;
   resolveQuid: (quid: string) => LiveMapStructuralTarget | undefined;
   prepare: (writes: readonly LiveMapAggregateWrite[]) => PreparedLiveMapAuthorityTransition;
+  /** Prepare private Query obligation changes in the existing aggregate controller. */
+  prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
+    owner?: object) => PreparedLiveMapAuthorityTransition;
+  readQuery: (name: string) => HsonDataValue | undefined;
+  queryLifetime: (name: string) => object | undefined;
   withPublicBatch: <T>(callback: () => T) => T;
   /** Prepare through the Locus-owned management claim. @internal */
   prepareManaged: (

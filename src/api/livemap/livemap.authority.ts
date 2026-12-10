@@ -47,6 +47,8 @@ type AuthorityTransitionRecord<TCommit> = {
     baseStillCurrent: () => boolean;
     assertManagementCurrent?: () => void;
     install: () => void;
+    requiresInstallation: boolean;
+    observeInstalled?: () => void;
     notify: (commit: TCommit) => void;
     release?: () => void;
   };
@@ -62,6 +64,9 @@ export type LiveMapAuthorityTransitionPreparation = Readonly<{
   /** Retain the invocation's exact management grant even across reservation/no-op acceptance. */
   assertManagementCurrent?: () => void;
   install: () => void;
+  /** An obligation change advances the preparation fence without a public revision. */
+  privateChanged?: boolean;
+  observeInstalled?: () => void;
   notify: (commit: LiveMapAggregateCommit) => void;
   /** Release planning-only state; publication evidence has its own owner. */
   release?: () => void;
@@ -92,6 +97,7 @@ export type LiveMapTransitionController = Readonly<{
   managedExecutionOwner: () => object | undefined;
   /** Retain the exact existing management grant, including release/reacquire with one owner. @internal */
   captureManagementFence: (owner: object) => () => void;
+  captureManagementPosition: () => () => void;
   claimManagement: (owner: object, schedule: LiveMapManagedMutationScheduler<object>) => void;
   releaseManagement: (owner: object) => void;
   /** Run a preparation owned by the current exclusive manager. @internal */
@@ -113,6 +119,7 @@ export function make_livemap_transition_controller(
 ): LiveMapTransitionController {
   const authorityRecords = new WeakMap<PreparedLiveMapAuthorityTransition, MapAuthorityTransitionRecord>();
   let generation = 0;
+  let managementGeneration = 0;
   let management: Readonly<{
     owner: object;
     schedule: LiveMapManagedMutationScheduler<object>;
@@ -158,7 +165,8 @@ export function make_livemap_transition_controller(
       commit,
       pending: { baseStillCurrent: preparation.baseStillCurrent,
         assertManagementCurrent: preparation.assertManagementCurrent,
-        install: preparation.install, notify: preparation.notify, release: preparation.release },
+        install: preparation.install, requiresInstallation: commit.changed || preparation.privateChanged === true,
+        observeInstalled: preparation.observeInstalled, notify: preparation.notify, release: preparation.release },
     });
     return token;
   }
@@ -231,7 +239,7 @@ export function make_livemap_transition_controller(
     // A reservation retains the prepared candidate. Its management grant can still be revoked.
     // Unchanged acceptance has no installation callback to perform this check.
     try { pending.assertManagementCurrent?.(); } catch (cause) { stale(record, cause); }
-    if (record.commit.changed) {
+    if (pending.requiresInstallation) {
       try { pending.install(); }
       catch (cause) {
         record.state = "discarded";
@@ -243,8 +251,9 @@ export function make_livemap_transition_controller(
     }
     record.state = "accepted";
     try {
-      if (record.commit.changed) afterInstall?.();
       if (record.commit.changed) {
+        pending.observeInstalled?.();
+        afterInstall?.();
         try { pending.notify(record.commit); }
         catch (cause) { report_livemap_observer_failure("transition", cause); }
       }
@@ -324,6 +333,14 @@ export function make_livemap_transition_controller(
         }
       };
     },
+    captureManagementPosition() {
+      const generation = managementGeneration;
+      return () => {
+        if (generation !== managementGeneration) {
+          throw new LiveMapTransitionError("LIVEMAP_MANAGED_MUTATION_REJECTED", "LiveMap management position changed during preparation.");
+        }
+      };
+    },
     claimManagement(owner, schedule): void {
       if (management !== undefined && management.owner !== owner) {
         throw new LiveMapTransitionError(
@@ -332,9 +349,12 @@ export function make_livemap_transition_controller(
         );
       }
       management = Object.freeze({ owner, schedule });
+      managementGeneration += 1;
     },
     releaseManagement(owner): void {
-      if (management?.owner === owner) management = undefined;
+      if (management?.owner !== owner) return;
+      management = undefined;
+      managementGeneration += 1;
     },
     runManaged<T>(owner: object, operation: () => T): T {
       if (management?.owner !== owner) {
