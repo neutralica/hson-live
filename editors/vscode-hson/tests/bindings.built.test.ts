@@ -23,6 +23,33 @@ function snapshot(text: string, languageId = "hson", version = 1, uri = "untitle
 }
 const wrap = (body: string) => 'import { Hson } from "hson-live/hson";\nconst doc = Hson.document`' + body + '`;';
 const grammar = await load_hson_grammar(resolve(__dirname, ".."));
+check("maintained operands have the same syntax roles in Query and Document islands", () => {
+  const reference = '?{presentation/activeSlide «id»}';
+  const source = [
+    'import { Hson } from "hson-live";',
+    'const q = Hson.query`<hson:query ' + reference + '>`;',
+    'const p = Hson.document`<p hson:part "Active slide: ' + reference + ' \\u003f{escaped}"/>`;',
+    'const r = Hson.document`<section hson:part data:slide=' + reference + ' "^{slide}"/>`;',
+    'const c = Hson.document`<hson-part at=parts/slide slide:data=' + reference + '/>`;',
+    'const literal = Hson.document`<span "Keep ' + reference + '"/>`;',
+  ].join("\n");
+  const tokens = hson_highlights(grammar, "/workspace/binding.ts", source);
+  const occurrences = [...source.matchAll(/\?\{presentation\/activeSlide «id»\}/g)];
+  for (const occurrence of occurrences.slice(0, -1)) {
+    const start = occurrence.index, end = start + reference.length;
+    assert.deepEqual(tokens.filter(token => token.range.start >= start && token.range.end <= end)
+      .filter(token => source.slice(token.range.start, token.range.end).trim() !== "")
+      .map(token => [source.slice(token.range.start, token.range.end), token.type]), [
+      ["?", "hsonOperator"], ["{", "hsonDelimiter"], ["presentation/activeSlide", "hsonType"],
+      ["«", "hsonDelimiter"], ["id", "hsonProperty"], ["»", "hsonDelimiter"], ["}", "hsonDelimiter"],
+    ]);
+  }
+  const last = occurrences.at(-1)!.index;
+  assert.ok(tokens.some(token => token.type === "hsonString" && token.range.start <= last && token.range.end >= last + reference.length));
+  const escaped = source.indexOf("\\u003f{escaped}");
+  assert.ok(escaped > 0);
+  assert.ok(!tokens.some(token => token.type === "hsonOperator" && token.range.start === escaped));
+});
 check("Part Event literals receive exact cooked-to-host roles only at project-proven occurrences", () => {
   const event = "<hson:event on:pointer:down local:go <>>";
   const quoted = JSON.stringify(event).replace("hson:", "hson\\u003a");

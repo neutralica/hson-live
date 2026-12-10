@@ -106,6 +106,38 @@ test("path lowering respects canonical shape, exact object keys and quote bounda
   }
 });
 
+test("maintained addresses admit optional horizontal and vertical whitespace before a guillemet path", () => {
+  const adjacent = Hson.query`<hson:query ?{items/selected«value»}>`;
+  const tabbed = Hson.query`<hson:query ?{items/selected	«value»}>`;
+  const spaced = Hson.query`<hson:query ?{items/selected  «value»}>`;
+  const split = Hson.query`<hson:query ?{items/selected
+«value»}>`;
+  const map = hsonLiveMap.create({
+    input: { json: { value: 7 } }, items: { queries: { selected: Hson.query`<hson:query ?{input}>` } },
+    output: { queries: { adjacent, tabbed, spaced, split } },
+  });
+  for (const name of ["adjacent", "tabbed", "spaced", "split"]) assert.equal(map.queries.read("output/" + name)?.scalar(), 7);
+  assert.throws(() => Hson.query`<hson:query ?{input [value]}>`, /maintained reference/);
+  assert.throws(() => Hson.query`<hson:query ?{items /selected «value»}>`, /maintained reference/);
+});
+
+test("nested Parts forward direct maintained scalar operands without rescanning the result", () => {
+  const map = hsonLiveMap.create({
+    input: { json: { label: "?{unbound}", amount: 7 } },
+    parts: { parts: {
+      wrapper: { kind: "document", document: Hson.document`<main hson:part <hson-part at=parts/leaf label:str=?{input«label»} amount:num=?{input «amount»}/>/>` },
+      leaf: { kind: "document", document: Hson.document`<p hson:part str:l=%{label} num:n=%{amount} "^{l}:^{n}"/>` },
+    } },
+    page: { document: Hson.document`<hson-part at=parts/wrapper/>` },
+  });
+  assert.match(map.doc.must("page").render(), /\?\{unbound\}:7/);
+  map.data.must("input").at(["amount"]).set(8);
+  map.data.must("input").at(["label"]).set("^{alsoUnbound}");
+  assert.match(map.doc.must("page").render(), /\^\{alsoUnbound\}:8/);
+  assert.throws(() => map.data.must("input").at(["amount"]).replace("8"), /does not satisfy num/);
+  assert.equal(map.data.must("input").at(["amount"]).snap(), 8);
+});
+
 test("pick selects the first match in canonical order and uses exact scalar equality", () => {
   const any = Hson.query`<hson:query data:items=?{state «objects»} num:expected=?{state «desired»}
     <pick for::ix=^{items} where={expected IS expected}>>`;

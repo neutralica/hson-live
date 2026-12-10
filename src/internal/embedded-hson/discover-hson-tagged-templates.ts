@@ -209,6 +209,7 @@ export type HsonTaggedTemplateDiscoveryResult = Readonly<{
   /** Recovered Event editing regions, excluded from complete-source admission. */
   incompleteEvents: readonly (HsonTaggedTemplateSource | InterpolatedEmbeddedHsonTemplate)[];
   incompleteSchemas: readonly HsonTaggedTemplateSource[];
+  incompleteQueries: readonly HsonTaggedTemplateSource[];
 }>;
 
 export function create_hson_source_program(
@@ -880,6 +881,7 @@ export function discover_hson_tagged_templates(
     interpolated: Object.freeze([]),
     incompleteEvents: Object.freeze([]),
     incompleteSchemas: Object.freeze([]),
+    incompleteQueries: Object.freeze([]),
   });
   if (typeof fileName !== "string"
     || typeof hostText !== "string"
@@ -900,6 +902,7 @@ export function discover_hson_tagged_templates(
   const interpolated: InterpolatedEmbeddedHsonTemplate[] = [];
   const incompleteEvents: (HsonTaggedTemplateSource | InterpolatedEmbeddedHsonTemplate)[] = [];
   const incompleteSchemas: HsonTaggedTemplateSource[] = [];
+  const incompleteQueries: HsonTaggedTemplateSource[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isTaggedTemplateExpression(node)) {
       const tag = hson_authoring_tag(ts, node);
@@ -976,9 +979,10 @@ export function discover_hson_tagged_templates(
               bodyRange: { start: bodyRange.start, end: templateRange.end } });
           }
         }
-        if (!discovered && tag.kind === "schema" && ts.isNoSubstitutionTemplateLiteral(node.template)
+        if (!discovered && (tag.kind === "schema" || tag.kind === "query") && ts.isNoSubstitutionTemplateLiteral(node.template)
           && node.template.isUnterminated && hostText[templateRange.start] === "`") {
-          incompleteSchemas.push({ authoringKind: "schema", fileName, hostText, tagRange, templateRange,
+          const incomplete = tag.kind === "query" ? incompleteQueries : incompleteSchemas;
+          incomplete.push({ authoringKind: tag.kind, fileName, hostText, tagRange, templateRange,
             bodyRange: { start: bodyRange.start, end: templateRange.end } });
         }
       }
@@ -991,5 +995,6 @@ export function discover_hson_tagged_templates(
     interpolated: Object.freeze(interpolated),
     incompleteEvents: Object.freeze(incompleteEvents),
     incompleteSchemas: Object.freeze(incompleteSchemas),
+    incompleteQueries: Object.freeze(incompleteQueries),
   });
 }

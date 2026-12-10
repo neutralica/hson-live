@@ -396,6 +396,39 @@ check("structured arguments normalize bindings, diagnose conflicts and keep lite
   const forwarding = '{ x: {kind:"document", document:Hson.document`<p hson:part data:slide="%{slide}" <hson-part at="child" payload:data="^{slide.details}"/>/>`}, child:{kind:"document",document:Hson.document`<b hson:part data:payload="%{payload}" "^{payload.title}"/>`} }';
   assert.deepEqual(inspect(application('<hson-part lib="components" at="x" slide:data="<details <title \\\"ok\\\">>"/>', forwarding)).codes, []);
 });
+check("maintained Part input has its own role and preserves literal validation", () => {
+  const fixture = (attrs: string, receiving = 'data:local=%{slide} "^{local.title}"', data = '{ title: "active" }') =>
+    imports + 'const activeSlide = Hson.query`<hson:query ?{input}>`;\n'
+    + 'const loc = maps.create({ input: { json: ' + data + ' }, presentation: { queries: { activeSlide } },'
+    + ' components: { parts: { slide: { kind: "document", document: Hson.document`<section hson:part '
+    + receiving + '/>` } } }, page: { document: Hson.document`<main <hson-part at=components/slide ' + attrs + '/>/>` } });';
+  const canonical = 'slide:data=?{presentation/activeSlide}';
+  const good = inspect(fixture(canonical));
+  assert.deepEqual(good.codes, []);
+  const operand = good.facts.documents.flatMap(document => document.connectors.flatMap(connector => connector.attributes))
+    .find(attribute => attribute.name === 'slide:data')!;
+  assert.equal(operand.dynamicValue, true);
+  assert.equal(operand.maintainedReference?.member, 'activeSlide');
+  assert.deepEqual(inspect(fixture(canonical, undefined, 'dynamic')).codes, [], 'unknown maintained source must remain opaque');
+  assert.deepEqual(inspect(fixture('slide:data="<>"')).codes, []);
+  for (const literal of ['slide:data="invalid"', 'slide:data="?{presentation/activeSlide}"']) {
+    assert.deepEqual(inspect(fixture(literal)).codes, ['HSON_PART_DATA_INVALID']);
+  }
+  assert.deepEqual(inspect(fixture('slide:num=?{presentation/activeSlide}', 'num:local=%{slide} "^{local}"')).codes,
+    ['HSON_PART_ARGUMENT_INVALID']);
+  assert.deepEqual(inspect(fixture('slide:num=?{presentation/activeSlide}', 'num:local=%{slide} "^{local}"', '7')).codes, []);
+  const doc = inspect(fixture('slide:doc=?{presentation/activeSlide}', 'doc:local=%{slide} <hson-part ^{local}/>'));
+  assert.deepEqual(doc.codes, ['HSON_PART_ARGUMENT_INVALID']);
+  assert.match(doc.diagnostics[0]!.message, /cannot initialize a Document argument/);
+  const editorHost = { ...host };
+  const editor = create_schema_language_service(ts, ts.createLanguageService(editorHost), editorHost, file('tsconfig.json'));
+  try {
+    edit('app.ts', fixture('slide:data="invalid"'));
+    assert.equal(editor.getSemanticDiagnostics(file('app.ts')).filter(diagnostic => diagnostic.code === 95002).length, 1);
+    edit('app.ts', fixture(canonical));
+    assert.equal(editor.getSemanticDiagnostics(file('app.ts')).filter(diagnostic => diagnostic.code === 95002).length, 0);
+  } finally { editor.dispose(); }
+});
 check("legacy direction diagnostics identify receiving declarations and sending argument names", () => {
   for (const kind of ['data', 'doc']) {
     const content = kind === 'data' ? '"^{local}"' : '<hson-part ^{local}/>';

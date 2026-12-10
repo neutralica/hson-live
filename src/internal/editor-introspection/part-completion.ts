@@ -7,7 +7,7 @@ import type { HsonGrammarCheckpoint } from "../../api/transform/parsers/tokenize
 import { decode_hson_content_string } from "../../core/hson-content-string.js";
 import { split_attrs_meta } from "../../api/transform/utils/hson-utils/split-attrs-meta.js";
 import { PART_DECLARATION, PART_OPTIONAL, PART_QUALIFIERS, is_part_scalar_qualifier, has_part_reference, is_part_iterator_attribute, is_part_parameter_name, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_placeholder_placement_issue, scan_part_reference } from "../part-placeholder.js";
-import { part_source_bindings_at, type PartSourceFacts, type PartDocumentSource, type PartLocalSource } from "../hson-schema/part-source.js";
+import { part_serialized_argument, part_source_bindings_at, type PartSourceFacts, type PartDocumentSource, type PartLocalSource } from "../hson-schema/part-source.js";
 import { OBJECT_VALUE, project_ordered_data, schema_object_member, type SchemaDataPath } from "../hson-schema/data-projection.js";
 import type { PartDataSchemaEvidence } from "../hson-schema/part-source.js";
 import { part_data_contexts, part_data_projection, part_data_context_description } from "./part-data-evidence.js";
@@ -118,8 +118,9 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
                 + ":\n" + contexts.map(caller => part_data_context_description(caller, selectors)).join("\n"));
             }
           }
-          if (argument === undefined || !("value" in argument) || argument.value === undefined) continue;
-          try { for (const path of data_paths(project_ordered_data(admit_data_source(argument.value), origin.path), declaration.name)) add(path, 0, false); }
+          const source = argument === undefined || !("dynamicValue" in argument || "value" in argument) ? undefined : part_serialized_argument(argument);
+          if (source === undefined) continue;
+          try { for (const path of data_paths(project_ordered_data(admit_data_source(source), origin.path), declaration.name)) add(path, 0, false); }
           catch { /* Invalid or dynamic inputs provide no shape evidence. */ }
         }
       }

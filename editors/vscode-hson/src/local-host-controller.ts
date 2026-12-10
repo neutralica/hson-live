@@ -74,6 +74,10 @@ export class LocalHostController {
     return this.#snapshot;
   }
 
+  get hasChild(): boolean {
+    return this.#child !== undefined;
+  }
+
   start(project: ResolvedLocalHostProject): Promise<LocalHostSnapshot> {
     if (project.projectId !== this.projectId) return Promise.reject(new Error(`Local-host controller ${this.projectId} cannot start project ${project.projectId}.`));
     if (this.#snapshot.state === "running") return Promise.resolve(this.#snapshot);

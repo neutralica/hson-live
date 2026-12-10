@@ -22,6 +22,7 @@ export class LocalHostExtensionManager implements vscode.Disposable {
   readonly #projects = new Map<string, ManagedProject>();
   readonly #builds = new Map<string, BuildWork>();
   readonly #saves = new ManualSaveTracker();
+  #outputSource: { folder: vscode.WorkspaceFolder; channel: "stdout" | "stderr"; label: string; partial: boolean } | undefined;
   #disposed = false;
   #disposePromise: Promise<void> | undefined;
 
@@ -210,12 +211,17 @@ export class LocalHostExtensionManager implements vscode.Disposable {
   async #build(folder: vscode.WorkspaceFolder, work: BuildWork): Promise<void> {
     const command = vscode.workspace.getConfiguration("hson.localHost", folder.uri).get<string>("buildCommand", "").trim();
     if (command === "") return;
+    this.#finishApplicationOutput();
     this.#output.appendLine(`[${folder.name}:build] ${command}`);
     await new Promise<void>((resolveBuild, rejectBuild) => {
       const child = spawn(command, { cwd: folder.uri.fsPath, shell: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
       work.child = child;
-      child.stdout?.on("data", chunk => this.#output.append(String(chunk)));
-      child.stderr?.on("data", chunk => this.#output.append(String(chunk)));
+      const output = (chunk: Buffer) => {
+        this.#finishApplicationOutput();
+        this.#output.append(String(chunk));
+      };
+      child.stdout?.on("data", output);
+      child.stderr?.on("data", output);
       let settled = false;
       const finish = (error?: Error): void => {
         if (settled) return;
@@ -296,6 +302,26 @@ export class LocalHostExtensionManager implements vscode.Disposable {
     await this.#disposePromise;
   }
 
+  #finishApplicationOutput(): void {
+    if (this.#outputSource?.partial) this.#output.append("\n");
+    this.#outputSource = undefined;
+  }
+
+  #writeApplicationOutput(folder: vscode.WorkspaceFolder, channel: "stdout" | "stderr", text: string): void {
+    if (text.length === 0) return;
+    const other = [...this.#projects.values()].filter(project => project.folder !== folder
+      && project.controller.hasChild);
+    const name = other.some(project => project.folder.name === folder.name) ? folder.uri.fsPath : folder.name;
+    const label = other.length > 0 ? `[${name}${channel === "stderr" ? ":stderr" : ""}] ` : channel === "stderr" ? "[stderr] " : "";
+    if (this.#outputSource?.folder === folder && this.#outputSource.channel === channel && this.#outputSource.label === label) {
+      this.#output.append(text);
+    } else {
+      this.#finishApplicationOutput();
+      this.#output.append(label + text);
+    }
+    this.#outputSource = { folder, channel, label, partial: !text.endsWith("\n") };
+  }
+
   #managed(folder: vscode.WorkspaceFolder): ManagedProject {
     const key = folder.uri.toString();
     const existing = this.#projects.get(key);
@@ -303,11 +329,14 @@ export class LocalHostExtensionManager implements vscode.Disposable {
     const controller = new LocalHostController(key, {
       runnerPath: this.#context.asAbsolutePath("dist/local-host-runner.cjs"),
       output: (channel, text) => {
-        const prefix = channel === "stdout" ? "stdout" : channel === "stderr" ? "stderr" : "host";
-        this.#output.append(`[${folder.name} — ${folder.uri.fsPath}:${prefix}] ${text}`);
+        if (channel === "lifecycle") {
+          this.#finishApplicationOutput();
+          this.#output.append(`[${folder.name}:host] ${text}`);
+        } else this.#writeApplicationOutput(folder, channel, text);
       },
       onState: () => this.#updatePresentation(),
       onFailure: (failure, startup, primary) => {
+        this.#finishApplicationOutput();
         this.#output.appendLine(`[${folder.name} — ${folder.uri.fsPath}:failure:${failure.phase}] ${local_host_error_details(failure.evidence)}`);
         // Startup is presented by the shared flush after its revision check.
         // Runtime events have no pending startup rejection to report them.
@@ -445,7 +474,10 @@ export class LocalHostExtensionManager implements vscode.Disposable {
   #reportError(error: unknown, folder: vscode.WorkspaceFolder): void {
     if (this.#disposed) return;
     const evidence = error instanceof LocalHostFailure ? error.evidence : capture_local_host_error(error);
-    if (!(error instanceof LocalHostFailure)) this.#output.appendLine(`[${folder.name} — ${folder.uri.fsPath}:failure] ${local_host_error_details(evidence)}`);
+    if (!(error instanceof LocalHostFailure)) {
+      this.#finishApplicationOutput();
+      this.#output.appendLine(`[${folder.name} — ${folder.uri.fsPath}:failure] ${local_host_error_details(evidence)}`);
+    }
     this.#work(folder).failed = true;
     this.#updatePresentation();
     const summary = local_host_error_summary(evidence);

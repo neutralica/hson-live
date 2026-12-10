@@ -1,6 +1,7 @@
 import { event_argument_references, missing_native_event_binding, type AuthoredEventArgument } from "./authored-events.js";
 import { native_event_family } from "./event-argument-plan.js";
-import { part_scalar_operand, part_scalar_source_possible } from "./part-scalar.js";
+import { whole_maintained_reference } from "./maintained-reference.js";
+import { part_scalar_argument_operand, part_scalar_source_possible } from "./part-scalar.js";
 import { copy_part_literal_sigils, part_bare_operand, part_literal_sigils } from "./part-scalar-source.js";
 import type { HsonNode, Primitive } from "../core/types.js";
 import { ROOT_TAG, STR_TAG } from "../core/constants.js";
@@ -315,17 +316,12 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
     scalarArgument(value, node, kind, attribute) {
       try {
         const literal = part_literal_sigils(node.$_attrs, attribute);
-        if (kind === "str" && typeof value === "string" && value.includes("?{")) {
-          const references = part_scoped_text_references(value, literal);
-          if (references.some(reference => "library" in reference)) {
-            for (const reference of references) if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);
-            return;
-          }
-        }
-        const operand = part_scalar_operand(kind, value, literal, !part_bare_operand(node.$_attrs, attribute));
+        const bare = part_bare_operand(node.$_attrs, attribute);
+        if (whole_maintained_reference(value, bare) !== undefined) return;
+        const operand = part_scalar_argument_operand(kind, value, literal, !bare);
         if (operand.kind === "reference") observe(operand.reference, node, "forwarding", kind, attribute);
         else if (operand.kind === "interpolation") for (const reference of operand.references) {
-          observe(reference, node, "value", undefined, attribute);
+          if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);
         }
       } catch (cause) {
         if (report === undefined) throw cause;

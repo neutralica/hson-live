@@ -9,6 +9,7 @@ import { interpolation_site, raw_hson_template_literal } from "../../../src/inte
 import { annotated_data_schema_source, resolve_hson_schema_annotation } from "../../../src/internal/hson-schema/schema-annotation.js";
 import type { DiscoveredHsonSchemaDeclaration } from "../../../src/internal/hson-schema/schema-discovery.js";
 import { schema_reference_completion } from "./hson-schema-symbols.js";
+import { query_header_checkpoint } from "./structural-editing.js";
 import type { HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { collect_part_source_facts, part_write_context, type PartSourceFacts } from "../../../src/internal/hson-schema/part-source.js";
 
@@ -51,7 +52,7 @@ export class HsonEditorCompletionCache {
         if (oldest !== undefined) this.documents.delete(oldest);
       }
     }
-    const site = [...cached.discovery.interpolated, ...cached.discovery.sources, ...cached.discovery.incompleteEvents, ...cached.discovery.incompleteSchemas]
+    const site = [...cached.discovery.interpolated, ...cached.discovery.sources, ...cached.discovery.incompleteEvents, ...cached.discovery.incompleteSchemas, ...cached.discovery.incompleteQueries]
       .filter(source => offset >= source.bodyRange.start && offset <= source.bodyRange.end)
       .sort((a, b) => a.bodyRange.end - a.bodyRange.start - (b.bodyRange.end - b.bodyRange.start))[0];
     if (site === undefined || site.authoringKind === "event" || site.authoringKind === "document") {
@@ -88,7 +89,17 @@ export class HsonEditorCompletionCache {
         return start === undefined || end === undefined ? undefined : { start, end };
       }, source => source.replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{"));
     }
-    if (site.authoringKind === "query") return [];
+    if (site.authoringKind === "query") {
+      if ("substitutionRanges" in site) return [];
+      const literal = raw_hson_template_literal(text, site.bodyRange);
+      const checkpoint = query_header_checkpoint(literal.raw, literal.boundaries.indexOf(offset));
+      if (checkpoint === undefined) return [];
+      const start = literal.boundaries[checkpoint.range.start], end = literal.boundaries[checkpoint.range.end];
+      return start === undefined || end === undefined ? [] : [{
+        range: { start, end },
+        candidate: { label: checkpoint.name, kind: "syntax", insertText: checkpoint.name, detail: "Hson Query", sortText: "0000" },
+      }];
+    }
     const interpolated = cached.discovery.interpolated.find(source => source === site);
     if (site.authoringKind === "schema") {
       if (interpolated !== undefined) return [];

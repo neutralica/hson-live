@@ -291,6 +291,10 @@ export function part_reference_checkpoint(value: string, cursor: number): Readon
   return undefined;
 }
 
+export function is_part_maintained_operand(tag: string, name: string): boolean {
+  return tag.toLowerCase() === "hson-part" && part_argument_name(name) !== undefined || is_part_receiving_attribute(tag, name);
+}
+
 /** contentTags are the owners of enclosing content, excluding an attribute's own element. */
 export function part_placeholder_placement_issue(contentTags: readonly string[], attribute?: Readonly<{ name: string; value: unknown }>, tag?: string): string | undefined {
   if (contentTags.some(tag => ["script", "style"].includes(tag.toLowerCase()))) return "Part placeholders in script/style content are unsupported.";

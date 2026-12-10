@@ -1,5 +1,5 @@
 import { scan_maintained_reference } from "../../../internal/maintained-reference.js";
-import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_scalar_argument, part_argument_name, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references, escape_open_part_reference } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -138,9 +138,7 @@ function classifyAttributeOperand(source: string, start: number,
     const end = reference?.end ?? start;
     const boundary = end === source.length || isHsonTrivia(source[end]!) || source.startsWith("/>", end)
       || source.startsWith("//", end) || source[end] === '"' || source[end] === "<";
-    const governed = tag === undefined || name !== undefined && (
-      tag.toLowerCase() === "hson-part" && part_argument_name(name)?.kind !== undefined
-      || is_part_receiving_attribute(tag, name));
+    const governed = tag === undefined || name !== undefined && is_part_maintained_operand(tag, name);
     if (reference !== undefined && boundary && governed) return { kind: "reference", end };
     return { kind: "invalid", end: reference?.end ?? start + 2, code: "HSON_PART_REFERENCE_INVALID",
       message: "Expected one maintained reference in a governed Part operand." };

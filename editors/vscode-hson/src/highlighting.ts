@@ -1,3 +1,4 @@
+import { structural_maintained_references } from "./structural-editing.js";
 import { tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { observe_authored_query } from "../../../src/internal/authored-queries.js";
 import { authored_event_completion_checkpoint } from "../../../src/internal/hson-declarative.js";
@@ -153,12 +154,33 @@ function schema_highlights(grammar: IGrammar, body: string, prefixLength = body.
 function query_highlights(body: string, prefixLength: number): readonly HsonHighlight[] {
   const literal = raw_hson_template_literal(body, { start: 0, end: prefixLength });
   return observe_authored_query(literal.raw).flatMap(({ role, start, end }) => {
+    if (role === "reference") return [];
     const a = literal.boundaries[start], b = literal.boundaries[end];
     if (a === undefined || b === undefined) return [];
-    const type: HsonTokenType = role === "operator" ? "hsonOperator" : role === "local" ? "hsonProperty"
-      : role === "reference" ? "hsonType" : "hsonKeyword";
+    const type: HsonTokenType = role === "operator" ? "hsonOperator" : role === "local" ? "hsonProperty" : "hsonKeyword";
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, scopes: [], modifiers: [] }));
   });
+}
+
+function maintained_highlights(body: string, mode: "query" | "document", holes: readonly HostSourceRange[]): HsonHighlight[] {
+  const tokens: HsonHighlight[] = [];
+  const add = (start: number, end: number, type: HsonTokenType) => {
+    for (const range of physical_line_ranges(body, { start, end })) tokens.push({ range, type, scopes: [], modifiers: [] });
+  };
+  for (const reference of structural_maintained_references(body, mode, holes)) {
+    const { start, end, addressStart, addressEnd, pathStart, pathOpenEnd, pathClose, pathCloseEnd, closingStart } = reference;
+    if (closingStart === undefined) continue;
+    add(start, start + 1, "hsonOperator");
+    add(start + 1, addressStart, "hsonDelimiter");
+    add(addressStart, addressEnd, "hsonType");
+    if (pathOpenEnd !== undefined && pathClose !== undefined && pathCloseEnd !== undefined) {
+      add(pathStart, pathOpenEnd, "hsonDelimiter");
+      add(pathOpenEnd, pathClose, "hsonProperty");
+      add(pathClose, pathCloseEnd, "hsonDelimiter");
+    }
+    add(closingStart, end, "hsonDelimiter");
+  }
+  return tokens;
 }
 
 type HighlightDiscovery = Pick<BindingSnapshot, "tags" | "calls" | "eventHighlights">;
@@ -183,6 +205,7 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
   const islands = [...tags.sources.map(source => ({ source, holes: noHoles })),
     ...interpolated,
     ...tags.incompleteSchemas.map(source => ({ source, holes: noHoles })),
+    ...tags.incompleteQueries.map(source => ({ source, holes: noHoles })),
     ...tags.incompleteEvents.map(source => ({ source, incomplete: true, holes: "substitutionRanges" in source ? source.substitutionRanges : noHoles })),
     ...calls.interpolated.map(source => ({ source, holes: source.substitutionRanges }))];
   for (const island of islands) {
@@ -208,13 +231,15 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
     // The observer stops at the first real JS hole. The lexical fallback can
     // still color subsequent literal portions, with all holes omitted from output.
     const prefixLength = (holes[0]?.start ?? source.bodyRange.end) - source.bodyRange.start;
-    const tokens = kind === "schema" ? schema_highlights(grammar, body, prefixLength)
-      : kind === "query" ? query_highlights(body, prefixLength)
-      : kind !== "event" ? hson_literal_highlights(grammar, body) : reuseEvent === undefined
+    let tokens = kind === "schema" ? schema_highlights(grammar, body, prefixLength)
+      : kind !== "event" ? hson_literal_highlights(grammar, body, kind !== "query") : reuseEvent === undefined
       ? event_highlights(grammar, body, prefixLength)
       : reuseEvent(JSON.stringify(["incomplete" in island, holes.map(hole => [
         hole.start - source.bodyRange.start, hole.end - source.bodyRange.start,
       ]), body]), () => event_highlights(grammar, body, prefixLength));
+    if (kind === "query") tokens = overlay_binding_highlights(tokens, query_highlights(body, prefixLength));
+    if (kind === "query" || kind === "document") tokens = overlay_binding_highlights(tokens, maintained_highlights(body, kind,
+      holes.map(hole => ({ start: hole.start - source.bodyRange.start, end: hole.end - source.bodyRange.start }))));
     for (const token of tokens) {
       let start = source.bodyRange.start + token.range.start;
       const end = source.bodyRange.start + token.range.end;

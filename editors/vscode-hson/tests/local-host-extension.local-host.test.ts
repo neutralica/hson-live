@@ -141,9 +141,15 @@ appendFileSync("builds.txt", "finish " + revision + "\\n");`);
       await manager.stop(folder.uri);
     }
     buildCommand = undefined;
-    writeFileSync(app, valid);
+    const beforeStdout = output.length;
+    writeFileSync(app, `process.stdout.write("first app line\\n"); process.stdout.write("second app line\\n"); ${valid}`);
     assert.equal(await manager.start(folder.uri), true);
     assert.equal(states.at(-1), "running");
+    await waitFor(() => output.slice(beforeStdout).join("").includes("second app line"));
+    const stdout = output.slice(beforeStdout).join("");
+    assert.match(stdout, /(?:^|\n)first app line\nsecond app line\n/);
+    assert.doesNotMatch(stdout, /:stdout\]/);
+    assert.match(stdout, /:host\] Starting .* with /);
     const beforeAutoSave = output.length;
     writeFileSync(app, invalid);
     save(2); save(3);
@@ -492,8 +498,10 @@ appendFileSync("builds.txt", "finish " + revision + "\\n");`);
     // Most-specific folder first, as VS Code workspace resolution behaves.
     folders.unshift(second);
     configurations.set(second.uri.toString(), { ...settings, buildCommand: `"${process.execPath}" -e "process.exit(0)"` });
-    writeFileSync(join(secondRoot, "dist/app.mjs"), serving("second"));
+    const beforeConcurrentOutput = output.length;
+    writeFileSync(join(secondRoot, "dist/app.mjs"), 'console.log("second app ready"); ' + serving("second"));
     assert.equal(await manager.start(second.uri), true);
+    await waitFor(() => output.slice(beforeConcurrentOutput).join("").includes("[second] second app ready"));
     activeDocument = { uri: uri(join(secondRoot, "src/app.ts")) } as vscode.TextDocument;
     const secondUrl = manager.currentUrl, secondPid = Number(await served("/pid"));
     activeDocument = document;

@@ -1,10 +1,11 @@
 import type { Primitive } from "../core/types.js";
-import { part_placeholder_matches, type PartReference, type PartScalarQualifier } from "./part-placeholder.js";
+import type { AuthoredReference } from "./maintained-reference.js";
+import { part_scoped_text_references, part_placeholder_matches, type PartReference, type PartScalarQualifier } from "./part-placeholder.js";
 
-type PartScalarOperand =
+type PartScalarOperand<InterpolationReference = PartReference> =
   | Readonly<{ kind: "literal"; value: string | number }>
   | Readonly<{ kind: "reference"; reference: PartReference }>
-  | Readonly<{ kind: "interpolation"; text: string; references: readonly PartReference[] }>;
+  | Readonly<{ kind: "interpolation"; text: string; references: readonly InterpolationReference[] }>;
 
 /** Classify authored text only. A resolved value never re-enters this grammar. */
 export function part_scalar_operand(kind: PartScalarQualifier, text: unknown, literalSigils?: ReadonlySet<number>, quoted = false): PartScalarOperand {
@@ -20,6 +21,16 @@ export function part_scalar_operand(kind: PartScalarQualifier, text: unknown, li
   const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\s\S])/.test(text) ? Number(text) : NaN;
   if (!Number.isFinite(number)) throw new TypeError("Part :num requires a quoted finite JSON number or a whole numeric reference.");
   return { kind: "literal", value: number };
+}
+
+/** A quoted string argument can render both maintained and ordinary Part references. */
+export function part_scalar_argument_operand(kind: PartScalarQualifier, text: unknown,
+  literalSigils?: ReadonlySet<number>, quoted = false): PartScalarOperand<PartReference | AuthoredReference> {
+  if (kind === "str" && quoted && typeof text === "string" && text.includes("?{")) {
+    const references = part_scoped_text_references(text, literalSigils);
+    if (references.some(reference => "library" in reference)) return { kind: "interpolation", text, references };
+  }
+  return part_scalar_operand(kind, text, literalSigils, quoted);
 }
 
 export function is_part_scalar_value(kind: PartScalarQualifier, value: unknown): value is string | number {

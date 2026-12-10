@@ -1,6 +1,10 @@
 import { action_args_keys_valid, action_args_schema_is_data } from "../action-args.js";
 import { ANY_DATA, compiled_hson_schema_of } from "../../api/schema/hson-schema.js";
-import { part_scalar_operand } from "../part-scalar.js";
+import { whole_maintained_reference, type AuthoredReference } from "../maintained-reference.js";
+import { capture_query_collection, QUERY_MAX_MEMBERS, type AuthoredQueryMember } from "../../api/livemap/livemap.queries.js";
+import { parse_canonical_hson_data } from "../../core/hson-data-canonical-codec.js";
+import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
+import { part_scalar_argument_operand } from "../part-scalar.js";
 import { decode_part_string_sigils, part_bare_operand, part_literal_sigils } from "../part-scalar-source.js";
 import { event_argument_references, standalone_event_reference_issue, type AuthoredEventReference } from "../authored-events.js";
 import type { PartEvent } from "../part-events.js";
@@ -97,11 +101,17 @@ export type PartConnectorSource = Readonly<{
   attributes: readonly Readonly<{ name: string; value?: string; nameLocation: PartSourceLocation; valueLocation?: PartSourceLocation;
     dynamicValue?: true;
     scalarIssue?: string;
+    maintainedReference?: AuthoredReference;
     /** Decoded authored coordinates, never an already resolved static value. */
     referencedValue?: Readonly<{ text: string; references: readonly PartReference[] }>;
     dataSchema?: CompiledHsonSchema;
     dataEvidence?: PartDataSchemaEvidence }>[];
 }>;
+/** Serialized input is established by the authored operand's role, not its decoded spelling. */
+export function part_serialized_argument(attribute: PartConnectorSource["attributes"][number] | undefined): string | undefined {
+  return attribute?.dynamicValue === true ? undefined : attribute?.value;
+}
+
 /** Static projection only: opaque coordinate values never establish selection. */
 export function part_source_coordinates(connector: PartConnectorSource, enclosingLibrary?: string): ReturnType<typeof part_coordinates> | undefined {
   const fields = (name: string) => connector.attributes.filter(attribute => attribute.name === name);
@@ -159,6 +169,8 @@ export type PartLibrarySource = Readonly<{
     knownWriteTarget: boolean;
     contractSource?: PartDocumentSource }>[];
   memberCompleteness: Completeness;
+  initialRoot?: HsonNode;
+  initialQueries?: readonly AuthoredQueryMember[];
 }>;
 export type PartSourceBatch = Readonly<{
   call: ts.CallExpression;
@@ -822,9 +834,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               const kind = argument?.kind;
               if (is_part_scalar_qualifier(kind)) {
                 try {
-                  const operand = part_scalar_operand(kind, value, attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined, attr.value?.quoted === true);
+                  if (whole_maintained_reference(value, attr.value?.quoted === false) !== undefined) continue;
+                  const operand = part_scalar_argument_operand(kind, value, attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined, attr.value?.quoted === true);
                   if (operand.kind === "reference") observeUses(value, range, "attribute", kind, [operand.reference]);
-                  else if (operand.kind === "interpolation") observeUses(value, range, "attribute", undefined, operand.references);
+                  else if (operand.kind === "interpolation") observeUses(value, range, "attribute", undefined,
+                    operand.references.filter((reference): reference is PartReference => "namespace" in reference));
                 } catch { /* The connector's value evidence owns this diagnostic. */ }
               } else observeUses(value, range, "attribute", kind === "scalar" ? undefined : kind);
             }
@@ -845,19 +859,25 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               ? producer.template.templateSpans[directSlots[0]!.substitution]?.expression : undefined;
             const schema = dataSchema(expression, true);
             const kind = argument?.kind;
+            const literalSigils = attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined;
+            const maintainedReference = argument === undefined || attr.value?.direct === true ? undefined
+              : whole_maintained_reference(value, attr.value?.quoted === false);
+            const structured = kind === "data" || kind === "doc";
             let scalarIssue: string | undefined, scalarLiteral: boolean | undefined;
-            if (is_part_scalar_qualifier(kind) && attr.value?.direct !== true) {
+            if (is_part_scalar_qualifier(kind) && attr.value?.direct !== true && maintainedReference === undefined) {
               try {
-                scalarLiteral = part_scalar_operand(kind, value, attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined, attr.value?.quoted === true).kind === "literal";
+                scalarLiteral = part_scalar_argument_operand(kind, value, literalSigils, attr.value?.quoted === true).kind === "literal";
               } catch (cause) { scalarIssue = cause instanceof Error ? cause.message : String(cause); }
             }
-            const dynamicValue: true | undefined = !reservedStyle && (attr.value?.direct === true
-              || typeof value === "string" && (scalarLiteral === undefined ? has_part_reference(value) : !scalarLiteral)) ? true : undefined;
+            const dynamicValue: true | undefined = !reservedStyle && (attr.value?.direct === true || maintainedReference !== undefined
+              || typeof value === "string" && (structured ? !literalSigils?.has(0) && whole_part_reference(value) !== undefined
+                : scalarLiteral === undefined ? has_part_reference(value) : !scalarLiteral)) ? true : undefined;
             const references = attr.value?.direct !== true && typeof value === "string" && (attr.name === "at" || attr.name === "lib")
               && has_part_reference(value) ? part_placeholder_matches(value) : undefined;
             return [{ name: attr.name, nameLocation: name, ...(valueRange === undefined ? {} : { valueLocation: valueRange }),
               ...(dynamicValue === undefined ? {} : { dynamicValue }),
               ...(scalarIssue === undefined ? {} : { scalarIssue }),
+              ...(maintainedReference === undefined ? {} : { maintainedReference }),
               ...(references === undefined || typeof value !== "string" ? {} : { referencedValue: { text: value, references } }),
               ...(schema === undefined ? {} : { dataSchema: schema.schema, dataEvidence: schema }),
               ...(attr.value?.direct === true || typeof value !== "string" || dynamicValue === true && (argument === undefined || argument.kind === "scalar" || is_part_scalar_qualifier(kind)) ? {} : { value }) }];
@@ -1038,7 +1058,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             inspect: true,
             scalarArgument(value, node, kind, attribute) {
               try {
-                const operand = part_scalar_operand(kind, value, part_literal_sigils(node.$_attrs, attribute), !part_bare_operand(node.$_attrs, attribute));
+                const bare = part_bare_operand(node.$_attrs, attribute);
+                if (whole_maintained_reference(value, bare) !== undefined) { count(node, 1); return; }
+                const operand = part_scalar_argument_operand(kind, value, part_literal_sigils(node.$_attrs, attribute), !bare);
                 if (operand.kind !== "literal") count(node, operand.kind === "reference" ? 1 : operand.references.length);
               } catch { /* The analyzer already reported the invalid operand. */ }
             },
@@ -1273,13 +1295,48 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               && evidence.members.every(member => observedMembers.some(observed => observed.name === member.key))) memberCompleteness = "complete";
             const documentEvidence = body === undefined ? undefined : qualifiedLibrary
               ? alternatives(body, undefined, libraryWork, definition.depth + 2) : alternatives(body);
+            const data = family === "data" && qualifiedLibrary
+              ? sources.candidates((own.get("json") ?? own.get("hson"))!, own.has("json") ? "json" : "data", libraryWork, definition.depth + 2) : undefined;
             const producerCertain = family === "parts" ? memberCompleteness === "complete" : family === "document" ? documentEvidence?.certain === true
-              : family === "data" && qualifiedLibrary
-                && sources.candidates((own!.get("json") ?? own!.get("hson"))!, own!.has("json") ? "json" : "data", libraryWork, definition.depth + 2) !== undefined;
+              : data !== undefined;
+            let initialRoot: HsonNode | undefined, initialQueries: readonly AuthoredQueryMember[] | undefined;
+            if (shapeCertain && !incremental && !mayRestore) {
+              const exact = data?.length === 1 ? data[0] : undefined;
+              const querySource = own.size === 1 ? own.get("queries") : undefined;
+              try {
+                if (exact !== undefined) {
+                  const value = "source" in exact ? parse_canonical_hson_data(exact.source)
+                    : "json" in exact ? admit_projected_value(exact.json) : exact.data;
+                  initialRoot = projected_value_to_hson_root(value);
+                }
+                if (querySource !== undefined && entry.name !== undefined) {
+                  const work = libraryWork.fork();
+                  const queryFields = coordinateFields(coordinateRecord(querySource, work, definition.depth + 2), work);
+                  if (queryFields?.complete && queryFields.fields.length <= QUERY_MAX_MEMBERS) {
+                    const declarations: [string, string][] = [];
+                    for (const member of queryFields.fields) {
+                      if (member.name === undefined || member.value === undefined) break;
+                      const node = sources.declarationSource(member.value, undefined, work, definition.depth + 4);
+                      if (node === undefined || !typescript.isTaggedTemplateExpression(node) || !typescript.isPropertyAccessExpression(node.tag)
+                        || node.tag.name.text !== "query" || !typescript.isIdentifier(node.tag.expression)
+                        || !is_official_hson_package_binding(node.tag.expression, "Hson", checker, true, typescript, sources.eligibility(work))) break;
+                      const tagged = hson_tagged_source(typescript, node, "query");
+                      if (tagged === undefined || "substitutionRanges" in tagged) break;
+                      declarations.push([member.name, admit_hson_tagged_source(tagged)]);
+                    }
+                    if (!work.exhausted && declarations.length === queryFields.fields.length) {
+                      initialQueries = capture_query_collection(entry.name, Object.fromEntries(declarations), QUERY_MAX_MEMBERS);
+                    }
+                  }
+                }
+              } catch { /* A source which cannot be admitted supplies no maintained value proof. */ }
+            }
             const library: PartLibrarySource = {
               ...(entry.name === undefined ? {} : { name: entry.name }), declaration: location(entry.declaration),
               ...(entry.declaration.name === undefined ? {} : { nameLocation: location(entry.declaration.name) }), family,
               certainty: shapeCertain && producerCertain ? "certain" : "possible",
+              ...(initialRoot === undefined ? {} : { initialRoot }),
+              ...(initialQueries === undefined ? {} : { initialQueries }),
               members: observedMembers.map(member => ({ name: member.name, declaration: member.declaration,
                 admission: member.qualified ? "qualified" : "unknown", knownWriteTarget: member.knownWriteTarget,
                 certainty: eligible && memberCompleteness === "complete" && collection?.fresh && member.fresh && member.evidence.certain ? "certain" : "possible",

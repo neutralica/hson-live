@@ -412,6 +412,65 @@ async function runTypingConveniences(workspace: string): Promise<void> {
   await vscode.workspace.fs.delete(uri);
 }
 
+async function runQueryProviders(workspace: string): Promise<void> {
+  const uri = vscode.Uri.file(join(workspace, "declarative-schema", "query-authoring.ts"));
+  const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n';
+  const complete = prefix + [
+    'const active = Hson.query`<hson:query ?{input}>`;',
+    'const slide = Hson.document`<p hson:part data:slide=%{slide} "Active: ?{presentation/activeSlide «id»}"/>`;',
+    'const page = Hson.document`<hson-part at=parts/slide slide:data=?{presentation/activeSlide}/>`;',
+    'hsonLiveMap.create({ input: { json: { id: "one" } }, presentation: { queries: { activeSlide: active } }, parts: { parts: { slide: { kind: "document", document: slide } } }, page: { document: page } });',
+  ].join("\n").replace(' «id»}"/>', ' «id»}: ^{slide.id}"/>');
+  const incomplete = prefix + 'const active = Hson.query`<hso`;';
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(incomplete));
+  const document = await vscode.workspace.openTextDocument(uri);
+  const editor = await vscode.window.showTextDocument(document);
+  const replace = (text: string) => editor.edit(edit =>
+    edit.replace(new vscode.Range(0, 0, document.lineCount, 0), text));
+  const diagnostics = () => vscode.languages.getDiagnostics(uri);
+  try {
+    await waitFor(() => diagnostics().some(issue => issue.code === "HSON_QUERY_SOURCE_INVALID"),
+      "Incomplete Query must publish an authored syntax diagnostic");
+    const completion = async (prefixText: string, label: string) => {
+      const at = document.positionAt(document.getText().indexOf(prefixText) + prefixText.length);
+      await waitFor(async () => {
+        const result = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", uri, at);
+        return result?.items.some(item => (typeof item.label === "string" ? item.label : item.label.label) === label
+          && item.detail?.includes("Hson Query")) ?? false;
+      }, "Missing incomplete Query completion " + label);
+    };
+    await completion("<hso", "hson:query");
+    assert.ok(await replace(prefix + 'const active = Hson.query`<hson:query data:rows=?{input} <pi`;'));
+    await completion("<pi", "pick");
+    assert.ok(await replace(complete.replace("slide:data=?{presentation/activeSlide}", 'slide:data="invalid"')));
+    await waitFor(() => diagnostics().some(issue => issue.code === 95002 && issue.message.includes('Invalid serialized data for "slide"')),
+      "Expected malformed literal Data to retain diagnostic 95002");
+    assert.ok(await replace(complete));
+    await waitFor(() => !diagnostics().some(issue => issue.source === "hson-schema" || issue.source === "Hson"),
+      "Complete maintained Part argument must clear Hson diagnostics");
+    const address = complete.indexOf("presentation/activeSlide «id»");
+    await waitFor(async () => {
+      const legend = await vscode.commands.executeCommand<vscode.SemanticTokensLegend>("vscode.provideDocumentSemanticTokensLegend", uri);
+      const tokens = await vscode.commands.executeCommand<vscode.SemanticTokens>("vscode.provideDocumentSemanticTokens", uri);
+      const roles = new Map<number, string>();
+      if (legend === undefined || tokens === undefined) return false;
+      let line = 0, column = 0;
+      for (let index = 0; index < tokens.data.length; index += 5) {
+        const delta = tokens.data[index]!;
+        line += delta;
+        column = (delta ? 0 : column) + tokens.data[index + 1]!;
+        roles.set(document.offsetAt(new vscode.Position(line, column)), legend.tokenTypes[tokens.data[index + 3]!]!);
+      }
+      return roles.get(address - 2) === "hsonOperator" && roles.get(address - 1) === "hsonDelimiter"
+        && roles.get(address) === "hsonType" && roles.get(address + "presentation/activeSlide «".length) === "hsonProperty";
+    }, "Maintained reference roles must reach VS Code's semantic token provider");
+    process.stdout.write("ok - Query completion, incomplete and completed diagnostics, and mapped maintained-reference colors\n");
+  } finally {
+    await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+    await vscode.workspace.fs.delete(uri);
+  }
+}
+
 async function runPartCompletions(workspace: string): Promise<void> {
   const uri = vscode.Uri.file(join(workspace, "declarative-schema", "part-authoring.ts"));
   const producer = vscode.Uri.file(join(workspace, "declarative-schema", "parts.ts"));
@@ -1659,6 +1718,35 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
 
   const data = prefix + 'const page = Hson.data';
   const doc = prefix + 'const page = Hson.document';
+  const query = prefix + 'const activeSlide = Hson.query';
+  await check("Query root angle and indentation", "query-keys.ts", query + '`\n|`;', [
+    ["<", query + '`\n<|>`;'],
+    [{ text: "hson:query" }, query + '`\n<hson:query|>`;'],
+    [enter, query + '`\n<hson:query\n  |\n>`;'],
+  ]);
+  const queryBody = query + '`\n<hson:query\n  data:slides=?{deckData «slides»}\n  num:current=?{deckState «currentSlide»}\n  ';
+  await check("Query pick angle and indentation", "query-keys.ts", queryBody + '|\n>`;', [
+    ["<", queryBody + '<|>\n>`;'],
+    [{ text: "pick" }, queryBody + '<pick|>\n>`;'],
+    [enter, queryBody + '<pick\n    |\n  >\n>`;'],
+  ]);
+  await check("Incomplete Query dedents pick and root closers", "query-keys.ts",
+    queryBody + '<pick\n    for::ix=^{slides}\n    where={ix IS current}\n    |', [
+      [">", queryBody + '<pick\n    for::ix=^{slides}\n    where={ix IS current}\n  >|'],
+      [enter, queryBody + '<pick\n    for::ix=^{slides}\n    where={ix IS current}\n  >\n  |'],
+      [">", queryBody + '<pick\n    for::ix=^{slides}\n    where={ix IS current}\n  >\n>|'],
+    ]);
+  for (const [label, before, after] of [
+    ["Complete Query, space", query + '`<hson:query ?{deckData ', '}>`;'],
+    ["Incomplete Query, adjacent, unrelated error", query + '`<hson:query invalid ?{deckData', ''],
+    ["Quoted Part text", doc + '`<p hson:part "Active slide: ?{presentation/activeSlide ', '}"/>`;'],
+  ] as const) {
+    await check(label, "query-keys.ts", before + "|" + after, [
+      ["[", before + "«|»" + after],
+      [{ text: "id" }, before + "«id|»" + after],
+      ["]", before + "«id»|" + after],
+    ]);
+  }
   await check("Data opening backtick and undo/redo", "structural-keys.ts", data + '|;', [
     ["`", data + '`<|>`;'], [undo, data + '|;'], [redo, data + '`<|>`;'],
     [enter, data + '`<\n  |\n>`;'], [undo, data + '`<|>`;'],
@@ -2002,7 +2090,12 @@ async function runAssertions(): Promise<void> {
     return;
   }
   if (process.env.HSON_SCHEMA_MVP_TEST_ONLY === "1") { await runSchemaMvp(workspace, extension.extensionPath); return; }
-  if (process.env.HSON_EDITING_TEST_ONLY === "1") { await runSchemaSave(workspace); await runStructuralKeyboard(workspace); return; }
+  if (process.env.HSON_EDITING_TEST_ONLY === "1") {
+    await runQueryProviders(workspace);
+    await runSchemaSave(workspace);
+    await runStructuralKeyboard(workspace);
+    return;
+  }
   if (process.env.HSON_EVENT_TEST_ONLY === "1") {
     await runEventAuthoring(workspace, extension.extensionPath, true);
     await runEventActionContracts(workspace);

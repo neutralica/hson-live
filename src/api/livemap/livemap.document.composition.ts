@@ -1,6 +1,6 @@
-import { scan_maintained_reference, type AuthoredReference } from "../../internal/maintained-reference.js";
+import { whole_maintained_reference, type AuthoredReference } from "../../internal/maintained-reference.js";
 import { authored_event_args, event_argument_references, type AuthoredEventArguments } from "../../internal/authored-events.js";
-import { interpolate_part_string, is_part_scalar_value, part_scalar_operand, part_scalar_text } from "../../internal/part-scalar.js";
+import { interpolate_part_string, is_part_scalar_value, part_scalar_argument_operand, part_scalar_text } from "../../internal/part-scalar.js";
 import { copy_part_literal_sigils, part_bare_operand, part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { complete_document, completed_document_paths, single_document_element } from "../../internal/complete-document.js";
 import { part_coordinates } from "../../internal/part-coordinates.js";
@@ -353,11 +353,12 @@ export function expand_document_composition(
       if (argument === undefined) throw new TypeError(part_argument_issue(raw));
       if (supplied.has(argument.name)) throw new TypeError(`Conflicting Part parameter ${JSON.stringify(argument.name)}.`);
       supplied.set(argument.name, argument.kind);
-      if (maintained_argument(attrs, raw, value) !== undefined && argument.kind !== "doc") continue;
+      if (maintained_argument(attrs, raw, value) !== undefined) {
+        if (argument.kind === "doc") throw new TypeError("A maintained Data value cannot initialize a Document argument.");
+        continue;
+      }
       if (is_part_scalar_qualifier(argument.kind)) {
-        if (argument.kind !== "str" || typeof value !== "string" || !value.includes("?{")) {
-          part_scalar_operand(argument.kind, value, part_literal_sigils(attrs, raw), !part_bare_operand(attrs, raw));
-        } else part_scoped_text_references(value, part_literal_sigils(attrs, raw));
+        part_scalar_argument_operand(argument.kind, value, part_literal_sigils(attrs, raw), !part_bare_operand(attrs, raw));
       } else if (argument.kind !== "scalar") {
         if (typeof value !== "string") throw new TypeError("Typed Part parameters require serialized strings.");
         if (part_literal_sigils(attrs, raw)?.has(0) || whole_part_reference(value) === undefined) {
@@ -704,9 +705,7 @@ export function expand_document_composition(
           if (typeof value !== "string") throw new TypeError(`Part :${kind} requires an authored operand.`);
           charge(value);
           const literal = part_literal_sigils(attrs, raw);
-          const references = kind === "str" && value.includes("?{") ? part_scoped_text_references(value, literal) : [];
-          const source = references.some(ref => "library" in ref) ? { kind: "interpolation" as const, text: value, references }
-            : part_scalar_operand(kind, value, literal, !part_bare_operand(attrs, raw));
+          const source = part_scalar_argument_operand(kind, value, literal, !part_bare_operand(attrs, raw));
           let resolved: OrderedProjectedValue | undefined;
           const local = part_environment_at(frame.occurrence.parameters, item);
           if (source.kind === "literal") resolved = source.value;
@@ -971,9 +970,7 @@ function parameter_scalar(value: unknown): value is Primitive {
 }
 
 function maintained_argument(attrs: object, name: string, value: unknown): AuthoredReference | undefined {
-  if (typeof value !== "string" || !part_bare_operand(attrs, name)) return undefined;
-  const reference = scan_maintained_reference(value, 0);
-  return reference?.end === value.length ? reference : undefined;
+  return whole_maintained_reference(value, part_bare_operand(attrs, name));
 }
 
 function required_maintained_reader(read: ReadMaintainedValue | undefined): ReadMaintainedValue {
@@ -1209,16 +1206,12 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     scalarArgument(value, node, kind, attribute) {
       const authored = maintained_argument(node.$_attrs ?? {}, attribute, value);
       if (authored !== undefined) { observeMaintained(authored, node); return; }
-      if (kind === "str" && typeof value === "string" && value.includes("?{")) {
-        for (const reference of matches(value, node, attribute)) {
-          if ("namespace" in reference) observe(reference, node);
-          else observeMaintained(reference, node);
-        }
-        return;
-      }
-      const operand = part_scalar_operand(kind, value, part_literal_sigils(node.$_attrs, attribute), !part_bare_operand(node.$_attrs, attribute));
+      const operand = part_scalar_argument_operand(kind, value, part_literal_sigils(node.$_attrs, attribute), !part_bare_operand(node.$_attrs, attribute));
       if (operand.kind === "reference") observe(operand.reference, node);
-      else if (operand.kind === "interpolation") for (const reference of operand.references) observe(reference, node);
+      else if (operand.kind === "interpolation") for (const reference of operand.references) {
+        if ("namespace" in reference) observe(reference, node);
+        else observeMaintained(reference, node);
+      }
     },
     event(node, attribute) {
       const event = part_event_attachment(node, attribute, source.events);

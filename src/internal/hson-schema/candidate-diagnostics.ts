@@ -12,7 +12,7 @@ import { library_source_admission } from "./library-source.js";
 import { library_json_has_hson_source } from "./library-json-source.js";
 import { static_event_parser } from "./static-event-parser.js";
 import { PartOwnershipWork, static_source_candidates } from "./source-candidates.js";
-import { part_source_coordinates, part_iterator_source_origin, static_part_collection, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "./part-source.js";
+import { part_source_coordinates, part_iterator_source_origin, part_serialized_argument, static_part_collection, type PartSourceBatch, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "./part-source.js";
 import { OBJECT_VALUE, inspect_schema_data, project_ordered_data } from "./data-projection.js";
 import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
@@ -24,12 +24,32 @@ import { admit_data_source } from "../../core/data-source-admission.js";
 import { certain_part_invocations, part_data_contexts, part_data_projection } from "../editor-introspection/part-data-evidence.js";
 import type { PartBindingReference } from "../editor-introspection/part-bindings.js";
 import { event_argument_references, type AuthoredEventArgument } from "../authored-events.js";
+import { maintained_value_reader, preview_maintained_values } from "../../api/livemap/livemap.queries.js";
+import { is_part_scalar_value } from "../part-scalar.js";
 import { is_event_argument_value } from "../event-argument-plan.js";
 
 type StaticSchemaDiagnosticLocation = Readonly<{ file: string; start: number; end: number; message: string }>;
 export type StaticSchemaDiagnostic = StaticSchemaDiagnosticLocation & Readonly<{ code: string; related?: readonly StaticSchemaDiagnosticLocation[] }>;
 type Schema = Readonly<{ declaration: ts.VariableDeclaration; name: string; compiled: CompiledHsonSchema }>;
 type EventArgumentEvidence = "present" | "absent" | "conditional" | "opaque" | Readonly<{ value: OrderedProjectedValue }>;
+
+function initial_maintained_reader(batch: PartSourceBatch) {
+  const data = batch.libraries.flatMap(library => library.name !== undefined && library.initialRoot !== undefined
+    ? [{ name: library.name, root: library.initialRoot }] : []);
+  const roots = new Map(data.map(entry => [entry.name, entry.root]));
+  const direct = maintained_value_reader(new Map(), name => roots.get(name));
+  let query: ReturnType<typeof preview_maintained_values> | undefined, triedQueries = false;
+  return (reference: NonNullable<PartConnectorSource["attributes"][number]["maintainedReference"]>): OrderedProjectedValue | undefined => {
+    try {
+      if (reference.member === undefined) return direct(reference);
+      if (!triedQueries) {
+        triedQueries = true;
+        query = preview_maintained_values(batch.libraries.flatMap(library => library.initialQueries ?? []), new Map(), data);
+      }
+      return query?.(reference);
+    } catch { return undefined; } // Unavailable static evidence leaves the runtime check in force.
+  };
+}
 
 function same_part_range(left: PartSourceLocation | undefined, right: PartSourceLocation | undefined): boolean {
   return left?.precision === "exact" && right?.precision === "exact"
@@ -268,6 +288,11 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
             ...(use.attachment === undefined ? [] : [{ ...use.attachment, message: "Part event attachment." }])] });
       }
     }
+    const receiver = document.receivers.length === 1 ? document.receivers[0] : undefined;
+    const initialBatch = (ordinaryReceiver || isDefinition) && receiver !== undefined
+      ? facts.batches.find(batch => batch.call === receiver.batch && batch.eligible && batch.receivingInventory === "candidate-only"
+        && batch.operation === "create" && batch.inventoryCompleteness === "complete") : undefined;
+    const readInitial = initialBatch === undefined ? undefined : initial_maintained_reader(initialBatch);
     // A known invocation can disprove its own collection input. It never supplies
     // a universal Schema for the reusable definition. Nested value checks also
     // require evidence that every enclosing iterator reaches the checked source.
@@ -286,7 +311,9 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         const literalInput = (name: string): OrderedProjectedValue | undefined => {
           if (!inputs.has(name)) {
             const argument = connector.attributes.find(attribute => attribute.name === name);
-            try { inputs.set(name, argument?.value === undefined ? undefined : admit_data_source(argument.value)); }
+            const source = part_serialized_argument(argument);
+            try { inputs.set(name, argument?.maintainedReference !== undefined ? readInitial?.(argument.maintainedReference)
+              : source === undefined ? undefined : admit_data_source(source)); }
             catch { inputs.set(name, undefined); } // Serialized input diagnostics own invalid Data.
           }
           return inputs.get(name);
@@ -358,11 +385,22 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         if (attribute.scalarIssue !== undefined && !isDefinition) {
           report(attribute.valueLocation ?? attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", attribute.scalarIssue);
         }
-        if ((argument.kind === "data" || argument.kind === "doc") && attribute.value !== undefined && whole_part_reference(attribute.value) === undefined) {
+        if (attribute.maintainedReference !== undefined) {
+          const value = ordinaryReceiver ? readInitial?.(attribute.maintainedReference) : undefined;
+          const kind = argument.kind;
+          if (kind === "doc") {
+            report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", "A maintained Data value cannot initialize a Document argument.");
+          } else if (value !== undefined && (is_part_scalar_qualifier(kind) && !is_part_scalar_value(kind, value)
+            || kind === "scalar" && typeof value === "object" && value !== null)) {
+            report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", `Maintained Part argument ${JSON.stringify(argument.name)} requires ${kind}.`);
+          }
+        }
+        const source = part_serialized_argument(attribute);
+        if ((argument.kind === "data" || argument.kind === "doc") && source !== undefined) {
           try {
-            if (argument.kind === "data") admit_data_source(attribute.value);
+            if (argument.kind === "data") admit_data_source(source);
             else {
-              const root = qualify_hson_document_root(parse_authored_document_library(attribute.value).root);
+              const root = qualify_hson_document_root(parse_authored_document_library(source).root);
               if (root.$_content.length !== 1 || !is_ordinary_element_node(root.$_content[0])) throw new TypeError("Document input requires one authored element.");
             }
           }
@@ -373,7 +411,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
     // Possible, conditional, multiple and open-world receivers cannot prove absence.
     // Do not filter alternatives to turn an ambiguous relationship into a certain one.
     if ((document.librarySourceAdmission !== "qualified" && !document.valueIndependentAdmission) || document.receivers.length !== 1) continue;
-    const receiver = document.receivers[0]!;
+    if (receiver === undefined) continue;
     // A stored Part can be composed after later admissions or governed writes.
     // Its collection relationship alone does not establish an initial execution context.
     if ((receiver.certainty !== "certain" && !receiver.placementCertain) || receiver.library?.family !== "document") continue;

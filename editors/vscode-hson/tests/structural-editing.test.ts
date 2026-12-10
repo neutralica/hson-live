@@ -70,6 +70,29 @@ const assertTypingResult = (marked: string, typed: "=" | "{", expected: string):
   assert.equal(cursor, offset + (typed === '=' ? 2 : 1));
 };
 
+check("maintained reference navigation pairs while Query and Part source are incomplete", () => {
+  for (const [kind, body, typed, before, after] of [
+    ["query", "|", "<", "<", ">"],
+    ["query", "<hson:query <pick\n  |", "<", "<", ">"],
+    ["query", "<hson:query ?{deckData |}>", "[", "«", "»"],
+    ["query", "<hson:query invalid ?{deckData|", "[", "«", "»"],
+    ["document", '<p hson:part "?{deckData |', "[", "«", "»"],
+    ["document", '<hson-part at=parts/x slide:data=?{deckData|/>', "[", "«", "»"],
+    ["document", '<//tag\np hson:part data:slide=//input\n?{deckData |', "[", "«", "»"],
+    ["document", '<p hson:part <hson-part value:num="?{deckData |}"/>/>', "[", "[", ""],
+    ["document", '<p "literal ?{deckData |}"/>', "[", "[", ""],
+    ["document", '<p hson:part "literal \\u003f{deckData |}"/>', "[", "[", ""],
+    ["document", '<p hson:part "^{deckData|}"/>', "[", "[", ""],
+  ] as const) {
+    const marked = authored(body, kind);
+    const offset = marked.indexOf("|");
+    const text = marked.replace("|", "");
+    const evidence = structural_editing_evidence("/workspace/source.ts", "typescript", text);
+    const plan = structural_input_plan(evidence, offset, typed, { insertSpaces: true, tabSize: 2 });
+    assert.deepEqual([plan?.beforeCursor, plan?.afterCursor], [before, after], body);
+  }
+});
+
 check("formatting preserves the exact LF/CRLF interpolation before a data closer", () => {
   for (const eol of ['\n', '\r\n']) {
     const host = 'import { Hson } from "hson-live/hson";' + eol + 'const value = Hson.data`';
