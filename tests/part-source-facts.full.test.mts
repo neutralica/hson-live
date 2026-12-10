@@ -522,19 +522,19 @@ const invalidTemplate = maps.create({ components: { parts: { heading: { document
   assert.equal(query_hson_part_source(test.facts, lib.nameLocation.file, lib.nameLocation.start)?.document, observed);
 });
 
-check("complete member enumeration agrees with collection validation for every static kind carrier", () => {
+check("complete member enumeration agrees with collection validation for static Document carriers", () => {
   const text = imports + [
-    'const kind = "document";',
+    'const document = "<p hson:part/>";',
     'const complete = maps.create({ page: { document: Text.document`<hson-part lib="components" at="template"/>` }, components: { parts: {',
     '  literal: { document: Text.document`<p hson:part "%{mixed-Case}"/>` },',
-    '  template: { kind: `document`, document: "<p hson:part/>" },',
-    '  alias: { kind: kind, document: "<p hson:part/>" },',
-    '  shorthand: { kind, document: "<p hson:part/>" },',
+    '  template: { document: `<p hson:part/>` },',
+    '  alias: { document: document },',
+    '  shorthand: { document },',
     '} } });',
-    'declare const unknownKind: string;',
-    'const partialKinds = maps.create({ components: { parts: { known: { kind, document: "<p hson:part/>" }, unknown: { kind: unknownKind, document: "<p hson:part/>" } } } });',
+    'declare const unknownDocument: string;',
+    'const partialDocuments = maps.create({ components: { parts: { known: { document }, unknown: { document: unknownDocument } } } });',
   ].join("\r\n");
-  const test = evidenceProject("kind-carriers", { "index.ts": text });
+  const test = evidenceProject("document-carriers", { "index.ts": text });
   const library = test.library("complete");
   assert.equal(library.memberCompleteness, "complete");
   assert.deepEqual(library.members.map(member => member.name), ["literal", "template", "alias", "shorthand"]);
@@ -547,9 +547,9 @@ check("complete member enumeration agrees with collection validation for every s
     assert.equal(member.documents[0]!.receivers.find(receiver => receiver.library === library)?.certainty, "certain");
   }
   assert.equal(library.members[0]!.documents[0]!.parameters[0]!.name, "mixed-Case");
-  assert.equal(test.library("partialKinds").memberCompleteness, "partial");
-  assert.deepEqual(test.library("partialKinds").members.map(member => member.name), ["known", "unknown"]);
-  assert.ok(test.library("partialKinds").members.every(member => member.certainty === "possible"));
+  assert.equal(test.library("partialDocuments").memberCompleteness, "partial");
+  assert.deepEqual(test.library("partialDocuments").members.map(member => member.name), ["known", "unknown"]);
+  assert.ok(test.library("partialDocuments").members.every(member => member.certainty === "possible"));
 });
 
 check("receiving admission provenance rejects Pick impostors and preserves genuine aliases", () => {

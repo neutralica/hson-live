@@ -53,7 +53,7 @@ type Check<P extends LivePath, T> = P extends readonly [] ? LiveMapPartMembersCh
 type MemberPatch = Partial<Omit<LiveMapDocumentPart, CssField>> & { css?: never; stylesheet?: never };
 type Write<L, K extends keyof L, P extends LivePath> =
   <const T extends Proposal<P> | (K extends "set" ? P extends readonly [string] ? MemberPatch : never : never)>(
-    value: T & Check<P, NoInfer<T>>) => Result<L[K]>;
+    value: T & NoInfer<Check<P, T>>) => Result<L[K]>;
 type KeyCheck<K> = Extract<K, CssField> extends never ? unknown : never;
 type MemberObject<O, V> = {
   readonly [K in keyof O]:
@@ -65,7 +65,7 @@ type MemberObject<O, V> = {
     : K extends "omit" ? <const Keys extends readonly string[]>(keys: Keys & KeyCheck<Keys[number]>) =>
         LiveMapObjectOmit<LiveMapObjectShape<V>, Keys>
     : K extends "setMany" ? <const T extends MemberPatch>(
-        value: T & LiveMapPartInputCheck<NoInfer<T>> & KeyCheck<keyof T>) => Result<O[K]>
+        value: T & NoInfer<LiveMapPartInputCheck<T>> & KeyCheck<keyof T>) => Result<O[K]>
     : K extends "hasKey" | "deleteKey" | "renameKey" | "deleteMany"
       ? O[K] extends (...args: infer A) => unknown ? <const Args extends A>(...args: Args & KeyCheck<
         K extends "deleteMany" ? Args[0] extends readonly unknown[] ? Args[0][number] : never
@@ -74,9 +74,9 @@ type MemberObject<O, V> = {
 };
 type ObjectBoundary<O, P extends LivePath, V> = P extends readonly [] ? {
   readonly [K in keyof O]: K extends "setKey" ? <const T extends LiveMapDocumentPart>(
-    key: string, value: T & LiveMapPartInputCheck<NoInfer<T>>) => Result<O[K]>
+    key: string, value: T & NoInfer<LiveMapPartInputCheck<T>>) => Result<O[K]>
   : K extends "setMany" ? <const T extends LiveMapPartCollection>(
-    value: T & LiveMapPartMembersCheck<NoInfer<T>>) => Result<O[K]> : O[K];
+    value: T & NoInfer<LiveMapPartMembersCheck<T>>) => Result<O[K]> : O[K];
 } : MemberObject<O, V>;
 
 /** Parts retain their coordinate evidence through every refinement and empty path.
@@ -90,7 +90,7 @@ type GovernedLocation<L, C, P extends LivePath, V, N extends string, R, Read = V
         ? () => GovernedLocation<Next, C, P, Refined<V, K>, N, R, LibraryRefinedValue<Read, Refined<V, K>>> : L[K]
       : K extends "set" | "replace" ? Write<L, K, P>
       : K extends "update" ? <const T extends Proposal<P> | (P extends readonly [string] ? MemberPatch : never)>(
-          updater: (value: Read) => T & Check<P, NoInfer<T>>) => Result<L[K]>
+          updater: (value: Read) => T & NoInfer<Check<P, T>>) => Result<L[K]>
       : K extends "object" ? ObjectBoundary<L[K], P, V> : L[K];
     } & (P extends readonly [string] ? C extends "stage" ? {} : [V] extends [never] ? {} : Authoring : {})
     : L;
