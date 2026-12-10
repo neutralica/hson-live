@@ -6,6 +6,7 @@ import type { DocumentCssRuleFacade, DocumentCssRuleHandle, DocumentCssValue } f
 import { make_style_setter } from "./style-setter.js";
 import type { LiveTree } from "../livetree.js";
 import {
+  attached_subject_for_tree,
   runtime_for_tree,
   type LiveTreeRuntime,
   active_subject_for_tree,
@@ -224,8 +225,9 @@ export function bind_document_css_tree(
       throw cause;
     }
   };
-  offRetry = observe_document_css_reconciliation_internal(document, () => { if (pending) retry(true); });
-  const stop = document.commits.observe(() => { retry(true); });
+  const consequenceDriven = attached_subject_for_tree(tree) !== undefined;
+  if (!consequenceDriven) offRetry = observe_document_css_reconciliation_internal(document, () => { if (pending) retry(true); });
+  const stop = consequenceDriven ? () => {} : document.commits.observe(() => { retry(true); });
   const deactivate = (): void => {
     binding.active = false;
     stop();

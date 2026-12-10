@@ -6,7 +6,7 @@ import { echo_map_internal } from "../../src/internal/governor-maps.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { render_portable_document_stylesheet_carriers } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from "../../src/internal/browser-realization/document-css-anchors.ts";
-import { get_el_for_node } from "../../src/api/livetree/utils/node-map-helpers.ts";
+import { get_el_for_node, get_node_for_dom } from "../../src/api/livetree/utils/node-map-helpers.ts";
 
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
@@ -263,4 +263,34 @@ export function standalonePlacement() {
     assert(owner.activeElement === input && !inserted.isConnected && blurs === 0, "standalone retirement disturbed its input");
     return true;
   } finally { observer.disconnect(); tree.remove(); frame.remove(); }
+}
+
+export function counterCorrespondence() {
+  const mount = globalThis.nativePlacementMount;
+  const aggregate = internal_livemap_aggregate_authority(echo_map_internal(mount.echo));
+  const version = () => aggregate.currentReceivingDocument("page").document;
+  const previous = new WeakRef(version().root);
+  const handle = mount.tree.dom.must.treeFromEl(document.querySelector("#inc"));
+  const findNodes = root => {
+    const nodes = [root];
+    for (const node of nodes) for (const child of node.$_content) {
+      if (typeof child === "object" && child !== null) nodes.push(child);
+    }
+    return new Set(nodes);
+  };
+  return {
+    snapshot() {
+      const { root, overlay } = version();
+      const canonical = findNodes(root);
+      const native = [document.documentElement];
+      for (const node of native) native.push(...node.childNodes);
+      const mapped = native.map(get_node_for_dom).filter(node => node !== undefined);
+      return { nodes: canonical.size, native: mapped.length, exact: mapped.filter(node => canonical.has(node)).length,
+        identity: overlay.size, libraries: aggregate.libraryBindings().map(binding => binding.name),
+        handleCurrent: subject_for_tree(handle) === get_node_for_dom(document.querySelector("#inc"))
+          && canonical.has(subject_for_tree(handle)) };
+    },
+    previousCollected() { return previous.deref() === undefined; },
+    markHeapRoot() { globalThis.__m3ReceivingRoot = version().root; },
+  };
 }

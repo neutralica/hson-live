@@ -50,6 +50,43 @@ function make_runtime(): LiveTreeRuntime {
 const DEFAULT_LIVETREE_RUNTIME = make_runtime();
 const RUNTIME_FOR_NODE = new WeakMap<HsonNode, LiveTreeRuntime>();
 const RUNTIME_FOR_TREE = new WeakMap<object, LiveTreeRuntime>();
+/** A handle owns an occurrence reference; the semantic owner resolves the current node. */
+export type AttachedTreeSubject = Readonly<{
+  kind: "attached";
+  resolve: () => HsonNode | undefined;
+  root: () => HsonNode | undefined;
+  quid: () => string;
+  assertActive: () => void;
+  listeners: Set<() => void>;
+}>;
+
+type AttachedTreeOwner = (node: HsonNode) => AttachedTreeSubject;
+const ATTACHED_OWNER_FOR_NODE = new WeakMap<HsonNode, AttachedTreeOwner>();
+const ATTACHED_SUBJECT_FOR_TREE = new WeakMap<object, AttachedTreeSubject>();
+
+export function route_attached_nodes(nodes: readonly HsonNode[], owner: AttachedTreeOwner | undefined): void {
+  for (const node of nodes) {
+    if (owner === undefined) ATTACHED_OWNER_FOR_NODE.delete(node);
+    else ATTACHED_OWNER_FOR_NODE.set(node, owner);
+  }
+}
+
+export function attached_subject_for_tree(tree: object): AttachedTreeSubject | undefined {
+  return ATTACHED_SUBJECT_FOR_TREE.get(tree);
+}
+
+export function bind_attached_tree_subject(tree: object, node: HsonNode, source?: object): AttachedTreeSubject | undefined {
+  const subject = (source === undefined ? undefined : attached_subject_for_tree(source))
+    ?? ATTACHED_OWNER_FOR_NODE.get(node)?.(node);
+  if (subject !== undefined) {
+    const runtime = runtime_for_node(node);
+    if (runtime === undefined) throw new Error("Attached subject has no active realization runtime.");
+    RUNTIME_FOR_TREE.set(tree, runtime);
+    ATTACHED_SUBJECT_FOR_TREE.set(tree, subject);
+  }
+  return subject;
+}
+
 const SUBJECT_FOR_TREE = new WeakMap<object, HsonNode>();
 const HISTORIC_ROOT_FOR_TREE = new WeakMap<object, HsonNode>();
 const REQUESTED_CONSTRUCTION_RUNTIME = new WeakMap<HsonNode, LiveTreeRuntime>();
@@ -119,7 +156,7 @@ export function bind_tree_runtime(tree: object, runtime: LiveTreeRuntime, subjec
 
 /** Resolve the exact runtime realization subject pinned by a LiveTree alias. @internal */
 export function subject_for_tree(tree: object): HsonNode {
-  const subject = SUBJECT_FOR_TREE.get(tree);
+  const subject = attached_subject_for_tree(tree)?.resolve() ?? SUBJECT_FOR_TREE.get(tree);
   if (subject === undefined) throw new Error("LiveTree handle has no runtime subject.");
   return subject;
 }
@@ -167,7 +204,7 @@ export function inherit_trees_historic_root(trees: readonly object[], source: ob
 
 /** Historical correspondence/teardown access, without active-read eligibility. @internal */
 export function historic_root_for_tree(tree: object): HsonNode {
-  const root = HISTORIC_ROOT_FOR_TREE.get(tree);
+  const root = attached_subject_for_tree(tree)?.root() ?? HISTORIC_ROOT_FOR_TREE.get(tree);
   if (root === undefined) throw new Error("LiveTree handle has no historic root.");
   return root;
 }

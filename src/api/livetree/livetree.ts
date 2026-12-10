@@ -58,6 +58,8 @@ import {
   LiveTreeLinkedIdentityRequiredError,
 } from "./lifecycle/document-binding-state.js";
 import {
+  attached_subject_for_tree,
+  bind_attached_tree_subject,
   bind_graph_runtime,
   bind_tree_runtime,
   bind_tree_historic_root,
@@ -71,6 +73,7 @@ import {
   runtime_for_node,
   runtime_for_tree,
   subject_for_tree,
+  type AttachedTreeSubject,
   type LiveTreeRuntime,
   active_subject_for_tree,
 } from "./runtime/livetree-runtime.js";
@@ -155,6 +158,16 @@ class LiveTreeNodeRef implements NodeRef {
 
   public resolveElement(): Element | undefined {
     return get_el_for_node(this.referencedNode) ?? undefined;
+  }
+}
+
+class AttachedNodeRef implements NodeRef {
+  public constructor(private readonly subject: AttachedTreeSubject) {}
+  public get q(): string { return this.subject.quid(); }
+  public resolveNode(): HsonNode | undefined { return this.subject.resolve(); }
+  public resolveElement(): Element | undefined {
+    const node = this.subject.resolve();
+    return node === undefined ? undefined : get_el_for_node(node);
   }
 }
 
@@ -278,6 +291,14 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
   constructor(input: HsonNode | LiveTree) {
     const inputIsHandle = input instanceof LiveTree;
     let inputNode = inputIsHandle ? subject_for_tree(input) : input;
+    if (inputIsHandle || EXACT_NODE_CONSTRUCTION.has(inputNode)) {
+      const attached = bind_attached_tree_subject(this, inputNode, inputIsHandle ? input : undefined);
+      if (attached !== undefined) {
+        this.nodeRef = new AttachedNodeRef(attached);
+        record_livetree_materialization("liveTreeInstances");
+        return;
+      }
+    }
     if (!inputIsHandle && !EXACT_NODE_CONSTRUCTION.has(inputNode)) {
       inputNode = admit_public_livetree_branch(inputNode, "LiveTree.constructor");
     }
@@ -449,7 +470,7 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
   /** Whether terminal lifecycle disposal has reached this node. */
   public get isDisposed(): boolean {
     const node = this.nodeRef.resolveNode();
-    return node ? is_livetree_node_disposed(node) : false;
+    return node ? is_livetree_node_disposed(node) : attached_subject_for_tree(this) !== undefined;
   }
 
   /** Fresh detached, deeply frozen observation of this branch's historic root. */
@@ -472,7 +493,7 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
    * establish historic-root provenance. */
   public adoptRoots(root: HsonNode): this {
     this.assertActive("adopt roots");
-    assert_mutation_publication_available(active_subject_for_tree(this));
+    assert_document_structural_mutation_allowed(active_subject_for_tree(this), "adopt roots");
     assert_livetree_node_active(root, "adopt disposed root");
     bind_tree_historic_root(this, root);
     return this;
@@ -484,8 +505,12 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
   }
 
   private assertActive(operation: string): void {
-    const node = this.nodeRef.resolveNode();
-    if (node) assert_livetree_node_active(node, operation);
+    const attached = attached_subject_for_tree(this);
+    if (attached !== undefined) attached.assertActive();
+    else {
+      const node = this.nodeRef.resolveNode();
+      if (node) assert_livetree_node_active(node, operation);
+    }
   }
 
   /***************************************

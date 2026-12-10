@@ -98,11 +98,9 @@ export function match_browser_realization_root(
   target: Element,
   options: Readonly<{ allowRuntimeInfrastructure?: boolean; retainRuntimeInfrastructure?: readonly Node[] }> = {},
 ): BrowserRealizationMatch {
-  if (plan.roots.length !== 1 || plan.roots[0]?.kind !== "element") {
-    throw new Error("Exact browser realization requires one planned Element root.");
-  }
+  const root = get_browser_plan_root(plan);
   const links: Array<Readonly<{ canonicalNode: HsonNode; domNode: Node }>> = [];
-  match_node(plan.roots[0], target, target.ownerDocument, links,
+  match_node(root, target, target.ownerDocument, links,
     options.allowRuntimeInfrastructure === true, options.retainRuntimeInfrastructure);
   return Object.freeze({ links: Object.freeze(links) });
 }
@@ -550,7 +548,8 @@ function match_node(
   allowRuntimeInfrastructure: boolean,
   retainRuntimeInfrastructure?: readonly Node[],
 ): void {
-  if ((actual as { ownerDocument?: Document }).ownerDocument !== ownerDocument) {
+  const native = ownerDocument.defaultView?.Node;
+  if (actual.ownerDocument !== ownerDocument || (native !== undefined && !(actual instanceof native))) {
     throw new Error("Existing browser realization spans more than one owner Document.");
   }
   if (plan.kind === "text") {
@@ -639,4 +638,12 @@ function namespace_for_element(element: Element): BrowserNamespace {
   if (element.namespaceURI === BROWSER_SVG_NAMESPACE) return "svg";
   if (element.namespaceURI === BROWSER_HTML_NAMESPACE) return "html";
   throw new Error("Existing root is outside the supported HTML/SVG namespaces.");
+}
+
+export function get_browser_plan_root(plan: BrowserRealizationPlan): BrowserRealizationElement {
+  const root = plan.roots[0];
+  if (plan.roots.length !== 1 || root?.kind !== "element") {
+    throw new Error("Exact browser realization requires one planned Element root.");
+  }
+  return root;
 }

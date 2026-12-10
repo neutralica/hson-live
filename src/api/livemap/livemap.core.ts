@@ -4237,6 +4237,12 @@ function make_livemap_registry_engine(
       if (publishReceiving !== undefined) enqueuePublication(publishReceiving);
       return progress.rev;
     }),
+    currentReceivingDocument: name => {
+      const composition = clientComposition;
+      const binding = composition?.bindings.get(name);
+      if (composition === undefined || clientManagementOwner === undefined || binding?.mode !== "document") return undefined;
+      return { position: receiving_position(composition), document: receiving_document_version(binding) };
+    },
     observeReceivingConsequences: observer => {
       receivingObservers.add(observer);
       return () => { receivingObservers.delete(observer); };

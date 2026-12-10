@@ -7,6 +7,7 @@ import { HsonNode } from "../../../core/types.js";
 import { construct_exact_runtime_livetree, construct_staged_runtime_livetree, LiveTree } from "../livetree.js";
 import { assert_livetree_node_active } from "../livetree-state.js";
 import {
+  attached_subject_for_tree,
   runtime_for_tree,
   type LiveTreeRuntime,
   with_linked_livetree_construction_runtime,
@@ -59,7 +60,7 @@ export function create_linked_livetree_in_runtime(
  */
 export function wrap_in_tree(parent: LiveTree, node: HsonNode): LiveTree {
   const branch = create_livetree_in_runtime(node, runtime_for_tree(parent));
-  inherit_tree_historic_root(branch, parent);
+  if (attached_subject_for_tree(branch) === undefined) inherit_tree_historic_root(branch, parent);
   return branch;
 }
 

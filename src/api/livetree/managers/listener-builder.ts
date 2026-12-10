@@ -14,6 +14,7 @@ import {
   type LiveTreeRuntime,
   runtime_for_tree,
   active_subject_for_tree,
+  attached_subject_for_tree,
 } from "../runtime/livetree-runtime.js";
 
 
@@ -22,7 +23,7 @@ export function is_document_listener_binding(subject: NativeListenerSubject): su
   return "kind" in subject && subject.kind === "document";
 }
 function listener_owner(subject: NativeListenerSubject): LifecycleOwner {
-  return is_document_listener_binding(subject) ? subject : active_subject_for_tree(subject);
+  return is_document_listener_binding(subject) ? subject : attached_subject_for_tree(subject) ?? active_subject_for_tree(subject);
 }
 function assert_listener_owner(owner: LifecycleOwner): void {
   if ("kind" in owner) owner.assertActive();

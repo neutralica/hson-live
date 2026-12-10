@@ -79,7 +79,7 @@ const DOCUMENT_ADOPTIONS = new WeakMap<Document, Readonly<{
   roots: Set<WeakRef<Element>>;
 }>>();
 
-function retain_adoption_root(runtime: LiveTreeRuntime, root: Element, owned: boolean): () => void {
+export function retain_adoption_root(runtime: LiveTreeRuntime, root: Element, owned: boolean): () => void {
   const document = root.ownerDocument;
   const previous = DOCUMENT_ADOPTIONS.get(document);
   const group = previous?.runtime === runtime ? previous : { runtime, owned, roots: new Set<WeakRef<Element>>() };
@@ -102,7 +102,7 @@ function retain_adoption_root(runtime: LiveTreeRuntime, root: Element, owned: bo
   };
 }
 
-function exact_managed_styles(root: Element, css: readonly string[]): readonly HTMLStyleElement[] {
+export function exact_managed_styles(root: Element, css: readonly string[]): readonly HTMLStyleElement[] {
   const marked: Element[] = [];
   const visit = (element: Element): void => {
     if (element.hasAttribute(MANAGED_DOCUMENT_CSS_MARKER)) marked.push(element);

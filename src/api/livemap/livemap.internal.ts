@@ -307,6 +307,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   prepareReceivingTopology: (owner: object) => ((names: readonly string[]) => ReceivingTopologyToken | undefined) | undefined;
   publishReceivingTopology: (owner: object, topology: ReceivingTopologyToken, delivery: ReceivingDelivery) => void;
   /** One synchronous borrow of the complete, current receiving transition. @internal */
+  currentReceivingDocument: (name: string) => Readonly<{ position: import("./livemap.receiving-consequence.js").ReceivingPosition; document: import("./livemap.receiving-consequence.js").ReceivingDocumentVersion }> | undefined;
   observeReceivingConsequences: (observer: ReceivingConsequenceObserver) => () => void;
   /**
    * Authority position, including commits, progress, and snapshot installation.

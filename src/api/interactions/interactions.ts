@@ -41,6 +41,7 @@ import {
 import {
   observe_livetree_realizations_internal,
   active_subject_for_tree,
+  attached_subject_for_tree,
   runtime_for_tree,
 } from "../livetree/runtime/livetree-runtime.js";
 
@@ -138,12 +139,14 @@ export function activate_document_interactions_internal(
   options: InteractionActivationOptions, currentTree: () => LiveTree, reportDefault?: DefaultFailureReporter,
   canInvoke?: () => boolean, captureQualification?: (qualify: (assertCurrent: () => void) => void) => void,
 ): () => void {
-  return activate_with_tree_provider(options, currentTree, reportDefault, canInvoke, captureQualification);
+  return activate_with_tree_provider(options, currentTree, reportDefault, canInvoke, captureQualification,
+    attached_subject_for_tree(options.tree) !== undefined);
 }
 
 function activate_with_tree_provider(
   options: InteractionActivationOptions, currentTree?: () => LiveTree, reportDefault?: DefaultFailureReporter,
   canInvoke?: () => boolean, captureQualification?: (qualify: (assertCurrent: () => void) => void) => void,
+  consequenceDriven = false,
 ): () => void {
   const activation = snapshot_activation(options, currentTree);
   const aggregate = internal_livemap_aggregate_authority(activation.map);
@@ -401,9 +404,11 @@ function activate_with_tree_provider(
 
   try {
     stopRetirement = observe_library_retirement_internal(activation.documentHandle, dispose);
-    stopCommit = aggregate.observe(reconcile, library.identity);
-    stopRestore = aggregate.observeRestore(reconcile, library.identity);
-    stopRealizations = observe_livetree_realizations_internal(activation.tree, reconcile);
+    if (!consequenceDriven) {
+      stopCommit = aggregate.observe(reconcile, library.identity);
+      stopRestore = aggregate.observeRestore(reconcile, library.identity);
+      stopRealizations = observe_livetree_realizations_internal(activation.tree, reconcile);
+    }
     activationInitializationHook?.();
     reconcile();
     initializing = false;
@@ -480,7 +485,7 @@ function resolve_local_subject(activation: ActivationSnapshot, descriptor: Inter
 }
 
 function native_subject_identity(subject: NativeListenerSubject): object {
-  return is_document_listener_binding(subject) ? subject : active_subject_for_tree(subject);
+  return is_document_listener_binding(subject) ? subject : attached_subject_for_tree(subject) ?? active_subject_for_tree(subject);
 }
 
 /** Read only the selected installed system member; drafts keep their ordered authority. */

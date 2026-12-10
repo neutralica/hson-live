@@ -2,6 +2,7 @@
 
 import {
   default_livetree_runtime,
+  type AttachedTreeSubject,
   type LiveTreeRuntime,
 } from "../runtime/livetree-runtime.js";
 import type { HsonNode } from "../../../core/types.js";
@@ -41,7 +42,7 @@ export type DocumentListenerBinding = Readonly<{
   assertActive: () => void;
   listeners?: Set<() => void>;
 }>;
-export type LifecycleOwner = HsonNode | DocumentListenerBinding;
+export type LifecycleOwner = HsonNode | DocumentListenerBinding | AttachedTreeSubject;
 
 export function disposables_count_for_owner(
   ownerQuid: string,

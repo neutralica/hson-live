@@ -6,11 +6,12 @@ import { Hson, hsonLiveHost, hsonLiveMap } from "../src/index.ts";
 import { start_node_application_host } from "../src/api/livehost/node/index.ts";
 import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
 import { deck } from "../tests/fixtures/hson-queries-deck.mts";
+import { receivingRetainingPath } from "./receiving-heap-evidence.mjs";
 import { withChrome } from "./pilot/chrome.mjs";
 
 // Run the ordinary SSR bootstrap. Intercept the asset in Chrome and expose only
 // the result for assertions. The host's installed asset stays untouched.
-async function observingBootstrap() {
+async function observingBootstrap(direct = false) {
   const bundled = await build({ entryPoints: ["src/api/continuation/hosted-bootstrap.ts"], bundle: true,
     format: "esm", target: "es2022", platform: "browser", write: false, plugins: [{
       name: "native-placement-observations", setup(builder) {
@@ -19,9 +20,9 @@ async function observingBootstrap() {
           const hook = ".catch(report_failure);";
           assert.equal(source.split(hook).length, 2);
           return { loader: "ts", contents:
-            'import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement } from "../../../tests/browser/native-placement.mjs";\n'
+            'import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement, counterCorrespondence } from "../../../tests/browser/native-placement.mjs";\n'
             + 'import { retainedPlacement } from "../../../tests/browser/retained-placement.mjs";\n'
-            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement, retainedPlacement })).catch(report_failure);") };
+            + (direct ? source.replace("doc.documentElement, state)", "doc.documentElement, state, true)") : source).replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement, retainedPlacement, counterCorrespondence })).catch(report_failure);") };
         });
       },
     }],
@@ -332,4 +333,81 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
   });
   assert.equal(completed.length, 19);
   console.log(JSON.stringify({ witness: "precise native placement", ...chrome, completed }));
+});
+
+await test("Direct receiving Document counter checkpoint", async () => {
+  const asset = await observingBootstrap(true);
+  const app = await serve(true);
+  try {
+    let measured;
+    const chrome = await withChrome(async ({ command, evaluate, until, events }) => {
+      const requests = [];
+      events.set("Fetch.requestPaused", requests);
+      await command("Page.enable");
+      await command("Fetch.enable", { patterns: [{ urlPattern: "*bootstrap-*.js" }] });
+      await command("Page.navigate", { url: app.url });
+      await until("document.querySelector('[data-hson-ignition]') !== null && document.querySelector('#count')?.textContent === '0'",
+        "Direct checkpoint SSR did not display 0");
+      await until("document.querySelector('#inc') !== null", "Direct checkpoint SSR button is missing");
+      await evaluate(`globalThis.originalButton = document.querySelector('#inc');
+        globalThis.originalText = document.querySelector('#count').firstChild;
+        globalThis.counterListeners = 0; globalThis.counterTrusted = [];
+        const add = EventTarget.prototype.addEventListener;
+        add.call(originalButton, 'click', event => counterTrusted.push(event.isTrusted));
+        EventTarget.prototype.addEventListener = function(type, ...args) {
+          if (this === originalButton && type === 'click') counterListeners++;
+          return add.call(this, type, ...args);
+        }; true`);
+      for (let attempt = 0; !requests.length && attempt < 100; attempt++) {
+        await evaluate("new Promise(resolve => setTimeout(resolve, 20))");
+      }
+      assert.equal(requests.length, 1);
+      await command("Fetch.fulfillRequest", { requestId: requests.shift().requestId, responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "text/javascript" }], body: asset });
+      await command("Fetch.disable");
+      await until("!!globalThis.nativePlacementMount", "Direct counter bootstrap did not publish the mount");
+      const initial = await evaluate(`globalThis.initialCounter = counterCorrespondence();
+        initialCounter.snapshot()`);
+      assert.deepEqual(initial, { nodes: 18, native: 10, exact: 10, identity: 1, libraries: ["page"], handleCurrent: true });
+      assert.equal(await evaluate("nativePlacementMount.tree.dom.el() === document.documentElement && counterListeners === 1"), true);
+      const click = async () => {
+        const { x, y } = await evaluate(`(() => {
+          const r = originalButton.getBoundingClientRect();
+          return { x: r.x+r.width/2, y: r.y+r.height/2 };
+        })()`);
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await command("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+        }
+      };
+      await click();
+      await until("nativePlacementMount.echo.sync.appliedRev === 1", "Direct counter did not accept INCREMENT");
+      const successor = await evaluate("initialCounter.snapshot()");
+      assert.deepEqual(successor, initial);
+      assert.equal(await evaluate(`document.querySelector('#inc') === originalButton
+        && document.querySelector('#count').firstChild === originalText && originalText.data === '1'
+        && nativePlacementMount.mirror.sourceRevision === 1 && counterListeners === 1
+        && counterTrusted.length === 1 && counterTrusted[0]`), true);
+      assert.equal(app.calls(), 1);
+      await command("HeapProfiler.collectGarbage");
+      assert.equal(await evaluate("initialCounter.previousCollected()"), true);
+      await evaluate("initialCounter.markHeapRoot(); true");
+      const path = await receivingRetainingPath(command, events);
+      assert.equal(path.at(-1).key, "root");
+      await evaluate("delete globalThis.__m3ReceivingRoot");
+      await evaluate(`Object.defineProperty(originalText, 'nodeValue', {
+        get() { return this.data; }, set() { throw new Error('checkpoint CharacterData refusal'); },
+      }); true`);
+      await click();
+      await until("nativePlacementMount.echo.sync.appliedRev === 2", "Direct counter did not accept the faulted update");
+      const failure = await evaluate(`({
+        status: nativePlacementMount.mirror.status, realized: nativePlacementMount.mirror.sourceRevision,
+        receiver: nativePlacementMount.echo.sync.appliedRev, text: originalText.data,
+      })`);
+      assert.deepEqual(failure, { status: "failed", realized: 1, receiver: 2, text: "1" });
+      assert.equal(app.locus.rev, 2);
+      assert.equal(app.calls(), 2);
+      measured = { initial, successor, failure, path };
+    });
+    console.log(JSON.stringify({ witness: "direct receiving counter checkpoint", ...chrome, ...measured }));
+  } finally { await app.dispose(); }
 });
