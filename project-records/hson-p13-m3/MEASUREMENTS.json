@@ -1,0 +1,1955 @@
+{
+  "baseline": {
+    "commit": "c091e2255b86c96766f63d0b5fc9ed0d4f6aae72",
+    "hostedAssetSha256": "84db4402968eecd4fb7155b38ffdde737328c88b853941bd591fe11970820f68",
+    "workloads": {
+      "deck": {
+        "transfer": {
+          "scriptBodies": 1,
+          "bodyBytes": 1094337,
+          "encodedFinished": 1094614,
+          "resourceTiming": {
+            "transfer": 1094637,
+            "encoded": 1094337,
+            "decoded": 1094337
+          },
+          "contentEncoding": "identity",
+          "fromDiskCache": false,
+          "initialHtmlBytes": 74107,
+          "trustedActionAccepted": [
+            1
+          ],
+          "chrome": "Chrome/158.0.8127.108"
+        },
+        "stages": [
+          {
+            "name": "initial",
+            "graph": {
+              "canonical": {
+                "nodes": 41,
+                "objects": 90,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 16,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 8,
+                  "body": 1,
+                  "main": 1,
+                  "section": 1,
+                  "h1": 2,
+                  "div": 2,
+                  "p": 1,
+                  "footer": 1,
+                  "nav": 1,
+                  "button": 3
+                }
+              },
+              "projected": {
+                "nodes": 41,
+                "objects": 98,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 16,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 8,
+                  "body": 1,
+                  "main": 1,
+                  "section": 1,
+                  "h1": 2,
+                  "div": 2,
+                  "p": 1,
+                  "footer": 1,
+                  "nav": 1,
+                  "button": 3
+                }
+              },
+              "mappings": {
+                "planSubjects": 24,
+                "matchingSubjects": 24,
+                "unchanged": true,
+                "mappedCanonical": 0,
+                "mappedProjected": 24
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 2,
+              "overlayForward": 8,
+              "overlayReverse": 8,
+              "mapIssued": 8,
+              "occurrences": 7,
+              "scopeBindings": 12,
+              "flatQuadNames": 3,
+              "pathRegistrations": 16,
+              "quidRegistrations": 8,
+              "registeredElements": 16,
+              "mountedRegistrations": 2,
+              "epochQuids": 8,
+              "runtimeActive": 8,
+              "runtimeIssued": 8,
+              "resourceOwners": 4,
+              "resourceReleases": 4,
+              "bindingCallbacks": 0
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": [
+                [
+                  "property",
+                  "get tree",
+                  "get tree"
+                ],
+                [
+                  "internal",
+                  "context",
+                  "system / Context / scope @97629"
+                ],
+                [
+                  "context",
+                  "u",
+                  "Object"
+                ]
+              ],
+              "registrationToHtml": [
+                [
+                  "property",
+                  "node",
+                  "Object"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "slide",
+            "graph": {
+              "canonical": {
+                "nodes": 47,
+                "objects": 102,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 18,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 10,
+                  "body": 1,
+                  "main": 1,
+                  "section": 1,
+                  "h1": 3,
+                  "div": 2,
+                  "p": 2,
+                  "footer": 1,
+                  "nav": 1,
+                  "button": 3
+                }
+              },
+              "projected": {
+                "nodes": 47,
+                "objects": 112,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 18,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 10,
+                  "body": 1,
+                  "main": 1,
+                  "section": 1,
+                  "h1": 3,
+                  "div": 2,
+                  "p": 2,
+                  "footer": 1,
+                  "nav": 1,
+                  "button": 3
+                }
+              },
+              "mappings": {
+                "planSubjects": 28,
+                "matchingSubjects": 28,
+                "unchanged": true,
+                "mappedCanonical": 0,
+                "mappedProjected": 28
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 3,
+              "overlayForward": 10,
+              "overlayReverse": 10,
+              "mapIssued": 16,
+              "occurrences": 9,
+              "scopeBindings": 14,
+              "flatQuadNames": 3,
+              "pathRegistrations": 18,
+              "quidRegistrations": 10,
+              "registeredElements": 18,
+              "mountedRegistrations": 18,
+              "epochQuids": 16,
+              "runtimeActive": 10,
+              "runtimeIssued": 16,
+              "resourceOwners": 5,
+              "resourceReleases": 5,
+              "bindingCallbacks": 0
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": [
+                [
+                  "property",
+                  "get tree",
+                  "get tree"
+                ],
+                [
+                  "internal",
+                  "context",
+                  "system / Context / scope @97629"
+                ],
+                [
+                  "context",
+                  "u",
+                  "Object"
+                ]
+              ],
+              "registrationToHtml": [
+                [
+                  "property",
+                  "node",
+                  "Object"
+                ]
+              ]
+            },
+            "priorRootIfTracked": {
+              "alive": 0,
+              "of": 1
+            },
+            "work": {
+              "calls": {
+                "decode_document_scoped_operation": 5,
+                "clone_node": 76,
+                "clone_hson_node": 1314,
+                "clone_live_root": 6,
+                "replay_document_scoped_effects": 1,
+                "capture_document_scoped_library": 2,
+                "applyPortable": 1,
+                "prepare_scoped_graph_operation": 2,
+                "materialize_document_scoped_record": 1,
+                "plan_browser_realization": 11,
+                "plan_element": 164,
+                "plan_document_structural_transaction": 1,
+                "shadow_existing": 41,
+                "materialize_owned_occurrences": 1,
+                "plan_continuous_content": 30,
+                "shadow_fresh_continuous": 13,
+                "validate_shadow_against_canonical": 47,
+                "apply_document_structural_transaction": 1,
+                "apply_shadow_node": 47,
+                "materialize_node": 15
+              },
+              "profile": {
+                "liveTreeInstances": 18,
+                "subtreeTraversalPasses": 113,
+                "subtreeNodesTraversed": 719,
+                "ownershipIndexPasses": 19,
+                "ownershipNodesIndexed": 101,
+                "appendBranchCalls": 0,
+                "batchAttachmentPasses": 0,
+                "branchesBatchAttached": 0,
+                "appendValidationTargetNodes": 0,
+                "appendValidationBranchNodes": 0,
+                "hsonHostInsertions": 0,
+                "domProjectionCalls": 0,
+                "domElementsCreated": 9,
+                "domTextNodesCreated": 2,
+                "domFragmentsCreated": 0,
+                "domAppendOperations": 0,
+                "quidEnsureCalls": 0,
+                "quidRegistryWrites": 36,
+                "quidLookups": 8
+              },
+              "scopes": [
+                {
+                  "op": "replace-content",
+                  "path": [
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0
+                  ],
+                  "index": 0,
+                  "retiredScopes": 6,
+                  "createdScopes": 8,
+                  "addedBindings": 1,
+                  "removedBindings": 1,
+                  "styles": 2,
+                  "localEdges": [
+                    "retired",
+                    "retired",
+                    "retired",
+                    "retired",
+                    "retired",
+                    "retired"
+                  ]
+                }
+              ],
+              "placement": [],
+              "authorizedFrames": [
+                {
+                  "type": "commit",
+                  "operations": [
+                    {
+                      "domain": "document",
+                      "library": "page",
+                      "scoped": true
+                    },
+                    {
+                      "domain": "data",
+                      "library": "@hson/canonical-interactions",
+                      "scoped": false
+                    }
+                  ]
+                }
+              ],
+              "clonedObjectsAfterGC": {
+                "hsonClone": {
+                  "made": 1314,
+                  "live": 391
+                },
+                "existingShadow": {
+                  "made": 41,
+                  "live": 0
+                }
+              }
+            }
+          },
+          {
+            "name": "move",
+            "graph": {
+              "canonical": {
+                "nodes": 47,
+                "objects": 102,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 18,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 10,
+                  "body": 1,
+                  "main": 1,
+                  "nav": 1,
+                  "button": 3,
+                  "section": 1,
+                  "h1": 3,
+                  "div": 2,
+                  "p": 2,
+                  "footer": 1
+                }
+              },
+              "projected": {
+                "nodes": 47,
+                "objects": 112,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 18,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 10,
+                  "body": 1,
+                  "main": 1,
+                  "nav": 1,
+                  "button": 3,
+                  "section": 1,
+                  "h1": 3,
+                  "div": 2,
+                  "p": 2,
+                  "footer": 1
+                }
+              },
+              "mappings": {
+                "planSubjects": 28,
+                "matchingSubjects": 28,
+                "unchanged": true,
+                "mappedCanonical": 0,
+                "mappedProjected": 28
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 3,
+              "overlayForward": 10,
+              "overlayReverse": 10,
+              "mapIssued": 16,
+              "occurrences": 9,
+              "scopeBindings": 14,
+              "flatQuadNames": 3,
+              "pathRegistrations": 18,
+              "quidRegistrations": 10,
+              "registeredElements": 18,
+              "mountedRegistrations": 18,
+              "epochQuids": 16,
+              "runtimeActive": 10,
+              "runtimeIssued": 16,
+              "resourceOwners": 5,
+              "resourceReleases": 5,
+              "bindingCallbacks": 0
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": [
+                [
+                  "property",
+                  "get tree",
+                  "get tree"
+                ],
+                [
+                  "internal",
+                  "context",
+                  "system / Context / scope @97629"
+                ],
+                [
+                  "context",
+                  "u",
+                  "Object"
+                ]
+              ],
+              "registrationToHtml": [
+                [
+                  "property",
+                  "node",
+                  "Object"
+                ]
+              ]
+            },
+            "priorRootIfTracked": {
+              "alive": 0,
+              "of": 1
+            },
+            "work": {
+              "calls": {
+                "decode_document_scoped_operation": 5,
+                "clone_live_root": 6,
+                "clone_hson_node": 1316,
+                "clone_node": 50,
+                "replay_document_scoped_effects": 1,
+                "capture_document_scoped_library": 2,
+                "applyPortable": 1,
+                "prepare_scoped_graph_operation": 2,
+                "materialize_document_scoped_record": 1,
+                "plan_browser_realization": 7,
+                "plan_element": 115,
+                "plan_document_structural_transaction": 1,
+                "shadow_existing": 47,
+                "validate_shadow_against_canonical": 47,
+                "apply_document_structural_transaction": 1,
+                "apply_shadow_node": 47
+              },
+              "profile": {
+                "liveTreeInstances": 15,
+                "subtreeTraversalPasses": 65,
+                "subtreeNodesTraversed": 669,
+                "ownershipIndexPasses": 16,
+                "ownershipNodesIndexed": 92,
+                "appendBranchCalls": 0,
+                "batchAttachmentPasses": 0,
+                "branchesBatchAttached": 0,
+                "appendValidationTargetNodes": 0,
+                "appendValidationBranchNodes": 0,
+                "hsonHostInsertions": 0,
+                "domProjectionCalls": 0,
+                "domElementsCreated": 0,
+                "domTextNodesCreated": 0,
+                "domFragmentsCreated": 0,
+                "domAppendOperations": 0,
+                "quidEnsureCalls": 0,
+                "quidRegistryWrites": 32,
+                "quidLookups": 0
+              },
+              "scopes": [
+                {
+                  "op": "move-content",
+                  "path": [
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0
+                  ],
+                  "from": 1,
+                  "to": 0,
+                  "retiredScopes": 0,
+                  "createdScopes": 0,
+                  "addedBindings": 0,
+                  "removedBindings": 0,
+                  "styles": 0,
+                  "localEdges": [
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved"
+                  ]
+                }
+              ],
+              "placement": [],
+              "authorizedFrames": [
+                {
+                  "type": "commit",
+                  "operations": [
+                    {
+                      "domain": "document",
+                      "library": "page",
+                      "scoped": true
+                    },
+                    {
+                      "domain": "data",
+                      "library": "@hson/canonical-interactions",
+                      "scoped": false
+                    }
+                  ]
+                }
+              ],
+              "clonedObjectsAfterGC": {
+                "hsonClone": {
+                  "made": 1316,
+                  "live": 391
+                },
+                "existingShadow": {
+                  "made": 47,
+                  "live": 0
+                }
+              }
+            }
+          },
+          {
+            "name": "disposed",
+            "documentStillPresent": true,
+            "initial": {
+              "canonical": {
+                "alive": 0,
+                "of": 90
+              },
+              "projected": {
+                "alive": 0,
+                "of": 98
+              },
+              "interactionSystem": {
+                "alive": 0,
+                "of": 588
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 11
+              },
+              "scopeRecords": {
+                "alive": 0,
+                "of": 36
+              },
+              "registrations": {
+                "alive": 0,
+                "of": 52
+              },
+              "registrationFunctions": {
+                "alive": 0,
+                "of": 161
+              },
+              "runtimeIndexes": {
+                "alive": 0,
+                "of": 13
+              },
+              "anchorLibrary": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorBinding": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorHtmlRegistration": {
+                "alive": 0,
+                "of": 1
+              },
+              "projectedHtml": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootCanonical": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootProjected": {
+                "alive": 0,
+                "of": 1
+              }
+            },
+            "last": {
+              "canonical": {
+                "alive": 0,
+                "of": 102
+              },
+              "projected": {
+                "alive": 0,
+                "of": 112
+              },
+              "interactionSystem": {
+                "alive": 0,
+                "of": 748
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 13
+              },
+              "scopeRecords": {
+                "alive": 0,
+                "of": 44
+              },
+              "registrations": {
+                "alive": 0,
+                "of": 58
+              },
+              "registrationFunctions": {
+                "alive": 0,
+                "of": 181
+              },
+              "runtimeIndexes": {
+                "alive": 0,
+                "of": 15
+              },
+              "anchorLibrary": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorBinding": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorHtmlRegistration": {
+                "alive": 0,
+                "of": 1
+              },
+              "projectedHtml": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootCanonical": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootProjected": {
+                "alive": 0,
+                "of": 1
+              }
+            }
+          }
+        ]
+      },
+      "counter": {
+        "transfer": {
+          "scriptBodies": 1,
+          "bodyBytes": 1094337,
+          "encodedFinished": 1094614,
+          "resourceTiming": {
+            "transfer": 1094637,
+            "encoded": 1094337,
+            "decoded": 1094337
+          },
+          "contentEncoding": "identity",
+          "fromDiskCache": false,
+          "initialHtmlBytes": 20090,
+          "trustedActionAccepted": [
+            1
+          ],
+          "chrome": "Chrome/158.0.8127.108"
+        },
+        "stages": [
+          {
+            "name": "initial",
+            "graph": {
+              "canonical": {
+                "nodes": 18,
+                "objects": 38,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 7,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 3,
+                  "body": 1,
+                  "main": 1,
+                  "output": 1,
+                  "button": 1
+                }
+              },
+              "projected": {
+                "nodes": 18,
+                "objects": 39,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 7,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 3,
+                  "body": 1,
+                  "main": 1,
+                  "output": 1,
+                  "button": 1
+                }
+              },
+              "mappings": {
+                "planSubjects": 10,
+                "matchingSubjects": 10,
+                "unchanged": true,
+                "mappedCanonical": 0,
+                "mappedProjected": 10
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 0,
+              "overlayForward": 1,
+              "overlayReverse": 1,
+              "mapIssued": 1,
+              "occurrences": 1,
+              "scopeBindings": 0,
+              "flatQuadNames": 0,
+              "pathRegistrations": 7,
+              "quidRegistrations": 1,
+              "registeredElements": 7,
+              "mountedRegistrations": 0,
+              "epochQuids": 1,
+              "runtimeActive": 1,
+              "runtimeIssued": 1,
+              "resourceOwners": 1,
+              "resourceReleases": 1,
+              "bindingCallbacks": 0
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": [
+                [
+                  "property",
+                  "get tree",
+                  "get tree"
+                ],
+                [
+                  "internal",
+                  "context",
+                  "system / Context / scope @47927"
+                ],
+                [
+                  "context",
+                  "u",
+                  "Object"
+                ]
+              ],
+              "registrationToHtml": [
+                [
+                  "property",
+                  "node",
+                  "Object"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "increment",
+            "graph": {
+              "canonical": {
+                "nodes": 18,
+                "objects": 38,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 7,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 3,
+                  "body": 1,
+                  "main": 1,
+                  "output": 1,
+                  "button": 1
+                }
+              },
+              "projected": {
+                "nodes": 18,
+                "objects": 39,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 7,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 3,
+                  "body": 1,
+                  "main": 1,
+                  "output": 1,
+                  "button": 1
+                }
+              },
+              "mappings": {
+                "planSubjects": 10,
+                "matchingSubjects": 10,
+                "unchanged": true,
+                "mappedCanonical": 0,
+                "mappedProjected": 10
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 0,
+              "overlayForward": 1,
+              "overlayReverse": 1,
+              "mapIssued": 1,
+              "occurrences": 1,
+              "scopeBindings": 0,
+              "flatQuadNames": 0,
+              "pathRegistrations": 7,
+              "quidRegistrations": 1,
+              "registeredElements": 7,
+              "mountedRegistrations": 7,
+              "epochQuids": 1,
+              "runtimeActive": 1,
+              "runtimeIssued": 1,
+              "resourceOwners": 1,
+              "resourceReleases": 1,
+              "bindingCallbacks": 0
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": [
+                [
+                  "property",
+                  "get tree",
+                  "get tree"
+                ],
+                [
+                  "internal",
+                  "context",
+                  "system / Context / scope @47927"
+                ],
+                [
+                  "context",
+                  "u",
+                  "Object"
+                ]
+              ],
+              "registrationToHtml": [
+                [
+                  "property",
+                  "node",
+                  "Object"
+                ]
+              ]
+            },
+            "priorRootIfTracked": {
+              "alive": 0,
+              "of": 1
+            },
+            "work": {
+              "calls": {
+                "decode_document_scoped_operation": 5,
+                "clone_node": 18,
+                "clone_hson_node": 115,
+                "clone_live_root": 4,
+                "replay_document_scoped_effects": 1,
+                "capture_document_scoped_library": 2,
+                "applyPortable": 1,
+                "prepare_scoped_graph_operation": 2,
+                "materialize_document_scoped_record": 1,
+                "plan_browser_realization": 13,
+                "plan_element": 59,
+                "plan_document_structural_transaction": 1,
+                "shadow_existing": 18,
+                "materialize_owned_occurrences": 1,
+                "plan_continuous_content": 2,
+                "validate_shadow_against_canonical": 18,
+                "apply_document_structural_transaction": 1,
+                "apply_shadow_node": 18
+              },
+              "profile": {
+                "liveTreeInstances": 4,
+                "subtreeTraversalPasses": 26,
+                "subtreeNodesTraversed": 179,
+                "ownershipIndexPasses": 5,
+                "ownershipNodesIndexed": 30,
+                "appendBranchCalls": 0,
+                "batchAttachmentPasses": 0,
+                "branchesBatchAttached": 0,
+                "appendValidationTargetNodes": 0,
+                "appendValidationBranchNodes": 0,
+                "hsonHostInsertions": 0,
+                "domProjectionCalls": 0,
+                "domElementsCreated": 0,
+                "domTextNodesCreated": 0,
+                "domFragmentsCreated": 0,
+                "domAppendOperations": 0,
+                "quidEnsureCalls": 0,
+                "quidRegistryWrites": 2,
+                "quidLookups": 0
+              },
+              "scopes": [
+                {
+                  "op": "replace-content",
+                  "path": [
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "index": 0,
+                  "retiredScopes": 0,
+                  "createdScopes": 0,
+                  "addedBindings": 0,
+                  "removedBindings": 0,
+                  "styles": 0,
+                  "localEdges": []
+                }
+              ],
+              "placement": [],
+              "authorizedFrames": [
+                {
+                  "type": "commit",
+                  "operations": [
+                    {
+                      "domain": "document",
+                      "library": "page",
+                      "scoped": true
+                    }
+                  ]
+                }
+              ],
+              "clonedObjectsAfterGC": {
+                "hsonClone": {
+                  "made": 115,
+                  "live": 18
+                },
+                "existingShadow": {
+                  "made": 18,
+                  "live": 0
+                }
+              }
+            }
+          },
+          {
+            "name": "disposed",
+            "documentStillPresent": true,
+            "initial": {
+              "canonical": {
+                "alive": 0,
+                "of": 38
+              },
+              "projected": {
+                "alive": 0,
+                "of": 39
+              },
+              "interactionSystem": {
+                "alive": 0,
+                "of": 138
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 4
+              },
+              "scopeRecords": {
+                "alive": 0,
+                "of": 6
+              },
+              "registrations": {
+                "alive": 0,
+                "of": 25
+              },
+              "registrationFunctions": {
+                "alive": 0,
+                "of": 71
+              },
+              "runtimeIndexes": {
+                "alive": 0,
+                "of": 7
+              },
+              "anchorLibrary": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorBinding": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorHtmlRegistration": {
+                "alive": 0,
+                "of": 1
+              },
+              "projectedHtml": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootCanonical": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootProjected": {
+                "alive": 0,
+                "of": 1
+              }
+            },
+            "last": {
+              "canonical": {
+                "alive": 0,
+                "of": 38
+              },
+              "projected": {
+                "alive": 0,
+                "of": 39
+              },
+              "interactionSystem": {
+                "alive": 0,
+                "of": 138
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 4
+              },
+              "scopeRecords": {
+                "alive": 0,
+                "of": 6
+              },
+              "registrations": {
+                "alive": 0,
+                "of": 25
+              },
+              "registrationFunctions": {
+                "alive": 0,
+                "of": 71
+              },
+              "runtimeIndexes": {
+                "alive": 0,
+                "of": 7
+              },
+              "anchorLibrary": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorBinding": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorHtmlRegistration": {
+                "alive": 0,
+                "of": 1
+              },
+              "projectedHtml": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootCanonical": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootProjected": {
+                "alive": 0,
+                "of": 1
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "direct": {
+    "commit": "e16bf9c1b395abaffe0735a96df5614d58c40ef5",
+    "hostedAssetSha256": "fbdd2059a4879a0d90b18d617a84137dab2a4c52d5a2653e6dc56c79df70a018",
+    "workloads": {
+      "deck": {
+        "transfer": {
+          "scriptBodies": 1,
+          "bodyBytes": 1125189,
+          "encodedFinished": 1125466,
+          "resourceTiming": {
+            "transfer": 1125489,
+            "encoded": 1125189,
+            "decoded": 1125189
+          },
+          "contentEncoding": "identity",
+          "fromDiskCache": false,
+          "initialHtmlBytes": 74107,
+          "trustedActionAccepted": [
+            1
+          ],
+          "chrome": "Chrome/158.0.8127.108"
+        },
+        "stages": [
+          {
+            "name": "initial",
+            "graph": {
+              "canonical": {
+                "nodes": 41,
+                "objects": 90,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 16,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 8,
+                  "body": 1,
+                  "main": 1,
+                  "section": 1,
+                  "h1": 2,
+                  "div": 2,
+                  "p": 1,
+                  "footer": 1,
+                  "nav": 1,
+                  "button": 3
+                }
+              },
+              "projected": {
+                "nodes": 0,
+                "objects": 0
+              },
+              "ownedNative": 24,
+              "mappings": {
+                "mappedCanonical": 24,
+                "mappedProjected": 0,
+                "ownedNative": 24
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 2,
+              "overlayForward": 8,
+              "overlayReverse": 8,
+              "mapIssued": 8,
+              "occurrences": 7,
+              "scopeBindings": 12,
+              "flatQuadNames": 3,
+              "registeredElements": 16,
+              "ownedNative": 24,
+              "occurrenceTokens": 6,
+              "runtimeActive": 8,
+              "runtimeIssued": 8,
+              "resourceOwners": 4,
+              "resourceReleases": 4
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": null,
+              "registrationToHtml": null
+            }
+          },
+          {
+            "name": "slide",
+            "graph": {
+              "canonical": {
+                "nodes": 47,
+                "objects": 102,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 18,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 10,
+                  "body": 1,
+                  "main": 1,
+                  "section": 1,
+                  "h1": 3,
+                  "div": 2,
+                  "p": 2,
+                  "footer": 1,
+                  "nav": 1,
+                  "button": 3
+                }
+              },
+              "projected": {
+                "nodes": 0,
+                "objects": 0
+              },
+              "ownedNative": 28,
+              "mappings": {
+                "mappedCanonical": 28,
+                "mappedProjected": 0,
+                "ownedNative": 28
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 3,
+              "overlayForward": 10,
+              "overlayReverse": 10,
+              "mapIssued": 16,
+              "occurrences": 9,
+              "scopeBindings": 14,
+              "flatQuadNames": 3,
+              "registeredElements": 18,
+              "ownedNative": 28,
+              "occurrenceTokens": 6,
+              "runtimeActive": 10,
+              "runtimeIssued": 16,
+              "resourceOwners": 5,
+              "resourceReleases": 5
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": null,
+              "registrationToHtml": null
+            },
+            "priorRootIfTracked": {
+              "alive": 0,
+              "of": 1
+            },
+            "work": {
+              "calls": {
+                "plan_browser_realization": 7,
+                "plan_element": 118,
+                "decode_document_scoped_operation": 5,
+                "clone_node": 68,
+                "clone_hson_node": 1267,
+                "clone_live_root": 5,
+                "replay_document_scoped_effects": 1,
+                "capture_document_scoped_library": 2,
+                "applyPortable": 1,
+                "prepare_scoped_graph_operation": 2,
+                "materialize_document_scoped_record": 1,
+                "materialize_node": 15
+              },
+              "profile": {
+                "liveTreeInstances": 8,
+                "subtreeTraversalPasses": 4,
+                "subtreeNodesTraversed": 86,
+                "ownershipIndexPasses": 0,
+                "ownershipNodesIndexed": 0,
+                "appendBranchCalls": 0,
+                "batchAttachmentPasses": 0,
+                "branchesBatchAttached": 0,
+                "appendValidationTargetNodes": 0,
+                "appendValidationBranchNodes": 0,
+                "hsonHostInsertions": 0,
+                "domProjectionCalls": 0,
+                "domElementsCreated": 9,
+                "domTextNodesCreated": 6,
+                "domFragmentsCreated": 0,
+                "domAppendOperations": 0,
+                "quidEnsureCalls": 0,
+                "quidRegistryWrites": 0,
+                "quidLookups": 0
+              },
+              "scopes": [
+                {
+                  "op": "replace-content",
+                  "path": [
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0
+                  ],
+                  "index": 0,
+                  "retiredScopes": 6,
+                  "createdScopes": 8,
+                  "addedBindings": 1,
+                  "removedBindings": 1,
+                  "styles": 2,
+                  "localEdges": [
+                    "retired",
+                    "retired",
+                    "retired",
+                    "retired",
+                    "retired",
+                    "retired"
+                  ]
+                }
+              ],
+              "placement": [],
+              "authorizedFrames": [
+                {
+                  "type": "commit",
+                  "operations": [
+                    {
+                      "domain": "document",
+                      "library": "page",
+                      "scoped": true
+                    },
+                    {
+                      "domain": "data",
+                      "library": "@hson/canonical-interactions",
+                      "scoped": false
+                    }
+                  ]
+                }
+              ],
+              "clonedObjectsAfterGC": {
+                "hsonClone": {
+                  "made": 1267,
+                  "live": 391
+                }
+              }
+            }
+          },
+          {
+            "name": "move",
+            "graph": {
+              "canonical": {
+                "nodes": 47,
+                "objects": 102,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 18,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 10,
+                  "body": 1,
+                  "main": 1,
+                  "nav": 1,
+                  "button": 3,
+                  "section": 1,
+                  "h1": 3,
+                  "div": 2,
+                  "p": 2,
+                  "footer": 1
+                }
+              },
+              "projected": {
+                "nodes": 0,
+                "objects": 0
+              },
+              "ownedNative": 28,
+              "mappings": {
+                "mappedCanonical": 28,
+                "mappedProjected": 0,
+                "ownedNative": 28
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 3,
+              "overlayForward": 10,
+              "overlayReverse": 10,
+              "mapIssued": 16,
+              "occurrences": 9,
+              "scopeBindings": 14,
+              "flatQuadNames": 3,
+              "registeredElements": 18,
+              "ownedNative": 28,
+              "occurrenceTokens": 6,
+              "runtimeActive": 10,
+              "runtimeIssued": 16,
+              "resourceOwners": 5,
+              "resourceReleases": 5
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": null,
+              "registrationToHtml": null
+            },
+            "priorRootIfTracked": {
+              "alive": 0,
+              "of": 1
+            },
+            "work": {
+              "calls": {
+                "decode_document_scoped_operation": 5,
+                "clone_live_root": 5,
+                "clone_hson_node": 1269,
+                "clone_node": 42,
+                "replay_document_scoped_effects": 1,
+                "capture_document_scoped_library": 2,
+                "applyPortable": 1,
+                "prepare_scoped_graph_operation": 2,
+                "materialize_document_scoped_record": 1,
+                "plan_browser_realization": 4,
+                "plan_element": 72
+              },
+              "profile": {
+                "liveTreeInstances": 5,
+                "subtreeTraversalPasses": 2,
+                "subtreeNodesTraversed": 92,
+                "ownershipIndexPasses": 0,
+                "ownershipNodesIndexed": 0,
+                "appendBranchCalls": 0,
+                "batchAttachmentPasses": 0,
+                "branchesBatchAttached": 0,
+                "appendValidationTargetNodes": 0,
+                "appendValidationBranchNodes": 0,
+                "hsonHostInsertions": 0,
+                "domProjectionCalls": 0,
+                "domElementsCreated": 0,
+                "domTextNodesCreated": 0,
+                "domFragmentsCreated": 0,
+                "domAppendOperations": 0,
+                "quidEnsureCalls": 0,
+                "quidRegistryWrites": 0,
+                "quidLookups": 0
+              },
+              "scopes": [
+                {
+                  "op": "move-content",
+                  "path": [
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0
+                  ],
+                  "from": 1,
+                  "to": 0,
+                  "retiredScopes": 0,
+                  "createdScopes": 0,
+                  "addedBindings": 0,
+                  "removedBindings": 0,
+                  "styles": 0,
+                  "localEdges": [
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved",
+                    "moved"
+                  ]
+                }
+              ],
+              "placement": [],
+              "authorizedFrames": [
+                {
+                  "type": "commit",
+                  "operations": [
+                    {
+                      "domain": "document",
+                      "library": "page",
+                      "scoped": true
+                    },
+                    {
+                      "domain": "data",
+                      "library": "@hson/canonical-interactions",
+                      "scoped": false
+                    }
+                  ]
+                }
+              ],
+              "clonedObjectsAfterGC": {
+                "hsonClone": {
+                  "made": 1269,
+                  "live": 391
+                }
+              }
+            }
+          },
+          {
+            "name": "disposed",
+            "documentStillPresent": true,
+            "initial": {
+              "canonical": {
+                "alive": 0,
+                "of": 90
+              },
+              "interactionSystem": {
+                "alive": 0,
+                "of": 588
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 11
+              },
+              "scopeRecords": {
+                "alive": 0,
+                "of": 36
+              },
+              "correspondence": {
+                "alive": 0,
+                "of": 15
+              },
+              "nativeResources": {
+                "alive": 0,
+                "of": 4
+              },
+              "runtimeIndexes": {
+                "alive": 0,
+                "of": 13
+              },
+              "anchorLibrary": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorBinding": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootCanonical": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootProjected": {
+                "alive": 0,
+                "of": 0
+              },
+              "projectedHtml": {
+                "alive": 0,
+                "of": 0
+              },
+              "anchorHtmlRegistration": {
+                "alive": 0,
+                "of": 0
+              }
+            },
+            "last": {
+              "canonical": {
+                "alive": 0,
+                "of": 102
+              },
+              "interactionSystem": {
+                "alive": 0,
+                "of": 748
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 13
+              },
+              "scopeRecords": {
+                "alive": 0,
+                "of": 44
+              },
+              "correspondence": {
+                "alive": 0,
+                "of": 16
+              },
+              "nativeResources": {
+                "alive": 0,
+                "of": 5
+              },
+              "runtimeIndexes": {
+                "alive": 0,
+                "of": 15
+              },
+              "anchorLibrary": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorBinding": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootCanonical": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootProjected": {
+                "alive": 0,
+                "of": 0
+              },
+              "projectedHtml": {
+                "alive": 0,
+                "of": 0
+              },
+              "anchorHtmlRegistration": {
+                "alive": 0,
+                "of": 0
+              }
+            }
+          }
+        ]
+      },
+      "counter": {
+        "transfer": {
+          "scriptBodies": 1,
+          "bodyBytes": 1125189,
+          "encodedFinished": 1125466,
+          "resourceTiming": {
+            "transfer": 1125489,
+            "encoded": 1125189,
+            "decoded": 1125189
+          },
+          "contentEncoding": "identity",
+          "fromDiskCache": false,
+          "initialHtmlBytes": 20090,
+          "trustedActionAccepted": [
+            1
+          ],
+          "chrome": "Chrome/158.0.8127.108"
+        },
+        "stages": [
+          {
+            "name": "initial",
+            "graph": {
+              "canonical": {
+                "nodes": 18,
+                "objects": 38,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 7,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 3,
+                  "body": 1,
+                  "main": 1,
+                  "output": 1,
+                  "button": 1
+                }
+              },
+              "projected": {
+                "nodes": 0,
+                "objects": 0
+              },
+              "ownedNative": 10,
+              "mappings": {
+                "mappedCanonical": 10,
+                "mappedProjected": 0,
+                "ownedNative": 10
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 0,
+              "overlayForward": 1,
+              "overlayReverse": 1,
+              "mapIssued": 1,
+              "occurrences": 1,
+              "scopeBindings": 0,
+              "flatQuadNames": 0,
+              "registeredElements": 7,
+              "ownedNative": 10,
+              "occurrenceTokens": 2,
+              "runtimeActive": 1,
+              "runtimeIssued": 1,
+              "resourceOwners": 1,
+              "resourceReleases": 1
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": null,
+              "registrationToHtml": null
+            }
+          },
+          {
+            "name": "increment",
+            "graph": {
+              "canonical": {
+                "nodes": 18,
+                "objects": 38,
+                "tags": {
+                  "_hson_root": 1,
+                  "html": 1,
+                  "_hson_elem": 7,
+                  "head": 1,
+                  "title": 1,
+                  "_hson_str": 3,
+                  "body": 1,
+                  "main": 1,
+                  "output": 1,
+                  "button": 1
+                }
+              },
+              "projected": {
+                "nodes": 0,
+                "objects": 0
+              },
+              "ownedNative": 10,
+              "mappings": {
+                "mappedCanonical": 10,
+                "mappedProjected": 0,
+                "ownedNative": 10
+              }
+            },
+            "indexes": {
+              "libraries": 1,
+              "stylesheetEntries": 0,
+              "overlayForward": 1,
+              "overlayReverse": 1,
+              "mapIssued": 1,
+              "occurrences": 1,
+              "scopeBindings": 0,
+              "flatQuadNames": 0,
+              "registeredElements": 7,
+              "ownedNative": 10,
+              "occurrenceTokens": 2,
+              "runtimeActive": 1,
+              "runtimeIssued": 1,
+              "resourceOwners": 1,
+              "resourceReleases": 1
+            },
+            "paths": {
+              "libraryToCanonical": [
+                [
+                  "property",
+                  "root",
+                  "Object"
+                ]
+              ],
+              "bindingToProjected": null,
+              "registrationToHtml": null
+            },
+            "priorRootIfTracked": {
+              "alive": 0,
+              "of": 1
+            },
+            "work": {
+              "calls": {
+                "plan_browser_realization": 7,
+                "plan_element": 49,
+                "decode_document_scoped_operation": 5,
+                "clone_node": 16,
+                "clone_hson_node": 97,
+                "clone_live_root": 3,
+                "replay_document_scoped_effects": 1,
+                "capture_document_scoped_library": 2,
+                "applyPortable": 1,
+                "prepare_scoped_graph_operation": 2,
+                "materialize_document_scoped_record": 1
+              },
+              "profile": {
+                "liveTreeInstances": 2,
+                "subtreeTraversalPasses": 2,
+                "subtreeNodesTraversed": 34,
+                "ownershipIndexPasses": 0,
+                "ownershipNodesIndexed": 0,
+                "appendBranchCalls": 0,
+                "batchAttachmentPasses": 0,
+                "branchesBatchAttached": 0,
+                "appendValidationTargetNodes": 0,
+                "appendValidationBranchNodes": 0,
+                "hsonHostInsertions": 0,
+                "domProjectionCalls": 0,
+                "domElementsCreated": 0,
+                "domTextNodesCreated": 0,
+                "domFragmentsCreated": 0,
+                "domAppendOperations": 0,
+                "quidEnsureCalls": 0,
+                "quidRegistryWrites": 0,
+                "quidLookups": 0
+              },
+              "scopes": [
+                {
+                  "op": "replace-content",
+                  "path": [
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0
+                  ],
+                  "index": 0,
+                  "retiredScopes": 0,
+                  "createdScopes": 0,
+                  "addedBindings": 0,
+                  "removedBindings": 0,
+                  "styles": 0,
+                  "localEdges": []
+                }
+              ],
+              "placement": [],
+              "authorizedFrames": [
+                {
+                  "type": "commit",
+                  "operations": [
+                    {
+                      "domain": "document",
+                      "library": "page",
+                      "scoped": true
+                    }
+                  ]
+                }
+              ],
+              "clonedObjectsAfterGC": {
+                "hsonClone": {
+                  "made": 97,
+                  "live": 18
+                }
+              }
+            }
+          },
+          {
+            "name": "disposed",
+            "documentStillPresent": true,
+            "initial": {
+              "canonical": {
+                "alive": 0,
+                "of": 38
+              },
+              "interactionSystem": {
+                "alive": 0,
+                "of": 138
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 4
+              },
+              "scopeRecords": {
+                "alive": 0,
+                "of": 6
+              },
+              "correspondence": {
+                "alive": 0,
+                "of": 7
+              },
+              "nativeResources": {
+                "alive": 0,
+                "of": 1
+              },
+              "runtimeIndexes": {
+                "alive": 0,
+                "of": 7
+              },
+              "anchorLibrary": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorBinding": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootCanonical": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootProjected": {
+                "alive": 0,
+                "of": 0
+              },
+              "projectedHtml": {
+                "alive": 0,
+                "of": 0
+              },
+              "anchorHtmlRegistration": {
+                "alive": 0,
+                "of": 0
+              }
+            },
+            "last": {
+              "canonical": {
+                "alive": 0,
+                "of": 38
+              },
+              "interactionSystem": {
+                "alive": 0,
+                "of": 138
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 4
+              },
+              "scopeRecords": {
+                "alive": 0,
+                "of": 6
+              },
+              "correspondence": {
+                "alive": 0,
+                "of": 7
+              },
+              "nativeResources": {
+                "alive": 0,
+                "of": 1
+              },
+              "runtimeIndexes": {
+                "alive": 0,
+                "of": 7
+              },
+              "anchorLibrary": {
+                "alive": 0,
+                "of": 1
+              },
+              "anchorBinding": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootCanonical": {
+                "alive": 0,
+                "of": 1
+              },
+              "rootProjected": {
+                "alive": 0,
+                "of": 0
+              },
+              "projectedHtml": {
+                "alive": 0,
+                "of": 0
+              },
+              "anchorHtmlRegistration": {
+                "alive": 0,
+                "of": 0
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
