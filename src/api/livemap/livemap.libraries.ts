@@ -4,7 +4,6 @@ import { register_document_location_refinements, type DocumentLocationRefinement
 import { canonical_flat_correspondence } from "./livemap.document.flat-effects.js";
 import { document_scoped_quad_selection_is_live, resolve_document_scoped_quad, type DocumentScopedQuadSelection, type DocumentQuadOccurrenceLifetime, type DocumentQuadOccurrenceScope } from "./livemap.document.scoped-quad.js";
 import type { NormalizedCssMap } from "../../core/css-map.js";
-import { live_subscription } from "../../internal/library-observation.js";
 import type { DocumentAuthoring } from "./livemap.document.authoring.js";
 import { read_live_map_authoring, type LiveMapAuthoring } from "./livemap.authoring-capability.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
@@ -393,7 +392,8 @@ export function commit_document_css_internal(document: object, operation: import
   if (commit === undefined) throw new Error("Document CSS authority is unavailable.");
   commit(operation);
 }
-const CLIENT_LIBRARY_RETIREMENT = new WeakMap<object, Set<() => void>>();
+const LIBRARY_RETIREMENT = new WeakMap<object, Set<() => void>>();
+const RETIRED_FACADES = new WeakSet<object>();
 const DOCUMENT_CSS_RECONCILIATION = new WeakMap<object, Set<() => void>>();
 
 /** Retry pending native work at existing CSS handle boundaries, including semantic no-ops. @internal */
@@ -601,12 +601,26 @@ export function add_client_local_libraries_internal(map: LiveMap, definitions: r
   return admit(capture_library_definitions(definitions), css, installed, assertAcceptance, interactionAdds, authoring);
 }
 
-/** Observe terminal retirement of one projected document binding. @internal */
-export function observe_client_library_retirement_internal(value: object, listener: () => void): () => void {
-  const listeners = CLIENT_LIBRARY_RETIREMENT.get(value) ?? new Set<() => void>();
+/** Observe terminal retirement of one selected Library binding. @internal */
+export function observe_library_retirement_internal(value: object, listener: () => void): () => void {
+  if (RETIRED_FACADES.has(value)) throw new Error("LiveMap Library binding has retired.");
+  const listeners = LIBRARY_RETIREMENT.get(value) ?? new Set<() => void>();
   listeners.add(listener);
-  CLIENT_LIBRARY_RETIREMENT.set(value, listeners);
+  LIBRARY_RETIREMENT.set(value, listeners);
   return () => { listeners.delete(listener); };
+}
+
+function install_facade_retirement(value: object): (() => void) | undefined {
+  RETIRED_FACADES.add(value);
+  const listeners = LIBRARY_RETIREMENT.get(value);
+  LIBRARY_RETIREMENT.delete(value);
+  if (listeners === undefined) return undefined;
+  return () => {
+    try { deliver_livemap_observers([...listeners], listener => {
+      if (listeners.has(listener)) listener();
+    }, "library-retirement"); }
+    finally { listeners.clear(); }
+  };
 }
 
 /** Reconcile only the managed authority partition of an existing composed map. @internal */
@@ -902,9 +916,20 @@ function make_livemap_library_receiver(
     };
     const part = own_part_candidate(definition);
     return { kind: "definition" as const, definition: material, ...(part === undefined ? {} : { part }) };
-  }), systems, { names: definitions.map(definition => definition.name), authoring: () => authoring, qualifiedSystem });
+  }), systems, { names: definitions.map(definition => definition.name), authoring: () => authoring, qualifiedSystem,
+    installRetirement: bindings => {
+      const notifications = bindings.flatMap(({ name }) => {
+        const facade = selectedFacades.get(name);
+        named.delete(name);
+        selectedFacades.delete(name);
+        const notify = facade === undefined ? undefined : install_facade_retirement(facade);
+        return notify === undefined ? [] : [notify];
+      });
+      return () => { for (const notify of notifications) notify(); };
+    } });
   const aggregate = built.aggregate;
-  const namesByIdentity = new Map<LiveMapLibraryIdentity, string>();
+  // Preserve the accepted operation's name during reentrant publication without retaining its old binding.
+  const namesByIdentity = new WeakMap<LiveMapLibraryIdentity, string>();
   const named = new Map<string, NamedLibrary>();
   const selectedFacades = new Map<string, LiveMapDataLibrary | LiveMapDocumentLibrary>();
 
@@ -1379,7 +1404,7 @@ function make_livemap_library_receiver(
       }
       void retired;
       for (const facade of retiredFacades) {
-        deliver_livemap_observers([...(CLIENT_LIBRARY_RETIREMENT.get(facade) ?? [])], listener => listener(), "library-retirement");
+        install_facade_retirement(facade)?.();
       }
     }, scoped, assertAcceptance, delivery);
   });
@@ -1574,9 +1599,9 @@ function make_data_library(
       at: ((child: LivePath) => handle([...stablePath, ...must_live_path(child)], refinements)) as unknown as LiveMapLibraryPathHandle<TValue>["at"],
       watch: (listener: (next: TValue) => void) => {
         const stopWatch = aggregate.watch(library.identity, stablePath, (next) => listener((refinements.length === 0 ? next : read()) as TValue));
-        const stopRestore = live_subscription(aggregate.observeRestore, () => { aggregate.librarySchema(library.identity); })((event) => {
+        const stopRestore = aggregate.observeRestore(event => {
           if (event.libraries.includes(library.identity)) listener(read() as TValue);
-        });
+        }, library.identity);
         return () => { stopWatch(); stopRestore(); };
       },
       feed: (listener: (event: LiveMapLibraryFeedEvent) => void) => aggregate.feed(
@@ -1668,7 +1693,8 @@ function make_data_library(
     }),
   ));
   register_livemap_identity_epoch_owner(selected, aggregate.identityEpoch());
-  register_internal_authority_position_observer(selected, aggregate.observeAuthorityPosition);
+  register_internal_authority_position_observer(selected,
+    listener => aggregate.observeAuthorityPosition(listener, "published", library.identity));
   return selected;
 }
 
@@ -1701,7 +1727,7 @@ function make_document_library(
   const document_commits = Object.freeze({
     observe: (listener: (observation: LiveMapCommitObservation) => void) => {
       aggregate.librarySchema(library.identity);
-      const stopCommit = live_subscription(aggregate.observe, () => { aggregate.librarySchema(library.identity); })((aggregateCommit) => {
+      const stopCommit = aggregate.observe(aggregateCommit => {
         const installed = aggregate.documentStateFor(library.identity, aggregateCommit);
         if (installed === undefined) return;
         const mapped = aggregate.documentCommitFor(library.identity, aggregateCommit);
@@ -1728,8 +1754,8 @@ function make_document_library(
           continuity: "same-epoch" as const,
         }));
         listener(observation);
-      });
-      const stopRestore = live_subscription(aggregate.observeRestore, () => { aggregate.librarySchema(library.identity); })((event) => {
+      }, library.identity);
+      const stopRestore = aggregate.observeRestore(event => {
         if (!event.libraries.includes(library.identity)) return;
         const installed = event.documentState(library.identity);
         if (installed === undefined) throw new Error("Restored Document Library has no installed-state evidence.");
@@ -1772,7 +1798,7 @@ function make_document_library(
           })(),
         }));
         listener(observation);
-      });
+      }, library.identity);
       return () => {
         stopCommit();
         stopRestore();
@@ -1850,14 +1876,14 @@ function make_document_library(
       move: mutation.moveContent,
     }),
     (path, listener) => {
-      const stopCommit = live_subscription(aggregate.observe, () => { aggregate.librarySchema(library.identity); })((commit) => {
+      const stopCommit = aggregate.observe(commit => {
         if (!commit.operations.some((operation) => operation.target.library === library.identity)) return;
         listener(read_livemap_document_logical_location(root(), "document", path));
-      });
-      const stopRestore = live_subscription(aggregate.observeRestore, () => { aggregate.librarySchema(library.identity); })((event) => {
+      }, library.identity);
+      const stopRestore = aggregate.observeRestore(event => {
         if (!event.libraries.includes(library.identity)) return;
         listener(read_livemap_document_logical_location(root(), "document", path));
-      });
+      }, library.identity);
       return () => {
         stopCommit();
         stopRestore();
@@ -2168,7 +2194,8 @@ function make_document_library(
       scopes: aggregate.documentScopes(library.identity), assertCurrent };
   });
   DOCUMENT_CSS_COMMIT.set(selected, commitCss);
-  register_internal_authority_position_observer(selected, aggregate.observeAuthorityPosition);
+  register_internal_authority_position_observer(selected,
+    listener => aggregate.observeAuthorityPosition(listener, "published", library.identity));
   return selected;
 }
 

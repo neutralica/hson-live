@@ -41,6 +41,7 @@ type RegistrationConfig = Readonly<{
   stopImmediatePropagation: boolean;
   actionOwner?: HsonNode;
   onNativeOnce?: () => void;
+  isCurrent?: () => boolean;
   canInvoke?: () => boolean;
 }>;
 
@@ -303,10 +304,11 @@ export function _listeners_debug_hard_reset(): void {
 /** Authored and canonical listeners use the same normalized native registration. @internal */
 export function install_livetree_listener(
   tree: NativeListenerSubject, listener: InteractionListener, handler: EventListener,
-  { actionOwner, owningListeners, onNativeOnce, canInvoke }: {
+  { actionOwner, owningListeners, onNativeOnce, isCurrent, canInvoke }: {
     actionOwner?: HsonNode;
     owningListeners?: Set<() => void>;
     onNativeOnce?: () => void;
+    isCurrent?: () => boolean;
     canInvoke?: () => boolean;
   } = {},
 ): ListenerSub {
@@ -320,6 +322,7 @@ export function install_livetree_listener(
     stopImmediatePropagation: listener.stopImmediatePropagation,
     actionOwner,
     onNativeOnce,
+    isCurrent,
     canInvoke,
   }, owningListeners);
 }
@@ -328,6 +331,7 @@ function attachListener(
   tree: NativeListenerSubject, type: string, handler: EventListener, config: RegistrationConfig, owningListeners?: Set<() => void>,
 ): ListenerSub {
   const wrapped: EventListener = event => {
+    if (config.isCurrent?.() === false) return;
     if (config.stopImmediatePropagation) event.stopImmediatePropagation();
     if (config.stopPropagation) event.stopPropagation();
     if (config.preventDefault) event.preventDefault();

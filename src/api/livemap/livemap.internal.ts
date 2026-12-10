@@ -14,6 +14,7 @@ import type {
   LiveMapAggregateWrite,
   LiveMapLibraryIdentity,
   LiveMapLibraryState,
+  LiveMapRetirementSelection,
   LiveMapStructuralTarget,
 } from "./livemap.library.js";
 import type { LiveMapSystemIdentity } from "./livemap.system.js";
@@ -314,7 +315,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
    * @internal
    */
   observeAuthorityPosition: (listener: (revision: number) => void,
-    phase?: "published" | "installed") => () => void;
+    phase?: "published" | "installed", library?: LiveMapLibraryIdentity) => () => void;
   target: (library: LiveMapLibraryIdentity, path: LivePath) => LiveMapStructuralTarget;
   root: (library: LiveMapLibraryIdentity) => HsonNode;
   /** Temporary canonical projection of the selected installed graph; never retained. */
@@ -342,6 +343,9 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   handle: (library: LiveMapLibraryIdentity, path: LivePath) => InternalLiveMapPathAuthority;
   resolveQuid: (quid: string) => LiveMapStructuralTarget | undefined;
   prepare: (writes: readonly LiveMapAggregateWrite[]) => PreparedLiveMapAuthorityTransition;
+  /** Prepare exact local retirement and optional writes that leave every surviving binding valid. */
+  prepareRetirement: (selection: LiveMapRetirementSelection,
+    writes?: readonly LiveMapAggregateWrite[]) => PreparedLiveMapAuthorityTransition;
   /** Prepare private Query obligation changes in the existing aggregate controller. */
   previewMaintained: (members: readonly AuthoredQueryMember[], pending: readonly Readonly<{ name: string; root: HsonNode }>[]) => ReadMaintainedValue;
   maintainedCoordinates: (name: string) => MaintainedDocumentCoordinates | undefined;
@@ -388,14 +392,14 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   documentStateFor: (library: LiveMapLibraryIdentity, commit: LiveMapAggregateCommit) => ReturnType<LiveMapAggregateRestore["documentState"]>;
   /** Recover the aggregate envelope that accepted one selected-document commit. */
   aggregateCommitForDocument: (commit: LiveMapGraphCommit) => LiveMapAggregateCommit | undefined;
-  observe: (listener: (commit: LiveMapAggregateCommit) => void) => () => void;
+  observe: (listener: (commit: LiveMapAggregateCommit) => void, library?: LiveMapLibraryIdentity) => () => void;
   /**
    * Observe one atomic hosted aggregate replacement.  This is deliberately a
    * recovery boundary, not a synthetic commit: a snapshot may jump several
    * global revisions and has no operation sequence to replay.
    * @internal
    */
-  observeRestore: (listener: (event: LiveMapAggregateRestore) => void) => () => void;
+  observeRestore: (listener: (event: LiveMapAggregateRestore) => void, library?: LiveMapLibraryIdentity) => () => void;
   watch: (
     library: LiveMapLibraryIdentity,
     path: LivePath,

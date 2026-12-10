@@ -6,6 +6,7 @@ import { ROOT_TAG } from "../../core/constants.js";
 import { validate_document_path, resolve_document_path } from "../livemap/livemap.document.path.js";
 import { wrap_in_tree } from "../livetree/creation/create-livetree.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
+import { observe_library_retirement_internal } from "../livemap/livemap.libraries.js";
 import { resolve_livemap_action_internal } from "../livemap/livemap.actions.js";
 import { kind_live_path, project_live_path } from "../livemap/livemap.editor.js";
 import {
@@ -146,6 +147,9 @@ function activate_with_tree_provider(
 ): () => void {
   const activation = snapshot_activation(options, currentTree);
   const aggregate = internal_livemap_aggregate_authority(activation.map);
+  const library = aggregate.libraryBindings().find(binding => binding.name === activation.document);
+  if (library === undefined) throw new Error("Selected interaction Document binding is unavailable.");
+  const isCurrent = () => !disposed && aggregate.libraryBinding(library.identity) !== undefined;
   const system = require_interaction_system_internal(aggregate);
   const records = new Map<string, RuntimeRecord>();
   const owningListeners = new Set<() => void>();
@@ -158,6 +162,7 @@ function activate_with_tree_provider(
   let stopCommit: (() => void) | undefined;
   let stopRestore: (() => void) | undefined;
   let stopRealizations: (() => void) | undefined;
+  let stopRetirement: (() => void) | undefined;
 
   let qualificationFailures: unknown[] | undefined;
   let qualificationGuard: (() => void) | undefined;
@@ -174,7 +179,7 @@ function activate_with_tree_provider(
   };
 
   const reconcile = (): void => {
-    if (disposed) return;
+    if (!isCurrent()) return;
     if (reconciling) { pending = true; return; }
     reconciling = true;
     try {
@@ -259,7 +264,7 @@ function activate_with_tree_provider(
 
         for (const descriptor of desired) {
           qualificationGuard?.();
-          if (disposed) break;
+          if (!isCurrent()) break;
           if (descriptor.subject.library !== activation.document || records.has(descriptor.id)) continue;
           let subject: NativeListenerSubject | undefined;
           try { subject = resolve_local_subject(activation, descriptor); } catch (cause) {
@@ -290,7 +295,7 @@ function activate_with_tree_provider(
             const plan = descriptor.eventArgs === undefined ? undefined
               : read_event_argument_plan(descriptor.listener.event, hson_data_value(descriptor.eventArgs));
             const handler = (event: Event): void => {
-              if (disposed || canInvoke?.() === false) return;
+              if (!isCurrent() || canInvoke?.() === false) return;
               if (currentTree !== undefined) {
                 // Resolve current canonical intent, including maintained paths after
                 // movement. A transition must never fall back to an obsolete handle.
@@ -314,6 +319,7 @@ function activate_with_tree_provider(
                 report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause, true);
                 return;
               }
+              if (!isCurrent()) return;
               if (invoke !== undefined) {
                 const source = is_document_listener_binding(subject)
                   ? { subjectKind: "document" as const, subject: activation.documentHandle, event }
@@ -334,12 +340,13 @@ function activate_with_tree_provider(
               ? { ...descriptor.listener, missingTarget: "throw" as const } : descriptor.listener;
             const sub = install_livetree_listener(subject, listener, handler, {
               owningListeners,
+              isCurrent,
               onNativeOnce: () => { state.consumed = true; },
               ...(canInvoke === undefined ? {} : { canInvoke }),
             });
             let target: EventTarget | undefined;
             try {
-              if (!disposed && (!is_document_listener_binding(subject) || activation.documentBinding === subject)) {
+              if (isCurrent() && (!is_document_listener_binding(subject) || activation.documentBinding === subject)) {
                 target = resolve_livetree_listener_targets_internal(subject, descriptor.listener.target)[0];
               }
             } catch (cause) {
@@ -362,7 +369,7 @@ function activate_with_tree_provider(
           } catch (cause) { report(descriptor, "listener-installation", cause); }
           if (materialized && initializing) activationInitializationMaterializationHook?.();
         }
-      } while (pending && !disposed);
+      } while (pending && isCurrent());
     } finally { reconciling = false; }
   };
 
@@ -379,6 +386,8 @@ function activate_with_tree_provider(
       release(stopCommit);
       release(stopRestore);
       release(stopRealizations);
+      release(stopRetirement);
+      stopRetirement = undefined;
       stopCommit = undefined;
       stopRestore = undefined;
       stopRealizations = undefined;
@@ -391,14 +400,15 @@ function activate_with_tree_provider(
   };
 
   try {
-    stopCommit = aggregate.observe(() => reconcile());
-    stopRestore = aggregate.observeRestore(() => reconcile());
+    stopRetirement = observe_library_retirement_internal(activation.documentHandle, dispose);
+    stopCommit = aggregate.observe(reconcile, library.identity);
+    stopRestore = aggregate.observeRestore(reconcile, library.identity);
     stopRealizations = observe_livetree_realizations_internal(activation.tree, reconcile);
     activationInitializationHook?.();
     reconcile();
     initializing = false;
     captureQualification?.(assertCurrent => {
-      if (disposed || reconciling) throw new Error("Canonical Event realization is unavailable for publication.");
+      if (!isCurrent() || reconciling) throw new Error("Canonical Event realization is unavailable for publication.");
       const failures: unknown[] = [];
       qualificationFailures = failures;
       qualificationGuard = assertCurrent;

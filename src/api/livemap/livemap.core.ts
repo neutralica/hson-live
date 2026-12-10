@@ -3,7 +3,7 @@ import { attach_maintained_document_regions, prepare_maintained_region_operation
 import type { DocumentComposition, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import { qualify_document_material, qualify_flat_document_companions, take_qualified_document_material, type FlatDocumentCompanions, type QualifiedDocument,
   type QualifiedDocumentMaterial } from "./livemap.document-material.js";
-import type { LiveMapLibraryBinding } from "./livemap.library.js";
+import type { LiveMapLibraryBinding, LiveMapRetirementSelection } from "./livemap.library.js";
 import { classify_data_root_mode, qualify_data_material, take_qualified_data_material, type QualifiedDataMaterial } from "./livemap.data-installation.js";
 import { hson_data_from_value, hson_data_value } from "../data/hson-data.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
@@ -88,7 +88,7 @@ import {
 import { clone_livemap_document_exact_view, livemap_document_identity_overlay_equal, livemap_document_identity_quids, register_livemap_document_identity_at_path, register_livemap_document_identity_effects, type LiveMapDocumentIdentityEffect } from "./livemap.document.identity.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { classify_live_root_mode, prepare_livemap_root } from "./livemap.document.js";
-import { establish_authored_queries, evaluate_queries, maintained_value_reader, preview_maintained_values, type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
+import { establish_authored_queries, evaluate_queries, maintained_value_reader, preview_maintained_values, QUERY_MAX_MEMBERS, type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
 import { admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data } from "./livemap.node-admission.js";
 import {
   admit_public_document_graph_operation,
@@ -218,6 +218,14 @@ export type InitialSystemState = Readonly<{
   hsonSchema: HsonSchema;
 }>;
 
+type RegistryOptions = Readonly<{
+  names?: readonly string[];
+  authoring?: () => DocumentAuthoring | undefined;
+  qualifiedSystem?: HsonNode;
+  /** Install facade bindings before any observers run. Return deferred retirement delivery. */
+  installRetirement?: (bindings: readonly LiveMapLibraryBinding[]) => () => void;
+}>;
+
 type RegistryMaterial = Readonly<{ kind: "definition"; definition: RegistryRoot; part?: PartLibraryCandidate }>
   | Readonly<{ kind: "data"; dataMaterial: QualifiedDataMaterial }>
   | Readonly<{ kind: "document"; documentMaterial: QualifiedDocumentMaterial }>;
@@ -231,9 +239,7 @@ export function make_livemap_registry_authority(roots: readonly RegistryRoot[], 
 export function install_livemap_registry(
   roots: readonly RegistryMaterial[],
   systems: readonly InitialSystemState[] = [],
-  options: Readonly<{
-    names?: readonly string[]; authoring?: () => DocumentAuthoring | undefined; qualifiedSystem?: HsonNode;
-  }> = {},
+  options: RegistryOptions = {},
 ): Readonly<{
   aggregate: InternalLiveMapAggregateAuthority;
   identities: readonly LiveMapLibraryIdentity[];
@@ -285,9 +291,7 @@ type InitialLibrary = Readonly<{
 function make_livemap_registry_engine(
   registry: readonly InitialLibrary[],
   systems: readonly InitialSystemState[] = [],
-  { names, authoring, qualifiedSystem }: Readonly<{
-    names?: readonly string[]; authoring?: () => DocumentAuthoring | undefined; qualifiedSystem?: HsonNode;
-  }>,
+  { names, authoring, qualifiedSystem, installRetirement }: RegistryOptions,
 ): InternalLiveMapAggregateAuthority {
   const states = registry.map(({ graph, hsonSchema, validation }) => make_livemap_library(graph, hsonSchema, validation));
   const libraryRegistry = make_livemap_library_registry(states);
@@ -371,6 +375,11 @@ function make_livemap_registry_engine(
   }>;
 
   let queries: QueryResults = new Map();
+  const retiredQueryLifetimes = new WeakSet<object>();
+  const capturedTopology = new WeakMap<LiveMapSnapshot, Readonly<{
+    libraries: readonly LiveMapLibraryIdentity[];
+    queries: readonly object[];
+  }>>();
   type DocumentRecipes = Readonly<{ text: readonly DocumentTextRecipe[]; regions: readonly DocumentRegionRecipe[];
     scopes?: DocumentScopedQuadRecord }>;
   const capturedDocumentRecipes = new WeakMap<LiveMapSnapshot, ReadonlyMap<LiveMapLibraryIdentity, DocumentRecipes>>();
@@ -412,6 +421,27 @@ function make_livemap_registry_engine(
   };
   const aggregateWatches: AggregateWatch[] = [];
   const aggregateFeeds: AggregateFeed[] = [];
+  const librarySubscriptions = new Map<LiveMapLibraryIdentity, Set<() => void>>();
+
+  function subscribe<T>(observers: T[], observer: T, library?: LiveMapLibraryIdentity): () => void {
+    if (library !== undefined) require_library(library);
+    observers.push(observer);
+    const subscriptions = library === undefined ? undefined : librarySubscriptions.get(library) ?? new Set<() => void>();
+    const stop = () => {
+      const index = observers.indexOf(observer);
+      if (index >= 0) observers.splice(index, 1);
+      if (library !== undefined && subscriptions?.delete(stop) && subscriptions.size === 0) librarySubscriptions.delete(library);
+    };
+    if (library !== undefined && subscriptions !== undefined) {
+      subscriptions.add(stop);
+      librarySubscriptions.set(library, subscriptions);
+    }
+    return stop;
+  }
+  function release_library_subscriptions(identity: LiveMapLibraryIdentity): void {
+    for (const stop of librarySubscriptions.get(identity) ?? []) stop();
+  }
+
   const internalPathAuthorities = new WeakMap<object, Map<string, ReturnType<typeof make_internal_path_authority>>>();
   let aggregateCandidateRootsCloned = 0;
   let aggregatePublications = 0;
@@ -995,6 +1025,45 @@ function make_livemap_registry_engine(
     return "operations" in candidate;
   }
 
+  function prepare_local_retirement(selection: LiveMapRetirementSelection,
+    writes: readonly LiveMapAggregateWrite[] = []): PreparedLiveMapAuthorityTransition {
+    assert_uncomposed_mutation_allowed();
+    const management = transitionController.captureManagementPosition();
+    const position = capture_fence(), generation = transitionController.generation;
+    const assertCurrent = () => {
+      management(); position();
+      transitionController.runUnmanaged(assert_uncomposed_mutation_allowed);
+      if (generation !== transitionController.generation) throw new Error("LiveMap retirement preparation is stale.");
+    };
+    const selectedLibraries = selection.libraries, selectedQueries = selection.queries;
+    const libraryCount = selectedLibraries.length, queryCount = selectedQueries.length;
+    if (!Number.isSafeInteger(libraryCount) || libraryCount < 0 || libraryCount > libraryRegistry.size()
+      || !Number.isSafeInteger(queryCount) || queryCount < 0 || queryCount > QUERY_MAX_MEMBERS
+      || libraryCount + queryCount === 0) throw new Error("LiveMap retirement selection is outside its allowed bounds.");
+    const libraries = new Map<LiveMapLibraryIdentity, LiveMapLibraryBinding>();
+    for (let index = 0; index < libraryCount; index += 1) {
+      const binding = selectedLibraries[index];
+      if (binding === undefined || libraryRegistry.namedBinding(binding.name) !== binding || libraries.has(binding.identity)) {
+        throw new Error("LiveMap retirement requires a distinct current Library binding.");
+      }
+      libraries.set(binding.identity, binding);
+    }
+    const queryChanges: Extract<QueryChange, { kind: "retire" }>[] = [];
+    for (let index = 0; index < queryCount; index += 1) {
+      const query = selectedQueries[index];
+      if (query === undefined) throw new Error("LiveMap retirement requires a current Query lifetime.");
+      queryChanges.push(Object.freeze({ kind: "retire", name: query.name, lifetime: query.lifetime }));
+    }
+    const retirement = Object.freeze({
+      libraries: Object.freeze([...libraries.values()]),
+      queries: Object.freeze(queryChanges.map(({ name, lifetime }) => Object.freeze({ name, lifetime }))),
+    });
+    const suffix = Object.freeze([...writes]);
+    assertCurrent();
+    return prepare_authority_transition(suffix, false, true, undefined, undefined, assertCurrent,
+      undefined, undefined, queryChanges, undefined, retirement);
+  }
+
   function prepare_authority_transition(
     writes: readonly LiveMapAggregateWrite[],
     hostedIncremental = false,
@@ -1007,6 +1076,7 @@ function make_livemap_registry_engine(
     queryChanges?: readonly QueryChange[],
     receiving?: Readonly<{ checkGrant: () => void; delivery?: ReceivingDelivery;
       eventOperations?: NonNullable<ReceivingConsequence["events"]>["operations"] }>,
+    retirement?: LiveMapRetirementSelection,
   ): PreparedLiveMapAuthorityTransition {
     const preparedGeneration = transitionController.generation;
     const managementOwner = transitionController.managedExecutionOwner();
@@ -1047,6 +1117,21 @@ function make_livemap_registry_engine(
       assertPreparationCurrent();
       transitionController.assertLocalIdentityAllowed();
     };
+    const retiredLibraries = retirement?.libraries;
+    const retiredIdentities = retiredLibraries?.length ? new Set(retiredLibraries.map(binding => binding.identity)) : undefined;
+    const survivingBindings = retiredIdentities === undefined ? undefined
+      : libraryRegistry.bindings().filter(binding => !retiredIdentities.has(binding.identity));
+    const lookupBinding = (name: string) => {
+      const binding = libraryRegistry.namedBinding(name);
+      return binding !== undefined && !retiredIdentities?.has(binding.identity) ? binding : undefined;
+    };
+    const survivingQueryRoot = (identity: LiveMapLibraryIdentity) =>
+      retiredIdentities?.has(identity) ? undefined : query_data_root(identity);
+    if (retiredIdentities !== undefined) for (const { target } of writes) {
+      if (target.domain === "application" && retiredIdentities.has(target.library)) {
+        throw new Error("A retirement write targets a selected Library.");
+      }
+    }
     let scopedCandidates: Map<LiveMapLibraryIdentity, PreparedDocumentScopedLibrary> | undefined;
     let scopedOrdinals: Map<LiveMapLibraryIdentity, number> | undefined;
     const prevRev = mapRevision;
@@ -1176,7 +1261,7 @@ function make_livemap_registry_engine(
       pendingPartAdmissions.delete(identity);
     };
     const readPartCandidate = (collection: string, member: string) => {
-      const binding = libraryRegistry.namedBinding(collection);
+      const binding = lookupBinding(collection);
       if (binding === undefined) throw new Error(`Unknown Part collection ${JSON.stringify(collection)}.`);
       if (binding.mode !== "data-object" || binding.validation === undefined) {
         throw new Error(`Library ${JSON.stringify(collection)} is not a governed Part collection; register it with definition: { parts }.`);
@@ -1264,8 +1349,12 @@ function make_livemap_registry_engine(
       );
     };
 
-    let nextText = documentText;
-    let nextRegions = documentRegions;
+    const survivingRecipes = <T>(recipes: ReadonlyMap<LiveMapLibraryIdentity, T>) => {
+      if (retiredIdentities === undefined || ![...retiredIdentities].some(identity => recipes.has(identity))) return recipes;
+      return new Map([...recipes].filter(([identity]) => !retiredIdentities.has(identity)));
+    };
+    let nextText = survivingRecipes(documentText);
+    let nextRegions = survivingRecipes(documentRegions);
     const newTextOwners = new Set<string>(), newRegionOwners = new Set<string>();
     let preview: ReadMaintainedValue | undefined;
     const preview_candidate_reader = (): ReadMaintainedValue => {
@@ -1275,13 +1364,13 @@ function make_livemap_registry_engine(
         if (write.target.domain === "system" || write.kind === "interaction" || write.kind === "graph"
           || write.kind === "css" || write.kind === "ensure-quid" || write.kind === "replay-data") continue;
         const identity = write.target.library;
-        const installed = query_data_root(identity);
+        const installed = survivingQueryRoot(identity);
         if (installed === undefined) continue;
         const root = roots.get(identity) ?? clone_live_root(installed);
         plan_write_ops(root, aggregate_write_ops(write, root));
         roots.set(identity, root);
       }
-      const readRoot = (identity: LiveMapLibraryIdentity) => roots.get(identity) ?? query_data_root(identity);
+      const readRoot = (identity: LiveMapLibraryIdentity) => roots.get(identity) ?? survivingQueryRoot(identity);
       const completed = evaluate_queries(queries, readRoot, queryChanges);
       preview = candidate_maintained_reader(completed, readRoot);
       return preview;
@@ -1644,7 +1733,7 @@ function make_livemap_registry_engine(
 
     submittedIndex = undefined;
     const completedDataRoot = (identity: LiveMapLibraryIdentity) => {
-      const installed = query_data_root(identity);
+      const installed = survivingQueryRoot(identity);
       return installed === undefined ? undefined : candidates.get(identity)?.root ?? installed;
     };
     const nextQueries = evaluate_queries(queries, completedDataRoot, queryChanges);
@@ -1673,6 +1762,19 @@ function make_livemap_registry_engine(
           if (newTextOwners.has(recipe.owner)) throw new Error("New maintained text must already match the completed candidate.");
           apply_scoped_write(library, { target: aggregate_target(identity, document_operation_path(operation)), kind: "graph", operation }, recipe);
         }
+      }
+    }
+
+    if (retiredLibraries?.some(binding => binding.mode === "document") && systemState?.key === INTERACTION_RESERVED_LIBRARY_KEY) {
+      const retiredNames = new Set(retiredLibraries.filter(binding => binding.mode === "document").map(binding => binding.name));
+      const descriptors = validate_interaction_state_internal(systemCandidate?.root ?? systemState.root);
+      const retained = descriptors.filter(descriptor => {
+        const name = ordered_projected_value_at(descriptor, ["subject", "library"]);
+        return typeof name === "string" && !retiredNames.has(name);
+      });
+      if (retained.length !== descriptors.length) {
+        // Removal of the descriptors is implicit in local topology, just like the removed stylesheet.
+        plan_write_ops(system_candidate().root, [{ kind: "replace", path: ["descriptors"], value: ordered_projected_array(retained) }]);
       }
     }
 
@@ -1816,7 +1918,7 @@ function make_livemap_registry_engine(
           let dependency: LivePath = ["descriptors", index, "subject"];
           try {
             validate_interaction_subjects(ordered_projected_array([descriptor]), name => {
-              const valid = libraryRegistry.namedBinding(name)?.mode === "document";
+              const valid = lookupBinding(name)?.mode === "document";
               if (!valid) dependency = [...dependency, "library"];
               return valid;
             });
@@ -1877,7 +1979,8 @@ function make_livemap_registry_engine(
     }
 
     const beforeActive = initialActiveQuids;
-    const afterStates = libraryRegistry.all().map((library) => {
+    const survivors = libraryRegistry.all().filter(library => !retiredIdentities?.has(library.identity));
+    const afterStates = survivors.map((library) => {
       const candidate = candidates.get(library.identity);
       return {
         ...library,
@@ -1975,7 +2078,7 @@ function make_livemap_registry_engine(
       }
     }
     assertPreparationCurrent();
-    const changed = operations.length > 0;
+    const changed = operations.length > 0 || retiredIdentities !== undefined;
     const rev = changed ? prevRev + 1 : prevRev;
     // Capture final semantic descriptions once, after planning. These copies
     // belong to publication, never to a mutable candidate or installed graph.
@@ -1993,6 +2096,7 @@ function make_livemap_registry_engine(
       prevRev,
       rev,
       operations: publishedOperations,
+      ...(retirement === undefined ? {} : { retirement }),
     });
     const documentCommits = new Map<LiveMapLibraryIdentity, LiveMapGraphCommit<LiveMapGraphOp>>();
     for (const candidate of candidates.values()) {
@@ -2014,6 +2118,7 @@ function make_livemap_registry_engine(
       for (const reservation of replayReservations.splice(0)) try { reservation.release(); } catch (error) { errors.push(error); }
       if (errors.length) throw new AggregateError(errors, "Receiving identity reservation cleanup failed.");
     };
+    let publishRetirement: (() => void) | undefined;
     let publicationQueued = false;
     const prepared = transitionController.prepareAuthority({
       commit,
@@ -2085,6 +2190,17 @@ function make_livemap_registry_engine(
         queries = nextQueries;
         documentText = nextText;
         documentRegions = nextRegions;
+        for (const query of retirement?.queries ?? []) retiredQueryLifetimes.add(query.lifetime);
+        if (retiredIdentities !== undefined) {
+          libraryRegistry.replace(survivors);
+          libraryRegistry.installBindings(survivingBindings!);
+          hostedRegistry = undefined;
+          for (const identity of retiredIdentities) {
+            projectedCaptureContinuity.delete(identity);
+            release_library_subscriptions(identity);
+          }
+          publishRetirement = installRetirement?.(retiredLibraries!);
+        }
         mapRevision = commit.rev;
         if (receivingRevision !== undefined && clientComposition !== undefined) {
           clientComposition = Object.freeze({ ...clientComposition, revision: receivingRevision });
@@ -2109,6 +2225,7 @@ function make_livemap_registry_engine(
           try {
             aggregateAcceptedTransitions += 1;
             aggregatePublications += 1;
+            publishRetirement?.();
             deliver_livemap_observers(aggregateWatches, watch => {
               if (!acceptedCommit.operations.some((operation) => (
                 operation.target.library === watch.library && paths_overlap(watch.path, operation.target.path)
@@ -2924,6 +3041,7 @@ function make_livemap_registry_engine(
     checkCapture();
     assert_libraries_snapshot_bound(snapshot);
     if (recipes.size > 0) capturedDocumentRecipes.set(snapshot, recipes);
+    capturedTopology.set(snapshot, { libraries: libraryRegistry.bindings().map(binding => binding.identity), queries: [...queries.values()].map(query => query.lifetime) });
     return snapshot;
   }
 
@@ -3089,6 +3207,10 @@ function make_livemap_registry_engine(
         ...(css === undefined ? {} : { stylesheet: css }),
       });
     }
+    const restoredIdentities = new Set(candidates.map(({ state }) => state.identity));
+    for (const { identity } of libraryRegistry.all()) {
+      if (!restoredIdentities.has(identity)) release_library_subscriptions(identity);
+    }
     libraryRegistry.replace(candidates.map(({ state }) => state));
     systemState.root = systemRoot;
     hostedRegistry = registry;
@@ -3130,6 +3252,7 @@ function make_livemap_registry_engine(
       if (generation !== transitionController.generation) throw new Error("Restoration authority changed during preparation.");
     };
     checkRestore();
+    const captured = capturedTopology.get(snapshot);
     const configuredRecipes = capturedDocumentRecipes.get(snapshot) ?? maintained_recipe_coordinates();
     const scopedRestore = configuredRecipes.size > 0;
     const hosted = portable_registry_state();
@@ -3147,8 +3270,12 @@ function make_livemap_registry_engine(
         throw new Error("Restoration cannot replace an established Library contract; its governing Schema is immutable after admission.");
       }
     }
-    if (currentTopologyOnly && snapshot.registry.digest !== hosted.registry.digest) {
+    if ((currentTopologyOnly && snapshot.registry.digest !== hosted.registry.digest)
+      || captured?.libraries.some(identity => libraryRegistry.binding(identity) === undefined)) {
       throw new Error("LiveMap restore requires the current Library topology; install a different capture in a fresh map.");
+    }
+    if (captured?.queries.some(lifetime => retiredQueryLifetimes.has(lifetime))) {
+      throw new Error("LiveMap restore requires current captured Query lifetimes.");
     }
     if (snapshot.registry.digest !== hosted.registry.digest) {
       if (scopedRestore) throw new Error("Maintained Part restoration requires compatible Library topology.");
@@ -3592,7 +3719,10 @@ function make_livemap_registry_engine(
       });
       projectedCaptureContinuity.set(candidate.state.identity, Object.freeze({}));
     }
-    for (const identity of retired) projectedCaptureContinuity.delete(identity);
+    for (const identity of retired) {
+      projectedCaptureContinuity.delete(identity);
+      release_library_subscriptions(identity);
+    }
     libraryRegistry.replace([...localStates, ...candidates.map((candidate) => candidate.state)]);
     systemState.root = composedRoot;
     hostedRegistry = nextRegistry;
@@ -4111,14 +4241,10 @@ function make_livemap_registry_engine(
       receivingObservers.add(observer);
       return () => { receivingObservers.delete(observer); };
     },
-    observeAuthorityPosition: (listener, phase = "published") => {
-      const observer = Object.freeze({ listener, phase });
-      aggregatePositionObservers.push(observer);
-      return () => {
-        const index = aggregatePositionObservers.indexOf(observer);
-        if (index !== -1) aggregatePositionObservers.splice(index, 1);
-      };
-    },
+    observeAuthorityPosition: (listener, phase = "published", library) => subscribe(aggregatePositionObservers,
+      Object.freeze({ phase, listener: revision => {
+        if (library === undefined || libraryRegistry.get(library) !== undefined) listener(revision);
+      } }), library),
     target: aggregate_target,
     root: (identity) => {
       const library = require_library(identity);
@@ -4216,6 +4342,8 @@ function make_livemap_registry_engine(
       transitionController.acceptAuthority(prepare_authority_transition([], false, undefined, undefined, undefined,
         undefined, undefined, undefined, changes));
     },
+    prepareRetirement: (selection, writes) =>
+      transitionController.runUnmanaged(() => prepare_local_retirement(selection, writes)),
     prepareQueryChanges: (changes, writes = [], owner) => {
       const prepare = () => {
         assert_uncomposed_mutation_allowed();
@@ -4277,31 +4405,19 @@ function make_livemap_registry_engine(
     documentCommitFor: (library, commit) => documentCommitByAggregate.get(commit)?.get(library),
     documentStateFor: (library, commit) => documentStateByAggregate.get(commit)?.get(library),
     aggregateCommitForDocument: (commit) => aggregateByDocumentCommit.get(commit),
-    observe: (listener) => {
-      aggregateObservers.push(listener);
-      return () => {
-        const index = aggregateObservers.indexOf(listener);
-        if (index !== -1) aggregateObservers.splice(index, 1);
-      };
-    },
-    observeRestore: (listener) => {
-      aggregateRestoreObservers.push(listener);
-      return () => {
-        const index = aggregateRestoreObservers.indexOf(listener);
-        if (index !== -1) aggregateRestoreObservers.splice(index, 1);
-      };
-    },
+    observe: (listener, library) => subscribe(aggregateObservers, commit => {
+      if (library === undefined || libraryRegistry.get(library) !== undefined) listener(commit);
+    }, library),
+    observeRestore: (listener, library) => subscribe(aggregateRestoreObservers, event => {
+      if (library === undefined || libraryRegistry.get(library) !== undefined) listener(event);
+    }, library),
     watch: (library, path, listener) => {
       const watch: AggregateWatch = Object.freeze({
         library: require_library(library).identity,
         path: clone_live_path(must_live_path(path)),
         listener,
       });
-      aggregateWatches.push(watch);
-      return () => {
-        const index = aggregateWatches.indexOf(watch);
-        if (index !== -1) aggregateWatches.splice(index, 1);
-      };
+      return subscribe(aggregateWatches, watch, library);
     },
     feed: (library, path, listener) => {
       const feed: AggregateFeed = Object.freeze({
@@ -4309,11 +4425,7 @@ function make_livemap_registry_engine(
         path: clone_live_path(must_live_path(path)),
         listener,
       });
-      aggregateFeeds.push(feed);
-      return () => {
-        const index = aggregateFeeds.indexOf(feed);
-        if (index !== -1) aggregateFeeds.splice(index, 1);
-      };
+      return subscribe(aggregateFeeds, feed, library);
     },
     inspect: () => Object.freeze({
       revision: mapRevision,

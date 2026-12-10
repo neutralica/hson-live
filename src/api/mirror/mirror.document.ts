@@ -122,7 +122,7 @@ import {
 } from "../livemap/livemap.document.registration.js";
 import { livemap_document_observation_evidence, type LiveMapDocumentObservationEvidence } from "../livemap/livemap.document.capture.js";
 import { internal_authority_position_observer } from "../livemap/livemap.internal.js";
-import { observe_client_library_retirement_internal } from "../livemap/livemap.libraries.js";
+import { observe_library_retirement_internal } from "../livemap/livemap.libraries.js";
 import {
   append_document_path,
   document_path_effect_for_graph_operation,
@@ -1637,9 +1637,9 @@ function reflect_document_binding_in_runtime(
       realize: refresh_registration_at_path,
     }));
     off = map.commits.observe(on_observation);
-    offRetirement = observe_client_library_retirement_internal(map, () => fail(new DocumentMirrorError(
+    offRetirement = observe_library_retirement_internal(map, () => fail(new DocumentMirrorError(
       DOCUMENT_MIRROR_TARGET_MISSING_ERROR_CODE,
-      "Projected document Library was removed from the session grant.",
+      "The selected Document Library binding has retired.",
     )));
     offAuthorityPosition = internal_authority_position_observer(map)?.((revision) => {
       if (currentStatus !== "active") return;

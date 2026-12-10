@@ -26,6 +26,11 @@ export type LiveMapLibraryBinding = Readonly<{
   validation?: import("./livemap.parts.js").DataLibraryValidation;
 }>;
 
+/** Exact Library bindings and separately qualified Query lifetimes. @internal */
+export type LiveMapRetirementSelection = Readonly<{
+  libraries: readonly LiveMapLibraryBinding[];
+  queries: readonly import("./livemap.queries.js").QueryRetirement[];
+}>;
 
 /** A graph-local coordinate; QUID resolution may later lower to this shape. */
 export type LiveMapStructuralTarget = Readonly<{
@@ -68,6 +73,8 @@ export type LiveMapAggregateCommit = Readonly<{
   prevRev: number;
   rev: number;
   operations: readonly LiveMapAggregateOperation[];
+  /** Accepted local selection. Binding and Query tokens are private, never transport coordinates. */
+  retirement?: LiveMapRetirementSelection;
   /** The shared portable topology effect for local and hosted admission. */
   topology?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation;
 

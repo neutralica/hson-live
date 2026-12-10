@@ -13,7 +13,7 @@ import { echo_document_authority_for } from "../echo/echo.document-authority.js"
 import { create_echo_http_transport } from "../echo/echo.http.js";
 import { release_echo_transport_owner_internal, suspend_echo_transport_internal } from "../echo/echo.transport-owner.internal.js";
 import { observe_echo_terminal_internal } from "../echo/echo.terminal.internal.js";
-import { observe_client_library_retirement_internal } from "../livemap/livemap.libraries.js";
+import { observe_library_retirement_internal } from "../livemap/livemap.libraries.js";
 import type { LocusSessionNow } from "../../types/locus.core.types.js";
 import { client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
@@ -435,7 +435,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     // Consume adoption evidence synchronously before opening the current authorized
     // cut. The Mirror and CSS binding own subsequent changes.
     assertHandoff();
-    if (browser !== undefined) stopRetirement = observe_client_library_retirement_internal(resolved.selected, () => {
+    if (browser !== undefined) stopRetirement = observe_library_retirement_internal(resolved.selected, () => {
       withdrawn = true;
       if (published) closeBrowserMount();
       else context.cancel(new Error("The hosted Document was withdrawn during startup."));

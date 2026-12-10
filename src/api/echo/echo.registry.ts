@@ -22,7 +22,7 @@ import { encode_locus_portable_graph_content } from "../locus/locus.graph-conten
 import type { EchoEndpointConnection } from "./echo.client.js";
 import { prepare_document_css_action_subjects } from "../../internal/css/document-css-action-subjects.js";
 import { EchoSyncError } from "./echo.error.js";
-import { document_css_subjects_internal, observe_client_library_retirement_internal } from "../livemap/livemap.libraries.js";
+import { document_css_subjects_internal, observe_library_retirement_internal } from "../livemap/livemap.libraries.js";
 import type {
   LocusHostedAggregateCanonicalPublication,
   LocusHostedAggregateSynchronizationOutput,
@@ -115,7 +115,7 @@ export function create_registry_echo<
         authority.dispose();
         unregister_echo_document_authority(map, authority);
       };
-      const stopRetirement = observe_client_library_retirement_internal(map, dispose);
+      const stopRetirement = observe_library_retirement_internal(map, dispose);
       documentAuthorities.set(map, Object.freeze({ authority, dispose }));
       return authority;
     };

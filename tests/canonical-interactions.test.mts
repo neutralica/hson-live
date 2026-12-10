@@ -17,6 +17,7 @@ import { test_application_catalog, test_public_projection } from "./helpers/host
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { ANY_DATA, Hson, HsonDataValue, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, hsonMirror, remove_interaction, replace_interaction, type BrowserInteractionDescriptor, type HsonSchema, type InteractionDescriptor, type InteractionActionDispatcher, type InteractionFailure, type InteractionListener, type LocusInteractionDescriptor, type LocalBehaviorContext } from "../src/index.ts";
+import type { LiveMap } from "../src/types/livemap.types.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
@@ -298,6 +299,44 @@ await check("canonical reorder changes listener order within one activation", ()
   target.fire();
   assert.deepEqual(calls, ["second", "first"]);
   dispose(); reflection.dispose();
+});
+
+await check("retired local Event activation releases its listeners and stays retired across readmission", () => {
+  const map = map_fixture();
+  const { aggregate } = canonical_descriptors(map);
+  const binding = aggregate.libraryBindings().find(entry => entry.name === "page")!;
+  const descriptor = local("retired", "count");
+  let calls = 0;
+  let deferred: Event | undefined;
+  map.actions.define("count", () => { calls++; });
+  add_interaction(map, descriptor);
+  const reflection = hsonMirror(map.doc.must("page"));
+  const subject = reflection.tree.find.must.byQuid(currentQ);
+  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const stop = activate_interactions({ map, tree: reflection.tree });
+  let retireDuringPublication = true;
+  const observe = map.commits.observe(() => {
+    if (!retireDuringPublication) return;
+    retireDuringPublication = false;
+    aggregate.accept(aggregate.prepareRetirement({ libraries: [binding], queries: [] }));
+    deferred = new Event("click", { cancelable: true });
+    target.fire(deferred);
+  });
+  try {
+    target.fire();
+    assert.equal(calls, 1);
+    map.data.must("state").at(["count"]).set(1);
+    assert.equal(deferred?.defaultPrevented, false);
+    assert.equal(calls, 1);
+    assert.equal(target.registrations.length, 0);
+    const dynamicMap: LiveMap = map;
+    dynamicMap.admit({ page: { document: Hson.document`<html <head/> <body <main <button/>/>/>/>`, schema: PageSchema } });
+    add_interaction(map, descriptor);
+    assert.equal(target.registrations.length, 0);
+    const result = map.actions.trigger("count");
+    assert.ok(result instanceof Promise);
+    assert.equal(calls, 2);
+  } finally { observe(); stop(); reflection.dispose(); }
 });
 
 await check("unaffected consumed once survives an active descriptor reorder", () => {

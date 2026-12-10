@@ -31,10 +31,9 @@ export type QueryPlan = Readonly<
   | DeclaredQueryPlan
 >;
 
-export type QueryChange = Readonly<
-  | { kind: "establish"; name: string; plan: QueryPlan }
-  | { kind: "retire"; name: string; lifetime: object }
->;
+export type QueryRetirement = Readonly<{ name: string; lifetime: object }>;
+export type QueryChange = Readonly<{ kind: "establish"; name: string; plan: QueryPlan }>
+  | (QueryRetirement & Readonly<{ kind: "retire" }>);
 
 type QueryResult = Readonly<{
   lifetime: object;

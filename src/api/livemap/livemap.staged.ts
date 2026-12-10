@@ -115,7 +115,11 @@ export function make_livemap_staged_writer<TMap extends LiveMap>(
     if (isParts) assert_part_public_path(stablePath);
     const normalize = (value: unknown) => isParts ? normalize_part_css_authoring(value, stablePath) : value;
     const target = aggregate.target(identity, stablePath);
-    const assert_current = () => { assert_open(); writes.push(...checks); };
+    const assert_current = () => {
+      assert_open();
+      aggregate.librarySchema(identity);
+      writes.push(...checks);
+    };
     const require_shape = (collection: "array" | "object"): StagedDataPath => {
       assert_current();
       const assertion = data_location_assertion(target, collection);

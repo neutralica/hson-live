@@ -13,7 +13,7 @@ import {
 import { document_binding_for_node } from "../lifecycle/document-binding-state.js";
 import { is_runtime_infrastructure, mark_runtime_infrastructure, unmark_runtime_infrastructure } from "../../../internal/browser-realization/browser-realization-dom.js";
 import { MANAGED_DOCUMENT_CSS_MARKER, write_managed_document_css } from "../../../internal/browser-realization/managed-document-css.js";
-import { document_css_state_internal, observe_client_library_retirement_internal, observe_document_css_reconciliation_internal } from "../../livemap/livemap.libraries.js";
+import { document_css_state_internal, observe_library_retirement_internal, observe_document_css_reconciliation_internal } from "../../livemap/livemap.libraries.js";
 import { report_livemap_observer_failure } from "../../livemap/livemap.observer-delivery.js";
 import { document_css_subject_identities } from "../../../internal/css/css-identity-translation.js";
 import { encode_portable_document_stylesheet, render_portable_document_stylesheet_carriers } from "../../../internal/css/portable-document-stylesheet.js";
@@ -262,7 +262,7 @@ export function bind_document_css_tree(
     // removed its carriers successfully. Cleanup success never restores authoring.
     if (failure !== undefined) throw failure;
   };
-  const offRetirement = hosted ? observe_client_library_retirement_internal(document, dispose) : undefined;
+  const offRetirement = observe_library_retirement_internal(document, dispose);
   try {
     reconcile();
     captureQualification?.(assertCurrent => {
