@@ -78,14 +78,6 @@ function subtree_has_document_binding(node: HsonNode): boolean {
   return node.$_content.some((child) => is_Node(child) && subtree_has_document_binding(child));
 }
 
-/** Fallible attachment projection: no document publication, minting or notification.
- * The caller commits identity only after the complete forest is attached. */
-export function stage_livetree_projection(node: HsonNode, parentNs: BrowserNamespace,
-  runtime: LiveTreeRuntime, ownerDocument: Document): Node {
-  const plan = plan_browser_realization(node, { parentNamespace: parentNs, capability: "dom" });
-  return materialize_browser_realization(plan, runtime, ownerDocument, "linked");
-}
-
 export function projection_needs_local_identity(node: HsonNode): boolean {
   return !is_linked_projection_subject(node) && !subtree_has_document_binding(node);
 }

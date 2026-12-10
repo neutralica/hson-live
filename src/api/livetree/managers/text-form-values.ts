@@ -1,7 +1,7 @@
 import { NativeEffects } from "../../../internal/browser-realization/native-effects.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
 import { assert_mutation_publication_available, begin_mutation_publication } from "../lifecycle/mutation-publication.js";
-import { content_target_for_owner, restore_dom_children, prepare_terminal_dom, capture_dom_placement } from "../lifecycle/mutation-dom.js";
+import { content_target_for_owner, prepare_terminal_dom, capture_dom_placement } from "../lifecycle/mutation-dom.js";
 import { qualify_owned_content, qualify_owned_structure, receiver_role } from "../lifecycle/mutation-qualification.js";
 import { claim_node_parent } from "../lifecycle/graph-ownership.js";
 import { bind_graph_runtime, release_nodes_runtime } from "../runtime/livetree-runtime.js";
@@ -24,7 +24,8 @@ import {
 } from "../lifecycle/document-binding-state.js";
 import { release_node_parent, release_subtree_ownership } from "../lifecycle/graph-ownership.js";
 import { dispose_node_deep } from "../utils/dispose-node.js";
-import { capture_owned_native_position, plan_mounted_browser_owner, prepare_precise_browser_children, reconcile_browser_realization_children } from "../../../internal/browser-realization/browser-realization-dom.js";
+import { prepare_compound_browser_children } from "../../../internal/browser-realization/compound-browser-placement.js";
+import { capture_owned_native_position, plan_mounted_browser_owner, prepare_precise_browser_children } from "../../../internal/browser-realization/browser-realization-dom.js";
 import {
   notify_livetree_realizations_internal,
   default_livetree_runtime,
@@ -302,13 +303,13 @@ function mutate_text(node: HsonNode, value: Primitive, kind: "set" | "add" | "in
   const runtime = runtime_for_node(node) ?? default_livetree_runtime();
   const displaced = previous.filter((item): item is HsonNode => is_Node(item) && !next.includes(item));
   const prior = node.$_content, element = content_target_for_owner(node);
-  const oldDom = element ? Array.from(element.childNodes) : [];
   const before = plan_mounted_browser_owner(node);
   const after = before === undefined ? undefined : plan_mounted_browser_owner(node,
     { ...node, $_content: [{ ...bucket, $_content: next }] });
   const owns = capture_owned_native_position(node);
   const precise = before === undefined || after === undefined ? undefined
-    : prepare_precise_browser_children(before, after, owns, runtime);
+    : prepare_precise_browser_children(before, after, owns, runtime)
+      ?? prepare_compound_browser_children([{ before, after, owns }], runtime, () => true);
   const effects = new NativeEffects();
   const assertCurrent = (): void => {
     assert_livetree_node_active(node, "text." + kind);
@@ -323,7 +324,6 @@ function mutate_text(node: HsonNode, value: Primitive, kind: "set" | "add" | "in
       else precise.qualify();
       bucket.$_content = next;
       if (!existing) node.$_content = [bucket];
-      if (element && precise === undefined) reconcile_browser_realization_children(node, runtime);
       if (!existing) claim_node_parent(bucket, node);
       claim_node_parent(leaf, bucket);
       bind_graph_runtime(bucket, runtime);
@@ -335,7 +335,6 @@ function mutate_text(node: HsonNode, value: Primitive, kind: "set" | "add" | "in
       const compensated = effects.compensate(cause);
       bucket.$_content = previous; node.$_content = prior;
       restoreDisplaced?.();
-      if (element && precise === undefined) restore_dom_children(element, oldDom);
       if (precise === undefined) get_dom_for_node(leaf)?.parentNode?.removeChild(get_dom_for_node(leaf)!);
       unlinkNode(leaf);
       release_node_parent(leaf, bucket);

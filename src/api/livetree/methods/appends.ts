@@ -1,9 +1,9 @@
 import { NativeEffects, write_native_attribute } from "../../../internal/browser-realization/native-effects.js";
 import { assert_mutation_publication_available, begin_mutation_publication } from "../lifecycle/mutation-publication.js";
-import { content_target_for_owner, restore_dom_children, capture_dom_placement } from "../lifecycle/mutation-dom.js";
+import { content_target_for_owner, capture_dom_placement } from "../lifecycle/mutation-dom.js";
 import { plan_browser_realization, browser_element_namespace } from "../../../internal/browser-realization/browser-realization-plan.js";
 import { assert_element_receiver, placement_nodes, qualify_owned_structure, qualify_owned_content } from "../lifecycle/mutation-qualification.js";
-import { stage_livetree_projection, projection_needs_local_identity } from "../creation/project-live-tree.js";
+import { projection_needs_local_identity } from "../creation/project-live-tree.js";
 import { plan_full_livetree_quid_graph, HSON_QUID_MARKUP_NAME, ensure_quid } from "../quid/data-quid.js";
 import { remove_hson_node_quid } from "../../../core/hson-node-quid.js";
 import { get_dom_for_node } from "../utils/node-map-helpers.js";
@@ -44,8 +44,9 @@ import {
   active_historic_root_for_tree,
   inherit_trees_historic_root,
 } from "../runtime/livetree-runtime.js";
-import { capture_owned_native_position, plan_mounted_browser_owner, prepare_precise_browser_children,
-  reconcile_browser_realization_children, assert_retained_browser_realization_compatibility } from "../../../internal/browser-realization/browser-realization-dom.js";
+import { capture_owned_native_position, plan_mounted_browser_owner, prepare_precise_browser_children } from "../../../internal/browser-realization/browser-realization-dom.js";
+
+import { prepare_compound_browser_children } from "../../../internal/browser-realization/compound-browser-placement.js";
 
 type AppendTreeLike = Pick<LiveTree, "node" | "hostRootNode" | "adoptRoots">;
 
@@ -123,7 +124,6 @@ function attach_forest<TTree extends AppendTreeLike>(
   assert_graph_runtime_available({ $_tag: targetNode.$_tag, $_content: [{ $_tag: ELEM_TAG, $_content: children }] }, runtime);
   const liveElement = get_el_for_node(targetNode);
   const contentTarget = content_target_for_owner(targetNode);
-  const domBefore = contentTarget ? Array.from(contentTarget.childNodes) : [];
   if (liveElement) plan_browser_realization({ $_tag: targetNode.$_tag, $_content: [{ $_tag: ELEM_TAG, $_content: children }] },
     { parentNamespace: liveElement.namespaceURI === SVG_NS && targetNode.$_tag !== "svg" ? "svg" : "html", capability: "dom" });
   const plans = liveElement ? roots.filter(root => !root.$_tag.startsWith("_hson_") && projection_needs_local_identity(root))
@@ -132,7 +132,6 @@ function attach_forest<TTree extends AppendTreeLike>(
   const position = liveElement === undefined ? undefined : capture_owned_native_position(targetNode);
   const priorPlan = plan_mounted_browser_owner(targetNode);
   let precise: ReturnType<typeof prepare_precise_browser_children>;
-  let legacyNative = false;
   const assertCurrent = (): void => {
     active_subject_for_tree(target);
     for (const branch of branches) active_subject_for_tree(branch);
@@ -143,19 +142,15 @@ function attach_forest<TTree extends AppendTreeLike>(
     bucket.$_content = children;
     if (!container) { targetNode.$_content = [bucket]; claim_node_parent(bucket, targetNode); }
     for (const root of roots) claim_node_parent(root, bucket);
-    if (priorPlan !== undefined && position !== undefined && [...priorMappings.values()].every(dom => dom === undefined)) {
-      precise = prepare_precise_browser_children(priorPlan, plan_mounted_browser_owner(targetNode)!, position, runtime);
-    }
-    if (precise !== undefined) {
+    if (priorPlan !== undefined && position !== undefined) {
+      const after = plan_mounted_browser_owner(targetNode)!;
+      const fresh = [...priorMappings.values()].every(dom => dom === undefined);
+      precise = (fresh ? prepare_precise_browser_children(priorPlan, after, position, runtime) : undefined)
+        ?? prepare_compound_browser_children([{ before: priorPlan, after, owns: position }], runtime, () => true,
+          undefined, new Set(roots));
       precise.qualify();
       assertCurrent();
       precise.apply(effects, assertCurrent);
-    } else if (liveElement) {
-      legacyNative = true;
-      const fragment = contentTarget!.ownerDocument!.createDocumentFragment();
-      const ns = liveElement.namespaceURI === SVG_NS ? "svg" : "html";
-      for (const root of roots) fragment.appendChild(stage_livetree_projection(root, ns, runtime, contentTarget!.ownerDocument!));
-      reconcile_browser_realization_children(targetNode, runtime);
     }
     assertCurrent();
     assert_graph_runtime_available(targetNode, runtime);
@@ -206,15 +201,7 @@ function attach_forest<TTree extends AppendTreeLike>(
     for (const root of roots) release_node_parent(root, bucket);
     if (!container) release_node_parent(bucket, targetNode);
     if (!container) release_nodes_runtime([bucket], runtime);
-    if (legacyNative) {
-      if (contentTarget !== undefined) recover(() => restore_dom_children(contentTarget, domBefore));
-      recover(restorePositions);
-    }
-    for (const node of incomingNodes) if (priorMappings.get(node) === undefined) {
-      const native = get_dom_for_node(node);
-      if (legacyNative && native?.parentNode) recover(() => native.parentNode!.removeChild(native));
-      unlinkNode(node);
-    }
+    for (const node of incomingNodes) if (priorMappings.get(node) === undefined) unlinkNode(node);
     throw new LiveTreeBatchError(LIVETREE_BATCH_ATTACHMENT_ERROR_CODE, "LiveTree attachment failed without publication.",
       failures.length === 0 ? compensated : new AggregateError([compensated, ...failures],
         "LiveTree attachment compensation was incomplete.", { cause }));
@@ -282,29 +269,31 @@ export function append_detached_content<TTree extends AppendTreeLike>(
   const all = placement_nodes(incoming, "append detached content");
   const mappings = new Map(all.map(item => [item, get_dom_for_node(item)]));
   const restorePositions = capture_dom_placement(all);
-  const contentTarget = content_target_for_owner(node), oldDom = contentTarget ? Array.from(contentTarget.childNodes) : [];
-  if (el || next.some(item => is_Node(item) && item.$_tag === ELEM_TAG)) {
-    const plan = plan_browser_realization({ $_tag: node.$_tag, $_content: next },
-      { parentNamespace, capability: "dom" });
-    assert_retained_browser_realization_compatibility(plan, contentTarget?.ownerDocument ?? undefined);
+  const contentTarget = content_target_for_owner(node);
+  const before = plan_mounted_browser_owner(node);
+  const after = before === undefined ? undefined : plan_mounted_browser_owner(node, { ...node, $_content: next });
+  if (!el && next.some(item => is_Node(item) && item.$_tag === ELEM_TAG)) {
+    plan_browser_realization({ $_tag: node.$_tag, $_content: next }, { parentNamespace, capability: "dom" });
   }
+  const owns = capture_owned_native_position(node);
+  const effects = new NativeEffects();
+  const prepared = before === undefined || after === undefined ? undefined
+    : (all.every(item => mappings.get(item) === undefined) ? prepare_precise_browser_children(before, after, owns, runtime) : undefined)
+      ?? prepare_compound_browser_children([{ before, after, owns }], runtime, () => true, undefined, new Set([...moving, ...incoming]));
+  const assertCurrent = () => {
+    active_subject_for_tree(target);
+    if (!owns()) throw new Error("LiveTree detached content lost its qualified receiver.");
+  };
   const endPublication = begin_mutation_publication([node, ...incoming, ...(newBucket ? [newBucket] : [])],
     [...restorePositions.containers, ...(contentTarget ? [contentTarget] : [])]);
   try {
-    if (el) {
-      const fragment = contentTarget!.ownerDocument!.createDocumentFragment();
-      for (const root of incoming) fragment.appendChild(stage_livetree_projection(root,
-        childNamespace, runtime, contentTarget!.ownerDocument!));
-      // Materialization is staged without publishing children.
-    }
+    prepared?.qualify();
     if (merge || directMerge) first.$_content = [...first.$_content, ...(merge ? transferred.$_content : content)];
     else node.$_content = next;
-    if (el) reconcile_browser_realization_children(node, runtime);
-    active_subject_for_tree(target);
-    assert_graph_runtime_available(node, runtime);
-    // Runtime routing is fallible. Complete it before changing the incoming
-    // subjects' parent records or consuming their detached relationship shell.
     bind_graph_runtime(node, runtime);
+    prepared?.apply(effects, assertCurrent);
+    assertCurrent();
+    prepared?.verify();
     for (const root of moving) {
       release_node_parent(root);
       claim_node_parent(root, merge || directMerge ? first : newBucket ?? node);
@@ -314,10 +303,9 @@ export function append_detached_content<TTree extends AppendTreeLike>(
   } catch (cause) {
     node.$_content = priorContent;
     if ((merge || directMerge) && priorChildren) first.$_content = priorChildren;
-    if (contentTarget) restore_dom_children(contentTarget, oldDom);
-    restorePositions();
-    for (const root of all) if (mappings.get(root) === undefined) { get_dom_for_node(root)?.parentNode?.removeChild(get_dom_for_node(root)!); unlinkNode(root); }
-    throw cause;
+    const failure = effects.compensate(cause);
+    for (const item of all) if (mappings.get(item) === undefined) unlinkNode(item);
+    throw failure;
   } finally { endPublication(); }
   return target;
 }

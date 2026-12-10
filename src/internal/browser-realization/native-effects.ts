@@ -6,14 +6,24 @@ export class NativeEffects {
   readonly attributeWrites = new Map<Element, Map<string, string | null>>();
   private readonly inverses: (() => void)[] = [];
 
-  write(before: () => boolean, after: () => boolean, apply: () => void, undo: () => void): void {
+  write(before: () => boolean, after: () => boolean, apply: () => void, undo: () => void, onPrior?: () => void): void {
     if (!before()) throw new Error("Native write lost its qualified predecessor.");
     // Reserve the inspection before calling a potentially reentrant native method.
     this.inverses.push(() => {
-      if (before()) return;
+      if (before()) { onPrior?.(); return; }
       if (!after()) throw new Error("Native write has an uncertain outcome. Its inverse is unqualified.");
-      undo();
+      try { undo(); }
+      catch (cause) {
+        if (onPrior !== undefined) {
+          try { if (before()) onPrior(); }
+          catch (inspection) {
+            throw new AggregateError([cause, inspection], "Native inverse and predecessor inspection failed.", { cause });
+          }
+        }
+        throw cause;
+      }
       if (!before()) throw new Error("Native inverse did not restore the qualified predecessor.");
+      onPrior?.();
     });
     apply();
     if (!after()) throw new Error("Native write did not establish its qualified successor.");
@@ -58,6 +68,7 @@ export class IncrementalNativeFailure extends Error {
   constructor(readonly verifiedPrior: boolean, cause: unknown, readonly projectedRestored = true,
     readonly unresolvedNative?: Readonly<{
       nodes?: ReadonlyMap<Node, HsonNode>;
+      nativeOnly?: readonly Node[];
       attrs?: ReadonlyMap<Element, ReadonlyMap<string, string | null>>;
     }>) {
     super("Incremental native realization failed.", { cause });

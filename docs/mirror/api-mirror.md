@@ -122,8 +122,11 @@ produced by LiveMap:
 - a sole `replace-root` operation; and
 - snapshot observations produced by restore.
 
-Incremental operations preserve surviving LiveTree/DOM correspondence. A
-complete-root transition either converges compatible same-epoch material or
+Qualified incremental operations preserve surviving LiveTree and native
+correspondence. Retained movement uses the browser's state-preserving
+primitive where available and applicable. Conventional movement can interrupt
+focus. A document Range inside a moved subtree can collapse on either path.
+A complete-root transition either converges compatible same-epoch material or
 creates a fresh projection lineage for a new owner epoch. The binding tracks
 the exact source revision after each successful projection update.
 
@@ -134,9 +137,11 @@ continuity planning still reuses authenticated existing subjects. Sparse linked
 projection remains sparse, including detached/reused subjects after binding release.
 
 Structural projection stages native work before retiring removed subjects or
-notifying observers. A failed DOM application restores the prior projected graph,
-subjects, native placement and operation-owned identity changes. The already
-accepted canonical LiveMap commit remains accepted; the Mirror reports failure.
+notifying observers. Incremental native placement compensates effects while it
+can still verify their ownership and placement. An uncertain write or failed
+inverse can leave the native predecessor unverified. The already accepted
+canonical LiveMap commit remains accepted, and Mirror reports failure separately
+from its last successful realized revision.
 
 ### Mutating a bound LiveTree
 

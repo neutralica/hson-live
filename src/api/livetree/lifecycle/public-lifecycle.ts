@@ -1,3 +1,4 @@
+import { prepare_compound_browser_children } from "../../../internal/browser-realization/compound-browser-placement.js";
 import { NativeEffects } from "../../../internal/browser-realization/native-effects.js";
 import { capture_owned_native_position, nearest_mapped_parent, plan_mounted_browser_owner,
   prepare_precise_browser_children } from "../../../internal/browser-realization/browser-realization-dom.js";
@@ -13,7 +14,7 @@ import type { DetachedLiveContent, LiveTreeLifecycleResult } from "../../../type
 import type { LiveTree } from "../livetree.js";
 import { is_livetree_node_disposed } from "../livetree-state.js";
 import { dispose_node_deep } from "../utils/dispose-node.js";
-import { get_el_for_node } from "../utils/node-map-helpers.js";
+import { get_dom_for_node, get_el_for_node } from "../utils/node-map-helpers.js";
 import { append_detached_content } from "../methods/appends.js";
 import {
   parent_for_node,
@@ -91,14 +92,32 @@ export function detach_livetree(tree: LiveTree): LiveTreeLifecycleResult {
   assert_document_structural_mutation_allowed(node, "detach branch");
   assert_not_browser_owned_root(node, "detach");
 
+  const { parent, owner, owns, before, after } = plan_livetree_removal(node);
+  const native = get_dom_for_node(node);
+  const prepared = before !== undefined && after !== undefined && native !== undefined
+    ? prepare_compound_browser_children([{ before, after, owns }], runtime_for_tree(tree), () => true,
+      undefined, undefined, new Set([node]))
+    : undefined;
   const placement = capture_dom_placement(collect_subtree_nodes(node, "pre"));
-  const endPublication = begin_mutation_publication([node], placement.containers);
+  const container = owner === undefined ? undefined : content_target_for_owner(owner);
+  const endPublication = begin_mutation_publication([node], [...placement.containers, ...(container ? [container] : [])]);
   let changed: boolean;
   try {
     const wasProjected = subtree_has_connected_projection(node);
-    const restore = placement;
     let wasUnmounted: boolean;
-    try { wasUnmounted = unmount_node_preserving_runtime(node); } catch (cause) { restore(); throw cause; }
+    if (prepared === undefined) {
+      try { wasUnmounted = unmount_node_preserving_runtime(node); } catch (cause) { placement(); throw cause; }
+    } else {
+      const effects = new NativeEffects();
+      wasUnmounted = native?.parentNode != null;
+      try {
+        prepared.qualify();
+        prepared.apply(effects, () => {
+          if (!owns() || parent_for_node(node) !== parent) throw new Error("LiveTree detachment lost its qualified owner.");
+        });
+        prepared.verify();
+      } catch (cause) { throw effects.compensate(cause); }
+    }
     const wasLinked = unlink_node_from_parent(node);
 
     changed = wasLinked || wasProjected || wasUnmounted;
@@ -118,19 +137,10 @@ export function remove_livetree_terminal(
   if (is_livetree_node_disposed(node)) return;
   assert_not_browser_owned_root(node, "remove");
 
-  const parent = parent_for_node(node);
-  const owner = nearest_mapped_parent(node);
-  const prior = owner === undefined ? undefined : plan_mounted_browser_owner(owner);
-  const owns = owner === undefined ? () => false : capture_owned_native_position(owner);
-  let precise: ReturnType<typeof prepare_precise_browser_children>;
-  if (prior !== undefined && parent !== undefined && owner !== undefined
-    && (parent === owner || parent.$_tag === ELEM_TAG && parent_for_node(parent) === owner)) {
-    const remaining = parent.$_content.filter(child => child !== node);
-    const candidate = { ...owner, $_content: parent === owner ? remaining : owner.$_content.flatMap(child =>
-      child !== parent ? [child] : remaining.length === 0 ? [] : [{ ...parent, $_content: remaining }]) };
-    const successor = plan_mounted_browser_owner(owner, candidate)!;
-    precise = prepare_precise_browser_children(prior, successor, owns, runtime);
-  }
+  const { parent, owner, owns, before, after } = plan_livetree_removal(node);
+  const precise = before === undefined || after === undefined ? undefined
+    : prepare_precise_browser_children(before, after, owns, runtime)
+      ?? prepare_compound_browser_children([{ before, after, owns }], runtime, () => true);
   const placement = precise === undefined ? capture_dom_placement(collect_subtree_nodes(node, "pre")) : undefined;
   const container = owner === undefined ? undefined : content_target_for_owner(owner);
   const endPublication = begin_mutation_publication([node], placement?.containers ?? (container ? [container] : []));
@@ -160,6 +170,22 @@ export function remove_livetree_terminal(
     release_subtree_ownership(node);
   } finally { endPublication(); }
   notify_livetree_realizations_internal(runtime);
+}
+
+function plan_livetree_removal(node: HsonNode) {
+  const parent = parent_for_node(node);
+  const owner = nearest_mapped_parent(node);
+  const before = owner === undefined ? undefined : plan_mounted_browser_owner(owner);
+  const owns = owner === undefined ? () => false : capture_owned_native_position(owner);
+  let after: typeof before;
+  if (before !== undefined && parent !== undefined && owner !== undefined
+    && (parent === owner || parent.$_tag === ELEM_TAG && parent_for_node(parent) === owner)) {
+    const remaining = parent.$_content.filter(child => child !== node);
+    const candidate = { ...owner, $_content: parent === owner ? remaining : owner.$_content.flatMap(child =>
+      child !== parent ? [child] : remaining.length === 0 ? [] : [{ ...parent, $_content: remaining }]) };
+    after = plan_mounted_browser_owner(owner, candidate);
+  }
+  return { parent, owner, owns, before, after };
 }
 
 function make_detached_live_content(

@@ -20,7 +20,8 @@ async function observingBootstrap() {
           assert.equal(source.split(hook).length, 2);
           return { loader: "ts", contents:
             'import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement } from "../../../tests/browser/native-placement.mjs";\n'
-            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement })).catch(report_failure);") };
+            + 'import { retainedPlacement } from "../../../tests/browser/retained-placement.mjs";\n'
+            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement, retainedPlacement })).catch(report_failure);") };
         });
       },
     }],
@@ -109,6 +110,11 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
     await using(true, async app => {
       assert.equal(await evaluate("standalonePlacement()"), true);
       completed.push("standalone");
+      const retained = await evaluate("retainedPlacement()");
+      assert.equal(Object.keys(retained.positives).length, 9);
+      assert.equal(retained.positives.within.moveAvailable, true);
+      assert.equal(Object.keys(retained.negatives).length, 8);
+      completed.push("retained movement, derived owners and failures");
       await observe();
       await evaluate(`globalThis.inc = document.querySelector('#inc'); globalThis.countText = document.querySelector('#count').firstChild;
         inc.focus(); globalThis.tallyMutations = []; globalThis.tallyObserver = new MutationObserver(batch => tallyMutations.push(...batch));
@@ -196,6 +202,29 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       const follow = (await evaluate("probe.snapshot()")).events;
       assert.ok(follow.some(([type, trusted]) => type === "compositionupdate" && trusted));
       assert.ok(follow.every(([type]) => type !== "compositionstart" && type !== "blur"));
+      await evaluate(`globalThis.movedNav = document.querySelector('#navigation');
+        globalThis.stationarySlide = movedNav.parentNode.firstElementChild;
+        globalThis.navMoves = new MutationObserver(() => {});
+        navMoves.observe(movedNav.parentNode, { childList: true });
+        document.querySelector('#draft').focus(); probe.arm('caret'); true`);
+      await command("Input.imeSetComposition", { text: "かな", selectionStart: 2, selectionEnd: 2 });
+      assert.ok((await evaluate("probe.snapshot()")).events.some(([type, trusted]) => type === "compositionstart" && trusted));
+      await evaluate("probe.arm('caret'); true");
+      await app.locus.stage(writer => doc(writer).at([1, 0]).asElement().move(2, 0));
+      await settle(app.locus.rev);
+      const moved = await take(app.locus.rev);
+      assert.equal(moved.realized, moved.mapRevision);
+      assert.equal(await evaluate(`movedNav === document.querySelector('#navigation') &&
+        movedNav.parentElement.firstElementChild === movedNav && document.activeElement.id === 'draft' &&
+        navMoves.takeRecords().every(record => ![...record.removedNodes].includes(stationarySlide))`), true);
+      assert.deepEqual(await evaluate("probe.fire()"), ["bound", "tree", "independent"]);
+      await command("Input.imeSetComposition", { text: "漢字", selectionStart: 2, selectionEnd: 2 });
+      await command("Input.insertText", { text: "確" });
+      const moveFollow = (await evaluate("probe.snapshot()")).events;
+      assert.ok(moveFollow.some(([type, trusted]) => type === "compositionupdate" && trusted));
+      assert.ok(moveFollow.every(([type]) => type !== "compositionstart" && type !== "blur"));
+      await evaluate("navMoves.disconnect(); true");
+      completed.push("hosted genuine movement");
       const beforeProgress = await evaluate("probe.snapshot()");
       await evaluate("probe.takeMutations()");
       await app.locus.stage(writer => {
@@ -301,6 +330,6 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       completed.push("fault " + fault);
     });
   });
-  assert.equal(completed.length, 17);
+  assert.equal(completed.length, 19);
   console.log(JSON.stringify({ witness: "precise native placement", ...chrome, completed }));
 });

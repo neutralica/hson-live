@@ -271,7 +271,7 @@ export function prepare_precise_browser_children(
         placeholders.set(placeholder, subject);
         transfers.push({ source, placeholder, from: oldCharacters.get(subject)!, value: plan.value });
         return placeholder;
-      }));
+      }, assertCurrent));
       fresh.forEach((node, index) => subjects.set(node, incoming[index]!));
       assertCurrent();
       if (!at(priorNodes) || !same_nodes(Array.from(element.childNodes), priorRaw) || !verifyNodes(prior, priorNodes)
@@ -386,7 +386,7 @@ function visit_plan(plan: BrowserRealizationNode, visit: (node: BrowserRealizati
   }
 }
 
-function write_character_data(effects: NativeEffects, node: Node, value: string, owns: () => boolean): void {
+export function write_character_data(effects: NativeEffects, node: Node, value: string, owns: () => boolean): void {
   const previous = node.nodeValue;
   if (previous === value) return;
   effects.write(() => owns() && node.nodeValue === previous, () => owns() && node.nodeValue === value,
@@ -397,15 +397,15 @@ function write_character_data(effects: NativeEffects, node: Node, value: string,
     });
 }
 
-function direct_children(target: Element | DocumentFragment): Node[] {
+export function direct_children(target: Element | DocumentFragment): Node[] {
   return Array.from(target.childNodes).filter(node => !is_runtime_infrastructure(node));
 }
 
-function same_nodes(left: readonly Node[], right: readonly Node[]): boolean {
+export function same_nodes(left: readonly Node[], right: readonly Node[]): boolean {
   return left.length === right.length && left.every((node, index) => node === right[index]);
 }
 
-function matches_native_kind(plan: BrowserRealizationNode, node: Node, document: Document): boolean {
+export function matches_native_kind(plan: BrowserRealizationNode, node: Node, document: Document): boolean {
   const nativeNode = document.defaultView?.Node;
   if (node.ownerDocument !== document || (nativeNode !== undefined && !(node instanceof nativeNode))) return false;
   if (plan.kind === "text" || plan.kind === "marker") return node.nodeType === (plan.kind === "text" ? 3 : 8);
@@ -415,14 +415,14 @@ function matches_native_kind(plan: BrowserRealizationNode, node: Node, document:
     && element.localName === plan.localName;
 }
 
-function matches_owned_child(plan: BrowserRealizationNode, node: Node, document: Document, runtime: LiveTreeRuntime): boolean {
+export function matches_owned_child(plan: BrowserRealizationNode, node: Node, document: Document, runtime: LiveTreeRuntime): boolean {
   if (!matches_native_kind(plan, node, document)) return false;
   const subject = plan.canonicalNode;
   return subject === undefined ? get_node_for_dom(node) === undefined
     : get_dom_for_node(subject) === node && get_node_for_dom(node) === subject && runtime_for_node(subject) === runtime;
 }
 
-function matches_character_value(plan: BrowserRealizationNode, node: Node): boolean {
+export function matches_character_value(plan: BrowserRealizationNode, node: Node): boolean {
   if (plan.kind === "text") return node.nodeValue === plan.value;
   if (plan.kind !== "marker") return true;
   // Attribute-only updates leave an existing marker's fingerprint in place.
@@ -476,6 +476,7 @@ function materialize_node(
   ownerDocument: Document,
   identityAuthority: BrowserProjectionIdentityAuthority,
   stageRetained?: (plan: BrowserRealizationNode, retained: Node, ownerDocument: Document) => Node | undefined,
+  assertCurrent?: () => void,
 ): Node {
   if (plan.canonicalNode !== undefined) {
     const retained = get_dom_for_node(plan.canonicalNode);
@@ -495,6 +496,24 @@ function materialize_node(
       return retained;
     }
   }
+  const node = materialize_browser_subject(plan, runtime, ownerDocument, identityAuthority, assertCurrent);
+  if (plan.kind === "text" || plan.kind === "marker") return node;
+  const target = child_target(node as Element, plan);
+  for (const child of plan.children) {
+    target.appendChild(materialize_node(child, runtime, target.ownerDocument, identityAuthority, stageRetained, assertCurrent));
+    assertCurrent?.();
+  }
+  return node;
+}
+
+/** Create a single lowered subject. The caller owns placement of its children. @internal */
+export function materialize_browser_subject(
+  plan: BrowserRealizationNode,
+  runtime: LiveTreeRuntime,
+  ownerDocument: Document,
+  identityAuthority: BrowserProjectionIdentityAuthority,
+  assertCurrent?: () => void,
+): Node {
   if (plan.kind === "text") {
     const text = ownerDocument.createTextNode(plan.value);
     record_livetree_materialization("domTextNodesCreated");
@@ -509,15 +528,17 @@ function materialize_node(
   const element = plan.namespace === "svg"
     ? ownerDocument.createElementNS(BROWSER_SVG_NAMESPACE, plan.localName)
     : ownerDocument.createElement(plan.localName);
+  assertCurrent?.();
   record_livetree_materialization("domElementsCreated");
   if (plan.kind === "element") {
     link_node_to_el(plan.canonicalNode, element);
     if (identityAuthority === "standalone") ensure_quid(plan.canonicalNode, undefined, runtime);
     else register_supplied_livetree_quid(plan.canonicalNode, runtime);
   }
-  for (const attr of plan.attrs) element.setAttribute(attr.name, attr.value);
-  const target = child_target(element, plan);
-  for (const child of plan.children) target.appendChild(materialize_node(child, runtime, ownerDocument, identityAuthority, stageRetained));
+  for (const attr of plan.attrs) {
+    element.setAttribute(attr.name, attr.value);
+    assertCurrent?.();
+  }
   return element;
 }
 
@@ -573,7 +594,7 @@ function match_node(
   }
 }
 
-function validate_attrs(plan: BrowserRealizationElement | BrowserRealizationWrapper, element: Element, allowRuntimeInfrastructure: boolean): void {
+export function validate_attrs(plan: BrowserRealizationElement | BrowserRealizationWrapper, element: Element, allowRuntimeInfrastructure: boolean): void {
   // Initial SSR admission rejects foreign identity markup. An already bound
   // browser runtime may carry its own QUID metadata, checked by Mirror.
   const ignoreRuntimeQuid = allowRuntimeInfrastructure && plan.kind === "element";
@@ -599,7 +620,7 @@ export function browser_realization_content_target(element: Element): Element | 
   return content;
 }
 
-function child_target(element: Element, plan: BrowserRealizationElement | BrowserRealizationWrapper): Element | DocumentFragment {
+export function child_target(element: Element, plan: BrowserRealizationElement | BrowserRealizationWrapper): Element | DocumentFragment {
   if (plan.childTarget !== "template-content") return element;
   return browser_realization_content_target(element);
 }

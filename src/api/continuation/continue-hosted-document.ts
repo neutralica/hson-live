@@ -301,6 +301,9 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       const owner = get_node_for_dom(node);
       if (owner === undefined || owner === subject) managed.add(node);
     }
+    for (const node of nativeFailure?.unresolvedNative?.nativeOnly ?? []) {
+      if (get_node_for_dom(node) === undefined) managed.add(node);
+    }
     for (const [name, value] of Object.entries(rootSubject?.$_attrs ?? {})) {
       const lowered = lower_browser_attribute_value(name, value, "html");
       if (lowered !== undefined) attrs.add(lowered.name);

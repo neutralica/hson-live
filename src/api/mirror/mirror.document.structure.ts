@@ -22,7 +22,8 @@ import { canonical_public_attrs_equal, decode_public_attrs } from "../../core/pu
 import type { CanonicalPublicAttrs, HsonNode, Primitive } from "../../core/types.js";
 import type { LiveMapDocumentCommitTarget } from "../../types/livemap.types.js";
 import type { DocumentGraphOp, DocumentReplacementLineage } from "../livemap/livemap.document.lineage.js";
-import { capture_owned_native_position, plan_mounted_browser_owner, prepare_precise_browser_children, reconcile_browser_realization_children } from "../../internal/browser-realization/browser-realization-dom.js";
+import { prepare_compound_browser_children } from "../../internal/browser-realization/compound-browser-placement.js";
+import { capture_owned_native_position, nearest_mapped_parent, plan_mounted_browser_owner, prepare_precise_browser_children, reconcile_browser_realization_children } from "../../internal/browser-realization/browser-realization-dom.js";
 import { index_subtree_ownership, release_subtree_ownership } from "../livetree/lifecycle/graph-ownership.js";
 import { apply_projected_attrs_replacement, assert_lowered_native_attrs, realize_attrs_replacement } from "../livetree/managers/attr-handle.js";
 import {
@@ -73,6 +74,7 @@ type PlannedQuidLineageTransfer = Readonly<{
 type ContinuityPlanningContext = {
   readonly byQuid: ReadonlyMap<string, ShadowNode>;
   readonly transfers: PlannedQuidLineageTransfer[];
+  readonly reservedRetainedOwners?: ReadonlySet<HsonNode>;
 };
 
 export type DocumentStructuralPlan = Readonly<{
@@ -82,7 +84,7 @@ export type DocumentStructuralPlan = Readonly<{
   affectedOwners: readonly HsonNode[];
   runtime: LiveTreeRuntime;
   lineageTransfers: readonly PlannedQuidLineageTransfer[];
-  allowPrecise?: boolean;
+  incrementalMoves?: ReadonlySet<HsonNode>;
   borrowedRootRebase?: Readonly<{ from: HsonNode; to: HsonNode; element: Element }>;
 }>;
 
@@ -104,6 +106,12 @@ export function plan_document_structural_transaction(
   };
   const affectedOwners = new Set<ShadowNode>();
   const incomingRoots: ShadowContent[] = [];
+  const moved = new Set<HsonNode>();
+  const recordMove = (entry: ShadowContent): void => {
+    if (!is_shadow_node(entry)) return;
+    moved.add(entry.node);
+    if (!is_ordinary_element_node(entry.node)) for (const child of entry.content) recordMove(child);
+  };
 
   for (const operation of operations) {
     if (operation.op === "replace-root") {
@@ -159,6 +167,7 @@ export function plan_document_structural_transaction(
         const moved = target.content.splice(operation.from, 1)[0];
         if (moved === undefined) throw content_index_error(operation.op, operation.from);
         target.content.splice(operation.to, 0, moved);
+        if (operation.from !== operation.to) recordMove(moved);
         break;
       }
       case "replace-content": {
@@ -202,7 +211,7 @@ export function plan_document_structural_transaction(
     affectedOwners: Object.freeze([...mountedAffectedOwners]),
     runtime,
     lineageTransfers: Object.freeze([...continuity.transfers]),
-    allowPrecise: !operations.some(operation => operation.op === "move-content"),
+    incrementalMoves: moved,
   });
 }
 
@@ -300,18 +309,38 @@ export function apply_document_structural_transaction(
     }
     return false;
   });
-  const priorOwners = plan.allowPrecise === true && !overlappingOwners && plan.lineageTransfers.length === 0
+  const incremental = plan.incrementalMoves !== undefined;
+  const priorOwners = incremental && !overlappingOwners && plan.incrementalMoves!.size === 0 && plan.lineageTransfers.length === 0
     ? plan.affectedOwners.map(owner => ({
       owner, before: plan_mounted_browser_owner(owner)!, owns: capture_owned_native_position(owner),
     })) : undefined;
+  // Compound placement can depend on siblings, retiring owners and newly
+  // introduced receivers. Capture one enclosing native plan per mounted root.
+  const nativeGroups = new Map<HsonNode, HsonNode[]>();
+  if (incremental) for (const owner of plan.affectedOwners) {
+    const ancestors = [owner];
+    for (let parent = nearest_mapped_parent(owner); parent !== undefined; parent = nearest_mapped_parent(parent)) {
+      ancestors.push(parent);
+    }
+    const root = ancestors.at(-1)!;
+    const others = nativeGroups.get(root);
+    nativeGroups.set(root, others === undefined ? ancestors : others.filter(node => ancestors.includes(node)));
+  }
+  const compoundBefore = [...nativeGroups.values()].map(([owner]) => ({
+    owner: owner!, before: plan_mounted_browser_owner(owner!)!, owns: capture_owned_native_position(owner!),
+  }));
   const attrPositions = new Map<HsonNode, () => boolean>();
-  if (priorOwners !== undefined) walk_shadow(plan.root, shadow => {
-    if (get_el_for_node(shadow.node) !== undefined
-      && !canonical_public_attrs_equal(must_attrs(shadow.node.$_attrs ?? {}), shadow.attrs)) {
-      attrPositions.set(shadow.node, capture_owned_native_position(shadow.node));
+  if (incremental) walk_shadow(plan.root, shadow => {
+    const element = get_el_for_node(shadow.node);
+    const previous = must_attrs(shadow.node.$_attrs ?? {});
+    if (element !== undefined && !canonical_public_attrs_equal(previous, shadow.attrs)) {
+      const owns = capture_owned_native_position(shadow.node);
+      if (!owns()) throw new Error("Projected attribute subject lost its predecessor placement.");
+      assert_lowered_native_attrs(element, previous);
+      attrPositions.set(shadow.node, owns);
     }
   });
-  // The fallback is reserved for cuts, actual movement and derived placement.
+  // Complete cut convergence retains its existing restoration boundary.
   // Capture its restoration data lazily, before its first native write.
   let restoreLegacy: (() => void) | undefined;
   const captureLegacy = (): void => {
@@ -336,7 +365,9 @@ export function apply_document_structural_transaction(
   };
   const effects = new NativeEffects();
   let verifiedPrior = false;
-  let precise = false;
+  const precise = incremental;
+  let verifyPredecessor: (() => void) | undefined;
+  let compound: ReturnType<typeof prepare_compound_browser_children> | undefined;
   const pendingAttrs: Array<{ node: HsonNode; element: Element; before: CanonicalPublicAttrs; after: CanonicalPublicAttrs }> = [];
   const identities = all.map(node => ({ node, quid: plan.runtime.nodeToQuid.get(node) }));
   const issued = new Set(plan.runtime.issuedQuids);
@@ -351,7 +382,7 @@ export function apply_document_structural_transaction(
   const endPublication = begin_mutation_publication(all, [...containers]);
   try {
     try {
-      if (priorOwners === undefined) captureLegacy();
+      if (!precise) captureLegacy();
       if (plan.borrowedRootRebase !== undefined) {
         const { from, to, element } = plan.borrowedRootRebase;
         unlinkNode(from);
@@ -374,19 +405,25 @@ export function apply_document_structural_transaction(
         if (quid === undefined) element.removeAttribute("hson:quid");
         else element.setAttribute("hson:quid", quid);
       }
-      const prepared = priorOwners?.map(({ owner, before, owns }) =>
-        prepare_precise_browser_children(before, plan_mounted_browser_owner(owner)!, () => canCompensate() && owns(), plan.runtime));
-      precise = prepared !== undefined && prepared.every(change => change !== undefined);
       if (precise) {
-        for (const change of prepared!) change!.qualify();
-        for (const { node, element, before } of pendingAttrs) {
-          if (!attrPositions.get(node)?.()) throw new Error("Projected attribute subject lost its predecessor placement.");
-          assert_lowered_native_attrs(element, before);
-        }
+        const elementary = priorOwners?.map(({ owner, before, owns }) =>
+          prepare_precise_browser_children(before, plan_mounted_browser_owner(owner)!, () => canCompensate() && owns(), plan.runtime));
+        compound = elementary === undefined || elementary.some(change => change === undefined)
+          ? prepare_compound_browser_children(compoundBefore.map(({ owner, before, owns }) => ({
+            before, after: plan_mounted_browser_owner(owner)!, owns,
+          })), plan.runtime, canCompensate, plan.incrementalMoves) : undefined;
+        const prepared = compound === undefined ? elementary!.filter(change => change !== undefined) : [compound];
+        verifyPredecessor = compound?.verifyPredecessor ?? (() => {
+          for (const { before, owns } of priorOwners!) {
+            prepare_precise_browser_children(before, before, owns, plan.runtime)!.qualify();
+          }
+        });
+        for (const change of prepared) change.qualify();
         verifiedPrior = true;
         assertCurrent();
-        for (const change of prepared!) change!.apply(effects, assertCurrent);
+        for (const change of prepared) change.apply(effects, assertCurrent);
         for (const { node, element, before, after } of pendingAttrs) {
+          assert_lowered_native_attrs(element, before);
           const owns = capture_owned_native_position(node);
           realize_attrs_replacement(element, before, after, effects, () => canCompensate() && owns(), assertCurrent);
         }
@@ -402,7 +439,14 @@ export function apply_document_structural_transaction(
           throw cause;
         }
         assertCurrent();
-        for (const change of prepared!) change!.verify();
+        for (const change of prepared) change.verify();
+        verifyPublished = () => {
+          for (const change of prepared) change.verifyPublished();
+          for (const { node, element, after } of pendingAttrs) {
+            if (!capture_owned_native_position(node)()) throw new Error("Projected attribute placement changed during publication.");
+            assert_lowered_native_attrs(element, after);
+          }
+        };
       } else {
         if (restoreLegacy === undefined) captureLegacy();
         for (const { element, before, after } of pendingAttrs) realize_attrs_replacement(element, before, after, effects, () => true);
@@ -412,17 +456,7 @@ export function apply_document_structural_transaction(
       }
       publishCorrespondence?.();
       assertCurrent();
-      if (precise) {
-        for (const change of prepared!) change!.verify();
-        verifyPublished = () => {
-          for (const change of prepared!) change!.verifyPublished();
-          for (const { node, element, after } of pendingAttrs) {
-            if (!capture_owned_native_position(node)()) throw new Error("Projected attribute placement changed during publication.");
-            assert_lowered_native_attrs(element, after);
-          }
-        };
-        verifyPublished();
-      }
+      verifyPublished?.();
     } catch (cause) {
       const failures: unknown[] = [];
       const recover = (run: () => void): void => {
@@ -433,12 +467,7 @@ export function apply_document_structural_transaction(
       if (compensation !== cause) failures.push(compensation);
       if (precise && verifiedPrior && canCompensate()) {
         // Verify the mounted predecessor again after every inverse completes.
-        recover(() => {
-          for (const { before, owner, owns } of priorOwners!) {
-            prepare_precise_browser_children(before, before, owns, plan.runtime)!.qualify();
-            if (get_el_for_node(owner) === undefined) throw new Error("Native predecessor ownership was lost.");
-          }
-        });
+        recover(verifyPredecessor!);
       }
       if (plan.borrowedRootRebase !== undefined) {
         unlinkNode(plan.borrowedRootRebase.to);
@@ -451,6 +480,12 @@ export function apply_document_structural_transaction(
         release_node_parent(shell.node);
         if (shell.parent) claim_node_parent(shell.node, shell.parent);
       }
+      if (precise && verifiedPrior && canCompensate()) recover(() => {
+        for (const { node, element, before } of pendingAttrs) {
+          if (!attrPositions.get(node)?.()) throw new Error("Native attribute predecessor placement changed during restoration.");
+          assert_lowered_native_attrs(element, before);
+        }
+      });
       if (restoreLegacy !== undefined && canCompensate()) recover(restoreLegacy);
       const unresolvedNative = new Map<Node, HsonNode>();
       for (const node of fresh) {
@@ -476,9 +511,10 @@ export function apply_document_structural_transaction(
       bind_graph_runtime(plan.root.node, plan.runtime);
       const primary = failures.length === 0 ? cause : new AggregateError([cause, ...failures],
         "Document structural projection and compensation failed.", { cause });
+      const nativeOnly = compound?.unresolvedNative();
       const verified = precise && verifiedPrior && canCompensate() && failures.length === 0 && unresolvedNative.size === 0;
       throw new IncrementalNativeFailure(verified, primary, true,
-        verified ? undefined : { nodes: unresolvedNative, attrs: effects.attributeWrites });
+        verified ? undefined : { nodes: unresolvedNative, nativeOnly, attrs: effects.attributeWrites });
     }
     // Everything fallible in native projection/cleanup has completed. Retirement
     // and correspondence publication now refer to the coherent final graph.
@@ -560,7 +596,14 @@ function plan_replacement(
       if (existing === undefined) assign_hson_node_quid(destination, quid);
     }
   }
-  return plan_continuous_content(parent, current, replacement, continuity);
+  const reservedRetainedOwners = new Set<HsonNode>();
+  if (is_Node(replacement)) for (const candidate of collect_subtree_nodes(replacement, "pre")) {
+    if (!is_ordinary_element_node(candidate)) continue;
+    const quid = candidate.$_meta?.[HSON_META_QUID];
+    const prior = quid === undefined ? undefined : continuity.byQuid.get(quid);
+    if (prior?.node.$_tag === candidate.$_tag) reservedRetainedOwners.add(prior.node);
+  }
+  return plan_continuous_content(parent, current, replacement, { ...continuity, reservedRetainedOwners });
 }
 
 function shadow_at_relative_path(root: ShadowNode, path: readonly number[]): ShadowNode | undefined {
@@ -689,8 +732,12 @@ function shadow_fresh_continuous(
     attrs: must_attrs(replacement.$_attrs ?? {}),
     content: [],
   };
+  // A fresh positional neighbour cannot borrow a subtree that is separately
+  // claimed by an explicit compatible replacement occurrence.
+  const priorContent = prior === undefined || continuity.reservedRetainedOwners?.has(prior.node)
+    ? undefined : prior.content;
   shadow.content = replacement.$_content.map((item, index) =>
-    plan_continuous_content(shadow, prior?.content[index], item, continuity));
+    plan_continuous_content(shadow, priorContent?.[index], item, continuity));
   return shadow;
 }
 
