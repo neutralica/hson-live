@@ -535,16 +535,21 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
         }
         const aliased = { ...after, roots: [successor] };
         const oldOwners = new Map<HsonNode, BrowserRealizationElement>();
-        walk(oldRoot, plan => { if (plan.kind === "element") oldOwners.set(plan.canonicalNode, plan); });
+        let hasEditedLeaves = false;
+        walk(oldRoot, plan => {
+          if (plan.kind !== "element") return;
+          oldOwners.set(plan.canonicalNode, plan);
+          if (locally_editable_leaf(plan) && get_dom_for_node(plan.canonicalNode)?.hasChildNodes()) hasEditedLeaves = true;
+        });
         const owns = () => this.ownsRoot() && get_node_for_dom(this.target) === oldRoot.canonicalNode;
         const pairs = this.affectedOwners(successor, oldOwners);
-        let precise = pairs.length === 1 ? pairs.map(({ before, after }) =>
+        let precise = !hasEditedLeaves && pairs.length === 1 ? pairs.map(({ before, after }) =>
           prepare_precise_browser_children(before, after, this.ownerPlacement(before.canonicalNode), this.runtime))[0] : undefined;
         const moved = this.explicitlyMoved(change, prior);
         if (moved.size !== 0) precise = undefined;
         const compound = pairs.length > 0 && precise === undefined
           ? prepare_compound_browser_children([{ before: oldRoot, after: successor, owns }], this.runtime,
-            () => this.ownsRoot(), moved)
+            () => this.ownsRoot(), moved, undefined, undefined, true)
           : undefined;
         fresh = compound?.introducedNative;
         const placement = precise ?? compound;

@@ -432,7 +432,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
     await using(true, async app => {
       assert.deepEqual(await evaluate("nativePlacementMount.echo.action('INCREMENT').then(r => [r.type, r.completionRev])"), ["ack", 1]);
       await settle(1);
-      await app.locus.stage(writer => writer.doc.must("page").at([0]).asElement().attrs.set("title", "revised owned root attribute"));
+      await app.locus.stage(writer => writer.doc.must("page").at([]).asElement().attrs.set("title", "revised owned root attribute"));
       await settle(2);
       assert.equal(await evaluate(`document.documentElement.title === 'revised owned root attribute' &&
         globalThis.counterCorrespondence().independentBranch()`), true);

@@ -2,7 +2,8 @@ import type { HsonNode } from "../../core/types.js";
 import type { LiveTreeRuntime } from "../../api/livetree/runtime/livetree-runtime.js";
 import { get_dom_for_node, get_el_for_node, get_node_for_dom, link_node_to_dom, unlinkNode } from "../../api/livetree/utils/node-map-helpers.js";
 import {
-  child_target, direct_children, is_runtime_infrastructure, matches_character_value, matches_owned_child, nearest_mapped_parent,
+  browser_realization_content_target, child_target, direct_children, is_runtime_infrastructure, locally_editable_leaf,
+  matches_character_value, matches_owned_child, nearest_mapped_parent,
   matches_native_kind, materialize_browser_subject, same_nodes, validate_attrs, write_character_data,
 } from "./browser-realization-dom.js";
 import type { BrowserRealizationElement, BrowserRealizationNode } from "./browser-realization-plan.js";
@@ -38,6 +39,7 @@ export function prepare_compound_browser_children(owners: readonly OwnerPlan[], 
   canWrite: () => boolean, explicitlyMoved: ReadonlySet<HsonNode> = new Set(),
   detachedRoots: ReadonlySet<HsonNode> = new Set(),
   detachSubjects: ReadonlySet<HsonNode> = new Set(),
+  retainLocalEditable = false,
 ) {
   const priorBySubject = new Map<HsonNode, Entry>();
   const entries = new Map<Node, Entry>();
@@ -73,6 +75,24 @@ export function prepare_compound_browser_children(owners: readonly OwnerPlan[], 
     return result;
   }
 
+  function isLocalEditor(plan: BrowserRealizationNode): boolean {
+    return retainLocalEditable && (plan.kind === "element" || plan.kind === "wrapper") && locally_editable_leaf(plan);
+  }
+
+  function noMappedDescendants(node: Node): boolean {
+    if (get_node_for_dom(node) !== undefined) return false;
+    const target = node.nodeType === 1 ? browser_realization_content_target(node as Element) : node;
+    return Array.from(target.childNodes).every(noMappedDescendants);
+  }
+
+  function authoredChildren(plan: BrowserRealizationNode, content: Receiver): readonly Node[] {
+    if (!isLocalEditor(plan)) return direct_children(content.target);
+    if (!Array.from(content.target.childNodes).every(noMappedDescendants)) {
+      throw new Error("Native editable content overlaps an independently mapped branch.");
+    }
+    return [];
+  }
+
   function read(plan: BrowserRealizationNode, node: Node, document: Document, realm: Document, parent?: Receiver,
     ownsRoot?: () => boolean): Entry {
     const realmNode = realm.defaultView?.Node;
@@ -86,7 +106,7 @@ export function prepare_compound_browser_children(owners: readonly OwnerPlan[], 
       const host = node as Element;
       if (plan.kind === "wrapper") validate_attrs(plan, host, true);
       content = receiver(child_target(host, plan), realm, host, ownsRoot);
-      const actual = direct_children(content.target);
+      const actual = authoredChildren(plan, content);
       if (actual.length !== plan.children.length) throw new Error("Native receiver has a different predecessor child list.");
       children = plan.children.map((child, index) => read(child, actual[index]!, content!.target.ownerDocument, realm, content));
     }
@@ -121,7 +141,7 @@ export function prepare_compound_browser_children(owners: readonly OwnerPlan[], 
     if (content.ownsRoot !== undefined && !content.ownsRoot()) return false;
     if (phase !== "published" && !same_nodes(Array.from(content.target.childNodes),
       phase === "prior" ? content.priorRaw : content.raw)) return false;
-    if (!same_nodes(direct_children(content.target), children.map(child => child.node))) return false;
+    if (!same_nodes(authoredChildren(plan, content), children.map(child => child.node))) return false;
     if ((plan.kind === "element" && phase !== "prior" && created.has(node)) || plan.kind === "wrapper") {
       validate_attrs(plan, node as Element, true);
     }
@@ -237,7 +257,8 @@ export function prepare_compound_browser_children(owners: readonly OwnerPlan[], 
     if (checkAttrs && (created.has(node) || entry.plan.kind === "wrapper")
       && (entry.plan.kind === "element" || entry.plan.kind === "wrapper")) validate_attrs(entry.plan, node as Element, true);
     return same_nodes(Array.from(content.target.childNodes), content.raw) && content.raw.every(child =>
-      is_runtime_infrastructure(child) || placedBranch(child, content.target.ownerDocument, checkAttrs));
+      is_runtime_infrastructure(child) || (isLocalEditor(entry.plan)
+        ? noMappedDescendants(child) : placedBranch(child, content.target.ownerDocument, checkAttrs)));
   }
 
   function relocate(effects: NativeEffects, assertCurrent: () => void, node: Node,
