@@ -7,13 +7,13 @@ type PartScalarOperand =
   | Readonly<{ kind: "interpolation"; text: string; references: readonly PartReference[] }>;
 
 /** Classify authored text only. A resolved value never re-enters this grammar. */
-export function part_scalar_operand(kind: PartScalarQualifier, text: unknown, literalSigils?: ReadonlySet<number>): PartScalarOperand {
+export function part_scalar_operand(kind: PartScalarQualifier, text: unknown, literalSigils?: ReadonlySet<number>, quoted = false): PartScalarOperand {
   if (typeof text !== "string") throw new TypeError(`Part :${kind} requires a quoted literal or a Part reference.`);
   let issue: string | undefined;
   const references = part_placeholder_matches(text, message => { issue = message; }, literalSigils);
   if (references === undefined) throw new TypeError(issue);
   const first = references[0];
-  if (references.length === 1 && first?.start === 0 && first.end === text.length) return { kind: "reference", reference: first };
+  if (references.length === 1 && first?.start === 0 && first.end === text.length && !(kind === "str" && quoted)) return { kind: "reference", reference: first };
   if (kind === "str") return references.length === 0 ? { kind: "literal", value: text } : { kind: "interpolation", text, references };
   if (references.length !== 0) throw new TypeError("Part :num requires a whole reference; numeric interpolation is unsupported.");
   // The end assertion rejects trailing newlines as well as every other non-number character.
@@ -31,13 +31,17 @@ export function part_scalar_source_possible(kind: PartScalarQualifier, source: "
   return source === "scalar" || source === "data" || source === kind;
 }
 
-export function interpolate_part_string(text: string, references: readonly PartReference[],
-  read: (reference: PartReference) => Primitive | undefined, bound: (length: number) => void): string | undefined {
+export function part_scalar_text(value: Primitive): string {
+  return Object.is(value, -0) ? "-0" : String(value);
+}
+
+export function interpolate_part_string<T extends { start: number; end: number }>(text: string, references: readonly T[],
+  read: (reference: T) => Primitive | undefined, bound: (length: number) => void): string | undefined {
   let at = 0, result = "", missing = false;
   for (const reference of references) {
     const value = read(reference);
     if (value === undefined) missing = true;
-    const replacement = value === undefined ? "" : String(value);
+    const replacement = value === undefined ? "" : part_scalar_text(value);
     bound(result.length + reference.start - at + replacement.length);
     result += text.slice(at, reference.start) + replacement;
     at = reference.end;

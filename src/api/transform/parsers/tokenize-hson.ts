@@ -1,8 +1,9 @@
-import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_scalar_argument, part_argument_name, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { scan_maintained_reference } from "../../../internal/maintained-reference.js";
+import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_scalar_argument, part_argument_name, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number } from "../../../core/hson-number.js";
-import { escape_cross_slot_part_references } from "../../../internal/part-scalar-source.js";
+import { decode_part_string_sigils, escape_cross_slot_part_references, escape_open_part_reference } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
-import { decode_hson_content_string } from "../../../core/hson-content-string.js";
+import { normalize_hson_content_string } from "../../../core/hson-content-string.js";
 import { HSON_MAX_NESTING, HSON_SYS_PREFIX, OBJ_TAG } from "../../../core/constants.js";
 import {
   CREATE_ARR_CLOSE_TOKEN,
@@ -132,6 +133,18 @@ type AttributeOperand = Readonly<{ end: number } & (
 function classifyAttributeOperand(source: string, start: number,
   { tag, name, framing = false }: { tag?: string; name?: string; framing?: boolean } = {}): AttributeOperand {
   if (source[start] === '"') return { kind: "quoted", end: start };
+  if (source.startsWith("?{", start)) {
+    const reference = scan_maintained_reference(source, start);
+    const end = reference?.end ?? start;
+    const boundary = end === source.length || isHsonTrivia(source[end]!) || source.startsWith("/>", end)
+      || source.startsWith("//", end) || source[end] === '"' || source[end] === "<";
+    const governed = tag === undefined || name !== undefined && (
+      tag.toLowerCase() === "hson-part" && part_argument_name(name)?.kind !== undefined
+      || is_part_receiving_attribute(tag, name));
+    if (reference !== undefined && boundary && governed) return { kind: "reference", end };
+    return { kind: "invalid", end: reference?.end ?? start + 2, code: "HSON_PART_REFERENCE_INVALID",
+      message: "Expected one maintained reference in a governed Part operand." };
+  }
   let end = start;
   let references = 0;
   while (end < source.length) {
@@ -1113,6 +1126,11 @@ class HsonScanner {
         if (issue !== undefined) this.fail(issue, attr.start, "HSON_PART_DECLARATION_INVALID");
       }
       observeHeader(true);
+      if (tag.toLowerCase() !== "hson-part" && !attrs.some(attr => attr.name === PART_DECLARATION)) {
+        const reference = attrs.find(attr => attr.value?.quoted === false && attr.value.text.startsWith("?{"));
+        if (reference !== undefined) this.fail("Maintained attribute operands require a governed Part position.",
+          reference.start, "HSON_PART_REFERENCE_INVALID");
+      }
       if (tag.toLowerCase() === "hson-part" || attrs.some(attr => attr.name === PART_DECLARATION)) {
         for (const attr of attrs) {
           const argument = tag.toLowerCase() === "hson-part" ? part_argument_name(attr.name) : undefined;
@@ -1594,9 +1612,10 @@ class HsonScanner {
     if (!startsWithSlot && operand.kind === "quoted") {
       const valueStart = this.position();
       const kind = tag.toLowerCase() === "hson-part" ? part_argument_name(name)?.kind : undefined;
-      const { text, end, direct } = this.scanAttributeString(name, kind);
+      const { text, end, direct, literalSigils } = this.scanAttributeString(name, kind);
       const attr: RawAttr = { name, value: { text, quoted: true,
-        ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true } : {}) }) }, start, end };
+        ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true } : {}) }),
+        ...(literalSigils === undefined ? {} : { literalSigils }) }, start, end };
       this.collector?.recordAttribute(attr, {
         coverage: { start: start.index, end: end.index + 1 },
         name: { start: start.index, end: start.index + name.length },
@@ -1650,17 +1669,18 @@ class HsonScanner {
     this.consumeExpected(`"`);
     const interpolations: number[] = [];
     const boundaries: number[] = [];
-    let raw = `"`;
+    let raw = `"`, literalStart = 1;
     const observation = this.editorStringObservation();
 
     while (!this.atEnd() || this.slotHere() !== undefined) {
       if (this.slotHere() !== undefined) {
         const { slot, value } = this.quotedSlot();
         interpolations.push(slot);
+        raw = raw.slice(0, literalStart) + escape_open_part_reference(raw.slice(literalStart));
         boundaries.push(raw.length - 1);
-        // Runtime text is never source layout: escape its newlines, controls,
-        // quotes and backslashes. Protect spaces from the literal margin too.
-        raw += JSON.stringify(value).slice(1, -1).replace(/ /g, "\\u0020");
+        // Runtime text is never source layout. Escape controls, margin spaces and sigils.
+        raw += JSON.stringify(value).slice(1, -1).replace(/ /g, "\\u0020").replace(/[%^#?]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+        literalStart = raw.length;
         continue;
       }
       const ch = this.peek();
@@ -1671,8 +1691,7 @@ class HsonScanner {
           this.quotedValueCheckpoint(start.index + 1, true);
         }
         this.consumeExpected(`"`);
-        const lowered = raw.includes("\n") || raw.includes("\t")
-          ? JSON.stringify(decode_hson_content_string(raw.slice(1), boundaries)) : raw + `"`;
+        const lowered = `"${normalize_hson_content_string(raw.slice(1), boundaries)}"`;
         if (interpolations.length !== 0) {
           for (const slot of interpolations) this.editorSlot?.(slot, "quoted-string");
           this.observeData({ kind: "unknown" }, start.index);
@@ -1769,7 +1788,7 @@ class HsonScanner {
   }
 
   /** Attribute tokens retain their inner source text rather than outer quotes. */
-  private scanAttributeString(name: string, kind?: PartArgumentKind): { text: string; end: Position; direct?: boolean } {
+  private scanAttributeString(name: string, kind?: PartArgumentKind): { text: string; end: Position; direct?: boolean; literalSigils?: ReadonlySet<number> } {
     const start = this.position();
     this.consumeExpected(`"`);
     const interpolations: number[] = [];
@@ -1784,9 +1803,9 @@ class HsonScanner {
         }
         const { slot, value } = this.quotedSlot();
         interpolations.push(slot);
-        if (kind === "str") stringSlots.push(text.length);
+        stringSlots.push(text.length);
         const encoded = JSON.stringify(value).slice(1, -1);
-        text += kind === "str" ? encoded.replace(/[%^#]/g, ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`) : encoded;
+        text += encoded.replace(/[%^#?]/g, ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
         continue;
       }
       const ch = this.peek();
@@ -1797,7 +1816,11 @@ class HsonScanner {
         if (interpolations.length !== 0) {
           for (const slot of interpolations) this.editorSlot?.(slot, "quoted-string");
           // Keep unknown interpolated values out of literal-only source facts.
-          return { text: kind === "str" ? escape_cross_slot_part_references(text, stringSlots) : JSON.parse('"' + text + '"'), end, direct: true };
+          const raw = escape_cross_slot_part_references(text, stringSlots);
+          if (kind === "str") return { text: raw, end, direct: true };
+          const literalSigils = decode_part_string_sigils(raw);
+          return { text: JSON.parse('"' + raw + '"'), end, direct: true,
+            ...(literalSigils.size === 0 ? {} : { literalSigils }) };
         }
         return { text, end };
       }

@@ -17,3 +17,9 @@ Query-only membership changes use the existing aggregate transition controller a
 Quoted segments use the existing local selector's JSON double-quote convention. An unquoted canonical integer token retains its exact object-key spelling until the actual container is known. The same token indexes an array by its numeric position. A quoted numeric segment always denotes an object key.
 
 Query collections and ordinary Library names resolve in their respective authored contexts. Query membership stays outside static and runtime ordinary Library topology. Existing Part and Event names and quoted alias behavior retain their established admission rules pending a directly relevant change and caller inventory.
+
+## Q03 implementation decisions
+
+Compile a text recipe from the authored string and the exact scope's bindings. Keep references and assertions through lexical selection and forwarding. Apply each changed text recipe through the existing scoped Document operation path. Use the installed occurrence identity and canonical path transforms for ownership and retirement.
+
+Hosted Part collections containing maintained instructions must remain private. Check initial definitions and later admissions, and check both sides of accepted Part source edits before publication. Captured ordinary Data within static definitions remains eligible for existing sharing rules.

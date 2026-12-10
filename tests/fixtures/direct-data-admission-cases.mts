@@ -60,7 +60,7 @@ export function direct_data_part_cases(): void {
   assert.equal(owner.identityEpoch().issued(), issued);
   map.admit({ page: { document: Hson.document`<section ${recordSource} ${listSource} ${scalarSources.join(" ")}/>` },
     forwarded: { document: parts.forward.write({ incoming: { label: "Forwarded", count: 7 } }) } });
-  assert.match(map.doc.must("page").render(), /<p>Example:42<\/p><ul><li>42<\/li><li>42<\/li><li>true<\/li><li>null<\/li><li>0<\/li><\/ul><p>42<\/p><p>true<\/p><p>false<\/p><p>null<\/p><p>0<\/p>/);
+  assert.match(map.doc.must("page").render(), /<p>Example:42<\/p><ul><li>42<\/li><li>42<\/li><li>true<\/li><li>null<\/li><li>-0<\/li><\/ul><p>42<\/p><p>true<\/p><p>false<\/p><p>null<\/p><p>-0<\/p>/);
   assert.match(map.doc.must("forwarded").render(), /<main><p>Forwarded:7<\/p><\/main>/);
   for (const incoming of [[], {}]) {
     const name = Array.isArray(incoming) ? "emptyArray" : "emptyObject";
@@ -70,7 +70,7 @@ export function direct_data_part_cases(): void {
   const ordered = Object.fromEntries([["z", -0], ["a", "42"], ["__proto__", null]]);
   const orderedSource = parts.entries.write({ incoming: ordered });
   map.admit({ ordered: { document: orderedSource } });
-  assert.match(map.doc.must("ordered").render(), /<li>0<\/li><li>42<\/li><li>null<\/li>/);
+  assert.match(map.doc.must("ordered").render(), /<li>-0<\/li><li>42<\/li><li>null<\/li>/);
   const numericKeys = Object.fromEntries([["10", -0], ["2", 42]]);
   const numericSource = parts.entries.write({ incoming: numericKeys });
   const numericConnector = parse_authored_document_library(numericSource).root.$_content[0];
@@ -82,7 +82,7 @@ export function direct_data_part_cases(): void {
   assert.ok(typeof exactConnector === "object" && exactConnector !== null);
   assert.equal(exactConnector.$_attrs!["incoming:data"], exactSource.toHson());
   map.admit({ exact: { document: exactInvocation } });
-  assert.match(map.doc.must("exact").render(), /<li>0<\/li><li>42<\/li><li>false<\/li>/);
+  assert.match(map.doc.must("exact").render(), /<li>-0<\/li><li>42<\/li><li>false<\/li>/);
   // A declaration chooses transport even when the caller uses identical keys.
   assert.throws(() => parts.scalar.write({ incoming: {} }), /finite scalar/);
   assert.throws(() => parts.document.write({ incoming: {} }), /finite scalar/);

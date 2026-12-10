@@ -11,3 +11,7 @@ Q01's fixed-plan witnesses and independent acceptance review passed. The four or
 Q01's stable working-tree rerun passed all four ordinary groups with native headless Chrome. The verified implementation checkpoint is `97623020fbe1d4b7b5384c21763b533566f150ee`, tree `f828ffac6451b7086c4a2aff6ff830b28a174068`.
 
 Q02 established the approved Deck Query and direct result declaration through both creation and general admission. Focused suites, downstream public types and independent review passed. Same-revision hosted Query admissions use the reserved authority path. See [Q02 review](Q02-REVIEW.md).
+
+Q02 checkpoint `a9585da70e5d5792c46c187031bce2ce2e1ae795`, tree `803740476185b379f493c732339398653d064a11`.
+
+Q03's focused maintenance and independent review gates passed. Authored local order, typed bare passage and quoted interpolation survive Hson.document, and source custody tests cover strings supplied by the host and Part.write. See [Q03 review](Q03-REVIEW.md).

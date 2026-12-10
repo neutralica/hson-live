@@ -1,5 +1,6 @@
+import { PART_DECLARATION, is_part_receiving_attribute } from "../../../internal/part-placeholder.js";
 import { is_part_scalar_qualifier, part_argument_name } from "../../../internal/part-placeholder.js";
-import { part_literal_sigils } from "../../../internal/part-scalar-source.js";
+import { part_bare_operand, part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { event_attachment_position, is_event_attachment_attribute } from "../../../core/authored-event-names.js";
 import { serialize_hson_content_string } from "../../../core/hson-content-string.js";
 import {
@@ -168,15 +169,39 @@ function compareKeys([left]: readonly [string, unknown], [right]: readonly [stri
 /** Sort ordinary attributes canonically; flags remain after valued entries. */
 function emitAttrsAndMeta(
   node: HsonNode,
+  authored: boolean,
 ): string {
   const entries = Object.entries(node.$_attrs ?? {});
   const connector = node.$_tag.toLowerCase() === "hson-part";
   const isFlag = ([key, value]: readonly [string, unknown]): boolean =>
     is_event_attachment_attribute(key) ? event_attachment_position(node, key) !== undefined : key !== "style" && value === key && !(connector && is_part_scalar_qualifier(part_argument_name(key)?.kind));
-  const valued = entries.filter(entry => !isFlag(entry)).sort(compareKeys);
+  const local = ([key]: readonly [string, unknown]) => is_part_receiving_attribute(node.$_tag, key)
+    && Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION);
+  const preserveLocals = authored && entries.some(entry => local(entry) && part_bare_operand(node.$_attrs, entry[0])
+    && typeof entry[1] === "string" && (entry[1].startsWith("?{") || entry[1].startsWith("^{")));
+  const valued = entries.filter(entry => !isFlag(entry));
+  const ordered = preserveLocals ? [...valued.filter(entry => !local(entry)).sort(compareKeys), ...valued.filter(local)]
+    : valued.sort(compareKeys);
   const flags = entries.filter(isFlag).sort(compareKeys);
-  const terms = valued.map(([key, value]) => serializeAttribute(key, value, part_literal_sigils(node.$_attrs, key))).concat(flags.map(([key]) => key));
+  const terms = ordered.map(([key, value]) => authored && part_bare_operand(node.$_attrs, key)
+    && typeof value === "string" && (value.startsWith("?{")
+      || local([key, value]) && value.startsWith("^{")
+      || connector && is_part_scalar_qualifier(part_argument_name(key)?.kind)
+        && (value.startsWith("^{") || value.startsWith("%{")))
+    ? `${key}=${value}` : serializeAttribute(key, value, part_literal_sigils(node.$_attrs, key))).concat(flags.map(([key]) => key));
   return terms.length === 0 ? "" : ` ${terms.join(" ")}`;
+}
+
+function emit_content_string(node: HsonNode, value: string, depth: number, ctx: SerializeContext): string {
+  const literal = ctx.authoredQuad === undefined ? undefined : part_literal_sigils(node, "");
+  if (literal === undefined) return serialize_hson_content_string(value, depth, ctx.options.layout === "compact");
+  let start = 0, interior = "";
+  for (const at of literal) {
+    interior += JSON.stringify(value.slice(start, at)).slice(1, -1)
+      + `\\u${value.charCodeAt(at).toString(16).padStart(4, "0")}`;
+    start = at + 1;
+  }
+  return '"' + interior + JSON.stringify(value.slice(start)).slice(1);
 }
 
 function emitLeaf(node: HsonNode, depth: number, ctx: SerializeContext): string {
@@ -195,7 +220,7 @@ function emitLeaf(node: HsonNode, depth: number, ctx: SerializeContext): string 
         "serialize_hson.emitLeaf",
       );
     }
-    return indent(ctx, depth) + serialize_hson_content_string(value, depth, ctx.options.layout === "compact");
+    return indent(ctx, depth) + emit_content_string(node, value, depth, ctx);
   }
 
   if (!(typeof value === "number" || typeof value === "boolean" || value === null)) {
@@ -466,14 +491,14 @@ function emitStandardNode(
     _throw_transform_err(`serialize-hson: invalid quid`, "serialize_hson");
   }
   const quad = ctx.authoredQuad?.(node);
-  const header = `<${tag}${quad === undefined ? "" : ` @:${quad}`}${quid === undefined ? "" : ` @${quid}`}${emitAttrsAndMeta(node)}`;
+  const header = `<${tag}${quad === undefined ? "" : ` @:${quad}`}${quid === undefined ? "" : ` @${quid}`}${emitAttrsAndMeta(node, ctx.authoredQuad !== undefined)}`;
   const { children, closer, cluster } = standardContent(node);
 
   if (children.length === 0) return `${pad}${header}${closer}`;
 
   if (children.length === 1 && (children[0].$_tag === STR_TAG || children[0].$_tag === VAL_TAG)) {
     const value = children[0].$_content[0] as Primitive;
-    return `${pad}${header} ${typeof value === "string" ? serialize_hson_content_string(value, depth, ctx.options.layout === "compact") : serialize_primitive_hson(value)}${closer}`;
+    return `${pad}${header} ${typeof value === "string" ? emit_content_string(children[0], value, depth, ctx) : serialize_primitive_hson(value)}${closer}`;
   }
 
   const childDepth = ctx.options.layout === "readable" ? depth + 1 : 0;

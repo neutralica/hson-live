@@ -1,8 +1,18 @@
+import { scan_maintained_reference } from "./maintained-reference.js";
 import { scan_part_reference } from "./part-placeholder.js";
 
 /** Escaped sigils in :str operands are literal text. Keep source evidence
  * outside the graph so the decoded attribute remains an ordinary string. */
 const literals = new WeakMap<object, ReadonlyMap<string, ReadonlySet<number>>>();
+const bareOperands = new WeakMap<object, ReadonlySet<string>>();
+
+export function record_part_bare_operands(attrs: object, operands: ReadonlySet<string>): void {
+  if (operands.size !== 0) bareOperands.set(attrs, operands);
+}
+
+export function part_bare_operand(attrs: object | undefined, name: string): boolean {
+  return attrs !== undefined && bareOperands.get(attrs)?.has(name) === true;
+}
 
 export function part_literal_sigils(attrs: object | undefined, name: string): ReadonlySet<number> | undefined {
   return attrs === undefined ? undefined : literals.get(attrs)?.get(name);
@@ -17,6 +27,8 @@ export function record_part_literal_sigils(attrs: object, name: string, offsets:
 export function copy_part_literal_sigils(source: object, target: object): void {
   const fields = literals.get(source);
   if (fields !== undefined) literals.set(target, fields);
+  const bare = bareOperands.get(source);
+  if (bare !== undefined) bareOperands.set(target, bare);
 }
 
 export function decode_part_string_sigils(raw: string): ReadonlySet<number> {
@@ -24,7 +36,7 @@ export function decode_part_string_sigils(raw: string): ReadonlySet<number> {
   for (let at = 0, decoded = 0; at < raw.length; decoded++) {
     if (raw[at++] !== "\\") continue;
     if (raw[at] === "u") {
-      if (/^(?:002[35]|005e)$/i.test(raw.slice(at + 1, at + 5))) offsets.add(decoded);
+      if (/^(?:002[35]|003f|005e)$/i.test(raw.slice(at + 1, at + 5))) offsets.add(decoded);
       at += 5;
     } else at++;
   }
@@ -32,7 +44,7 @@ export function decode_part_string_sigils(raw: string): ReadonlySet<number> {
 }
 
 export function part_string_literal_sigils(value: string): ReadonlySet<number> {
-  return new Set([...value.matchAll(/[%^#](?=\{)/g)].map(match => match.index));
+  return new Set([...value.matchAll(/[%^#?](?=\{)/g)].map(match => match.index));
 }
 
 /** Preserve the template's authored fragment boundaries through serialization.
@@ -49,7 +61,7 @@ export function escape_cross_slot_part_references(raw: string, slotStarts: reado
       slot++;
     }
     const char = raw[at];
-    if (char === "%" || char === "^" || char === "#") bareSigils.set(decoded, at);
+    if (char === "%" || char === "^" || char === "#" || char === "?") bareSigils.set(decoded, at);
     at += char === "\\" ? raw[at + 1] === "u" ? 6 : 2 : 1;
   }
 
@@ -62,14 +74,38 @@ export function escape_cross_slot_part_references(raw: string, slotStarts: reado
     // The legacy opener must not be manufactured either. Scan its shape only
     // to locate the end, leaving wholly authored legacy syntax to validation.
     const reference = value[start] === "#" ? "^" + value.slice(start + 1, boundary) : value.slice(start, boundary);
-    const complete = scan_part_reference(reference, 0);
+    const live = value[start] === "?";
+    const complete = live ? scan_maintained_reference(reference, 0) : scan_part_reference(reference, 0);
     if (complete !== undefined) {
       referenceEnd = start + complete.end;
       continue;
     }
-    if (boundary !== start + 1 && scan_part_reference(reference, 0, true) === undefined) continue;
+    if (!live && boundary !== start + 1 && scan_part_reference(reference, 0, true) === undefined) continue;
     output += raw.slice(copied, rawStart) + "\\u00" + value.charCodeAt(start).toString(16);
     copied = rawStart + 1;
+  }
+  return output + raw.slice(copied);
+}
+
+/** A host slot cannot complete a maintained reference opened in its preceding literal. */
+export function escape_open_part_reference(raw: string): string {
+  if (!/[%^#?]/.test(raw)) return raw;
+  const decoded: string = JSON.parse('"' + raw.replace(/\n/g, "\\n").replace(/\t/g, "\\t") + '"');
+  let copied = 0, output = "", referenceEnd = 0;
+  for (let at = 0, offset = 0; at < raw.length; offset += 1) {
+    const sigil = raw[at]!;
+    if (/[%^#?]/.test(sigil) && offset >= referenceEnd
+      && (decoded[offset + 1] === "{" || offset + 1 === decoded.length)) {
+      const reference = sigil === "?" ? scan_maintained_reference(decoded, offset)
+        : sigil === "#" ? scan_part_reference(decoded.slice(0, offset) + "^" + decoded.slice(offset + 1), offset)
+        : scan_part_reference(decoded, offset);
+      if (reference !== undefined) referenceEnd = reference.end;
+      else {
+        output += raw.slice(copied, at) + "\\u" + sigil.charCodeAt(0).toString(16).padStart(4, "0");
+        copied = at + 1;
+      }
+    }
+    at += raw[at] === "\\" ? raw[at + 1] === "u" ? 6 : 2 : 1;
   }
   return output + raw.slice(copied);
 }

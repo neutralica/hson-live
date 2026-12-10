@@ -1,3 +1,4 @@
+import { copy_part_literal_sigils } from "../internal/part-scalar-source.js";
 import { CREATE_NODE } from "./factories.js";
 import { is_Node } from "./node-guards.js";
 import type { HsonNode, Primitive } from "./types.js";
@@ -61,12 +62,17 @@ export function clone_hson_node(node: HsonNode): HsonNode {
     $_content: node.$_content.map(clone_hson_content),
   };
 
-  if (node.$_attrs !== undefined) partial.$_attrs = clone_node(node.$_attrs);
+  if (node.$_attrs !== undefined) {
+    partial.$_attrs = clone_node(node.$_attrs);
+    copy_part_literal_sigils(node.$_attrs, partial.$_attrs);
+  }
   // Admitted metadata contains only scalar index/QUID strings. Its record needs
   // independent ownership, but no structured clone of each array item's index.
   if (node.$_meta !== undefined) partial.$_meta = { ...node.$_meta };
 
-  return CREATE_NODE(partial);
+  const clone = CREATE_NODE(partial);
+  copy_part_literal_sigils(node, clone);
+  return clone;
 }
 
 export function clone_hson_content(value: HsonNode | Primitive): HsonNode | Primitive {

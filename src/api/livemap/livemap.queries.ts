@@ -262,3 +262,36 @@ export function evaluate_queries(
   return count === 0 && [...evaluated].every(([name, result]) => installed.get(name) === result)
     ? installed : evaluated;
 }
+
+/** Private read scope over one complete canonical candidate. */
+export function maintained_value_reader(results: QueryResults, data: (name: string) => HsonNode | undefined) {
+  let remaining = MAX_QUERY_MATERIAL;
+  return (reference: AuthoredReference): OrderedProjectedValue | undefined => {
+    const root = reference.member === undefined ? data(reference.library)
+      : results.get(`${reference.library}/${reference.member}`)?.root;
+    if (root === undefined) {
+      throw new Error(`Unknown maintained reference root ${JSON.stringify(reference.member === undefined
+        ? reference.library : `${reference.library}/${reference.member}`)}.`);
+    }
+    return project_bounded_data_path(root, reference.path, work => {
+      remaining -= work;
+      if (remaining < 0) throw new Error("Maintained Part input material limit exceeded.");
+    });
+  };
+}
+
+/** Detached construction uses the same Query evaluator before any Library can be observed. */
+export function preview_maintained_values(members: readonly AuthoredQueryMember[], installed: QueryResults,
+  pending: readonly Readonly<{ name: string; root: HsonNode }>[],
+  installedSource: (name: string) => LiveMapLibraryIdentity | undefined = () => undefined,
+  installedRoot: (identity: LiveMapLibraryIdentity) => HsonNode | undefined = () => undefined) {
+  const additions = new Map(pending.map(entry => [entry.name, entry]));
+  const roots = new Map<LiveMapLibraryIdentity, HsonNode>(pending.map(entry => [entry, entry.root]));
+  const source = (name: string) => additions.get(name) ?? installedSource(name);
+  const root = (identity: LiveMapLibraryIdentity) => roots.get(identity) ?? installedRoot(identity);
+  const results = members.length === 0 ? installed : evaluate_queries(installed, root, establish_authored_queries(members, source));
+  return maintained_value_reader(results, name => {
+    const identity = source(name);
+    return identity === undefined ? undefined : root(identity);
+  });
+}

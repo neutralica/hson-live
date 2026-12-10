@@ -1,3 +1,4 @@
+import type { DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
@@ -24,6 +25,7 @@ export type DocumentScopedIdentityAuthority = Readonly<{ identityOwner: object; 
 export type DocumentScopedCompositionAuthority = DocumentScopedIdentityAuthority & Readonly<{
   readPart: ReadDocumentPart;
   lowerAuthored?: DocumentAuthoring["lower"];
+  readMaintained?: ReadMaintainedValue;
 }>;
 /**
  * One detached Library candidate, never a second installed registry. Publication
@@ -41,6 +43,7 @@ export type PreparedDocumentScopedComposition = DocumentScopedQuadContext & Read
   initialStyles: readonly DocumentCompositionStyle[];
   steps: readonly Readonly<{ operation: DocumentGraphOp; styles: readonly DocumentCompositionStyle[];
     interactions?: readonly DocumentCompositionInteraction[];
+    textRecipes?: readonly DocumentTextRecipe[];
     context: DocumentScopedQuadContext; scopes: DocumentScopedQuads }>[];
   changed: boolean;
   assertCurrent: () => void;
@@ -122,7 +125,7 @@ export function materialize_document_scoped_record(context: DocumentScopedQuadCo
  * The caller captures authority before reading any composition source.
  * @internal
  */
-export function prepare_document_scoped_composition(context: DocumentScopedQuadContext, composition: Omit<Composition, "interactions">,
+export function prepare_document_scoped_composition(context: DocumentScopedQuadContext, composition: Pick<Composition, "root" | "scoped" | "identityDemands" | "styles">,
   authority: DocumentScopedIdentityAuthority): PreparedDocumentScopedComposition {
   authority.assertCurrent();
   if (context.root !== composition.root) throw new Error("Composition candidate requires its realized graph.");
@@ -216,7 +219,7 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
       if (authoredContent && (operation.op === "insert-content" || operation.op === "replace-content")) {
         qualify_document_composition_operand(context.root, context.overlay, operation);
       }
-      const lowered = authority.lowerAuthored(operation, context.root, authority.readPart);
+      const lowered = authority.lowerAuthored(operation, context.root, authority.readPart, authority.readMaintained);
       authority.assertCurrent();
       if (lowered.operation === undefined) continue;
       operation = lowered.operation;
@@ -230,6 +233,7 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
     effects.push(...planned.identityEffects);
     let styles: readonly DocumentCompositionStyle[] = [];
     let interactions: readonly DocumentCompositionInteraction[] | undefined;
+    let textRecipes: readonly DocumentTextRecipe[] | undefined;
     if (composition !== undefined && (operation.op === "replace-root" || operation.op === "insert-content" || operation.op === "replace-content")) {
       const prefix = operation.op === "replace-root" ? undefined : [...operation.target.path, operation.index];
       const relocate = (path: readonly number[]) => validate_document_path(prefix === undefined ? path : [...prefix, ...path.slice(1)]);
@@ -242,12 +246,16 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
       nextScopes = merged.scopes; effects.push(...merged.effects);
       styles = composition.styles.map(style => ({ ...style, subjects: style.subjects.map(subject => ({ ...subject, path: relocate(subject.path) })) }));
       if (composition.interactions.length) interactions = composition.interactions.map(item => ({ ...item, path: relocate(item.path) }));
+      if (composition.textRecipes.length) textRecipes = composition.textRecipes.map(recipe => ({
+        ...recipe, path: relocate(recipe.path), owner: relocate(recipe.owner),
+      }));
     }
     changed ||= !canonical_graph_equal(context.root, next.root) || !livemap_document_identity_overlay_equal(context.overlay, next.overlay)
       || !document_scoped_quads_equal(state, nextScopes);
     context = next; state = nextScopes;
     steps.push(Object.freeze({ operation: planned.operation, context, scopes: state, styles: Object.freeze(styles),
-      ...(interactions === undefined ? {} : { interactions: Object.freeze(interactions) }) }));
+      ...(interactions === undefined ? {} : { interactions: Object.freeze(interactions) }),
+      ...(textRecipes === undefined ? {} : { textRecipes: Object.freeze(textRecipes) }) }));
     authority.assertCurrent();
   }
   authority.assertCurrent();

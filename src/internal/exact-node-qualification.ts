@@ -182,7 +182,7 @@ function capture_graph(input: unknown, operation: string, portable: boolean, obs
     let variants = copied.get(source);
     if (!variants) { variants = new Map(); copied.set(source, variants); }
     variants.set(storage, result);
-    if (storage === "attrs") copyAuthoredAttrs?.(source, result);
+    if (storage === "attrs" || storage === "node") copyAuthoredAttrs?.(source, result);
     put(target, key, result);
     active.set(source, path);
     append(stack, { kind: 'leave', source });

@@ -75,7 +75,11 @@ export function write_part_invocation(library: string, member: string, input: re
           throw new TypeError("Part.write arguments require finite scalar values.");
         }
         if (kind !== "scalar" && typeof value !== "string") throw new TypeError(`Part.write ${kind} arguments require serialized strings.`);
-        attrs[kind === "scalar" ? name : `${name}:${kind}`] = String(value);
+        const raw = kind === "scalar" ? name : `${name}:${kind}`;
+        attrs[raw] = typeof value === "number" ? serialize_primitive_hson(value) : String(value);
+        if (kind === "scalar" && typeof value === "string") {
+          record_part_literal_sigils(attrs, raw, part_string_literal_sigils(value));
+        }
       }
       supplied.add(name);
     }

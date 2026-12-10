@@ -1,7 +1,7 @@
 import { action_args_keys_valid, action_args_schema_is_data } from "../action-args.js";
 import { ANY_DATA, compiled_hson_schema_of } from "../../api/schema/hson-schema.js";
 import { part_scalar_operand } from "../part-scalar.js";
-import { decode_part_string_sigils, part_literal_sigils } from "../part-scalar-source.js";
+import { decode_part_string_sigils, part_bare_operand, part_literal_sigils } from "../part-scalar-source.js";
 import { event_argument_references, standalone_event_reference_issue, type AuthoredEventReference } from "../authored-events.js";
 import type { PartEvent } from "../part-events.js";
 import { is_event_attachment_attribute } from "../../core/authored-event-names.js";
@@ -26,7 +26,7 @@ import { is_locus_document_action_name } from "../../api/locus/locus.document-ac
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { is_reserved_part_member } from "../parts-facade.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
-import { PART_DECLARATION, is_part_scalar_qualifier, type PartArgumentKind, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, part_iterator_declaration, is_part_receiving_attribute, part_receiving_declaration, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
+import { PART_DECLARATION, is_part_scalar_qualifier, type PartArgumentKind, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, part_iterator_declaration, is_part_receiving_attribute, part_root_binding, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
 import { library_source_admission, library_source_field_candidates, library_source_fields, is_object_literal_prototype_setter, is_reserved_selector_property, literal_member, official_library_constructor, official_library_source } from "./library-source.js";
 import { is_event_const_declaration, PartOwnershipWork, static_source_candidates } from "./source-candidates.js";
 import { annotated_data_schema_provenance, resolve_hson_schema_annotation } from "./schema-annotation.js";
@@ -809,8 +809,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 try {
                   if (tags.length !== 0) throw new TypeError("Part receiving declarations are only allowed on the single definition root.");
                   if (attr.value?.direct !== true) {
-                    const declaration = part_receiving_declaration(attr.name, value);
-                    receivingDeclarations.push({ name: declaration.name, incoming: declaration.reference.name, kind: declaration.kind, location: where });
+                    const declaration = part_root_binding(attr.name, value, attr.value?.quoted === false);
+                    if ("reference" in declaration) receivingDeclarations.push({ name: declaration.name, incoming: declaration.reference.name, kind: declaration.kind, location: where });
                   }
                 } catch (error) { referenceIssues.push({ location: where, message: String(error) }); }
               }
@@ -822,7 +822,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               const kind = argument?.kind;
               if (is_part_scalar_qualifier(kind)) {
                 try {
-                  const operand = part_scalar_operand(kind, value, attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined);
+                  const operand = part_scalar_operand(kind, value, attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined, attr.value?.quoted === true);
                   if (operand.kind === "reference") observeUses(value, range, "attribute", kind, [operand.reference]);
                   else if (operand.kind === "interpolation") observeUses(value, range, "attribute", undefined, operand.references);
                 } catch { /* The connector's value evidence owns this diagnostic. */ }
@@ -848,7 +848,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             let scalarIssue: string | undefined, scalarLiteral: boolean | undefined;
             if (is_part_scalar_qualifier(kind) && attr.value?.direct !== true) {
               try {
-                scalarLiteral = part_scalar_operand(kind, value, attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined).kind === "literal";
+                scalarLiteral = part_scalar_operand(kind, value, attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined, attr.value?.quoted === true).kind === "literal";
               } catch (cause) { scalarIssue = cause instanceof Error ? cause.message : String(cause); }
             }
             const dynamicValue: true | undefined = !reservedStyle && (attr.value?.direct === true
@@ -1038,7 +1038,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             inspect: true,
             scalarArgument(value, node, kind, attribute) {
               try {
-                const operand = part_scalar_operand(kind, value, part_literal_sigils(node.$_attrs, attribute));
+                const operand = part_scalar_operand(kind, value, part_literal_sigils(node.$_attrs, attribute), !part_bare_operand(node.$_attrs, attribute));
                 if (operand.kind !== "literal") count(node, operand.kind === "reference" ? 1 : operand.references.length);
               } catch { /* The analyzer already reported the invalid operand. */ }
             },

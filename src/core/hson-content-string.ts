@@ -1,7 +1,7 @@
 /** Decode source layout before JSON escapes. The scanner validates escape/control syntax.
  * Boundaries mark zero-width content in the scanner's LF-normalized raw interior.
  */
-export function decode_hson_content_string(interior: string, boundaries: readonly number[] = []): string {
+export function normalize_hson_content_string(interior: string, boundaries: readonly number[] = []): string {
   let source = interior.replace(/\r\n|\r/g, "\n");
   if (source.startsWith("\n") && boundaries[0] !== 0) {
     // A slot is content even when its value is empty. It stops framing and
@@ -36,7 +36,11 @@ export function decode_hson_content_string(interior: string, boundaries: readonl
   }
   // Physical tabs and LF are legal source characters, but token lowering stays
   // JSON compatible. Escaped backslashes/newlines remain distinct throughout.
-  return JSON.parse('"' + source.replace(/\n/g, "\\n").replace(/\t/g, "\\t") + '"') as string;
+  return source.replace(/\n/g, "\\n").replace(/\t/g, "\\t");
+}
+
+export function decode_hson_content_string(interior: string, boundaries: readonly number[] = []): string {
+  return JSON.parse('"' + normalize_hson_content_string(interior, boundaries) + '"');
 }
 
 /** Readable formatted strings and compact JSON escapes share one exact value. */

@@ -1,3 +1,5 @@
+import { assert_shareable_authored_part_source, assert_shareable_part_collection, assert_shareable_part_definition, PART_COLLECTION_VALIDATION } from "../livemap/livemap.parts.js";
+import { materialize_projected_hson_node } from "../../core/projected-value-graph.js";
 import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
 import type { LocusHostedProjectionPolicy } from "./locus.projection.js";
 import { await_hosted_authorization, type OrdinaryDocumentAcquisition } from "../../internal/ordinary-hosted-locus.js";
@@ -337,6 +339,9 @@ export function create_locus_hosted_aggregate_authority_internal<
     applicationIndex += 1;
     if (identity === undefined) throw new Error("Hosted aggregate application identity binding is unavailable.");
     identitiesByName.set(entry.name, identity);
+    if (entry.validation === PART_COLLECTION_VALIDATION && projectionPolicy.ownership.get(entry.name) === "shared") {
+      assert_shareable_part_collection(aggregate.snap(identity, []));
+    }
   }
 
   let disposed = false;
@@ -352,6 +357,15 @@ export function create_locus_hosted_aggregate_authority_internal<
     ...(authority === startingPosition.authority ? {} : { initialAuthority: authority }),
     scopedDocuments,
     beforeInstall(transition, commit) {
+      for (const { library, operation } of commit.operations) {
+        if (projectionPolicy.ownership.get(library) !== "shared" || !("path" in operation) || !("next" in operation)
+          || projectionPolicy.registry.libraries.find(entry => entry.name === library)?.validation !== PART_COLLECTION_VALIDATION) continue;
+        for (const value of [operation.prev, operation.next]) {
+          if (operation.path.length === 0) assert_shareable_part_collection(value);
+          else if (operation.path.length === 1) assert_shareable_part_definition(value);
+          else if (operation.path.length === 2 && operation.path[1] === "document") assert_shareable_authored_part_source(value);
+        }
+      }
       if (recipients === undefined) return;
       // LiveMap can overwrite its installed system root during acceptance.
       // Keep the prior value until the installed transition reaches its connected subscribers.
@@ -450,6 +464,9 @@ export function create_locus_hosted_aggregate_authority_internal<
     if (disposed) throw new Error("Hosted Locus authority is disposed.");
     if (typeof definitions !== "object" || definitions === null || Array.isArray(definitions)) throw new Error("Hosted Library definitions are malformed.");
     const captured = Object.freeze(Object.fromEntries(Object.entries(definitions)));
+    for (const [name, definition] of Object.entries(captured)) {
+      if (ownership?.[name] === "shared" && "parts" in definition) assert_shareable_part_collection(definition.parts);
+    }
     return install_library_ownership(Object.keys(captured), ownership,
       installed => locus.add_libraries_internal(captured, installed, css));
   }
@@ -462,6 +479,11 @@ export function create_locus_hosted_aggregate_authority_internal<
     if (definitions.length === 0 && queries.length !== 0) {
       await locus.add_owned_libraries_internal(definitions, undefined, css, queries);
       return;
+    }
+    for (const definition of definitions) {
+      if (ownership?.[definition.name] === "shared" && definition.validation === PART_COLLECTION_VALIDATION) {
+        assert_shareable_part_collection(materialize_projected_hson_node(definition.root));
+      }
     }
     return install_library_ownership(definitions.map(definition => definition.name), ownership,
       installed => locus.add_owned_libraries_internal(definitions, installed, css, queries));

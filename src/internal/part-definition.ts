@@ -1,18 +1,18 @@
 import { event_argument_references, missing_native_event_binding, type AuthoredEventArgument } from "./authored-events.js";
 import { native_event_family } from "./event-argument-plan.js";
 import { part_scalar_operand, part_scalar_source_possible } from "./part-scalar.js";
-import { copy_part_literal_sigils, part_literal_sigils } from "./part-scalar-source.js";
+import { copy_part_literal_sigils, part_bare_operand, part_literal_sigils } from "./part-scalar-source.js";
 import type { HsonNode, Primitive } from "../core/types.js";
 import { ROOT_TAG, STR_TAG } from "../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../core/node-guards.js";
 import { fail_part_event_binding, fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference, type PartEvents } from "./part-events.js";
 import { copy_event_attachments, event_attachment_position } from "../core/authored-event-names.js";
-import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_receiving_declaration, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_placeholder_matches, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartIteratorDeclaration } from "./part-placeholder.js";
+import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_root_binding, has_authored_part_opener, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_scoped_text_references, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartLocalInitialization, type PartRootBinding, type PartIteratorDeclaration } from "./part-placeholder.js";
 
-function receiving_declarations(element: HsonNode | undefined): PartReceivingDeclaration[] {
+function receiving_declarations(element: HsonNode | undefined): PartRootBinding[] {
   if (element === undefined) return [];
   return Object.entries(element.$_attrs ?? {}).filter(([name]) => is_part_receiving_attribute(element.$_tag, name))
-    .map(([name, value]) => part_receiving_declaration(name, value));
+    .map(([name, value]) => part_root_binding(name, value, part_bare_operand(element.$_attrs, name)));
 }
 
 function register_receiving_name(seen: Set<string>, name: string): string | undefined {
@@ -57,7 +57,7 @@ export function validate_part_definition_flags(root: HsonNode, events?: PartEven
 export function transform_part_parameter_strings(root: HsonNode,
   substitute: (value: string, node: HsonNode, owner: HsonNode, attribute?: string) => Primitive | undefined,
   forwarding?: (reference: PartReference, node: HsonNode, kind: "data" | "doc", attribute: string) => void,
-  receiving?: (declarations: readonly PartReceivingDeclaration[]) => void,
+  receiving?: (declarations: readonly PartRootBinding[]) => void,
   traversal?: Readonly<{
     enter?: (node: HsonNode, parent: HsonNode | undefined) => boolean | void;
     leave?: (node: HsonNode, parent: HsonNode | undefined) => void;
@@ -118,14 +118,16 @@ export function transform_part_parameter_strings(root: HsonNode,
         }
         if (has_part_reference(name)) throw new TypeError("Part placeholders cannot occur in attribute names.");
         const issue = part_placeholder_placement_issue([], { name, value }, node.$_tag);
-        if (issue !== undefined && (typeof value === "string" ? has_part_reference(value) : value !== null && typeof value === "object" && has_part_reference(JSON.stringify(value)))) throw new TypeError(issue);
+        if (issue !== undefined && (typeof value === "string" ? has_authored_part_opener(value, part_literal_sigils(node.$_attrs, name))
+          : value !== null && typeof value === "object" && has_authored_part_opener(JSON.stringify(value)))) throw new TypeError(issue);
         const argument = node.$_tag.toLowerCase() === "hson-part" ? part_argument_name(name) : undefined;
         if (is_part_scalar_argument(argument)) {
           traversal?.scalarArgument?.(value, node, argument.kind, name);
           attrs[name] = value;
         } else if (argument?.kind === "data" || argument?.kind === "doc") {
           if (typeof value === "string" && value.startsWith("#{")) throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
-          const reference = typeof value === "string" ? whole_part_reference(value) : undefined;
+          const reference = typeof value === "string" && !part_literal_sigils(node.$_attrs, name)?.has(0)
+            ? whole_part_reference(value) : undefined;
           if (reference !== undefined) forwarding?.(reference, node, argument.kind, name);
           attrs[name] = value;
         } else {
@@ -145,7 +147,16 @@ export function transform_part_parameter_strings(root: HsonNode,
       if (value !== undefined && !traversal?.inspect) node.$_content = [String(value)];
     } else {
       const issue = part_placeholder_placement_issue([node.$_tag]);
-      if (issue !== undefined && has_part_reference(JSON.stringify(node.$_content))) throw new TypeError(issue);
+      if (issue !== undefined) {
+        const pending = [...node.$_content];
+        while (pending.length > 0) {
+          const child = pending.pop();
+          if (is_Node(child) && child.$_tag === STR_TAG && typeof child.$_content[0] === "string") {
+            if (has_authored_part_opener(child.$_content[0], part_literal_sigils(child, ""))) throw new TypeError(issue);
+          } else if (is_Node(child)) for (const item of child.$_content) pending.push(item);
+          else if (typeof child === "string" && has_authored_part_opener(child)) throw new TypeError(issue);
+        }
+      }
       for (let index = node.$_content.length - 1; index >= 0; index--) {
         const child = node.$_content[index];
         if (is_Node(child)) stack.push({ node: child, owner, parent: node });
@@ -158,6 +169,8 @@ export function transform_part_parameter_strings(root: HsonNode,
 export type PartLocalDeclaration = Readonly<{ name: string; kind: PartArgumentKind; node: HsonNode; receiving?: PartReceivingDeclaration;
   elementOf?: PartReferenceUse }>;
 type PartReceivingLocal = PartLocalDeclaration & Readonly<{ receiving: PartReceivingDeclaration }>;
+type PartInitializedLocal = PartLocalDeclaration & Readonly<{ initialization: PartLocalInitialization }>;
+type PartRootLocal = PartReceivingLocal | PartInitializedLocal;
 export type PartReferenceUse = Readonly<{ reference: PartReference; node: HsonNode; binding?: PartLocalDeclaration;
   attribute?: string;
   scope: ReadonlyMap<string, PartLocalDeclaration>;
@@ -171,6 +184,7 @@ export type PartDefinitionAnalysis = Readonly<{
   parameters: ReadonlyMap<string, PartArgumentKind>;
   requiredness: ReadonlyMap<string, PartRequiredness>;
   receiving: readonly PartReceivingLocal[];
+  rootLocals: readonly PartRootLocal[];
   scopes: ReadonlyMap<HsonNode, ReadonlyMap<string, PartLocalDeclaration>>;
   iterators: ReadonlyMap<HsonNode, PartIteratorDeclaration>;
   uses: readonly PartReferenceUse[];
@@ -189,6 +203,7 @@ const opaqueEventCollection: PartEventEvidence = { get: () => ["opaque"] };
 export function analyze_part_definition(root: HsonNode, report?: (issue: PartDefinitionIssue) => void, events?: PartEventEvidence | null,
   observeEvent?: (node: HsonNode, attribute: string, alternatives: readonly PartEventAlternative[]) => void): PartDefinitionAnalysis {
   const parameters = new Map<string, PartArgumentKind>();
+  const rootLocals: PartRootLocal[] = [];
   const receiving: PartReceivingLocal[] = [], uses: PartReferenceUse[] = [];
   const used = new Set<PartLocalDeclaration>();
   const scopes = new Map<HsonNode, ReadonlyMap<string, PartLocalDeclaration>>();
@@ -261,15 +276,25 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
     return use;
   };
   transform_part_parameter_strings(root, (value, node, _owner, attribute) => {
-    const references = part_placeholder_matches(value, message => issue(node, message, attribute));
-    references?.forEach(reference => observe(reference, node, "value", undefined, attribute)); return value;
+    try {
+      for (const reference of part_scoped_text_references(value, node.$_tag === STR_TAG ? part_literal_sigils(node, "")
+        : attribute === undefined ? undefined : part_literal_sigils(node.$_attrs, attribute))) {
+        if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);
+      }
+    } catch (error) { issue(node, error instanceof Error ? error.message : String(error), attribute); }
+    return value;
   }, (reference, node, kind, attribute) => observe(reference, node, "forwarding", kind, attribute), declarations => {
     const node = root.$_content[0];
     if (!is_Node(node)) return;
     const names = new Set<string>();
     for (const declaration of declarations) {
       const attribute = `${declaration.kind}:${declaration.name}`;
-      const local: PartReceivingLocal = { name: declaration.name, kind: declaration.kind, node, receiving: declaration };
+      const base = { name: declaration.name, kind: declaration.kind, node };
+      const local: PartRootLocal = "reference" in declaration
+        ? { ...base, receiving: declaration } : { ...base, initialization: declaration };
+      if ("initialization" in local && "namespace" in local.initialization.initializer) {
+        observe(local.initialization.initializer, node, "value", undefined, attribute);
+      }
       const conflict = register_receiving_name(names, local.name);
       if (conflict !== undefined) {
         issue(node, conflict, attribute);
@@ -278,14 +303,26 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
         locals.delete(local.name);
         ambiguousReceiving.add(local.name);
       } else locals.set(local.name, local);
-      receiving.push(local); add(declaration.reference.name, declaration.kind, node, attribute);
+      rootLocals.push(local);
+      if (!("initialization" in local)) {
+        receiving.push(local);
+        add(local.receiving.reference.name, local.kind, node, attribute);
+      }
     }
   }, {
     inspect: true,
     enter(node) { scopes.set(node, locals); },
     scalarArgument(value, node, kind, attribute) {
       try {
-        const operand = part_scalar_operand(kind, value, part_literal_sigils(node.$_attrs, attribute));
+        const literal = part_literal_sigils(node.$_attrs, attribute);
+        if (kind === "str" && typeof value === "string" && value.includes("?{")) {
+          const references = part_scoped_text_references(value, literal);
+          if (references.some(reference => "library" in reference)) {
+            for (const reference of references) if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);
+            return;
+          }
+        }
+        const operand = part_scalar_operand(kind, value, literal, !part_bare_operand(node.$_attrs, attribute));
         if (operand.kind === "reference") observe(operand.reference, node, "forwarding", kind, attribute);
         else if (operand.kind === "interpolation") for (const reference of operand.references) {
           observe(reference, node, "value", undefined, attribute);
@@ -369,7 +406,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       || uses.some(use => declarations.some(local => local === use.binding)
         && use.iterators.length === 0 && !use.reference.optional && definite(use)) ? "required" : "conditional");
   }
-  return { parameters, requiredness, receiving, scopes, iterators, uses, used, opaqueEvents };
+  return { parameters, requiredness, receiving, rootLocals, scopes, iterators, uses, used, opaqueEvents };
 }
 
 /** One receiving interface normalizer, used by governed write and composition. */

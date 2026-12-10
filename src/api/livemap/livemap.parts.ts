@@ -1,3 +1,6 @@
+import { STR_TAG } from "../../core/constants.js";
+import { part_bare_operand, part_literal_sigils } from "../../internal/part-scalar-source.js";
+import { is_part_receiving_attribute, part_argument_name, part_scoped_text_references } from "../../internal/part-placeholder.js";
 import type { HsonSchema } from "../transform/transform.types.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
@@ -7,7 +10,7 @@ import { structured_part_stylesheet } from "../../internal/css/structured-css.js
 import { document_css_subject_identities } from "../../internal/css/css-identity-translation.js";
 import { ANY_DATA, hson_schema_digest, hson_schema_source_digest } from "../schema/hson-schema.js";
 import type { HsonNode } from "../../core/types.js";
-import { is_ordinary_element_node } from "../../core/node-guards.js";
+import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { materialize_projected_value } from "../../core/projected-value-materialization.js";
 import { projected_value_from_hson_node, projected_value_to_hson_root } from "../../core/projected-value-graph.js";
@@ -192,4 +195,44 @@ export function admit_part_library(input: unknown): PartLibraryCandidate {
   const value = admit_projected_value(normalize_part_css_authoring(input));
   validate_part_collection(value);
   return Object.freeze({ value, graph: prepare_livemap_root(projected_value_to_hson_root(value), "data") });
+}
+
+/** Governed definitions that read authority state must remain in a private Part collection. */
+export function assert_shareable_part_definition(definition: unknown): void {
+  if (typeof definition !== "object" || definition === null) return;
+  const source = Object.getOwnPropertyDescriptor(definition, "document")?.value;
+  assert_shareable_authored_part_source(source);
+}
+
+export function assert_shareable_authored_part_source(source: unknown): void {
+  if (typeof source !== "string" || !source.includes("?")) return;
+  const pending = [parse_authored_document_library(source).root];
+  const check = (value: unknown, escaped?: ReadonlySet<number>) => {
+    if (typeof value === "string" && value.includes("?{")
+      && part_scoped_text_references(value, escaped).some(reference => "library" in reference)) {
+      throw new TypeError("A Part definition with a maintained reference requires a private collection.");
+    }
+  };
+  while (pending.length > 0) {
+    const node = pending.pop()!;
+    const connector = node.$_tag.toLowerCase() === "hson-part";
+    for (const [name, value] of Object.entries(node.$_attrs ?? {})) {
+      const kind = connector ? part_argument_name(name)?.kind : undefined;
+      if ((kind === "data" || kind === "doc" || is_part_receiving_attribute(node.$_tag, name))
+        && !part_bare_operand(node.$_attrs, name)) {
+        if (kind === "doc" && typeof value === "string" && value.trimStart().startsWith("<")) {
+          assert_shareable_authored_part_source(value);
+        }
+        continue;
+      }
+      check(value, part_literal_sigils(node.$_attrs, name));
+    }
+    if (node.$_tag === STR_TAG) check(node.$_content[0], part_literal_sigils(node, ""));
+    else for (const child of node.$_content) if (is_Node(child)) pending.push(child);
+  }
+}
+
+export function assert_shareable_part_collection(collection: unknown): void {
+  if (typeof collection !== "object" || collection === null) return;
+  for (const definition of Object.values(collection)) assert_shareable_part_definition(definition);
 }

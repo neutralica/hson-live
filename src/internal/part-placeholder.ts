@@ -1,3 +1,4 @@
+import { scan_maintained_reference, type AuthoredReference } from "./maintained-reference.js";
 import type { HsonNode } from "../core/types.js";
 import { is_event_attachment_attribute } from "../core/authored-event-names.js";
 
@@ -172,6 +173,27 @@ export function part_placeholder_matches(value: string, invalid?: (message: stri
   return matches;
 }
 
+/** Read one governed string left to right so a quoted path key is never a second operand. */
+export function has_authored_part_opener(value: string, literal?: ReadonlySet<number>): boolean {
+  for (const match of value.matchAll(/[%^#?]\{/g)) if (!literal?.has(match.index)) return true;
+  return false;
+}
+
+export function part_scoped_text_references(value: string, literal?: ReadonlySet<number>): readonly (PartReference | AuthoredReference)[] {
+  const matches: (PartReference | AuthoredReference)[] = [];
+  const opener = /[%^#?]\{/g;
+  while (true) {
+    const found = opener.exec(value);
+    if (found === null) return matches;
+    if (literal?.has(found.index)) continue;
+    const start = found.index;
+    const match = found[0] === "?{" ? scan_maintained_reference(value, start) : scan_part_reference(value, start);
+    if (match === undefined) throw new TypeError(found[0] === "#{" ? PART_LOCAL_REFERENCE_MIGRATION : "Invalid Part placeholder.");
+    matches.push(match);
+    opener.lastIndex = match.end;
+  }
+}
+
 export function whole_part_reference(value: string): PartReference | undefined {
   if (!value.startsWith("%{") && !value.startsWith("^{")) return undefined;
   const match = scan_part_reference(value, 0);
@@ -222,6 +244,29 @@ export function part_receiving_declaration(raw: string, value: unknown): PartRec
     throw new TypeError(`${label} Part input ${JSON.stringify(reference.name)} cannot be sent as ${JSON.stringify(`${reference.name}:${kind}`)}: ${JSON.stringify(`${reference.name}:`)} is reserved for Part iteration. Rename the incoming parameter in %{${reference.name}}; the local binding may keep its name.`);
   }
   return { name, kind, reference };
+}
+
+export type PartLocalInitialization = Readonly<{
+  name: string;
+  kind: "data" | PartScalarQualifier;
+  initializer: AuthoredReference | PartReference;
+}>;
+export type PartRootBinding = PartReceivingDeclaration | PartLocalInitialization;
+
+export function part_root_binding(raw: string, value: unknown, bare: boolean): PartRootBinding {
+  if (bare && typeof value === "string" && (value.startsWith("?{") || value.startsWith("^{"))) {
+    const [kind, name, extra] = raw.split(":");
+    if ((kind !== "data" && kind !== "str" && kind !== "num") || name === undefined
+      || !is_part_parameter_name(name) || extra !== undefined) {
+      throw new TypeError(`Invalid typed Part initializer ${JSON.stringify(raw)}.`);
+    }
+    const initializer = value.startsWith("?{") ? scan_maintained_reference(value, 0) : whole_part_reference(value);
+    if (initializer === undefined || initializer.end !== value.length || "optional" in initializer && initializer.optional) {
+      throw new TypeError(`Part initializer ${JSON.stringify(raw)} requires one whole maintained or lexical reference.`);
+    }
+    return { kind, name, initializer };
+  }
+  return part_receiving_declaration(raw, value);
 }
 
 /** Exact decoded replacement span, including selectors but excluding %{ and }. */

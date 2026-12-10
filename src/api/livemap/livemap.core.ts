@@ -1,3 +1,5 @@
+import { attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
+import type { DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import { qualify_document_material, qualify_flat_document_companions, take_qualified_document_material, type FlatDocumentCompanions, type QualifiedDocument,
   type QualifiedDocumentMaterial } from "./livemap.document-material.js";
 import type { LiveMapLibraryBinding } from "./livemap.library.js";
@@ -80,7 +82,7 @@ import {
 import { clone_livemap_document_exact_view, livemap_document_identity_overlay_equal, livemap_document_identity_quids, register_livemap_document_identity_at_path, register_livemap_document_identity_effects, type LiveMapDocumentIdentityEffect } from "./livemap.document.identity.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { classify_live_root_mode, prepare_livemap_root } from "./livemap.document.js";
-import { establish_authored_queries, evaluate_queries, type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
+import { establish_authored_queries, evaluate_queries, maintained_value_reader, preview_maintained_values, type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
 import { admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data } from "./livemap.node-admission.js";
 import {
   admit_public_document_graph_operation,
@@ -363,6 +365,7 @@ function make_livemap_registry_engine(
   }>;
 
   let queries: QueryResults = new Map();
+  let documentText: ReadonlyMap<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]> = new Map();
   const aggregateObservers: Array<(commit: LiveMapAggregateCommit) => void> = [];
   const preparedSystemRoots = new WeakMap<PreparedLiveMapAuthorityTransition, HsonNode>();
   const pendingHostedPublication = new WeakMap<PreparedLiveMapAuthorityTransition, () => HostedAggregateCommit>();
@@ -1176,6 +1179,122 @@ function make_livemap_registry_engine(
       );
     };
 
+    let nextText = documentText;
+    let preview: ReadMaintainedValue | undefined;
+    const preview_candidate_reader = (): ReadMaintainedValue => {
+      if (preview !== undefined) return preview;
+      const roots = new Map<LiveMapLibraryIdentity, HsonNode>();
+      for (const write of writes) {
+        if (write.target.domain === "system" || write.kind === "interaction" || write.kind === "graph"
+          || write.kind === "css" || write.kind === "ensure-quid" || write.kind === "replay-data") continue;
+        const identity = write.target.library;
+        const installed = query_data_root(identity);
+        if (installed === undefined) continue;
+        const root = roots.get(identity) ?? clone_live_root(installed);
+        plan_write_ops(root, aggregate_write_ops(write, root));
+        roots.set(identity, root);
+      }
+      const readRoot = (identity: LiveMapLibraryIdentity) => roots.get(identity) ?? query_data_root(identity);
+      const completed = evaluate_queries(queries, readRoot, queryChanges);
+      preview = candidate_maintained_reader(completed, readRoot);
+      return preview;
+    };
+
+    function apply_scoped_write(library: LiveMapLibraryState, write: Extract<LiveMapAggregateWrite, { kind: "graph" | "css" }>,
+      derived?: MaintainedDocumentText): void {
+      const target = aggregate_target(library.identity, write.target.path);
+      if (write.kind === "css" && target.path.length !== 0) throw new Error("CSS operations require a document Library root.");
+      const candidate = candidate_for(library.identity);
+      if (!is_aggregate_document_candidate(candidate)) throw new Error("Scoped operations require a document Library.");
+      assertScopedCurrent();
+      const context = { owner: library.identity, root: candidate.root, overlay: candidate.overlay, issued: stagedIssuedLedger };
+      const previous = scopedCandidates?.get(library.identity);
+      const before: PreparedDocumentScopedLibrary = previous === undefined ? {
+        ...context,
+        scopes: library.documentScopes ?? make_document_scoped_quads(context,
+          [...(retain_document_quad_bindings(library.documentQuads, candidate.overlay)?.byName ?? [])]
+            .map(([name, quid]) => ({ name, quid, kind: "element" })), []),
+        stylesheet: cssCandidates?.get(library.identity)?.after ?? stylesheet(library.identity),
+        effects: undefined, identityEffects: [], initialStyles: [], steps: [],
+        changed: false, assertCurrent: assertScopedCurrent,
+      } : { ...previous, issued: stagedIssuedLedger };
+      const receiving = receivingScoped?.get(write);
+      const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent,
+        readPart: readPartCandidate, lowerAuthored: authoring?.()?.lower,
+        readMaintained: (reference: Parameters<ReadMaintainedValue>[0]) => preview_candidate_reader()(reference) };
+      const ordinal = scopedOrdinals?.get(library.identity) ?? 0;
+      let localCss: LiveMapCssOp | undefined;
+      let next: PreparedDocumentScopedLibrary;
+      if (receiving !== undefined) {
+        // Schema validates the complete transaction below.
+        next = replay_document_scoped_effects(before, encode_document_scoped_effects([receiving]), scopedAuthority, () => {}, ordinal);
+      } else if (write.kind === "css") {
+        const cssOperation = canonical_portable_document_css_op(write.operation);
+        if (!capturePublication) localCss = describe_local_scoped_css_operation(before, cssOperation);
+        next = prepare_document_scoped_css_operation(before, cssOperation, ordinal, capturePublication);
+      } else {
+        next = prepare_document_scoped_library_styles(prepare_document_scoped_operations(before, before.scopes, [write.operation],
+          scopedAuthority), before.stylesheet, before, capturePublication);
+      }
+      const step = next.steps[0], effect = next.effects?.[0];
+      if (step !== undefined) {
+        const beforeText = nextText.get(library.identity) ?? [];
+        const tracked = track_maintained_document_text(beforeText, step.operation, next.overlay, derived);
+        const added = step.textRecipes === undefined ? [] : attach_maintained_document_text(step.textRecipes,
+          next.root, next.overlay, preview_candidate_reader());
+        if (tracked !== beforeText || added.length !== 0) {
+          if (nextText === documentText) nextText = new Map(documentText);
+          const edited = nextText instanceof Map ? nextText : new Map(nextText);
+          const current = added.length === 0 ? tracked : [...tracked, ...added];
+          if (current.length === 0) edited.delete(library.identity);
+          else edited.set(library.identity, current);
+          nextText = edited;
+        }
+      }
+      if (!next.changed && receiving === undefined) {
+        // An omitted insertion must not promote a flat document merely because
+        // another Library changes in the same aggregate operation.
+        if (next.steps.length !== 0 || previous !== undefined || library.documentScopes !== undefined) (scopedCandidates ??= new Map()).set(library.identity, before);
+        return;
+      }
+      if (write.kind === "graph" && step === undefined
+        || (capturePublication || receiving !== undefined) && (effect === undefined || next.effects?.length !== 1)) {
+        throw new Error("Missing scoped document operation evidence.");
+      }
+      // A receiver recaptures CSS references in its own runtime coordinates.
+      const operation = write.kind === "graph" ? step!.operation
+        : effect === undefined ? localCss! : local_scoped_css_operation(effect);
+      append(Object.freeze({
+        target: aggregate_target(library.identity, write.kind === "css" ? [] : document_operation_path(step!.operation)),
+        operation,
+      }), effect === undefined ? undefined : { scoped: Object.freeze({ ...effect, ordinal }) });
+      let nextOrdinal = ordinal + 1;
+      if (write.kind === "graph" && receiving === undefined && managementOwner === undefined
+        && !portable_document_stylesheet_equal(before.stylesheet, next.stylesheet)) {
+        const cssOperation = { domain: "css" as const, kind: "replace" as const,
+          stylesheet: encode_portable_document_stylesheet(next.stylesheet) };
+        const scoped = capturePublication ? capture_document_scoped_css_effect(next, next, cssOperation, nextOrdinal) : undefined;
+        append(Object.freeze({ target: aggregate_target(library.identity, []), operation: cssOperation }),
+          scoped === undefined ? undefined : { scoped });
+        nextOrdinal += 1;
+      }
+      (scopedOrdinals ??= new Map()).set(library.identity, nextOrdinal);
+      if (step !== undefined) stage_interaction_paths(library, candidate.root, candidate.overlay, next.overlay, step.operation, step.interactions);
+      for (const quid of livemap_document_identity_quids(next.overlay)) {
+        if (candidate.overlay.pathForQuid(quid) === undefined) constructionClaims.push({ library: library.identity, quid });
+      }
+      stage_candidate_identity(livemap_document_identity_quids(candidate.overlay), livemap_document_identity_quids(next.overlay));
+      stagedIssuedLedger = merge_issued_ledgers(stagedIssuedLedger, next.issued);
+      candidate.root = next.root;
+      candidate.overlay = next.overlay;
+      if (step !== undefined) {
+        candidate.operations.push(step.operation);
+      }
+      candidate.identityEffects.push(...next.identityEffects);
+      (scopedCandidates ??= new Map()).set(library.identity, next);
+      (cssCandidates ??= new Map()).set(library.identity, { before: cssCandidates?.get(library.identity)?.before ?? stylesheet(library.identity), after: next.stylesheet });
+    }
+
     for (const [expandedWriteIndex, submittedWrite] of writes.entries()) {
       let write = submittedWrite;
       const operationIndex = receivingProvenance?.get(submittedWrite)?.operationIndex ?? expandedWriteIndex;
@@ -1289,81 +1408,7 @@ function make_livemap_registry_engine(
           throw new Error("Missing scoped evidence for non-graph document operation.");
         }
         if ((write.kind === "graph" || write.kind === "css") && scoped) {
-          if (write.kind === "css" && target.path.length !== 0) throw new Error("CSS operations require a document Library root.");
-          const candidate = candidate_for(library.identity);
-          if (!is_aggregate_document_candidate(candidate)) throw new Error("Scoped operations require a document Library.");
-          assertScopedCurrent();
-          const context = { owner: library.identity, root: candidate.root, overlay: candidate.overlay, issued: stagedIssuedLedger };
-          const previous = scopedCandidates?.get(library.identity);
-          const before: PreparedDocumentScopedLibrary = previous === undefined ? {
-            ...context,
-            scopes: library.documentScopes ?? make_document_scoped_quads(context,
-              [...(retain_document_quad_bindings(library.documentQuads, candidate.overlay)?.byName ?? [])]
-                .map(([name, quid]) => ({ name, quid, kind: "element" })), []),
-            stylesheet: cssCandidates?.get(library.identity)?.after ?? stylesheet(library.identity),
-            effects: undefined, identityEffects: [], initialStyles: [], steps: [],
-            changed: false, assertCurrent: assertScopedCurrent,
-          } : { ...previous, issued: stagedIssuedLedger };
-          const receiving = receivingScoped?.get(write);
-          const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent,
-            readPart: readPartCandidate, lowerAuthored: authoring?.()?.lower };
-          const ordinal = scopedOrdinals?.get(library.identity) ?? 0;
-          let localCss: LiveMapCssOp | undefined;
-          let next: PreparedDocumentScopedLibrary;
-          if (receiving !== undefined) {
-            // Schema validates the complete transaction below.
-            next = replay_document_scoped_effects(before, encode_document_scoped_effects([receiving]), scopedAuthority, () => {}, ordinal);
-          } else if (write.kind === "css") {
-            const cssOperation = canonical_portable_document_css_op(write.operation);
-            if (!capturePublication) localCss = describe_local_scoped_css_operation(before, cssOperation);
-            next = prepare_document_scoped_css_operation(before, cssOperation, ordinal, capturePublication);
-          } else {
-            next = prepare_document_scoped_library_styles(prepare_document_scoped_operations(before, before.scopes, [write.operation],
-              scopedAuthority), before.stylesheet, before, capturePublication);
-          }
-          if (!next.changed && receiving === undefined) {
-            // An omitted insertion must not promote a flat document merely because
-            // another Library changes in the same aggregate operation.
-            if (next.steps.length !== 0 || previous !== undefined || library.documentScopes !== undefined) (scopedCandidates ??= new Map()).set(library.identity, before);
-            continue;
-          }
-          const step = next.steps[0], effect = next.effects?.[0];
-          if (write.kind === "graph" && step === undefined
-            || (capturePublication || receiving !== undefined) && (effect === undefined || next.effects?.length !== 1)) {
-            throw new Error("Missing scoped document operation evidence.");
-          }
-          // A receiver recaptures CSS references in its own runtime coordinates.
-          const operation = write.kind === "graph" ? step!.operation
-            : effect === undefined ? localCss! : local_scoped_css_operation(effect);
-          append(Object.freeze({
-            target: aggregate_target(library.identity, write.kind === "css" ? [] : document_operation_path(step!.operation)),
-            operation,
-          }), effect === undefined ? undefined : { scoped: Object.freeze({ ...effect, ordinal }) });
-          let nextOrdinal = ordinal + 1;
-          if (write.kind === "graph" && receiving === undefined && managementOwner === undefined
-            && !portable_document_stylesheet_equal(before.stylesheet, next.stylesheet)) {
-            const cssOperation = { domain: "css" as const, kind: "replace" as const,
-              stylesheet: encode_portable_document_stylesheet(next.stylesheet) };
-            const scoped = capturePublication ? capture_document_scoped_css_effect(next, next, cssOperation, nextOrdinal) : undefined;
-            append(Object.freeze({ target: aggregate_target(library.identity, []), operation: cssOperation }),
-              scoped === undefined ? undefined : { scoped });
-            nextOrdinal += 1;
-          }
-          (scopedOrdinals ??= new Map()).set(library.identity, nextOrdinal);
-          if (step !== undefined) stage_interaction_paths(library, candidate.root, candidate.overlay, next.overlay, step.operation, step.interactions);
-          for (const quid of livemap_document_identity_quids(next.overlay)) {
-            if (candidate.overlay.pathForQuid(quid) === undefined) constructionClaims.push({ library: library.identity, quid });
-          }
-          stage_candidate_identity(livemap_document_identity_quids(candidate.overlay), livemap_document_identity_quids(next.overlay));
-          stagedIssuedLedger = merge_issued_ledgers(stagedIssuedLedger, next.issued);
-          candidate.root = next.root;
-          candidate.overlay = next.overlay;
-          if (step !== undefined) {
-            candidate.operations.push(step.operation);
-          }
-          candidate.identityEffects.push(...next.identityEffects);
-          (scopedCandidates ??= new Map()).set(library.identity, next);
-          (cssCandidates ??= new Map()).set(library.identity, { before: cssCandidates?.get(library.identity)?.before ?? stylesheet(library.identity), after: next.stylesheet });
+          apply_scoped_write(library, write);
           continue;
         }
         if (write.kind === "css" && receivingFlat.has(library.identity)) {
@@ -1492,6 +1537,22 @@ function make_livemap_registry_engine(
     }
 
     submittedIndex = undefined;
+    const completedDataRoot = (identity: LiveMapLibraryIdentity) => {
+      const installed = query_data_root(identity);
+      return installed === undefined ? undefined : candidates.get(identity)?.root ?? installed;
+    };
+    const nextQueries = evaluate_queries(queries, completedDataRoot, queryChanges);
+    const readText = candidate_maintained_reader(nextQueries, completedDataRoot);
+    for (const [identity, recipes] of nextText) {
+      const library = require_library(identity);
+      for (const recipe of recipes) {
+        const current = candidates.get(identity)?.root ?? library.root;
+        const operation = prepare_maintained_text_operation(recipe, current, readText);
+        if (operation !== undefined) {
+          apply_scoped_write(library, { target: aggregate_target(identity, document_operation_path(operation)), kind: "graph", operation }, recipe);
+        }
+      }
+    }
 
     // Authenticate every completed flat candidate before any receiving identity demand.
     for (const [identity, effect] of receivingFlat) {
@@ -1687,11 +1748,6 @@ function make_livemap_registry_engine(
       }
     }
 
-    const nextQueries = evaluate_queries(queries, identity => {
-      const library = libraryRegistry.get(identity);
-      if (library === undefined || library.mode === "document" || library.validation !== undefined) return undefined;
-      return candidates.get(identity)?.root ?? library.root;
-    }, queryChanges);
     const beforeActive = initialActiveQuids;
     const afterStates = libraryRegistry.all().map((library) => {
       const candidate = candidates.get(library.identity);
@@ -1832,7 +1888,7 @@ function make_livemap_registry_engine(
     let publicationQueued = false;
     const prepared = transitionController.prepareAuthority({
       commit,
-      privateChanged: nextQueries !== queries,
+      privateChanged: nextQueries !== queries || nextText !== documentText,
       assertManagementCurrent,
       libraryModes: Object.freeze([...candidates.values()].map((candidate) => candidate.library.mode)),
       release: () => {
@@ -1892,6 +1948,7 @@ function make_livemap_registry_engine(
           overwrite_hson_node(systemCandidate.system.root, systemCandidate.root);
         }
         queries = nextQueries;
+        documentText = nextText;
         mapRevision = commit.rev;
         if (receivingRevision !== undefined && clientComposition !== undefined) {
           clientComposition = Object.freeze({ ...clientComposition, revision: receivingRevision });
@@ -2215,12 +2272,32 @@ function make_livemap_registry_engine(
     compositionStyles?: readonly DocumentCompositionStyle[];
     compositionScopes?: DocumentScopedQuadRecord;
     compositionInteractions?: readonly DocumentCompositionInteraction[];
+    compositionText?: readonly DocumentTextRecipe[];
     documentInteractions?: readonly OrderedProjectedObject[];
     scopes?: DocumentScopedQuadRecord;
   }>;
 
   function eligible_query_data(library: LiveMapLibraryState | undefined): library is LiveMapLibraryState {
     return library !== undefined && library.mode !== "document" && library.validation === undefined;
+  }
+
+  function query_data_identity(name: string): LiveMapLibraryIdentity | undefined {
+    const binding = libraryRegistry.namedBinding(name);
+    const library = binding === undefined ? undefined : libraryRegistry.get(binding.identity);
+    return eligible_query_data(library) ? library.identity : undefined;
+  }
+
+  function query_data_root(identity: LiveMapLibraryIdentity): HsonNode | undefined {
+    const library = libraryRegistry.get(identity);
+    return eligible_query_data(library) ? library.root : undefined;
+  }
+
+  function candidate_maintained_reader(results: QueryResults,
+    root: (identity: LiveMapLibraryIdentity) => HsonNode | undefined = query_data_root): ReadMaintainedValue {
+    return maintained_value_reader(results, name => {
+      const identity = query_data_identity(name);
+      return identity === undefined ? undefined : root(identity);
+    });
   }
 
   function prepare_query_members(members: readonly AuthoredQueryMember[],
@@ -2284,13 +2361,16 @@ function make_livemap_registry_engine(
       if (part === undefined) throw new Error(`Unknown Part member ${JSON.stringify([collection, member])}.`);
       return part;
     };
+    let preview: ReadMaintainedValue | undefined;
+    const dataDefinitions = definitions.filter(definition => definition.family === "data" && definition.validation === undefined);
     definitions = definitions.map(definition => {
       if (definition.authored !== true || definition.family !== "document") return definition;
       const sourceAuthoring = authoring?.();
       if (sourceAuthoring === undefined) throw new Error("Document source authoring is unavailable for this Library.");
       const quads = own_document_quads(definition);
       const { quads: _quads, ...ordinary } = definition;
-      return { ...ordinary, ...sourceAuthoring.realize(definition.name, { root: definition.root, quads }, readPart) };
+      return { ...ordinary, ...sourceAuthoring.realize(definition.name, { root: definition.root, quads }, readPart, reference =>
+        (preview ??= preview_maintained_values(queryMembers, queries, dataDefinitions, query_data_identity, query_data_root))(reference)) };
     });
     assertSourcesCurrent();
     const candidateAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: () => {
@@ -2356,6 +2436,18 @@ function make_livemap_registry_engine(
         const state = pendingQueryByIdentity.get(identity) ?? libraryRegistry.get(identity);
         return eligible_query_data(state) ? state.root : undefined;
       }, prepare_query_members(queryMembers, pendingQueryData));
+    }
+    let nextText: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]> | undefined;
+    const pendingRoots = new Map(prepared.filter(({ state }) => eligible_query_data(state)).map(({ name, state }) => [name, state.root]));
+    const readText = maintained_value_reader(nextQueries, name => {
+      const identity = query_data_identity(name);
+      return pendingRoots.get(name) ?? (identity === undefined ? undefined : query_data_root(identity));
+    });
+    for (const [index, definition] of definitions.entries()) {
+      if (!definition.compositionText?.length) continue;
+      const { state } = prepared[index]!;
+      (nextText ??= new Map(documentText)).set(state.identity,
+        attach_maintained_document_text(definition.compositionText, state.root, require_document_overlay(state.documentOverlay), readText));
     }
     const attachments = definitions.flatMap(definition => (definition.compositionInteractions ?? [])
       .map(attachment => ({ library: definition.name, attachment })));
@@ -2460,6 +2552,7 @@ function make_livemap_registry_engine(
         hostedRegistry = nextRegistry;
         libraryRegistry.installBindings(application);
         queries = nextQueries;
+        if (nextText !== undefined) documentText = nextText;
         if (nextSystem !== undefined && nextSystemRoot !== undefined) {
           systemState = nextSystem;
           systemState.root = nextSystemRoot;
@@ -2827,6 +2920,7 @@ function make_livemap_registry_engine(
       if (generation !== transitionController.generation) throw new Error("Restoration authority changed during preparation.");
     };
     checkRestore();
+    if (documentText.size > 0) throw new Error("Restoring maintained Parts requires authoritative reconstruction.");
     const hosted = portable_registry_state();
     const systemState = interaction_state();
     snapshot = own_libraries_snapshot(snapshot);
@@ -3712,6 +3806,29 @@ function make_livemap_registry_engine(
     handle: make_internal_path_authority,
     resolveQuid: (quid) => aggregate_quid_locations(libraryRegistry.all()).get(quid),
     prepare: prepare_authority_transition,
+    previewMaintained: (members, pending) => preview_maintained_values(members, queries, pending, query_data_identity, query_data_root),
+    establishInitialText: documents => {
+      if (!documents.some(document => document.compositionText?.length)) return;
+      assert_uncomposed_mutation_allowed();
+      const position = capture_fence(), management = transitionController.captureManagementPosition();
+      const read = candidate_maintained_reader(queries);
+      const next = new Map(documentText);
+      for (const document of documents) {
+        if (!document.compositionText?.length) continue;
+        const binding = libraryRegistry.namedBinding(document.name);
+        if (binding === undefined) throw new Error("Maintained initial Document is unavailable.");
+        const state = require_library(binding.identity);
+        next.set(state.identity, attach_maintained_document_text(document.compositionText, state.root,
+          require_document_overlay(state.documentOverlay), read));
+      }
+      position(); management();
+      transitionController.acceptAuthority(transitionController.prepareAuthority({
+        commit: Object.freeze({ kind: "aggregate", changed: false, prevRev: mapRevision, rev: mapRevision, operations: Object.freeze([]) }),
+        privateChanged: true, libraryModes: [], assertManagementCurrent: management,
+        baseStillCurrent: () => { position(); return true; },
+        install: () => { documentText = next; }, notify: () => {},
+      }));
+    },
     establishInitialQueries: members => {
       if (members.length === 0) return;
       assert_uncomposed_mutation_allowed();

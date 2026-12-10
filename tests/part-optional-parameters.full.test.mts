@@ -156,7 +156,7 @@ async function checkAcceptance() {
 
   check("typed scalar literals preserve exact strings and finite JSON numbers across authored transport", () => {
     const map = fixture('<p hson:part str:label=%{label} num:n=%{value} title=^{label} "^{n}"/>');
-    for (const [lexeme, display] of [['-0', '0'], ['1.25', '1.25'], ['-4.5E+2', '-450'], ['2e-3', '0.002']]) {
+    for (const [lexeme, display] of [['-0', '-0'], ['1.25', '1.25'], ['-4.5E+2', '-450'], ['2e-3', '0.002']]) {
       map.admit({ [lexeme!]: { document: `<hson-part at=components/x label:str="A &amp; B" value:num="${lexeme}"/>` } });
       assert.equal(map.doc.must(lexeme!).document.attrs.get({ kind: 'path', path: [0,0,1,0,0] }, 'title'), 'A &amp; B');
       assert.match(map.doc.must(lexeme!).render(), new RegExp('>' + display + '</p>'));
@@ -244,7 +244,7 @@ async function checkAcceptance() {
     };
     const map = hsonLiveMap.create({ components: { parts } });
     map.admit({ page: { document: map.parts.components.x.write({ caption: 'Title', step: -0, rows: [{ title: true, value: 1.25 }, { title: null, value: -2 }] }) } });
-    assert.equal(map.doc.must('page').render(), complete_html('<main><button title="Title">0</button><button title="row 0: true (0)">1.25</button><button title="row 1: null (0)">-2</button></main>'));
+    assert.equal(map.doc.must('page').render(), complete_html('<main><button title="Title">-0</button><button title="row 0: true (-0)">1.25</button><button title="row 1: null (-0)">-2</button></main>'));
     for (const value of ['5', true, null, {}, [5]]) {
       const invalid = map.parts.components.x.write({ step: 5, rows: [{ title: 'x', value }] });
       assert.throws(() => map.admit({ invalid: { document: invalid } }), /"value:num" requires a num value/);

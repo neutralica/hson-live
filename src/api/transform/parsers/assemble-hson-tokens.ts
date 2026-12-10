@@ -1,5 +1,5 @@
 import { part_argument_name } from "../../../internal/part-placeholder.js";
-import { decode_part_string_sigils, record_part_literal_sigils } from "../../../internal/part-scalar-source.js";
+import { decode_part_string_sigils, record_part_bare_operands, record_part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { is_event_attachment_attribute, record_event_attachments } from "../../../core/authored-event-names.js";
 // Shared Hson token assembly; receiving-context attribute decoding is supplied by the caller.
 
@@ -170,6 +170,10 @@ export function assemble_hson_tokens(
     function parsedLeaf(token: TokenText): HsonNode {
         const prim = token.directValue !== undefined ? token.directValue : token.quoted ? JSON.parse(token.raw) : coerce(token.raw);
         const node = make_leaf(prim);
+        if (token.quoted && typeof prim === "string") {
+            const offsets = decode_part_string_sigils(token.raw.slice(1, -1));
+            if (offsets.size) record_part_literal_sigils(node, "", offsets);
+        }
         provenance?.bindScalar(node, token);
         return node;
     }
@@ -202,10 +206,13 @@ export function assemble_hson_tokens(
 
         if (!isVSN && Object.keys(attrs).length) {
             node.$_attrs = attrs;
-            if (open.tag.toLowerCase() === "hson-part") for (const attr of open.rawAttrs) {
-                if (part_argument_name(attr.name)?.kind !== "str" || !attr.value?.quoted) continue;
-                const offsets = decode_part_string_sigils(attr.value.text);
-                if (offsets.size) record_part_literal_sigils(attrs, attr.name, offsets);
+            record_part_bare_operands(attrs, new Set(open.rawAttrs.filter(attr => attr.value?.quoted === false
+                && /^[?^%]\{/.test(attr.value.text)).map(attr => attr.name)));
+            for (const attr of open.rawAttrs) {
+                if (!attr.value?.quoted) continue;
+                const offsets = attr.value.literalSigils ?? (attr.value.direct && !attr.value.rawInterpolated
+                    ? undefined : decode_part_string_sigils(attr.value.text));
+                if (offsets?.size) record_part_literal_sigils(attrs, attr.name, offsets);
             }
             const eventFlags = open.rawAttrs.filter(attr => attr.value === undefined && is_event_attachment_attribute(attr.name));
             if (eventFlags.length) record_event_attachments(attrs, new Map(eventFlags.map(({ name, start }) =>
