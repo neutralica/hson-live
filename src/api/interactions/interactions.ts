@@ -311,7 +311,8 @@ function activate_with_tree_provider(
             const fingerprint = descriptor_fingerprint(descriptor);
             const plan = descriptor.eventArgs === undefined ? undefined
               : read_event_argument_plan(descriptor.listener.event, hson_data_value(descriptor.eventArgs));
-            const mayInvoke = () => !state.retired && isCurrent() && canInvoke?.() !== false;
+            const mayInvoke = () => isCurrent() && canInvoke?.() !== false && !state.retired
+              && (canInvoke === undefined || records.get(descriptor.id)?.state === state);
             const handler = (event: Event, consumeOnce: () => void): void => {
               if (!mayInvoke()) return;
               if (currentTree !== undefined) {

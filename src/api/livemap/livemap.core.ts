@@ -1677,9 +1677,12 @@ function make_livemap_registry_engine(
           }
           if (library.mode !== "document" || target.path.length !== 0) throw new Error("CSS commands require a document Library root.");
           const operation = lower_document_css_command(cssCandidates?.get(library.identity)?.after ?? stylesheet(library.identity), write.cssCommand, name => {
-            const candidate = candidate_for(library.identity);
-            if (!is_aggregate_document_candidate(candidate)) return undefined;
-            const subject = resolve_document_quad(candidate.root, candidate.overlay, library.documentQuads, name, undefined);
+            // Selector lookup borrows the draft when present without creating
+            // a graph candidate for a stylesheet-only edit.
+            const candidate = candidates.get(library.identity);
+            const overlay = candidate !== undefined && is_aggregate_document_candidate(candidate)
+              ? candidate.overlay : require_document_overlay(library.documentOverlay);
+            const subject = resolve_document_quad(candidate?.root ?? library.root, overlay, library.documentQuads, name, undefined);
             return subject === undefined ? undefined : { subject: css_subject("runtime", subject.quid), steps: [] };
           });
           if (operation === undefined) continue;

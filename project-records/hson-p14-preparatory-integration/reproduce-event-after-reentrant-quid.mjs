@@ -325,11 +325,79 @@ const qualified = await runChromeProbe(`
     } finally { stop(); tree.disposeAttachment(); }
   }
 
+  function queuedQuadCss() {
+    const map = hsonLiveMap.create({ watch: { document: "<aside/>" },
+      panel: { document: '<main <button @:peer id="peer"/>/>' } });
+    const page = map.doc.must("panel"), watch = map.doc.must("watch");
+    const doc = new DOMParser().parseFromString(page.render(), "text/html");
+    const authority = internal_livemap_aggregate_authority(map);
+    const watcher = authority.libraryBindings().find(binding => binding.name === "watch");
+    const panel = authority.libraryBindings().find(binding => binding.name === "panel");
+    const original = authority.currentLocalDocument(panel.identity).document.root;
+    const peer = doc.querySelector("#peer");
+    let once = false, invoked = 0;
+    map.actions.define("run", () => { invoked += 1; });
+    const stop = authority.observeLocalDocument(watcher.identity, () => {
+      if (once) return;
+      once = true;
+      add_interaction(map, { id: "run", subject: { kind: "document", library: "panel" }, kind: "browser", key: "run",
+        listener: { event: "quad", target: "document", capture: false, once: false, passive: false,
+          missingTarget: "throw", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false } });
+      map.batch(writer => writer.doc.must("panel").css.sel("main").setMany({ "@:peer": { color: "red" } }));
+    });
+    const tree = hsonLiveTree.attach(page, { adopt: doc.documentElement, interactions: {} });
+    try {
+      watch.at([]).asElement().attrs.set("title", "trigger");
+      doc.dispatchEvent(new Event("quad"));
+      return { status: tree.realization.status, revision: tree.realization.realizedRevision, accepted: map.rev,
+        sameGraph: original === authority.currentLocalDocument(panel.identity).document.root,
+        sameButton: peer === doc.querySelector("#peer"), invoked,
+        css: doc.querySelector("style[data-hson-managed-document-css]")?.textContent };
+    } finally { stop(); tree.disposeAttachment(); }
+  }
+
+  function replacedDuringExtraction() {
+    const map = hsonLiveMap.create({ panel: { document: "<main/>" } });
+    const page = map.doc.must("panel");
+    const doc = new DOMParser().parseFromString(page.render(), "text/html");
+    const successor = hsonLiveMap.create({ panel: { document: "<article/>" } }).doc.must("panel").root();
+    let invoked = 0, replaced = false;
+    map.actions.define("once", () => { invoked += 1; });
+    add_interaction(map, { id: "once", subject: { kind: "document", library: "panel" }, kind: "browser", key: "once",
+      listener: { event: "keydown", target: "document", capture: false, once: true, passive: false,
+        missingTarget: "throw", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false },
+      eventArgs: [["code", "str", "key", "code"]] });
+    const accessor = Object.getOwnPropertyDescriptor(KeyboardEvent.prototype, "code");
+    const tree = hsonLiveTree.attach(page, { adopt: doc.documentElement, interactions: {} });
+    try {
+      Object.defineProperty(KeyboardEvent.prototype, "code", { ...accessor, get() {
+        if (!replaced) {
+          replaced = true;
+          map.batch(writer => writer.doc.must("panel").graph({
+            domain: "graph", op: "replace-root", mode: "document", root: successor,
+          }));
+        }
+        return accessor.get.call(this);
+      } });
+      const emit = () => doc.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyA" }));
+      emit();
+      const during = invoked;
+      emit();
+      emit();
+      return { status: tree.realization.status, revision: tree.realization.realizedRevision, accepted: map.rev,
+        article: !!doc.querySelector("article"), during, invoked };
+    } finally {
+      Object.defineProperty(KeyboardEvent.prototype, "code", accessor);
+      tree.disposeAttachment();
+    }
+  }
+
   try {
     document.querySelector("pre").textContent = JSON.stringify({
       ordered: run(false), recovered: run(true), superseded: supersededGraph(),
       graphThenEvent: graphThenEvent(false), graphThenFault: graphThenEvent(true),
       css: qualifiedResources(false), fencedOnce: qualifiedResources(true),
+      stagedQuad: queuedQuadCss(), rotatedOnce: replacedDuringExtraction(),
     });
   } catch (error) {
     document.querySelector("pre").textContent = JSON.stringify({ error: error.stack ?? String(error) });
@@ -381,4 +449,11 @@ assert.match(qualified.css.css, /color:\s*blue/);
 assert.deepEqual(qualified.css.calls, ["red", "blue"]);
 assert.deepEqual(qualified.fencedOnce, {
   status: "active", revision: 3, accepted: 3, calls: ["armed", "later"], styles: [], beforeQualification: [], prevented: true,
+});
+
+assert.match(qualified.stagedQuad.css, /color:\s*red/);
+const { css, ...stagedQuad } = qualified.stagedQuad;
+assert.deepEqual(stagedQuad, { status: "active", revision: 3, accepted: 3, sameGraph: true, sameButton: true, invoked: 1 });
+assert.deepEqual(qualified.rotatedOnce, {
+  status: "active", revision: 2, accepted: 2, article: true, during: 0, invoked: 1,
 });
