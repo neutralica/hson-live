@@ -1746,7 +1746,7 @@ export type LiveMapDocumentLibrary<
     attrs: LiveMapLibraryDocumentAttrsApi<TLibrary>;
     flags: LiveMapLibraryDocumentFlagsApi<TLibrary>;
   }>;
-  /** Global-revision selected-document observations used by one Mirror binding. */
+  /** Selected Document observations use aggregate revisions. */
   commits: LiveMapCommitObserverApi;
   schema: Readonly<{
     get: () => LiveMapCurrentDocumentSchema<TSchema>;

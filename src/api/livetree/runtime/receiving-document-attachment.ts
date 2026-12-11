@@ -191,8 +191,12 @@ export class ReceivingDocumentAttachment {
   }
 
   hasQualifiedDispatch(): boolean {
-    if (this.state !== "active") return false;
-    const root = this.currentRoot();
+    return this.options.canRead() && this.options.canRealize() && this.hasQualifiedPresentation();
+  }
+
+  hasQualifiedPresentation(): boolean {
+    if (this.state !== "active" || !this.ownsRoot()) return false;
+    const root = this.positionRoot();
     if (root === undefined) return false;
     try { this.checkNative(layout(root, this.target), this.native, true); return true; }
     catch { return false; }
@@ -486,10 +490,23 @@ export class ReceivingDocumentAttachment {
     };
   };
 
-  private retire(subject: Subject): void {
-    subject.path = undefined;
+  releaseAttachmentListeners(): void {
+    for (const release of this.documentListeners) this.pendingReleases.add(release);
+    for (const reference of this.tokens) {
+      const subject = reference.deref();
+      if (subject !== undefined) this.collectSubjectReleases(subject);
+    }
+    this.releasePending();
+  }
+
+  private collectSubjectReleases(subject: Subject): void {
     for (const release of this.runtime.ownerDisposables.get(subject) ?? []) this.pendingReleases.add(release);
     for (const release of subject.listeners) this.pendingReleases.add(release);
+  }
+
+  private retire(subject: Subject): void {
+    subject.path = undefined;
+    this.collectSubjectReleases(subject);
   }
 
   private releasePending(): void {
@@ -985,12 +1002,22 @@ export class ReceivingDocumentAttachment {
     return owners;
   }
 
+  captureRootCustody(): () => void {
+    const subject = get_node_for_dom(this.target);
+    const claim = subject !== undefined && this.ownsMappedSubject(subject) ? new WeakRef(subject) : undefined;
+    return () => {
+      const current = get_node_for_dom(this.target);
+      if (!this.ownsRoot() || current !== undefined && current !== claim?.deref()) {
+        throw new Error("Attached presentation lost its original native root custody.");
+      }
+    };
+  }
+
   prepareWithdrawal(): () => void {
     const target = this.target;
     const managed = [...this.native].filter(native => native !== target);
     const attributes = [...this.rootAttrs];
-    const rootSubject = get_node_for_dom(target);
-    const rootClaim = rootSubject !== undefined && this.ownsMappedSubject(rootSubject) ? new WeakRef(rootSubject) : undefined;
+    const assertRoot = this.captureRootCustody();
     const claims = new WeakMap<Node, WeakRef<HsonNode>>();
     for (const native of managed) {
       const subject = get_node_for_dom(native);
@@ -1014,10 +1041,7 @@ export class ReceivingDocumentAttachment {
         });
       }
       for (const name of attributes) attempt(() => {
-        const owner = get_node_for_dom(target);
-        if (target.ownerDocument !== this.document || owner !== undefined && owner !== rootClaim?.deref()) {
-          throw new Error("Withdrawn attributes lost their original native owner.");
-        }
+        assertRoot();
         target.removeAttribute(name);
         if (target.hasAttribute(name)) throw new Error("Could not remove a withdrawn native attribute.");
       });

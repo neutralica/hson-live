@@ -96,7 +96,8 @@ export function bind_document_css_tree(
   const carrierCss = (state: ReturnType<typeof document_css_state_internal> | undefined): readonly string[] =>
     state === undefined ? [] : render_portable_document_stylesheet_carriers(state,
       subject => "[" + DOCUMENT_CSS_ANCHOR.replace(":", "\\:") + '="' + anchorToken(subject.name) + '"]');
-  const selectHead = (): Element | undefined => Array.from(currentTree().dom.el()?.childNodes ?? [])
+  const nativeRoot = tree.dom.el();
+  const selectHead = (root = currentTree().dom.el()): Element | undefined => Array.from(root?.childNodes ?? [])
     .find((node): node is Element => node.nodeType === 1 && (node as Element).localName === "head");
   const matchesCarriers = (next: readonly string[], head: Element | undefined): boolean =>
     styles.length >= next.length && styles.every((style, index) => index < next.length
@@ -112,7 +113,7 @@ export function bind_document_css_tree(
     const state = document_css_state_internal(document);
     const next = carrierCss(state);
     if (lifecycle !== "active" || state === undefined || next.length !== styles.length
-      || !matchesCarriers(next, next.length === 0 ? undefined : selectHead())) {
+      || !matchesCarriers(next, next.length === 0 ? undefined : selectHead(nativeRoot))) {
       throw new Error("Document CSS carriers changed during Event qualification.");
     }
     for (const quid of document_css_subject_identities(encode_portable_document_stylesheet(state), "outbound")) {

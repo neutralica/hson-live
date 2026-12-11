@@ -129,15 +129,32 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
     disposing = true;
     try {
       if (releases === undefined) {
-        let preserve = false;
-        if (adopt !== undefined && !withdrawn && attachment?.hasQualifiedDispatch() === true) {
-          try { verifyCss?.(() => {}); preserve = true; } catch { /* Unqualified output is concealed below. */ }
-        }
         closing = true;
-        releases = [() => stopActivation?.(), () => stopRetirement?.(), () => stopEvents?.(), () => stopCss?.(preserve)];
-        if (withdrawn) releases.push(attachment!.prepareWithdrawal());
-        else if (adopt !== undefined && !preserve) releases.unshift(conceal);
-        releases.push(() => attachment?.dispose(), removeMount);
+        const assertRoot = attachment!.captureRootCustody();
+        const withdraw = attachment!.prepareWithdrawal();
+        let listenersReleased = false;
+        let preserve: boolean | undefined;
+        releases = [
+          () => stopActivation?.(),
+          () => {
+            stopEvents?.();
+            attachment!.releaseAttachmentListeners();
+            listenersReleased = true;
+          },
+          () => {
+            if (preserve === undefined) {
+              preserve = false;
+              if (adopt !== undefined && !withdrawn && listenersReleased && attachment!.hasQualifiedPresentation()) {
+                try { verifyCss?.(assertRoot); preserve = !withdrawn; } catch { /* Conceal unqualified material. */ }
+              }
+            }
+            if (adopt !== undefined && !preserve && !withdrawn) { assertRoot(); conceal(); }
+            stopCss?.(preserve && !withdrawn);
+          },
+          () => { if (withdrawn) withdraw(); },
+          () => stopRetirement?.(),
+          () => attachment?.dispose(), removeMount,
+        ];
       }
       const failures: unknown[] = [];
       releases = releases.filter(release => {

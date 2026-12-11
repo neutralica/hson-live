@@ -260,9 +260,9 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       echo.connect();
     }
   };
-  const releaseBrowserObservers = (): void => {
+  const releaseBrowserObservers = (retirement = true): void => {
     const failures: unknown[] = [];
-    for (const release of [stopTerminal, stopRetirement,
+    for (const release of [stopTerminal, retirement ? stopRetirement : undefined,
       () => browser?.view.removeEventListener("pagehide", hide),
       () => browser?.view.removeEventListener("pageshow", show)]) {
       try { release?.(); } catch (cause) { failures.push(cause); }
@@ -301,10 +301,16 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       if (subject !== undefined && direct.ownsMappedSubject(subject)) preparedOwners.set(native, new WeakRef(subject));
     }
     const unresolvedAttrs = nativeFailure?.unresolvedNative?.attrs?.get(root);
+    const assertRoot = direct?.captureRootCustody() ?? (() => {
+      if (root.ownerDocument !== rootDocument || root.parentNode !== rootParent || get_node_for_dom(root) !== undefined) {
+        throw new Error("Hosted withdrawal lost its native root custody.");
+      }
+    });
     return () => {
+      assertRoot();
       const failures: unknown[] = [];
       const attempt = (run: () => void): void => { try { run(); } catch (cause) { failures.push(cause); } };
-      attempt(conceal);
+      attempt(() => { assertRoot(); conceal(); });
       const connected = [...managed].filter(node => node.isConnected || node.parentNode === root);
       for (const native of connected) {
         if (connected.some(parent => parent !== native && parent.contains(native))) continue;
@@ -329,13 +335,14 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
         // Keep concealment through the final call if any material remains.
         if (name === "style" && failures.length) continue;
         attempt(() => {
+          assertRoot();
           root.removeAttribute(name);
           if (root.hasAttribute(name)) throw new Error("A withdrawn native attribute remains present.");
         });
       }
-      if (failures.length === 0) attempt(reveal);
+      if (failures.length === 0) attempt(() => { assertRoot(); reveal(); });
       if (failures.length) {
-        attempt(conceal);
+        attempt(() => { assertRoot(); conceal(); });
         throw new AggregateError(failures, "Hosted Document withdrawal was incomplete.");
       }
     };
@@ -349,10 +356,6 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       conceal();
       return;
     }
-    let canLeaveStatic = false;
-    if (!withdrawn && !prepared.grantInvalidated() && direct?.hasQualifiedDispatch() === true) {
-      try { verifyCss?.(() => {}); canLeaveStatic = true; } catch { /* Unqualified output is concealed below. */ }
-    }
     disposing = true;
     closing = true;
     clearTimeout(recoveryDeadline);
@@ -360,15 +363,34 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     const failures: unknown[] = [];
     try {
       if (cleanup === undefined) {
-        cleanup = [];
-        if (!withdrawn && !canLeaveStatic) cleanup.push(conceal);
-        cleanup.push(releaseBrowserObservers, () => stopActivation?.(), () => disposeInteractions?.(),
-          () => disposeCssBinding?.(canLeaveStatic));
-        if (withdrawn) {
-          // Capture exact ownership before dropping native correspondence.
-          cleanup.push(() => { withdrawal ??= prepareWithdrawal(); withdrawal(); });
-        }
-        cleanup.push(() => direct?.dispose());
+        const assertRoot = direct?.captureRootCustody();
+        let listenersReleased = false;
+        let preserve: boolean | undefined;
+        cleanup = [
+          () => releaseBrowserObservers(false), () => stopActivation?.(),
+          () => {
+            disposeInteractions?.();
+            direct?.releaseAttachmentListeners();
+            listenersReleased = true;
+          },
+          () => {
+            withdrawn ||= prepared.grantInvalidated();
+            if (preserve === undefined) {
+              preserve = false;
+              if (!withdrawn && listenersReleased && direct?.hasQualifiedPresentation() === true) {
+                try { verifyCss?.(assertRoot ?? (() => {})); preserve = !prepared.grantInvalidated(); }
+                catch { /* Conceal unqualified material. */ }
+              }
+            }
+            if (!preserve && !withdrawn) { assertRoot?.(); conceal(); }
+            disposeCssBinding?.(preserve && !withdrawn);
+          },
+          () => {
+            withdrawn ||= prepared.grantInvalidated();
+            if (withdrawn) { withdrawal ??= prepareWithdrawal(); withdrawal(); }
+          },
+          () => stopRetirement?.(), () => direct?.dispose(),
+        ];
         if (browser !== undefined) cleanup.push(echo.dispose);
       }
       cleanup = cleanup.filter(run => {
@@ -526,10 +548,13 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     if (echo.session.status !== "attached" || echo.sync.status !== "caught_up") {
       throw new DocumentContinuationError("recover", new Error("Echo lost its current attachment before publication."));
     }
-    verifyCss?.(() => {
+    const assertResources = () => {
       assertStarting();
       if (!canRealize() || direct?.hasQualifiedDispatch() !== true || echo.sync.status !== "caught_up") throw new Error("Receiving startup resources lost their current qualification.");
-    });
+    };
+    try { qualifyEvents?.(assertResources); }
+    catch (cause) { throw new DocumentContinuationError("interactions", cause); }
+    verifyCss?.(assertResources);
     context.settle(true);
     published = true;
     admittedTopLevel = [];

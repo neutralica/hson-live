@@ -1,5 +1,5 @@
 import { validate_document_path as path, document_path_is_prefix, resolve_document_path } from "../src/api/livemap/livemap.document.path.ts";
-import { assert_correspondence, compare_planner, observe_consequences } from "./helpers/receiving-consequence.mts";
+import { assert_correspondence, assert_affected_owners, observe_consequences } from "./helpers/receiving-consequence.mts";
 import { capture_current_test_snapshot, open_test_ordinary_receiver, publish_test_writes } from "./helpers/authority-current.mts";
 import { make_livemap_client_composition_from_portable_aggregate_internal } from "../src/api/livemap/livemap.libraries.ts";
 import type { DocumentGraphOp } from "../src/api/livemap/livemap.document.lineage.ts";
@@ -263,7 +263,7 @@ test("Deck maintains actual slide structure and publishes only completed scoped 
         const removed = path([...step.effect.parent, 0]);
         assert_correspondence(document, coordinate => document_path_is_prefix(removed, coordinate) ? undefined : coordinate);
         assert.ok(commit);
-        compare_planner(authority, document, commit, before, [path([0, 0, 1, 0, 0])]);
+        assert_affected_owners(authority, document, commit, before, [path([0, 0, 1, 0, 0])]);
       });
       await locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(index));
       await caught(client.echo, locus);
@@ -323,7 +323,7 @@ test("Deck maintains actual slide structure and publishes only completed scoped 
           ? coordinate : path([...effect.parent, 1 - index, ...coordinate.slice(effect.parent.length + 1)]);
       });
       assert.ok(commit);
-      compare_planner(authority, document, commit, beforeMove, [path([0, 0, 1, 0, 0])]);
+      assert_affected_owners(authority, document, commit, beforeMove, [path([0, 0, 1, 0, 0])]);
     });
     await locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().move(1, 0));
     await caught(client.echo, locus);
@@ -367,7 +367,7 @@ test("the elementary counter consequence accounts for its unquidded Text replace
       const output = path([0, 0, 1, 0, 0, 0, 0]);
       const resolved = resolve_document_path(before, "document", output);
       assert.ok(is_Node(resolved) && resolved.$_tag === "output" && resolved.$_attrs?.id === "count");
-      compare_planner(authority, document, commit, before, [output]);
+      assert_affected_owners(authority, document, commit, before, [output]);
     });
     await locus.stage(writer => writer.data.must("tally").at([]).set(1));
     await caught(client.echo, locus);

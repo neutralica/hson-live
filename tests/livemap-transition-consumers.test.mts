@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { hsonLiveMap } from "../src/index.ts";
 import type { PreparedLiveMapAuthorityTransition } from "../src/api/livemap/livemap.authority.ts";
 import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
-import { livemap_document_observation_evidence } from "../src/api/livemap/livemap.document.capture.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.ts";
 import { is_Node } from "../src/core/node-guards.ts";
@@ -14,7 +13,7 @@ test("a reentrant Data watch preserves delivery-time reads and commit-positioned
     state: { json: { count: 0 } },
     page: { document: '<html title="initial" <head/> <body/>/>' },
   });
-  const page = map.doc.must("page"), state = map.data.must("state");
+  const state = map.data.must("state");
   const aggregate = internal_livemap_aggregate_authority(map);
   const id = aggregate.libraryBindings().find(entry => entry.name === "state")!.identity;
   const docId = aggregate.libraryBindings().find(entry => entry.name === "page")!.identity;
@@ -25,10 +24,10 @@ test("a reentrant Data watch preserves delivery-time reads and commit-positioned
   });
   const stopWatch = state.at(["count"]).watch(value => { if (value === 1) write(2, "inner"); });
   const stopFeed = aggregate.feed(id, ["count"], event => feeds.push([event.commit.rev, event.value]));
-  const stopDocument = page.commits.observe(observation => {
-    if (observation.kind !== "commit") return;
-    const html = livemap_document_observation_evidence(observation)?.root.$_content[0];
-    seen.push([observation.commit.rev, is_Node(html) ? html.$_attrs?.["title"] : undefined]);
+  const stopDocument = aggregate.observeLocalDocument(docId, borrow => {
+    const accepted = borrow.read();
+    const html = accepted.documents[0]?.after?.root.$_content[0];
+    seen.push([accepted.after.revision, is_Node(html) ? html.$_attrs?.["title"] : undefined]);
   });
   const stopCommits = aggregate.observe(commit => commits.push(commit));
   try {

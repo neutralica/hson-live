@@ -89,7 +89,7 @@ handlers receive `HsonDataValue | undefined`, so inspect it or call
 payload object. Runtime coverage: LiveMap mutation and Data-value acceptance
 tests.
 
-### 3. Standalone LiveTree — a browser tree without state authority
+### 3. Standalone LiveTree — a graph-owning browser tree
 
 ```ts
 import { hsonLiveTree } from "hson-live/livetree";
@@ -107,11 +107,11 @@ execution, define an action on `tree.actions`, trigger it directly, or attach
 an authored Hson declaration with `tree.listen.event(source)`. See [LiveTree
 actions and authored clicks](livetree/api-livetree.md#local-actions-and-authored-clicks).
 
-### 4. LiveMap + Mirror — local document projection
+### 4. LiveMap Document attachment
 
 ```ts
 import { hsonLiveMap } from "hson-live/livemap";
-import { reflect_document } from "hson-live/mirror";
+import { hsonLiveTree } from "hson-live/livetree";
 import { hsonTransform } from "hson-live/transform";
 import { Hson } from "hson-live/hson";
 
@@ -119,14 +119,16 @@ const PageSchema = Hson.schema`<hson:schema:document any>`;
 const map = hsonLiveMap.create({
   page: { document: hsonTransform.fromTrustedHtml("<main/>").toNode(), schema: PageSchema },
 });
-const binding = reflect_document(map.doc.must("page"));
-binding.dispose();
+const tree = hsonLiveTree.attach(map.doc.must("page"));
+const main = tree.find.must.byTag("main");
+main.attrs.set("title", "Ready");
+tree.disposeAttachment();
 ```
 
 The authored root is completed to an `html/head/body` page before admission.
 For a governing Schema, describe that [complete page](livemap/api-livemap.md#complete-governed-documents).
-Mirror does not dispose `map`. Its health/status concerns projection; it is
-not the same promise as Echo revision convergence.
+LiveMap accepts governed edits and owns the graph. The returned LiveTree owns
+its native realization and exposes its status through `tree.realization`.
 
 ### 5. Hosted library-registry authority and replica
 
@@ -195,8 +197,8 @@ storage filtered by selected documents. Data-only, document-only, mixed, and emp
 state selections are valid.
 
 Use `install_libraries_snapshot(decoded.bootstrap)` to reconstruct the selected
-local topology, then `continue_document` with the selected complete page's existing
-`html` Element, normally `document.documentElement`. Deliver state out-of-band or
+local topology. Use `hsonLiveTree.attach(page, { adopt: document.documentElement })`
+with the selected page's exact SSR output. Deliver state out-of-band or
 use the documented [hosted delivery](document-continuation.md#ordinary-hosted-browser-delivery); the DOM and managed
 style carriers must exactly match the selected page.
 Return a standard Web `Response`; storage, routes, cache policy, and security
@@ -212,9 +214,10 @@ const now = session.now({ html: "page" });
 const encoded = encode_ssr_bootstrap(now);
 // Deliver now.html and encoded in the application-owned response.
 // In the browser, decode the projected state if its carrier required text.
-const continuation = await continue_hosted_document({ now, credential, transport, root });
-await continuation.tree.async.attrs.set("data-ready", "yes");
-continuation.dispose();
+const { tree, echo } = await continue_hosted_document({ now, credential, transport, root });
+await tree.currentRoot()!.async.attrs.set("data-ready", "yes");
+tree.disposeAttachment();
+echo.dispose();
 ```
 
 `session.now({ html: document })` requires an active authorized session.
@@ -223,8 +226,8 @@ The HTML and `AuthorityProjectionSnapshot` share one authority revision. The
 structured result keeps `libs` and `local` distinct and carries a separate
 initializer digest. Deliver `session.credential` separately. Hosted continuation
 constructs one managed replica, adopts matching shared DOM, then completes Echo sync,
-and exposes `continuation.mirror` for projection health. Its disposer releases
-its Mirror and interaction arrangements without disposing Echo.
+and returns the LiveTree and its Echo owner. `tree.disposeAttachment()` releases
+the native attachment. `echo.dispose()` independently releases the replica.
 
 ### 9. Canonical interactions — portable intent plus runtime behavior
 

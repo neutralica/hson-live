@@ -448,8 +448,7 @@ function make_livemap_registry_engine(
   let aggregateAcceptedTransitions = 0;
   let aggregateSchemaValidations = 0;
   // Aggregate commits retain the exact selected-document commit that supplied
-  // their graph operation.  Mirror consumes that evidence without ever
-  // inventing a document-local revision stream.
+  // their graph operation for selected Document subscribers.
   const documentCommitByAggregate = new WeakMap<
     LiveMapAggregateCommit,
     Map<LiveMapLibraryIdentity, LiveMapGraphCommit<LiveMapGraphOp>>
@@ -3515,7 +3514,7 @@ function make_livemap_registry_engine(
     publishInstalledPosition();
     // A hosted recovery snapshot is an atomic replacement boundary, not a
     // fabricated operation commit.  Selected document libraries use this to
-    // deliver their normal in-place snapshot observation to Mirror while
+    // deliver their normal in-place snapshot observation to Document observers while
     // retained data/document handles continue to resolve through the same
     // stable library records above.
     const restored = Object.freeze(libraryRegistry.all().map((library) => library.identity));
@@ -3745,12 +3744,6 @@ function make_livemap_registry_engine(
     const changedLibraries = Object.freeze(candidates
       .filter((candidate) => candidate.graphChanged)
       .map((candidate) => candidate.state.identity));
-    const documentRootRebases = Object.freeze(candidates.flatMap(candidate => {
-      if (!candidate.retained || !candidate.graphChanged || candidate.state.mode !== "document") return [];
-      const path = validate_document_path([0]);
-      const from = candidate.state.documentOverlay?.quidAtPath(path), to = candidate.documentOverlay?.quidAtPath(path);
-      return from === to ? [] : [Object.freeze({ library: candidate.state.identity, from, to })];
-    }));
     const semanticChanged = retired.length > 0 || candidates.some((candidate) => candidate.changed)
       || !canonical_graph_equal(systemState.root, composedRoot);
     const previous = receivingObservers.size === 0 ? undefined : receiving_position(composition);
@@ -3817,7 +3810,6 @@ function make_livemap_registry_engine(
         .map((candidate) => candidate.state.identity)),
       changedLibraries, documentState,
       continuity: "same-epoch" as const,
-      documentRootRebases,
     });
     enqueuePublication(() => {
       deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");

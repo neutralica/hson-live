@@ -4,12 +4,7 @@ import type { HsonNode, ReadonlyHsonNode, Primitive } from "../../src/core/types
 import type { LiveMapDocumentPath } from "../../src/types/livemap.types.ts";
 import type { InternalLiveMapAggregateAuthority } from "../../src/api/livemap/livemap.internal.ts";
 import { map_receiving_subject, type ReceivingConsequence, type ReceivingConsequenceBorrow, type ReceivingDocumentConsequence } from "../../src/api/livemap/livemap.receiving-consequence.ts";
-import { clone_livemap_document_exact_view, livemap_document_identity_effects_for } from "../../src/api/livemap/livemap.document.identity.ts";
-import { find_document_node_path, resolve_document_path, validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
-import type { DocumentGraphOp } from "../../src/api/livemap/livemap.document.lineage.ts";
-import { link_node_to_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
-import { plan_document_structural_transaction } from "../../src/api/mirror/mirror.document.structure.ts";
-import { FakeElement } from "./fake-document.mts";
+import { resolve_document_path, validate_document_path as path } from "../../src/api/livemap/livemap.document.path.ts";
 
 export function observe_consequences(authority: InternalLiveMapAggregateAuthority) {
   const borrows: ReceivingConsequenceBorrow[] = [];
@@ -57,32 +52,12 @@ export function assert_correspondence(document: ReceivingDocumentConsequence,
   });
 }
 
-/** Compare actual existing planner's mounted owners and direct canonical edges. */
-export function compare_planner(authority: InternalLiveMapAggregateAuthority, document: ReceivingDocumentConsequence,
+/** Check the receiving consequence against independently specified canonical owners and edges. */
+export function assert_affected_owners(authority: InternalLiveMapAggregateAuthority, document: ReceivingDocumentConsequence,
   commit: Parameters<InternalLiveMapAggregateAuthority["documentCommitFor"]>[1], hint: HsonNode, expectedOwners: readonly LiveMapDocumentPath[]): void {
   assert.ok(document.before && document.after);
-  const identity = document.before.binding.identity;
-  const documentCommit = authority.documentCommitFor(identity, commit);
-  assert.ok(documentCommit);
-  // The planner receives an independent projected graph, as in Mirror.
   assert.equal(document.before.root, hint);
-  const projected = structuredClone(hint);
-  const trustedBefore = document.before;
-  const quids = new Map<ReadonlyHsonNode, string>();
-  visit(projected, (node, coordinate) => {
-    if (!is_ordinary_element_node(node)) return;
-    link_node_to_el(node, new FakeElement(node.$_tag) as unknown as Element);
-    const quid = trustedBefore.overlay.quidAtPath(coordinate);
-    if (quid !== undefined) quids.set(node, quid);
-  });
-  const final = clone_livemap_document_exact_view(authority.root(identity), "document", document.after.overlay);
-  const effects = livemap_document_identity_effects_for(documentCommit) ?? [];
-  const operations = documentCommit.ops.filter((operation): operation is DocumentGraphOp =>
-    operation.op !== "ensure-quid" || !("projected" in operation.target));
-  assert.equal(operations.length, documentCommit.ops.length);
-  const plan = plan_document_structural_transaction(projected, final, operations, node => quids.get(node),
-    new Set(effects.filter(effect => effect.kind === "introduced").map(effect => effect.quid)));
-  assert.deepEqual(plan.affectedOwners.map(node => find_document_node_path(projected, "document", node)), expectedOwners);
+  assert.ok(authority.documentCommitFor(document.before.binding.identity, commit));
   const observed = document.graph.flatMap(step => step.owners ?? []).filter(owner =>
     is_ordinary_element_node(resolve_document_path(document.before!.root, "document", owner.before.path)));
   assert.deepEqual(observed.map(owner => owner.before.path), expectedOwners);

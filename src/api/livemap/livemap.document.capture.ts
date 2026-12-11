@@ -3,8 +3,6 @@ import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
 import type { HsonNode } from "../../core/types.js";
 import type {
   LiveMapDocumentMode,
-  LiveMapDocumentLibrary,
-  LiveMapCommitObservation,
 } from "../../types/livemap.types.js";
 import { clone_live_root } from "./livemap.editor.js";
 import { LiveMapDocumentIdentityProvenanceError } from "./livemap.error.js";
@@ -52,19 +50,6 @@ type CaptureProvenance = Readonly<{
 export type LiveMapDocumentIdentityEpochController = LiveMapIdentityEpochController;
 
 const captureProvenance = new WeakMap<LiveMapDocumentCapture, CaptureProvenance>();
-const observationEvidence = new WeakMap<object, LiveMapDocumentObservationEvidence>();
-
-export type LiveMapDocumentObservationEvidence = Readonly<{
-  mode: LiveMapDocumentMode;
-  revision: number;
-  root: HsonNode;
-  continuity: "same-epoch" | "new-epoch";
-  /** Identity correspondence captured alongside the root at installation. */
-  overlay: LiveMapDocumentIdentityOverlay;
-  /** Owner-proven receiving identity reset from an authorized retained-Library snapshot. */
-  rootRebase?: Readonly<{ library: LiveMapDocumentLibrary; from: string | undefined; to: string | undefined }>;
-}>;
-
 /** Capture portable state, with optional owner-proven same-epoch identity. */
 export function capture_livemap_document<TMode extends LiveMapDocumentMode>(
   controller: LiveMapDocumentIdentityEpochController,
@@ -168,21 +153,6 @@ export function validate_livemap_document_admission(
     );
   }
   return policy;
-}
-
-/** Privately attach the exact accepted document state to one publication wave. */
-export function register_livemap_document_observation_evidence(
-  observation: LiveMapCommitObservation,
-  evidence: LiveMapDocumentObservationEvidence,
-): void {
-  observationEvidence.set(observation, evidence);
-}
-
-/** Read exact accepted document state without adding fields to public observations. */
-export function livemap_document_observation_evidence(
-  observation: LiveMapCommitObservation,
-): LiveMapDocumentObservationEvidence | undefined {
-  return observationEvidence.get(observation);
 }
 
 function capture_category(options: LiveMapDocumentCaptureOptions | undefined): CaptureCategory {

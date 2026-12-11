@@ -1,3 +1,13 @@
+import { browser_realization_content_target } from "../../internal/browser-realization/browser-realization-dom.js";
+import { get_node_for_dom } from "../livetree/utils/node-map-helpers.js";
+
+function assert_unowned(node: Node, subtree = false): void {
+  if (get_node_for_dom(node) !== undefined) throw new Error("Startup rollback encountered independent native custody.");
+  if (!subtree) return;
+  const target = node.nodeType === 1 ? browser_realization_content_target(node as Element) : node;
+  for (const child of Array.from(target.childNodes)) assert_unowned(child, true);
+}
+
 /** A bounded prepublication checkpoint of the selected native subtree. Recovery
  * may retire graph nodes, so rollback retains native objects independently of
  * runtime correspondence. It never recreates an Element or a text node. */
@@ -12,6 +22,7 @@ export function capture_startup_dom(root: Element): () => void {
     : root.parentNode === parent && root.nextSibling === next;
   verify.push(rootRestored);
   restore.push(attempt => attempt(rootRestored, () => {
+    assert_unowned(root, true);
     if (parent == null) root.parentNode?.removeChild(root);
     else parent.insertBefore(root, next);
   }));
@@ -30,10 +41,11 @@ export function capture_startup_dom(root: Element): () => void {
       restore.push(attempt => {
         const names = element.getAttributeNames();
         const reorder = names.length !== attrs.length || names.some((name, index) => name !== attrs[index]?.name);
-        if (reorder) for (const name of names) attempt(() => !element.hasAttribute(name), () => element.removeAttribute(name));
+        if (reorder) for (const name of names) attempt(() => !element.hasAttribute(name), () => { assert_unowned(element); element.removeAttribute(name); });
       });
       for (const attr of attrs) restore.push(attempt => attempt(() => element.getAttribute(attr.name) === attr.value
         && (element.getAttributeNode?.(attr.name)?.namespaceURI ?? null) === attr.namespace, () => {
+        assert_unowned(element);
         if (attr.namespace === null) element.setAttribute(attr.name, attr.value);
         else element.setAttributeNS(attr.namespace, attr.name, attr.value);
       }));
@@ -41,19 +53,19 @@ export function capture_startup_dom(root: Element): () => void {
     } else if (node.nodeType === 3 || node.nodeType === 8) {
       const value = node.nodeValue;
       verify.push(() => node.nodeValue === value);
-      restore.push(attempt => attempt(() => node.nodeValue === value, () => { node.nodeValue = value; }));
+      restore.push(attempt => attempt(() => node.nodeValue === value, () => { assert_unowned(node); node.nodeValue = value; }));
     }
     if (node.childNodes !== undefined) {
       verify.push(() => node.childNodes.length === children.length
         && children.every((child, index) => node.childNodes[index] === child && child.parentNode === node));
       restore.push(attempt => {
         for (const child of Array.from(node.childNodes)) if (!children.includes(child)) {
-          attempt(() => child.parentNode !== node, () => node.removeChild(child));
+          attempt(() => child.parentNode !== node, () => { assert_unowned(node); assert_unowned(child, true); node.removeChild(child); });
         }
       });
       children.forEach((child, index) => restore.push(attempt => attempt(
         () => node.childNodes[index] === child && child.parentNode === node,
-        () => { node.insertBefore(child, node.childNodes[index] ?? null); },
+        () => { assert_unowned(node); assert_unowned(child, true); node.insertBefore(child, node.childNodes[index] ?? null); },
       )));
     }
     for (const child of children) visit(child);

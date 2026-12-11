@@ -140,7 +140,6 @@ export type LiveMapAggregateRestore = Readonly<{
     root: HsonNode;
     overlay: LiveMapDocumentIdentityOverlay;
   }> | undefined;
-  documentRootRebases?: readonly Readonly<{ library: LiveMapLibraryIdentity; from: string | undefined; to: string | undefined }>[];
 }>;
 
 /** Non-public aggregate capability used only by architecture acceptance tests. @internal */

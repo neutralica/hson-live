@@ -166,6 +166,25 @@ export async function document_css_reconciliation_browser_cases(): Promise<{ nam
       assert(rejects(() => author.clearAll()) && map.rev === rev, 'Disposal left authoring or changed accepted state.');
     } finally { f.tree.disposeAttachment(); f.frame.remove(); }
   });
+  check('native Event teardown cannot publish changed material as static', () => {
+    const map = hsonLiveMap.create({ page: { document: markup } });
+    replace(map, record('green'));
+    const f = open(map), root = f.doc.documentElement;
+    const button = f.tree.find.must.byTag('button'), native = button.dom.must.el();
+    button.listen.onClick(() => {});
+    const remove = native.removeEventListener;
+    let called = false;
+    native.removeEventListener = function (...args: Parameters<Element['removeEventListener']>) {
+      called = true;
+      native.setAttribute('title', 'injected during release');
+      return remove.apply(this, args);
+    };
+    try {
+      f.tree.disposeAttachment();
+      assert(called && f.tree.realization?.status === 'disposed', 'Event release did not finish.');
+      assert(root.style.display === 'none' && f.carriers().length === 0, 'Disposal left an unverified static presentation visible.');
+    } finally { Reflect.deleteProperty(native, 'removeEventListener'); f.tree.disposeAttachment(); f.frame.remove(); }
+  });
   return checks;
 }
 

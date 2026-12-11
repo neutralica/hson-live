@@ -103,7 +103,6 @@ import { make_livemap_document_location_factory, make_livemap_document_quad_loca
 import { internal_document_subject_logical_path } from "./livemap.document.logical.js";
 import { make_livemap_document_proxy } from "./livemap.proxy.js";
 import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
-import { register_livemap_document_observation_evidence } from "./livemap.document.capture.js";
 import { resolve_document_path } from "./livemap.document.path.js";
 import {
   make_livemap_document_identity_api,
@@ -1760,13 +1759,6 @@ function make_document_library(
           commit,
           origin: "authoritative" as const,
         });
-        register_livemap_document_observation_evidence(observation, Object.freeze({
-          mode: "document" as const,
-          revision: aggregateCommit.rev,
-          root: installed.root,
-          overlay: installed.overlay,
-          continuity: "same-epoch" as const,
-        }));
         listener(observation);
       }, library.identity);
       const stopRestore = aggregate.observeRestore(event => {
@@ -1785,13 +1777,6 @@ function make_document_library(
             origin: "replay" as const,
             commit,
           });
-          register_livemap_document_observation_evidence(observation, Object.freeze({
-            mode: "document" as const,
-            revision: event.revision,
-            root: installed.root,
-            overlay: installed.overlay,
-            continuity: event.continuity,
-          }));
           listener(observation);
           return;
         }
@@ -1800,17 +1785,6 @@ function make_document_library(
           origin: "snapshot" as const,
           revision: event.revision,
         });
-        register_livemap_document_observation_evidence(observation, Object.freeze({
-          mode: "document" as const,
-          revision: event.revision,
-          root: installed.root,
-          overlay: installed.overlay,
-          continuity: event.continuity,
-          rootRebase: (() => {
-            const rebase = event.documentRootRebases?.find(entry => entry.library === library.identity);
-            return rebase === undefined ? undefined : Object.freeze({ ...rebase, library: facade });
-          })(),
-        }));
         listener(observation);
       }, library.identity);
       return () => {

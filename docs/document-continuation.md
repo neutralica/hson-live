@@ -36,73 +36,43 @@ attributes. A running browser may later add local `hson:quid` metadata when a
 feature requests identity. Boundary markers derive from portable structure and
 parser evidence, never runtime identity.
 
-The package root exports two orchestration functions:
+## Attach to an established Document
 
 ```ts
-import { continue_document, continue_hosted_document } from "hson-live";
+import { hsonLiveTree } from "hson-live/livetree";
+
+const page = map.doc.must("page");
+const detached = hsonLiveTree.attach(page);
+const mounted = hsonLiveTree.attach(otherPage, { mount: container });
+const adopted = hsonLiveTree.attach(thirdPage, { adopt: document.documentElement });
 ```
 
-Both require an explicit `Element`. Pass the element that realizes the one
-`html` root of the selected complete page, normally `document.documentElement`.
-An application `<main>` descendant cannot realize that root. Selectors, selector
-strings, implicit global-document lookup, and `TreeSelector` are intentionally
-not part of this API.
-
-
-P11 III-B changes the Document stylesheet companion used by capture, replay,
-and browser startup. Deploy the host and its browser assets from the same
-build. Ordinary LiveHost delivery uses the matched single module at a
-content-addressed path. Explicit delivery should also use a build-specific module URL. Receivers
-reject obsolete Document companions as a complete unit. A caller can reload
-with compatible assets and request current state from the matching host.
-
-## Local continuation
+Select one arrangement for a Document. Omit options to realize fresh native
+material in the browser Document and leave it detached. Use `mount` to append
+fresh material to an explicit Element. Use `adopt` to verify and retain the
+exact existing Element and its native descendants. The adoption root for a
+complete page is the `html` Element. Mount and adopt are mutually exclusive.
+For local SSR, install the decoded snapshot with `install_libraries_snapshot`
+and select the named Document from the installed map.
 
 ```ts
-const continuation = continue_document({
-  map,
-  root: document.documentElement,
+const tree = hsonLiveTree.attach(page, {
+  adopt: root,
+  interactions: { dispatch: dispatchDomainAction, onFailure: reportInteractionFailure },
 });
-
-continuation.tree.attrs.set("data-ready", "yes");
-continuation.dispose();
+const current = tree.currentRoot();
+current?.find.must.byTag("main").attrs.set("title", "Ready");
+const observed = tree.realization;
+tree.disposeAttachment();
 ```
 
-The local SSR bootstrap carries selected Library state and revision, without
-generated server QUIDs. `install_libraries_snapshot(libs)` installs the decoded
-aggregate snapshot in a fresh runtime identity context. Pass that aggregate
-LiveMap as `map`. With one public document Library the selection is inferred;
-with two or more, pass its public Library handle as `document`. Hidden canonical
-interaction storage is not a selectable document Library. The returned `map`
-is the selected document Library to which `tree` and `mirror` correspond.
-
-After installing a local aggregate cut, select the document named by that cut
-before continuation:
-
-```ts
-const cut = aggregate.cut({ documents: ["page"], html: "page" });
-const installed = install_libraries_snapshot(cut.libs);
-const selected = installed.map.doc.must(cut.document);
-continue_document({ map: installed.map, document: selected, root });
-```
-
-Every LiveMap has canonical interaction storage from construction. An Echo map
-can hold local Descriptors independently of the authority interaction grant.
-Define actions on the map and pass `interactions` to activate a Document.
-
-```ts
-aggregate.actions.define("reveal", () => showPanel());
-const continuation = continue_document({
-  map: aggregate,
-  root,
-  interactions: {
-    dispatch: async (actionKey, payload) => dispatchDomainAction(actionKey, payload),
-    onFailure: reportInteractionFailure,
-  },
-});
-```
-
-Continuation uses `activate_interactions` to derive listeners from the canonical store.
+The attachment owner reports native status, realized revision and failure.
+Descendants and aliases can operate on their qualified subjects. Only the
+issued attachment owner can inspect the attachment lifecycle, reacquire the
+current root or dispose the attachment. A subject retired by replacement stays
+retired even when a successor uses the same native Element, path or name.
+Standalone `hsonLiveTree.fromHson` creates an independently owned graph with
+the same LiveTree prototype and no attachment lifecycle.
 
 ## Hosted continuation
 
@@ -123,7 +93,7 @@ needs those seed capabilities. Authority-projected completed Documents
 continue to carry their authorized resolved styles and Event descriptors.
 
 ```ts
-const continuation = await continue_hosted_document({
+const { tree, echo } = await continue_hosted_document({
   now,
   credential,
   transport,
@@ -131,24 +101,23 @@ const continuation = await continue_hosted_document({
   root: document.documentElement,
 });
 
-await continuation.tree.async.attrs.set("data-state", "accepted");
-await continuation.tree.async.css.global.sel("body").setProp("color", "navy");
-continuation.dispose();
-continuation.echo.dispose();
+await tree.currentRoot()!.async.attrs.set("data-state", "accepted");
+await tree.currentRoot()!.async.css.global.sel("body").setProp("color", "navy");
+tree.disposeAttachment();
+echo.dispose();
 ```
 
 Continuation internally reserves the exact root and prepares an unsynchronized
-Echo replica and projected document before reading the application's DOM. Its
-one-shot start then admits the existing DOM at the captured revision and binds
-Mirror before attaching and synchronizing Echo. Abandoning the internal
+Echo replica before reading the application's DOM. Its
+one-shot start then admits the existing DOM at the captured revision and realizes
+the verified replica graph before attaching and synchronizing Echo. Abandoning the internal
 preparation releases the root reservation and prepared Echo; the caller still
 owns the supplied transport. The public `continue_hosted_document` call composes
 these same stages without exposing the preparation controller. It
-resolves only when Echo is caught up and Mirror is active at the current map
+resolves only when Echo is caught up and the native realization is active at the current map
 revision. A confirmed cut keeps the adopted nodes in place, and connected
 moves can preserve their native identity. After a gap, current replacement can
-reconstruct received occurrences. An incompatible root epoch fails closed
-through existing Mirror continuity rules.
+reconstruct received occurrences. An incompatible root epoch expires its semantic occurrences.
 
 Hosted interactions activate after Echo catches up. The optional synchronous
 `registerActions` callback receives the composed client LiveMap's `actions`
@@ -170,11 +139,8 @@ const continuation = await continue_hosted_document({
 });
 ```
 
-The ordinary `continuation.tree.async` remains the hosted authoring interface.
-
-Its existing pessimistic authority, completion-revision, and convergence
-semantics are unchanged. `continuation.mirror` remains visible because
-authority success does not imply that every later DOM realization succeeds.
+Use the current subject’s `async` methods for supported governed edits. Echo
+completion and the LiveTree realized revision report separate outcomes.
 
 ## Exact admission and ownership
 
@@ -234,17 +200,16 @@ planning. This capability check does not narrow ordinary direct DOM projection;
 a canonical document can remain valid and directly realizable even when no
 lossless HTML-source realization exists.
 
-Any construction failure releases provisional mappings, identity claims,
-Mirror, interaction activation, and the active-root reservation. It leaves
-the DOM and canonical map untouched. A root can have only one active high-level
-continuation. `dispose()` is idempotent and removes continuation-owned
-interactions and Mirror propagation, but does not dispose the normal
-`LiveTree`, mutate the map or DOM, or remove browser-owned roots.
+Construction checks the selected Library and exact native ownership before
+publication. Failure releases provisional mappings, native resources and the
+reservation for the root. Disposal ends the attachment and retires its subject
+handles. It removes a freshly mounted presentation. Normal disposal of a
+qualified adopted presentation leaves the adopted material and its resulting
+static stylesheet in place. A known grant withdrawal removes the admitted
+output. Incomplete cleanup remains available for retry through the same owner.
 
-Hosted continuation creates and returns its managed Echo replica. Ownership of
-that Echo transfers to the caller. `continuation.dispose()` releases continuation,
-Mirror, and adoption resources; `continuation.echo.dispose()` separately releases
-the replica, retained client credential, session attachment, and map management.
+Explicit hosted continuation returns the prepared Echo alongside the tree.
+Dispose native ownership through the tree and the replica through Echo.
 
 ## Scoped and flat subject correspondence
 
@@ -253,9 +218,8 @@ topology, local names, and owned CSS with the realized graph. Echo verifies this
 evidence before continuation; disposal, recovery, scope changes, and retirement
 retain their authority and lifetime fences. Disposable SSR subject labels never
 become receiving QUID claims or authored names. Authored document and occurrence
-names remain separate occurrence namespaces. Hosted `continuation.map` inherits
-projected Echo's recursive optional navigation, for example
-`continuation.map.q("left")?.q("child")?.q("label")`. Each child remains
+names remain separate occurrence namespaces. Use the Echo Document for recursive optional navigation, for example
+`echo.doc.must("page").q("left")?.q("child")?.q("label")`. Each child remains
 read-only at every depth; ordinary projected Document commands keep their
 existing server-authorized pathways. A `.q()` child owns independent selection
 disposal, while `.at()` aliases share their anchor's family and namespace.
@@ -266,7 +230,7 @@ occurrences through movement. Current-cut replacement can retain the composed ma
 epoch and local state while retiring replaced projected occurrence evidence,
 including equal content. Fresh hosted reconstruction establishes fresh selection
 lifetimes; old selections never revive through restored paths or names.
-`continuation.dispose()` leaves its returned Echo owner alive. Separate Echo
+`tree.disposeAttachment()` leaves its returned Echo owner alive. Separate Echo
 disposal fences dependent QUAD reads, accessors, navigation and writes; selection
 `dispose()` remains available for cleanup.
 
