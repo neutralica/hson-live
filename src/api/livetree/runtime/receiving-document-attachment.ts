@@ -1,5 +1,6 @@
 import { is_Node, is_ordinary_element_node } from "../../../core/node-guards.js";
-import type { HsonNode } from "../../../core/types.js";
+import { STR_TAG, VAL_TAG } from "../../../core/constants.js";
+import type { HsonNode, Primitive, ReadonlyHsonNode } from "../../../core/types.js";
 import type { LiveMapDocumentBindingSource, LiveMapDocumentPath } from "../../../types/livemap.types.js";
 import {
   browser_parent_namespace_for_target, get_browser_plan_root, mark_runtime_infrastructure,
@@ -16,7 +17,7 @@ import type { InternalLiveMapAggregateAuthority, ReceivingDocumentHandoff } from
 import { append_document_path, find_document_node_path, resolve_document_path, validate_document_path } from "../../livemap/livemap.document.path.js";
 import {
   map_receiving_step_path, map_receiving_subject, type LocalDocumentConsequence, type ReceivingConsequenceBorrow, type ReceivingDocumentConsequence,
-  type ReceivingConsequence, type ReceivingDocumentVersion, type ReceivingPosition,
+  type ReceivingConsequence, type ReceivingDocumentVersion, type ReceivingGraphStep, type ReceivingPosition,
 } from "../../livemap/livemap.receiving-consequence.js";
 import { ensure_livemap_document_canonical_identity, register_livemap_receiving_native, type AttachDocumentCallback } from "../../livemap/livemap.document.registration.js";
 import { livemap_document_identity_quids, type LiveMapDocumentIdentityOverlay } from "../../livemap/livemap.document.identity.js";
@@ -132,6 +133,17 @@ function remap(plan: BrowserRealizationNode, keys: ReadonlyMap<HsonNode, HsonNod
     return plan.kind === "wrapper" ? { ...plan, children } : { ...plan, canonicalNode: canonicalNode ?? plan.canonicalNode, children };
   }
   return canonicalNode === undefined ? plan : { ...plan, canonicalNode };
+}
+
+function affectsEventSubjects(step: ReceivingGraphStep): boolean {
+  const effect = step.effect;
+  if (effect === undefined) return false;
+  if (effect.kind !== "replace") return true;
+  // A scalar slot cannot contain an Event subject or shift another slot.
+  const owner = step.owners?.[0];
+  const scalar = (edge: ReadonlyHsonNode | Primitive | undefined) =>
+    edge !== undefined && (!is_Node(edge) || edge.$_tag === STR_TAG || edge.$_tag === VAL_TAG);
+  return !scalar(owner?.before.edges[effect.index]) || !scalar(owner?.after.edges[effect.index]);
 }
 
 export class ReceivingDocumentAttachment {
@@ -775,7 +787,8 @@ export class ReceivingDocumentAttachment {
       if (change?.reset || change?.graph.some(step => step.effect?.kind === "replace-root")) this.retireDocumentListeners();
       attemptedRelease = true;
       this.releasePending();
-      const reconcileEvents = accepted.events !== undefined || accepted.kind === "cut" || structural;
+      const reconcileEvents = accepted.events !== undefined || accepted.kind === "cut"
+        || change?.graph.some(affectsEventSubjects) === true;
       const checkCss = this.options.qualifyResources(assertCurrent, {
         reconcileEvents, reconcileCss: reset || cssChanged,
         events: local?.descriptors ?? accepted.events?.after, css: change?.after?.css,

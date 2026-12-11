@@ -1,4 +1,4 @@
-import { hson } from "../../src/index.ts";
+import { hson, hsonLiveMap, hsonLiveTree } from "../../src/index.ts";
 import { project_livetree } from "../../src/api/livetree/creation/project-live-tree.ts";
 import { runtime_for_tree, subject_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 
@@ -8,8 +8,57 @@ import { internal_livemap_aggregate_authority } from "../../src/api/livemap/live
 import { render_portable_document_stylesheet_carriers } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from "../../src/internal/browser-realization/document-css-anchors.ts";
 import { get_el_for_node, get_node_for_dom } from "../../src/api/livetree/utils/node-map-helpers.ts";
+import { find_document_node_path } from "../../src/api/livemap/livemap.document.path.ts";
+import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+// Dirty editable state selects compound placement. A browser factory may
+// reenter while the incoming branch is still detached.
+export function compoundStagingDisplacement() {
+  const map = hsonLiveMap.create({ page: { document:
+    '<main <section id="owner" <span "base"/>/> <aside id="peer" <span "peer"/>/> <div id="editor" contenteditable="true"/>/>' } });
+  const page = map.doc.must("page");
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const doc = frame.contentDocument;
+  doc.open(); doc.write(page.render()); doc.close();
+  const tree = hsonLiveTree.attach(page, { adopt: doc.documentElement });
+  const owner = doc.querySelector("#owner"), peer = doc.querySelector("#peer"), editor = doc.querySelector("#editor");
+  const aggregate = internal_livemap_aggregate_authority(map);
+  const identity = aggregate.libraryBindings().find(binding => binding.name === "page").identity;
+  const root = aggregate.currentLocalDocument(identity).document.root;
+  const ownerPath = find_document_node_path(root, "document", get_node_for_dom(owner));
+  const create = doc.createElement, insert = owner.insertBefore;
+  const peerChild = peer.firstChild;
+  let connectedWrites = 0;
+  editor.textContent = "user draft";
+  doc.createElement = function (tag, ...args) {
+    const native = create.call(this, tag, ...args);
+    if (tag === "strong" && peer.firstChild === peerChild) peer.replaceChild(peerChild.cloneNode(true), peerChild);
+    return native;
+  };
+  owner.insertBefore = function (...args) {
+    connectedWrites++;
+    return insert.apply(this, args);
+  };
+  try {
+    const initial = map.rev;
+    const incoming = parse_authored_document_library('<strong id="incoming" "new"/>').root.$_content[0];
+    page.document.content.insert({ kind: "path", path: [...ownerPath, 0] }, 1, incoming);
+    assert(map.rev === initial + 1 && page.render().includes('id="incoming"'), "Semantic insertion was accepted");
+    assert(tree.realization.status === "failed" && tree.realization.realizedRevision === initial,
+      "Unrelated displacement leaves the preceding native revision");
+    assert(peer.firstChild !== peerChild && connectedWrites === 0 && !doc.querySelector("#incoming"),
+      "Compound staging verified the whole predecessor before a connected write");
+    assert(editor.textContent === "user draft", "Failed staging retains the browser-owned draft");
+    return true;
+  } finally {
+    doc.createElement = create;
+    owner.insertBefore = insert;
+    try { tree.disposeAttachment(); } finally { frame.remove(); }
+  }
+}
 
 // This observes the receiving map behind the same SSR mount exercised below.
 // Retain borrow handles only to check expiration, and record scalar observations.
