@@ -326,7 +326,7 @@ await check("aggregate reconcile restores the retained LiveMap and qualifies the
   server.dispose();
 });
 
-await check("a state-only aggregate snapshot preserves unchanged document identity and native resources", async () => {
+await check("a state-only snapshot preserves Document identity and qualifies native realization", async () => {
   install_fake_document();
   const map = make_map();
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });

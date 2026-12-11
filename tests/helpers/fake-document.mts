@@ -109,7 +109,7 @@ export class FakeElement extends FakeNode {
     if (index < 0 || node.parentNode !== null) throw new Error("Unexpected fake replacement.");
     this.childNodes.splice(index, 1, node);
     node.parentNode = this;
-    old.parentNode = undefined;
+    old.parentNode = null;
     return old;
   }
 

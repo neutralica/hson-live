@@ -276,18 +276,22 @@ draft.doc.must("page").graph(insert_item()); })();
   assert.deepEqual(published?.commit?.commit?.operations?.map((operation: { library: string }) => operation.library), ["state", "colors", "page"]);
   assert.deepEqual([published?.commit?.commit?.prevRev, published?.commit?.commit?.rev], [0, 1]);
   assert.equal(JSON.stringify(published).includes(QUID), false);
+  const initialMain = reflected_document_element(reflection).dom.el();
+  assert.ok(initialMain);
   const stateOnlyStarted = performance.now();
   await client.action("state.only");
   const stateOnlyMs = performance.now() - stateOnlyStarted;
   assert.equal(reflection.realization?.realizedRevision, 2);
   assert.equal(client.sync.appliedRev, 2);
   const reflectedMain = reflected_document_element(reflection);
+  assert.equal(reflectedMain.dom.el(), initialMain);
   const reflectedWrite = reflectedMain.async.attrs.set("title", "echoed");
   assert.equal(serverMap.doc.must("page").document.attrs.get({ kind: "path", path: [0, 0, 1, 0, 0] }, "title"), undefined);
   await wait_for_aggregate_revision(clientMap, 3);
   await reflectedWrite;
   assert.equal(serverMap.doc.must("page").document.attrs.get({ kind: "path", path: [0, 0, 1, 0, 0] }, "title"), "echoed");
   assert.equal(reflectedMain.attrs.get("title"), "echoed");
+  assert.equal(initialMain.getAttribute("title"), "echoed");
   assert.equal(reflection.realization?.realizedRevision, 3);
   const replacementRequest = JSON.parse(JSON.stringify({
     library: "page",
