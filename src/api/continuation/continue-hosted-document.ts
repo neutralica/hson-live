@@ -109,16 +109,18 @@ type HostedPeer<Result> = Readonly<{
   publish: (direct: ReceivingDocumentAttachment, dispose: () => void) => Result;
 }>;
 
-export function prepare_hosted_document_internal(options: HostedContinuationOptions): PreparedHostedDocument<HostedDocumentContinuation> {
+export function prepare_hosted_document_internal(
+  options: HostedContinuationOptions, browser?: HostedBrowser,
+): PreparedHostedDocument<HostedDocumentContinuation> {
   if (typeof options !== "object" || options === null) {
     throw new TypeError("Hosted document continuation options must be an object.");
   }
   return prepare_hosted_mount(options.root, () => prepare_rich_peer(options, (selected, map, echo) => ({
     explicit: { map, selected, activateEvents: activate_document_interactions_internal },
     exposeTree: construct_exact_runtime_livetree,
-    edits: current => attached_document_edits(selected, current, true),
+    ...(browser === undefined ? { edits: (current: Parameters<typeof attached_document_edits>[1]) => attached_document_edits(selected, current, true) } : {}),
     publish: (direct, dispose) => Object.freeze({ echo, tree: direct.ownTree(dispose) }),
-  })));
+  })), browser);
 }
 
 function prepare_rich_peer<Result>(
