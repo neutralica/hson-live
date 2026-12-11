@@ -1,9 +1,10 @@
+import { hsonLiveTree } from "../src/index.ts";
 // @hson-live-external-test
 import { body_root } from "./helpers/document-library.mts";
 import assert from "node:assert/strict";
 import { Hson, hson } from "../src/index.ts";
 import { is_Node } from "../src/core/node-guards.ts";
-import { hsonMirror } from "../src/api/mirror/mirror.facade.ts";
+
 import type { LiveTree } from "../src/api/livetree/livetree.ts";
 import type { DatasetMap } from "../src/api/livetree/managers/data-manager.ts";
 import { link_node_to_el, unlinkNode } from "../src/api/livetree/utils/node-map-helpers.ts";
@@ -34,8 +35,8 @@ const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "
 function fixture(bound: boolean, document = source) {
   const map = bound ? hson.liveMap.create({ page: { document, schema } }) : undefined;
   const doc = map?.doc.must("page");
-  const binding = doc === undefined ? undefined : hsonMirror(doc);
-  const tree = binding?.tree.find.must.byTag("main") ?? hson.liveTree.fromHson(document);
+  const binding = doc === undefined ? undefined : hsonLiveTree.attach(doc);
+  const tree = binding?.currentRoot()!.find.must.byTag("main") ?? hson.liveTree.fromHson(document);
   const subject = retained_subject(tree), quid = tree.quid;
   const element = new DatasetElement("main");
   element.attrs.set("hson:quid", quid);
@@ -49,7 +50,7 @@ function fixture(bound: boolean, document = source) {
   });
   const snapshot = () => ({
     node: tree.node, canonical: doc?.root(), attrs: [...element.attrs], writes: element.writes,
-    revision: map?.rev, sourceRevision: binding?.sourceRevision, publications: publications.length,
+    revision: map?.rev, sourceRevision: binding?.realization!.realizedRevision, publications: publications.length,
   });
   return {
     tree, element, map, doc, binding, publications, observed, snapshot,
@@ -57,9 +58,9 @@ function fixture(bound: boolean, document = source) {
       assert.equal(retained_subject(tree), subject);
       assert.equal(tree.quid, quid);
       assert.equal(tree.dom.el(), element);
-      if (binding !== undefined) assert.equal(binding.status, "active");
+      if (binding !== undefined) assert.equal(binding.realization!.status, "active");
     },
-    close() { stop?.(); binding?.dispose(); unlinkNode(subject); (binding?.tree ?? tree).remove(); },
+    close() { stop?.(); binding?.disposeAttachment(); unlinkNode(subject); (binding?.currentRoot()! ?? tree).remove(); },
   };
 }
 

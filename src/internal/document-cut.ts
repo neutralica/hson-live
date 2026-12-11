@@ -25,13 +25,22 @@ export function realize_captured_document(library: Readonly<{
   } catch (cause) {
     throw new DocumentSsrError("bootstrap", "The session document could not be decoded.", cause);
   }
-  const css = render_portable_document_stylesheet_carriers(decode_portable_document_stylesheet(library.css));
-  // Scoped capture supplies portable CSS labels and exact paths. The captured
-  // topology stays intact; only its correspondence feeds the HTML marker planner.
+  const { css, quads } = captured_document_presentation(library);
+  return realize_document(root, css, quads === undefined ? undefined : { quads }, observe);
+}
+
+/** Derive the exact managed styles and portable carriers emitted by Document rendering. @internal */
+export function captured_document_presentation(library: Readonly<{
+  css?: AuthorityProjectionSnapshot["libraries"][number]["css"];
+  quads?: PortableDocumentQuads;
+  scopes?: AuthorityProjectionSnapshot["libraries"][number]["scopes"];
+}>): Readonly<{ css: readonly string[]; quads?: PortableDocumentQuads }> {
+  const stylesheet = library.css;
+  const css = render_portable_document_stylesheet_carriers(decode_portable_document_stylesheet(stylesheet));
+  if (stylesheet === undefined || document_css_subject_identities(stylesheet, "inbound").length === 0) return { css };
   const quads = library.scopes === undefined ? library.quads
     : [...library.scopes.subjects].sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
-  return realize_document(root, css,
-    document_css_subject_identities(library.css!, "inbound").length ? { quads } : undefined, observe);
+  return { css, quads };
 }
 
 export function realize_document(root: HsonNode, css: readonly string[] = [],

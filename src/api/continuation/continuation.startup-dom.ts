@@ -1,6 +1,6 @@
 /** A bounded prepublication checkpoint of the selected native subtree. Recovery
  * may retire graph nodes, so rollback retains native objects independently of
- * Mirror correspondence. It never recreates an Element or a text node. */
+ * runtime correspondence. It never recreates an Element or a text node. */
 export function capture_startup_dom(root: Element): () => void {
   type Attempt = (complete: () => boolean, mutate: () => void) => void;
   const restore: Array<(attempt: Attempt) => void> = [];

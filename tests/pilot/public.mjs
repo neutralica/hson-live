@@ -24,7 +24,6 @@ export async function publicSurface() {
     "./livetree": "LiveTree",
     "./locus": "bind_locus_http",
     "./locus/node": "bind_node_locus_websocket",
-    "./mirror": "hsonMirror",
     "./number": "hsonCalc",
     "./ssr": "encode_ssr_bootstrap",
     "./transform": "hsonTransform",
@@ -63,7 +62,7 @@ export async function publicSurface() {
   }
   assert.equal(LiveTree, NarrowTree);
   assert.equal(Hson, NarrowHson);
-  for (const key of ["id", "classlist"]) {
+  for (const key of ["id", "classlist", "realization"]) {
     assert.equal(typeof Object.getOwnPropertyDescriptor(LiveTree.prototype, key)?.get, "function", key);
   }
 }

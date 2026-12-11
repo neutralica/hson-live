@@ -1,7 +1,8 @@
+import { hsonLiveTree } from "../../src/index.ts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
 import { body_root } from "../helpers/document-library.mts";
 import assert from "node:assert/strict";
-import { hsonLiveMap, hsonTransform, continue_document } from "../../src/index.ts";
+import { hsonLiveMap, hsonTransform } from "../../src/index.ts";
 import { LiveTree } from "../../src/api/livetree/livetree.ts";
 import { subject_for_tree, runtime_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 import { clone_node } from "../../src/core/clone-node.ts";
@@ -242,10 +243,10 @@ export function cut8_copy_cases(check: (name: string, run: () => void) => void):
       const map = hsonLiveMap.create({ page: { document: { $_tag: "_hson_root", $_content: [branch] } } });
       const html = new FakeElement("html"), head = new FakeElement("head"), body = new FakeElement("body");
       html.appendChild(head); html.appendChild(body); body.appendChild(root);
-      const continuation = continue_document({ map, root: html as unknown as Element });
-      const main = continuation.tree.find.must.byTag("main");
+      const continuation = hsonLiveTree.attach(map.doc.must("page"), { adopt: html as unknown as Element });
+      const main = continuation.currentRoot()!.find.must.byTag("main");
       try {
-        assert.equal(continuation.tree.dom.el(), html);
+        assert.equal(continuation.currentRoot()!.dom.el(), html);
         assert.equal(main.dom.el(), root);
         assert.ok(canonical_hson_graph_equal(main.node, branch));
         assert_style_fidelity(subject_for_tree(main));
@@ -255,7 +256,7 @@ export function cut8_copy_cases(check: (name: string, run: () => void) => void):
         assert_style_fidelity(subject_for_tree(main));
         assert.equal(subject_for_tree(main).$_meta, undefined, "continuation remains sparse");
       } finally {
-        continuation.dispose(); continuation.tree.remove();
+        continuation.disposeAttachment(); continuation.currentRoot()!.remove();
         if (documentDescriptor === undefined) Reflect.deleteProperty(globalThis, "document");
         else Object.defineProperty(globalThis, "document", documentDescriptor);
         if (nodeDescriptor === undefined) Reflect.deleteProperty(globalThis, "Node");

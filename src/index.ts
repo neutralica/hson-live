@@ -18,7 +18,6 @@ export {
   hsonLiveMap,
   hsonLiveTree,
   hsonLiveHost,
-  hsonMirror,
   hsonTransform,
   type HsonFacade,
 } from "./hson.js";
@@ -40,11 +39,9 @@ export type {
 } from "./core/errors.js";
 export type { HsonNumber } from "./api/transform/hson-number.js";
 
-export { continue_document } from "./api/continuation/continue-document.js";
 export { continue_hosted_document } from "./api/continuation/continue-hosted-document.lazy.js";
 export { DocumentContinuationError } from "./api/continuation/continuation.error.js";
 export type {
-  DocumentContinuation,
   HostedDocumentContinuation,
 } from "./api/continuation/continuation.types.js";
 
@@ -87,6 +84,8 @@ export type {
 } from "./api/ssr/index.js";
 
 export { LiveTree } from "./api/livetree/livetree.js";
+export type { LiveTreeAttachOptions } from "./api/livetree/attach-document.js";
+export type { LiveTreeRealization } from "./api/livetree/runtime/document-realization-owner.js";
 export { TreeSelector } from "./api/livetree/creation/tree-selector.js";
 export type {
   AsyncLiveTree,
@@ -151,14 +150,6 @@ export type {
   LiveMapDynamicLibrary,
   LiveMapKnownNames,
 } from "./types/livemap.types.js";
-
-export type { Mirror } from "./api/mirror/mirror.facade.js";
-export {
-  reflect_document,
-  type DocumentMirror,
-  type DocumentMirrorStatus,
-} from "./api/mirror/mirror.document.js";
-export { DocumentMirrorError } from "./api/mirror/mirror.document.error.js";
 
 export { EchoSyncError, EchoSessionError } from "./api/echo/echo.error.js";
 export type { EchoWebSocketLike, EchoWebSocketConstructor, EchoWebSocketTransport, EchoWebSocketTransportOptions } from "./api/echo/echo.websocket.js";

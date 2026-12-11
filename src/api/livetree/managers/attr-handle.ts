@@ -419,7 +419,7 @@ export function normalize_livetree_drop_names(tree: LiveTree, input: unknown, op
 }
 
 /** Pin standalone authority across input capture, native staging and recovery.
- * Bound mutations keep LiveMap's acceptance and Mirror's failure lifecycle. */
+ * Bound mutations keep LiveMap acceptance and independent realization failure. */
 function mutate_attrs<TTree extends LiveTree>(
   tree: TTree,
   apply: (node: HsonNode, assertCurrent: () => void) => TTree,
@@ -429,7 +429,7 @@ function mutate_attrs<TTree extends LiveTree>(
   const binding = document_binding_for_node(node);
   const assertCurrent = (): void => {
     if (active_subject_for_tree(tree) !== node || runtime_for_node(node) !== runtime
-      || document_binding_for_node(node) !== binding || get_el_for_node(node) !== element
+      || document_binding_for_node(node)?.owner !== binding?.owner || get_el_for_node(node) !== element
       || (element !== undefined && (get_node_for_el(element) !== node || get_dom_for_node(node) !== element))) {
       throw new Error("LiveTree attrs: subject or native correspondence changed during operation.");
     }

@@ -18,12 +18,12 @@ export async function hostedCssQueueRevocation({ session, endpoint, url }) {
   try {
     const root = frame.contentDocument.documentElement;
     c = await continue_hosted_document({ now: session.cut, credential: session.credential, transport: observed, root });
-    const css = c.tree.async.css.global, retained = css.sel('.revoked-browser');
+    const css = c.tree.currentRoot().async.css.global, retained = css.sel('.revoked-browser');
     const writes = Promise.allSettled(Array.from({ length: 4 }, () => css.edit(handle => {
       preparations++; handle.sel('.revoked-browser').setMany({ color: 'red', _hover: { color: 'blue' } });
     })));
-    c.dispose();
-    const native = root.outerHTML, browserRevisionBefore = c.map.rev, snapshot = c.map.css.snapshot();
+    c.tree.disposeAttachment();
+    const native = root.outerHTML, browserRevisionBefore = c.echo.doc.must("page").rev, snapshot = c.echo.doc.must("page").css.snapshot();
     const authority = internal_livemap_aggregate_authority(echo_map_internal(c.echo)), ledger = authority.identityEpoch().issued();
     const settled = await writes;
     const rejected = settled.filter(result => result.status === 'rejected').length;
@@ -31,10 +31,10 @@ export async function hostedCssQueueRevocation({ session, endpoint, url }) {
     assert(preparations === 0 && dispatches === 0, 'Revocation fences preparation and Echo dispatch');
     let retainedRejected = false; try { await retained.setMany({ color: 'purple' }); } catch { retainedRejected = true; }
     assert(retainedRejected && dispatches === 0, 'Retained browser handle cannot resume authoring');
-    const browserRevisionAfter = c.map.rev;
-    assert(browserRevisionAfter === browserRevisionBefore && c.map.css.snapshot() === snapshot, 'Revoked work publishes no CSS or revision');
+    const browserRevisionAfter = c.echo.doc.must("page").rev;
+    assert(browserRevisionAfter === browserRevisionBefore && c.echo.doc.must("page").css.snapshot() === snapshot, 'Revoked work publishes no CSS or revision');
     assert(authority.identityEpoch().issued() === ledger, 'Revoked work installs no identity issuance');
     assert(root.outerHTML === native, 'Revoked work leaves native realization unchanged after disposal');
     return { rejected, preparations, dispatches, browserRevisionBefore, browserRevisionAfter };
-  } finally { c?.dispose(); c?.echo.dispose(); transport.dispose(); frame.remove(); }
+  } finally { c?.tree.disposeAttachment(); c?.echo.dispose(); transport.dispose(); frame.remove(); }
 }

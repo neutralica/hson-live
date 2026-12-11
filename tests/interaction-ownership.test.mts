@@ -1,3 +1,4 @@
+import { hsonLiveTree } from "../src/index.ts";
 import { publish_test_stage, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
@@ -7,7 +8,7 @@ import { authority_definitions_from_map_fixture, authority_definition_from_fixtu
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import assert from "node:assert/strict";
-import { Hson, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, replace_interaction, type HsonSchema, type InteractionDescriptor, type InteractionListener, type LiveMap } from "../src/index.ts";
+import { Hson, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, replace_interaction, type HsonSchema, type InteractionDescriptor, type InteractionListener, type LiveMap } from "../src/index.ts";
 import { compose_client_portable_aggregate_internal } from "./helpers/client-projection.mts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
@@ -87,7 +88,7 @@ await test("Interaction ownership survives graph edits, replay and local element
   function mirror_document(map: LiveMap, name: string) {
     const library = map.doc.must(name);
     if (library.mode !== "document") throw new Error(`Expected document Library ${JSON.stringify(name)}.`);
-    return hsonMirror(library);
+    return hsonLiveTree.attach(library);
   }
 
   function paths(map: ReturnType<typeof setup>["client"]): Record<string, readonly number[]> {
@@ -153,15 +154,15 @@ await test("Interaction ownership survives graph edits, replay and local element
     assert.equal(client.rev, beforeRejected);
     assert.deepEqual(ids(client), ["local"]);
     const reflection = mirror_document(client, "panel");
-    const subject = reflection.tree.find.must.byTag("button");
+    const subject = reflection.currentRoot()!.find.must.byTag("button");
     const target = new EventTarget();
     link_node_to_el(retained_subject(subject), target as unknown as Element);
     let calls = 0;
     client.actions.define("run", () => { calls += 1; });
-    const dispose = activate_interactions({ map: client, tree: reflection.tree, document: "panel" });
+    const dispose = activate_interactions({ map: client, tree: reflection.currentRoot()!, document: "panel" });
     target.dispatchEvent(new Event("click"));
     assert.equal(calls, 1);
-    dispose(); reflection.dispose(); replica.dispose();
+    dispose(); reflection.disposeAttachment(); replica.dispose();
     process.stdout.write(`ok - local authoring with shared feature ${sharedFeature ? "present" : "absent"}\n`);
   }
 
@@ -172,12 +173,12 @@ await test("Interaction ownership survives graph edits, replay and local element
     const panelMirror = mirror_document(client, "panel");
     const pageTarget = new EventTarget();
     const panelTarget = new EventTarget();
-    link_node_to_el(retained_subject(pageMirror.tree.find.must.byTag("button")), pageTarget as unknown as Element);
-    link_node_to_el(retained_subject(panelMirror.tree.find.must.byTag("button")), panelTarget as unknown as Element);
+    link_node_to_el(retained_subject(pageMirror.currentRoot()!.find.must.byTag("button")), pageTarget as unknown as Element);
+    link_node_to_el(retained_subject(panelMirror.currentRoot()!.find.must.byTag("button")), panelTarget as unknown as Element);
     const calls: string[] = [];
     for (const name of ["shared", "next", "local"]) client.actions.define(name, () => { calls.push(name); });
-    const disposePage = activate_interactions({ map: client, tree: pageMirror.tree, document: "page" });
-    const disposePanel = activate_interactions({ map: client, tree: panelMirror.tree, document: "panel" });
+    const disposePage = activate_interactions({ map: client, tree: pageMirror.currentRoot()!, document: "page" });
+    const disposePanel = activate_interactions({ map: client, tree: panelMirror.currentRoot()!, document: "panel" });
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["shared", "local"]);
@@ -192,7 +193,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["shared", "local", "shared", "next"]);
-    disposePanel(); disposePage(); panelMirror.dispose(); pageMirror.dispose(); replica.dispose();
+    disposePanel(); disposePage(); panelMirror.disposeAttachment(); pageMirror.disposeAttachment(); replica.dispose();
     process.stdout.write("ok - shared replay merges S prime with retained L and preserves local once\n");
   }
 
@@ -231,12 +232,12 @@ await test("Interaction ownership survives graph edits, replay and local element
     const panelMirror = mirror_document(client, "panel");
     const pageTarget = new EventTarget();
     const panelTarget = new EventTarget();
-    link_node_to_el(retained_subject(pageMirror.tree.find.must.byTag("button")), pageTarget as unknown as Element);
-    link_node_to_el(retained_subject(panelMirror.tree.find.must.byTag("button")), panelTarget as unknown as Element);
+    link_node_to_el(retained_subject(pageMirror.currentRoot()!.find.must.byTag("button")), pageTarget as unknown as Element);
+    link_node_to_el(retained_subject(panelMirror.currentRoot()!.find.must.byTag("button")), panelTarget as unknown as Element);
     const calls: string[] = [];
     for (const name of ["shared", "next", "local"]) client.actions.define(name, () => { calls.push(name); });
-    const disposePage = activate_interactions({ map: client, tree: pageMirror.tree, document: "page" });
-    const disposePanel = activate_interactions({ map: client, tree: panelMirror.tree, document: "panel" });
+    const disposePage = activate_interactions({ map: client, tree: pageMirror.currentRoot()!, document: "page" });
+    const disposePanel = activate_interactions({ map: client, tree: panelMirror.currentRoot()!, document: "panel" });
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["local"]);
     replace_interaction(authority, descriptor("shared", "page", "next"));
@@ -249,7 +250,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["local", "next"]);
-    disposePanel(); disposePage(); panelMirror.dispose(); pageMirror.dispose(); replica.dispose();
+    disposePanel(); disposePage(); panelMirror.disposeAttachment(); pageMirror.disposeAttachment(); replica.dispose();
     process.stdout.write("ok - reconcile replaces S and retains L, local CSS, identity and once\n");
   }
 
@@ -261,12 +262,12 @@ await test("Interaction ownership survives graph edits, replay and local element
     const panelMirror = mirror_document(client, "panel");
     const pageTarget = new EventTarget();
     const panelTarget = new EventTarget();
-    link_node_to_el(retained_subject(pageMirror.tree.find.must.byTag("button")), pageTarget as unknown as Element);
-    link_node_to_el(retained_subject(panelMirror.tree.find.must.byTag("button")), panelTarget as unknown as Element);
+    link_node_to_el(retained_subject(pageMirror.currentRoot()!.find.must.byTag("button")), pageTarget as unknown as Element);
+    link_node_to_el(retained_subject(panelMirror.currentRoot()!.find.must.byTag("button")), panelTarget as unknown as Element);
     const calls: string[] = [];
     for (const name of ["shared", "next", "local", "local-next"]) client.actions.define(name, () => { calls.push(name); });
-    const disposePage = activate_interactions({ map: client, tree: pageMirror.tree, document: "page" });
-    const disposePanel = activate_interactions({ map: client, tree: panelMirror.tree, document: "panel" });
+    const disposePage = activate_interactions({ map: client, tree: pageMirror.currentRoot()!, document: "page" });
+    const disposePanel = activate_interactions({ map: client, tree: panelMirror.currentRoot()!, document: "panel" });
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["shared", "local", "local-next"]);
@@ -285,7 +286,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["shared", "local", "local-next", "next"]);
-    disposePanel(); disposePage(); panelMirror.dispose(); pageMirror.dispose(); replica.dispose();
+    disposePanel(); disposePage(); panelMirror.disposeAttachment(); pageMirror.disposeAttachment(); replica.dispose();
     process.stdout.write("ok - feature revocation and regrant retain local capability and listeners\n");
   }
 
@@ -297,13 +298,13 @@ await test("Interaction ownership survives graph edits, replay and local element
     const panelMirror = mirror_document(client, "panel");
     const pageTarget = new EventTarget();
     const panelTarget = new EventTarget();
-    link_node_to_el(retained_subject(pageMirror.tree.find.must.byTag("button")), pageTarget as unknown as Element);
-    link_node_to_el(retained_subject(panelMirror.tree.find.must.byTag("button")), panelTarget as unknown as Element);
+    link_node_to_el(retained_subject(pageMirror.currentRoot()!.find.must.byTag("button")), pageTarget as unknown as Element);
+    link_node_to_el(retained_subject(panelMirror.currentRoot()!.find.must.byTag("button")), panelTarget as unknown as Element);
     let shared = 0, localCalls = 0;
     client.actions.define("shared", () => { shared += 1; });
     client.actions.define("local", () => { localCalls += 1; });
-    const disposePage = activate_interactions({ map: client, tree: pageMirror.tree, document: "page" });
-    const disposePanel = activate_interactions({ map: client, tree: panelMirror.tree, document: "panel" });
+    const disposePage = activate_interactions({ map: client, tree: pageMirror.currentRoot()!, document: "page" });
+    const disposePanel = activate_interactions({ map: client, tree: panelMirror.currentRoot()!, document: "panel" });
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
     replica.restoreHosted(await projected_snapshot(authority, false, []));
@@ -312,7 +313,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual([shared, localCalls], [1, 2]);
-    disposePanel(); disposePage(); panelMirror.dispose(); pageMirror.dispose(); replica.dispose();
+    disposePanel(); disposePage(); panelMirror.disposeAttachment(); pageMirror.disposeAttachment(); replica.dispose();
     process.stdout.write("ok - shared scope removal retires shared listener but retains local descriptor\n");
   }
 
@@ -337,10 +338,10 @@ await test("Interaction ownership survives graph edits, replay and local element
     assert.equal(replica.clientProjection()?.registry.digest, digest);
     const reflection = mirror_document(client, "panel");
     const target = new EventTarget();
-    link_node_to_el(retained_subject(reflection.tree.find.must.byTag("button")), target as unknown as Element);
+    link_node_to_el(retained_subject(reflection.currentRoot()!.find.must.byTag("button")), target as unknown as Element);
     let calls = 0;
     client.actions.define("run", () => { calls += 1; });
-    const dispose = activate_interactions({ map: client, tree: reflection.tree, document: "panel" });
+    const dispose = activate_interactions({ map: client, tree: reflection.currentRoot()!, document: "panel" });
     target.dispatchEvent(new Event("click"));
     // A local initializer leaving scope does not remove its already installed Library.
     replica.restoreHosted(initial);
@@ -349,7 +350,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     assert.deepEqual(ids(client), ["late-local"]);
     target.dispatchEvent(new Event("click"));
     assert.equal(calls, 2);
-    dispose(); reflection.dispose(); replica.dispose();
+    dispose(); reflection.disposeAttachment(); replica.dispose();
     process.stdout.write("ok - late local initializer and repeated scope admission retain descriptor/listener\n");
   }
 
@@ -384,13 +385,13 @@ await test("Interaction ownership survives graph edits, replay and local element
     const panelMirror = mirror_document(client, "panel");
     const pageTarget = new EventTarget();
     const panelTarget = new EventTarget();
-    link_node_to_el(retained_subject(pageMirror.tree.find.must.byTag("button")), pageTarget as unknown as Element);
-    link_node_to_el(retained_subject(panelMirror.tree.find.must.byTag("button")), panelTarget as unknown as Element);
+    link_node_to_el(retained_subject(pageMirror.currentRoot()!.find.must.byTag("button")), pageTarget as unknown as Element);
+    link_node_to_el(retained_subject(panelMirror.currentRoot()!.find.must.byTag("button")), panelTarget as unknown as Element);
     const calls: string[] = [];
     for (const name of ["shared-browser", "local-browser"]) client.actions.define(name, () => { calls.push(name); });
     const dispatch = async (key: string) => { calls.push(key); };
-    const disposePage = activate_interactions({ map: client, tree: pageMirror.tree, document: "page", dispatch });
-    const disposePanel = activate_interactions({ map: client, tree: panelMirror.tree, document: "panel", dispatch });
+    const disposePage = activate_interactions({ map: client, tree: pageMirror.currentRoot()!, document: "page", dispatch });
+    const disposePanel = activate_interactions({ map: client, tree: panelMirror.currentRoot()!, document: "panel", dispatch });
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["shared-browser", "save", "local-browser", "save"]);
@@ -408,7 +409,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     const denied = await echo.action("save");
     assert.equal(denied.type, "error");
     assert.equal(executed, 0);
-    echo.dispose(); locus.dispose(); disposePanel(); disposePage(); panelMirror.dispose(); pageMirror.dispose();
+    echo.dispose(); locus.dispose(); disposePanel(); disposePage(); panelMirror.disposeAttachment(); pageMirror.disposeAttachment();
     process.stdout.write("ok - all ownership/kind combinations dispatch and Locus authorization is independent\n");
   }
 
@@ -434,11 +435,11 @@ await test("Interaction ownership survives graph edits, replay and local element
     const panel = echo.doc.must("panel");
     const reflection = mirror_document(echo_map_internal(echo), "panel");
     const target = new EventTarget();
-    link_node_to_el(retained_subject(reflection.tree.find.must.byTag("button")), target as unknown as Element);
+    link_node_to_el(retained_subject(reflection.currentRoot()!.find.must.byTag("button")), target as unknown as Element);
     let calls = 0;
     const map = echo_map_internal(echo);
     map.actions.define("run", () => { calls += 1; });
-    const dispose = activate_interactions({ map, tree: reflection.tree, document: "panel" });
+    const dispose = activate_interactions({ map, tree: reflection.currentRoot()!, document: "panel" });
     target.dispatchEvent(new Event("click"));
     echo.disconnect();
     detach();
@@ -456,7 +457,7 @@ await test("Interaction ownership survives graph edits, replay and local element
     assert.deepEqual(ids(echo_map_internal(echo)), ["local-only"]);
     target.dispatchEvent(new Event("click"));
     assert.equal(calls, 3);
-    dispose(); reflection.dispose(); echo.dispose(); detach(); locus.dispose();
+    dispose(); reflection.disposeAttachment(); echo.dispose(); detach(); locus.dispose();
     process.stdout.write("ok - local interactions survive a changed grant at the same authority revision\n");
   }
 

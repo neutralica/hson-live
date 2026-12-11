@@ -287,6 +287,7 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
       const reduced = await evaluate('hostedReduced()');
       assert.ok(['failed', 'disposed'].includes(reduced?.[0]) && reduced?.[1] === 'active', 'Missing projection reduction observations');
       console.log('Chrome projection reduction passed');
+      assert.equal(await evaluate('hostedPrepareRevocation()'), true);
       page.owners[1].revoke();
       assert.deepEqual(await evaluate('hostedRevoked()'), { clicks: 1, carriers: 0 });
       console.log('Chrome revocation passed');

@@ -96,7 +96,7 @@ import {
   prepare_document_graph_operation,
 } from "./livemap.document.mutation.js";
 import { LiveMapDocumentPathError, document_path_effect_for_graph_operation, document_path_equal, resolve_document_path, transform_document_path, validate_document_path } from "./livemap.document.path.js";
-import { preflight_livemap_document_identity_replay, livemap_document_identity_quid_unavailable } from "./livemap.document.registration.js";
+import { livemap_document_identity_quid_unavailable } from "./livemap.document.registration.js";
 import {
   clone_live_root,
   overwrite_hson_node,
@@ -471,8 +471,43 @@ function make_livemap_registry_engine(
   }> | undefined;
   let clientManagementOwner: object | undefined;
   const receivingObservers = new Set<ReceivingConsequenceObserver>();
+  const localDocumentObservers = new Map<LiveMapLibraryIdentity, ReceivingConsequenceObserver>();
 
-  function receiving_position(composition: NonNullable<typeof clientComposition>): ReceivingPosition {
+  function local_document_position(identity: LiveMapLibraryIdentity, revision = mapRevision): ReceivingPosition {
+    return { generation: identity, revision, mapRevision: revision };
+  }
+
+  function local_document_version(identity: LiveMapLibraryIdentity): ReceivingDocumentVersion | undefined {
+    const binding = libraryRegistry.binding(identity);
+    return binding?.mode === "document" && !clientComposition?.projected.has(identity)
+      ? receiving_document_version(binding) : undefined;
+  }
+
+  function local_document_events(name: string): readonly import("../../core/ordered-projected-value.js").OrderedProjectedValue[] {
+    return systemState === undefined ? [] : partition_interaction_descriptors(interaction_descriptors_from_graph(systemState.root),
+      selected => selected === name ? "local" : undefined).local;
+  }
+
+  function publish_local_document(identity: LiveMapLibraryIdentity, document: ReceivingDocumentConsequence,
+    before: ReceivingPosition, revision: number, kind: "update" | "cut", events: ReceivingConsequence["events"],
+    expectedEvents: readonly import("../../core/ordered-projected-value.js").OrderedProjectedValue[]): void {
+    const observer = localDocumentObservers.get(identity);
+    if (observer === undefined) return;
+    const after = local_document_position(identity, revision);
+    const expected = document.after;
+    const assertCurrent = () => {
+      const current = local_document_version(identity);
+      if (current?.root !== expected?.root || current?.overlay !== expected?.overlay
+        || current?.css !== expected?.css || localDocumentObservers.get(identity) !== observer
+        || (mapRevision !== revision && expected !== undefined && !ordered_projected_value_equal(
+          ordered_projected_array(expectedEvents), ordered_projected_array(local_document_events(expected.binding.name))))) {
+        throw new Error("Accepted local Document realization was superseded.");
+      }
+    };
+    deliver_receiving_consequence(observer, { owner: aggregateAuthority, kind, before, after, documents: [document], events }, assertCurrent);
+  }
+
+  function receiving_position(composition: NonNullable<typeof clientComposition>): ReceivingPosition & { authority: HostedAuthorityFence; registryDigest: string } {
     return Object.freeze({ generation: composition, authority: composition.authority, revision: composition.revision,
       mapRevision, registryDigest: composition.registry.digest });
   }
@@ -1155,13 +1190,16 @@ function make_livemap_registry_engine(
     let stagedIssuedLedger = mapIdentityEpoch.issued();
     const operations: LiveMapAggregateOperation[] = [];
     const observingReceiving = receiving !== undefined && receivingObservers.size > 0;
-    const receivingGraph = observingReceiving ? new Map<LiveMapLibraryIdentity, ReceivingGraphStep[]>() : undefined;
-    const receivingCss = observingReceiving ? new Map<LiveMapLibraryIdentity, ReceivingCssStep[]>() : undefined;
+    const observingLocal = localDocumentObservers.size !== 0;
+    const receivingGraph = observingReceiving || observingLocal ? new Map<LiveMapLibraryIdentity, ReceivingGraphStep[]>() : undefined;
+    const receivingCss = observingReceiving || observingLocal ? new Map<LiveMapLibraryIdentity, ReceivingCssStep[]>() : undefined;
     let receivingEvents: ReceivingConsequence["events"];
+    let localEvents: ReceivingConsequence["events"];
+    let publishLocal: (() => void) | undefined;
     let publishReceiving: (() => void) | undefined;
     const recordReceivingGraph = (identity: LiveMapLibraryIdentity, operation: import("./livemap.document.lineage.js").DocumentGraphOp,
       before: HsonNode, after: HsonNode): void => {
-      if (receivingGraph === undefined) return;
+      if (receivingGraph === undefined || !observingReceiving && !localDocumentObservers.has(identity)) return;
       const steps = receivingGraph.get(identity) ?? [];
       if (!receivingGraph.has(identity)) receivingGraph.set(identity, steps);
       steps.push(receiving_graph_step(submittedIndex ?? operations.length, operation,
@@ -1169,7 +1207,8 @@ function make_livemap_registry_engine(
     };
     const recordReceivingCss = (identity: LiveMapLibraryIdentity, index: number | undefined,
       before: ReturnType<typeof stylesheet>, after: ReturnType<typeof stylesheet>): void => {
-      if (receivingCss === undefined || portable_document_stylesheet_equal(before, after)) return;
+      if (receivingCss === undefined || !observingReceiving && !localDocumentObservers.has(identity)
+        || portable_document_stylesheet_equal(before, after)) return;
       const steps = receivingCss.get(identity) ?? [];
       if (!receivingCss.has(identity)) receivingCss.set(identity, steps);
       steps.push(Object.freeze({ index, before, after }));
@@ -1933,6 +1972,10 @@ function make_livemap_registry_engine(
           catch (cause) { with_livemap_replay_operation_index(candidate_source(target, ["descriptors", index]), () => { throw cause; }); }
         }
         if (descriptors === undefined) throw new Error("Canonical interaction descriptors are unavailable.");
+        if (observingLocal) localEvents = {
+          before: interaction_descriptors_from_graph(systemCandidate.system.root),
+          after: interaction_descriptors_from_graph(systemCandidate.root),
+        };
         if (clientComposition !== undefined) {
           const classify = (name: string): "shared" | "local" | undefined => {
             const binding = libraryRegistry.namedBinding(name);
@@ -2112,12 +2155,6 @@ function make_livemap_registry_engine(
       aggregateByDocumentCommit.set(documentCommit, commit);
     }
     if (documentCommits.size > 0) documentCommitByAggregate.set(commit, documentCommits);
-    const replayReservations: import("./livemap.document.registration.js").LiveMapDocumentIdentityCommitReservation[] = [];
-    const releaseReplay = () => {
-      const errors: unknown[] = [];
-      for (const reservation of replayReservations.splice(0)) try { reservation.release(); } catch (error) { errors.push(error); }
-      if (errors.length) throw new AggregateError(errors, "Receiving identity reservation cleanup failed.");
-    };
     let publishRetirement: (() => void) | undefined;
     let publicationQueued = false;
     const prepared = transitionController.prepareAuthority({
@@ -2148,21 +2185,17 @@ function make_livemap_registry_engine(
       install: () => {
         // A reservation retains the candidate, not a revoked management grant.
         assertManagementCurrent?.();
-        try {
-          for (const identity of receivingFlat.keys()) {
-            const documentCommit = documentCommits.get(identity);
-            if (documentCommit !== undefined) {
-              const reservation = preflight_livemap_document_identity_replay(identity, documentCommit);
-              if (reservation !== undefined) replayReservations.push(reservation);
-            }
-          }
-          assertPreparationCurrent();
-        } catch (cause) { releaseReplay(); throw cause; }
+        assertPreparationCurrent();
         const previous = observingReceiving ? receiving_position(receivingComposition!) : undefined;
         const beforeDocuments = previous === undefined ? [] : [...receivingComposition!.bindings.values()]
           .filter(binding => binding.mode === "document" && (candidates.has(binding.identity as LiveMapLibraryIdentity)
             || cssCandidates?.has(binding.identity as LiveMapLibraryIdentity)))
           .map(receiving_document_version);
+        const localBefore = [...localDocumentObservers.keys()].flatMap(identity => {
+          if (!candidates.has(identity) && !cssCandidates?.has(identity) && localEvents === undefined) return [];
+          const version = local_document_version(identity);
+          return version === undefined ? [] : [{ identity, version }];
+        });
         if (resetsIdentityEpoch) mapIdentityEpoch.replace(afterActive.keys());
         else mapIdentityEpoch.install(nextLedger!);
         for (const candidate of candidates.values()) {
@@ -2206,6 +2239,23 @@ function make_livemap_registry_engine(
           clientComposition = Object.freeze({ ...clientComposition, revision: receivingRevision });
         }
         documentStateByAggregate.set(commit, capture_observed_documents());
+        const localChanges = localBefore.flatMap(({ identity, version }) => {
+          const after = local_document_version(identity);
+          if (after === undefined) return [];
+          const change: ReceivingDocumentConsequence = {
+            before: version, after, graph: [...receivingGraph?.get(identity) ?? []], css: [...receivingCss?.get(identity) ?? []],
+            ...(resetsIdentityEpoch ? { reset: true as const } : {}),
+          };
+          return [{ identity, change, events: local_document_events(after.binding.name) }];
+        });
+        if (localChanges.length !== 0) publishLocal = () => {
+          for (const { identity, change, events } of localChanges) {
+            try {
+              publish_local_document(identity, change, local_document_position(identity, commit.prevRev),
+                commit.rev, "update", localEvents, events);
+            } catch (cause) { report_livemap_observer_failure("commit", cause); }
+          }
+        };
         if (previous !== undefined && receiving !== undefined) {
           const documents = beforeDocuments.map(before => {
             const identity = before.binding.identity as LiveMapLibraryIdentity;
@@ -2226,6 +2276,8 @@ function make_livemap_registry_engine(
             aggregateAcceptedTransitions += 1;
             aggregatePublications += 1;
             publishRetirement?.();
+            publishLocal?.();
+            publishLocal = undefined;
             deliver_livemap_observers(aggregateWatches, watch => {
               if (!acceptedCommit.operations.some((operation) => (
                 operation.target.library === watch.library && paths_overlap(watch.path, operation.target.path)
@@ -2255,7 +2307,6 @@ function make_livemap_registry_engine(
           } finally {
             publishReceiving = undefined;
             documentStateByAggregate.delete(acceptedCommit);
-            releaseReplay();
           }
         });
       },
@@ -4242,6 +4293,29 @@ function make_livemap_registry_engine(
       const binding = composition?.bindings.get(name);
       if (composition === undefined || clientManagementOwner === undefined || binding?.mode !== "document") return undefined;
       return { position: receiving_position(composition), document: receiving_document_version(binding) };
+    },
+    currentLocalDocument: identity => {
+      const document = local_document_version(identity);
+      return document === undefined ? undefined : { position: local_document_position(identity), document };
+    },
+    observeLocalDocument: (identity, observer) => {
+      if (localDocumentObservers.has(identity) || local_document_version(identity) === undefined) {
+        throw new Error("Local Document realization authority is unavailable.");
+      }
+      localDocumentObservers.set(identity, observer);
+      const restore = (event: LiveMapAggregateRestore): void => {
+        if (!event.libraries.includes(identity) || mapRevision !== event.revision) return;
+        const after = local_document_version(identity);
+        if (after === undefined) return;
+        publish_local_document(identity, { after, reset: true, graph: [], css: [] },
+          local_document_position(identity, event.previousRevision), event.revision, "cut", undefined,
+          local_document_events(after.binding.name));
+      };
+      const offRestore = subscribe(aggregateRestoreObservers, restore, identity);
+      return () => {
+        offRestore();
+        if (localDocumentObservers.get(identity) === observer) localDocumentObservers.delete(identity);
+      };
     },
     observeReceivingConsequences: observer => {
       receivingObservers.add(observer);

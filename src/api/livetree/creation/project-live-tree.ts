@@ -33,16 +33,6 @@ export function project_livetree(
   return project_with_authority(node, parentNs, runtime, ownerDocument, identityAuthority);
 }
 
-/** Project one Mirror-owned subtree without minting missing QUIDs. @internal */
-export function project_linked_livetree(
-  node: HsonNode | Primitive,
-  parentNs: BrowserNamespace,
-  runtime: LiveTreeRuntime,
-  ownerDocument: Document,
-): Node {
-  return project_with_authority(node, parentNs, runtime, ownerDocument, "linked");
-}
-
 function project_with_authority(
   node: HsonNode | Primitive,
   parentNs: BrowserNamespace,

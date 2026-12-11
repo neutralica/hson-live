@@ -7,7 +7,6 @@ import { hsonCalc } from "./api/transform/hson-calc.js";
 import { hsonLiveMap } from "./api/livemap/livemap.public.js";
 import { hsonLiveTree } from "./api/livetree/livetree.facade.js";
 import { hsonLiveHost } from "./api/livehost/livehost.facade.js";
-import { hsonMirror } from "./api/mirror/mirror.facade.js";
 import type {
   HsonTransformSource,
   BinaryDecodeOptions,
@@ -19,7 +18,6 @@ export {
   hsonLiveMap,
   hsonLiveTree,
   hsonLiveHost,
-  hsonMirror,
   hsonTransform,
   hsonCalc,
 };
@@ -59,7 +57,6 @@ export interface HsonFacade {
   readonly liveMap: typeof hsonLiveMap;
   readonly liveTree: typeof hsonLiveTree;
   readonly liveHost: typeof hsonLiveHost;
-  readonly mirror: typeof hsonMirror;
 }
 
 export const hson: HsonFacade = Object.freeze({
@@ -76,5 +73,4 @@ export const hson: HsonFacade = Object.freeze({
   liveTree: hsonLiveTree,
   liveHost: hsonLiveHost,
 
-  mirror: hsonMirror,
 });

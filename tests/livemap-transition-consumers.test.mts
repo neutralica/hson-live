@@ -1,6 +1,7 @@
+import { hsonLiveTree } from "../src/index.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hsonLiveMap, hsonMirror } from "../src/index.ts";
+import { hsonLiveMap } from "../src/index.ts";
 import type { PreparedLiveMapAuthorityTransition } from "../src/api/livemap/livemap.authority.ts";
 import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
 import { livemap_document_observation_evidence } from "../src/api/livemap/livemap.document.capture.ts";
@@ -52,7 +53,7 @@ test("Mirror consumes structural identity evidence at each observed commit", () 
     const subject = page.q("main");
     assert.ok(subject);
     const path = subject.path();
-    const mirror = hsonMirror(page);
+    const mirror = hsonLiveTree.attach(page);
     const revisions: number[] = [];
     const stopObserving = page.commits.observe(observation => {
       if (observation.kind === "commit") revisions.push(observation.commit.rev);
@@ -69,13 +70,13 @@ test("Mirror consumes structural identity evidence at each observed commit", () 
       assert.deepEqual(revisions, [1, 2]);
       assert.deepEqual(page.q("one")?.path(), [1, 0, 0]);
       assert.deepEqual(page.q("two")?.path(), [1, 0, 1]);
-      assert.equal(mirror.failure, undefined);
-      assert.equal(mirror.status, "active");
-      assert.equal(mirror.sourceRevision, 2);
+      assert.equal(mirror.realization!.failure, undefined);
+      assert.equal(mirror.realization!.status, "active");
+      assert.equal(mirror.realization!.realizedRevision, 2);
     } finally {
       stopWatching();
       stopObserving();
-      mirror.dispose();
+      mirror.disposeAttachment();
     }
   }
 });
@@ -85,8 +86,8 @@ test("Mirror keeps a synchronous local identity across pending attribute observa
     state: { json: { count: 0 } },
     page: { document: '<main id="main" <a id="one"/>/>' },
   });
-  const page = map.doc.must("page"), mirror = hsonMirror(page);
-  const anchor = mirror.tree.find.byId("one");
+  const page = map.doc.must("page"), mirror = hsonLiveTree.attach(page);
+  const anchor = mirror.currentRoot()!.find.byId("one");
   assert.ok(anchor);
   let quid: string | undefined;
   const stop = map.data.must("state").at(["count"]).watch(count => {
@@ -103,9 +104,9 @@ test("Mirror keeps a synchronous local identity across pending attribute observa
     });
     assert.ok(quid);
     assert.equal(anchor.quid, quid);
-    assert.equal(mirror.failure, undefined);
-    assert.equal(mirror.sourceRevision, 2);
-  } finally { stop(); mirror.dispose(); }
+    assert.equal(mirror.realization!.failure, undefined);
+    assert.equal(mirror.realization!.realizedRevision, 2);
+  } finally { stop(); mirror.disposeAttachment(); }
 });
 
 test("Locus requests the bounded publication while the candidate is pending", async () => {

@@ -1,10 +1,11 @@
+import { hsonLiveTree } from "../src/index.ts";
 import { open_test_ordinary_receiver, publish_test_writes, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { assign_hson_node_quid } from "../src/core/hson-node-quid.ts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 // @hson-live-external-test
 import assert from "node:assert/strict";
-import { Hson, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, replace_interaction, type InteractionDescriptor, type LocalBehaviorContext } from "../src/index.ts";
+import { Hson, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, replace_interaction, type InteractionDescriptor, type LocalBehaviorContext } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_portable_aggregate_commit } from "../src/api/livemap/livemap.hosted.ts";
 import { make_livemap_client_composition_from_portable_aggregate_internal } from "../src/api/livemap/livemap.libraries.ts";
@@ -65,14 +66,14 @@ await test("Interaction subject paths and listener placement validation", async 
     add_interaction(map, descriptor("b", [0, 0, 1, 0, 0, 0, 1]));
     const authority = internal_livemap_aggregate_authority(map);
     const library = authority.libraries()[0]!;
-    const reflection = hsonMirror(map.doc.must("page"));
-    project_livetree(retained_subject(reflection.tree));
-    const localSubject = reflection.tree.find.must.byQuid("000007102");
+    const reflection = hsonLiveTree.attach(map.doc.must("page"));
+    project_livetree(retained_subject(reflection.currentRoot()!));
+    const localSubject = reflection.currentRoot()!.find.must.byQuid("000007102");
     const localNode = retained_subject(localSubject);
     const localElement = get_el_for_node(localNode);
     if (localElement === undefined) throw new Error("Expected local subject element.");
     map.actions.define("run", () => undefined);
-    const dispose = activate_interactions({ map, tree: reflection.tree });
+    const dispose = activate_interactions({ map, tree: reflection.currentRoot()! });
     assert.equal((localElement as unknown as { listeners: Map<string, Set<unknown>> }).listeners.get("click")?.size, 2);
     const revision = map.rev;
     const seen: Record<string, readonly number[]>[] = [];
@@ -82,12 +83,12 @@ await test("Interaction subject paths and listener placement validation", async 
     assert.deepEqual(paths(map), { a: [0, 0, 1, 0, 0, 0, 2], b: [0, 0, 1, 0, 0, 0, 2] });
     assert.deepEqual(seen, [{ a: [0, 0, 1, 0, 0, 0, 2], b: [0, 0, 1, 0, 0, 0, 2] }]);
     assert.deepEqual(authority.documentOverlay(library).pathForQuid("000007102"), [0, 0, 1, 0, 0, 0, 2]);
-    assert.equal(retained_subject(reflection.tree.find.must.byQuid("000007102")), localNode);
+    assert.equal(retained_subject(reflection.currentRoot()!.find.must.byQuid("000007102")), localNode);
     assert.equal((localElement as unknown as { listeners: Map<string, Set<unknown>> }).listeners.get("click")?.size, 2);
     map.doc.must("page").document.content.move({ kind: "path", path: [0, 0, 1, 0, 0, 0] }, 2, 0);
     assert.deepEqual(paths(map), { a: [0, 0, 1, 0, 0, 0, 0], b: [0, 0, 1, 0, 0, 0, 0] });
     assert.deepEqual(authority.documentOverlay(library).pathForQuid("000007102"), [0, 0, 1, 0, 0, 0, 0]);
-    assert.equal(retained_subject(reflection.tree.find.must.byQuid("000007102")), localNode);
+    assert.equal(retained_subject(reflection.currentRoot()!.find.must.byQuid("000007102")), localNode);
     const beforeFailure = JSON.stringify(paths(map));
     const beforeRev = map.rev;
     assert.throws(() => map.doc.must("page").document.content.insert({ kind: "path", path: [0, 0, 1, 0, 0, 0] }, 99, button()));
@@ -99,7 +100,7 @@ await test("Interaction subject paths and listener placement validation", async 
     map.doc.must("page").document.content.insert({ kind: "path", path: [0, 0, 1, 0, 0, 0] }, 0, button());
     assert.deepEqual(paths(map), {});
     stop();
-    dispose(); reflection.dispose();
+    dispose(); reflection.disposeAttachment();
   }
 
   {
@@ -111,16 +112,16 @@ await test("Interaction subject paths and listener placement validation", async 
     const pending = { ...descriptor("retarget", [...main.path, 0]), listener: { ...listener, once: true } };
     add_interaction(map, pending);
     const page = map.doc.must("page");
-    const reflection = hsonMirror(page);
-    project_livetree(retained_subject(reflection.tree));
-    const a = reflection.tree.find.must.byQuid("000007111");
-    const b = reflection.tree.find.must.byQuid("000007112");
+    const reflection = hsonLiveTree.attach(page);
+    project_livetree(retained_subject(reflection.currentRoot()!));
+    const a = reflection.currentRoot()!.find.must.byQuid("000007111");
+    const b = reflection.currentRoot()!.find.must.byQuid("000007112");
     const aNode = retained_subject(a);
     const aElement = a.dom.must.el();
     const bElement = b.dom.must.el();
     const calls: LocalBehaviorContext[] = [];
     const phases: string[] = [];
-    const dispose = activate_interactions({ map, tree: reflection.tree, onFailure: failure => phases.push(failure.phase) });
+    const dispose = activate_interactions({ map, tree: reflection.currentRoot()!, onFailure: failure => phases.push(failure.phase) });
     try {
       assert.deepEqual(phases, ["browser-capability-resolution"]);
       map.actions.define("run", ctx => { calls.push(ctx); });
@@ -131,7 +132,7 @@ await test("Interaction subject paths and listener placement validation", async 
 
       page.document.content.move(main, 0, 1);
       assert.deepEqual(paths(map), { retarget: [...main.path, 1] });
-      assert.equal(retained_subject(reflection.tree.find.must.byQuid("000007111")), aNode);
+      assert.equal(retained_subject(reflection.currentRoot()!.find.must.byQuid("000007111")), aNode);
       aElement.dispatchEvent(new Event("click"));
       bElement.dispatchEvent(new Event("click"));
       assert.equal(calls.length, 0, "moving the exact subject does not retry resolution");
@@ -150,7 +151,7 @@ await test("Interaction subject paths and listener placement validation", async 
       assert.ok(subject);
       assert.equal(retained_subject(subject), retained_subject(b));
       assert.equal(subject.dom.must.el(), bElement);
-    } finally { dispose(); reflection.dispose(); }
+    } finally { dispose(); reflection.disposeAttachment(); }
   }
 
   {
@@ -219,12 +220,12 @@ await test("Interaction subject paths and listener placement validation", async 
     assert.deepEqual(paths(map), { unresolved: [0, 0, 1, 0, 0, 0, 1] });
     map.doc.must("page").document.content.insert({ kind: "path", path: [0, 0, 1, 0, 0, 0] }, 1, button());
     assert.deepEqual(paths(map), { unresolved: [0, 0, 1, 0, 0, 0, 1] });
-    const reflection = hsonMirror(map.doc.must("page"));
-    project_livetree(retained_subject(reflection.tree));
+    const reflection = hsonLiveTree.attach(map.doc.must("page"));
+    project_livetree(retained_subject(reflection.currentRoot()!));
     let calls = 0;
     map.actions.define("run", () => { calls += 1; });
-    const dispose = activate_interactions({ map, tree: reflection.tree });
-    const node = resolve_document_path(retained_subject(reflection.tree), "document", validate_document_path([0, 0, 1, 0, 0, 0, 1]));
+    const dispose = activate_interactions({ map, tree: reflection.currentRoot()! });
+    const node = resolve_document_path(retained_subject(reflection.currentRoot()!), "document", validate_document_path([0, 0, 1, 0, 0, 0, 1]));
     assert.equal(is_Node(node), true);
     if (!is_Node(node)) throw new Error("Expected realized subject.");
     get_el_for_node(node)?.dispatchEvent(new Event("click"));
@@ -235,7 +236,7 @@ await test("Interaction subject paths and listener placement validation", async 
     assert.equal(calls, 2);
     map.doc.must("page").document.content.remove({ kind: "path", path: [0, 0, 1, 0, 0, 0] }, 0);
     assert.deepEqual(paths(map), {});
-    dispose(); reflection.dispose();
+    dispose(); reflection.disposeAttachment();
   }
 
   {

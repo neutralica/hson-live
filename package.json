@@ -99,10 +99,6 @@
       "types": "./dist/api/livehost/node/index.d.ts",
       "import": "./dist/api/livehost/node/index.js"
     },
-    "./mirror": {
-      "types": "./dist/api/mirror/index.d.ts",
-      "import": "./dist/api/mirror/index.js"
-    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

@@ -1,3 +1,4 @@
+import { runtime_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 import { hostedFailures } from "./hosted-continuation-failures.mjs";
 import { hostedCssQueueRevocation } from "./hosted-css-queue.mjs";
 import { hostedCssAdmission } from "./hosted-css-admission.mjs";
@@ -29,9 +30,9 @@ function checkCarriers(c, doc, previous) {
   const count = state.entries.reduce((total, entry, index) => total
     + (entry.kind === 'text' || index === 0 || state.entries[index - 1].kind === 'text' ? 1 : 0), 0);
   assert(expected.length === count, 'Each raw contribution and contiguous structured run has its own carrier');
-  assert(c.map.css.snapshot() === expected.join('\n\n'), 'Accepted stylesheet snapshot retains contribution order');
+  assert(c.echo.doc.must("page").css.snapshot() === expected.join('\n\n'), 'Accepted stylesheet snapshot retains contribution order');
   const native = render_portable_document_stylesheet_carriers(state, subject => {
-    const element = c.tree.find.byQuid(subject.name)?.dom.el();
+    const element = c.tree.currentRoot().find.byQuid(subject.name)?.dom.el();
     assert(element?.ownerDocument === doc && document_css_anchor_matches(element), 'Receiving subject has its exact owned native anchor');
     const anchor = element.getAttribute(DOCUMENT_CSS_ANCHOR);
     assert(/^[0-9a-f]{32}-/.test(anchor) && anchor.endsWith('-' + subject.name), 'Native anchor is namespaced by realization owner');
@@ -122,24 +123,24 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
     const options = { now: session.cut, credential: session.credential, transport, root };
     const c = await continue_hosted_document(options);
     const receiver = { c, host, doc, root, nodes, text, transport, options, scoped, notify, pause, resume, ended, feeds, listenerCheck() { const before = clicks; button.dispatchEvent(new Event('click')); assert(clicks === before + 1, 'Original listener retained through live move'); }, armReject, rejected: () => rejection };
-    receiver.cssRule = c.tree.css.global.sel('.cut3a');
-    receiver.asyncCssRule = c.tree.async.css.global.sel('.cut3a');
+    receiver.cssRule = c.tree.currentRoot().css.global.sel('.cut3a');
+    receiver.asyncCssRule = c.tree.currentRoot().async.css.global.sel('.cut3a');
     receivers.push(receiver);
     if (scoped) {
-      const parent = c.map.q('left'), alias = parent.at([999]), child = alias.q('child');
-      const label = child.q('label'), right = c.map.q('right').q('child').q('label');
+      const parent = c.echo.doc.must("page").q('left'), alias = parent.at([999]), child = alias.q('child');
+      const label = child.q('label'), right = c.echo.doc.must("page").q('right').q('child').q('label');
       [parent, alias, child, label, right].forEach(readOnlyQuad);
       assert(alias.snap() === undefined && alias.active, 'Absent relative coordinate retains occurrence navigation');
-      assert(c.map.q('label') === undefined && parent.q('label') === undefined, 'Named boundaries remain closed');
+      assert(c.echo.doc.must("page").q('label') === undefined && parent.q('label') === undefined, 'Named boundaries remain closed');
       assert(parent.q('root').q('child') === undefined, 'Element role grants no child namespace');
       parent.dispose(); assert(!alias.active && child.active && label.active, 'q child acquisition has independent disposal');
       child.at([]).dispose(); assert(!child.active && label.active, 'at aliases share only their own selection family');
       assert(label.snap().includes('Visible') && right.snap().includes('Visible'), 'Repeated local names select independent occurrences');
       receiver.quads = { left: label, right, initialPath: label.path() };
     }
-    assert(c.mirror.status === 'active', 'Mirror active');
+    assert(c.tree.realization.status === 'active', 'Realization active');
     assert(!feeds[0].includes('recovery-snapshot'), 'Exact SSR adoption confirms without another graph body');
-    assert(c.tree.dom.el() === root, 'Original root adopted');
+    assert(c.tree.currentRoot().dom.el() === root, 'Original root adopted');
     assert(nodes.every((n, index) => [root, ...root.querySelectorAll('*')][index] === n), 'Every original Element retained');
     assert(text.every(n => n.isConnected), 'Original text nodes retained');
     assert(nodes.every((n, index) => computed(n) === styles[index]), 'First paint styles unchanged');
@@ -153,12 +154,12 @@ globalThis.hostedContinuationStart = async ({ sessions, endpoint, url, scoped })
     assert(receiver.carriers[0]?.previousSibling === originalPredecessor, 'Managed carriers retain placement after authored head content');
     for (const node of nodes) {
       const id = node.getAttribute('hson:quid');
-      if (id) assert(c.tree.find.byQuid(id)?.dom.el() === node && get_node_for_el(node)?.$_meta?.quid === id, 'Exact receiving identity correspondence');
+      if (id) assert(c.tree.currentRoot().find.byQuid(id)?.dom.el() === node && runtime_for_tree(c.tree.currentRoot()).nodeToQuid.get(get_node_for_el(node)) === id, 'Exact receiving identity correspondence');
     }
     for (const name of scoped ? ['left', 'right', 'outside', 'bare'] : ['a', 'b']) {
-      const subject = c.map.q(name); assert(subject?.active, `Authored QUAD ${name} active`);
+      const subject = c.echo.doc.must("page").q(name); assert(subject?.active, `Authored QUAD ${name} active`);
       const el = doc.querySelector(scoped ? name === 'bare' ? 'aside:last-of-type' : `#${name}` : `#hosted-${name}`);
-      assert(lookup_document_quad_internal(echo_map_internal(c.echo).doc.must("page"), name)?.quid === get_node_for_el(el)?.$_meta?.quid, `Authored QUAD ${name} owns intended Element`);
+      assert(lookup_document_quad_internal(echo_map_internal(c.echo).doc.must("page"), name)?.quid === runtime_for_tree(c.tree.currentRoot()).nodeToQuid.get(get_node_for_el(el)), `Authored QUAD ${name} owns intended Element`);
     }
     button.dispatchEvent(new Event('click')); assert(clicks === 1, 'Existing listener survives');
     await rejects(() => continue_hosted_document(options), 'Repeated continuation rejects');
@@ -179,7 +180,7 @@ globalThis.hostedContinuationDispose = () => {
   const disposed = receivers.splice(0);
   for (const r of disposed) {
     const selected = r.scoped ? r.quads.right : r.right;
-    r.c.dispose();
+    r.c.tree.disposeAttachment();
     r.c.echo.dispose();
     let rejected = false; try { selected.snap(); } catch { rejected = true; }
     assert(rejected, 'Echo owner disposal separately fences dependent selections'); selected.dispose(); selected.dispose();
@@ -189,33 +190,33 @@ globalThis.hostedContinuationDispose = () => {
 };
 globalThis.hostedCssMap = async (writable = true) => {
   const receiver = receivers[0], tree = receiver.c.tree;
-  const before = receiver.c.map.rev;
+  const before = receiver.c.echo.doc.must("page").rev;
   const rule = tree.async.css.global.sel('.cut3a');
   const css = { '--cut3a': 'base', _hover: { '& > .child': { _focus: { '--cut3a': 'nested' } } },
     $media: { screen: { '& > .child': { __before: { '--cut3a': 'media' } } } } };
   await rejects(() => tree.css.global.sel('.cut3a').setMany(css), 'Hosted recursive CSS requires async authority');
   if (!writable) {
-    const snapshot = receiver.c.map.css.snapshot();
+    const snapshot = receiver.c.echo.doc.must("page").css.snapshot();
     await rejects(() => rule.setMany(css), 'Read-only hosted sessions reject recursive CSS through authority');
-    assert(receiver.c.map.rev === before && receiver.c.map.css.snapshot() === snapshot, 'Authority denial publishes no recursive branches');
+    assert(receiver.c.echo.doc.must("page").rev === before && receiver.c.echo.doc.must("page").css.snapshot() === snapshot, 'Authority denial publishes no recursive branches');
     return { denied: true };
   }
   await rule.setMany(css);
-  assert(receiver.c.map.rev === before + 1, 'One hosted recursive map produces one governed revision');
+  assert(receiver.c.echo.doc.must("page").rev === before + 1, 'One hosted recursive map produces one governed revision');
   await rule.setMany(css);
-  assert(receiver.c.map.rev === before + 1, 'Hosted recursive no-op does not revise');
-  const snapshot = receiver.c.map.css.snapshot();
+  assert(receiver.c.echo.doc.must("page").rev === before + 1, 'Hosted recursive no-op does not revise');
+  const snapshot = receiver.c.echo.doc.must("page").css.snapshot();
   await rejects(() => rule.setMany({ '--cut3a': 'rejected', '& > .child': { _hover: { color: null } } }), 'Hosted later invalid nested branch rejects');
-  assert(receiver.c.map.rev === before + 1 && receiver.c.map.css.snapshot() === snapshot, 'Hosted nested rejection is atomic');
+  assert(receiver.c.echo.doc.must("page").rev === before + 1 && receiver.c.echo.doc.must("page").css.snapshot() === snapshot, 'Hosted nested rejection is atomic');
   await Promise.all([
     rule.setMany({ _hover: { '& > .child': { _focus: { '--cut3a': 'first' } } } }),
     rule.setMany({ _hover: { '& > .child': { _focus: { '--cut3a': 'second' } } } }),
   ]);
-  assert(receiver.c.map.rev === before + 3 && receiver.c.map.css.snapshot().includes('--cut3a:second'), 'Hosted recursive writes preserve async submission order');
+  assert(receiver.c.echo.doc.must("page").rev === before + 3 && receiver.c.echo.doc.must("page").css.snapshot().includes('--cut3a:second'), 'Hosted recursive writes preserve async submission order');
   await rule.setMany({ '--cut3a': undefined, _hover: { '& > .child': { _focus: { '--cut3a': undefined } } },
     $media: { screen: { '& > .child': { __before: { '--cut3a': undefined } } } } });
-  assert(receiver.c.map.rev === before + 4 && !receiver.c.map.css.snapshot().includes('.cut3a'), 'Hosted deletion retires the final declaration of every recursive rule');
-  return { revisions: receiver.c.map.rev - before };
+  assert(receiver.c.echo.doc.must("page").rev === before + 4 && !receiver.c.echo.doc.must("page").css.snapshot().includes('.cut3a'), 'Hosted deletion retires the final declaration of every recursive rule');
+  return { revisions: receiver.c.echo.doc.must("page").rev - before };
 };
 globalThis.hostedCssSubjects = async () => {
   const r = receivers[0], { c, doc } = r, before = c.echo.sync.appliedRev;
@@ -224,7 +225,7 @@ globalThis.hostedCssSubjects = async () => {
   const css = { '@:a': { '--subject-first': 'one', '--subject-second': 'two',
     _hover: { '& > i': { '--subject-nested': 'nested' } } },
     $media: { screen: { '@:b': { '--subject-media': 'right', __before: { '--subject-pseudo': 'pseudo' } } } } };
-  const rule = c.tree.async.css.global.sel('.subject-browser');
+  const rule = c.tree.currentRoot().async.css.global.sel('.subject-browser');
   await rule.setMany(css);
   assert(c.echo.sync.appliedRev === before + 1, 'Multiple CSS subjects publish one authority transition');
   await globalThis.hostedRevision(before + 1);
@@ -232,7 +233,7 @@ globalThis.hostedCssSubjects = async () => {
     const left = receiver.doc.querySelector('#hosted-a'), right = receiver.doc.querySelector('#hosted-b');
     assert(receiver.doc.defaultView.getComputedStyle(left).getPropertyValue('--subject-first').trim() === 'one', 'Contextual CSS reaches each receiving subject');
     assert(receiver.doc.defaultView.getComputedStyle(right).getPropertyValue('--subject-media').trim() === 'right', 'Media reference reaches the other subject');
-    assert(receiver.c.map.css.snapshot().includes(left.getAttribute('hson:quid')), 'Replay uses receiving-local identities');
+    assert(receiver.c.echo.doc.must("page").css.snapshot().includes(left.getAttribute('hson:quid')), 'Replay uses receiving-local identities');
     receiver.carriers = checkCarriers(receiver.c, receiver.doc, receiver.carriers);
   }
   await rule.setMany(css);
@@ -248,8 +249,8 @@ globalThis.hostedRevision = async rev => {
   await Promise.all(receivers.map(({ c }) => new Promise((resolve, reject) => {
     let stop = () => {};
     const check = () => {
-      if (c.mirror.status !== 'active') { stop(); reject(c.mirror.failure ?? Error('Mirror failed')); }
-      else if (c.echo.sync.appliedRev >= rev && c.mirror.sourceRevision === c.map.rev) { stop(); resolve(); }
+      if (c.tree.realization.status !== 'active') { stop(); reject(c.tree.realization.failure ?? Error('Mirror failed')); }
+      else if (c.echo.sync.appliedRev >= rev && c.tree.realization.realizedRevision === c.echo.doc.must("page").rev) { stop(); resolve(); }
     };
     stop = c.echo.commits.observe(() => queueMicrotask(check)); check();
   })));
@@ -263,7 +264,7 @@ globalThis.hostedCheckLive = phase => {
       assert(a.getAttribute('title') === 'authoritative', 'Attribute update on intended subject');
       assert((scoped ? a.querySelector('button') : a).hasAttribute('disabled'), 'Flag update');
       assert(!b.hasAttribute('title'), 'Repeated occurrence isolated');
-      r.left = c.map.q(scoped ? 'left' : 'a'); r.right = c.map.q(scoped ? 'right' : 'b');
+      r.left = c.echo.doc.must("page").q(scoped ? 'left' : 'a'); r.right = c.echo.doc.must("page").q(scoped ? 'right' : 'b');
       r.a = a; r.b = b; r.oldId = a.getAttribute('hson:quid');
       r.oldIds = [a, ...a.querySelectorAll('*')].flatMap(el => el.getAttribute('hson:quid') ?? []);
       r.siblingStyle = computed(b);
@@ -277,7 +278,7 @@ globalThis.hostedCheckLive = phase => {
     } else if (phase === 'demand') {
       assert(doc.querySelector('#inserted') === r.inserted, 'First CSS demand retains original Element');
       const id = r.inserted.getAttribute('hson:quid');
-      assert(id && id !== '222222222' && c.tree.find.byQuid(id)?.dom.el() === r.inserted, 'New receiving identity and correspondence');
+      assert(id && id !== '222222222' && c.tree.currentRoot().find.byQuid(id)?.dom.el() === r.inserted, 'New receiving identity and correspondence');
       assert(doc.defaultView.getComputedStyle(r.inserted).color === 'rgb(22, 44, 66)', 'First subject CSS applies');
     } else if (phase === 'move') {
       assert(a === r.a && b === r.b && a.previousElementSibling === b, 'Move preserves Elements');
@@ -287,21 +288,21 @@ globalThis.hostedCheckLive = phase => {
       assert(!r.a.isConnected && r.b.isConnected, 'Only removed occurrence detached');
       assert(!r.left.active && r.right.active, 'Removed handle retired; sibling active');
       if (scoped) assert(!r.quads.left.active && r.quads.right.active && r.quads.left.snap() === undefined, 'Occurrence removal terminally retires recursive children');
-      assert(!c.map.css.snapshot().includes(r.oldId), 'Retired subject CSS removed');
-      assert(r.oldIds.every(id => !c.map.css.snapshot().includes(id)), 'Nested occurrence-owned CSS retired');
-      assert(c.tree.find.byQuid(r.oldId) === undefined, 'Retired identity absent');
+      assert(!c.echo.doc.must("page").css.snapshot().includes(r.oldId), 'Retired subject CSS removed');
+      assert(r.oldIds.every(id => !c.echo.doc.must("page").css.snapshot().includes(id)), 'Nested occurrence-owned CSS retired');
+      assert(c.tree.currentRoot().find.byQuid(r.oldId) === undefined, 'Retired identity absent');
     } else if (phase === 'graph-first-cleanup') {
       const retired = r.nodes.find(el => el.id === 'hosted-disposable');
       assert(!retired.isConnected && !doc.querySelector('#hosted-disposable'), 'Graph-first CSS cleanup retires disposable subject');
-      assert(!c.map.css.snapshot().includes(retired.getAttribute('hson:quid')), 'Retired disposable CSS stays absent');
+      assert(!c.echo.doc.must("page").css.snapshot().includes(retired.getAttribute('hson:quid')), 'Retired disposable CSS stays absent');
     } else if (phase === 'replace') {
       const fresh = doc.querySelector('#replacement');
       assert(fresh && fresh !== r.a, 'Replacement has a new Element');
       assert(!r.left.active && fresh.getAttribute('hson:quid') !== r.oldId, 'Replacement never revives retired handle');
-      assert(!c.map.css.snapshot().includes(r.oldId), 'Replacement never restores retired CSS');
-      assert(r.oldIds.every(id => !c.map.css.snapshot().includes(id)), 'Replacement never restores retired nested CSS');
+      assert(!c.echo.doc.must("page").css.snapshot().includes(r.oldId), 'Replacement never restores retired CSS');
+      assert(r.oldIds.every(id => !c.echo.doc.must("page").css.snapshot().includes(id)), 'Replacement never restores retired nested CSS');
       if (scoped) {
-        const freshQuad = c.map.q('child').q('label'); readOnlyQuad(freshQuad);
+        const freshQuad = c.echo.doc.must("page").q('child').q('label'); readOnlyQuad(freshQuad);
         assert(freshQuad.active && !r.quads.left.active, 'Fresh occurrence never resurrects an old child lifetime');
         assert(doc.defaultView.getComputedStyle(fresh).borderTopWidth === '3px', 'Fresh occurrence CSS installed');
         assert(doc.defaultView.getComputedStyle(fresh.querySelector('span')).color === 'rgb(10, 20, 30)', 'Fresh nested occurrence CSS installed');
@@ -311,18 +312,18 @@ globalThis.hostedCheckLive = phase => {
     assert(doc.defaultView.getComputedStyle(doc.querySelector(scoped ? '#outside' : '#hosted-outside')).color
       === (scoped ? 'rgb(40, 50, 60)' : 'rgb(0, 0, 0)'), 'Unrelated subject retains its styles');
     r.carriers = checkCarriers(c, doc, r.carriers);
-    assert(c.tree.dom.el() === r.root, 'Root continuity');
+    assert(c.tree.currentRoot().dom.el() === r.root, 'Root continuity');
   }
   return phase;
 };
 globalThis.hostedReduced = () => {
   const r = receivers[0];
-  assert(r.c.mirror.status === 'failed' || r.c.mirror.status === 'disposed', 'Projection loss retires Mirror');
+  assert(r.c.tree.realization.status === 'failed' || r.c.tree.realization.status === 'disposed', 'Projection loss retires Mirror');
   assert(!r.right.active, 'Projection loss retires authored handles');
   assert(r.doc.querySelectorAll(managedSelector).length === 0 && r.nodes.every(node => !node.hasAttribute(DOCUMENT_CSS_ANCHOR)),
     'Projection loss removes owned stylesheets and native anchors');
-  assert(receivers[1].c.mirror.status === 'active', 'Other authorized receiver unaffected');
-  return [r.c.mirror.status, receivers[1].c.mirror.status];
+  assert(receivers[1].c.tree.realization.status === 'active', 'Other authorized receiver unaffected');
+  return [r.c.tree.realization.status, receivers[1].c.tree.realization.status];
 };
 globalThis.hostedRefresh = async () => {
   const statuses = [];
@@ -334,21 +335,21 @@ globalThis.hostedRefresh = async () => {
 };
 
 globalThis.hostedPause = () => receivers.map(r => {
-  r.reconnectQuad = r.scoped ? r.c.map.q('right').q('child').q('label') : r.c.map.q('b');
+  r.reconnectQuad = r.scoped ? r.c.echo.doc.must("page").q('right').q('child').q('label') : r.c.echo.doc.must("page").q('b');
   r.pause(); assert(r.reconnectQuad.active, 'Disconnect preserves selection lifetime independently of readiness');
   return r.reconnectQuad.active;
 });
 globalThis.hostedResume = async rev => {
   for (const r of receivers) { r.resume(); await r.c.echo.session.reattach();
-    assert(r.c.echo.sync.appliedRev === rev && r.c.mirror.sourceRevision === r.c.map.rev, 'Current revisions coherent');
-    assert(r.c.mirror.status === 'active' && r.c.tree.dom.el() === r.root, 'Replacement retains adopted root');
+    assert(r.c.echo.sync.appliedRev === rev && r.c.tree.realization.realizedRevision === r.c.echo.doc.must("page").rev, 'Current revisions coherent');
+    assert(r.c.tree.realization.status === 'active' && r.c.tree.currentRoot().dom.el() === r.root, 'Replacement retains adopted root');
     const selected = r.doc.querySelector(r.scoped ? '#right' : '#hosted-b');
     assert(selected.getAttribute('title') === 'missed', 'Replacement installs the current value');
     assert(r.feeds.at(-1).join(',') === 'recovery-plan,recovery-snapshot,recovery-caught-up', 'Reconnection receives one current cut');
     r.carriers = checkCarriers(r.c, r.doc, r.carriers);
     if (r.scoped) {
       assert(!r.reconnectQuad.active, 'Replacement retires old projected occurrence evidence');
-      const fresh = r.c.map.q('right').q('child').q('label'); readOnlyQuad(fresh);
+      const fresh = r.c.echo.doc.must("page").q('right').q('child').q('label'); readOnlyQuad(fresh);
       assert(fresh.active && !r.quads.right.active, 'Replacement establishes a fresh recursive selection lifetime');
     }
   }
@@ -363,7 +364,7 @@ globalThis.hostedTopologies = async ({ variants, endpoint }) => {
     const transport = echo.transport.http({ endpoint });
     const options = { now: variant.cut, credential: variant.credential, transport, root };
     const c = await continue_hosted_document(options);
-    assert(c.mirror.status === 'active' && c.tree.dom.el() === root, 'Topology adopted');
+    assert(c.tree.realization.status === 'active' && c.tree.currentRoot().dom.el() === root, 'Topology adopted');
     assert(nodes.every((n,i) => [root, ...root.querySelectorAll('*')][i] === n), 'CSS-free references stable');
     assert(doc.querySelectorAll('[data-hson-managed-document-css]').length === 0, 'CSS-free adoption creates no stylesheet');
     const initial = variant.cut.libs.libraries.find(e => e.name === variant.document);
@@ -371,9 +372,9 @@ globalThis.hostedTopologies = async ({ variants, endpoint }) => {
       assert(initial.scopes === undefined, 'Flat topology retained alongside scoped Libraries');
     } else if (variant.document === 'page') assert(initial.scopes.occurrences.length === 0, 'Scoped-empty provenance retained');
     else assert(initial.scopes.occurrences.length === 1, 'CSS-free scoped occurrence retained');
-    await c.tree.async.attrs.set('title', 'browser');
-    assert(root.getAttribute('title') === 'browser', 'Authorized projected mutation reaches adopted DOM');
-    c.dispose(); c.echo.dispose();
+    await c.tree.currentRoot().async.attrs.set('title', 'browser');
+    assert(root.getAttribute('title') === 'browser', 'Authorized governed mutation reaches adopted DOM');
+    c.tree.disposeAttachment(); c.echo.dispose();
     const before = root.outerHTML;
     await rejects(() => continue_hosted_document(options), 'Retained native identity cannot be acquired by another receiver');
     assert(root.outerHTML === before, 'Rejected repeated continuation preserves disposed realization');
@@ -382,51 +383,40 @@ globalThis.hostedTopologies = async ({ variants, endpoint }) => {
   return { topologies: variants.length };
 };
 
-globalThis.hostedRevoked = async () => {
-  const r = receivers[1], owned = new Set(r.carriers);
-  const authoredStyle = r.doc.createElement('style');
-  authoredStyle.textContent = '/* authored revocation sentinel */'; r.doc.head.prepend(authoredStyle);
-  // Ignore only derived anchors on the revoked receiver and its known carriers.
-  // Every authored node and graph correspondence must survive exactly.
-  const capture = (node, ignoreAnchors = false) => ({ node, value: node.nodeValue,
-    attrs: node.nodeType === 1 ? [...node.attributes].filter(attr => !ignoreAnchors || attr.name !== DOCUMENT_CSS_ANCHOR)
-      .map(attr => [attr.name, attr.value]) : undefined,
-    mapped: node.nodeType === 1 ? get_node_for_el(node) : undefined,
-    children: [...node.childNodes].filter(child => !owned.has(child)).map(child => capture(child, ignoreAnchors)) });
-  const before = capture(r.root, true), unrelated = capture(receivers[0].root);
+globalThis.hostedPrepareRevocation = () => {
+  const r = receivers[1];
+  const unrelated = receivers[0].root;
+  const nodes = [unrelated, ...unrelated.querySelectorAll('*')];
+  const native = [r.root, ...r.root.querySelectorAll('*')];
   const button = r.doc.querySelector(r.scoped ? '#right button' : '#hosted-b');
-  let clicks = 0; const listener = () => clicks++;
-  button.addEventListener('click', listener);
+  assert(button !== null, 'The receiver has a native target before withdrawal');
+  button.addEventListener('click', () => { r.foreignClicks = (r.foreignClicks ?? 0) + 1; });
+  r.revocation = { unrelated, nodes, native, button, markup: unrelated.outerHTML,
+    subject: r.c.tree.currentRoot(), revision: r.c.echo.sync.appliedRev };
+  return true;
+};
+
+globalThis.hostedRevoked = async () => {
+  const r = receivers[1], { unrelated, nodes, native, button, markup, subject, revision } = r.revocation;
   await r.ended;
   assert(r.c.echo.session.status !== 'attached', 'Revoked session loses attachment');
   await rejects(() => r.c.echo.action('document.attrs.set', {
     library: 'page', target: { kind: 'path', path: [0] }, name: 'title', value: 'forbidden',
   }), 'Revoked authority cannot submit document mutations');
-  // Established queued LiveTree work remains governed by normal Echo disposal.
-  const queued = r.c.tree.async.attrs.set('title', 'forbidden');
-  const rejected = rejects(() => queued, 'Disposal settles queued stale tree work');
-  r.c.dispose(); r.c.echo.dispose(); await rejected;
-  const revokedRevision = r.c.echo.sync.appliedRev;
-  const revokedCss = { '& > .child': { _hover: { '--cut3a': 'forbidden' } } };
-  await rejects(() => r.cssRule.setMany(revokedCss), 'Revoked hosted binding rejects retained recursive sync authoring');
-  await rejects(() => r.asyncCssRule.setMany(revokedCss), 'Revoked hosted binding rejects retained recursive async authoring');
-  assert(r.c.echo.sync.appliedRev === revokedRevision, 'Revoked recursive CSS cannot advance the replica');
-  const preserved = (expected, node) => {
-    assert(node === expected.node && node.nodeValue === expected.value, 'Revocation retains exact authored nodes and text');
-    if (expected.attrs) {
-      assert(JSON.stringify([...node.attributes].map(attr => [attr.name, attr.value])) === JSON.stringify(expected.attrs), 'Revocation preserves all authored and QUID/QUAD attributes');
-      assert(get_node_for_el(node) === expected.mapped, 'Revocation retains native node correspondence');
-    }
-    assert(node.childNodes.length === expected.children.length, 'Only owned carriers are removed');
-    expected.children.forEach((child, index) => preserved(child, node.childNodes[index]));
-  };
-  assert(r.doc.querySelectorAll(managedSelector).length === 0 && [...owned].every(style => !style.isConnected), 'Revocation disposal retires every owned managed carrier');
-  assert([r.root, ...r.root.querySelectorAll('*')].every(node => !node.hasAttribute(DOCUMENT_CSS_ANCHOR)), 'Revocation disposal retires every native CSS anchor');
-  assert(r.doc.documentElement === r.root && r.root.isConnected && receivers[0].doc.documentElement === receivers[0].root, 'Adopted and unrelated document roots remain mounted');
-  preserved(before, r.root); preserved(unrelated, receivers[0].root);
-  button.dispatchEvent(new Event('click')); assert(clicks === 1, 'Surviving authored listener remains attached after revocation disposal');
-  button.removeEventListener('click', listener);
-  return { clicks, carriers: r.doc.querySelectorAll(managedSelector).length };
+  await rejects(() => subject.async.attrs.set('title', 'forbidden'), 'Stale tree cannot submit governed work');
+  r.c.tree.disposeAttachment(); r.c.tree.disposeAttachment(); r.c.echo.dispose();
+  const css = { '& > .child': { _hover: { '--cut3a': 'forbidden' } } };
+  await rejects(() => r.cssRule.setMany(css), 'Retired sync CSS rejects authoring');
+  await rejects(() => r.asyncCssRule.setMany(css), 'Retired async CSS rejects authoring');
+  assert(r.c.echo.sync.appliedRev === revision, 'Revoked edits changed the replica');
+  assert(r.c.tree.realization.status === 'disposed' && r.c.tree.currentRoot() === undefined, 'Attachment lost its semantic lifetime');
+  assert(r.doc.querySelectorAll(managedSelector).length === 0 && native.slice(1).every(node => !node.isConnected),
+    'Known withdrawal removes admitted presentation and CSS');
+  assert(unrelated.outerHTML === markup && [unrelated, ...unrelated.querySelectorAll('*')].every((node, index) => node === nodes[index]),
+    'Withdrawal does not change the unrelated receiver');
+  button.dispatchEvent(new Event('click'));
+  assert(r.foreignClicks === 1, 'Withdrawal does not remove independent native listeners');
+  return { clicks: r.foreignClicks, carriers: r.doc.querySelectorAll(managedSelector).length };
 };
 
 globalThis.hostedArmRejection = () => receivers.map((r, index) => r.armReject(index === 0));

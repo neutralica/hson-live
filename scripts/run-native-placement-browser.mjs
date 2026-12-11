@@ -26,8 +26,9 @@ async function observingBootstrap() {
           assert.equal(source.split(hook).length, 2);
           return { loader: "ts", contents:
             'import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement, counterCorrespondence } from "../../../tests/browser/native-placement.mjs";\n'
+            + 'import { exerciseDirectAttachment } from "../../../tests/fixtures/document-direct-attachment.mjs";\n'
             + 'import { retainedPlacement } from "../../../tests/browser/retained-placement.mjs";\n'
-            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement, retainedPlacement, counterCorrespondence })).catch(cause => { globalThis.nativePlacementFailure = cause; report_failure(cause); });") };
+            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement, retainedPlacement, exerciseDirectAttachment, counterCorrespondence })).catch(cause => { globalThis.nativePlacementFailure = cause; report_failure(cause); });") };
         });
       },
     }, {
@@ -183,7 +184,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       await settle(1);
       assert.equal(await evaluate(`document.activeElement === inc && inc === document.querySelector('#inc')
         && countText === document.querySelector('#count').firstChild && countText.data === '1'
-        && nativePlacementMount.mirror.sourceRevision === 1
+        && nativePlacementMount.tree.realization.realizedRevision === 1
         && tallyMutations.some(record => record.type === 'characterData')
         && tallyMutations.every(record => record.type !== 'childList')`), true);
       assert.equal(app.calls(), 1);
@@ -210,7 +211,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
         const after = await evaluate("probe.snapshot()");
         const failure = after.cursors[1] === "failed" && await evaluate(`(() => {
           const errors = e => !e ? [] : [e.message, ...errors(e.cause), ...(e.errors ?? []).flatMap(errors)];
-          return errors(nativePlacementMount.mirror.failure);
+          return errors(nativePlacementMount.tree.realization.failure);
         })()`);
         assert.deepEqual(after.cursors, [app.locus.rev, "active", app.locus.rev], failure ? JSON.stringify(failure) : name);
         assert.deepEqual(after.same, [true, true, true, true], name);
@@ -306,7 +307,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
     await using(false, async app => {
       await evaluate("globalThis.probe = nativePlacementProbe(); globalThis.fault = probe.fault('disposal'); true");
       await app.locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(1));
-      await until("nativePlacementMount.mirror.status === 'disposed'", "native callback disposal did not close the mount");
+      await until("nativePlacementMount.tree.realization.status === 'disposed'", "native callback disposal did not close the mount");
       const state = await evaluate("probe.snapshot()");
       assert.equal(app.locus.rev, 1);
       assert.equal(state.cursors[2], 0);
@@ -349,20 +350,20 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
     await using(false, async app => {
       await evaluate(`globalThis.probe = nativePlacementProbe();
         globalThis.ssrHtml = document.documentElement;
-        globalThis.retiredNav = nativePlacementMount.tree.dom.must.treeFromEl(document.querySelector('#navigation'));
+        globalThis.retiredNav = nativePlacementMount.tree.currentRoot().dom.must.treeFromEl(document.querySelector('#navigation'));
         globalThis.fault = probe.fault('before'); true`);
       await observe();
       const acknowledgement = await evaluate("nativePlacementMount.echo.action('NEXT_SLIDE').then(r => [r.type, r.completionRev])");
       assert.deepEqual(acknowledgement, ["ack", 1]);
-      await until("nativePlacementMount.echo.sync.status === 'caught_up' && retiredNav.isDisposed && nativePlacementMount.mirror.status === 'active'",
+      await until("nativePlacementMount.echo.sync.status === 'caught_up' && retiredNav.isDisposed && nativePlacementMount.tree.realization.status === 'active'",
         "Accepted native failure did not establish a fresh authorized cut");
       const recovered = await evaluate(`(() => {
         const nav = document.querySelector('#navigation');
-        const next = nativePlacementMount.tree.dom.must.treeFromEl(nav);
+        const next = nativePlacementMount.tree.currentRoot().dom.must.treeFromEl(nav);
         return { sameHtml: ssrHtml === document.documentElement, title: document.querySelector('.column h1')?.textContent,
           current: next.dom.el() === nav, connected: nav.isConnected, hidden: getComputedStyle(ssrHtml).display === 'none',
           css: getComputedStyle(nav).marginLeft,
-          sourceRevision: nativePlacementMount.mirror.sourceRevision, mapRevision: nativePlacementMount.map.rev };
+          sourceRevision: nativePlacementMount.tree.realization.realizedRevision, mapRevision: nativePlacementMount.echo.doc.must("page").rev };
       })()`);
       assert.deepEqual(recovered, { sameHtml: true, title: "Hson", current: true, connected: true, hidden: false,
         css: "7px", sourceRevision: recovered.mapRevision, mapRevision: recovered.mapRevision });
@@ -401,7 +402,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
         return true;
       })()`);
       assert.deepEqual(await evaluate("nativePlacementMount.echo.action('NEXT_SLIDE').then(r => [r.type, r.completionRev])"), ["ack", 1]);
-      await until("nativePlacementMount.echo.sync.status === 'caught_up' && nativePlacementMount.mirror.sourceRevision > 1",
+      await until("nativePlacementMount.echo.sync.status === 'caught_up' && nativePlacementMount.tree.realization.realizedRevision > 1",
         resource + " failure did not complete through a fresh authorized cut");
       const { samples } = await evaluate("receiving.take()");
       assert.deepEqual(samples.map(({ kind, revision, status, realized }) => [kind, revision, status, realized]),
@@ -415,9 +416,9 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
     });
 
     await using(false, async app => {
-      await evaluate(`globalThis.retiring = nativePlacementMount.tree.dom.must.treeFromEl(document.querySelector('#side'));
+      await evaluate(`globalThis.retiring = nativePlacementMount.tree.currentRoot().dom.must.treeFromEl(document.querySelector('#side'));
         globalThis.oldSide = retiring.dom.el();
-        globalThis.continuing = nativePlacementMount.tree.dom.must.treeFromEl(document.querySelector('#next')); true`);
+        globalThis.continuing = nativePlacementMount.tree.currentRoot().dom.must.treeFromEl(document.querySelector('#next')); true`);
       await app.locus.stage(writer => {
         const document = writer.doc.must("page");
         const owner = document.at([1, 0]).asElement();
@@ -428,7 +429,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       await settle(1);
       assert.equal(await evaluate(`retiring.isDisposed && oldSide !== document.querySelector('#side')
         && oldSide.outerHTML === document.querySelector('#side').outerHTML
-        && continuing.dom.el() === document.querySelector('#next') && nativePlacementMount.mirror.status === 'active'`), true);
+        && continuing.dom.el() === document.querySelector('#next') && nativePlacementMount.tree.realization.status === 'active'`), true);
       completed.push("identical same-path markup receives a new subject");
     });
     await using(true, async app => {
@@ -439,7 +440,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       assert.equal(await evaluate(`document.documentElement.title === 'revised owned root attribute' &&
         globalThis.counterCorrespondence().independentBranch()`), true);
       app.revoke();
-      await until("nativePlacementMount.mirror.status === 'disposed'", "known read withdrawal did not terminate the receiver");
+      await until("nativePlacementMount.tree.realization.status === 'disposed'", "known read withdrawal did not terminate the receiver");
       assert.equal(await evaluate(`!document.documentElement.hasAttribute('title') && !document.querySelector('#inc')
         && independentBranch.dom.el().parentNode === document.documentElement && !independentBranch.isDisposed`), true);
       await evaluate("independentBranch.remove(); true");
@@ -448,13 +449,13 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
     await using(true, async app => {
       assert.equal(await evaluate(`(() => {
         const mount = nativePlacementMount, button = document.querySelector('#inc');
-        const handle = mount.tree.dom.must.treeFromEl(button), local = mount.echo.data.must('local');
+        const handle = mount.tree.currentRoot().dom.must.treeFromEl(button), local = mount.echo.data.must('local');
         local.at(['n']).set(11);
         button.click();
         return local.source === 'client-local' && local.snap(['n']) === 11 && handle.dom.el() === button;
       })()`), true);
       await settle(1);
-      assert.equal(await evaluate(`nativePlacementMount.mirror.status === 'active'
+      assert.equal(await evaluate(`nativePlacementMount.tree.realization.status === 'active'
         && document.querySelector('#count').textContent === '1'
         && nativePlacementMount.echo.data.must('local').snap(['n']) === 11`), true);
       assert.equal(app.calls(), 1);
@@ -469,8 +470,8 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       assert.equal(app.calls(), 0);
       assert.deepEqual(await evaluate("nativePlacementMount.echo.action('INCREMENT').then(r => [r.type, r.completionRev])"), ["ack", 1]);
       await settle(1);
-      assert.equal(await evaluate(`nativePlacementMount.mirror.status === 'failed'
-        && nativePlacementMount.mirror.sourceRevision === 0 && displaced.ownerDocument !== document`), true);
+      assert.equal(await evaluate(`nativePlacementMount.tree.realization.status === 'failed'
+        && nativePlacementMount.tree.realization.realizedRevision === 0 && displaced.ownerDocument !== document`), true);
       completed.push("different native realm refuses dispatch and realization");
     });
     const selected = await runParticipationFixture();
@@ -488,7 +489,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       const point = await evaluate(`(() => {
         globalThis.nativeRecoveryHold = () => new Promise(resolve => { globalThis.continueRecovery = resolve; });
         globalThis.selectedButton = document.querySelector('#inc');
-        globalThis.selectedHandle = nativePlacementMount.tree.dom.must.treeFromEl(selectedButton);
+        globalThis.selectedHandle = nativePlacementMount.tree.currentRoot().dom.must.treeFromEl(selectedButton);
         Object.defineProperty(document.querySelector('#count').firstChild, 'nodeValue', {
           configurable: true, get() { return this.data; }, set() { throw Error('selected Text refused'); }
         });
@@ -516,13 +517,13 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       }
       await Promise.race([egress.promise, delay(5_000, undefined, { ref: false }).then(async () => {
         const observed = await evaluate(`[globalThis.selectedTrusted, nativePlacementMount.echo.sync.status,
-          nativePlacementMount.echo.sync.appliedRev, nativePlacementMount.mirror.status]`);
+          nativePlacementMount.echo.sync.appliedRev, nativePlacementMount.tree.realization.status]`);
         assert.fail("trusted Action did not reach finite egress: " + JSON.stringify({ authorizations, runs: selected.runs, observed }));
       })]);
       await settle(1);
       assert.deepEqual(await evaluate(`({
-        trusted: selectedTrusted, status: nativePlacementMount.mirror.status,
-        realized: nativePlacementMount.mirror.sourceRevision, text: document.querySelector('#count')?.textContent,
+        trusted: selectedTrusted, status: nativePlacementMount.tree.realization.status,
+        realized: nativePlacementMount.tree.realization.realizedRevision, text: document.querySelector('#count')?.textContent,
         sameButton: selectedButton === document.querySelector('#inc'), recoveryWaiting: !!continueRecovery
       })`), { trusted: true, status: "failed", realized: 0, text: "10", sameButton: true, recoveryWaiting: true });
       assert.deepEqual(selected.runs, ["counterLeft"]);
@@ -538,7 +539,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       selected.recipients.set("writer", { read: false });
       const scope = { libraries: ["counterLeft"], systemFeatures: ["interactions"] };
       assert.equal((await session.update(scope)).changed, true);
-      await until("nativePlacementMount.mirror.status === 'disposed' && !document.querySelector('#count')",
+      await until("nativePlacementMount.tree.realization.status === 'disposed' && !document.querySelector('#count')",
         "known read withdrawal did not terminate the failed realization");
       assert.equal(await evaluate(`continueRecovery(); selectedButton.click();
         selectedHandle.isDisposed && !selectedButton.isConnected && localComment.parentNode === document.documentElement`), true);
@@ -602,12 +603,12 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
           };
           globalThis.reportError = () => {}; true`);
         app.revoke();
-        await until("nativePlacementMount.mirror.status === 'disposed'", "failed hosted mount did not withdraw");
+        await until("nativePlacementMount.tree.realization.status === 'disposed'", "failed hosted mount did not withdraw");
         if (fault === "inverse") {
           assert.equal(await evaluate(`failedWithdrawal === 1 && !!document.querySelector('#page')
             && getComputedStyle(document.documentElement).display === 'none'
             && !document.querySelector('style[data-hson-managed-document-css]')`), true);
-          await evaluate("delete document.documentElement.removeChild; nativePlacementMount.dispose(); true");
+          await evaluate("delete document.documentElement.removeChild; nativePlacementMount.tree.disposeAttachment(); true");
         }
         assert.equal(await evaluate(`independent.parentNode === document.documentElement
           && !document.querySelector('#page') && !document.querySelector('#navigation')
@@ -662,7 +663,8 @@ await test("Direct receiving Document counter checkpoint", async () => {
       const initial = await evaluate(`globalThis.initialCounter = counterCorrespondence();
         initialCounter.snapshot()`);
       assert.deepEqual(initial, { nodes: 18, native: 10, exact: 10, identity: 1, libraries: ["page"], handleCurrent: true });
-      assert.equal(await evaluate("nativePlacementMount.tree.dom.el() === document.documentElement && counterListeners === 1"), true);
+      assert.equal(await evaluate("exerciseDirectAttachment()"), true);
+      assert.equal(await evaluate("nativePlacementMount.tree.currentRoot().dom.el() === document.documentElement && counterListeners === 1"), true);
       const click = async () => {
         const { x, y } = await evaluate(`(() => {
           const r = originalButton.getBoundingClientRect();
@@ -679,7 +681,7 @@ await test("Direct receiving Document counter checkpoint", async () => {
       assert.deepEqual(successor, initial);
       assert.equal(await evaluate(`document.querySelector('#inc') === originalButton
         && document.querySelector('#count').firstChild === originalText && originalText.data === '1'
-        && nativePlacementMount.mirror.sourceRevision === 1 && counterListeners === 1
+        && nativePlacementMount.tree.realization.realizedRevision === 1 && counterListeners === 1
         && counterTrusted.length === 1 && counterTrusted[0]`), true);
       assert.equal(app.calls(), 1);
       await command("HeapProfiler.collectGarbage");
@@ -694,7 +696,7 @@ await test("Direct receiving Document counter checkpoint", async () => {
       await click();
       await until("nativePlacementMount.echo.sync.appliedRev === 2", "Direct counter did not accept the faulted update");
       const failure = await evaluate(`({
-        status: nativePlacementMount.mirror.status, realized: nativePlacementMount.mirror.sourceRevision,
+        status: nativePlacementMount.tree.realization.status, realized: nativePlacementMount.tree.realization.realizedRevision,
         receiver: nativePlacementMount.echo.sync.appliedRev, text: originalText.data,
       })`);
       assert.deepEqual(failure, { status: "failed", realized: 1, receiver: 2, text: "1" });

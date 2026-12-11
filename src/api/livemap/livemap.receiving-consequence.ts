@@ -27,10 +27,10 @@ export type ReceivingDelivery = Readonly<{
 export type ReceivingPosition = Readonly<{
   /** Exact root-free composition generation, independent of client-local commits. */
   generation: object;
-  authority: HostedAuthorityFence;
+  authority?: HostedAuthorityFence;
   revision: number;
   mapRevision: number;
-  registryDigest: string;
+  registryDigest?: string;
 }>;
 
 export type ReceivingDocumentVersion = Readonly<{

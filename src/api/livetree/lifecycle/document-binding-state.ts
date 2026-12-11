@@ -80,32 +80,11 @@ export function is_receiving_document_subject(node: HsonNode): boolean {
   return RECEIVING_BINDING_FOR_NODE.has(node);
 }
 
-const DOCUMENT_BINDING_FOR_NODE = new WeakMap<HsonNode, DocumentBindingNodeRegistration>();
-
-export function register_document_binding_node(
-  node: HsonNode,
-  registration: DocumentBindingNodeRegistration,
-): void {
-  const existing = DOCUMENT_BINDING_FOR_NODE.get(node);
-  if (existing !== undefined && existing.owner !== registration.owner) {
-    throw new Error("Projected LiveTree node already belongs to an active document binding.");
-  }
-  DOCUMENT_BINDING_FOR_NODE.set(node, registration);
+export function document_binding_for_node(node: HsonNode): DocumentBindingNodeRegistration | undefined {
+  return RECEIVING_BINDING_FOR_NODE.get(node)?.(node);
 }
 
-export function document_binding_for_node(
-  node: HsonNode,
-): DocumentBindingNodeRegistration | undefined {
-  return DOCUMENT_BINDING_FOR_NODE.get(node) ?? RECEIVING_BINDING_FOR_NODE.get(node)?.(node);
-}
-
-export function unregister_document_binding_node(node: HsonNode, owner: object): void {
-  if (DOCUMENT_BINDING_FOR_NODE.get(node)?.owner === owner) {
-    DOCUMENT_BINDING_FOR_NODE.delete(node);
-  }
-}
-
-/** Reject a public canonical structural write while a projected node is bound. */
+/** Reject a public canonical structural write while a node is Document-owned. */
 export function assert_document_structural_mutation_allowed(node: HsonNode, operation: string): void {
   assert_mutation_publication_available(node);
   document_binding_for_node(node)?.rejectStructuralMutation(operation);

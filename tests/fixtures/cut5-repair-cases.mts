@@ -1,3 +1,4 @@
+import { hsonLiveTree } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { assign_hson_node_quid } from "../../src/core/hson-node-quid.ts";
 import { LiveTree } from '../../src/api/livetree/livetree.ts';
@@ -5,7 +6,7 @@ import type { HsonNode, ReadonlyHsonNode } from '../../src/core/types.ts';
 import { is_Node } from '../../src/core/node-guards.ts';
 import { Hson } from '../../src/index.ts';
 import { hsonLiveMap } from '../../src/api/livemap/livemap.facade.ts';
-import { hsonMirror } from '../../src/api/mirror/mirror.facade.ts';
+
 import { validate_document_path } from '../../src/api/livemap/livemap.document.path.ts';
 import { subject_for_tree, runtime_for_tree, runtime_for_node, historic_root_for_tree } from '../../src/api/livetree/runtime/livetree-runtime.ts';
 import { parent_for_node } from '../../src/api/livetree/lifecycle/graph-ownership.ts';
@@ -65,8 +66,8 @@ const path = (...segments: number[]) => ({ kind: 'path' as const, path: validate
 function mirrorFixture() {
     const schema = Hson.schema.fromHson('<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "section" content <repeat <tag "p" content "empty">>>>>]>>]>>' as never);
     const registry = hsonLiveMap.create({ page: { document: n('_hson_root', n('main', n('_hson_elem', n('section', n('_hson_elem', n('p'), n('p'))), n('section', n('_hson_elem', n('p')))))), schema } });
-    const page = registry.doc.must('page'), binding = hsonMirror(page), root = subject_for_tree(binding.tree), main = at(root, 0, 0, 1, 0, 0);
-    const a = binding.tree.findAll.byTag('p').array();
+    const page = registry.doc.must('page'), binding = hsonLiveTree.attach(page), root = subject_for_tree(binding.currentRoot()!), main = at(root, 0, 0, 1, 0, 0);
+    const a = binding.currentRoot()!.findAll.byTag('p').array();
     // Explicit canonical acquisition supplies continuity evidence for only two subjects.
     const qa = a[0]!.quid, qb = a[2]!.quid;
     const replacement = () => {
@@ -85,10 +86,10 @@ function mirrorFixture() {
 }
 export function cut5_repair_cases(check: (name: string, run: () => void) => void): void {
     check('F1 internal exact cross-parent swap publishes exact final parent indexes', () => {
-        const f = mirrorFixture(), dom = mount(f.binding.tree.find.must.byTag('main')), a = subject_for_tree(f.a), b = subject_for_tree(f.b), ad = get_dom_for_node(a), bd = get_dom_for_node(b);
+        const f = mirrorFixture(), dom = mount(f.binding.currentRoot()!.find.must.byTag('main')), a = subject_for_tree(f.a), b = subject_for_tree(f.b), ad = get_dom_for_node(a), bd = get_dom_for_node(b);
         try {
             f.replace();
-            same(f.binding.status, 'active', 'continuity failed');
+            same(f.binding.realization!.status, 'active', 'continuity failed');
             same(at(f.main, 0, 1, 0, 0), a, 'a identity replaced');
             same(at(f.main, 0, 0, 0, 0), b, 'b identity replaced');
             correspondence(f.root);
@@ -98,7 +99,7 @@ export function cut5_repair_cases(check: (name: string, run: () => void) => void
             f.a.remove();
             same(at(f.main, 0, 1).$_content.length, 0, 'remove left ELEM[]');
             correspondence(f.root);
-            f.binding.dispose();
+            f.binding.disposeAttachment();
             f.b.detach();
             correspondence(f.root);
             const elsewhere = new LiveTree(n('main'));
@@ -109,44 +110,44 @@ export function cut5_repair_cases(check: (name: string, run: () => void) => void
             elsewhere.remove();
         }
         finally {
-            f.binding.dispose();
-            f.binding.tree.remove();
+            f.binding.disposeAttachment();
+            f.binding.currentRoot()!.remove();
         }
     });
     check('F1 same-parent reorder and sparse moves preserve placement and no-mint', () => {
         const f = mirrorFixture();
-        mount(f.binding.tree.find.must.byTag('main'));
+        mount(f.binding.currentRoot()!.find.must.byTag('main'));
         try {
             const original = subject_for_tree(f.a), native = get_dom_for_node(original);
             f.page.document.content.move(path(0, 0, 0), 0, 1);
             correspondence(f.root);
             same(at(f.main, 0, 0, 0, 1), original, 'reorder cloned subject');
             same(get_dom_for_node(original), native, 'reorder cloned DOM');
-            const sparse = at(f.main, 0, 0, 0, 0), before = claims(f.binding.tree);
+            const sparse = at(f.main, 0, 0, 0, 0), before = claims(f.binding.currentRoot()!);
             f.page.document.content.move(path(0, 0, 0), 0, 1);
             same(at(f.main, 0, 0, 0, 1), sparse, 'sparse move replaced subject');
             same(sparse.$_meta, undefined, 'sparse move minted');
-            unchangedClaims(f.binding.tree, before);
+            unchangedClaims(f.binding.currentRoot()!, before);
             correspondence(f.root);
         }
         finally {
-            f.binding.dispose();
-            f.binding.tree.remove();
+            f.binding.disposeAttachment();
+            f.binding.currentRoot()!.remove();
         }
     });
     check('F1/F2 Mirror notification observes completed correspondence and revision', () => {
         const f = mirrorFixture();
-        mount(f.binding.tree.find.must.byTag('main'));
-        const runtime = runtime_for_tree(f.binding.tree), before = f.registry.rev, descriptor = Object.getOwnPropertyDescriptor(globalThis, 'reportError'), reports: unknown[] = [];
+        mount(f.binding.currentRoot()!.find.must.byTag('main'));
+        const runtime = runtime_for_tree(f.binding.currentRoot()!), before = f.registry.rev, descriptor = Object.getOwnPropertyDescriptor(globalThis, 'reportError'), reports: unknown[] = [];
         let delivered = 0;
         Object.defineProperty(globalThis, 'reportError', { configurable: true, value: (error: unknown) => { reports.push(error); } });
-        const first = () => { same(f.binding.sourceRevision, f.registry.rev, 'notification saw stale Mirror revision'); correspondence(f.root); throw new Error('Mirror realization observer failure'); }, second = () => { delivered++; };
+        const first = () => { same(f.binding.realization!.realizedRevision, f.registry.rev, 'notification saw stale Mirror revision'); correspondence(f.root); throw new Error('Mirror realization observer failure'); }, second = () => { delivered++; };
         runtime.realizationListeners.add(first);
         runtime.realizationListeners.add(second);
         try {
             f.replace();
-            same(f.binding.status, 'active', 'observer failed completed Mirror');
-            same(f.binding.sourceRevision, before + 1, 'Mirror completion lost revision');
+            same(f.binding.realization!.status, 'active', 'observer failed completed Mirror');
+            same(f.binding.realization!.realizedRevision, before + 1, 'Mirror completion lost revision');
             same(delivered, 1, 'Mirror fan-out aborted');
             same(reports.length, 1, 'Mirror observer error discarded');
             same(at(f.main, 0, 1, 0, 0), subject_for_tree(f.a), 'observer disturbed continuity');
@@ -158,13 +159,13 @@ export function cut5_repair_cases(check: (name: string, run: () => void) => void
                 Object.defineProperty(globalThis, 'reportError', descriptor);
             else
                 Reflect.deleteProperty(globalThis, 'reportError');
-            f.binding.dispose();
-            f.binding.tree.remove();
+            f.binding.disposeAttachment();
+            f.binding.currentRoot()!.remove();
         }
     });
     check('F5 failed mixed replacement restores bindings, exact graph and correspondence', () => {
-        const f = mirrorFixture(), dom = get_el_for_node(f.main) ?? mount(f.binding.tree.find.must.byTag('main'));
-        const nodes = collect_subtree_nodes(f.root, 'pre'), content = nodes.map(node => node.$_content), registrations = nodes.map(document_binding_for_node), parents = nodes.map(parent_for_node), natives = nodes.map(get_dom_for_node), before = claims(f.binding.tree), revision = f.registry.rev;
+        const f = mirrorFixture(), dom = get_el_for_node(f.main) ?? mount(f.binding.currentRoot()!.find.must.byTag('main'));
+        const nodes = collect_subtree_nodes(f.root, 'pre'), content = nodes.map(node => node.$_content), registrations = nodes.map(document_binding_for_node), parents = nodes.map(parent_for_node), natives = nodes.map(get_dom_for_node), before = claims(f.binding.currentRoot()!), revision = f.registry.rev;
         const original = dom.replaceChildren;
         dom.replaceChildren = () => { throw new Error('injected Mirror native failure'); };
         try {
@@ -174,11 +175,11 @@ export function cut5_repair_cases(check: (name: string, run: () => void) => void
             dom.replaceChildren = original;
         }
         try {
-            same(f.binding.status, 'failed', 'Mirror did not fail closed');
+            same(f.binding.realization!.status, 'failed', 'Mirror did not fail closed');
             same(f.registry.rev, revision + 1, 'accepted map commit reversed');
             same(f.page.document.byQuid(f.qa)?.$_tag, 'p', 'canonical identity lost');
             nodes.forEach((node, i) => { same(node.$_content, content[i], 'old graph shell not restored'); same(document_binding_for_node(node), registrations[i], 'restored binding lost'); same(parent_for_node(node), parents[i], 'restored parent lost'); same(get_dom_for_node(node), natives[i], 'restored DOM mapping lost'); });
-            unchangedClaims(f.binding.tree, before);
+            unchangedClaims(f.binding.currentRoot()!, before);
             correspondence(f.root);
             const graph = JSON.stringify(f.root);
             rejects(() => f.a.attrs.set('title', 'illegal local mutation'));
@@ -187,12 +188,12 @@ export function cut5_repair_cases(check: (name: string, run: () => void) => void
             same(document_binding_for_node(subject_for_tree(f.a))?.canonicalPath.join('.'), '0.0.1.0.0.0.0.0.0', 'restored path index lost');
         }
         finally {
-            f.binding.dispose();
-            f.binding.tree.remove();
+            f.binding.disposeAttachment();
+            f.binding.currentRoot()!.remove();
         }
     });
     check('F1/F5 fallible correspondence validation restores the prior failed projection', () => {
-        const f = mirrorFixture(), dom = mount(f.binding.tree.find.must.byTag('main')), nodes = collect_subtree_nodes(f.root, 'pre'), content = nodes.map(node => node.$_content), registrations = nodes.map(document_binding_for_node), natives = nodes.map(get_dom_for_node), before = claims(f.binding.tree), revision = f.registry.rev;
+        const f = mirrorFixture(), dom = mount(f.binding.currentRoot()!.find.must.byTag('main')), nodes = collect_subtree_nodes(f.root, 'pre'), content = nodes.map(node => node.$_content), registrations = nodes.map(document_binding_for_node), natives = nodes.map(get_dom_for_node), before = claims(f.binding.currentRoot()!), revision = f.registry.rev;
         const replace = dom.replaceChildren, get = dom.getAttribute;
         let armed = false;
         dom.replaceChildren = function (...children: (Node | string)[]) { const result = replace.apply(this, children); armed = true; return result; };
@@ -207,10 +208,10 @@ export function cut5_repair_cases(check: (name: string, run: () => void) => void
         }
         try {
             must(armed, 'failure preceded native application');
-            same(f.binding.status, 'failed', 'late correspondence failure was not fenced');
+            same(f.binding.realization!.status, 'failed', 'late correspondence failure was not fenced');
             same(f.registry.rev, revision + 1, 'late failure reversed accepted map commit');
             nodes.forEach((node, i) => { same(node.$_content, content[i], 'late failure left final graph installed'); same(document_binding_for_node(node), registrations[i], 'late failure changed binding identity'); same(get_dom_for_node(node), natives[i], 'late failure lost native identity'); });
-            unchangedClaims(f.binding.tree, before);
+            unchangedClaims(f.binding.currentRoot()!, before);
             correspondence(f.root);
             same(f.binding.diagnostics().registeredElements, registrations.filter(Boolean).length - 1, 'late failure kept abandoned registrations');
             rejects(() => f.a.text.set('illegal'));
@@ -219,8 +220,8 @@ export function cut5_repair_cases(check: (name: string, run: () => void) => void
             same(f.registry.rev, revision + 1, 'failed handle delegated mutation');
         }
         finally {
-            f.binding.dispose();
-            f.binding.tree.remove();
+            f.binding.disposeAttachment();
+            f.binding.currentRoot()!.remove();
         }
     });
     for (const mode of ['single', 'atomic', 'factory', 'detached'] as const)

@@ -4,7 +4,8 @@ import { hsonTransform } from "../../src/api/transform/transform.facade.ts";
 import { add_livemap_part_collection_internal as addParts, document_css_state_internal, restore_portable_document_receiver_internal as restore } from "../../src/api/livemap/livemap.libraries.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
 import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/livemap.document.quad.ts";
-import { continue_document, continue_portable_document_internal as graft } from "../../src/api/continuation/continue-document.ts";
+import { attach_portable_document } from "../../src/api/livetree/attach-document.ts";
+import { hsonLiveTree } from "../../src/api/livetree/livetree.facade.ts";
 import { get_node_for_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
 import { set_document_adoption_fault_hook_for_tests as fault } from "../../src/api/continuation/continuation.adopt.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../src/api/livemap/livemap.quid-allocation.ts";
@@ -30,7 +31,7 @@ async function page(html, libs) {
   const receiver = restore(structuredClone(libs)), aggregate = owner(receiver.map), library = aggregate.libraries()[0];
   const selected = receiver.map.doc.must(libs.libraries[0].name), handoff = aggregate.preparePortableDocumentHandoff(library, receiver.correspondence);
   return { frame, doc, root, ...receiver, aggregate, library, selected, handoff,
-    run: () => graft({ map: receiver.map, document: selected, root }, handoff) };
+    run: () => attach_portable_document(selected, root, handoff) };
 }
 function observePortableHandoff(f, readVisual) {
   const before = readVisual(f.doc);
@@ -96,7 +97,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     const authoredText = authoredStyle.textContent;
     const unrelated = f.doc.getElementById('unrelated'), unrelatedHtml = unrelated.outerHTML;
     const continued = observePortableHandoff(f, visual);
-    assert(continued.tree.dom.el() === f.root, 'borrowed root retained');
+    assert(continued.dom.el() === f.root, 'borrowed root retained');
     elements.forEach((element, index) => assert([f.root, ...f.root.querySelectorAll('*')][index] === element, 'original Element identity'));
     assert(f.doc.querySelectorAll('[hson\\:quad]').length === 0, 'all carriers consumed');
     for (const entry of f.correspondence.associations) {
@@ -132,7 +133,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     assert(continued.mirror.status === 'active', 'Mirror remains active through lifecycle');
     const other = await page(html, libs), otherContinuation = other.run();
     const otherStyles = [...other.doc.querySelectorAll(marker)], otherTexts = otherStyles.map(style => style.textContent), otherVisual = visual(other.doc);
-    continued.dispose(); assert(continued.mirror.status === 'disposed', 'Mirror disposed');
+    continued.disposeAttachment(); assert(continued.mirror.status === 'disposed', 'Mirror disposed');
     assert(f.doc.querySelectorAll(marker).length === 0 && styles.every(style => !style.isConnected), 'disposal removes every owned managed carrier');
     assert(authoredStyle.isConnected && authoredStyle.parentElement === f.doc.head && f.doc.querySelector('head style') === authoredStyle, 'original authored style remains mounted');
     equal(authoredStyle.textContent, authoredText, 'authored style text unchanged');
@@ -158,8 +159,8 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
   }
   await check('wrong Library and CSS failure reject without native or authoritative partial changes', async () => {
     const f = await page(html, libs), other = await page(html, libs), before = snapshot(f.root), elements = [...f.root.querySelectorAll('*')];
-    rejects(() => graft({map: f.map, document: f.selected, root: f.root}, other.handoff), 'wrong Library token');
-    rejects(() => graft({map: f.map, document: other.selected, root: f.root}, f.handoff), 'wrong selected Library');
+    rejects(() => attach_portable_document(f.selected, f.root, other.handoff), 'wrong Library token');
+    rejects(() => attach_portable_document(other.selected, f.root, f.handoff), 'wrong selected Library');
     unchanged(f, before, elements);
     const broken = structuredClone(libs); broken.libraries[0].css.entries.find(entry => entry.kind === 'rule').selector = cssSubject('absent', 'portable');
     rejects(() => restore(broken), 'unresolved CSS rejects before receiving publication');
@@ -250,13 +251,13 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     rejects(() => again.selected.q('slot0').delete(), 'flattened stylesheet contributions require explicit target cleanup');
     assert(again.doc.getElementById('instance0') && again.doc.getElementById('instance1'), 'flat retirement rejection preserves original elements');
 
-    regraft.dispose();again.frame.remove();continued.dispose();f.frame.remove();
+    regraft.dispose();again.frame.remove();continued.disposeAttachment();f.frame.remove();
   });
   await check('native continuation admits and retires current scoped Parts without historical flat metadata', async () => {
     const map=hsonLiveMap.create({page:{document:'<html <head/> <body <section id="kept-one"/> <section id="kept-two"/>/>/>'}});
     const selected=map.doc.must('page'),frame=document.createElement('iframe');
     frame.srcdoc=selected.render();const loaded=new Promise(resolve=>frame.onload=resolve);document.body.append(frame);await loaded;
-    const doc=frame.contentDocument,root=doc.documentElement,continued=continue_document({map,document:selected,root});
+    const doc=frame.contentDocument,root=doc.documentElement,continued=hsonLiveTree.attach(selected, { adopt: root });
     const priorElements=[root,...root.querySelectorAll('*')],parent=[0,0,1,0];
     addParts(map,'runtimeParts',{x:{document:'<section hson:part id="runtime-part" <button id="runtime-button" "Runtime"/>/>',css:{'& button':{color:'rgb(90,91,92)'}}}});
     const runtimeConnector=hsonTransform.fromHson('<hson-part lib="runtimeParts" at="x"/>').toNode().$_content[0];
@@ -278,13 +279,13 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     selected.document.content.remove({kind:'path',path:parent},2);
     assert(!doc.getElementById('runtime-part')&&!selected.css.snapshot().includes(runtimeId),'runtime occurrence and owned CSS retire together');
     assert(continued.mirror.status==='active'&&doc.querySelectorAll('section').length===2,'runtime removal preserves native continuation');
-    continued.dispose();frame.remove();
+    continued.disposeAttachment();frame.remove();
   });
   await check('ordinary carrier-free SSR uses the unchanged exact continuation path', async () => {
     const receiver = restore(structuredClone(libs)), selected = receiver.map.doc.must('page'); selected.css.clearAll();
     const frame = document.createElement('iframe'); frame.srcdoc = selected.render(); const loaded = new Promise(resolve => frame.onload = resolve); document.body.append(frame); await loaded;
     const root = frame.contentDocument.documentElement;
-    const continued = continue_document({map: receiver.map, document:selected, root}); assert(continued.tree.dom.el() === root, 'ordinary root retained'); continued.dispose(); frame.remove();
+    const continued = hsonLiveTree.attach(selected, { adopt: root }); assert(continued.dom.el() === root, 'ordinary root retained'); continued.disposeAttachment(); frame.remove();
   });
   await check('continued CSS carriers install and retire through supported direct and staged operations', async () => {
     const read = (doc, element) => { const css = doc.defaultView.getComputedStyle(element); return [css.color, css.paddingLeft]; };
@@ -296,7 +297,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
       frame.srcdoc = selected.render(); const loaded = new Promise(resolve => frame.onload = resolve);
       document.body.append(frame); await loaded;
       const doc = frame.contentDocument, root = doc.documentElement, outside = doc.getElementById('outside');
-      const continued = continue_document({ map, document:selected, root });
+      const continued = hsonLiveTree.attach(selected, { adopt: root });
       const parent = {kind:'path',path:[0,0,1,0]};
       const replace = () => {
         const replacement = hsonTransform.fromHson('<hson-part lib="parts" at="x"/>').toNode().$_content[0];
@@ -368,7 +369,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
       else selected.document.content.remove(parent,0);
       assert(!fresh.isConnected && !doc.querySelector(marker) && !selected.css.snapshot().includes(freshQuid), 'removal retires owned CSS and its native carrier');
       assert(continued.mirror.status === 'active', 'supported mutations preserve active continuation');
-      off(); continued.dispose(); frame.remove();
+      off(); continued.disposeAttachment(); frame.remove();
     }
   });
   return { passed };

@@ -5,7 +5,6 @@
 import {
   activate_interactions,
   add_interaction,
-  continue_document,
   continue_hosted_document,
   HsonData,
   HsonDocument,
@@ -17,7 +16,6 @@ import { hsonLiveMap } from "hson-live/livemap";
 import type { LiveMap, LiveMapDocumentLibrary } from "hson-live/livemap";
 
 
-import { reflect_document } from "hson-live/mirror";
 import { decode_ssr_bootstrap, encode_ssr_bootstrap } from "hson-live/ssr";
 import { hsonTransform, type TransformOutput } from "hson-live/transform";
 import { hsonLiveTree, type ContentManager } from "hson-live/livetree";
@@ -50,8 +48,8 @@ standalone.css.set.color("rebeccapurple");
 const content: ContentManager = standalone.content;
 void content;
 
-const binding = reflect_document(documentMap);
-binding.dispose();
+const binding = hsonLiveTree.attach(documentMap);
+binding.disposeAttachment();
 
 const hostedPageDefinition = { document: "<main/>",
   schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content <repeat <tag "p" content "empty">>>` as Parameters<typeof Hson.schema.fromHson>[0]) };
@@ -62,7 +60,7 @@ void hosted;
 const localSsr = libraries.cut({ html: "page" });
 const decoded = decode_ssr_bootstrap(encode_ssr_bootstrap(localSsr.libs));
 void decoded;
-void continue_document({ map: hostedMap, document: hostedMap.doc.must("page"), root });
+void hsonLiveTree.attach(hostedMap.doc.must("page"), { adopt: root });
 
 const retained = await hosted.session.create({ libraries: ["state", "page"] });
 const replica = await hsonLiveMap.echo.create({ now: retained.now(), credential: retained.credential!, transport });

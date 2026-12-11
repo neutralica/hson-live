@@ -1,11 +1,9 @@
 import { hsonLiveMap } from '../../src/api/livemap/index.ts';
 import type { LiveMap } from '../../src/types/livemap.types.ts';
 import { hsonLiveTree } from '../../src/api/livetree/index.ts';
-import { continue_document } from '../../src/api/continuation/continue-document.ts';
 import { CssRuntimeManager } from '../../src/api/livetree/managers/css-manager.ts';
 import { project_livetree } from '../../src/api/livetree/creation/project-live-tree.ts';
-import { create_livetree_runtime, runtime_for_tree, subject_for_tree } from '../../src/api/livetree/runtime/livetree-runtime.ts';
-import { reflect_document_in_runtime } from '../../src/api/mirror/mirror.document.ts';
+import { runtime_for_tree, subject_for_tree } from '../../src/api/livetree/runtime/livetree-runtime.ts';
 import { normalize_css_key } from '../../src/api/transform/utils/attrs-utils/normalize-css.ts';
 import { CSS_DECLARATION_ESCAPES, CSS_CONTAINED_VALUES, CSS_CONTAINMENT_UNSUPPORTED, CSS_CONTENT_VALUES, CSS_URL_DEPTH_CASES } from './css-declaration-containment-values.mts';
 
@@ -90,12 +88,10 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
       inline: a.node.$_attrs?.style, native: doc.head.innerHTML });
     const coldFrame = document.createElement('iframe'); document.body.append(coldFrame);
     const coldDoc = coldFrame.contentDocument!;
-    const coldRuntime = create_livetree_runtime();
     const coldMap: LiveMap = hsonLiveMap.create({ page: { document: '<aside/>' } });
-    const coldMirror = reflect_document_in_runtime(coldMap.doc.must('page'), coldRuntime);
-    const cold = coldMirror.tree.find.must.byTag('aside');
-    const coldElement = project_livetree(subject_for_tree(coldMirror.tree), 'html', coldRuntime, coldDoc);
-    coldDoc.body.append(coldElement);
+    const coldAttachment = hsonLiveTree.attach(coldMap.doc.must('page'), { mount: coldDoc.body });
+    const coldRuntime = runtime_for_tree(coldAttachment);
+    const cold = coldAttachment.find.must.byTag('aside');
     const coldBefore = coldDoc.head.innerHTML;
     let coldAtomic = true;
     try {
@@ -112,7 +108,7 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
         }
       }
       checks.push({ name: 'native cold setter and animation rejection issues no identity or stylesheet', pass: coldAtomic });
-    } finally { coldMirror.dispose(); coldMirror.tree.remove(); coldFrame.remove(); }
+    } finally { coldAttachment.disposeAttachment(); coldFrame.remove(); }
     const beforeAnimation = state(), nativeBefore = doc.head.innerHTML, outsiderBefore = color(outsider);
     let animationAtomic = true;
     for (const payload of [...CSS_DECLARATION_ESCAPES, ...CSS_CONTAINMENT_UNSUPPORTED]) {
@@ -321,17 +317,17 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
   for (const bound of [false, true]) {
     const frame = document.createElement('iframe'); document.body.append(frame);
     const doc = frame.contentDocument!, win = frame.contentWindow!;
-    const map: LiveMap = hsonLiveMap.create({ page: { document: '<html <head/> <body <button id="a" class="a a&b escaped,comma" data-x="a&b"/> <button id="b" class="b"/>/>/>' } });
+    const map: LiveMap = hsonLiveMap.create({ page: { document: '<html <head/> <body <button id="a" class="a a&b escaped,comma" data-x="a&b"/> <button id="b" class="b"/> <div id="shadow-host"/>/>/>' } });
     const page = map.doc.must('page');
     page.css.sel('button').set.color('black');
     doc.open(); doc.write(page.render()); doc.close();
-    const adopted = bound ? continue_document({ map, document: page, root: doc.documentElement }) : undefined;
-    const css = adopted?.tree.css.global ?? page.css;
+    const adopted = bound ? hsonLiveTree.attach(page, { adopt: doc.documentElement }) : undefined;
+    const css = adopted?.css.global ?? page.css;
     const flush = () => { if (!bound) doc.head.querySelector('style')!.textContent = page.css.snapshot(); };
     const native = doc.head.querySelector('style');
     try {
       const pseudos = { _focus: { color: 'red' }, __before: { color: 'purple' }, __after: { content: '"tail"', color: 'orange' } };
-      if (adopted) adopted.tree.css.global.media('screen').sel('.a,.b').setMany(pseudos);
+      if (adopted) adopted.css.global.media('screen').sel('.a,.b').setMany(pseudos);
       else page.css.media('screen').sel('.a,.b').setMany(pseudos);
       flush();
       const a = doc.querySelector<HTMLElement>('#a')!, b = doc.querySelector<HTMLElement>('#b')!;
@@ -344,11 +340,11 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
         && [a, b].every(el => win.getComputedStyle(el, '::before').color === 'rgb(128, 0, 128)' && win.getComputedStyle(el, '::after').content === '"tail"') });
       const literalPattern = String.raw`:is(.a,.b),[data-x="a&b"],.a\&b,.escaped\,comma`;
       const beforeDeclarations = { __before: { color: 'green' } };
-      if (adopted) adopted.tree.css.global.sel(literalPattern).setMany(beforeDeclarations);
+      if (adopted) adopted.css.global.sel(literalPattern).setMany(beforeDeclarations);
       else page.css.sel(literalPattern).setMany(beforeDeclarations);
       flush();
       checks.push({ name: `${bound ? 'bound global' : 'Document'} native functional escaped literal lists compose`, pass: [a, b].every(el => win.getComputedStyle(el, '::before').color === 'rgb(0, 128, 0)') });
-      const host = doc.createElement('div'); host.id = 'shadow-host'; doc.body.append(host);
+      const host = doc.querySelector('#shadow-host')!;
       const shadow = host.attachShadow({ mode: 'open' });
       const label = doc.createElement('span'); label.part.add('label'); shadow.append(label);
       css.media('screen').sel('#shadow-host::part(label)').set.color('gold');
@@ -362,7 +358,7 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
       for (const pattern of ['[data-x="broken]', '.a{', '.a/*', ':is(.a', '@layer only']) {
         try {
           const declarations = { color: 'red', _hover: { color: 'blue' } };
-          if (adopted) adopted.tree.css.global.sel(pattern).setMany(declarations);
+          if (adopted) adopted.css.global.sel(pattern).setMany(declarations);
           else page.css.sel(pattern).setMany(declarations);
         } catch { rejected++; }
       }
@@ -375,7 +371,7 @@ export async function css_selector_browser_cases(): Promise<Check[]> {
       checks.push({ name: `${bound ? 'bound global' : 'Document'} safe invalid selector receives native treatment`, pass:
         map.rev === rev + 1 && page.css.snapshot().includes('.b >{color:gold;}')
         && win.getComputedStyle(b).color === oldColor });
-    } finally { adopted?.dispose(); frame.remove(); }
+    } finally { adopted?.disposeAttachment(); frame.remove(); }
   }
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
   return checks;

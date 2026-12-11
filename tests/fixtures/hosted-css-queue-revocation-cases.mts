@@ -7,14 +7,14 @@ export async function hosted_css_queue_revocation_cases() {
   for (const mirrorOnly of [false, true]) {
     const f = await hosted_css_authority_fixture();
     try {
-      const css = f.continuation.tree.css.global, asyncCss = f.continuation.tree.async.css.global;
+      const css = f.continuation.tree.currentRoot()!.css.global, asyncCss = f.continuation.tree.currentRoot()!.async.css.global;
       const retained = asyncCss.sel(".revoked");
       let prepared = 0;
       const pending = Array.from({ length: 3 }, (_, index) => asyncCss.edit(handle => {
         prepared++; handle.sel(".revoked").setMany(index === 2 ? { "@:label": { color: "blue" } } : { color: "red" });
       }));
       const settled = Promise.allSettled(pending);
-      if (mirrorOnly) f.continuation.mirror.dispose(); else f.continuation.dispose();
+      if (mirrorOnly) f.continuation.tree.disposeAttachment(); else f.continuation.tree.disposeAttachment();
       const before = f.state(), native = f.native();
       for (const result of await settled) {
         assert.equal(result.status, "rejected");
@@ -35,7 +35,7 @@ export async function hosted_css_queue_revocation_cases() {
     try {
       let held = true;
       f.beforeAction(async () => { if (held) { held = false; entered.resolve(); await release.promise; } });
-      const css = f.continuation.tree.async.css.global;
+      const css = f.continuation.tree.currentRoot()!.async.css.global;
       const revision = f.locus.rev;
       const first = css.sel(".accepted").setMany({ color: "green", _hover: { color: "blue" } });
       await entered.promise;
@@ -43,13 +43,13 @@ export async function hosted_css_queue_revocation_cases() {
       const pending = Promise.allSettled(Array.from({ length: 3 }, () => css.edit(handle => {
         prepared++; handle.sel(".pending").setMany({ "@:label": { color: "red" } });
       })));
-      f.continuation.dispose();
+      f.continuation.tree.disposeAttachment();
       const native = f.native(), issued = f.state();
       release.resolve(); await first;
       assert.ok((await pending).every(result => result.status === "rejected"));
       assert.equal(prepared, 0); assert.equal(f.actions.length, 1); assert.equal(f.locus.rev, revision + 1);
-      assert.match(f.continuation.map.css.snapshot(), /\.accepted/);
-      assert.doesNotMatch(f.continuation.map.css.snapshot(), /\.pending/);
+      assert.match(f.continuation.echo.doc.must("page").css.snapshot(), /\.accepted/);
+      assert.doesNotMatch(f.continuation.echo.doc.must("page").css.snapshot(), /\.pending/);
       assert.deepEqual(f.native(), native);
       const after = f.state();
       for (const key of ["ownerIssued", "receiverIssued", "runtimeIssued", "claims", "pending"] as const) assert.deepEqual(after[key], issued[key]);
@@ -67,7 +67,7 @@ export async function hosted_css_queue_revocation_cases() {
     const f = await hosted_css_authority_fixture();
     try {
       const revision = f.locus.rev, issued = f.state();
-      const rule = f.continuation.tree.async.css.global.sel(".ordered");
+      const rule = f.continuation.tree.currentRoot()!.async.css.global.sel(".ordered");
       const values = (color: string) => ({ color, _hover: { "& > p": { color } }, $media: { screen: { color } } });
       await Promise.all([rule.setMany(values("red")), rule.setMany(values("blue"))]);
       assert.equal(f.locus.rev, revision + 2); assert.equal(f.actions.length, 2);
@@ -95,7 +95,7 @@ export async function hosted_css_queue_revocation_cases() {
       assert.equal(f.locus.rev, revision + 2);
       assert.deepEqual(f.owner.capture().libraries.find(entry => entry.name === "page")!.css!.entries.filter(entry => entry.kind === "rule").map(rule => rule.ruleKey), keys);
       assert.ok(f.head.childNodes.length > 0);
-      assert.match(f.continuation.map.css.snapshot(), /color:blue/);
+      assert.match(f.continuation.echo.doc.must("page").css.snapshot(), /color:blue/);
       const after = f.state();
       assert.deepEqual(after.ownerIssued, issued.ownerIssued); assert.deepEqual(after.receiverIssued, issued.receiverIssued);
     } finally { f.close(); }
@@ -106,8 +106,8 @@ export async function hosted_css_queue_revocation_cases() {
     const f = await hosted_css_authority_fixture();
     try {
       const before = f.state();
-      await assert.rejects(f.continuation.tree.async.css.global.edit(css => {
-        f.continuation.dispose(); css.sel(".reentrant").setMany({ color: "red" });
+      await assert.rejects(f.continuation.tree.currentRoot()!.async.css.global.edit(css => {
+        f.continuation.tree.disposeAttachment(); css.sel(".reentrant").setMany({ color: "red" });
       }), /disposed|active bound/);
       f.unchanged(before); assert.equal(f.actions.length, 0);
     } finally { f.close(); }

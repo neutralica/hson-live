@@ -1,6 +1,6 @@
 
 import assert from "node:assert/strict";
-import { ANY_DOCUMENT, Hson, hsonLiveMap, hsonLiveTree, hsonMirror, hsonTransform } from "../../src/index.ts";
+import { ANY_DOCUMENT, Hson, hsonLiveMap, hsonLiveTree, hsonTransform } from "../../src/index.ts";
 import { serialize_style } from "../../src/api/transform/utils/attrs-utils/serialize-style.ts";
 import { canonical_hson_graph_equal } from "../../src/core/canonical-hson-equal.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
@@ -67,10 +67,10 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
   });
   check("fluent inline edits and whole-slot replacement work with and without Mirror", () => {
     const map = hsonLiveMap.create({ page: { document: '<p style="color:red;broken"/>' } });
-    const mirror = hsonMirror(map.doc.must('page'));
+    const mirror = hsonLiveTree.attach(map.doc.must('page'));
     const standalone = hsonLiveTree.fromHson('<p style="color:red;broken"/>', { isolated: true });
     try {
-      for (const tree of [standalone, mirror.tree.find.must.byTag('p')]) {
+      for (const tree of [standalone, mirror.currentRoot()!.find.must.byTag('p')]) {
         assert.equal(tree.style.get.color(), undefined);
         assert.deepEqual(Object.entries(tree.style.getMany()), []);
         const before = tree.node;
@@ -102,7 +102,7 @@ export function inline_style_cases(check: (name: string, run: () => void) => voi
         tree.style.clear();
         assert.equal(tree.node.$_attrs?.style, undefined);
       }
-    } finally { standalone.remove(); mirror.dispose(); }
+    } finally { standalone.remove(); mirror.disposeAttachment(); }
   });
   check("rich storage stays exact across graph Binary tagged and capture boundaries", () => {
     const original: HsonNode = { $_tag: '_hson_elem', $_content: [{ $_tag: 'p', $_content: [], $_attrs: { style: {

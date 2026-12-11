@@ -1,3 +1,4 @@
+import { hsonLiveTree } from "../../src/index.ts";
 import { publish_test_stage, publish_test_writes, capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { make_test_receiving_replica } from "../helpers/semantic-restore.mts";
 import { echo_map_internal, locus_map_internal } from "../../src/internal/governor-maps.ts";
@@ -6,7 +7,7 @@ import { cssSubject, ruleFixture, replace_structured_fixture, structured_css_fix
 import { enumerate_livemap_issued_quids } from "../../src/api/livemap/livemap.identity-epoch.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../src/api/livemap/livemap.quid-allocation.ts";
 import assert from "node:assert/strict";
-import { bind_locus_http, hsonMirror, hsonLiveMap } from "../../src/index.ts";
+import { bind_locus_http, hsonLiveMap } from "../../src/index.ts";
 import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { make_livemap_from_authored_libraries_internal as authored } from "../../src/api/livemap/livemap.authored-libraries.ts";
 import { internal_livemap_aggregate_authority as owner } from "../../src/api/livemap/livemap.internal.ts";
@@ -164,7 +165,7 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
     a.aggregate.setInitialHostedAuthority({ logicalMapId: "flat-introduction", incarnationId: "run" });
     capture_current_test_snapshot(a.aggregate);
     const client = make_test_receiving_replica(source), receiver = client.map, r = state(receiver);
-    const mirror = hsonMirror(page(receiver));
+    const mirror = hsonLiveTree.attach(page(receiver));
     try {
       const incoming = node('<button id="fresh" "Styled"/>'); incoming.$_meta = { quid: "555555555" };
       const { hosted } = publish_test_writes(a.aggregate, [
@@ -174,12 +175,12 @@ export async function flat_correspondence_cases(check: (name: string, run: () =>
       const effect = encode_authoritative_scoped_commit(hosted);
       assert.equal(JSON.stringify(effect).includes("555555555"), false);
       client.replay(effect);
-      assert.equal(mirror.status, "active", String(mirror.failure));
+      assert.equal(mirror.realization!.status, "active", String(mirror.realization!.failure));
       const quid = state(receiver).overlay.quidAtPath(path([0,0,1]))!;
       assert.ok(quid); assert.notEqual(quid, "555555555");
-      assert.ok(mirror.tree.find.byQuid(quid));
+      assert.ok(mirror.currentRoot()!.find.byQuid(quid));
       assert.equal(state(receiver).ledger.has("555555555"), false);
-    } finally { mirror.dispose(); client.dispose(); }
+    } finally { mirror.disposeAttachment(); client.dispose(); }
   });
   await check("mixed flat subject CSS and scoped delivery remain atomic and projection-owned", async () => {
     const locus = hsonLiveMap.locus.create({ "parts": { parts: { p: { document: '<b hson:part @:label "Scoped"/>', stylesheet: 'b{color:blue}' } }, access: "private" }, "page": { document: '<main <button @:a "Flat"/>/>', stylesheet: '[hson\\:quad="a"]{color:red}', access: "shared" }, "scoped": { document: '<main <hson-part lib="parts" at="p"/>/>', access: "shared" } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });

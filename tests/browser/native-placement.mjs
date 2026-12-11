@@ -26,7 +26,7 @@ export function observeReceivingPlacement() {
   function observeAdd(type, ...args) {
     const result = add.call(this, type, ...args);
     if (type === "click" && this instanceof Element && this.matches(".column h1")) {
-      listeners.push([this.isConnected, mount.mirror.sourceRevision]);
+      listeners.push([this.isConnected, mount.tree.realization.realizedRevision]);
     }
     return result;
   }
@@ -40,7 +40,7 @@ export function observeReceivingPlacement() {
   }
   function checkStyles(css) {
     const carriers = [...document.querySelectorAll("style[data-hson-managed-document-css]")];
-    const runtime = runtime_for_tree(mount.tree);
+    const runtime = runtime_for_tree(mount.tree.currentRoot());
     const rendered = render_portable_document_stylesheet_carriers(css, subject => {
       const element = get_el_for_node(runtime.quidToNode.get(subject.name));
       assert(element?.isConnected && document_css_anchor_matches(element), "Accepted CSS subject has no qualified native anchor");
@@ -70,11 +70,11 @@ export function observeReceivingPlacement() {
         const installed = version();
         assertVersion(change.after, installed);
         prior = installed;
-        if (mount.mirror.status === "active" && (change.graph.length > 0 || value.kind === "cut")) checkStyles(change.after.css);
+        if (mount.tree.realization.status === "active" && (change.graph.length > 0 || value.kind === "cut")) checkStyles(change.after.css);
       }
       const sample = {
         kind: value.kind, revision: value.after.revision, mapRevision: value.after.mapRevision,
-        realized: mount.mirror.sourceRevision, status: mount.mirror.status,
+        realized: mount.tree.realization.realizedRevision, status: mount.tree.realization.status,
         graph: change?.graph.length ?? 0, css: change?.css.length ?? 0,
         events: value.events?.operations?.length ?? 0, retired: !!change?.before && !change.after,
         listeners: listeners.splice(0),
@@ -117,7 +117,7 @@ export function nativePlacementProbe() {
   const page = document.querySelector("#page"), nav = document.querySelector("#navigation");
   const button = document.querySelector("#next"), text = button.firstChild, input = document.querySelector("#draft");
   const tracked = [nav, button, text, input];
-  const anchor = mount.map.q("navigation");
+  const anchor = mount.echo.doc.must("page").q("navigation");
   const styles = [...document.querySelectorAll("style[data-hson-managed-document-css]")];
   const snapshotCss = () => styles.every((style, i) => style === document.querySelectorAll("style[data-hson-managed-document-css]")[i])
     && getComputedStyle(nav).marginLeft === "7px";
@@ -131,7 +131,7 @@ export function nativePlacementProbe() {
     }, true);
   }
   anchor.listen.on("placement-witness", () => callbacks.push("bound"));
-  mount.tree.find.must.byId("navigation").listen.on("placement-witness", () => callbacks.push("tree"));
+  mount.tree.currentRoot().find.must.byId("navigation").listen.on("placement-witness", () => callbacks.push("tree"));
   nav.addEventListener("placement-witness", () => callbacks.push("independent"));
 
   return {
@@ -160,7 +160,7 @@ export function nativePlacementProbe() {
     snapshot() {
       records.push(...observer.takeRecords());
       return {
-        cursors: [mount.echo.sync.appliedRev, mount.mirror.status, mount.mirror.sourceRevision],
+        cursors: [mount.echo.sync.appliedRev, mount.tree.realization.status, mount.tree.realization.realizedRevision],
         same: [nav === document.querySelector("#navigation"), button === document.querySelector("#next"),
           text === button.firstChild, input === document.querySelector("#draft")],
         attached: tracked.every(node => node.isConnected),
@@ -193,7 +193,7 @@ export function nativePlacementProbe() {
       page.replaceChild = function (fresh, retired) {
         calls++;
         if (kind !== "before") replace.call(page, fresh, retired);
-        if (kind === "disposal") { mount.dispose(); return retired; }
+        if (kind === "disposal") { mount.tree.disposeAttachment(); return retired; }
         if (kind === "reentrant") {
           const saved = callbacks.length;
           nav.dispatchEvent(new Event("placement-witness"));
@@ -215,7 +215,7 @@ export function nativePlacementProbe() {
         return [...result].map(entry => entry.message);
       };
       return {
-        result: () => ({ calls, inverse, hostileCallbackCalls, errors: messages(mount.mirror.failure),
+        result: () => ({ calls, inverse, hostileCallbackCalls, errors: messages(mount.tree.realization.failure),
           displaced: nav.parentNode?.id === "parking" }),
         restore() { delete page.replaceChild; Node.prototype.replaceChild = replace; },
       };
@@ -271,8 +271,8 @@ export function counterCorrespondence() {
   const aggregate = internal_livemap_aggregate_authority(echo_map_internal(mount.echo));
   const version = () => aggregate.currentReceivingDocument("page").document;
   const previous = new WeakRef(version().root);
-  const handle = mount.tree.dom.must.treeFromEl(document.querySelector("#inc"));
-  const text = wrap_in_tree(mount.tree, get_node_for_dom(document.querySelector("#count").firstChild));
+  const handle = mount.tree.currentRoot().dom.must.treeFromEl(document.querySelector("#inc"));
+  const text = wrap_in_tree(mount.tree.currentRoot(), get_node_for_dom(document.querySelector("#count").firstChild));
   const findNodes = root => {
     const nodes = [root];
     for (const node of nodes) for (const child of node.$_content) {

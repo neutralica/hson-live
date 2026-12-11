@@ -1,4 +1,4 @@
-type DocumentContinuationPhase = "adopt" | "mirror" | "recover" | "interactions";
+type DocumentContinuationPhase = "adopt" | "realization" | "recover" | "interactions";
 
 /** One failed construction phase; the lower-level failure remains available as `cause`. */
 export class DocumentContinuationError extends Error {

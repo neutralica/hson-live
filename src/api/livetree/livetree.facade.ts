@@ -1,3 +1,4 @@
+import { attach_document } from "./attach-document.js";
 import type { GraftConstructor } from "../../types/constructor.types.js";
 import type { JsonValue } from "../../core/types.js";
 import type { HsonNode } from "../../types/node.types.js";
@@ -16,6 +17,7 @@ type LiveTreeConstructionOptions = Readonly<{ isolated?: boolean }>;
 
 /** Canonical browser-oriented LiveTree construction facade. */
 export const hsonLiveTree = Object.freeze({
+  attach: attach_document,
   fromUntrustedHtml(input: string | Element): LiveTree {
     return create_livetree(admit_public_livetree_source(
       (typeof input === "string" ? parse_html_string(input, true, html_reader) : from_untrusted_element(input)), "LiveTree.fromUntrustedHtml"));

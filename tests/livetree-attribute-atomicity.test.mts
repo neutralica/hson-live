@@ -1,8 +1,9 @@
+import { hsonLiveTree } from "../src/index.ts";
 import { complete_html } from "./helpers/document-library.mts";
 // @hson-live-external-test
 import assert from "node:assert/strict";
 import { Hson, hson } from "../src/index.ts";
-import { hsonMirror } from "../src/api/mirror/mirror.facade.ts";
+
 import { link_node_to_el, unlinkNode } from "../src/api/livetree/utils/node-map-helpers.ts";
 import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
@@ -230,19 +231,19 @@ check("candidate qualification rejects non-element attribute ownership before an
 check("bound accepted revisions survive native failure and Mirror fences subsequent delegation", () => {
   const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const map = hson.liveMap.create({ page: { document: '<button a="before" b="before"/>', schema } });
-  const binding = hsonMirror(map.doc.must("page")), tree = binding.tree.find.must.byTag("button");
+  const binding = hsonLiveTree.attach(map.doc.must("page")), tree = binding.currentRoot()!.find.must.byTag("button");
   const subject = retained_subject(tree), el = new FakeElement("button"); link_node_to_el(subject, el as unknown as Element);
   let commits = 0; const stop = map.commits.observe(() => commits++);
   el.setAttribute = function(name, value) { if (name === "b") throw new Error("bound native failure"); FakeElement.prototype.setAttribute.call(this, name, value); };
   try {
     assert.equal(tree.attrs.replace({ a: "accepted", b: "accepted" }), tree);
-    assert.equal(map.rev, 1); assert.equal(commits, 1); assert.equal(binding.status, "failed"); assert.equal(binding.sourceRevision, 0);
+    assert.equal(map.rev, 1); assert.equal(commits, 1); assert.equal(binding.realization!.status, "failed"); assert.equal(binding.realization!.realizedRevision, 0);
     assert.equal(map.doc.must("page").render(), complete_html('<button a="accepted" b="accepted"></button>'));
     assert.throws(() => tree.attrs.set("later", "rejected"), /failed|active/i); assert.equal(map.rev, 1);
     assert.equal(tree.dom.el(), el); assert.equal(retained_subject(tree), subject);
     map.doc.must("page").document.attrs.set({ kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) }, "later", "authority");
-    assert.equal(map.rev, 2); assert.equal(commits, 2); assert.equal(binding.sourceRevision, 0); assert.equal(binding.status, "failed");
+    assert.equal(map.rev, 2); assert.equal(commits, 2); assert.equal(binding.realization!.realizedRevision, 0); assert.equal(binding.realization!.status, "failed");
     assert.equal(tree.attrs.get("later"), undefined);
-  } finally { stop(); binding.dispose(); unlinkNode(subject); binding.tree.remove(); }
+  } finally { stop(); binding.disposeAttachment(); unlinkNode(subject); binding.currentRoot()!.remove(); }
 });
 events.terminal("pass"); console.log(`# ${checks} attribute-atomicity checks passed`);

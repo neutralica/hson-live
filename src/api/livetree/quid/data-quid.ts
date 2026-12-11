@@ -196,48 +196,6 @@ export function preflight_livetree_quid_lineage_transfer(
   });
 }
 
-/** Validate a fresh Mirror projection before crossing one canonical owner-epoch boundary. @internal */
-export function preflight_livetree_quid_epoch_replacement(
-  incomingRoot: HsonNode,
-  outgoingRoot: HsonNode,
-  outgoingEpochQuids: ReadonlySet<string>,
-  runtime: LiveTreeRuntime,
-): void {
-  const claims = unique_incoming_claims(incomingRoot);
-  const outgoingNodes = new Set(collect_subtree_nodes(outgoingRoot, "pre"));
-  assert_graph_runtime_available(incomingRoot, runtime);
-  for (const claim of claims) {
-    const active = runtime.quidToNode.get(claim.quid);
-    if (active !== undefined
-      && active !== claim.node
-      && (!outgoingEpochQuids.has(claim.quid) || !outgoingNodes.has(active))) {
-      throw new Error(`Duplicate QUID \"${claim.quid}\" is already registered to another node.`);
-    }
-    const pending = runtime.pendingQuidClaims.get(claim.quid);
-    if (pending !== undefined && pending !== claim.node) {
-      throw new Error(`Duplicate QUID \"${claim.quid}\" is reserved for another node.`);
-    }
-    if (active === undefined
-      && runtime.issuedQuids.has(claim.quid)
-      && !outgoingEpochQuids.has(claim.quid)) {
-      throw new LiveTreeQuidReuseError(claim.quid);
-    }
-  }
-}
-
-/** Close one Mirror-owned runtime identity epoch after all of its active nodes are disposed. @internal */
-export function reset_livetree_quid_epoch(
-  quids: ReadonlySet<string>,
-  runtime: LiveTreeRuntime,
-): void {
-  for (const quid of quids) {
-    if (runtime.quidToNode.has(quid) || runtime.pendingQuidClaims.has(quid)) {
-      throw new Error("Cannot reset a LiveTree QUID epoch while one of its claims remains active.");
-    }
-  }
-  for (const quid of quids) runtime.issuedQuids.delete(quid);
-}
-
 /** Validate one complete incoming graph against LiveTree's active ownership. */
 export function preflight_livetree_quid_graph(
   root: HsonNode,
@@ -388,7 +346,7 @@ export function admit_livetree_quid_graph(
  * Admit only QUIDs supplied by an authority-owned graph.
  *
  * Unlike standalone admission, this path never mints and preserves an absent
- * root claim. It is used by LiveMap-linked Mirror.
+ * root claim.
  */
 export function admit_livetree_quid_graph_preserving_absence(
   root: HsonNode,

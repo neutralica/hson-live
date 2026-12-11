@@ -2,7 +2,7 @@ import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { decode_portable_document_stylesheet, encode_portable_document_stylesheet, render_portable_document_stylesheet } from "../../src/internal/css/portable-document-stylesheet.ts";
 import { document_css_state_internal } from "../../src/api/livemap/livemap.libraries.ts";
 import assert from 'node:assert/strict';
-import { hsonLiveTree, hsonLiveMap, hsonMirror } from '../../src/index.ts';
+import { hsonLiveTree, hsonLiveMap } from "../../src/index.ts";
 import { normalize_css_map } from '../../src/core/css-map.ts';
 import { create_livetree_runtime } from '../../src/api/livetree/runtime/livetree-runtime.ts';
 import { create_staged_livetree_in_runtime } from '../../src/api/livetree/creation/create-livetree.ts';
@@ -279,8 +279,8 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
       parts: { parts: { sample: { document: '<p hson:part/>', css: { color: 'blue' } } } } });
     const page = map.doc.must('page');
     if (page.mode !== 'document') throw new Error('Expected document library');
-    const mirror = hsonMirror(page);
-    const tree = mirror.tree.find.must.byTag('p'), runtime = runtime_for_tree(tree);
+    const mirror = hsonLiveTree.attach(page);
+    const tree = mirror.currentRoot()!.find.must.byTag('p'), runtime = runtime_for_tree(tree);
     const manager = CssRuntimeManager.forRuntime(runtime);
     let commits = 0;
     const off = map.commits.observe(() => commits++);
@@ -313,7 +313,7 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
         assert.throws(() => manager.setManyForQuid('unused', { opacity: '.5', [property]: 'red' }));
         assert.deepEqual(state(), before);
       }
-    } finally { off(); mirror.dispose(); mirror.tree.remove(); }
+    } finally { off(); mirror.disposeAttachment(); mirror.currentRoot()!.remove(); }
   });
   check('valid animation operations retain every specification field and dedicated clearing', () => {
     const tree = hsonLiveTree.fromHson('<main/>', { isolated: true });

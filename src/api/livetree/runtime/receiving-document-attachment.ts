@@ -11,18 +11,18 @@ import { plan_managed_document_css, write_managed_document_css } from "../../../
 import { prepare_compound_browser_children } from "../../../internal/browser-realization/compound-browser-placement.js";
 import { NativeEffects, IncrementalNativeFailure, write_native_attribute } from "../../../internal/browser-realization/native-effects.js";
 import { plan_portable_document_subjects } from "../../../internal/browser-realization/portable-document-subjects.js";
-import { exact_managed_styles, retain_adoption_root, type ExactDocumentAdoption } from "../../continuation/continuation.adopt.js";
+import { exact_managed_styles, retain_adoption_root } from "../../continuation/continuation.adopt.js";
 import type { InternalLiveMapAggregateAuthority, ReceivingDocumentHandoff } from "../../livemap/livemap.internal.js";
 import { append_document_path, find_document_node_path, resolve_document_path, validate_document_path } from "../../livemap/livemap.document.path.js";
 import {
   map_receiving_step_path, map_receiving_subject, type ReceivingConsequenceBorrow, type ReceivingDocumentConsequence,
   type ReceivingPosition,
 } from "../../livemap/livemap.receiving-consequence.js";
-import { register_livemap_receiving_native, type AttachDocumentCallback } from "../../livemap/livemap.document.registration.js";
+import { ensure_livemap_document_canonical_identity, register_livemap_receiving_native, type AttachDocumentCallback } from "../../livemap/livemap.document.registration.js";
 import type { LiveMapDocumentIdentityOverlay } from "../../livemap/livemap.document.identity.js";
-import type { DocumentMirror } from "../../mirror/mirror.document.js";
-import { DocumentMirrorError } from "../../mirror/mirror.document.error.js";
 import { construct_exact_runtime_livetree, type LiveTree } from "../livetree.js";
+import { finish_realization_owner, register_realization_owner, type LiveTreeRealization } from "./document-realization-owner.js";
+import { attached_document_edits } from "../lifecycle/document-bound-edits.js";
 import {
   LiveTreeLinkedIdentityRequiredError, receiving_document_subject_belongs, route_receiving_document_binding, type DocumentBindingNodeRegistration,
 } from "../lifecycle/document-binding-state.js";
@@ -33,7 +33,7 @@ import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
 import { get_dom_for_node, get_node_for_dom, link_node_to_dom, link_node_to_el, unlinkNode } from "../utils/node-map-helpers.js";
 import {
   bind_graph_runtime, claim_runtime_document_silently, continuation_runtime_for_document, release_nodes_runtime,
-  route_attached_nodes, type AttachedTreeSubject,
+  route_attached_nodes, type AttachedTreeSubject, type LiveTreeRuntime,
 } from "./livetree-runtime.js";
 
 const htmlPath = validate_document_path([0]);
@@ -55,14 +55,34 @@ function indexed_paths(root: HsonNode): Map<HsonNode, LiveMapDocumentPath> {
   return result;
 }
 
-const rejectSemanticWrite = (): never => { throw new Error("Hosted LiveTree has no semantic mutation authority."); };
-const rejectSemanticWriteAsync = async (): Promise<never> => rejectSemanticWrite();
+// The runtime keeps issued QUIDs for its lifetime. A selected Library may
+// reacquire its own still-accepted identity after releasing its presentation.
+const DOCUMENT_IDENTITY_OWNERS = new WeakMap<LiveTreeRuntime, Map<string, WeakRef<object>>>();
+
+function record_document_identity(runtime: LiveTreeRuntime, quid: string, library: object): void {
+  const owners = DOCUMENT_IDENTITY_OWNERS.get(runtime) ?? new Map<string, WeakRef<object>>();
+  owners.set(quid, new WeakRef(library));
+  DOCUMENT_IDENTITY_OWNERS.set(runtime, owners);
+  runtime.issuedQuids.add(quid);
+}
+
+function realized_identity_claims(paths: Iterable<LiveMapDocumentPath>, overlay: LiveMapDocumentIdentityOverlay) {
+  const claims: { path: LiveMapDocumentPath; quid: string }[] = [];
+  for (const path of paths) {
+    const quid = overlay.quidAtPath(path);
+    if (quid !== undefined) claims.push({ path, quid });
+  }
+  return claims;
+}
 
 type Subject = AttachedTreeSubject & { path: LiveMapDocumentPath | undefined };
 type Options = Readonly<{
   canRealize: () => boolean;
   canInvoke: () => boolean;
   canRead: () => boolean;
+  allowWrites: boolean;
+  library: import("../../livemap/livemap.library.js").LiveMapLibraryIdentity;
+  local?: true;
   initialAdoption: () => boolean;
   ownsCssCarrier: (node: Node) => boolean;
   qualifyResources: (assertCurrent: () => void, reconcileEvents: boolean) => (() => void) | undefined;
@@ -106,7 +126,7 @@ function remap(plan: BrowserRealizationNode, keys: ReadonlyMap<HsonNode, HsonNod
   return { ...plan, canonicalNode: keys.get(plan.canonicalNode) ?? plan.canonicalNode };
 }
 
-export class ReceivingDocumentAttachment implements DocumentMirror {
+export class ReceivingDocumentAttachment {
   private readonly owner = {};
   private readonly runtime;
   private readonly native = new Set<Node>();
@@ -115,27 +135,24 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
   private subjects = new WeakMap<HsonNode, WeakRef<Subject>>();
   private readonly document: Document;
   private readonly parent: Node | null;
-  private readonly anchor: Node | null;
   private lastRoot: WeakRef<HsonNode> | undefined;
   private lastPosition: ReceivingPosition | undefined;
   private revision = -1;
-  private state: DocumentMirror["status"] = "initializing";
-  private error: DocumentMirrorError | undefined;
+  private state: LiveTreeRealization["status"] | "initializing" = "initializing";
+  private error: Error | undefined;
   private rootTree: LiveTree | undefined;
+  private issuedTree: WeakRef<LiveTree> | undefined;
   private releaseDocument: (() => void) | undefined;
   private stopNativeRegistration: (() => void) | undefined;
   private readonly documentListeners = new Set<() => void>();
   private listenerBinding: DocumentListenerBinding | undefined;
   private disconnect: (() => void) | undefined;
   private readonly pendingReleases = new Set<() => void>();
-  private updates = 0;
-  private correspondenceBuilds = 0;
 
   constructor(private readonly aggregate: InternalLiveMapAggregateAuthority, private readonly name: string,
     private readonly selected: LiveMapDocumentBindingSource, private readonly target: Element, private readonly options: Options) {
     this.document = target.ownerDocument;
     this.parent = target.parentNode;
-    this.anchor = target.nextSibling;
     this.runtime = continuation_runtime_for_document(this.document);
   }
 
@@ -148,11 +165,25 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
   get sourceRevision() { return this.revision; }
   get failure() { return this.error; }
 
-  diagnostics(): ReturnType<DocumentMirror["diagnostics"]> {
-    let registeredElements = 0;
-    for (const native of this.native) if (native.nodeType === 1 && get_node_for_dom(native) !== undefined) registeredElements++;
-    return { updatesApplied: this.updates, registeredElements, wholeCorrespondenceBuilds: this.correspondenceBuilds,
-      incrementalCorrespondenceUpdates: 0, correspondenceEntriesChanged: 0, identityEffectsConsumed: 0 };
+  ownTree(dispose: () => void): LiveTree {
+    const issued = this.tree;
+    this.issuedTree = new WeakRef(issued);
+    register_realization_owner(issued, {
+      observe: () => Object.freeze({
+        status: this.state === "initializing" ? "replacing" : this.state,
+        realizedRevision: this.revision,
+        ...(this.error === undefined ? {} : { failure: this.error }),
+      }),
+      current: () => this.hasCurrentRealization() ? this.tree : undefined,
+      dispose,
+    });
+    return issued;
+  }
+
+  finishOwnership(): void {
+    const issued = this.issuedTree?.deref();
+    if (issued !== undefined) finish_realization_owner(issued);
+    this.issuedTree = undefined;
   }
 
   hasCurrentRealization(): boolean {
@@ -178,12 +209,22 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
   }
 
   failedRecovery(cause: unknown): void {
-    this.error = new DocumentMirrorError("DOCUMENT_MIRROR_UPDATE_FAILED", "Receiving native recovery did not complete.",
-      new AggregateError([this.error, cause], "Native realization and recovery failed."));
+    this.error = new Error("Receiving native recovery did not complete.", {
+      cause: new AggregateError([this.error, cause], "Native realization and recovery failed."),
+    });
   }
 
-  adopt(handoff: ReceivingDocumentHandoff, assertCurrent: () => void): ExactDocumentAdoption {
-    const current = this.aggregate.currentReceivingDocument(this.name);
+  private currentDocument() {
+    const current = this.options.local === true ? this.aggregate.currentLocalDocument(this.options.library)
+      : this.aggregate.currentReceivingDocument(this.name);
+    return current?.document.binding.identity === this.options.library ? current : undefined;
+  }
+
+  adopt(handoff: Pick<ReceivingDocumentHandoff, "revision" | "portableCss" | "receivingCss" | "quads">
+    & Partial<Pick<ReceivingDocumentHandoff, "identities">>
+    & { subjects: readonly Readonly<{ path: LiveMapDocumentPath }>[] },
+    assertCurrent: () => void, acceptCss?: () => void) {
+    const current = this.currentDocument();
     if (current === undefined || current.position.revision !== handoff.revision) throw new Error("Receiving adoption has no current version.");
     const root = this.ownedRoot(current.document.root);
     const managedStyles = exact_managed_styles(this.target, handoff.portableCss);
@@ -201,13 +242,19 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       }
       const paths = indexed_paths(root);
       this.checkIdentities(paths, current.document.overlay, new Set());
+      acceptCss?.();
+      assertCurrent();
+      const adopted = this.currentDocument();
+      if (adopted?.document.root !== root || adopted.document.overlay !== current.document.overlay) {
+        throw new Error("Portable CSS acceptance superseded the adopted Document.");
+      }
       for (const { canonicalNode, domNode } of match.links) {
         link(canonicalNode, domNode);
         this.native.add(domNode);
       }
-      this.publish(root, current.position, paths);
+      this.publish(root, adopted.position, paths);
       const owns = () => this.ownsRoot();
-      for (const { path, quid } of handoff.identities) {
+      for (const { path, quid } of handoff.identities ?? realized_identity_claims(paths.values(), current.document.overlay)) {
         const native = get_dom_for_node(nodeAt(root, path));
         if (native?.nodeType !== 1) throw new Error("Receiving identity has no exact Element.");
         write_native_attribute(effects, native as Element, "hson:quid", quid, owns);
@@ -244,34 +291,34 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       this.listenerBinding = listener;
       this.stopNativeRegistration = register_livemap_receiving_native(this.selected.document, {
         get listenerBinding() { return attachment.listenerBinding!; }, attachCallback: this.attachCallback,
+        acquireIdentity: this.acquireIdentity,
         quidUnavailable: quid => this.runtime.quidToNode.has(quid) || this.runtime.issuedQuids.has(quid)
           || this.runtime.pendingQuidClaims.has(quid),
       });
-      this.disconnect = this.aggregate.observeReceivingConsequences(borrow => this.receive(borrow));
+      this.disconnect = this.options.local === true
+        ? this.aggregate.observeLocalDocument(this.options.library, borrow => this.receive(borrow))
+        : this.aggregate.observeReceivingConsequences(borrow => this.receive(borrow));
     } catch (cause) {
       const failure = effects.compensate(cause);
       managedStyles.forEach(unmark_runtime_infrastructure);
       this.dispose();
       throw failure;
     }
-    const attachment = this;
     return {
-      get tree() { return attachment.tree; },
-      managedStyles, portableSubjects: [], commit: () => {},
+      managedStyles,
       abort: () => { managedStyles.forEach(unmark_runtime_infrastructure); this.dispose(); },
-      releaseNative: () => this.dispose(),
       activateRuntimeManagers: () => claim.activate(),
     };
   }
 
   private ownedRoot(expected: import("../../../core/types.js").ReadonlyHsonNode): HsonNode {
-    const root = this.aggregate.currentReceivingDocument(this.name)?.document.root;
+    const root = this.currentDocument()?.document.root;
     if (root !== expected || !is_Node(root)) throw new Error("Receiving Document root has been superseded.");
     return root;
   }
 
   private ownsRoot(): boolean {
-    return this.target.ownerDocument === this.document && this.target.parentNode === this.parent && this.target.nextSibling === this.anchor;
+    return this.target.ownerDocument === this.document && this.target.parentNode === this.parent;
   }
 
   private currentRoot(): HsonNode | undefined {
@@ -281,7 +328,7 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
   }
 
   private positionRoot(): HsonNode | undefined {
-    const current = this.aggregate.currentReceivingDocument(this.name);
+    const current = this.currentDocument();
     const root = this.lastRoot?.deref();
     return current?.document.root === root && current?.position.generation === this.lastPosition?.generation ? root : undefined;
   }
@@ -329,9 +376,10 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       quid: () => {
         subject.assertActive();
         const attachment = owner.deref();
-        const quid = attachment?.aggregate.currentReceivingDocument(attachment.name)?.document.overlay.quidAtPath(subject.path!);
-        if (quid === undefined) throw new LiveTreeLinkedIdentityRequiredError("access QUID");
-        return quid;
+        const quid = attachment?.currentDocument()?.document.overlay.quidAtPath(subject.path!);
+        if (quid !== undefined) return quid;
+        if (attachment === undefined || !attachment.options.allowWrites) throw new LiveTreeLinkedIdentityRequiredError("access QUID");
+        return ensure_livemap_document_canonical_identity(attachment.selected.document, { kind: "path", path: subject.path! });
       },
       retired: () => subject.path === undefined || owner.deref() === undefined,
       assertActive: () => { if (subject.resolve() === undefined) throw new Error("Attached LiveTree subject is unavailable."); },
@@ -345,6 +393,50 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
     return subject;
   };
 
+  private acquireIdentity = (path: LiveMapDocumentPath, quid: string) => {
+    const root = this.requireCurrentRoot();
+    const subject = nodeAt(root, path);
+    const native = get_dom_for_node(subject);
+    if (native?.nodeType !== 1) throw new Error("Local identity requires exact Element custody.");
+    const element = native as Element;
+    const owns = this.ownerPlacement(subject);
+    const effects = new NativeEffects();
+    return {
+      preflight: () => {
+        if (!owns() || get_node_for_dom(element) !== subject || this.runtime.pendingQuidClaims.has(quid)
+          || this.runtime.issuedQuids.has(quid) || this.runtime.quidToNode.has(quid)
+          || this.runtime.nodeToQuid.has(subject) || element.hasAttribute("hson:quid")) {
+          throw new Error("Document identity acquisition lost its exact native subject.");
+        }
+        this.runtime.pendingQuidClaims.set(quid, subject);
+        return {
+          apply: () => {
+            this.runtime.nodeToQuid.set(subject, quid);
+            this.runtime.quidToNode.set(quid, subject);
+            record_document_identity(this.runtime, quid, this.options.library);
+          },
+          rollback: () => {
+            this.runtime.nodeToQuid.delete(subject);
+            this.runtime.quidToNode.delete(quid);
+            this.runtime.issuedQuids.delete(quid);
+            DOCUMENT_IDENTITY_OWNERS.get(this.runtime)?.delete(quid);
+          },
+          release: () => { this.runtime.pendingQuidClaims.delete(quid); },
+        };
+      },
+      realize: () => {
+        write_native_attribute(effects, element, "hson:quid", quid, owns);
+        if (!owns()) throw new Error("Document identity realization changed during publication.");
+        if (element === this.target) this.rootAttrs.add("hson:quid");
+      },
+      rollbackRealization: () => {
+        const rollback = new Error("Document identity realization was rolled back.");
+        const failure = effects.compensate(rollback);
+        if (failure !== rollback) throw failure;
+      },
+    };
+  };
+
   private checkIdentities(paths: ReadonlyMap<HsonNode, LiveMapDocumentPath>, overlay: LiveMapDocumentIdentityOverlay,
     replaceable: ReadonlySet<HsonNode>, acceptedPredecessor?: LiveMapDocumentIdentityOverlay): void {
     let seen = 0;
@@ -352,8 +444,10 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       const quid = overlay.quidAtPath(path);
       if (quid === undefined) continue;
       const registered = this.runtime.quidToNode.get(quid);
+      const previousOwner = DOCUMENT_IDENTITY_OWNERS.get(this.runtime)?.get(quid)?.deref();
+      const priorClaim = previousOwner === this.options.library || acceptedPredecessor?.pathForQuid(quid) !== undefined;
       if (registered !== node && !(registered !== undefined && replaceable.has(registered))
-        && (registered !== undefined || this.runtime.pendingQuidClaims.has(quid) || (this.runtime.issuedQuids.has(quid) && acceptedPredecessor?.pathForQuid(quid) === undefined))) {
+        && (registered !== undefined || this.runtime.pendingQuidClaims.has(quid) || (this.runtime.issuedQuids.has(quid) && !priorClaim))) {
         throw new Error("Receiving subject collides with an independently owned native identity.");
       }
       seen++;
@@ -379,11 +473,16 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
           throw new Error("CSS identity has no exact receiving Element.");
         }
       },
-      delegateAttrs: rejectSemanticWrite, delegateAttrsAsync: rejectSemanticWriteAsync,
-      delegateText: rejectSemanticWrite, delegateTextAsync: rejectSemanticWriteAsync,
-      delegateEmpty: rejectSemanticWrite, delegateEmptyAsync: rejectSemanticWriteAsync,
-      delegateRemove: rejectSemanticWrite, delegateRemoveAsync: rejectSemanticWriteAsync,
-      rejectStructuralMutation: rejectSemanticWrite,
+      ...attached_document_edits(this.selected, () => {
+        if (this.state !== "active" || subject.retired() || subject.resolve() === undefined) {
+          throw new Error("Attached edit has no current qualified subject.");
+        }
+        const root = this.requireCurrentRoot();
+        const node = subject.resolve()!;
+        const path = find_document_node_path(root, "document", node);
+        if (path === undefined || !is_ordinary_element_node(node)) throw new Error("Attached edit must select an ordinary element.");
+        return { root, node, path };
+      }, this.options.allowWrites),
     };
   };
 
@@ -403,8 +502,8 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
 
   private publish(root: HsonNode, position: ReceivingPosition, paths: ReadonlyMap<HsonNode, LiveMapDocumentPath>,
     change?: ReceivingDocumentConsequence): void {
-    const current = this.aggregate.currentReceivingDocument(this.name);
-    if (current?.document.root !== root || current.position.mapRevision !== position.mapRevision) {
+    const current = this.currentDocument();
+    if (current?.document.root !== root || this.options.local !== true && current.position.mapRevision !== position.mapRevision) {
       throw new Error("Receiving Document was superseded before correspondence publication.");
     }
     const html = rootElement(root);
@@ -417,12 +516,11 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       if (quid !== undefined) {
         this.runtime.quidToNode.set(quid, node);
         this.runtime.nodeToQuid.set(node, quid);
-        this.runtime.issuedQuids.add(quid);
+        record_document_identity(this.runtime, quid, this.options.library);
       }
     }
     this.lastRoot = new WeakRef(root);
     this.lastPosition = position;
-    this.correspondenceBuilds++;
     if (change !== undefined) {
       this.subjects = new WeakMap();
       for (const ref of this.tokens) {
@@ -483,11 +581,12 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
     if (this.state !== "active" && this.state !== "failed") return;
     const accepted = borrow.read();
     if (accepted.owner !== this.aggregate) return;
-    const change = accepted.documents.find(entry => (entry.before ?? entry.after)?.binding.name === this.name);
+    const change = accepted.documents.find(entry => (entry.before ?? entry.after)?.binding.identity === this.options.library);
+    if (change?.after !== undefined && change.after.binding.identity !== this.options.library) return;
     if (change !== undefined && change.after === undefined) return; // Selected Library withdrawal owns terminal release.
     if (!this.options.canRealize()) return;
     if (this.state === "failed") {
-      if (accepted.kind === "cut" && change?.after !== undefined && accepted.delivery !== undefined) {
+      if (accepted.kind === "cut" && change?.after !== undefined && (accepted.delivery !== undefined || this.options.local !== undefined)) {
         this.establishFresh(borrow, change);
       }
       return;
@@ -515,7 +614,7 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       assertCurrent();
       prior = this.lastRoot?.deref();
       if (prior === undefined || !this.matchesPredecessor(accepted.before)
-        || change !== undefined && change.before?.root !== prior) {
+        || change?.before !== undefined && change.before.root !== prior) {
         throw new Error("Receiving realization has no qualified predecessor.");
       }
       next = this.ownedRoot(change?.after?.root ?? prior);
@@ -586,7 +685,6 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       assertCurrent();
       this.checkNative(after ?? layout(next, this.target), this.native, true);
       this.revision = accepted.after.mapRevision;
-      this.updates++;
       this.state = "active";
       this.error = undefined;
     } catch (cause) {
@@ -608,7 +706,7 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       this.lastRoot = undefined;
       this.state = "failed";
       const nativeFailure = new IncrementalNativeFailure(verifiedPrior, compensated, true, { attrs: effects.attributeWrites });
-      this.error = new DocumentMirrorError("DOCUMENT_MIRROR_UPDATE_FAILED", "Receiving native realization failed.", nativeFailure);
+      this.error = new Error("Receiving native realization failed.", { cause: nativeFailure });
       this.options.failed(nativeFailure);
     } finally { endPublication(); }
   }
@@ -693,7 +791,6 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       for (const native of qualification.native) owned.add(native);
       this.setRootAttributeOwnership(html, version.overlay);
       this.revision = accepted.after.mapRevision;
-      this.updates++;
       this.state = "active";
       this.error = undefined;
     } catch (cause) {
@@ -707,7 +804,7 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       this.lastRoot = undefined;
       this.state = "failed";
       const failure = new IncrementalNativeFailure(false, cause, true, { attrs: effects.attributeWrites });
-      this.error = new DocumentMirrorError("DOCUMENT_MIRROR_UPDATE_FAILED", "Receiving fresh cut failed to realize.", failure);
+      this.error = new Error("Receiving fresh cut failed to realize.", { cause: failure });
       this.options.failed(failure);
     }
   }
@@ -745,7 +842,7 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
       // matching static native material only. Both retire prior occurrences.
       const staticNative = new Map<HsonNode, HsonNode>();
       const previousAuthority = this.lastPosition?.authority;
-      const currentAuthority = this.aggregate.currentReceivingDocument(this.name)?.position.authority;
+      const currentAuthority = this.currentDocument()?.position.authority;
       const sameAdmission = this.options.initialAdoption() && change.before?.binding.identity === change.after?.binding.identity
         && previousAuthority?.logicalMapId === currentAuthority?.logicalMapId
         && previousAuthority?.incarnationId === currentAuthority?.incarnationId;
@@ -886,6 +983,46 @@ export class ReceivingDocumentAttachment implements DocumentMirror {
     };
     visit(root, this.target, this.document, () => this.ownsRoot());
     return owners;
+  }
+
+  prepareWithdrawal(): () => void {
+    const target = this.target;
+    const managed = [...this.native].filter(native => native !== target);
+    const attributes = [...this.rootAttrs];
+    const rootSubject = get_node_for_dom(target);
+    const rootClaim = rootSubject !== undefined && this.ownsMappedSubject(rootSubject) ? new WeakRef(rootSubject) : undefined;
+    const claims = new WeakMap<Node, WeakRef<HsonNode>>();
+    for (const native of managed) {
+      const subject = get_node_for_dom(native);
+      if (subject !== undefined && this.ownsMappedSubject(subject)) claims.set(native, new WeakRef(subject));
+    }
+    const owns = (native: Node): boolean => {
+      const claim = get_node_for_dom(native);
+      if (claim !== undefined && claims.get(native)?.deref() !== claim) return false;
+      const childTarget = native.nodeType === 1 ? browser_realization_content_target(native as Element) : native;
+      return Array.from(childTarget.childNodes).every(owns);
+    };
+    return () => {
+      const failures: unknown[] = [];
+      const attempt = (run: () => void) => { try { run(); } catch (cause) { failures.push(cause); } };
+      for (const native of managed) {
+        if (native.parentNode === null || managed.some(parent => parent !== native && parent.contains(native))) continue;
+        attempt(() => {
+          if (!owns(native)) throw new Error("Withdrawn material overlaps another native owner.");
+          native.parentNode?.removeChild(native);
+          if (native.parentNode !== null) throw new Error("Could not fully withdraw attached native material.");
+        });
+      }
+      for (const name of attributes) attempt(() => {
+        const owner = get_node_for_dom(target);
+        if (target.ownerDocument !== this.document || owner !== undefined && owner !== rootClaim?.deref()) {
+          throw new Error("Withdrawn attributes lost their original native owner.");
+        }
+        target.removeAttribute(name);
+        if (target.hasAttribute(name)) throw new Error("Could not remove a withdrawn native attribute.");
+      });
+      if (failures.length) throw new AggregateError(failures, "Document withdrawal cleanup is incomplete.");
+    };
   }
 
   dispose(): void {

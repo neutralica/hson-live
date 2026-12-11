@@ -1,11 +1,10 @@
 import { continue_hosted_document } from '../../src/index.ts';
 import { echo } from '../../src/api/livemap/index.ts';
 import { set_hosted_startup_fault_hook_for_tests } from '../../src/api/continuation/continue-hosted-document.ts';
-import { set_document_adoption_fault_hook_for_tests } from '../../src/api/continuation/continuation.adopt.ts';
 import { get_node_for_el } from '../../src/api/livetree/utils/node-map-helpers.ts';
 import { runtime_for_node, runtime_owns_document } from '../../src/api/livetree/runtime/livetree-runtime.ts';
 import { echo_map_internal } from '../../src/internal/governor-maps.ts';
-import { register_livemap_document_identity_participant } from '../../src/api/livemap/livemap.document.registration.ts';
+import { livemap_document_listener_binding } from '../../src/api/livemap/livemap.document.registration.ts';
 import { reserve_continuation_root } from '../../src/api/continuation/continuation.common.ts';
 
 const assert = (value, message) => { if (!value) throw Error(message); };
@@ -25,7 +24,7 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
   const modes = nativeFaults !== undefined
     ? nativeModes.filter(mode => mode.startsWith('persistent-') === (nativeFaults === 'persistent'))
     : recovered ? ['recovered', 'publish', 'cleanup', 'carrier-cleanup'] :
-      ['missing', 'duplicate', 'misplaced', 'forged', 'foreign', 'css', 'preflight', 'stale', 'carrier', 'native', 'mirror', 'transport'];
+      ['missing', 'duplicate', 'misplaced', 'forged', 'foreign', 'css', 'preflight', 'stale', 'carrier', 'native', 'realization', 'transport'];
   for (const mode of modes) {
     const frame = document.createElement('iframe');
     const loaded = new Promise(resolve => { frame.onload = resolve; });
@@ -46,7 +45,7 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
       style.firstChild.data += '\nbutton{color:purple}'; undo = () => { style.firstChild.data = value; }; }
     const before = root.outerHTML, headBefore = doc.head.outerHTML, nodes = inventory(root), elements = nodes.filter(n => n.nodeType === 1), styles = elements.map(css);
     const relationships = nodes.map(node => ({ node, children: [...node.childNodes] }));
-    const parents = ['p', 'q'].map(id => doc.getElementById(`rollback-${id}`));
+    const initialRoots = new Set(root.childNodes);
     const nativeMode = nativeModes.includes(mode), persistent = mode.startsWith('persistent-');
     let faults = 0, calls = 0, recoveredNodes = [], receivingDocument, faultedChild, resolvedCause;
     const attempts = new Map(), cleanupCauses = [];
@@ -70,22 +69,23 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
     };
     const options = { now: session.cut, credential: session.credential, transport, root };
     let restoreSetter = () => {}, replaySeen = false;
-    set_document_adoption_fault_hook_for_tests(point => {
-      if (mode === 'preflight' && point === 'after-first-link') throw Error('Injected adoption preflight');
-    });
+    if (mode === 'carrier') {
+      const element = marked[0], set = element.setAttribute;
+      let once = true;
+      element.setAttribute = function(name, value) {
+        set.call(this, name, value);
+        if (name === "hson:quid" && once) { once = false; throw Error("Injected carrier write"); }
+      };
+      restoreSetter = () => { element.setAttribute = set; };
+    }
     set_hosted_startup_fault_hook_for_tests((point, echo) => {
       failedEcho = echo;
       if (point === 'adopted') {
         runtime = runtime_for_node(get_node_for_el(root));
         if (mode === 'stale') echo.disconnect();
-        if (mode === 'carrier') {
-          const element = marked[0], set = element.setAttribute; let once = true;
-          element.setAttribute = function(name, value) { set.call(this,name,value);
-            if (name === 'hson:quid' && once) { once = false; throw Error('Injected carrier write'); } };
-          restoreSetter = () => { element.setAttribute = set; };
-        }
+        if (mode === "preflight") throw Error("Injected adoption preflight");
       }
-      if (mode === 'mirror' && point === 'native') root.setAttribute('title', 'unplanned');
+      if (mode === "realization" && point === "native") root.setAttribute("title", "unplanned");
       if (point === 'recovered' && recovered) {
         const selected = doc.querySelector(flat ? '#hosted-a' : '#left');
         assert(selected?.getAttribute('title') === 'replayed', 'Recovery attribute accepted before failure');
@@ -104,17 +104,18 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
         }
         if (nativeMode) {
           const insertion = mode.includes('insert') || mode === 'parent-fault';
-          const parent = mode === 'parent-fault' || persistent && insertion ? parents[0] : doc.body;
+          // A fresh cut replaces the owned html children. Qualify rollback
+          // against those exact outgoing and original siblings.
+          const parent = root;
           const method = insertion ? 'insertBefore' : 'removeChild', original = parent[method];
-          const introduced = new Set(recoveredNodes.filter(node => node.id?.startsWith('recovery-')));
+          const inserted = new Set([...root.childNodes].filter(node => !initialRoots.has(node)));
           const at = mode.startsWith('sibling-') ? 2 : 1;
           parent[method] = function(child, ...args) {
-            // Target checkpoint work, not the earlier disposal of linked nodes.
-            const relevant = insertion ? nodes.includes(child) : introduced.has(child);
+            const relevant = insertion ? initialRoots.has(child) : inserted.has(child);
             if (!relevant) return original.call(this, child, ...args);
             calls++;
             attempts.set(child, (attempts.get(child) ?? 0) + 1);
-            if (persistent || (!faults && calls === at)) {
+            if ((persistent && (!faultedChild || child === faultedChild)) || (!faults && calls === at)) {
               faults++; faultedChild = child;
               if (mode === 'persistent-silent-insert') return child;
               if (mode.endsWith('-after') || ['sibling-remove','sibling-insert','parent-fault','native-and-cleanup'].includes(mode)) {
@@ -122,18 +123,14 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
               }
               throw Error(`Injected native ${mode}`);
             }
-            return original.call(this, child, ...args);
+            const result = original.call(this, child, ...args);
+            if (persistent && !resolvedCause) {
+              resolvedCause = Error('Injected resolved sibling cleanup');
+              throw resolvedCause;
+            }
+            return result;
           };
           restoreSetter = () => { parent[method] = original; };
-          if (persistent) {
-            const sibling = parents[1], insert = sibling.insertBefore, restorePrimary = restoreSetter;
-            sibling.insertBefore = function(...args) {
-              const result = insert.apply(this, args);
-              if (!resolvedCause) { resolvedCause = Error('Injected resolved sibling cleanup'); throw resolvedCause; }
-              return result;
-            };
-            restoreSetter = () => { restorePrimary(); sibling.insertBefore = insert; };
-          }
         }
         if (mode === 'carrier-cleanup') {
           const element = doc.querySelector(flat ? '#hosted-outside' : '#left'), remove = element.removeAttribute; let once = true;
@@ -149,7 +146,7 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
       let failure;
       try { await continue_hosted_document(options); } catch (cause) { failure = cause; }
       assert(failure instanceof Error, `${mode}: continuation rejects`);
-      if (mode === "mirror") assert(failure.phase === "mirror", "Actual Mirror attachment rejected");
+      if (mode === "realization") assert(failure.phase === "realization", "Displaced realization rejected");
       assert(!recovered || replaySeen, `${mode}: accepted recovery was exercised`);
       restoreSetter();
       if (nativeMode) {
@@ -167,12 +164,7 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
       assert(attachments === 0 && subscriptions === 0, `${mode}: no transport attachment leak (${attachments}/${subscriptions})`);
       assert(!failedEcho || failedEcho.sync.status === 'disposed', `${mode}: Echo disposed despite cleanup exceptions`);
       reserve_continuation_root(root)();
-      if (receivingDocument) {
-        const unexpected = () => { throw Error('Unexpected participant invocation'); };
-        register_livemap_document_identity_participant(receivingDocument, {
-          preflight: unexpected, preflightLocalIdentity: unexpected, verifyExisting: unexpected, realize: unexpected,
-        })();
-      }
+      if (receivingDocument) assert(livemap_document_listener_binding(receivingDocument) === undefined, 'Document native custody released');
       if (persistent) {
         assert(root.outerHTML !== before, `${mode}: incomplete restoration is observable`);
         assert(resolvedCause && !errors(failure).includes(resolvedCause), `${mode}: resolved sibling exception is not reported as unresolved`);
@@ -191,7 +183,7 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
       assert(relationships.every(({ node, children }) => children.every(child => child.parentNode === node)), `${mode}: original parent relationships restored`);
       assert(elements.every((el, i) => css(el) === styles[i]), `${mode}: original computed styles restored`);
       target.dispatchEvent(new Event('click')); assert(clicks === 1, `${mode}: original listener survives`);
-      inject = false; undo(); set_document_adoption_fault_hook_for_tests(undefined); set_hosted_startup_fault_hook_for_tests(undefined);
+      inject = false; undo(); set_hosted_startup_fault_hook_for_tests(undefined);
       let retry;
       try {
         retry = await continue_hosted_document(options);
@@ -202,11 +194,11 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
         }));
         throw Error(`${mode}: legitimate retry failed: ${JSON.stringify(nested)}`, { cause });
       }
-      assert(retry.tree.dom.el() === root && retry.mirror.status === 'active', `${mode}: legitimate retry adopts original root`);
-      retry.dispose(); retry.echo.dispose();
+      assert(retry.tree.dom.el() === root && retry.tree.realization.status === 'active', `${mode}: legitimate retry adopts original root`);
+      retry.tree.disposeAttachment(); retry.echo.dispose();
       assert(attachments === 0 && subscriptions === 0, `${mode}: retry disposed cleanly`);
     } finally {
-      restoreSetter(); set_document_adoption_fault_hook_for_tests(undefined); set_hosted_startup_fault_hook_for_tests(undefined);
+      restoreSetter(); set_hosted_startup_fault_hook_for_tests(undefined);
       http.dispose(); frame.remove();
     }
   }

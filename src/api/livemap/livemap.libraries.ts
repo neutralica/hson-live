@@ -1066,7 +1066,7 @@ function make_livemap_library_receiver(
     if (library === undefined) throw new Error(`Unknown LiveMap Library ${JSON.stringify(name)}.`);
     const facade = library.family === "data"
       ? make_data_library(library, aggregate, public_commit)
-      : make_document_library(library, aggregate, public_commit);
+      : make_document_library(library, aggregate, public_commit, () => map);
     if (clientRegistry !== undefined) CLIENT_LIBRARY_SOURCES.set(facade,
       aggregate.clientProjection()?.libraries.includes(name) ? "authority-projected" : "client-local");
     selectedFacades.set(name, facade);
@@ -1713,10 +1713,24 @@ function omit_array_collisions<TValue, TCommit>(
   return capabilities;
 }
 
+const DOCUMENT_REALIZATION_SOURCE = new WeakMap<object, Readonly<{
+  aggregate: ReturnType<typeof internal_livemap_aggregate_authority>;
+  identity: LiveMapLibraryIdentity;
+  name: string;
+  map: () => LiveMap;
+}>>();
+
+export function document_realization_source(selected: object) {
+  const source = DOCUMENT_REALIZATION_SOURCE.get(selected);
+  if (source === undefined) throw new TypeError("Select an established LiveMap Document Library.");
+  return source;
+}
+
 function make_document_library(
   library: NamedLibrary,
   aggregate: ReturnType<typeof internal_livemap_aggregate_authority>,
   public_commit: (commit: LiveMapAggregateCommit) => LiveMapCommit,
+  map: () => LiveMap,
 ): LiveMapDocumentLibrary {
   const contract = aggregate.libraryBinding(library.identity);
   if (contract === undefined || contract.mode !== "document") {
@@ -2186,6 +2200,7 @@ function make_document_library(
     aggregate.librarySchema(library.identity);
   } });
   DOCUMENT_SSR_CAPTURE.set(selected, demanded => aggregate.captureDocumentSsr(library.identity, demanded));
+  DOCUMENT_REALIZATION_SOURCE.set(selected, { aggregate, identity: library.identity, name: library.name, map });
   DOCUMENT_CSS_STATE.set(selected, () => aggregate.stylesheet(library.identity));
   DOCUMENT_CSS_SUBJECTS.set(selected, () => {
     const assertCurrent = aggregate.captureFence();

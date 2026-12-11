@@ -1,5 +1,6 @@
+import { hsonLiveTree } from "../src/index.ts";
 import assert from "node:assert/strict";
-import { hsonLiveMap, hsonMirror, hsonTransform } from "../src/index.ts";
+import { hsonLiveMap, hsonTransform } from "../src/index.ts";
 import type { HsonNode } from "../src/core/types.ts";
 import type { LiveMap, LiveMapCommit, LiveMapDataLibrary, LiveMapDataOp } from "../src/types/livemap.types.ts";
 import { is_Node } from "../src/core/node-guards.ts";
@@ -175,7 +176,7 @@ for (const route of ["insert", "replace", "attrs"] as const) await check(`Docume
   page.commits.observe(observation => {
     if (observation.kind === "commit") documentSecond = observation.commit.ops[0];
   });
-  const mirror = hsonMirror(page);
+  const mirror = hsonLiveTree.attach(page);
   map.commits.observe(commit => { second = graph_op(commit); });
   page.watch(() => { watches += 1; });
   try {
@@ -186,10 +187,10 @@ for (const route of ["insert", "replace", "attrs"] as const) await check(`Docume
     assert.deepEqual(documentSecond, expected);
     assert.deepEqual(graph_op(returned), expected);
     immutable(returned); immutable(documentSecond);
-    assert.equal(mirror.status, "active");
-    assert.equal(mirror.sourceRevision, 1);
-    assert.match(JSON.stringify(mirror.tree.node), /admitted/);
-    assert.doesNotMatch(JSON.stringify(mirror.tree.node), /corrupted/);
+    assert.equal(mirror.realization!.status, "active");
+    assert.equal(mirror.realization!.realizedRevision, 1);
+    assert.match(JSON.stringify(mirror.currentRoot()!.node), /admitted/);
+    assert.doesNotMatch(JSON.stringify(mirror.currentRoot()!.node), /corrupted/);
     assert.equal(map.rev, 1);
     assert.equal(publications, 1);
     assert.equal(documentPublications, 1);
@@ -210,12 +211,12 @@ for (const route of ["insert", "replace", "attrs"] as const) await check(`Docume
     }
     // Later legitimate canonical mutation must still succeed and reconcile.
     page.at(documentMainFirstChildPath).asElement()!.attrs.set("title", "later");
-    assert.equal(mirror.status, "active");
-    assert.equal(mirror.sourceRevision, 2);
+    assert.equal(mirror.realization!.status, "active");
+    assert.equal(mirror.realization!.realizedRevision, 2);
     assert.equal(map.rev, 2);
     assert.deepEqual(returned, retained);
     assert.doesNotMatch(JSON.stringify(returned), /later|corrupted/);
-  } finally { mirror.dispose(); }
+  } finally { mirror.disposeAttachment(); }
 });
 
 
@@ -323,7 +324,7 @@ await check("Locus before-install observers receive the immutable commit later p
 
 await check("hosted mixed Data, Document and CSS descriptions resist earlier authority listeners", async () => {
   const map: LiveMap = hsonLiveMap.create({ state: { json: { items: [] } }, page: { document: "<main/>" } });
-  const page = map.doc.must("page"), mirror = hsonMirror(page);
+  const page = map.doc.must("page"), mirror = hsonLiveTree.attach(page);
   const authority = create_locus_hosted_aggregate_internal({ map });
   let expected: HostedAggregateCommit | undefined, later: HostedAggregateCommit | undefined;
   let publications = 0;
@@ -349,14 +350,14 @@ await check("hosted mixed Data, Document and CSS descriptions resist earlier aut
     assert.deepEqual(map.data.must("state").snap(), { items: [{ deep: [-0] }] });
     assert.match(page.hson(), /accepted/);
     assert.equal(page.css.snapshot(), "main{color:red;}");
-    assert.deepEqual([map.rev, publications, mirror.sourceRevision, mirror.status], [1, 1, 1, "active"]);
+    assert.deepEqual([map.rev, publications, mirror.realization!.realizedRevision, mirror.realization!.status], [1, 1, 1, "active"]);
     await authority.stage(writer => {
       writer.data.must("state").at(["items", 0, "deep", 0]).set(2);
       writer.doc.must("page").at(documentMainFirstChildPath).asElement().attrs.set("title", "later");
     });
-    assert.deepEqual([map.rev, publications, mirror.sourceRevision, mirror.status], [2, 2, 2, "active"]);
+    assert.deepEqual([map.rev, publications, mirror.realization!.realizedRevision, mirror.realization!.status], [2, 2, 2, "active"]);
     assert.deepEqual(returned, retained);
-  } finally { mirror.dispose(); authority.dispose(); }
+  } finally { mirror.disposeAttachment(); authority.dispose(); }
 });
 
 process.stdout.write(`1..${checks + failures}\n`);

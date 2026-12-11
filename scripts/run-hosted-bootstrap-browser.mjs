@@ -47,7 +47,7 @@ export async function start(root, gate) {
  const setup = await fetch(location.pathname === '/action-manual' ? '/action-manual-setup' : '/manual-setup').then(r => r.json());
  const transport = create_echo_http_transport({endpoint:location.origin+'/_hson', fetch:async(input,init)=>{ if(gate) await gate; return fetch(input,init); }});
  try { const result = await continue_hosted_document({...setup,root,transport});
- return { mirror:result.mirror, dispose(){try{result.dispose();}finally{try{result.echo.dispose();}finally{transport.dispose();}}} };
+ return { tree:result.tree, dispose(){try{result.tree.disposeAttachment();}finally{try{result.echo.dispose();}finally{transport.dispose();}}} };
  } catch(error) {transport.dispose();throw error;}
 }`, resolveDir:process.cwd(), sourcefile:'scout-manual-consumer.mjs' }, bundle:true, format:'esm', platform:'browser', target:'es2022', minify:true, write:false });
   const sessionsByPage = new Map();
@@ -355,8 +355,8 @@ if (!globalThis.scoutLifecycleListeners) {
     let release;const gate=new w.Promise(r=>release=r);const pending=a.start(w.document.documentElement,gate);
     await new Promise(r=>setTimeout(r,150));
     let excluded=false;try{await b.start(w.document.documentElement)}catch(error){excluded=/already has/.test(error.message)}
-    release();const owner=await pending;const active=owner.mirror.status==='active';owner.dispose();
-    const next=await b.start(w.document.documentElement);const released=next.mirror.status==='active';next.dispose();
+    release();const owner=await pending;const active=owner.tree.realization.status==='active';owner.dispose();
+    const next=await b.start(w.document.documentElement);const released=next.tree.realization.status==='active';next.dispose();
     return excluded&&active&&released;})()`),true);
     await evaluate("framesUnderTest[1].contentWindow.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));true");
     await delay(800);

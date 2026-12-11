@@ -1,6 +1,6 @@
+import { hsonLiveTree } from "../src/index.ts";
 import assert from "node:assert/strict";
-import { add_interaction, replace_interaction, remove_interaction, activate_interactions, bind_locus_http, continue_hosted_document, hsonLiveHost, hsonLiveMap, hsonMirror, type LiveHostActionDefinition,
-  type InteractionDescriptor, type InteractionFailure } from "../src/index.ts";
+import { add_interaction, replace_interaction, remove_interaction, activate_interactions, bind_locus_http, continue_hosted_document, hsonLiveHost, hsonLiveMap, type LiveHostActionDefinition, type InteractionDescriptor, type InteractionFailure } from "../src/index.ts";
 import { echo_map_internal, locus_map_internal } from "../src/internal/governor-maps.ts";
 import { FakeElement, install_fake_document } from "./helpers/fake-document.mts";
 import { node } from "./fixtures/locus-scoped-ssr-cases.mts";
@@ -85,8 +85,8 @@ await test("Scoped canonical interactions activate only their selected subjects"
         assert.throws(() => map.capture(), /scoped/i, "activation must not relax portable capture");
         assert.throws(() => continuation.echo.parts.must("parts"));
         assert.throws(() => continuation.echo.doc.must("hidden"));
-        assert.equal(continuation.mirror.status, "active");
-        assert.equal(continuation.tree.dom.el(), root as unknown as Element);
+        assert.equal(continuation.tree.realization!.status, "active");
+        assert.equal(continuation.tree.currentRoot()!.dom.el(), root as unknown as Element);
         if (selected === "control") {
           for (const button of buttons) button.dispatchEvent(new Event("click"));
           assert.deepEqual(calls, []);
@@ -94,7 +94,7 @@ await test("Scoped canonical interactions activate only their selected subjects"
           continue;
         }
         for (const document of [undefined, "missing", "data", "parts", "hidden"]) {
-          assert.throws(() => activate_interactions({ map, tree: continuation.tree, document }), /selected document Library/);
+          assert.throws(() => activate_interactions({ map, tree: continuation.tree.currentRoot()!, document }), /selected document Library/);
         }
         for (const button of buttons) button.dispatchEvent(new Event("click"));
         assert.deepEqual(calls, selected === "page" ? ["left", "right"] : ["flat-click"]);
@@ -139,10 +139,10 @@ await test("Scoped canonical interactions activate only their selected subjects"
         }
         assert.deepEqual(failures.filter(failure => failure.descriptor.subject.library === document), []);
         const beforeDispose = calls.length;
-        continuation.dispose();
+        continuation.tree.disposeAttachment();
         for (const button of buttons) button.dispatchEvent(new Event("click"));
         assert.equal(calls.length, beforeDispose);
-      } finally { continuation.dispose(); continuation.echo.dispose(); }
+      } finally { continuation.tree.disposeAttachment(); continuation.echo.dispose(); }
     } finally { transport.dispose(); binding.dispose(); await app.dispose(); locus.dispose(); }
     console.log(`PASS hosted scoped canonical activation: ${selected}`);
   }
@@ -153,10 +153,10 @@ await test("Scoped canonical interactions activate only their selected subjects"
       button: { document: '<button hson:part/>' },
     } }, page: { access: "shared", document: scopedPage } }, { interactions: [browser("left", "page", 0)] });
     const map = locus_map_internal(locus);
-    const mirror = hsonMirror(map.doc.must("page"));
+    const mirror = hsonLiveTree.attach(map.doc.must("page"));
     map.actions.define("left", () => {});
-    const dispose = activate_interactions({ map, tree: mirror.tree });
-    dispose(); mirror.dispose(); locus.dispose();
+    const dispose = activate_interactions({ map, tree: mirror.currentRoot()! });
+    dispose(); mirror.disposeAttachment(); locus.dispose();
     console.log("PASS sole scoped Document implicit selection");
   }
 });

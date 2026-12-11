@@ -37,8 +37,8 @@ const manualBundle = await build({
       const transport = hsonLiveMap.echo.transport.http({ endpoint: location.origin + "/pilot" });
       try {
         const result = await continue_hosted_document({ ...setup, root, transport, interactions: {} });
-        return { active: result.mirror.status === "active",
-          adopted: result.tree.dom.el() === root, dispose() { result.dispose(); result.echo.dispose(); transport.dispose(); } };
+        return { active: result.tree.realization.status === "active",
+          adopted: result.tree.dom.el() === root, dispose() { result.tree.disposeAttachment(); result.echo.dispose(); transport.dispose(); } };
       } catch (error) { transport.dispose(); throw error; }
     }`, resolveDir: process.cwd() },
   bundle: true, format: "esm", platform: "browser", write: false,

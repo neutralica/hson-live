@@ -19,9 +19,6 @@ import { report_livemap_observer_failure } from "../../livemap/livemap.observer-
 import { document_css_subject_identities } from "../../../internal/css/css-identity-translation.js";
 import { encode_portable_document_stylesheet, render_portable_document_stylesheet_carriers } from "../../../internal/css/portable-document-stylesheet.js";
 
-export type DocumentCssReusePreparation = Readonly<{ commit: () => void; rollback: () => void }>;
-export type DocumentCssReuse = (document: LiveMapDocumentBindingSource, root: Element, assertCurrent: () => void) => DocumentCssReusePreparation | undefined;
-
 function afterAuthoredHeadContent(style: HTMLStyleElement): boolean {
   for (let following = style.nextSibling; following !== null; following = following.nextSibling) {
     if (!is_runtime_infrastructure(following)) return false;
@@ -33,7 +30,6 @@ type Binding = {
   document: LiveMapDocumentBindingSource;
   hosted: boolean;
   active: boolean;
-  prepareReuse?: DocumentCssReuse;
 };
 const BINDINGS = new WeakMap<object, Binding>();
 const RUNTIME_BINDINGS = new WeakMap<LiveTreeRuntime, Set<Binding>>();
@@ -45,11 +41,6 @@ export function runtime_has_document_css_binding(runtime: LiveTreeRuntime): bool
 export function bound_document_css_for_tree(tree: LiveTree): Binding | undefined {
   const owner = document_binding_for_node(active_subject_for_tree(tree))?.owner;
   return owner === undefined ? undefined : BINDINGS.get(owner);
-}
-
-/** Borrowed only by the exact retained-root owner, before its binding is released. @internal */
-export function capture_document_css_reuse(tree: LiveTree): DocumentCssReuse | undefined {
-  return bound_document_css_for_tree(tree)?.prepareReuse;
 }
 
 /** The selected Library is the sole semantic owner; carriers are only its realization. */
@@ -66,7 +57,7 @@ export function bind_document_css_tree(
   const owner = document_binding_for_node(active_subject_for_tree(tree))?.owner;
   const consequenceDriven = attached_subject_for_tree(tree) !== undefined;
   if (owner === undefined) throw new Error("Document CSS binding requires active native correspondence.");
-  if (BINDINGS.has(owner)) throw new Error("Mirror already has a document CSS binding.");
+  if (BINDINGS.has(owner)) throw new Error("Native Document already has a CSS binding.");
   const binding: Binding = { document, hosted, active: true };
   BINDINGS.set(owner, binding);
   const runtime = runtime_for_tree(tree);
@@ -74,7 +65,6 @@ export function bind_document_css_tree(
   runtimeBindings.add(binding);
   RUNTIME_BINDINGS.set(runtime, runtimeBindings);
   let styles = [...initialStyles];
-  let releasedStyles: readonly HTMLStyleElement[] = [];
   styles.forEach(mark_runtime_infrastructure);
   // Previous demand is only a derived projection checkpoint, never identity authority.
   let subjects = new Set<string>();
@@ -85,7 +75,7 @@ export function bind_document_css_tree(
     const node = runtime.quidToNode.get(quid);
     const registration = node === undefined ? undefined : document_binding_for_node(node);
     if (registration?.owner !== owner) {
-      if (required) throw new Error("Document CSS subject has no active owning Mirror correspondence.");
+      if (required) throw new Error("Document CSS subject has no active owning native correspondence.");
       return; // Terminal subject retirement already scrubbed its native carrier.
     }
     if (registration.projectCssIdentity === undefined) throw new Error("Document CSS subject cannot project native identity.");
@@ -183,7 +173,7 @@ export function bind_document_css_tree(
       });
     }
     // Attempt every removal despite failures. Disposal uses this same path with
-    // an empty target, independently of canonical access or Mirror health.
+    // an empty target, independently of canonical access or realization health.
     for (const style of styles.slice(next.length)) attempt(() => { if (style.parentNode) style.remove(); });
     const matches = (): boolean => matchesCarriers(next, head);
     if (current() && !matches()) failures.push(new Error("Owned CSS carriers do not match the accepted stylesheet."));
@@ -207,9 +197,6 @@ export function bind_document_css_tree(
     if (!matches()) throw new Error("Owned CSS carriers changed during final identity cleanup.");
     if (requested) return;
     if (lifecycle === "disposing") {
-      // Retain detached node identity for the existing root cache, not active
-      // sheets or authority. Reuse must prepare a fresh, reversible placement.
-      releasedStyles = styles;
       styles = [];
     } else styles.length = next.length;
     subjects = demanded;
@@ -268,21 +255,35 @@ export function bind_document_css_tree(
     runtimeBindings.delete(binding);
     if (BINDINGS.get(owner) === binding) BINDINGS.delete(owner);
   };
+  let preserving = false;
   const dispose = (preserve = false): void => {
     if (lifecycle === "disposed") return;
-    if (preserve && lifecycle === "active" && !running && !pending) {
-      lifecycle = "disposed";
-      deactivate();
-      offRetirement?.();
-      offRetry();
-      for (const [quid, element] of anchors) keep_static_document_css_anchor(element, anchorToken(quid));
-      anchors.clear();
-      subjects.clear();
-      for (const style of styles) {
-        unmark_runtime_infrastructure(style);
-        style.removeAttribute(MANAGED_DOCUMENT_CSS_MARKER);
+    if (preserving || preserve && lifecycle === "active" && !running && !pending) {
+      if (running) return;
+      if (!preserving) {
+        lifecycle = "disposing";
+        preserving = true;
+        deactivate();
+        offRetirement?.();
+        offRetry();
+        for (const [quid, element] of anchors) keep_static_document_css_anchor(element, anchorToken(quid));
+        anchors.clear();
+        subjects.clear();
       }
-      styles = [];
+      running = true;
+      const failures: unknown[] = [];
+      try {
+        styles = styles.filter(style => {
+          try {
+            if (style.getAttribute(MANAGED_DOCUMENT_CSS_MARKER) === "managed") style.removeAttribute(MANAGED_DOCUMENT_CSS_MARKER);
+            if (style.getAttribute(MANAGED_DOCUMENT_CSS_MARKER) === "managed") throw new Error("Static stylesheet marker release is incomplete.");
+            unmark_runtime_infrastructure(style);
+            return false;
+          } catch (cause) { failures.push(cause); return true; }
+        });
+      } finally { running = false; }
+      if (failures.length) throw new AggregateError(failures, "Static Document stylesheet release is incomplete.");
+      lifecycle = "disposed";
       return;
     }
     const failure = pendingFailure;
@@ -322,72 +323,6 @@ export function bind_document_css_tree(
     if (failures.length > 1) throw new AggregateError(failures, "Document CSS startup rollback failed.");
     throw cause;
   }
-  binding.prepareReuse = (selected, root, assertCurrent) => {
-    if (lifecycle !== "disposed") throw new Error("Previous document CSS disposal is incomplete.");
-    if (selected !== document) return undefined;
-    const state = document_css_state_internal(document), revision = document.rev;
-    const next = render_portable_document_stylesheet_carriers(state);
-    const current = (): void => {
-      assertCurrent();
-      if (document.rev !== revision || document_css_state_internal(document) !== state
-        || currentTree().dom.el() !== root) throw new Error("Retained document CSS preparation is stale.");
-    };
-    current();
-    // Already-present carriers still go through the ordinary exact admission.
-    if (root.querySelector(`[${MANAGED_DOCUMENT_CSS_MARKER}]`) !== null || !next.length) return undefined;
-    const head = Array.from(root.childNodes).find((node): node is Element =>
-      node.nodeType === 1 && (node as Element).localName === "head");
-    if (head === undefined) throw new Error("Retained document CSS lost its explicit head.");
-    const prepared = next.map((text, index) => {
-      const style = releasedStyles[index] ?? head.ownerDocument.createElement("style");
-      if (style.parentNode !== null) throw new Error("Released document CSS carrier acquired another native owner.");
-      return { style, text, before: style.textContent ?? "", marker: style.getAttribute(MANAGED_DOCUMENT_CSS_MARKER),
-        infrastructure: is_runtime_infrastructure(style) };
-    });
-    let finished = false, rollingBack = false;
-    const rollback = (): void => {
-      if (finished) return;
-      const failures: unknown[] = [];
-      // The preparation owns these exact nodes until commit. Return them through
-      // the same bounded cleanup/retry path as disposal, without reviving writes.
-      if (!rollingBack) {
-        rollingBack = true;
-        styles = prepared.map(({ style }) => style);
-        lifecycle = "disposing";
-        pending = requested = true;
-        offRetry = observe_document_css_reconciliation_internal(document, () => { if (pending) retry(true); });
-      }
-      try { retry(true); } catch (cause) { failures.push(cause); }
-      for (const { style, before, marker, infrastructure } of prepared) {
-        try { write_managed_document_css(style, before); } catch (cause) { failures.push(cause); }
-        try {
-          if (marker === null) style.removeAttribute(MANAGED_DOCUMENT_CSS_MARKER);
-          else style.setAttribute(MANAGED_DOCUMENT_CSS_MARKER, marker);
-          if (!infrastructure) unmark_runtime_infrastructure(style);
-        } catch (cause) { failures.push(cause); }
-      }
-      if (failures.length) throw new AggregateError(failures, "Retained document CSS rollback failed.");
-      finished = true;
-    };
-    try {
-      const anchor = Array.from(head.childNodes).find(is_runtime_infrastructure) ?? null;
-      for (const { style, text } of prepared) {
-        current();
-        style.setAttribute(MANAGED_DOCUMENT_CSS_MARKER, "managed");
-        current();
-        write_managed_document_css(style, text);
-        current();
-        mark_runtime_infrastructure(style);
-        head.insertBefore(style, anchor);
-        current();
-      }
-    } catch (cause) {
-      try { rollback(); }
-      catch (failure) { throw new AggregateError([cause, failure], "Retained document CSS preparation failed."); }
-      throw cause;
-    }
-    return { commit: () => { finished = true; }, rollback };
-  };
   return dispose;
 }
 

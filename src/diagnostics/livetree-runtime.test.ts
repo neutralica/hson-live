@@ -1,14 +1,9 @@
 import type { HsonNode } from "../core/types.js";
-import type { LiveMapDocumentLibrary } from "../types/livemap.types.js";
 import type { LiveTree } from "../api/livetree/livetree.js";
 import {
   create_livetree_in_runtime,
 } from "../api/livetree/creation/create-livetree.js";
 import { project_livetree } from "../api/livetree/creation/project-live-tree.js";
-import {
-  reflect_document_in_runtime,
-  type DocumentMirror,
-} from "../api/mirror/mirror.document.js";
 import { CssRuntimeManager } from "../api/livetree/managers/css-manager.js";
 import {
   lifecycle_resource_counts_for_owner,
@@ -150,13 +145,6 @@ export function livetree_runtime_test_owns_document(
   document: Document,
 ): boolean {
   return runtime_owns_document(runtime_for_handle(handle), document);
-}
-
-export function reflect_document_for_runtime_test(
-  handle: LiveTreeRuntimeTestHandle,
-  map: LiveMapDocumentLibrary,
-): DocumentMirror {
-  return reflect_document_in_runtime(map, runtime_for_handle(handle));
 }
 
 export function livetree_runtime_test_same_runtime(

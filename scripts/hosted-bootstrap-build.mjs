@@ -23,7 +23,7 @@ export async function build_hosted_bootstrap() {
     throw new Error("Document composition entered the hosted receiving asset.");
   }
   if (Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
-    && /\/api\/(?:mirror\/(?!mirror\.document\.error\.js$)|continuation\/continue-hosted-document\.explicit\.js$)/.test(path))) {
+    && /\/api\/mirror\//.test(path))) {
     throw new Error("Projected Document realization entered the hosted receiving asset.");
   }
   return asset;

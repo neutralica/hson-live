@@ -153,6 +153,9 @@ class AsyncLiveTreeImplementation<TOwner extends LiveTree> implements AsyncLiveT
         });
       } else {
         const operation = build();
+        if (!binding.active || bound_document_css_for_tree(owner) !== binding) {
+          throw new Error("Async document CSS requires an active bound document.");
+        }
         if (operation !== undefined) commit_document_css_internal(binding.document, operation);
       }
     });

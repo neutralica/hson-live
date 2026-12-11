@@ -1,5 +1,5 @@
 import { Hson, hson } from "../../src/index.ts";
-import { hsonMirror } from "../../src/api/mirror/mirror.facade.ts";
+import { hsonLiveTree } from "../../src/api/livetree/livetree.facade.ts";
 import { project_livetree } from "../../src/api/livetree/creation/project-live-tree.ts";
 import { subject_for_tree, runtime_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
@@ -178,26 +178,26 @@ export async function attribute_atomicity_browser_cases(check) {
     finally { Element.prototype.setAttribute = ambient; delete f.el.setAttribute; f.tree.remove(); frame.remove(); }
   });
 
-  await check("attrs atomicity: accepted LiveMap revision survives Mirror failure and later authority commits", () => {
+  await check("attrs atomicity: accepted LiveMap revision survives realization failure and later authority commits", () => {
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "empty">]>>]>>`);
     const map = hson.liveMap.create({ page: { document: '<button a="before" b="before"/>', schema } });
-    const binding = hsonMirror(map.doc.must("page")), tree = binding.tree.find.must.byTag("button");
-    const el = project_livetree(subject_for_tree(tree), "html", runtime_for_tree(tree), document), native = el.setAttribute;
+    const binding = hsonLiveTree.attach(map.doc.must("page")), tree = binding.find.must.byTag("button");
+    const el = tree.dom.el(), native = el.setAttribute;
     let commits = 0; const stop = map.commits.observe(() => commits++);
     el.setAttribute = function(name, value) { if (name === "b") throw new Error("bound native failure"); native.call(this, name, value); };
     try {
       must(tree.attrs.replace({ a: "accepted", b: "accepted" }) === tree, "accepted delegate returned rejection");
-      equal(map.rev, 1); equal(commits, 1); equal(binding.status, "failed"); equal(binding.sourceRevision, 0);
+      equal(map.rev, 1); equal(commits, 1); equal(binding.realization.status, "failed"); equal(binding.realization.realizedRevision, 0);
       must(map.doc.must("page").render().includes('b="accepted"'), "authority rolled back");
       rejected(() => tree.attrs.set("later", "rejected")); equal(map.rev, 1);
       map.doc.must("page").document.attrs.set({ kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) }, "later", "authority");
-      equal(map.rev, 2); equal(commits, 2); equal(binding.status, "failed"); equal(binding.sourceRevision, 0);
-      equal(tree.attrs.get("later"), undefined);
-      delete el.setAttribute; binding.dispose(); binding.tree.remove();
-      const resumed = hsonMirror(map.doc.must("page"));
-      equal(resumed.tree.find.must.byTag("button").attrs.get("b"), "accepted"); equal(resumed.sourceRevision, 2); equal(resumed.status, "active");
-      resumed.dispose(); resumed.tree.remove();
-    } finally { stop(); delete el.setAttribute; binding.dispose(); binding.tree.remove(); }
+      equal(map.rev, 2); equal(commits, 2); equal(binding.realization.status, "failed"); equal(binding.realization.realizedRevision, 0);
+      rejected(() => tree.attrs.get("later"));
+      delete el.setAttribute; binding.disposeAttachment();
+      const resumed = hsonLiveTree.attach(map.doc.must("page"));
+      equal(resumed.find.must.byTag("button").attrs.get("b"), "accepted"); equal(resumed.realization.realizedRevision, 2); equal(resumed.realization.status, "active");
+      resumed.disposeAttachment();
+    } finally { stop(); delete el.setAttribute; binding.disposeAttachment(); }
   });
   return assertions;
 }

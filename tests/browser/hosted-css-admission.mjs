@@ -30,7 +30,7 @@ export async function hostedCssAdmission({ session, endpoint, url, ownerQuid }) 
     for (const count of [19, 65]) {
       const css = Object.fromEntries(Array.from({ length: count }, (_, index) => [`@:subject${index}`, { '--cardinality': String(count) }]));
       const revision = c.echo.sync.appliedRev;
-      await c.tree.async.css.global.sel('.cardinality').setMany(css);
+      await c.tree.currentRoot().async.css.global.sel('.cardinality').setMany(css);
       assert(c.echo.sync.appliedRev === revision + 1, 'Each subject batch has one governed transition');
       for (let index = 0; index < count; index++) {
         const element = frame.contentDocument.querySelector(`#subject${index}`);
@@ -39,5 +39,5 @@ export async function hostedCssAdmission({ session, endpoint, url, ownerQuid }) 
     }
     assert(JSON.stringify(enumerate_livemap_issued_quids(a.identityEpoch().issued())) === JSON.stringify(issued), 'Correspondence creates no receiving identity issuance');
     return { rejected: 3, subjects: [19, 65], transitions: 2 };
-  } finally { c?.dispose(); c?.echo.dispose(); transport.dispose(); frame.remove(); }
+  } finally { c?.tree.disposeAttachment(); c?.echo.dispose(); transport.dispose(); frame.remove(); }
 }

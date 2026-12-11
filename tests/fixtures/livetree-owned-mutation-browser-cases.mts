@@ -1,3 +1,4 @@
+import { hsonLiveTree } from "../../src/index.ts";
 import { LiveTree } from "../../src/api/livetree/livetree.ts";
 import type { HsonNode } from "../../src/core/types.ts";
 import { subject_for_tree, historic_root_for_tree, runtime_for_tree, observe_livetree_realizations_internal } from "../../src/api/livetree/runtime/livetree-runtime.ts";
@@ -5,7 +6,7 @@ import { get_dom_for_node, get_el_for_node } from "../../src/api/livetree/utils/
 import { project_livetree } from "../../src/api/livetree/creation/project-live-tree.ts";
 import { append_branches_atomic } from "../../src/api/livetree/methods/appends.ts";
 import { parent_for_node } from "../../src/api/livetree/lifecycle/graph-ownership.ts";
-import { hsonMirror } from "../../src/api/mirror/mirror.facade.ts";
+
 import { hsonLiveMap } from "../../src/api/livemap/livemap.facade.ts";
 import { Hson } from "../../src/index.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
@@ -152,7 +153,7 @@ export function owned_mutation_browser_cases(): number {
     const schema = Hson.schema.fromHson('<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "section" content <repeat <tag "p" content "empty">>>>>]>>]>>' as never);
     const incoming = (): HsonNode => { const p = n("p"); return n("section", n("_hson_elem", p, p)); };
     const map = hsonLiveMap.create({ page: { document: n("_hson_root", n("main", n("_hson_elem", incoming()))), schema } });
-    const page = map.doc.must("page"), binding = hsonMirror(page), root = subject_for_tree(binding.tree), owner = at(root, 0, 0, 1, 0, 0);
+    const page = map.doc.must("page"), binding = hsonLiveTree.attach(page), root = subject_for_tree(binding.currentRoot()!), owner = at(root, 0, 0, 1, 0, 0);
     const dom = project_livetree(owner) as Element; document.body.append(dom);
     const path = (...segments: number[]) => ({ kind: "path" as const, path: validate_document_path([0, 0, 1, 0, 0, ...segments]) });
     try {
@@ -162,8 +163,8 @@ export function owned_mutation_browser_cases(): number {
       page.document.attrs.set(path(0, 1, 0, 0), "title", "first"); must(!get_el_for_node(b)!.hasAttribute("title"), "Mirror attr update crossed position");
       page.document.content.replace(path(0), 1, incoming()); section = at(owner, 0, 1); must(at(section, 0, 0) !== at(section, 0, 1), "Mirror branch replacement shared");
       page.document.content.replace(path(0, 1), 0, at(incoming(), 0)); section = at(owner, 0, 1); must(at(section, 0, 0) !== at(section, 0, 1) && dom.children[1]!.children.length === 2, "Mirror content replacement shared");
-      must(binding.status === "active", "Mirror failed on valid occurrences");
-    } finally { binding.dispose(); binding.tree.remove(); }
+      must(binding.realization!.status === "active", "Mirror failed on valid occurrences");
+    } finally { binding.disposeAttachment(); binding.currentRoot()!.remove(); }
   });
   return cases;
 }

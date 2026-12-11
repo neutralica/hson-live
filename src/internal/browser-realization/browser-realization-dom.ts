@@ -55,12 +55,13 @@ export function materialize_browser_realization(
   plan: BrowserRealizationPlan,
   runtime: LiveTreeRuntime,
   ownerDocument: Document,
-  identityAuthority: BrowserProjectionIdentityAuthority,
+  identityAuthority: BrowserProjectionIdentityAuthority | "unowned",
+  assertCurrent?: () => void,
 ): Node {
-  if (plan.roots.length === 1) return materialize_node(plan.roots[0]!, runtime, ownerDocument, identityAuthority);
+  if (plan.roots.length === 1) return materialize_node(plan.roots[0]!, runtime, ownerDocument, identityAuthority, undefined, assertCurrent);
   const fragment = ownerDocument.createDocumentFragment();
   record_livetree_materialization("domFragmentsCreated");
-  for (const root of plan.roots) fragment.appendChild(materialize_node(root, runtime, ownerDocument, identityAuthority));
+  for (const root of plan.roots) fragment.appendChild(materialize_node(root, runtime, ownerDocument, identityAuthority, undefined, assertCurrent));
   return fragment;
 }
 
@@ -473,11 +474,11 @@ function materialize_node(
   plan: BrowserRealizationNode,
   runtime: LiveTreeRuntime,
   ownerDocument: Document,
-  identityAuthority: BrowserProjectionIdentityAuthority,
+  identityAuthority: BrowserProjectionIdentityAuthority | "unowned",
   stageRetained?: (plan: BrowserRealizationNode, retained: Node, ownerDocument: Document) => Node | undefined,
   assertCurrent?: () => void,
 ): Node {
-  if (plan.canonicalNode !== undefined) {
+  if (identityAuthority !== "unowned" && plan.canonicalNode !== undefined) {
     const retained = get_dom_for_node(plan.canonicalNode);
     if (retained !== undefined) {
       const staged = stageRetained?.(plan, retained, ownerDocument);
@@ -510,18 +511,18 @@ export function materialize_browser_subject(
   plan: BrowserRealizationNode,
   runtime: LiveTreeRuntime,
   ownerDocument: Document,
-  identityAuthority: BrowserProjectionIdentityAuthority,
+  identityAuthority: BrowserProjectionIdentityAuthority | "unowned",
   assertCurrent?: () => void,
 ): Node {
   if (plan.kind === "text") {
     const text = ownerDocument.createTextNode(plan.value);
     record_livetree_materialization("domTextNodesCreated");
-    if (plan.canonicalNode !== undefined) link_node_to_dom(plan.canonicalNode, text);
+    if (identityAuthority !== "unowned" && plan.canonicalNode !== undefined) link_node_to_dom(plan.canonicalNode, text);
     return text;
   }
   if (plan.kind === "marker") {
     const marker = ownerDocument.createComment(plan.value);
-    if (plan.canonicalNode !== undefined) link_node_to_dom(plan.canonicalNode, marker);
+    if (identityAuthority !== "unowned" && plan.canonicalNode !== undefined) link_node_to_dom(plan.canonicalNode, marker);
     return marker;
   }
   const element = plan.namespace === "svg"
@@ -529,7 +530,7 @@ export function materialize_browser_subject(
     : ownerDocument.createElement(plan.localName);
   assertCurrent?.();
   record_livetree_materialization("domElementsCreated");
-  if (plan.kind === "element") {
+  if (identityAuthority !== "unowned" && plan.kind === "element") {
     link_node_to_el(plan.canonicalNode, element);
     if (identityAuthority === "standalone") ensure_quid(plan.canonicalNode, undefined, runtime);
     else register_supplied_livetree_quid(plan.canonicalNode, runtime);

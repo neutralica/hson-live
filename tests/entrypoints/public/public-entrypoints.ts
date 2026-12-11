@@ -39,7 +39,6 @@ import {
   enable_interactions,
   remove_interaction,
   replace_interaction,
-  continue_document,
   continue_hosted_document,
   DocumentContinuationError,
   DocumentSsrError,
@@ -52,7 +51,6 @@ import {
   type EncodedSsrBootstrap,
   type DecodedSsrBootstrap,
   type SsrBootstrapCodecOptions,
-  type DocumentContinuation,
   type HostedDocumentContinuation,
   type AsyncLiveTree as RootAsyncLiveTree,
   type HsonEventSource,
@@ -96,18 +94,13 @@ void RemovedSsrBootstrapError;
 
 declare const continuationRegistry: import("hson-live/livemap").LiveMap;
 declare const continuationRoot: Element;
-const localContinuation: DocumentContinuation = continue_document({
-  map: continuationRegistry,
-  root: continuationRoot,
-});
+const localContinuation = hsonLiveTree.attach(continuationRegistry.doc.must("page"), { adopt: continuationRoot });
 declare const continuationCut: import("hson-live").LocusSessionNow;
 declare const continuationCredential: import("hson-live/locus").LocusSessionCredential;
 declare const continuationTransport: import("hson-live").EchoReplicaTransport;
 const hostedContinuation: Promise<HostedDocumentContinuation> = continue_hosted_document({ now: continuationCut, credential: continuationCredential, transport: continuationTransport, root: continuationRoot });
-void localContinuation.map;
-void localContinuation.tree;
-void localContinuation.mirror;
-localContinuation.dispose();
+void localContinuation.realization;
+localContinuation.disposeAttachment();
 void hostedContinuation;
 void DocumentContinuationError;
 const localSsr: LiveMapHtmlCut = continuationRegistry.cut({ html: "page" });
@@ -144,7 +137,7 @@ void installedLibraries.map;
 void librariesSsr.document;
 void hostedLibrariesCut.document;
 // @ts-expect-error Continuation requires an explicit Element, never a selector.
-continue_document({ map: continuationRegistry, root: "main" });
+hsonLiveTree.attach(continuationRegistry.doc.must("page"), { adopt: "main" });
 // @ts-expect-error Hosted authoritative dispatch is derived from Echo.
 continue_hosted_document({ now: continuationCut, credential: continuationCredential, transport: continuationTransport, root: continuationRoot, interactions: { dispatch: async () => {} } });
 void continue_hosted_document({ now: continuationCut, credential: continuationCredential, transport: continuationTransport,
@@ -515,34 +508,10 @@ import type {
   LiveHostPrincipal,
   LiveHostRequestRoute,
 } from "hson-live/livehost";
-import {
-  DocumentMirrorError,
-  hsonMirror as mirrorSubpath,
-  type DocumentMirror,
-  type DocumentMirrorErrorCode,
-  type DocumentMirrorStatus,
-  type Mirror as MirrorFacade,
-} from "hson-live/mirror";
-// @ts-expect-error Collection Mirror has been removed.
-import { reflect_collection as RemovedCollectionFactory } from "hson-live/mirror";
-// @ts-expect-error Collection Mirror errors have been removed.
-import { CollectionMirrorError as RemovedCollectionError } from "hson-live/mirror";
-// @ts-expect-error Collection Mirror error codes have been removed.
-import { COLLECTION_MIRROR_DISPOSED_ERROR_CODE as RemovedCollectionErrorCode } from "hson-live/mirror";
-// @ts-expect-error Collection Mirror types have been removed.
-import type { CollectionMirror as RemovedCollectionMirror } from "hson-live/mirror";
-// @ts-expect-error Collection Mirror configuration has been removed.
-import type { CollectionMirrorOptions as RemovedCollectionOptions } from "hson-live/mirror";
-// @ts-expect-error The callable Document Mirror facade has no collection factory.
-mirrorSubpath.collection;
-// @ts-expect-error The umbrella Mirror facade has no collection factory.
-hson.mirror.collection;
-// @ts-expect-error Pre-epoch Mirror rename removed the old error class.
-import { DocumentReflectError as RemovedDocumentReflectError } from "hson-live/mirror";
-// @ts-expect-error Pre-epoch Mirror rename removed the old status type.
-import type { DocumentReflectStatus as RemovedDocumentReflectStatus } from "hson-live/mirror";
-// @ts-expect-error The old proper subsystem type is absent.
-import type { Reflect as RemovedReflectFacade } from "hson-live/mirror";
+// @ts-expect-error The retired Mirror entry point is absent.
+import type { DocumentMirror } from "hson-live/mirror";
+// @ts-expect-error The umbrella no longer exposes Mirror.
+void hson.mirror;
 // @ts-expect-error The retired hosted qualifier is absent.
 import type { LocusMultiLibraryOptions as RemovedLocusMultiLibraryOptions } from "hson-live/locus";
 // @ts-expect-error Complete-registry hosted installation is internal, not public.
@@ -566,8 +535,6 @@ void hson;
 void transformSubpath;
 void mapSubpath;
 void treeSubpath;
-void mirrorSubpath;
-void DocumentMirrorError;
 void LiveTree;
 void TreeSelector;
 void CssRuntimeManager;
@@ -660,24 +627,7 @@ const publicElementCandidate = hson.liveMap.create({ page: { document: `<button 
   void sameSchema;
 }
 
-const mirrorFacade: MirrorFacade = mirrorSubpath;
-const umbrellaMirror: MirrorFacade = hson.mirror;
-declare const documentMirror: DocumentMirror;
-declare const documentMirrorStatus: DocumentMirrorStatus;
-declare const documentMirrorErrorCode: DocumentMirrorErrorCode;
-void mirrorFacade;
-void umbrellaMirror;
-void documentMirror;
-void documentMirrorStatus;
-void documentMirrorErrorCode;
-void RemovedCollectionFactory;
-void RemovedCollectionError;
-void RemovedCollectionErrorCode;
-void (0 as unknown as RemovedCollectionMirror);
-void (0 as unknown as RemovedCollectionOptions);
-void RemovedDocumentReflectError;
-void (0 as unknown as RemovedDocumentReflectStatus);
-void (0 as unknown as RemovedReflectFacade);
+void (0 as unknown as DocumentMirror);
 void (0 as unknown as RemovedLocusMultiLibraryOptions);
 void RemovedHostedInstaller;
 void (0 as unknown as RemovedPortableAggregateSnapshot);

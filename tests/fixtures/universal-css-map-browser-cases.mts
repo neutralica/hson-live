@@ -1,5 +1,5 @@
 import { hsonLiveMap } from '../../src/api/livemap/index.ts';
-import { continue_portable_document_internal } from '../../src/api/continuation/continue-document.ts';
+import { attach_portable_document } from '../../src/api/livetree/attach-document.ts';
 import { document_css_state_internal, cut_document_ssr_internal, restore_portable_document_receiver_internal } from '../../src/api/livemap/livemap.libraries.ts';
 import { internal_livemap_aggregate_authority } from '../../src/api/livemap/livemap.internal.ts';
 import { lookup_document_quad_internal } from '../../src/api/livemap/livemap.document.quad.ts';
@@ -21,9 +21,9 @@ export async function universal_css_map_browser_cases() {
   const page = map.doc.must('page'), authority = internal_livemap_aggregate_authority(map);
   const handoff = authority.preparePortableDocumentHandoff(authority.libraries()[cut.libs.libraries.findIndex(item => item.name === 'page')]!, receiver.correspondence);
   doc.open(); doc.write(cut.html); doc.close();
-  const continuation = continue_portable_document_internal({ map, document: page, root: doc.documentElement }, handoff);
+  const continuation = attach_portable_document(page, doc.documentElement, handoff);
   let commits = 0; const commitCount = () => commits; const off = map.commits.observe(() => commits++);
-  const global = continuation.tree.css.global;
+  const global = continuation.css.global;
   const rule = global.sel('.row');
   const css: CssMap = { color: 'rgb(20, 30, 40)', padding: '1px', paddingLeft: '7px',
     __before: { color: 'purple' }, '& > .label': { _hover: { _focus: { color: 'red' } } },
@@ -44,7 +44,7 @@ export async function universal_css_map_browser_cases() {
     assert(JSON.stringify(map.capture()) === before && texts.every((text, index) => carriers[index]?.textContent === text), 'Rejection must preserve canonical state and exact carriers.');
     checks.push({ name: 'bound CssMap publishes recursive media subjects order and atomic no-ops natively', pass: true });
 
-    const asyncRule = continuation.tree.async.css.global.sel('.row');
+    const asyncRule = continuation.async.css.global.sel('.row');
     await asyncRule.setMany({ color: undefined, '& > .label': { __after: { color: 'green' } }, $media: { print: { color: 'black' } } });
     assert(map.rev === rev + 2 && commitCount() === 2, 'One async map must publish one transition.');
     await asyncRule.setMany({ color: undefined, '& > .label': { __after: { color: 'green' } }, $media: { print: { color: 'black' } } });
@@ -55,7 +55,7 @@ export async function universal_css_map_browser_cases() {
     checks.push({ name: 'async bound CssMap prepares one complete governed batch and rejects atomically', pass: true });
 
     const emptyRule = global.sel('.empty-value');
-    const emptyAsync = continuation.tree.async.css.global.sel('.empty-value');
+    const emptyAsync = continuation.async.css.global.sel('.empty-value');
     for (const css of [{ color: '' }, { __before: { color: '' } }, { $media: { screen: { '& > a': { color: '' } } } }]) {
       const revision = map.rev;
       await emptyAsync.setMany(css);
@@ -97,7 +97,7 @@ export async function universal_css_map_browser_cases() {
     assert(selectedAddress() === '' && label === doc.querySelector('.label'), 'Dropping stylesheet rules must preserve native subject identity.');
     checks.push({ name: 'bound exact selector addresses preserve separate entries and ordinary cascade', pass: true });
 
-    continuation.dispose();
+    continuation.disposeAttachment();
     const revoked = map.rev;
     assert(rejects(() => rule.setMany(css)), 'Retained bound handles must reject after disposal.');
     let asyncRevoked = false; try { await asyncRule.setMany(css); } catch { asyncRevoked = true; }
@@ -105,6 +105,6 @@ export async function universal_css_map_browser_cases() {
     assert(doc.querySelectorAll('style[data-hson-managed-document-css]').length === 0, 'Disposal retires all owned carriers.');
     checks.push({ name: 'sync and async recursive handles reject revoked bindings without fallback', pass: true });
 
-  } finally { off(); continuation.dispose(); frame.remove(); }
+  } finally { off(); continuation.disposeAttachment(); frame.remove(); }
   return checks;
 }

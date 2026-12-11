@@ -1,7 +1,6 @@
 // The mounted controls adapt the P13-D exact local continuity probe. The
 // fixtures use normal SSR continuation and verified receiving commits.
 import { hsonLiveMap, hsonLiveTree } from "../../src/index.ts";
-import { continue_document } from "../../src/api/continuation/continue-document.ts";
 import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
 import { livemap_document_root_for_realization } from "../../src/api/livemap/livemap.document.registration.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
@@ -33,13 +32,13 @@ function mounted(source, check, define = () => {}) {
   doc.open();
   doc.write(page.render());
   doc.close();
-  const mount = continue_document({ map, document: page, root: doc.documentElement });
+  const mount = hsonLiveTree.attach(page, { adopt: doc.documentElement });
   const id = name => doc.getElementById(name);
-  const tree = name => mount.tree.find.must.byId(name);
+  const tree = name => mount.currentRoot().find.must.byId(name);
   const address = name => path(...locate(livemap_document_root_for_realization(page.document), name).indices, 0);
-  const cursors = () => [map.rev, mount.mirror.status, mount.mirror.sourceRevision];
-  const assertActive = () => require(map.rev > 0 && mount.mirror.status === "active" && map.rev === mount.mirror.sourceRevision,
-    JSON.stringify({ cursors: cursors(), errors: messages(mount.mirror.failure) }));
+  const cursors = () => [map.rev, mount.realization.status, mount.realization.realizedRevision];
+  const assertActive = () => require(map.rev > 0 && mount.realization.status === "active" && map.rev === mount.realization.realizedRevision,
+    JSON.stringify({ cursors: cursors(), errors: messages(mount.realization.failure) }));
   const batch = (...operations) => {
     const authority = internal_livemap_aggregate_authority(map);
     const library = authority.libraries()[0];
@@ -47,7 +46,7 @@ function mounted(source, check, define = () => {}) {
       operation: { domain: "graph", ...operation } })));
   };
   try { return check({ doc, page, mount, id, tree, address, cursors, assertActive, batch }); }
-  finally { mount.dispose(); frame.remove(); }
+  finally { mount.disposeAttachment(); frame.remove(); }
 }
 
 function observer(doc, target = doc.body) {
@@ -220,7 +219,7 @@ function fault(kind) {
           require(before.every((node, i) => main.childNodes[i] === node), "qualified inverse did not restore exact sibling order");
         }
         require(!mutations.some(record => [...record.removedNodes].includes(unrelated)), "failure touched unrelated subject");
-        const errors = messages(mount.mirror.failure);
+        const errors = messages(mount.realization.failure);
         if (kind === "before" || kind === "after") require(errors.includes("move " + kind + " write") && writes === 1, "unexpected native fallback or lost error");
         if (kind === "inverse") require(errors.includes("move after write") && errors.includes("move inverse refused"), "both write and inverse errors are required");
         if (kind === "callback") require(accepted === 2 && writes === 1, "reentrant acceptance was lost or re-applied " + JSON.stringify({ accepted, writes, errors }));
@@ -263,8 +262,15 @@ function templateTransfer(failAfter) {
           "retained template transfer did not use its inert document");
       }
       field.dispatchEvent(new doc.defaultView.Event("template-probe"));
-      require(insertions === 1 && moves === 0 && calls === 1 && handle.dom.el() === field
-        && field.value === "user draft" && receiver.firstChild === inert, "template move or compensation changed independent native state");
+      if (failAfter) {
+        let fenced = false;
+        try { handle.dom.el(); } catch { fenced = true; }
+        require(fenced && calls === 0, "A failed realization continued to authorize native operations.");
+      } else {
+        require(calls === 1 && handle.dom.el() === field, "Retained template handle lost its native peer.");
+      }
+      require(insertions === 1 && moves === 0 && field.value === "user draft" && receiver.firstChild === inert,
+        JSON.stringify({ insertions, moves, calls, value: field.value, first: receiver.firstChild?.id, cursors: cursors() }));
       return { insertions, moves, calls, accepted: cursors()[0], realized: cursors()[2] };
     } finally {
       delete receiver.insertBefore;
@@ -293,7 +299,7 @@ function nativeReaction() {
       const mutations = records.takeRecords();
       require(connected && doc.activeElement === independent
         && mutations.filter(record => record.type === "characterData").length === 1
-        && messages(mount.mirror.failure).some(message => message.includes("changed during placement")),
+        && messages(mount.realization.failure).some(message => message.includes("changed during placement")),
         "custom-element data was normalized over the callback or disturbed unrelated state");
       return { connected, characterWrites: 1 };
     }, view => view.customElements.define("placement-receiver", class extends view.HTMLElement {

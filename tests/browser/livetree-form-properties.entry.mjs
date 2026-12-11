@@ -1,6 +1,5 @@
 import { attribute_atomicity_browser_cases } from "../fixtures/livetree-attribute-atomicity-browser-cases.mjs";
 import { Hson, hson } from "../../src/index.ts";
-import { hsonMirror } from "../../src/api/mirror/mirror.facade.ts";
 import { project_livetree } from "../../src/api/livetree/creation/project-live-tree.ts";
 import { subject_for_tree, runtime_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 import { unlinkNode } from "../../src/api/livetree/utils/node-map-helpers.ts";
@@ -328,18 +327,18 @@ try {
   await check("bound scalars and async author attributes while native current state stays browser-owned", async () => {
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "input" content "empty">]>>]>>`);
     const map = hson.liveMap.create({ page: { document: '<input value="authored"/>', schema } });
-    const binding = hsonMirror(map.doc.must("page")), tree = binding.tree.find.must.byTag("input"), el = realize(tree);
+    const binding = hson.liveTree.attach(map.doc.must("page")), tree = binding.find.must.byTag("input"), el = tree.dom.el();
     el.value = "dirty";
     tree.form.setValue("bound authored"); equal(tree.attrs.get("value"), "bound authored"); equal(el.defaultValue, "bound authored"); equal(el.value, "dirty");
     await tree.async.form.setValue("async authored"); equal(el.defaultValue, "async authored"); equal(el.value, "dirty");
-    equal(binding.status, "active"); equal(binding.sourceRevision, map.rev);
-    binding.dispose(); binding.tree.remove();
+    equal(binding.realization.status, "active"); equal(binding.realization.realizedRevision, map.rev);
+    binding.disposeAttachment();
     const standalone = fixture('<input value="start"/>'); standalone.el.value = "dirty";
     await standalone.tree.async.form.setValue("async authored"); equal(standalone.el.defaultValue, "async authored"); equal(standalone.el.value, "dirty"); standalone.tree.remove();
     const fileMap = hson.liveMap.create({ page: { document: '<input type="file"/>', schema } });
-    const fileBinding = hsonMirror(fileMap.doc.must("page")), fileTree = fileBinding.tree.find.must.byTag("input"), file = realize(fileTree);
+    const fileBinding = hson.liveTree.attach(fileMap.doc.must("page")), fileTree = fileBinding.find.must.byTag("input"), file = fileTree.dom.el();
     fileTree.form.setValue("authored file attribute"); equal(file.getAttribute("value"), "authored file attribute"); equal(file.value, "");
-    equal(fileBinding.status, "active"); equal(fileBinding.sourceRevision, fileMap.rev); fileBinding.dispose(); fileBinding.tree.remove();
+    equal(fileBinding.realization.status, "active"); equal(fileBinding.realization.realizedRevision, fileMap.rev); fileBinding.disposeAttachment();
   });
 
   document.documentElement.dataset.detail = `${checks} cases, ${assertions} assertions; ${navigator.userAgent}`;

@@ -8,7 +8,6 @@ import * as livehost from "hson-live/livehost";
 import * as livemap from "hson-live/livemap";
 import * as livetree from "hson-live/livetree";
 import * as locus from "hson-live/locus";
-import * as reflect from "hson-live/mirror";
 import * as ssr from "hson-live/ssr";
 import * as transform from "hson-live/transform";
 
@@ -23,7 +22,6 @@ try {
     [transform, ["HsonData", "hsonTransform", "TransformError"]],
     [livetree, ["hsonLiveTree", "LiveTree", "TreeSelector", "LiveTreeDisposedError"]],
     [livemap, ["hsonLiveMap", "LiveMapDocumentInstallError"]],
-    [reflect, ["hsonMirror", "reflect_document", "DocumentMirrorError"]],
     [echo, ["EchoSessionError"]],
     [locus, ["LocusAuthorityError"]],
     [ssr, ["encode_ssr_bootstrap", "DocumentSsrError"]],
@@ -37,6 +35,10 @@ try {
     "CssManager",
     "make_livemap_core",
     "reflect_collection",
+    "hsonMirror",
+    "reflect_document",
+    "DocumentMirrorError",
+    "continue_document",
     "decode_locus_message",
     "encode_locus_client_message",
     "make_locus_recovery_planner",
@@ -49,14 +51,8 @@ try {
   assert.equal(root.hson.liveMap, root.hsonLiveMap);
   assert.equal(root.hson.liveTree, root.hsonLiveTree);
   assert.equal(root.hson.liveHost, root.hsonLiveHost);
-  assert.equal(root.hson.mirror, reflect.hsonMirror);
-  assert.equal(root.hsonMirror, reflect.hsonMirror);
-  assert.equal(typeof reflect.hsonMirror, "function");
-  assert.equal(Object.isFrozen(reflect.hsonMirror), true);
-  assert.equal("collection" in root.hson.mirror, false);
-  for (const entrypoint of [root, reflect]) {
-    assert.deepEqual(Object.keys(entrypoint).filter((name) => /CollectionMirror|COLLECTION_MIRROR_|^reflect_collection$/.test(name)), []);
-  }
+  assert.equal("mirror" in root.hson, false);
+  assert.equal(typeof root.hsonLiveTree.attach, "function");
   assert.equal(root.hsonLiveMap.locus, livemap.hsonLiveMap.locus);
   assert.equal(root.hsonLiveMap.echo, livemap.hsonLiveMap.echo);
   assert.equal(root.hsonLiveMap.create, livemap.hsonLiveMap.create);

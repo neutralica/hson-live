@@ -76,21 +76,21 @@ export async function hosted_h3b_cases(check: (name: string, run: () => Promise<
         }
         set_hosted_startup_fault_hook_for_tests(undefined);
         const continuation = await continue_hosted_document(options);
-        assert.equal(continuation.tree.dom.el(), html as unknown as Element);
-        assert.equal(continuation.mirror.status, "active");
+        assert.equal(continuation.tree.currentRoot()!.dom.el(), html as unknown as Element);
+        assert.equal(continuation.tree.realization!.status, "active");
         assert.equal(continuation.echo.rev, locus.rev);
         assert.throws(() => echo_receiving_document_handoff_internal(continuation.echo).prepare("page"), /expired|changed during capture/);
-        assert.equal(continuation.map.q("left")?.active, true);
-        const parent = continuation.map.q("left")!, quadChild = parent.at([999]).q("label")!;
+        assert.equal(continuation.echo.doc.must("page").q("left")?.active, true);
+        const parent = continuation.echo.doc.must("page").q("left")!, quadChild = parent.at([999]).q("label")!;
         assert.equal(quadChild.active, true); assert.match(quadChild.snap()!, /Changed/);
         assert.equal("set" in parent.attrs, false); assert.equal("replace" in quadChild, false);
         parent.dispose(); assert.equal(quadChild.active, true);
-        assert.equal(continuation.map.q("right"), undefined);
+        assert.equal(continuation.echo.doc.must("page").q("right"), undefined);
         const currentMain = body.childNodes[0]; assert.ok(currentMain instanceof FakeElement);
         const inserted = currentMain.childNodes[1]; assert.ok(inserted instanceof FakeElement);
         assert.ok(inserted.getAttribute("hson:quid"));
-        assert.equal(continuation.tree.find.byQuid(inserted.getAttribute("hson:quid")!)?.dom.el(), inserted as unknown as Element);
-        continuation.dispose(); assert.equal(quadChild.active, true, "Continuation disposal leaves its Echo owner alive");
+        assert.equal(continuation.tree.currentRoot()!.find.byQuid(inserted.getAttribute("hson:quid")!)?.dom.el(), inserted as unknown as Element);
+        continuation.tree.disposeAttachment(); assert.equal(quadChild.active, true, "Continuation disposal leaves its Echo owner alive");
         continuation.echo.dispose(); assert.throws(() => quadChild.snap(), /Disposed Echo authority/);
         quadChild.dispose(); quadChild.dispose(); assert.equal(subscriptions, 0);
         // A selected flat document remains flat in a projection also containing scoped state.
@@ -99,8 +99,8 @@ export async function hosted_h3b_cases(check: (name: string, run: () => Promise<
         const flatSession = await locus.session.create({ libraries: ["page", "flat"] });
         const other = await continue_hosted_document({ ...options, now: flatSession.now({ html: "flat" }),
           credential: flatSession.credential!, root: flat as unknown as Element });
-        assert.equal(other.tree.dom.el(), flat as unknown as Element);
-        assert.equal(other.mirror.status, "active"); other.dispose(); other.echo.dispose();
+        assert.equal(other.tree.currentRoot()!.dom.el(), flat as unknown as Element);
+        assert.equal(other.tree.realization!.status, "active"); other.tree.disposeAttachment(); other.echo.dispose();
       } finally { set_hosted_startup_fault_hook_for_tests(undefined); http.dispose(); binding.dispose(); locus.dispose(); }
     });
   }

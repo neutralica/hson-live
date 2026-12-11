@@ -1,3 +1,4 @@
+import { hsonLiveTree } from "../src/index.ts";
 import { publish_test_stage, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import type { LiveMapLibraryAddOperation } from "../src/types/livemap.types.ts";
 import { local_initializer_css_cases } from "./fixtures/local-initializer-css-cases.mts";
@@ -18,7 +19,7 @@ import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
 import { capture_internal_document } from "./helpers/document-capture.mts";
 import assert from "node:assert/strict";
-import { Hson, hsonLiveMap, hsonMirror, hsonTransform, type HsonSchema } from "../src/index.ts";
+import { Hson, hsonLiveMap, hsonTransform, type HsonSchema } from "../src/index.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { test_public_projection } from "./helpers/hosted-catalog.mts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
@@ -138,8 +139,8 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     const ui = client.data.must("ui");
     const panel = client.doc.must("panel");
     if (String(ui.mode) === "document" || panel.mode !== "document") throw new Error("Wrong local library modes.");
-    const localMirror = hsonMirror(panel);
-    const localTree = retained_subject(localMirror.tree);
+    const localMirror = hsonLiveTree.attach(panel);
+    const localTree = retained_subject(localMirror.currentRoot()!);
     assert.equal(client.rev, 0);
     const echo = create_recovery_test_driver({ transport: test_echo_transport(pair.client), map: client });
     echo.connect();
@@ -159,7 +160,7 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(client.rev, before + 3);
     assert.equal(pair.clientSent.length, sentDuringOffline);
     assert.equal(echo.sync.appliedRev, 0);
-    assert.equal(retained_subject(localMirror.tree), localTree);
+    assert.equal(retained_subject(localMirror.currentRoot()!), localTree);
     await locus.stage((draft) => { draft.data.must("state").at(["value"]).set(3); });
     await locus.stage((draft) => { draft.data.must("state").at(["value"]).set(4); });
     const beforeReconnect = pair.serverSent.length;
@@ -178,8 +179,8 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     if (String(projectedState.mode) === "document") throw new Error("Expected projected data library.");
     assert.equal(projectedState.snap(["value"]), 4);
     assert.equal(panel.document.attrs.get({ kind: "path", path: [0] }, "title"), "offline");
-    assert.equal(retained_subject(localMirror.tree), localTree);
-    localMirror.dispose();
+    assert.equal(retained_subject(localMirror.currentRoot()!), localTree);
+    localMirror.disposeAttachment();
     echo.dispose();
     locus.dispose();
   }
@@ -209,9 +210,9 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     ]), /authority/i);
     assert.equal(ui.at(["value"]).snap(), 1);
     assert.equal(state.at(["value"]).snap(), 0);
-    const projectedMirror = hsonMirror(page);
-    const localMirror = hsonMirror(panel);
-    const localTree = retained_subject(localMirror.tree);
+    const projectedMirror = hsonLiveTree.attach(page);
+    const localMirror = hsonLiveTree.attach(panel);
+    const localTree = retained_subject(localMirror.currentRoot()!);
     const localEpoch = livemap_identity_epoch_accounting(panel).epoch;
     const projectedHandle = acquire_livemap_document_identity(page.document, { kind: "path", path: [0] });
     const localHandle = acquire_livemap_document_identity(panel.document, { kind: "path", path: [0] });
@@ -246,8 +247,8 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(client.rev, 4);
     assert.equal(projectedHandle.active, true);
     assert.equal(localHandle.active, true);
-    assert.equal(projectedMirror.tree.find.must.byTag("main").attrs.get("title"), "replayed");
-    assert.equal(retained_subject(localMirror.tree), localTree);
+    assert.equal(projectedMirror.currentRoot()!.find.must.byTag("main").attrs.get("title"), "replayed");
+    assert.equal(retained_subject(localMirror.currentRoot()!), localTree);
 
     const progress = { ...snapshot.authority, registryDigest: snapshot.registryDigest, prevRev: 2, rev: 3 };
     const projectedUpdates = projectedMirror.diagnostics().updatesApplied;
@@ -281,10 +282,10 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(projectedHandle.active, false);
     assert.equal(livemap_identity_epoch_accounting(panel).epoch, localEpoch);
     assert.equal(livemap_identity_epoch_accounting(panel).issued, issuedBeforeFallback);
-    assert.equal(retained_subject(localMirror.tree), localTree);
-    assert.equal(localMirror.status, "active");
-    assert.equal(projectedMirror.status, "active");
-    assert.equal(projectedMirror.tree.find.must.byTag("main").attrs.get("title"), "authority");
+    assert.equal(retained_subject(localMirror.currentRoot()!), localTree);
+    assert.equal(localMirror.realization!.status, "active");
+    assert.equal(projectedMirror.realization!.status, "active");
+    assert.equal(projectedMirror.currentRoot()!.find.must.byTag("main").attrs.get("title"), "authority");
     assert.equal(localRestoreEvents, 0);
     const pageId = ids[1]!;
     assert.throws(() => validate_livemap_document_admission(engine.identityEpoch(), exact, "same-epoch",
@@ -292,8 +293,8 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(validate_livemap_document_admission(engine.identityEpoch(), localExact, "same-epoch",
       () => engine.documentCaptureContinuity(ids[3]!)), "same-epoch");
     stopLocal();
-    localMirror.dispose();
-    projectedMirror.dispose();
+    localMirror.disposeAttachment();
+    projectedMirror.disposeAttachment();
     replica.dispose();
   }
 

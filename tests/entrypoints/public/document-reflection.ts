@@ -1,11 +1,11 @@
 import {
-  ANY_DOCUMENT, Hson, continue_document, hsonLiveMap, hsonMirror,
-  type DocumentContinuation, type HsonDocument, type HsonSchema,
+  ANY_DOCUMENT, Hson, hsonLiveMap, hsonLiveTree,
+  type HsonDocument, type HsonSchema,
 } from "hson-live";
 import type {
   LiveMapDocumentBindingSource, LiveMapDocumentLibrary,
 } from "hson-live/livemap";
-import { reflect_document, type DocumentMirror } from "hson-live/mirror";
+import type { LiveTree } from "hson-live/livetree";
 import type { LocusDocumentLibrary } from "hson-live/locus";
 import type { EchoLocalDocumentLibrary, EchoProjectedDocumentLibrary } from "hson-live/echo";
 
@@ -17,25 +17,25 @@ const libraries = hsonLiveMap.create({
   components: { parts: { button: { document: "<button hson:part />" } } },
 });
 const page = libraries.doc.must("page");
-reflect_document(page) satisfies DocumentMirror;
-reflect_document(libraries.doc.page);
-reflect_document(libraries.doc.must("authored"));
+hsonLiveTree.attach(page) satisfies LiveTree;
+hsonLiveTree.attach(libraries.doc.page);
+hsonLiveTree.attach(libraries.doc.must("authored"));
 const optional = libraries.doc("page");
-if (optional !== undefined) reflect_document(optional);
-hsonMirror(page);
+if (optional !== undefined) hsonLiveTree.attach(optional);
+hsonLiveTree.attach(page);
 
 // Preserve the previously passing Schema-backed and explicitly annotated forms.
 const schematized = hsonLiveMap.create({
   page: { document: '<main "Ready"/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "string">` as Parameters<typeof Hson.schema.fromHson>[0]) },
 });
-reflect_document(schematized.doc.must("page"));
+hsonLiveTree.attach(schematized.doc.must("page"));
 declare const legacy: LiveMapDocumentLibrary;
 declare const unknownEvidence: LiveMapDocumentLibrary<unknown, "page">;
 type DocumentNode = ReturnType<LiveMapDocumentLibrary["root"]>;
 declare const broadEvidence: LiveMapDocumentLibrary<DocumentNode, "page", typeof ANY_DOCUMENT>;
-reflect_document(legacy);
-reflect_document(unknownEvidence);
-reflect_document(broadEvidence);
+hsonLiveTree.attach(legacy);
+hsonLiveTree.attach(unknownEvidence);
+hsonLiveTree.attach(broadEvidence);
 
 // A precise materialized graph and independent Schema identity, as supplied by
 // the Schema compiler. Reflection must neither demand nor manufacture this proof.
@@ -54,28 +54,31 @@ const preciseLibraries = hsonLiveMap.create({
   page: { document: '<main "Ready"/>', schema: Page },
 });
 const precise = preciseLibraries.doc.must("page");
-reflect_document(precise);
-hsonMirror(precise);
+hsonLiveTree.attach(precise);
+hsonLiveTree.attach(precise);
 precise.schema.get() satisfies typeof Page;
 const certified: HsonDocument<typeof Page> = Page.certify(Hson.document`<main "Ready"/>`);
 void certified;
 
 function reflect<TDocument extends LiveMapDocumentBindingSource>(document: TDocument): TDocument {
-  reflect_document(document);
+  hsonLiveTree.attach(document);
   return document;
 }
 reflect(page) satisfies typeof page;
 reflect<typeof precise>(precise) satisfies typeof precise;
 
-// Continuation retains the selected handle, including its Schema and refinements.
+// All placement modes produce the same LiveTree.
 declare const root: Element;
-const continued = continue_document({ map: libraries, document: page, root });
-continued.map satisfies typeof page;
-continued satisfies DocumentContinuation<typeof page>;
-const preciseContinuation = continue_document<typeof precise>({ map: preciseLibraries, document: precise, root });
-preciseContinuation.map.schema.get() satisfies typeof Page;
-preciseContinuation.map.at([0]).replace("next");
-continue_document({ map: libraries, root }) satisfies DocumentContinuation;
+const continued = hsonLiveTree.attach(page, { adopt: root });
+continued satisfies LiveTree;
+continued.currentRoot() satisfies LiveTree | undefined;
+continued.realization?.realizedRevision;
+continued.disposeAttachment();
+hsonLiveTree.attach(precise, { mount: root }) satisfies LiveTree;
+// @ts-expect-error Mount and exact SSR adoption are mutually exclusive.
+hsonLiveTree.attach(page, { mount: root, adopt: root });
+// @ts-expect-error The selected Document remains subject to its Schema.
+precise.at([0]).replace(false);
 
 // Reflection leaves logical endpoint/refinement and mutation constraints intact.
 page.at([]).asElement()?.attrs.set("title", "next");
@@ -107,52 +110,44 @@ const ordinaryAuthored = Hson.document`<main "Ready"/>`;
 const unproved: HsonDocument<typeof Page> = ordinaryAuthored;
 // @ts-expect-error Certification for another identity does not prove Page.
 const wrongProof: HsonDocument<typeof Page> = Other.certify(Hson.document`<main "Ready"/>`);
-// @ts-expect-error Continuation preserves text replacement constraints.
-preciseContinuation.map.at([0]).replace(false);
 
 // Incompatible families, locations, and incomplete structural lookalikes reject.
 // @ts-expect-error Data is not a Document Library.
-reflect_document(libraries.data.must("state"));
+hsonLiveTree.attach(libraries.data.must("state"));
 // @ts-expect-error Parts is not a Document Library.
-reflect_document(libraries.parts.must("components"));
+hsonLiveTree.attach(libraries.parts.must("components"));
 // @ts-expect-error A document location is not a selected Document Library.
-reflect_document(page.at([]));
+hsonLiveTree.attach(page.at([]));
 // @ts-expect-error Reflection requires canonical document edits and observations.
-reflect_document({ mode: "document", root: page.root });
+hsonLiveTree.attach({ mode: "document", root: page.root });
 // @ts-expect-error Primitive values lack Document capabilities.
-reflect_document("page");
+hsonLiveTree.attach("page");
 // @ts-expect-error An aggregate is not a selected Document Library.
-hsonMirror(libraries);
+hsonLiveTree.attach(libraries);
 // @ts-expect-error Data cannot be passed to the Mirror facade.
-hsonMirror(libraries.data.must("state"));
+hsonLiveTree.attach(libraries.data.must("state"));
 // @ts-expect-error Parts cannot be continued as a Document.
-continue_document({ map: libraries, document: libraries.parts.must("components"), root });
+hsonLiveTree.attach(libraries.parts.must("components"), { adopt: root });
 
 // Governed handles must still go through the facade's authority-aware selection.
 declare const locus: LocusDocumentLibrary;
 declare const projected: EchoProjectedDocumentLibrary;
 declare const local: EchoLocalDocumentLibrary;
-hsonMirror(locus);
-hsonMirror(projected);
-hsonMirror(local);
+hsonLiveTree.attach(locus);
+hsonLiveTree.attach(projected);
+hsonLiveTree.attach(local);
 declare const preciseLocus: LocusDocumentLibrary<PageGraph, typeof Page>;
 declare const preciseProjected: EchoProjectedDocumentLibrary<PageGraph, typeof Page>;
 declare const preciseLocal: EchoLocalDocumentLibrary<PageGraph, typeof Page>;
-hsonMirror(preciseLocus);
-hsonMirror(preciseProjected);
-hsonMirror(preciseLocal);
+hsonLiveTree.attach(preciseLocus);
+hsonLiveTree.attach(preciseProjected);
+hsonLiveTree.attach(preciseLocal);
 preciseProjected.schema.get() satisfies typeof Page;
 preciseLocal.schema.get() satisfies typeof Page;
 // @ts-expect-error Projected Schema access remains read-only after reflection.
 preciseProjected.schema.use(Page);
 // @ts-expect-error Local Echo Schema identity remains precise after reflection.
 preciseLocal.schema.use(Other);
-// @ts-expect-error Asynchronous Locus writes are not direct canonical edits.
-reflect_document(locus);
-// @ts-expect-error Authority-projected Echo writes are not direct canonical edits.
-reflect_document(projected);
-// @ts-expect-error Local Echo wrappers also require canonical selection by the facade.
-reflect_document(local);
 // @ts-expect-error Read-only Schema access cannot gain mutation authority.
 locus.schema.use(Page);
 

@@ -1,3 +1,4 @@
+import { realization_owner_for_tree, type LiveTreeRealization } from "./runtime/document-realization-owner.js";
 import { assert_mutation_publication_available } from "./lifecycle/mutation-publication.js";
 import { placement_nodes } from "./lifecycle/mutation-qualification.js";
 // livetree.ts
@@ -465,6 +466,21 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
   public get quid(): string {
     this.assertActive("access QUID");
     return this.nodeRef.q;
+  }
+
+  /** The state of the native realization established by this handle. */
+  public get realization(): LiveTreeRealization | undefined {
+    return realization_owner_for_tree(this)?.observe();
+  }
+
+  /** Resolve the current root without renewing this handle's subject lifetime. */
+  public currentRoot(): LiveTree | undefined {
+    return realization_owner_for_tree(this)?.current();
+  }
+
+  /** Release the native realization established by this handle. */
+  public disposeAttachment(): void {
+    realization_owner_for_tree(this)?.dispose();
   }
 
   /** Whether terminal lifecycle disposal has reached this node. */

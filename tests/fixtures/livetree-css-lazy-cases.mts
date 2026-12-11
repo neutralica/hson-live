@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { hsonLiveTree, hsonLiveMap, hsonMirror } from "../../src/index.ts";
+import { hsonLiveTree, hsonLiveMap } from "../../src/index.ts";
 import { runtime_for_tree, subject_for_tree, create_livetree_runtime } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 import { create_staged_livetree_in_runtime } from "../../src/api/livetree/creation/create-livetree.ts";
 import type { LiveMap } from "../../src/types/livemap.types.ts";
@@ -67,8 +67,8 @@ export function lazy_css_cases(check: (name: string, run: () => void) => void): 
     const map: LiveMap = hsonLiveMap.create({ page: { document: '<main <span/>/>' } });
     const page = map.doc.must('page');
     if (page.mode !== 'document') throw Error('Expected document Library');
-    const mirror = hsonMirror(page);
-    const tree = mirror.tree.find.must.byTag('span');
+    const mirror = hsonLiveTree.attach(page);
+    const tree = mirror.currentRoot()!.find.must.byTag('span');
     const runtime = runtime_for_tree(tree);
     const authority = internal_livemap_aggregate_authority(map);
     const epoch = authority.identityEpoch();
@@ -138,10 +138,10 @@ export function lazy_css_cases(check: (name: string, run: () => void) => void): 
     global.clearAll();
     assert.equal(runtime.issuedQuids.has(quid!), true);
     assert.equal(epoch.issued().has(quid!), true);
-    assert.equal(mirror.status, 'active');
+    assert.equal(mirror.realization!.status, 'active');
     off();
-    mirror.dispose();
-    mirror.tree.remove();
+    mirror.disposeAttachment();
+    mirror.currentRoot()!.remove();
   });
 
   check("Mirror binding disposal preserves uncached rejection and active cached runtime ownership", () => {
@@ -149,11 +149,11 @@ export function lazy_css_cases(check: (name: string, run: () => void) => void): 
       const map: LiveMap = hsonLiveMap.create({ page: { document: '<main/>' } });
       const page = map.doc.must('page');
       if (page.mode !== 'document') throw Error('Expected document Library');
-      const mirror = hsonMirror(page), tree = mirror.tree.find.must.byTag('main');
+      const mirror = hsonLiveTree.attach(page), tree = mirror.currentRoot()!.find.must.byTag('main');
       const global = cached ? tree.css.global : undefined;
       const runtime = runtime_for_tree(tree);
       const issued = runtime.issuedQuids.size;
-      mirror.dispose();
+      mirror.disposeAttachment();
       assert.equal(tree.isDisposed, false);
       if (global === undefined) assert.throws(() => tree.css, /stale linked binding/);
       else {
@@ -163,7 +163,7 @@ export function lazy_css_cases(check: (name: string, run: () => void) => void): 
       }
       assert.equal(runtime.issuedQuids.size, issued);
       assert.equal(map.rev, 0);
-      mirror.tree.remove();
+      mirror.currentRoot()!.remove();
     }
   });
 
@@ -171,8 +171,8 @@ export function lazy_css_cases(check: (name: string, run: () => void) => void): 
     const map: LiveMap = hsonLiveMap.create({ page: { document: '<main <span/>/>' } });
     const page = map.doc.must('page');
     if (page.mode !== 'document') throw Error('Expected document Library');
-    const mirror = hsonMirror(page);
-    const tree = mirror.tree.find.must.byTag('span');
+    const mirror = hsonLiveTree.attach(page);
+    const tree = mirror.currentRoot()!.find.must.byTag('span');
     const css = tree.css, global = css.global, snapshot = css.snapshot;
     const rule = global.sel('.x');
     const issued = runtime_for_tree(tree).issuedQuids.size;
@@ -183,11 +183,11 @@ export function lazy_css_cases(check: (name: string, run: () => void) => void): 
       assert.throws(operation, /disposed/i);
     }
     assert.equal(runtime_for_tree(tree).issuedQuids.size, issued);
-    assert.equal(mirror.status, 'active');
-    const fresh = mirror.tree.find.must.byTag('span');
+    assert.equal(mirror.realization!.status, 'active');
+    const fresh = mirror.currentRoot()!.find.must.byTag('span');
     fresh.css.global.sel('.fresh').set.color('green');
     assert.equal(fresh.node.$_meta?.quid, undefined);
-    mirror.dispose();
-    mirror.tree.remove();
+    mirror.disposeAttachment();
+    mirror.currentRoot()!.remove();
   });
 }

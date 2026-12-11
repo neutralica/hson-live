@@ -1,4 +1,4 @@
-import { Hson, hson, hsonLiveMap, hsonTransform as rootTransform, continue_document, continue_hosted_document, encode_ssr_bootstrap, decode_ssr_bootstrap, create_livehost_locus_registry, type Locus, type LiveMap, type LiveMapDocumentLibrary } from "hson-live";
+import { Hson, hson, hsonLiveMap, hsonTransform as rootTransform, hsonLiveTree, continue_hosted_document, encode_ssr_bootstrap, decode_ssr_bootstrap, create_livehost_locus_registry, type Locus, type LiveMap, type LiveMapDocumentLibrary } from "hson-live";
 import { hsonTransform, type TransformOutput } from "hson-live/transform";
 import { bind_locus_websocket, type LocusWebSocketLike } from "hson-live/locus";
 import { bind_node_locus_websocket } from "hson-live/locus/node";
@@ -12,7 +12,7 @@ const registry = hsonLiveMap.create({ page: pageDefinition });
 const locus = hsonLiveMap.locus.create({ "page": { ...pageDefinition, access: "shared" } });
 const checked: Locus<typeof registry> = locus;
 void (0 as unknown as Locus | LiveMap);
-void [hson, hsonLiveMap.locus, checked, hsonLiveMap.echo.create, continue_document({ map: registry, root: element }),
+void [hson, hsonLiveMap.locus, checked, hsonLiveMap.echo.create, hsonLiveTree.attach(registry.doc.must("page"), { adopt: element }),
   continue_hosted_document, registry.cut({ html: "page" }), encode_ssr_bootstrap, decode_ssr_bootstrap, create_livehost_locus_registry,
   bind_locus_websocket, bind_node_locus_websocket, start_node_application_host, socket];
 // @ts-expect-error The one-map Locus bootstrap is retired.

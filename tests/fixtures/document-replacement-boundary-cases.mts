@@ -1,5 +1,6 @@
+import { hsonLiveTree } from "../../src/index.ts";
 import assert from "node:assert/strict";
-import { Hson, hsonLiveMap, hsonMirror } from "../../src/index.ts";
+import { Hson, hsonLiveMap } from "../../src/index.ts";
 import type { LiveMapGraphReplaceContentOp } from "../../src/types/livemap.types.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { lookup_document_quad_internal } from "../../src/api/livemap/livemap.document.quad.ts";
@@ -92,9 +93,9 @@ export function document_replacement_boundary_cases(check: (name: string, run: (
     const map = fixture(), page = map.doc.must("page"), old = page.q("keep")!;
     const authority = internal_livemap_aggregate_authority(map), id = authority.libraries()[0]!;
     const quid = lookup_document_quad_internal(page, "keep")!.quid;
-    const binding = hsonMirror(page), node = raw_node(retained_subject(binding.tree), [0, 0]);
-    mount(retained_subject(binding.tree)); const native = get_el_for_node(node);
-    const tree = binding.tree.find.byQuid(quid)!; let calls = 0;
+    const binding = hsonLiveTree.attach(page), node = raw_node(retained_subject(binding.currentRoot()!), [0, 0]);
+    mount(retained_subject(binding.currentRoot()!)); const native = get_el_for_node(node);
+    const tree = binding.currentRoot()!.find.byQuid(quid)!; let calls = 0;
     tree.events.on("probe", () => calls++);
     const next = replacement(); next.$_attrs = { title: "exact" }; assign_hson_node_quid(next, quid);
     const accepted = authority.commit([{ target: authority.target(id, target.path), kind: "graph", operation: {
@@ -105,11 +106,11 @@ export function document_replacement_boundary_cases(check: (name: string, run: (
     const internal: DocumentGraphReplaceContentOp = operation;
     assert.deepEqual(internal.lineage, [{ source: [], destination: [] }]);
     assert.equal(old.active, true); assert.equal(old.attrs.get("title"), "exact");
-    assert.equal(raw_node(retained_subject(binding.tree), [0, 0]), node); assert.equal(get_el_for_node(node), native);
-    tree.events.emit("probe"); assert.equal(calls, 1); assert.equal(binding.status, "active");
+    assert.equal(raw_node(retained_subject(binding.currentRoot()!), [0, 0]), node); assert.equal(get_el_for_node(node), native);
+    tree.events.emit("probe"); assert.equal(calls, 1); assert.equal(binding.realization!.status, "active");
     page.document.content.replace(target, 0, replacement());
     assert.equal(old.active, false); assert.throws(() => tree.events.emit("probe"), /disposed|active|retired/i);
-    binding.dispose();
+    binding.disposeAttachment();
   });
   check("invalid internal correspondence fails without changing graph or overlay", () => {
     const map = fixture(), page = map.doc.must("page"), authority = internal_livemap_aggregate_authority(map), id = authority.libraries()[0]!;

@@ -72,3 +72,6 @@ export type * from "../../types/keyframes.types.js";
 export type * from "../../types/svg.types.js";
 
 export type { ReadonlyHsonNode } from "../../core/types.js";
+
+export type { LiveTreeRealization } from "./runtime/document-realization-owner.js";
+export type { LiveTreeAttachOptions } from "./attach-document.js";
