@@ -15,7 +15,7 @@ import {
   validate_livemap_document_admission,
   type LiveMapDocumentIdentityEpochController,
 } from "./livemap.document.capture.js";
-import { classify_live_root_mode } from "./livemap.document.js";
+import { classify_live_root_mode, seal_document_graph } from "./livemap.document.js";
 import {
   build_livemap_document_identity_overlay,
   LiveMapDocumentIdentityError,
@@ -164,7 +164,7 @@ export function prepare_document_install(
   try {
     return {
       mode: observedMode,
-      root,
+      root: seal_document_graph(root),
       overlay: identity === "same-epoch"
         ? same_epoch_livemap_document_overlay(capture)
           ?? build_livemap_document_identity_overlay(root, observedMode)

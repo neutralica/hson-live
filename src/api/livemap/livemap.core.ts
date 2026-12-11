@@ -1088,8 +1088,7 @@ function make_livemap_registry_engine(
     if (library.mode !== "document" || library.documentOverlay === undefined) {
       throw new Error("Aggregate document candidate requires a document library.");
     }
-    aggregateCandidateRootsCloned += 1;
-    const root = clone_live_root(library.root);
+    const root = library.root;
     return {
       library,
       baseRoot: root,
@@ -2068,11 +2067,6 @@ function make_livemap_registry_engine(
       }
     }
 
-    // Scoped CSS qualifies against a detached graph. When the graph and
-    // identity have no accepted edits, keep the installed correspondence.
-    const installedDocumentRoot = (candidate: AggregateDocumentCandidate): HsonNode =>
-      scopedCandidates?.has(candidate.library.identity) && candidate.operations.length === 0
-        && candidate.overlay === candidate.library.documentOverlay ? candidate.library.root : candidate.root;
     const beforeActive = initialActiveQuids;
     const survivors = libraryRegistry.all().filter(library => !retiredIdentities?.has(library.identity));
     const afterStates = survivors.map((library) => {
@@ -2080,7 +2074,7 @@ function make_livemap_registry_engine(
       return {
         ...library,
         ...(candidate === undefined ? {} : is_aggregate_document_candidate(candidate)
-          ? { root: installedDocumentRoot(candidate), documentOverlay: candidate.overlay,
+          ? { root: candidate.root, documentOverlay: candidate.overlay,
             documentQuads: retain_document_quad_bindings(library.documentQuads, candidate.overlay),
             documentScopes: scopedCandidates?.get(library.identity)?.scopes ?? library.documentScopes,
             projectedOverlay: undefined }
@@ -2230,7 +2224,9 @@ function make_livemap_registry_engine(
         return mapRevision === prevRev
         && identityGeneration === preparedIdentityGeneration
         && constructionClaims.every(({ library, quid }) => !livemap_document_identity_quid_unavailable(library, quid))
-        && [...candidates.values()].every((candidate) => canonical_graph_equal(candidate.library.root, candidate.baseRoot))
+        && [...candidates.values()].every((candidate) => is_aggregate_document_candidate(candidate)
+          ? candidate.library.root === candidate.baseRoot
+          : canonical_graph_equal(candidate.library.root, candidate.baseRoot))
         && [...(cssCandidates ?? [])].every(([identity, candidate]) => stylesheet(identity) === candidate.before)
         && (systemCandidate === undefined
           || canonical_graph_equal(systemCandidate.system.root, systemCandidate.baseRoot));
@@ -2295,7 +2291,7 @@ function make_livemap_registry_engine(
         else mapIdentityEpoch.install(nextLedger!);
         for (const candidate of candidates.values()) {
           if (is_aggregate_document_candidate(candidate)) {
-            const root = installedDocumentRoot(candidate);
+            const root = candidate.root;
             Object.assign(candidate.library, {
               root,
               documentOverlay: candidate.overlay,

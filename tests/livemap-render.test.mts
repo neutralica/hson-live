@@ -27,15 +27,25 @@ await test("Document library rendering reflects changes to markup, attributes an
   const authority = internal_livemap_aggregate_authority(local);
   let unrelatedReads = 0;
   const restore = authority.libraries().slice(3).map(identity => {
-    const root = authority.root(identity);
-    const descriptor = Object.getOwnPropertyDescriptor(root, "$_content");
+    // Locate the mutable registry entry through its real lookup. The selected
+    // Document version is immutable, so meter reads at the owning slot.
+    let state: { root: unknown } | undefined;
+    const get = Map.prototype.get;
+    Map.prototype.get = function (key) {
+      const value = get.call(this, key);
+      if (key === identity && value?.identity === identity && Object.hasOwn(value, "root")) state = value;
+      return value;
+    };
+    try { authority.root(identity); } finally { Map.prototype.get = get; }
+    assert.ok(state);
+    const descriptor = Object.getOwnPropertyDescriptor(state, "root");
     assert.ok(descriptor);
-    const content = root.$_content;
-    Object.defineProperty(root, "$_content", {
+    const entry = state;
+    Object.defineProperty(entry, "root", {
       configurable: true,
-      get() { unrelatedReads += 1; return content; },
+      get() { unrelatedReads += 1; return descriptor.value; },
     });
-    return () => { Object.defineProperty(root, "$_content", descriptor); };
+    return () => { Object.defineProperty(entry, "root", descriptor); };
   });
   try {
     const page = local.doc.must("page");

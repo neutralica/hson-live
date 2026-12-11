@@ -41,7 +41,7 @@ import type {
 import type { LiveMapGraphEnsureQuidOp } from "./livemap.identity.types.js";
 import type { LiveMapRuntimeIdentityParticipant } from "./livemap.runtime-identity.js";
 import { LiveMapDocumentMutationError } from "./livemap.error.js";
-import { clone_live_root } from "./livemap.editor.js";
+import { copy_part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { TransformError } from "../../core/errors.js";
 import { capture_exact_hson_graph, capture_parsed_hson_graph } from "../../internal/exact-node-qualification.js";
@@ -61,7 +61,7 @@ import {
   document_path_effect_for_graph_operation,
   validate_document_path,
 } from "./livemap.document.path.js";
-import { classify_live_root_mode } from "./livemap.document.js";
+import { classify_live_root_mode, is_sealed_document_graph, seal_document_graph } from "./livemap.document.js";
 import {
   type DocumentGraphOp,
   type DocumentGraphReplaceContentOp,
@@ -325,8 +325,7 @@ function prepare_set_document_attr(
   const operationName = "set-attr";
   const name = normalize_attr_name(nameInput, operationName);
   const value = capture_document_attr_value(name, valueInput, operationName);
-  const root = clone_live_root(inputRoot);
-  const { target, endpoint } = prepare_target(root, mode, overlay, targetInput, operationName, targetAuthority);
+  const { root, target, endpoint } = prepare_target(inputRoot, mode, overlay, targetInput, operationName, targetAuthority);
   const element = require_document_attr_element(endpoint, operationName);
   const attrs: HsonAttrs = { ...(element.$_attrs ?? {}) };
   const current = decode_document_attrs(attrs);
@@ -362,8 +361,7 @@ function prepare_remove_document_attr(
 ): PreparedDocumentMutation<LiveMapGraphRemoveAttrOp> {
   const operationName = "remove-attr";
   const name = normalize_attr_name(nameInput, operationName);
-  const root = clone_live_root(inputRoot);
-  const { target, endpoint } = prepare_target(root, mode, overlay, targetInput, operationName, targetAuthority);
+  const { root, target, endpoint } = prepare_target(inputRoot, mode, overlay, targetInput, operationName, targetAuthority);
   const element = require_document_attr_element(endpoint, operationName);
   const attrs = decode_document_attrs(element.$_attrs ?? {});
   if (attrs === undefined) throw mutation_error("INVALID_DOCUMENT_ATTRIBUTE_VALUE", operationName, "current attrs are not canonical");
@@ -398,8 +396,8 @@ function prepare_replace_document_attrs(
     );
   }
   const attrs = plan_public_attrs_replace(decodedAttrs);
-  const root = clone_live_root(inputRoot);
-  const preparedTarget = prepare_target(root, mode, overlay, targetInput, operationName, targetAuthority);
+  const preparedTarget = prepare_target(inputRoot, mode, overlay, targetInput, operationName, targetAuthority);
+  const { root } = preparedTarget;
   const element = require_document_attr_element(
     preparedTarget.endpoint,
     operationName,
@@ -442,8 +440,8 @@ function prepare_replace_document_content(
   const operationName = "replace-content";
   const index = normalize_content_index(indexInput, operationName);
   const replacement = clone_content(replacementInput, operationName, targetAuthority === "request");
-  const root = clone_live_root(inputRoot);
-  const preparedTarget = prepare_target(root, mode, overlay, targetInput, operationName, targetAuthority);
+  const preparedTarget = prepare_target(inputRoot, mode, overlay, targetInput, operationName, targetAuthority);
+  const { root } = preparedTarget;
   const endpoint = require_content_endpoint(preparedTarget.endpoint, operationName);
   qualify_content_operand(endpoint, replacement, operationName, index);
   const canonicalReplacement = insertion_content(endpoint, replacement);
@@ -503,8 +501,8 @@ function prepare_insert_document_content(
   const operationName = "insert-content";
   const index = normalize_content_index(indexInput, operationName);
   const content = clone_content(contentInput, operationName, targetAuthority === "request");
-  const root = clone_live_root(inputRoot);
-  const preparedTarget = prepare_target(root, mode, overlay, targetInput, operationName, targetAuthority);
+  const preparedTarget = prepare_target(inputRoot, mode, overlay, targetInput, operationName, targetAuthority);
+  const { root } = preparedTarget;
   const endpoint = require_content_endpoint(preparedTarget.endpoint, operationName);
   qualify_content_operand(endpoint, content, operationName, index);
   endpoint.$_content.splice(index, 0, insertion_content(endpoint, content));
@@ -539,8 +537,8 @@ function prepare_remove_document_content(
 ): PreparedDocumentMutation<LiveMapGraphRemoveContentOp> {
   const operationName = "remove-content";
   const index = normalize_content_index(indexInput, operationName);
-  const root = clone_live_root(inputRoot);
-  const preparedTarget = prepare_target(root, mode, overlay, targetInput, operationName, targetAuthority);
+  const preparedTarget = prepare_target(inputRoot, mode, overlay, targetInput, operationName, targetAuthority);
+  const { root } = preparedTarget;
   const endpoint = require_content_endpoint(preparedTarget.endpoint, operationName);
   require_existing_content_index(endpoint, index, operationName);
   endpoint.$_content.splice(index, 1);
@@ -577,8 +575,8 @@ function prepare_move_document_content(
   const operationName = "move-content";
   const from = normalize_content_index(fromInput, operationName);
   const to = normalize_content_index(toInput, operationName);
-  const root = clone_live_root(inputRoot);
-  const preparedTarget = prepare_target(root, mode, overlay, targetInput, operationName, targetAuthority);
+  const preparedTarget = prepare_target(inputRoot, mode, overlay, targetInput, operationName, targetAuthority);
+  const { root } = preparedTarget;
   const endpoint = require_content_endpoint(preparedTarget.endpoint, operationName);
   require_existing_content_index(endpoint, from, operationName);
   require_existing_content_index(endpoint, to, operationName);
@@ -657,7 +655,7 @@ function prepare_finished_mutation<TOp extends DocumentGraphOp>(
   }
 
   return {
-    root,
+    root: seal_document_graph(root),
     overlay: reconciliation.overlay,
     operation,
     identityEffects: reconciliation.effects,
@@ -680,15 +678,15 @@ export function prepare_ensure_document_quid(
       "recorded QUID is malformed",
     );
   }
-  const root = clone_live_root(inputRoot);
   const preparedTarget = prepare_target(
-    root,
+    inputRoot,
     mode,
     overlay,
     targetInput,
     operationName,
     "commit",
   );
+  const { root } = preparedTarget;
   if (!is_ordinary_element_node(preparedTarget.endpoint)) {
     throw mutation_error(
       "DOCUMENT_IDENTITY_INELIGIBLE",
@@ -721,6 +719,7 @@ export function prepare_ensure_document_quid(
       "recorded QUID collides with another canonical node",
     );
   }
+  if (preparedTarget.endpoint.$_meta !== undefined) preparedTarget.endpoint.$_meta = { ...preparedTarget.endpoint.$_meta };
   assign_hson_node_quid(preparedTarget.endpoint, quidInput);
   return prepare_finished_mutation(mode, root, overlay, operation, operationName);
 }
@@ -888,19 +887,37 @@ function prepare_graph_operation(
 }
 
 function prepare_target(
-  root: HsonNode,
+  inputRoot: HsonNode,
   mode: LiveMapDocumentMode,
   overlay: LiveMapDocumentIdentityOverlay,
   input: unknown,
   operation: DocumentOperation,
   authority: PreparedTargetAuthority,
-): Readonly<{
-  target: LiveMapDocumentCommitTarget;
-  endpoint: HsonNode | Primitive;
-}> {
-  return authority === "request"
-    ? canonicalize_document_request_target(root, mode, overlay, input, operation)
-    : resolve_document_commit_target(root, mode, overlay, input, operation);
+) {
+  const { target, endpoint } = authority === "request"
+    ? canonicalize_document_request_target(inputRoot, mode, overlay, input, operation)
+    : resolve_document_commit_target(inputRoot, mode, overlay, input, operation);
+  if (!is_Node(endpoint)) return { root: inputRoot, target, endpoint };
+  const editsContent = operation === "replace-content" || operation === "insert-content"
+    || operation === "remove-content" || operation === "move-content";
+  const copyOwner = (node: HsonNode, copyEdges: boolean): HsonNode => {
+    const copy = { ...node, $_content: copyEdges ? node.$_content.slice() : node.$_content };
+    copy_part_literal_sigils(node, copy);
+    return copy;
+  };
+  // Production roots are owned and sealed at admission. Detached exact inputs
+  // used by local planners still require their own storage before sharing.
+  const source = is_sealed_document_graph(inputRoot) ? inputRoot : seal_document_graph(capture_parsed_hson_graph(inputRoot, "LiveMap.document-plan", false));
+  const root = copyOwner(source, target.path.length !== 0 || editsContent);
+  let cursor = root;
+  for (const [depth, index] of target.path.entries()) {
+    const child = cursor.$_content[index];
+    if (!is_Node(child)) throw new Error("Verified Document owner path changed.");
+    const copy = copyOwner(child, depth + 1 < target.path.length || editsContent);
+    cursor.$_content[index] = copy;
+    cursor = copy;
+  }
+  return { root, target, endpoint: cursor };
 }
 
 function must_exact_keys(
