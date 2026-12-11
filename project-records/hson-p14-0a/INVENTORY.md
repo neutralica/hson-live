@@ -329,7 +329,7 @@ For hosted recovery the test observes the actual WebSocket, qualified Echo state
 
 The wire and handoff controls replace construction of forged private observation state. The accepted-semantics/native-failure half of those historical cases runs in the migrated hosted and direct projected SSR faults. [Flat correspondence](../../tests/fixtures/flat-correspondence-cases.mts) · [Scoped replay](../../tests/fixtures/echo-scoped-replay-cases.mts) · [Hosted Chrome](../../tests/browser/hosted-continuation.entry.mjs)
 
-The `releasing a QUID node retires its runtime CSS` assertion remains failing. Chrome independently confirmed the CSS manager and native CSSOM hold the retired rule on the original and repaired source. [Isolated CSS reproduction](reproduce-runtime-css-retirement.mjs)
+The `releasing a QUID node retires its runtime CSS` assertion exposed the runtime CSS defect independently confirmed on the historical and Event-repaired source. The behavioral expectation stays unchanged and now passes with the bounded CSS repair. The additional Chrome controls cover ownership across ordinary replacement, accepted lineage, native failure, recovery and terminal release. [Isolated CSS reproduction](reproduce-runtime-css-retirement.mjs) · [Runtime CSS disposition](RUNTIME-CSS-RETIREMENT.md)
 
 ### Named CSS admission variants
 

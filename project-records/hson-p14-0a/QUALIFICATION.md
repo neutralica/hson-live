@@ -1,4 +1,6 @@
-# P14-0A qualification and remaining disposition
+# P14-0A Event repair and witness migration qualification
+
+This record preserves the Event repair and migration qualification at the point where SSR exposed runtime CSS retirement. The subsequent [runtime CSS retirement disposition](RUNTIME-CSS-RETIREMENT.md) records the fix and reruns.
 
 The bounded production repair is `6533c9e16a1ae8deb295e859a14e542615ae5764`, tree `4807c59a434aaeaa09caf5f840aebe8bf04d088a`. The migration is a separate tests-and-evidence commit on top of that repair. P14-0A remains ineligible for integration because the supplemental SSR Chrome run exposes a baseline runtime CSS release defect.
 
@@ -40,4 +42,4 @@ node project-records/hson-p14-0a/reproduce-document-once.mjs
 node project-records/hson-p14-0a/reproduce-runtime-css-retirement.mjs
 ```
 
-The ordinary working-tree gate passed. The production repair's exact ordinary receipt is `attempt-WWXKCB`. Exact promotion verification of that ordinary receipt passed. The supplemental SSR failure requires a separate CSS disposition before P14-0A can be integrated. [Repository validation policy](../../docs/tooling-validation.txt)
+The ordinary working-tree gate passed. Exact ordinary promotion verification passed for the Event repair `6533c9e16a1ae8deb295e859a14e542615ae5764` (`attempt-WWXKCB`) and the migration `cc73ede88e5af39203d8b67540ff52873c247c5e` (`attempt-8WHmkY`). These are the original receipts. At the migration endpoint the supplemental SSR failure still required the CSS disposition. [Repository validation policy](../../docs/tooling-validation.txt)

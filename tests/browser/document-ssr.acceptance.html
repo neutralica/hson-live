@@ -26,6 +26,9 @@ import {
   get_node_for_el,
   continuation_runtime_for_document,
   echo_map_internal,
+  CssRuntimeManager,
+  checkDocumentRuntimeCssRetirement,
+  runtimeCssRules,
 } from "/bundle.js";
 
 const results = [];
@@ -614,6 +617,7 @@ try {
     { continueOnFailure: true });
   cascadeContinued.disposeAttachment();
   cascadeFrame.remove();
+  await checkDocumentRuntimeCssRetirement(check);
 
   const librariesRoot = document.querySelector("#libraries-shell iframe").contentDocument.documentElement;
   const librariesButton = librariesRoot.querySelector("button");
@@ -740,6 +744,8 @@ try {
   check("hosted unrelated accepted rule update preserves group and native target", cssFrame.contentWindow.getComputedStyle(hostedLayer).color === "rgb(0, 0, 255)"
     && hostedCssRoot.querySelector("#hosted-layer-target") === hostedLayer);
   const cssTargetTree = cssContinued.tree.find.must.byTag("p");
+  const hostedCssRuntime = CssRuntimeManager.forRuntime(runtime_for_tree(cssTargetTree));
+  const hostedRuntimeQuid = cssTargetTree.quid;
   cssTargetTree.css.set.opacity(0.7);
   check("hosted snapshot composes document CSS and QUID CSS", cssContinued.tree.css.snapshot().includes("rgb(10, 11, 12)")
     && cssContinued.tree.css.snapshot().includes(cssTargetTree.quid));
@@ -758,6 +764,10 @@ try {
     && hostedCssRoot.querySelectorAll('style[data-hson-managed-document-css]').length === 1
     && cssEcho.doc.must("page").css.snapshot().includes("RAW_SOURCE_SENTINEL")
     && cssFrame.contentWindow.getComputedStyle(hostedTarget).color === "rgb(13, 14, 15)");
+  hostedCssRuntime.syncNow();
+  check("hosted scoped CSS is present in the manager and CSSOM before withdrawal",
+    hostedCssRuntime.getForQuid(hostedRuntimeQuid, "opacity") === "0.7"
+      && runtimeCssRules(hostedCssRoot.ownerDocument).includes(hostedRuntimeQuid));
   await fetch("/__css-revoke");
   for (let attempt = 0; attempt < 50 && recreatedStyle.isConnected; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -767,6 +777,9 @@ try {
   check("projection contraction retires the managed style and document", !recreatedStyle.isConnected
     && hostedCssRoot.querySelector('style[data-hson-managed-document-css]') === null
     && revokedCssHandleFailed);
+  check("hosted read withdrawal releases retired QUID CSS in the manager and CSSOM", cssTargetTree.isDisposed
+    && hostedCssRuntime.getAllForQuid(hostedRuntimeQuid) === undefined
+    && !runtimeCssRules(hostedCssRoot.ownerDocument).includes(hostedRuntimeQuid));
   await fetch("/__css-regrant");
   for (let attempt = 0; attempt < 50; attempt += 1) {
     try { if (cssEcho.doc.must("page").mode === "document") break; } catch { /* Wait for Echo projection update. */ }
