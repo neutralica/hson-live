@@ -1,4 +1,5 @@
-import { hmac_sha256_sync, sha256_sync } from "../../core/sha256-sync.js";
+import { sha256_sync } from "../../core/sha256-sync.js";
+import { make_session_credential_issuer } from "../../internal/session-credential.js";
 import type {
   LocusConnectionEpoch,
   LocusConnectionContext,
@@ -83,6 +84,7 @@ export type LocusSessionManager = Readonly<{
     effectiveProjection?: LocusEffectiveProjection,
     requestedProjection?: LocusRequestedProjection,
     ordinary?: OrdinaryDocumentScope,
+    issueCredential?: () => string,
   ) => LocusResult<SessionSuccess>;
   revoke_initial: (sessionId: LocusSessionId, expectedKey: object) => void;
   lease_initial: (sessionId: LocusSessionId, expectedKey: object) => void;
@@ -176,8 +178,7 @@ export function make_locus_session_manager(
   const credentials = new Map<LocusSessionCredential, SessionRecord>();
   const scopeIds = new WeakMap<object, string>();
   let nextScope = 0;
-  let nextCredential = 0;
-  let issuer: Uint8Array | undefined;
+  const issuer = make_session_credential_issuer();
   const listeners = new Set<(event: LocusSessionLifecycleEvent) => void>();
   const rejected = new Map<LocusSessionRejectCode, number>();
   let totalReattachments = 0;
@@ -223,17 +224,7 @@ export function make_locus_session_manager(
     const scope = credential_scope(context?.principalId, deliveryScope, proof);
     if (scope === undefined) return false;
     if (customIssued !== undefined) return customIssued.get(sha256_sync(JSON.stringify(credential))) === sha256_sync(scope);
-    if (issuer === undefined || !/^([0-9a-z]{1,11})\.[a-f0-9]{64}$/u.test(credential)) return false;
-    const separator = credential.indexOf(".");
-    const serial = credential.slice(0, separator);
-    const issued = parseInt(serial, 36);
-    if (issued < 1 || issued > nextCredential || issued.toString(36) !== serial) return false;
-    const mac = hmac_sha256_sync(issuer, JSON.stringify([serial, scope]));
-    let difference = 0;
-    for (let index = 0; index < mac.length; index++) {
-      difference |= mac.charCodeAt(index) ^ credential.charCodeAt(separator + index + 1);
-    }
-    return difference === 0;
+    return issuer.issued(credential, scope);
   }
 
   // Retire the indexed authorization before calling any disconnect or release observers.
@@ -349,6 +340,7 @@ export function make_locus_session_manager(
     effectiveProjection?: LocusEffectiveProjection,
     requestedProjection?: LocusRequestedProjection,
     ordinary?: OrdinaryDocumentScope,
+    issueCredential?: () => string,
   ): LocusResult<SessionSuccess> {
     if (disposed) return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
     if (sessions.has(sessionId) || issuedIds?.has(sessionId)) return fail("LOCUS_SESSION_CREDENTIAL_UNKNOWN", `Locus session ID is already in use: ${sessionId}`);
@@ -359,7 +351,10 @@ export function make_locus_session_manager(
         scopeIds.set(ordinary.deliveryScope, String(++nextScope));
       }
       const scope = credential_scope(context?.principalId, ordinary?.deliveryScope, ordinary?.credentialContext)!;
-      if (makeCredential !== undefined) {
+      if (issueCredential !== undefined) {
+        // A dynamic ordinary mount issues unique credentials across all its Loci.
+        credential = issueCredential();
+      } else if (makeCredential !== undefined) {
         credential = makeCredential();
         if (!valid_credential(credential)) throw new Error("Locus generated session credential is malformed.");
         const fingerprint = sha256_sync(JSON.stringify(credential));
@@ -370,13 +365,11 @@ export function make_locus_session_manager(
         }
         customIssued!.set(fingerprint, sha256_sync(scope));
       } else {
-        if (nextCredential === Number.MAX_SAFE_INTEGER) throw new Error("Locus session credential space exhausted.");
-        issuer ??= globalThis.crypto.getRandomValues(new Uint8Array(32));
-        const serial = (++nextCredential).toString(36);
-        credential = serial + "." + hmac_sha256_sync(issuer, JSON.stringify([serial, scope]));
+        credential = issuer.issue(scope);
       }
     }
     if (disposed) return fail("LOCUS_SESSION_ALREADY_GONE", "Locus session manager is disposed.");
+    if (credential !== undefined && credentials.has(credential)) throw new Error("Locus generated a duplicate session credential.");
     const record: SessionRecord = {
       key: Object.freeze({}),
       binding: random_session_binding(),

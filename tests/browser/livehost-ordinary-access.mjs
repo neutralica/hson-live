@@ -5,6 +5,8 @@ import { withChrome } from "../../scripts/pilot/chrome.mjs";
 import { firstCount, runOrdinaryAccessFixture } from "../fixtures/livehost-ordinary-access.mjs";
 import { runParticipationFixture } from "../fixtures/livehost-ordinary-participation.mjs";
 
+import { runDynamicFixture, until } from "../fixtures/livehost-ordinary-dynamic.mjs";
+
 const selector = (id) => "document.getElementById(" + JSON.stringify(id) + ")";
 
 async function arrive(browser, fixture, path, role, control) {
@@ -122,6 +124,90 @@ await test("real Chrome delivers the selected counter while its finite Action re
         await count(left, 11);
         assert.deepEqual(fixture.runs, ["counterLeft", "counterRight"]);
         assert.deepEqual(fixture.values(), [11, 71]);
+      });
+    });
+  } finally { await fixture.dispose(); }
+});
+
+await test("real Chrome visits own independent counters, resume the same Session and follow the pinned Deck", { timeout: 45_000 }, async () => {
+  const fixture = await runDynamicFixture();
+  try {
+    assert.equal(fixture.deckLocus.session.debug().activeSessionCount, 0);
+    assert.equal((await fixture.advanceDeck()).state, "succeeded");
+    assert.equal(fixture.deckLocus.data.deckState.snap(["currentSlide"]), 1);
+    assert.equal(fixture.deckLocus.session.debug().activeSessionCount, 0);
+
+    await withChrome(async left => {
+      await left.command("Page.enable");
+      await left.command("Page.addScriptToEvaluateOnNewDocument", { source: `{
+        const fetch = window.fetch.bind(window);
+        window.fetch = (url, options) => {
+          if (!String(url).endsWith("/session/sync")) return fetch(url, options);
+          const connection = new AbortController();
+          window.interruptSync = () => connection.abort();
+          return fetch(url, { ...options, signal: AbortSignal.any([options.signal, connection.signal]) });
+        };
+      }` });
+      await arrive(left, fixture, "/counter", "writer", "inc");
+      await clickListener(left, "inc", true);
+      await count(left, 0);
+      const [leftInstance] = fixture.created;
+      const [firstSession] = leftInstance.locus.session.debug().sessions;
+
+      await withChrome(async right => {
+        await arrive(right, fixture, "/counter", "writer", "inc");
+        await clickListener(right, "inc", true);
+        await count(right, 0);
+        const [, rightInstance] = fixture.created;
+        assert.notEqual(leftInstance.locus.incarnationId, rightInstance.locus.incarnationId);
+        await trustedClick(left, "inc");
+        await count(left, 1);
+        await count(right, 0);
+        assert.deepEqual([fixture.value(leftInstance.locus), fixture.value(rightInstance.locus)], [1, 0]);
+        await trustedClick(right, "inc");
+        await count(right, 1);
+        await count(left, 1);
+        assert.deepEqual([fixture.value(leftInstance.locus), fixture.value(rightInstance.locus)], [1, 1]);
+
+        await left.until("typeof interruptSync === 'function'", "browser synchronization request available to interrupt");
+        await left.evaluate(`interruptSync();
+          dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); true`);
+        await until(() => leftInstance.locus.session.debug().disconnectedSessionCount === 1, "browser detached");
+        await leftInstance.locus.stage(stage => stage.data.state.at(["value"]).set(2));
+        await left.evaluate('dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); true');
+        await count(left, 2);
+        await clickListener(left, "inc", true);
+        const [resumed] = leftInstance.locus.session.debug().sessions;
+        assert.equal(resumed.sessionId, firstSession.sessionId);
+        assert.equal(resumed.activeConnectionEpoch, firstSession.activeConnectionEpoch + 1);
+        assert.equal(fixture.created.length, 2);
+        await count(right, 1);
+        await trustedClick(left, "inc");
+        await count(left, 3);
+        assert.deepEqual([fixture.value(leftInstance.locus), fixture.value(rightInstance.locus)], [3, 1]);
+
+        assert.equal(leftInstance.locus.session.get(resumed.sessionId).revoke(), true);
+        await until(() => leftInstance.locus.activity.snapshot().state === "disposed", "retired left authority");
+        await left.until("!document.getElementById('count')", "terminal counter withdrawal");
+        await count(right, 1);
+        await left.command("Page.navigate", { url: fixture.url + "/counter?fresh=1" });
+        await left.until('location.search === "?fresh=1" && !document.querySelector("[data-hson-ignition]")', "fresh full visit");
+        await clickListener(left, "inc", true);
+        await count(left, 0);
+        assert.notEqual(fixture.created.at(-1).locus.incarnationId, leftInstance.locus.incarnationId);
+        await count(right, 1);
+        assert.equal(fixture.value(rightInstance.locus), 1);
+
+        await arrive(left, fixture, "/deck", "presenter", "next");
+        await arrive(right, fixture, "/deck", "audience", "next");
+        await clickListener(left, "next", true);
+        await clickListener(right, "next", false);
+        await Promise.all([slide(left, "Hson"), slide(right, "Hson")]);
+        await trustedClick(right, "next");
+        assert.equal(fixture.deckLocus.data.deckState.snap(["currentSlide"]), 1);
+        await trustedClick(left, "next");
+        await Promise.all([slide(left, "H.S.O.N"), slide(right, "H.S.O.N")]);
+        assert.equal(fixture.deckLocus.data.deckState.snap(["currentSlide"]), 2);
       });
     });
   } finally { await fixture.dispose(); }

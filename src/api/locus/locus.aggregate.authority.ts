@@ -428,6 +428,7 @@ export function create_locus_hosted_aggregate_authority_internal<
 
   function ordinary_action_qualification(sessionId: LocusSessionId, ordinary: OrdinaryDocumentScope): object | undefined {
     if (sessions().ordinary_scope(sessionId) !== ordinary
+      || ordinary.issuerCurrent?.() === false
       || !document_binding_current(ordinary.document, ordinary.documentBinding)
       || sessions().projection(sessionId)?.includesLibrary(ordinary.document) !== true) return undefined;
     return sessions().ordinary_projection_authorization(sessionId);
@@ -577,14 +578,15 @@ export function create_locus_hosted_aggregate_authority_internal<
     const resumable = creation.resumable ?? true;
     const scope: OrdinaryDocumentScope | undefined = ordinary === undefined ? undefined : Object.freeze({
       document: ordinary.selected.name, documentBinding: ordinary.selected.binding,
-      deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity,
+      deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity, issuerCurrent: ordinary.issuerCurrent,
       credentialContext: ordinary.credentialContext, access: ordinary.access,
       onLocalActionOmitted: ordinary.onLocalActionOmitted, onEventOmitted: ordinary.onEventOmitted,
     });
     return locus.run_exclusive(async () => {
       if (disposed) throw new LocusProjectionUnavailableError();
       signal.throwIfAborted();
-      const selectionCurrent = () => scope === undefined || document_binding_current(scope.document, scope.documentBinding);
+      const selectionCurrent = () => scope === undefined
+        || (scope.issuerCurrent?.() !== false && document_binding_current(scope.document, scope.documentBinding));
       if (!selectionCurrent()) throw new LocusProjectionUnavailableError();
       const decision = normalize_locus_effective_projection(projectionPolicy, requested, context, scope);
       const effective = await (decision instanceof Promise ? await_hosted_authorization(decision, signal) : decision);
@@ -596,7 +598,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       const sessionId = next_session_id();
       signal.throwIfAborted();
       if (!selectionCurrent()) throw new LocusProjectionUnavailableError();
-      const created = sessions().create(sessionId, resumable, undefined, context, effective, requested, scope);
+      const created = sessions().create(sessionId, resumable, undefined, context, effective, requested, scope, ordinary?.issueCredential);
       if (!created.ok || sessions().projection(sessionId) !== effective) throw new LocusProjectionUnavailableError();
       const key = sessions().key(sessionId);
       if (key === undefined) throw new LocusProjectionUnavailableError();

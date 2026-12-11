@@ -8,6 +8,7 @@ type ApplicationAdmission = Readonly<{
   signal: AbortSignal;
   requests(): readonly LiveHostRequestRoute[] | undefined;
   soleLocus(): Locus | undefined;
+  bindDeliveryLocus(locus: Locus): void;
   invokeOnDocument(document: DeliveryDocument, name: string, input?: ActionArgsInput): Promise<LocusActionTerminalOutcome>;
   afterDrain(release: () => void): () => void;
 }>;

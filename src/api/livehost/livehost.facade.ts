@@ -3,7 +3,7 @@ import type { HsonDataValue } from "../data/hson-data.js";
 import type { HsonSchema } from "../schema/hson-schema.js";
 import type { CatalogAction, LiveHost, LiveHostActionCatalog, LiveHostApplication, LiveHostApplicationContext, LiveHostHttpMethod,
   LiveHostRequestResult, LiveHostRequestRoute } from "../../types/livehost.types.js";
-import { is_delivery_document, select_delivery_document, type DeliveryDocument,
+import { delivery_document_authority, is_delivery_document, select_delivery_document, type DeliveryDocument,
   type HostedDocumentLocus, type SelectedDeliveryDocument } from "../../internal/delivery-document.js";
 import { create_application_actions } from "./livehost.actions.js";
 import { register_application_admission } from "../../internal/application-admission.js";
@@ -69,6 +69,11 @@ export function ordinary_document_route(route: LiveHostRequestRoute): boolean {
 export function direct_ordinary_authority(route: LiveHostRequestRoute): HostedDocumentLocus | undefined {
   const direct = documentRoutes.get(route);
   return direct === true || direct === undefined ? undefined : select_delivery_document(direct).authority?.();
+}
+
+export function is_fixed_ordinary_issuer(route: LiveHostRequestRoute, locus: HostedDocumentLocus): boolean {
+  const direct = documentRoutes.get(route);
+  return direct !== undefined && direct !== true && delivery_document_authority(direct) === locus;
 }
 
 function request_route(method: string, path: string, handler: RequestHandler): LiveHostRequestRoute {
@@ -164,7 +169,8 @@ function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInpu
     DELETE: http_method("DELETE", add),
   };
   register_application_admission(application, { signal: admission.signal, requests: () => requests,
-    soleLocus: actions.soleLocus, invokeOnDocument: actions.invokeOnDocument, afterDrain: actions.afterDrain });
+    soleLocus: actions.soleLocus, bindDeliveryLocus: actions.bindDeliveryLocus,
+    invokeOnDocument: actions.invokeOnDocument, afterDrain: actions.afterDrain });
   return application;
 }
 

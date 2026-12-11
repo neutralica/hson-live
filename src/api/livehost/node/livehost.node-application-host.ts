@@ -7,7 +7,7 @@ import type { Socket } from "node:net";
 import { Duplex, Readable } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { application_admission, application_hosting } from "../../../internal/application-admission.js";
-import { deliver_livehost_document, ordinary_delivery_custody } from "../livehost.document-delivery.js";
+import { deliver_livehost_document, establish_livehost_document, ordinary_delivery_custody } from "../livehost.document-delivery.js";
 import { dispatch_livehost_request, ordinary_document_route } from "../livehost.facade.js";
 import type {
   LiveHostRuntime,
@@ -940,10 +940,13 @@ async function prepare_application_host(config: Readonly<{
           if (!response.destroyed) reject_http(response, { ok: false, status: 503, code: "NODE_HOST_ADMISSION_CLOSED" });
           return;
         }
+        const admittedContext = Object.freeze({ ...context, principal: authorization.value.identity });
         const webResponse = registered.resource === undefined
-          ? await dispatch_livehost_request(registered.route, handle, webRequest, context, mount === undefined ? undefined
-            : document => deliver_livehost_document(document, webRequest, { ...context, principal: authorization.value.identity }, mount))
-          : await registered.resource.handle(webRequest, { ...context, principal: authorization.value.identity }, async (url, page, refresh) => {
+          ? mount?.select !== undefined
+            ? await establish_livehost_document(webRequest, admittedContext, mount)
+            : await dispatch_livehost_request(registered.route, handle, webRequest, context, mount === undefined ? undefined
+              : document => deliver_livehost_document(document, webRequest, admittedContext, mount))
+          : await registered.resource.handle(webRequest, admittedContext, async (url, page, refresh) => {
             const pageContext = Object.freeze({ ...normalized.value, url, method: page.method.toUpperCase(), route: route_key(page) });
             if (refresh) {
               const fresh = await authorize(registered.application, normalized.value, admission, pageContext);

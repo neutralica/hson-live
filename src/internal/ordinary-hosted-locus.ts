@@ -20,6 +20,7 @@ export type OrdinaryDocumentScope = Readonly<{
   documentBinding: object;
   deliveryScope: object;
   applicationIdentity: object;
+  issuerCurrent?: () => boolean;
   /** The HTTP origin and anonymity of the authorized establishment. */
   credentialContext?: string;
   access?: OrdinaryAccess;
@@ -38,6 +39,7 @@ export function ordinary_event_projection(scope: OrdinaryDocumentScope): Ordinar
 
 export type OrdinaryDocumentAcquisition = Omit<OrdinaryDocumentScope, "document" | "documentBinding"> & Readonly<{
   selected: SelectedDeliveryDocument;
+  issueCredential?: () => string;
   connection?: LocusConnectionContext;
   requested: LocusRequestedProjection;
   signal: AbortSignal;

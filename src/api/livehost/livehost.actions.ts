@@ -64,6 +64,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
 ): Readonly<{
   public: Pick<LiveHost<A>, "actions" | "bind" | "dispose">;
   soleLocus(): Locus | undefined;
+  bindDeliveryLocus(locus: Locus): void;
   invokeOnDocument(document: DeliveryDocument, name: string, input?: ActionArgsInput): Promise<LocusActionTerminalOutcome>;
   afterDrain(release: () => void): () => void;
 }> {
@@ -109,13 +110,14 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
     } finally { release(); }
   }
 
+  function bind(locus: Locus): void {
+    const port = locus_application_port(locus);
+    if (port === undefined) throw new TypeError("Application Actions require a concrete Locus.");
+    bindings.set(locus, { locus, port, release: port.bind(binding, () => { bindings.delete(locus); }) });
+  }
+
   const publicActions: Pick<LiveHost<A>, "actions" | "bind" | "dispose"> = {
-    bind(locus) {
-      assertAccepting();
-      const port = locus_application_port(locus);
-      if (port === undefined) throw new TypeError("Application Actions require a concrete Locus.");
-      bindings.set(locus, { locus, port, release: port.bind(binding, () => { bindings.delete(locus); }) });
-    },
+    bind(locus) { assertAccepting(); bind(locus); },
     actions: {
       invoke(name, ...[input]) {
         // `name` selects one captured definition, whose initial handler type owns the return type.
@@ -159,6 +161,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   return {
     public: publicActions,
     soleLocus: () => bindings.size === 1 ? bindings.values().next().value?.locus : undefined,
+    bindDeliveryLocus: bind,
     async invokeOnDocument(document, name, input) {
       assertAccepting();
       const selected = select_delivery_document(document);

@@ -22,6 +22,11 @@ export function is_delivery_document(input: unknown): input is DeliveryDocument 
   return typeof input === "object" && input !== null && documents.has(input);
 }
 
+/** Original issuer identity for ownership conflict detection, without qualifying delivery. */
+export function delivery_document_authority(handle: DeliveryDocument): HostedDocumentLocus | undefined {
+  return documents.get(handle)?.authority?.();
+}
+
 export function select_delivery_document(handle: DeliveryDocument): SelectedDeliveryDocument {
   const selected = documents.get(handle);
   if (selected === undefined) throw new TypeError("LiveHost requires an original Document handle.");
