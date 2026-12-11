@@ -1,0 +1,31 @@
+{
+  "assetSha256": "c0b86180cb2cee2a49b772175b8d258dffa3f826175454f4db0b9c348896461f",
+  "samples": {
+    "counter": {
+      "bodyBytes": 1074126,
+      "timing": {
+        "transfer": 1074426,
+        "encoded": 1074126,
+        "decoded": 1074126
+      },
+      "scripts": 1,
+      "cached": false,
+      "encoding": "identity",
+      "cdpNetworkBytes": 1074403,
+      "chrome": "Chrome/159.0.8154.58"
+    },
+    "deck": {
+      "bodyBytes": 1074126,
+      "timing": {
+        "transfer": 1074426,
+        "encoded": 1074126,
+        "decoded": 1074126
+      },
+      "scripts": 1,
+      "cached": false,
+      "encoding": "identity",
+      "cdpNetworkBytes": 1074403,
+      "chrome": "Chrome/159.0.8154.58"
+    }
+  }
+}
