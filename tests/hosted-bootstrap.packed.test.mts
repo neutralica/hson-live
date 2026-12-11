@@ -11,7 +11,7 @@ import { hosted_delivery_cases } from "./hosted-delivery.cases.mts";
 const events = create_test_event_emitter("continuation.hosted-bootstrap", undefined, import.meta.url);
 events.case_begin("matched module", "Matched bootstrap is one browser asset");
 const assets = [];
-for (const profile of ["public", "ordinary"]) {
+for (const profile of ["public", "ordinary"] as const) {
   const result = await build_hosted_bootstrap(profile);
   const [asset] = result.outputFiles;
   assert.ok(asset);

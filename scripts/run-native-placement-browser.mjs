@@ -14,24 +14,39 @@ import { runParticipationFixture } from "../tests/fixtures/livehost-ordinary-par
 import { receivingRetainingPath } from "./receiving-heap-evidence.mjs";
 import { withChrome } from "./pilot/chrome.mjs";
 
-// Run the ordinary SSR bootstrap. Intercept the asset in Chrome and expose only
-// the result for assertions. The host's installed asset stays untouched.
+// The instrumented browser uses the production ignition and mount. An explicit
+// return handle lets these tests inspect correspondence and try public writes.
 async function observingBootstrap() {
-  const bundled = await build({ entryPoints: ["src/api/continuation/hosted-bootstrap.ts"], bundle: true,
+  const bundled = await build({ stdin: { sourcefile: "observing-hosted-bootstrap.mjs", resolveDir: process.cwd(), contents: `
+    import { ignite_hosted_document } from "./src/api/continuation/hosted-bootstrap.common.ts";
+    import { prepare_hosted_document_internal } from "./src/api/continuation/continue-hosted-document.ts";
+    import { create_echo_http_transport } from "./src/api/echo/echo.http.ts";
+    import { release_echo_transport_owner_internal, suspend_echo_transport_internal } from "./src/api/echo/echo.transport-owner.internal.ts";
+    import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement, counterCorrespondence, compoundStagingDisplacement, wrappedDocumentEditableOverlap } from "./tests/browser/native-placement.mjs";
+    import { exerciseDirectAttachment } from "./tests/fixtures/document-direct-attachment.mjs";
+    import { retainedPlacement } from "./tests/browser/retained-placement.mjs";
+
+    ignite_hosted_document(import.meta.url, async (view, root, state) => {
+      const transport = create_echo_http_transport({ endpoint: new URL(state.endpoint, view.location.origin).href });
+      try {
+        let prepared;
+        try {
+          prepared = prepare_hosted_document_internal({ ...state, root, transport, interactions: {} },
+            { view, suspend: () => suspend_echo_transport_internal(transport) });
+        } catch (cause) {
+          release_echo_transport_owner_internal(transport);
+          throw cause;
+        }
+        const nativePlacementMount = await prepared.start();
+        Object.assign(globalThis, { nativePlacementMount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement,
+          retainedPlacement, exerciseDirectAttachment, counterCorrespondence, compoundStagingDisplacement, wrappedDocumentEditableOverlap });
+      } catch (cause) {
+        globalThis.nativePlacementFailure = cause;
+        throw cause;
+      }
+    });
+  ` }, bundle: true,
     format: "esm", target: "es2022", platform: "browser", write: false, plugins: [{
-      name: "native-placement-observations", setup(builder) {
-        builder.onLoad({ filter: /hosted-bootstrap\.ts$/ }, async ({ path }) => {
-          const source = await readFile(path, "utf8");
-          const hook = ".catch(report_failure);";
-          assert.equal(source.split(hook).length, 2);
-          return { loader: "ts", contents:
-            'import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement, counterCorrespondence, compoundStagingDisplacement, wrappedDocumentEditableOverlap } from "../../../tests/browser/native-placement.mjs";\n'
-            + 'import { exerciseDirectAttachment } from "../../../tests/fixtures/document-direct-attachment.mjs";\n'
-            + 'import { retainedPlacement } from "../../../tests/browser/retained-placement.mjs";\n'
-            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement, retainedPlacement, exerciseDirectAttachment, counterCorrespondence, compoundStagingDisplacement, wrappedDocumentEditableOverlap })).catch(cause => { globalThis.nativePlacementFailure = cause; report_failure(cause); });") };
-        });
-      },
-    }, {
       name: "hold-native-recovery-for-withdrawal-observations", setup(builder) {
         builder.onLoad({ filter: /continue-hosted-document\.ts$/ }, async ({ path }) => {
           const source = await readFile(path, "utf8");

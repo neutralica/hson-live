@@ -1,2 +1,2 @@
 import type { BuildResult } from "esbuild";
-export function build_hosted_bootstrap(): Promise<BuildResult<{ metafile: true; write: false }>>;
+export function build_hosted_bootstrap(profile?: "public" | "ordinary"): Promise<BuildResult<{ metafile: true; write: false }>>;
