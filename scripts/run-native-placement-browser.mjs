@@ -598,14 +598,16 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
         if (fault === "inverse") await evaluate(`globalThis.failedWithdrawal = 0;
           const root = document.documentElement, remove = root.removeChild;
           root.removeChild = function(child) {
-            if (child === document.body && failedWithdrawal++ === 0) throw Error("body withdrawal refused");
+            if (child === document.body && failedWithdrawal++ < 2) throw Error("body withdrawal refused");
             return remove.call(this, child);
           };
           globalThis.reportError = () => {}; true`);
         app.revoke();
         await until("nativePlacementMount.tree.realization.status === 'disposed'", "failed hosted mount did not withdraw");
         if (fault === "inverse") {
-          assert.equal(await evaluate(`failedWithdrawal === 1 && !!document.querySelector('#page')
+          // A persistent refusal exhausts the bounded automatic retry and still permits an explicit release.
+          await until("failedWithdrawal >= 2", "bounded native withdrawal retry did not run");
+          assert.equal(await evaluate(`failedWithdrawal === 2 && !!document.querySelector('#page')
             && getComputedStyle(document.documentElement).display === 'none'
             && !document.querySelector('style[data-hson-managed-document-css]')`), true);
           await evaluate("delete document.documentElement.removeChild; nativePlacementMount.tree.disposeAttachment(); true");

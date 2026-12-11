@@ -15,7 +15,7 @@ import type {
   LocusSessionRejectCode,
   LocusSessionState,
 } from "../../types/locus.types.js";
-import type { LocusEffectiveProjection } from "./locus.projection.js";
+import { withdraw_locus_libraries, type LocusEffectiveProjection } from "./locus.projection.js";
 import type { OrdinaryDocumentScope } from "../../internal/ordinary-hosted-locus.js";
 
 const DEFAULT_GRACE_MS = 30_000;
@@ -48,6 +48,7 @@ type SessionRecord = {
   readonly principalId?: string;
   ordinary?: OrdinaryDocumentScope;
   ordinaryProjectionAuthorization?: object;
+  retiring?: true;
   readonly serverOwned: boolean;
   issuanceContext?: LocusConnectionContext;
   releaseActivity?: LocusDisposer;
@@ -55,6 +56,9 @@ type SessionRecord = {
   effectiveProjection?: LocusEffectiveProjection;
   projectionSequence: number;
   requestedProjection?: LocusRequestedProjection;
+  /** Granted names whose admitted lifetime is still installed, even if access later narrowed. */
+  readonly seenLibraries: Set<string>;
+  libraryCeiling?: ReadonlySet<string>;
   state: LocusSessionState;
   epoch: LocusConnectionEpoch;
   attachment?: SessionAttachment;
@@ -109,7 +113,12 @@ export type LocusSessionManager = Readonly<{
   credential: (sessionId: LocusSessionId) => LocusSessionCredential | undefined;
   projection: (sessionId: LocusSessionId) => LocusEffectiveProjection | undefined;
   projection_sequence: (sessionId: LocusSessionId) => number | undefined;
+  retire_libraries: (names: ReadonlySet<string>, defaultProjection?: LocusRequestedProjection) => Readonly<{
+    contracted: ReadonlySet<LocusSessionId>;
+    revoke: () => void;
+  }>;
   requested_projection: (sessionId: LocusSessionId) => LocusRequestedProjection | undefined;
+  allows_requested_libraries: (sessionId: LocusSessionId, names: readonly string[]) => boolean;
   ordinary_scope: (sessionId: LocusSessionId) => OrdinaryDocumentScope | undefined;
   ordinary_projection_authorization: (sessionId: LocusSessionId) => object | undefined;
   hold_action: (sessionId: LocusSessionId, key: object, epoch: LocusConnectionEpoch,
@@ -247,6 +256,8 @@ export function make_locus_session_manager(
     record.issuanceContext = undefined;
     record.effectiveProjection = undefined;
     record.requestedProjection = undefined;
+    record.seenLibraries.clear();
+    record.libraryCeiling = undefined;
     record.expiresAt = undefined;
     record.state = state;
     if (detached_with_action_work(record)) detachedWork.set(record.sessionId, record);
@@ -383,6 +394,7 @@ export function make_locus_session_manager(
       issuanceContext: attachment === undefined ? context : undefined,
       ...(effectiveProjection === undefined ? {} : { effectiveProjection }),
       projectionSequence: 0,
+      seenLibraries: new Set(effectiveProjection?.libraries.map(entry => entry.name)),
       requestedProjection,
       state: attachment === undefined ? "issued" : "attached",
       epoch: attachment === undefined ? 0 : 1,
@@ -433,6 +445,7 @@ export function make_locus_session_manager(
       return reject("LOCUS_SESSION_CREDENTIAL_UNKNOWN", "Locus session credential is unknown.");
     }
 
+    if (record.retiring) return reject("LOCUS_SESSION_ALREADY_GONE", "Locus session is already gone.");
     const previous = record.attachment;
     const previousEpoch = record.epoch;
     const first = record.state === "issued";
@@ -444,7 +457,7 @@ export function make_locus_session_manager(
     }
     // Fencing and lifecycle observers may synchronously terminate or replace
     // this attachment. Their transition wins over the suspended reattachment.
-    const stillCurrent = () => !disposed && sessions.get(record.sessionId) === record
+    const stillCurrent = () => !disposed && !record.retiring && sessions.get(record.sessionId) === record
       && credentials.get(credential) === record
       && (record.state === "issued" || record.state === "attached" || record.state === "disconnected")
       && record.epoch === previousEpoch && record.attachment === previous;
@@ -475,7 +488,7 @@ export function make_locus_session_manager(
       record.reattachmentCount++;
       totalReattachments++;
     }
-    const committedCurrent = () => destinationCurrent() && !disposed
+    const committedCurrent = () => destinationCurrent() && !disposed && !record.retiring
       && sessions.get(record.sessionId) === record && credentials.get(credential) === record
       && record.state === "attached" && record.epoch === previousEpoch + 1
       && record.attachment === attachment;
@@ -546,7 +559,7 @@ export function make_locus_session_manager(
 
   function is_active(sessionId: LocusSessionId, epoch: LocusConnectionEpoch): boolean {
     const record = sessions.get(sessionId);
-    return !disposed && record?.state === "attached" && record.epoch === epoch && record.attachment !== undefined;
+    return !disposed && record?.state === "attached" && !record.retiring && record.epoch === epoch && record.attachment !== undefined;
   }
 
   function key(sessionId: LocusSessionId): object | undefined {
@@ -567,7 +580,7 @@ export function make_locus_session_manager(
 
   function projection(sessionId: LocusSessionId): LocusEffectiveProjection | undefined {
     const record = sessions.get(sessionId);
-    return !disposed && record !== undefined ? record.effectiveProjection : undefined;
+    return !disposed && record !== undefined && !record.retiring ? record.effectiveProjection : undefined;
   }
 
   function projection_sequence(sessionId: LocusSessionId): number | undefined {
@@ -631,6 +644,7 @@ export function make_locus_session_manager(
       throw new Error("Locus session projection update is stale or unavailable.");
     }
     record.requestedProjection = requested;
+    for (const entry of next.libraries) record.seenLibraries.add(entry.name);
     // Replace the authorization even when the wire projection is identical.
     // A qualified loss of the selected Document ends this Action participation.
     if (record.ordinary !== undefined && record.ordinaryProjectionAuthorization !== undefined) {
@@ -641,6 +655,46 @@ export function make_locus_session_manager(
       record.projectionSequence += 1;
     }
     return record.projectionSequence;
+  }
+
+  function retire_libraries(names: ReadonlySet<string>, defaultProjection?: LocusRequestedProjection) {
+    const contracted = new Set<LocusSessionId>();
+    const terminal: SessionRecord[] = [];
+    for (const record of sessions.values()) {
+      const previous = record.effectiveProjection;
+      if (previous === undefined) continue;
+      if (record.ordinary !== undefined && names.has(record.ordinary.document)) {
+        // Fence all selected records before any termination callback can reattach a sibling.
+        record.retiring = true;
+        record.ordinaryProjectionAuthorization = undefined;
+        terminal.push(record);
+        continue;
+      }
+      const requested = record.requestedProjection ?? defaultProjection;
+      if (record.libraryCeiling !== undefined) {
+        record.libraryCeiling = new Set([...record.libraryCeiling].filter(name => !names.has(name)));
+      }
+      let lostRelationship = false;
+      for (const name of names) if (record.seenLibraries.delete(name)) lostRelationship = true;
+      if (lostRelationship || requested?.libraries.some(name => names.has(name))) {
+        const survivors = Object.freeze((requested?.libraries ?? []).filter(name => !names.has(name)));
+        // Bound future grants to surviving requests without retaining retired names.
+        record.libraryCeiling ??= new Set(survivors);
+        record.requestedProjection = Object.freeze({ ...requested, libraries: survivors });
+      }
+      const next = withdraw_locus_libraries(previous, names);
+      if (next !== previous) {
+        record.effectiveProjection = next;
+        record.projectionSequence++;
+        contracted.add(record.sessionId);
+      }
+    }
+    return Object.freeze({ contracted, revoke: () => {
+      for (const record of terminal) {
+        try { revoke(record.sessionId, record.key); }
+        catch { /* Termination releases its claims before reporting a lifecycle observer failure. */ }
+      }
+    } });
   }
 
   function diagnostic(record: SessionRecord): LocusSessionDiagnostic {
@@ -703,6 +757,10 @@ export function make_locus_session_manager(
     server_owned: sessionId => sessions.get(sessionId)?.serverOwned === true,
     ordinary_scope: sessionId => sessions.get(sessionId)?.ordinary,
     ordinary_projection_authorization: sessionId => sessions.get(sessionId)?.ordinaryProjectionAuthorization,
+    allows_requested_libraries: (sessionId, names) => {
+      const ceiling = sessions.get(sessionId)?.libraryCeiling;
+      return ceiling === undefined || names.every(name => ceiling.has(name));
+    },
     key, binding, epoch, credential, projection, projection_sequence, requested_projection, hold_action, principal_matches, disconnected_with_principal,
-    update_projection, debug, onChange, dispose });
+    update_projection, retire_libraries, debug, onChange, dispose });
 }

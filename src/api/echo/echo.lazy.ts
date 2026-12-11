@@ -396,6 +396,27 @@ export function create_lazy_replica_echo_internal<
       catch (cause) { if (connection.available) throw cause; }
     },
     complete: () => recover(),
-    completeFresh: () => recover(true),
+    async completeFresh() {
+      try { return await recover(true); }
+      catch (cause) {
+        // A stream can close before it receives terminal withdrawal. An
+        // invalid HTTP capability only proves that the attachment was lost.
+        if (disposed || reconnecting !== undefined || echo.session.status !== "detached"
+          || echo.session.failure?.code !== "LOCUS_SESSION_NOT_ATTACHED") throw cause;
+        const { sessionId, epoch } = echo.session;
+        if (sessionId === undefined || epoch === undefined) throw cause;
+        try {
+          const resumed = await echo.session.reattach();
+          if (resumed.sessionId !== sessionId || resumed.epoch <= epoch
+            || echo.session.sessionId !== sessionId || echo.session.epoch !== resumed.epoch) {
+            throw new EchoSyncError("LOCUS_SESSION_AUTHORITY_MISMATCH", "Native recovery requires the original hosted Session.");
+          }
+        } catch (failure) {
+          if (failure instanceof Error) strategy?.failEstablishment(failure);
+          throw failure;
+        }
+        return recover(true);
+      }
+    },
   });
 }

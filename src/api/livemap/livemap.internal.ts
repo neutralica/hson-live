@@ -360,6 +360,9 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   readQuery: (name: string, path?: LivePath) => HsonDataValue | undefined;
   queryLifetime: (name: string) => object | undefined;
   withPublicBatch: <T>(callback: () => T) => T;
+  /** The same canonical retirement planner under an exact Locus management grant. @internal */
+  prepareRetirementManaged: (owner: object, selection: LiveMapRetirementSelection,
+    writes?: readonly LiveMapAggregateWrite[]) => PreparedLiveMapAuthorityTransition;
   /** Prepare through the Locus-owned management claim. @internal */
   prepareManaged: (
     owner: object,

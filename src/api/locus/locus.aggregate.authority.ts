@@ -2,6 +2,8 @@ import { assert_shareable_authored_part_source, assert_shareable_part_collection
 import { materialize_projected_hson_node } from "../../core/projected-value-graph.js";
 import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
 import type { LocusHostedProjectionPolicy } from "./locus.projection.js";
+import type { LiveMapRetirementSelection } from "../livemap/livemap.library.js";
+import type { LocusRetirement } from "./locus.retirement.internal.js";
 import { await_hosted_authorization, ordinary_event_projection,
   type OrdinaryDocumentAcquisition, type OrdinaryDocumentScope } from "../../internal/ordinary-hosted-locus.js";
 import { is_locus_document_action_name } from "./locus.document-actions.js";
@@ -275,6 +277,7 @@ export type LocusHostedAggregateSocketServer<
   add_owned_libraries: (definitions: readonly OwnedLibraryDefinition[], ownership?: Readonly<Record<string, Exclude<LocusLibraryOwnership, "local">>>,
     css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>,
     queries?: readonly AuthoredQueryMember[]) => Promise<void>;
+  retirement: LocusRetirement;
   application: LocusApplicationPort;
   dispatch_message: (message: LocusClientActionMessage) => Promise<LocusActionResponse>;
   create_session: (request: LocusRequestedProjection, options?: import("../../types/locus.types.js").LocusSessionCreateOptions,
@@ -426,6 +429,72 @@ export function create_locus_hosted_aggregate_authority_internal<
     return !disposed && resolve_livemap_library_internal(map, name)?.handle === binding;
   }
 
+  const bindingHolds = new WeakMap<object, number>();
+
+  function hold_binding(binding: object): LocusDisposer {
+    bindingHolds.set(binding, (bindingHolds.get(binding) ?? 0) + 1);
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      const remaining = bindingHolds.get(binding)! - 1;
+      if (remaining === 0) bindingHolds.delete(binding);
+      else bindingHolds.set(binding, remaining);
+    };
+  }
+
+  function qualify_retirement(selection: LiveMapRetirementSelection): void {
+    if (disposed) throw new Error("Hosted Locus authority is disposed.");
+    if (selection.libraries.some(binding => bindingHolds.has(binding.identity))
+      || selection.queries.some(query => bindingHolds.has(query.lifetime))) {
+      throw new Error("Locus retirement is blocked by retained material or admitted work.");
+    }
+  }
+
+  function install_retirement(selection: LiveMapRetirementSelection): void {
+    const names = new Set(selection.libraries.map(binding => binding.name));
+    if (names.size === 0) return;
+    projectionPolicy.retireRuntimeOwnership(names, aggregate.hostedRegistry());
+    for (const name of names) identitiesByName.delete(name);
+    const withdrawal = sessionStore?.retire_libraries(names, projectionPolicy.defaultProjection);
+    if (withdrawal === undefined) return;
+
+    const affected = [];
+    for (const connection of connections) {
+      const { sessionId, subscription } = connection;
+      if (sessionId === undefined || !withdrawal.contracted.has(sessionId)) continue;
+      connection.graphAuthorityGeneration++;
+      connection.graphQualified = false;
+      connection.graphDecision = undefined;
+      connection.firstFeedDecision = undefined;
+      connection.effectiveProjection = sessions().projection(sessionId);
+      if (subscription.recoveryId !== undefined) affected.push({ connection, subscription });
+    }
+    withdrawal.revoke();
+    for (const { connection, subscription } of affected) {
+      if (connection.subscription === subscription) invalidate_feed(connection, "LOCUS_SYNC_GRANT_CHANGED");
+    }
+  }
+
+  const retirement: LocusRetirement = Object.freeze({
+    retire: (selection, author) => locus.retire_internal(selection, author, qualify_retirement, install_retirement),
+    retain(member) {
+      if (disposed) throw new Error("Hosted Locus authority is disposed.");
+      if ("identity" in member) {
+        if (aggregate.libraryBinding(member.identity) !== member) throw new Error("Retention requires a current Library binding.");
+        return hold_binding(member.identity);
+      }
+      if (aggregate.queryLifetime(member.name) !== member.lifetime) throw new Error("Retention requires a current Query lifetime.");
+      return hold_binding(member.lifetime);
+    },
+  });
+
+  function capture_requested_bindings(request?: LocusRequestedProjection): () => boolean {
+    const names = request?.libraries ?? projectionPolicy.defaultProjection?.libraries ?? [];
+    const captured = names.map(name => ({ name, identity: identitiesByName.get(name) }));
+    return () => captured.every(({ name, identity }) => identitiesByName.get(name) === identity);
+  }
+
   function ordinary_action_qualification(sessionId: LocusSessionId, ordinary: OrdinaryDocumentScope): object | undefined {
     if (sessions().ordinary_scope(sessionId) !== ordinary
       || ordinary.issuerCurrent?.() === false
@@ -524,10 +593,9 @@ export function create_locus_hosted_aggregate_authority_internal<
     await submit(() => {
       const nextRegistry = aggregate.hostedRegistry();
       projectionPolicy.installRuntimeOwnership(entries, nextRegistry);
-      const bindings = aggregate.libraries();
+      const bindings = new Map(aggregate.libraryBindings().map(binding => [binding.name, binding.identity]));
       for (const entry of entries) {
-        const index = nextRegistry.libraries.findIndex((candidate) => candidate.name === entry.name);
-        const identity = bindings[index];
+        const identity = bindings.get(entry.name);
         if (identity !== undefined) identitiesByName.set(entry.name, identity);
       }
     });
@@ -576,6 +644,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     }
     catch { return Promise.reject(new LocusProjectionUnavailableError()); }
     const resumable = creation.resumable ?? true;
+    const requestedCurrent = capture_requested_bindings(requested);
     const scope: OrdinaryDocumentScope | undefined = ordinary === undefined ? undefined : Object.freeze({
       document: ordinary.selected.name, documentBinding: ordinary.selected.binding,
       deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity, issuerCurrent: ordinary.issuerCurrent,
@@ -585,14 +654,14 @@ export function create_locus_hosted_aggregate_authority_internal<
     return locus.run_exclusive(async () => {
       if (disposed) throw new LocusProjectionUnavailableError();
       signal.throwIfAborted();
-      const selectionCurrent = () => scope === undefined
-        || (scope.issuerCurrent?.() !== false && document_binding_current(scope.document, scope.documentBinding));
+      const selectionCurrent = () => requestedCurrent()
+        && (scope === undefined || (scope.issuerCurrent?.() !== false && document_binding_current(scope.document, scope.documentBinding)));
       if (!selectionCurrent()) throw new LocusProjectionUnavailableError();
       const decision = normalize_locus_effective_projection(projectionPolicy, requested, context, scope);
       const effective = await (decision instanceof Promise ? await_hosted_authorization(decision, signal) : decision);
       if (disposed) throw new LocusProjectionUnavailableError();
       signal.throwIfAborted();
-      if (scope !== undefined && (!selectionCurrent() || !effective.includesLibrary(scope.document))) {
+      if (!selectionCurrent() || (scope !== undefined && !effective.includesLibrary(scope.document))) {
         throw new LocusProjectionUnavailableError();
       }
       const sessionId = next_session_id();
@@ -626,8 +695,10 @@ export function create_locus_hosted_aggregate_authority_internal<
       if (ordinary !== undefined) requested = Object.freeze({ ...requested,
         libraries: Object.freeze(requested.libraries.filter(name => name === ordinary.document)) });
     } catch { return Promise.reject(new LocusProjectionUnavailableError()); }
+    const requestedCurrent = capture_requested_bindings(requested);
     return locus.run_exclusive(async () => {
-      if (disposed || (expectedKey !== undefined && sessions().key(sessionId) !== expectedKey)) throw new LocusProjectionUnavailableError();
+      if (disposed || !requestedCurrent() || !sessions().allows_requested_libraries(sessionId, requested.libraries)
+        || (expectedKey !== undefined && sessions().key(sessionId) !== expectedKey)) throw new LocusProjectionUnavailableError();
       const connection = [...connections].find((candidate) => candidate.sessionId === sessionId
         && candidate.sessionEpoch !== undefined && !candidate.closed
         && !candidate.fenced && sessions().is_active(sessionId, candidate.sessionEpoch));
@@ -1078,7 +1149,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         return reason;
       };
       const finish = (effective: LocusEffectiveProjection): ReturnType<typeof authorize> => {
-        if (connection.closed || connection.fenced || disposed) return fail("unavailable");
+        if (connection.closed || connection.fenced || disposed || !requestedCurrent()) return fail("unavailable");
         if (projectionPolicy.registry !== registry) return canRequalify ? authorize(false) : fail("projection");
         try {
           const created = sessions().create(next_session_id(), resumable, session_attachment(connection),
@@ -1102,6 +1173,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       catch { return fail("projection"); }
       return projection instanceof Promise ? projection.then(finish, () => fail("projection")) : finish(projection);
     }
+    const requestedCurrent = capture_requested_bindings(requested);
     return authorize(true);
   }
 
@@ -1387,6 +1459,9 @@ export function create_locus_hosted_aggregate_authority_internal<
           }),
         });
       }
+      const identity = selected === undefined || !document_binding_current(selected.name, selected.binding)
+        ? undefined : identitiesByName.get(selected.name);
+      const releaseBinding = identity === undefined ? undefined : hold_binding(identity);
       const releaseActivity = acquireActionActivity();
       try {
         return await execute_action({
@@ -1403,6 +1478,7 @@ export function create_locus_hosted_aggregate_authority_internal<
           }),
         });
       } finally {
+        releaseBinding?.();
         releaseActivity();
       }
     },
@@ -1429,12 +1505,14 @@ export function create_locus_hosted_aggregate_authority_internal<
       ? applicationOwner ?? undefined : undefined;
     const key = sessions().key(origin.sessionId);
     let heldSession: LocusHeldActionSession | undefined;
-    const remote = { origin, connection, ordinary, attachmentCurrent, currentAuthority: () => heldSession?.current() };
+    const current = () => attachmentCurrent()
+      && (ordinary === undefined || document_binding_current(ordinary.document, ordinary.documentBinding));
+    const remote = { origin, connection, ordinary, attachmentCurrent: current, currentAuthority: () => heldSession?.current() };
     return admit_locus_aggregate_external_action(actionAuthority, {
       message: request,
       ...(ordinary === undefined ? {} : { receiptScope: sessions().binding(origin.sessionId) }),
       ...(connection === undefined ? {} : { connection }),
-      attachmentCurrent,
+      attachmentCurrent: current,
       validateAction: () => document && !graphQualified()
         ? Object.freeze({ ok: false, code: "LOCUS_ACTION_FORBIDDEN", message: "Document authoring is unavailable for this session." })
         : validate_action_request(request, remote, owner),
@@ -1521,6 +1599,9 @@ export function create_locus_hosted_aggregate_authority_internal<
         const executeDocument = (draft: LocusHostedAggregateStageWriter) => {
           // Check the current grant when authority work starts. Transport detach alone
           // does not cancel an admitted write, but a revoked session or grant does.
+          if (identitiesByName.get(libraryName) !== identity) {
+            reject_queued_action("LOCUS_ACTION_FORBIDDEN", "The selected Document is unavailable.");
+          }
           const projection = origin.kind === "session" ? sessions().projection(origin.sessionId) : undefined;
           if (origin.kind === "session" && (projection === undefined
             || !projection.includesLibrary(libraryName) || !projection.canAuthorDocument(libraryName))) {
@@ -1549,6 +1630,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         return Object.freeze({
           ok: true,
           payload: admit_data_input(normalized),
+          acquireBindingWork: () => hold_binding(identity),
           run: () => locus.executeAction(executeDocument),
         });
       }
@@ -1558,6 +1640,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       }
       const prepared: PreparedLocusAction = prepare(admittedPayload);
       const { ordinary } = remote;
+      const identity = ordinary === undefined ? undefined : identitiesByName.get(ordinary.document);
       const sessionId = remote.origin.sessionId;
       const authorize = ({ epoch, connection }: LocusActionSessionAuthority, authorityCurrent: () => boolean) => {
         const context: LiveHostActionAuthorizationContext = Object.freeze({
@@ -1603,6 +1686,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         ok: true,
         payload: admittedPayload,
         redactExecutionFailure: true,
+        ...(identity === undefined ? {} : { acquireBindingWork: () => hold_binding(identity) }),
         authorize: () => authorize({ epoch: remote.origin.epoch, connection: remote.connection }, remote.attachmentCurrent),
         run: () => locus.executeAction(async writer => {
           let current = currentAuthority();
@@ -1649,8 +1733,9 @@ export function create_locus_hosted_aggregate_authority_internal<
           error: validation,
         });
       }
-      const outcome = await execute_action(validation);
-      return Object.freeze(make_locus_action_response(request.id, outcome));
+      const releaseBinding = validation.acquireBindingWork?.();
+      try { return Object.freeze(make_locus_action_response(request.id, await execute_action(validation))); }
+      finally { releaseBinding?.(); }
     } finally { release(); }
   }
 
@@ -1899,6 +1984,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     stage: locus.stage,
     add_libraries,
     add_owned_libraries,
+    retirement,
     application,
     dispatch_message,
     create_session,

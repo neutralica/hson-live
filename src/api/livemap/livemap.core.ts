@@ -1059,14 +1059,16 @@ function make_livemap_registry_engine(
     return "operations" in candidate;
   }
 
-  function prepare_local_retirement(selection: LiveMapRetirementSelection,
-    writes: readonly LiveMapAggregateWrite[] = []): PreparedLiveMapAuthorityTransition {
+  function prepare_retirement(selection: LiveMapRetirementSelection,
+    writes: readonly LiveMapAggregateWrite[] = [], owner?: object): PreparedLiveMapAuthorityTransition {
     assert_uncomposed_mutation_allowed();
-    const management = transitionController.captureManagementPosition();
+    const management = owner === undefined ? transitionController.captureManagementPosition()
+      : transitionController.captureManagementFence(owner);
     const position = capture_fence(), generation = transitionController.generation;
     const assertCurrent = () => {
       management(); position();
-      transitionController.runUnmanaged(assert_uncomposed_mutation_allowed);
+      if (owner === undefined) transitionController.runUnmanaged(assert_uncomposed_mutation_allowed);
+      else transitionController.runManaged(owner, assert_uncomposed_mutation_allowed);
       if (generation !== transitionController.generation) throw new Error("LiveMap retirement preparation is stale.");
     };
     const selectedLibraries = selection.libraries, selectedQueries = selection.queries;
@@ -1155,6 +1157,7 @@ function make_livemap_registry_engine(
     const retiredIdentities = retiredLibraries?.length ? new Set(retiredLibraries.map(binding => binding.identity)) : undefined;
     const survivingBindings = retiredIdentities === undefined ? undefined
       : libraryRegistry.bindings().filter(binding => !retiredIdentities.has(binding.identity));
+    let retirementRegistry: HostedRegistry | undefined;
     const lookupBinding = (name: string) => {
       const binding = libraryRegistry.namedBinding(name);
       return binding !== undefined && !retiredIdentities?.has(binding.identity) ? binding : undefined;
@@ -2226,7 +2229,7 @@ function make_livemap_registry_engine(
         if (retiredIdentities !== undefined) {
           libraryRegistry.replace(survivors);
           libraryRegistry.installBindings(survivingBindings!);
-          hostedRegistry = undefined;
+          hostedRegistry = retirementRegistry;
           for (const identity of retiredIdentities) {
             projectedCaptureContinuity.delete(identity);
             release_library_subscriptions(identity);
@@ -2317,7 +2320,15 @@ function make_livemap_registry_engine(
       pendingHostedPublication.set(prepared, () => {
         if (hosted === undefined) {
           if (systemCandidate !== undefined) encode_hosted_root(systemCandidate.root);
-          hosted = build_hosted_commit(commit, publicationEffects);
+          if (survivingBindings === undefined) hosted = build_hosted_commit(commit, publicationEffects);
+          else {
+            const previous = require_hosted_state();
+            retirementRegistry = make_hosted_registry([...survivingBindings, system_binding(interaction_state())]);
+            hosted = make_hosted_commit(previous.fence, retirementRegistry, previous.byIdentity, {
+              ...commit,
+              operations: commit.operations.map((entry, index) => ({ ...entry, ...publicationEffects?.get(index) })),
+            });
+          }
         }
         return hosted;
       });
@@ -4415,7 +4426,9 @@ function make_livemap_registry_engine(
         undefined, undefined, undefined, changes));
     },
     prepareRetirement: (selection, writes) =>
-      transitionController.runUnmanaged(() => prepare_local_retirement(selection, writes)),
+      transitionController.runUnmanaged(() => prepare_retirement(selection, writes)),
+    prepareRetirementManaged: (owner, selection, writes) =>
+      transitionController.runManaged(owner, () => prepare_retirement(selection, writes, owner)),
     prepareQueryChanges: (changes, writes = [], owner) => {
       const prepare = () => {
         assert_uncomposed_mutation_allowed();

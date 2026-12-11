@@ -15,6 +15,7 @@ export type LocusAggregateAdmittedAction = Readonly<{
   ok: true;
   payload: HsonDataValue | undefined;
   redactExecutionFailure?: true;
+  acquireBindingWork?: () => LocusDisposer;
   authorize?: () => LocusActionAuthorizationResult | Promise<LocusActionAuthorizationResult>;
   run: () => Promise<Readonly<{ result: HsonDataValue | undefined; completionRev: number }>>;
 }>;
@@ -113,10 +114,12 @@ export async function admit_locus_aggregate_external_action(
     // The first new receipt reserves execution synchronously. Keep its
     // application work alive even if the initiating attempt cannot settle.
     const acquireExecutionActivity = () => {
+      const releaseBinding = validated.acquireBindingWork?.();
       const releaseSession = application?.holdSession();
       const releaseExecution = application?.track();
       const releaseActivity = authority.acquireActionActivity();
       return () => {
+        releaseBinding?.();
         releaseSession?.();
         releaseActivity();
         releaseExecution?.();

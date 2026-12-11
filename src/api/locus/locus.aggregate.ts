@@ -20,6 +20,7 @@ import {
 } from "../livemap/livemap.hosted.js";
 import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
 import type { PreparedLiveMapAuthorityTransition } from "../livemap/livemap.authority.js";
+import type { LiveMapAggregateCommit, LiveMapRetirementSelection } from "../livemap/livemap.library.js";
 import { type OwnedLibraryDefinition, prepare_hosted_admitted_libraries_internal } from "../livemap/livemap.libraries.js";
 import { capture_hosted_library_sources_internal } from "../livemap/livemap.authored-libraries.js";
 import { is_staged_thenable, make_livemap_staged_writer } from "../livemap/livemap.staged.js";
@@ -59,6 +60,9 @@ export type LocusHostedAggregate = Readonly<{
   add_owned_libraries_internal: (definitions: readonly OwnedLibraryDefinition[], afterInstall?: () => void,
     css?: Readonly<Record<string, import("../../types/document-css.types.js").DocumentCssRecord>>,
     queries?: readonly AuthoredQueryMember[]) => Promise<HostedAggregateCommit>;
+  retire_internal: (selection: LiveMapRetirementSelection, author: ((writer: LocusHostedAggregateStageWriter) => void) | undefined,
+    qualify: (selection: LiveMapRetirementSelection) => void,
+    afterInstall: (selection: LiveMapRetirementSelection) => void) => Promise<LiveMapAggregateCommit>;
   executeAction: (operation: (writer: LocusHostedAggregateStageWriter) => unknown) => Promise<Readonly<{
     result: HsonDataValue | undefined; completionRev: number;
   }>>;
@@ -211,6 +215,32 @@ export function create_locus_hosted_aggregate_internal(
     }),
     add_owned_libraries_internal: (definitions, afterInstall, css, queries) => enqueue_libraries(
       () => prepare_hosted_admitted_libraries_internal(options.map, owner, definitions, css, queries), afterInstall),
+    retire_internal: (selection, author, qualify, afterInstall) => capture_before_submission(() => {
+      const captured = Object.freeze({
+        libraries: Object.freeze([...selection.libraries]),
+        queries: Object.freeze(selection.queries.map(({ name, lifetime }) => Object.freeze({ name, lifetime }))),
+      });
+      return run_exclusive(() => {
+        qualify(captured);
+        const accumulator = make_livemap_staged_writer<LiveMap>(aggregate);
+        try {
+          const returned = author?.(accumulator.writer);
+          if (is_staged_thenable(returned)) {
+            void Promise.resolve(returned).catch(() => {});
+            throw new TypeError("Locus retirement stage callback must be synchronous.");
+          }
+        } catch (cause) {
+          accumulator.discard();
+          throw cause;
+        } finally {
+          accumulator.close();
+        }
+        qualify(captured);
+        const transition = aggregate.prepareRetirementManaged(owner, captured, accumulator.writes());
+        accept_prepared(transition, () => afterInstall(captured));
+        return transition.commit;
+      });
+    }),
     executeAction: (operation) => enqueue(operation),
     run_exclusive,
     on_commit(listener) {

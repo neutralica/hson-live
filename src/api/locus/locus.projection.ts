@@ -67,6 +67,7 @@ export type LocusHostedProjectionPolicy = Readonly<{
   authorizeProjection?: LocusProjectionAuthorizer;
   /** Install a prevalidated hosted batch before the authority publishes it. @internal */
   installRuntimeOwnership: (entries: readonly Readonly<{ name: string; ownership: "private" | "shared" }>[], registry: HostedRegistry) => void;
+  retireRuntimeOwnership: (names: ReadonlySet<string>, registry: HostedRegistry) => void;
 }>;
 
 /** A full authority registry always includes exactly one canonical interaction binding. @internal */
@@ -121,6 +122,10 @@ export function make_locus_hosted_projection_policy(
       // The caller validates the entire policy before admission. This install
       // runs in the prepared transition's publication boundary and cannot fail.
       for (const entry of entries) catalog.ownership.set(entry.name, entry.ownership);
+      currentRegistry = nextRegistry;
+    },
+    retireRuntimeOwnership(names, nextRegistry) {
+      for (const name of names) catalog.ownership.delete(name);
       currentRegistry = nextRegistry;
     },
   });
@@ -283,6 +288,14 @@ function materialize_effective_projection(
   const features = Object.freeze((requested.systemFeatures ?? []).filter((feature) => allowedFeatures.has(feature)));
   const writable = Object.freeze(included.filter((entry) => entry.mode === "document" && allowedWritable.has(entry.name)).map((entry) => entry.name));
   return materialize_contract(policy.authority, Object.freeze(included), local, features, writable);
+}
+
+/** Remove only retired authority Libraries from an already authorized grant. @internal */
+export function withdraw_locus_libraries(effective: LocusEffectiveProjection, names: ReadonlySet<string>): LocusEffectiveProjection {
+  const libraries = effective.libraries.filter(entry => !names.has(entry.name));
+  if (libraries.length === effective.libraries.length) return effective;
+  return materialize_contract(effective.authority, Object.freeze(libraries), effective.local, effective.systemFeatures,
+    Object.freeze(effective.writableDocuments.filter(name => !names.has(name))));
 }
 
 /** Intersect authorized scope with the ordinary hosted receiver's registered capabilities. */

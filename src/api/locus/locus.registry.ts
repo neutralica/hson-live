@@ -33,6 +33,7 @@ import {
 import { register_locus_semantic_attachment_internal } from "./locus.transport.internal.js";
 import { make_locus_stage } from "./locus.stage.js";
 import { register_locus_map_internal } from "../../internal/governor-maps.js";
+import { register_locus_retirement_internal } from "./locus.retirement.internal.js";
 
 // A graph revision can advance while this capture's full disclosure is still authorized.
 function authorizes_delivery_capture(current: LocusEffectiveProjection, captured: LocusEffectiveProjection): boolean {
@@ -99,17 +100,17 @@ export function create_registry_locus_internal<
   const assertStageSubmissionAllowed = (): void => {
     if (authoringStage) throw new Error("Nested or direct Locus stage during an active stage callback is forbidden.");
   };
-  async function submit_mutation(submit: () => Promise<unknown>): Promise<void> {
+  async function submit_mutation<TResult>(submit: () => Promise<TResult>): Promise<TResult> {
     // Enter the FIFO before notifying activity observers, which can submit work
     // synchronously. The queued operation cannot run before the hold is visible.
     const settlement = submit();
     const release = activity.acquire("mutation");
-    try { await settlement; }
+    try { return await settlement; }
     finally { release(); }
   }
   const submitStage = async (callback: (writer: LiveMapStagedWriter<LiveMap, void>) => void): Promise<void> => {
     assertStageSubmissionAllowed();
-    return submit_mutation(() => authority.stage((writer) => {
+    await submit_mutation(() => authority.stage((writer) => {
       if (authoringStage) throw new Error("Nested Locus stage is forbidden.");
       authoringStage = true;
       try { return callback(writer); }
@@ -259,6 +260,17 @@ export function create_registry_locus_internal<
     },
   });
   register_locus_map_internal(locus, map);
+  register_locus_retirement_internal(locus, {
+    retain: authority.retirement.retain,
+    async retire(selection, author) {
+      assertStageSubmissionAllowed();
+      return submit_mutation(() => authority.retirement.retire(selection, author === undefined ? undefined : writer => {
+        authoringStage = true;
+        try { return author(writer); }
+        finally { authoringStage = false; }
+      }));
+    },
+  });
   register_ordinary_hosted_locus(locus, {
     async create(input) {
       if (input.selected.authority?.() !== locus) throw new LocusProjectionUnavailableError();

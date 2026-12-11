@@ -276,15 +276,20 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     closing = true;
     clearTimeout(recoveryDeadline);
     withdrawn ||= prepared.grantInvalidated();
-    // A lifecycle signal can arrive during native placement.
-    // Fence Events now and release ownership after the apply unwinds.
-    queueMicrotask(() => {
+    // Fence Events immediately and release after native placement unwinds.
+    const release = (retry: boolean): void => {
       try { disposeMount(); }
       catch (cause) {
+        if (withdrawn && retry) {
+          // Retry the remaining releases under the same captured ownership.
+          queueMicrotask(() => release(false));
+          return;
+        }
         try { globalThis.reportError?.(cause); }
         catch { /* Reporting is outside disposal. */ }
       }
-    });
+    };
+    queueMicrotask(() => release(true));
   }
   function prepareWithdrawal(): () => void {
     const styles = Array.from(root.querySelectorAll("style")).filter(style => ownsCssCarrier?.(style) === true);
@@ -303,17 +308,21 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       const subject = get_node_for_dom(native);
       if (subject !== undefined && direct.ownsMappedSubject(subject)) preparedOwners.set(native, new WeakRef(subject));
     }
-    const unresolvedAttrs = nativeFailure?.unresolvedNative?.attrs?.get(root);
+    for (const [name, value] of nativeFailure?.unresolvedNative?.attrs?.get(root) ?? []) {
+      if (value !== null && root.getAttribute(name) === value) attrs.add(name);
+    }
     const assertRoot = direct?.captureRootCustody() ?? (() => {
       if (root.ownerDocument !== rootDocument || root.parentNode !== rootParent || get_node_for_dom(root) !== undefined) {
         throw new Error("Hosted withdrawal lost its native root custody.");
       }
     });
+    let pendingAttrs: Map<string, string | null> | undefined;
     return () => {
       assertRoot();
       const failures: unknown[] = [];
       const attempt = (run: () => void): void => { try { run(); } catch (cause) { failures.push(cause); } };
       attempt(() => { assertRoot(); conceal(); });
+      const expectedAttrs = pendingAttrs ??= new Map([...attrs].map(name => [name, root.getAttribute(name)]));
       const connected = [...managed].filter(node => node.isConnected || node.parentNode === root);
       for (const native of connected) {
         if (connected.some(parent => parent !== native && parent.contains(native))) continue;
@@ -324,24 +333,29 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
             const target = candidate.nodeType === 1 ? browser_realization_content_target(candidate as Element) : candidate;
             return Array.from(target.childNodes).every(owns);
           };
-          if (!owns(native)) throw new Error("Withdrawn native material overlaps another realization.");
+          if (native.ownerDocument !== rootDocument || !owns(native)) {
+            throw new Error("Withdrawn native material overlaps another realization.");
+          }
           if (native.parentNode === root || native.isConnected) native.parentNode?.removeChild(native);
         });
       }
-      if ([...managed].some(native => native.isConnected || native.parentNode === root)) {
-        failures.push(new Error("Managed native output remains connected after withdrawal."));
+      for (const native of managed) {
+        if (!native.isConnected && native.parentNode !== root) managed.delete(native);
       }
-      for (const [name, value] of unresolvedAttrs ?? []) {
-        if (value !== null && root.getAttribute(name) === value) attrs.add(name);
-      }
-      for (const name of attrs) {
+      if (managed.size !== 0) failures.push(new Error("Managed native output remains connected after withdrawal."));
+      for (const [name, expected] of expectedAttrs) {
         // Keep concealment through the final call if any material remains.
         if (name === "style" && failures.length) continue;
+        if (expected === null || root.getAttribute(name) !== expected) {
+          expectedAttrs.delete(name);
+          continue;
+        }
         attempt(() => {
           assertRoot();
           root.removeAttribute(name);
-          if (root.hasAttribute(name)) throw new Error("A withdrawn native attribute remains present.");
+          if (root.getAttribute(name) === expected) throw new Error("A withdrawn native attribute remains present.");
         });
+        if (root.getAttribute(name) !== expected) expectedAttrs.delete(name);
       }
       if (failures.length === 0) attempt(() => { assertRoot(); reveal(); });
       if (failures.length) {
