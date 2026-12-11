@@ -10,6 +10,9 @@ import { decode_hosted_root } from "../dist/api/livemap/livemap.hosted.js";
 import { encode_locus_client_message } from "../dist/api/locus/locus.protocol.js";
 import { create_livehost_locus_registry_internal } from "../dist/api/livehost/services/livehost.authority-registry.js";
 import { hsonLiveMap } from "hson-live";
+import { internal_livemap_aggregate_authority } from "../dist/api/livemap/livemap.internal.js";
+import { locus_retirement_internal } from "../dist/api/locus/locus.retirement.internal.js";
+import { locus_map_internal } from "../dist/internal/governor-maps.js";
 import { assertRetired, runDynamicFixture, until } from "./fixtures/livehost-ordinary-dynamic.mjs";
 
 const tls = {
@@ -310,7 +313,7 @@ for (const protocol of ["HTTP/1", "HTTP/2"]) {
   });
 }
 
-await test("terminal release fences queued work and retains a running Action through lost settlement", { timeout: 20_000 }, async () => {
+await test("binding retirement and finite eviction respect work through receipt recording", { timeout: 20_000 }, async () => {
   const entered = Promise.withResolvers(), release = Promise.withResolvers();
   const fixture = await runDynamicFixture({ async beforeIncrement() { entered.resolve(); await release.promise; } });
   const wire = await client(fixture);
@@ -327,7 +330,14 @@ await test("terminal release fences queued work and retains a running Action thr
     await writer.recover();
     replies.push(writer.raw(action("executing"), cancel.signal).catch(error => error));
     await entered.promise;
-    replies.push(writer.raw(action("queued")));
+    const aggregate = internal_livemap_aggregate_authority(locus_map_internal(instance.locus));
+    const binding = aggregate.libraryBindings().find(entry => entry.name === "counter");
+    assert.ok(binding);
+    const retirement = assert.rejects(locus_retirement_internal(instance.locus).retire({ libraries: [binding], queries: [] }),
+      /retirement is blocked by retained material or admitted work/);
+    replies.push(retirement);
+    const queued = writer.raw(action("queued"));
+    replies.push(queued);
     await until(() => instance.locus.actionRequests.debug().pendingRequestCount === 2);
     cancel.abort();
     assert.equal((await replies[0]).name, "AbortError");
@@ -340,7 +350,8 @@ await test("terminal release fences queued work and retains a running Action thr
     assert.equal((await fixture.registry.evict("shared")).status, "busy");
     assert.equal((await writer.raw(action("obsolete"))).status, 403);
     release.resolve();
-    assert.equal((await replies[1]).status, 503);
+    await retirement;
+    assert.equal((await queued).status, 503);
     await until(() => fixture.disposals.length === 1);
     const [disposed] = fixture.disposals;
     assert.equal(disposed.locus, instance.locus);
@@ -356,6 +367,44 @@ await test("terminal release fences queued work and retains a running Action thr
     assert.equal((await replacement.request(status("executing"))).state, "unknown");
     assert.match(counterRoot(await replacement.recover()), /"0"/);
   } finally { cancel.abort(); release.resolve(); await Promise.allSettled(replies); wire.close(); await fixture.dispose(); }
+});
+
+await test("ordinary registry shutdown drains exact admitted work before disposing the issuer", { timeout: 20_000 }, async () => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const fixture = await runDynamicFixture({ async beforeIncrement() { entered.resolve(); await release.promise; } });
+  const wire = await client(fixture);
+  let pending;
+  try {
+    const writer = await (await wire.visit("/shared")).connect();
+    const instance = fixture.created.at(-1);
+    await writer.recover();
+    pending = writer.raw(action("shutdown"));
+    await entered.promise;
+    const disposing = fixture.registry.dispose();
+    await until(() => fixture.registry.diagnostics().state === "disposing");
+    assert.equal(instance.locus.activity.snapshot().actionCount, 1);
+    assert.equal(fixture.disposals.length, 0);
+    assert.notEqual((await fixture.registry.acquire("late")).ok, true);
+    assert.equal((await writer.raw(action("obsolete"))).status, 403);
+
+    release.resolve();
+    await pending;
+    await disposing;
+    assert.equal(fixture.disposals.length, 1);
+    const [disposed] = fixture.disposals;
+    assert.equal(disposed.locus, instance.locus);
+    assert.equal(disposed.value, 1);
+    assert.equal(disposed.receipts.retainedTerminalCount, 1);
+    assert.equal(disposed.activity.actionCount, 0);
+    assertRetired(instance);
+    await fixture.advanceDeck();
+    assert.equal(fixture.deckLocus.data.deckState.snap(["currentSlide"]), 1);
+  } finally {
+    release.resolve();
+    await Promise.allSettled([pending]);
+    wire.close();
+    await fixture.dispose();
+  }
 });
 
 await test("the registry rereads activity during reentrant idle notification", async () => {

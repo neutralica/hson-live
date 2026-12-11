@@ -1042,6 +1042,7 @@ export class ReceivingDocumentAttachment {
         if (native.parentNode === null || managed.some(parent => parent !== native && parent.contains(native))) continue;
         attempt(() => {
           if (!owns(native)) throw new Error("Withdrawn material overlaps another native owner.");
+          assertRoot();
           native.parentNode?.removeChild(native);
           if (native.parentNode !== null) throw new Error("Could not fully withdraw attached native material.");
         });

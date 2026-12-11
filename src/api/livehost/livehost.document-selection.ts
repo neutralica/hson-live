@@ -29,7 +29,23 @@ export function create_ordinary_locus_registry(application: LiveHostApplication,
   if (owner === undefined || owner.signal.aborted) throw new TypeError("Ordinary registry requires an accepting Application.");
   const registry = create_livehost_locus_registry_internal({
     ...options, idleMs: 0, automaticSweep: false,
-    dispose(locus) {
+    async dispose(locus) {
+      const activity = locus.activity;
+      const hasWork = () => {
+        const current = activity.snapshot();
+        return current.actionCount > 0 || current.mutationCount > 0;
+      };
+      // Closing an ordinary issuer fences new Sessions. Held Actions and
+      // mutations retain the authority until their accepted work settles.
+      while (hasWork()) {
+        await new Promise<void>(resolve => {
+          const stop = activity.onChange(() => {
+            if (hasWork()) return;
+            stop();
+            resolve();
+          });
+        });
+      }
       try { observe.beforeDispose?.(locus); }
       finally { locus.dispose(); }
     },
