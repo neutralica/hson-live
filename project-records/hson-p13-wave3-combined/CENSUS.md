@@ -141,3 +141,44 @@ The build hashes were `d339475c2cdaed2b38dd0f52891f0752ce2772189f13be87d13fdf6d1
 The graph, clone and traversal counts match at both endpoints. The sampled retaining path reaches the accepted Library-state `root` through the attachment's aggregate. In each settled successor sample the previous root collected. Both fixtures accepted repeated disposal and retained their native body after release. After dropping diagnostic roots and forcing collection, no tracked initial or final graph, attachment, native correspondence, occurrence token or resource release object remained alive. The Deck startup sample recorded five weak occurrence tokens on Wave 3 and six on the checkpoint, with six at slide replacement and seven at retained move on both. Counts of live weak references can vary with collection timing. The raw file includes object and unshared backing byte samples for the selected groups. [Matched detailed measurements](../hson-p13-m4/MEASUREMENTS.json)
 
 Use the existing [P13-C fixture and instrumented measurement record](../hson-p13-m3/QUALIFICATION.md#matched-counter-and-deck-measurements) for the workload and method. The checkpoint instrumentation inspects the current attachment's installed Document, native set, weak occurrence indexes and runtime-owned release callbacks. It counts the same named clone, browser plan and traversal sites. Each instrumented trial takes a V8 heap snapshot after installation, each Action or move, and after repeated disposal. The original asset is measured separately against the selected loopback route, with browser cache disabled.
+
+## M4 direct attachment
+
+The implementation and native qualification endpoint is `cb263635b1f67e67ab8509aafdaef4788cf1e61a` with tree `13258d744300165b71ac1628ea00874701526ae5`. Pre-P13 is `91d7b62befdbcb7255e1fba1c7cdf65ee1d8af51`. Integrated Wave 3 is `e7560b97b06487ba38b24b80b9a1121b3e0540e0`. This appendix uses the same tracked physical-line and file rules. Each endpoint cell gives LOC / files. Deltas give additions / deletions / net LOC and net files. [Retirement and capability inventory](../hson-p13-m4/RETIREMENT.md)
+
+| Category | Pre-P13 | Integrated Wave 3 | M4 candidate | Pre-P13 → Wave 3 | Pre-P13 → M4 | Wave 3 → M4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Production | 104,665 / 547 | 108,347 / 552 | 104,951 / 548 | +4,246 / −564 / +3,682 (+5 files) | +4,824 / −4,538 / +286 (+1 files) | +1,148 / −4,544 / −3,396 (−4 files) |
+| LiveMap | 23,466 / 82 | 24,055 / 83 | 23,960 / 83 | +704 / −115 / +589 (+1 files) | +826 / −332 / +494 (+1 files) | +139 / −234 / −95 (+0 files) |
+| LiveTree | 13,822 / 66 | 15,061 / 67 | 15,583 / 70 | +1,412 / −173 / +1,239 (+1 files) | +2,099 / −338 / +1,761 (+4 files) | +755 / −233 / +522 (+3 files) |
+| Mirror | 2,950 / 6 | 3,229 / 6 | 0 / 0 | +356 / −77 / +279 (+0 files) | +0 / −2,950 / −2,950 (−6 files) | +0 / −3,229 / −3,229 (−6 files) |
+| Echo | 4,990 / 26 | 5,025 / 26 | 5,025 / 26 | +71 / −36 / +35 (+0 files) | +81 / −46 / +35 (+0 files) | +11 / −11 / +0 (+0 files) |
+| Locus | 7,484 / 36 | 7,712 / 36 | 7,712 / 36 | +284 / −56 / +228 (+0 files) | +284 / −56 / +228 (+0 files) | +0 / −0 / +0 (+0 files) |
+| LiveHost | 2,777 / 11 | 2,814 / 11 | 2,814 / 11 | +65 / −28 / +37 (+0 files) | +65 / −28 / +37 (+0 files) | +0 / −0 / +0 (+0 files) |
+| Hosted continuation | 1,531 / 11 | 1,762 / 11 | 1,142 / 9 | +276 / −45 / +231 (+0 files) | +334 / −723 / −389 (−2 files) | +185 / −805 / −620 (−2 files) |
+| Shared native realization | 1,280 / 6 | 2,236 / 8 | 2,266 / 9 | +970 / −14 / +956 (+2 files) | +1,009 / −23 / +986 (+3 files) | +40 / −10 / +30 (+1 files) |
+| Other shared production | 46,365 / 303 | 46,453 / 304 | 46,449 / 304 | +108 / −20 / +88 (+1 files) | +126 / −42 / +84 (+1 files) | +18 / −22 / −4 (+0 files) |
+
+The six production Mirror files account for 3,229 removed LOC. The continuation deletions retire projected adoption, prior-shell reuse and the explicit projected hosted path. LiveMap drops projected registration preflight and the private Mirror observation sidecar. LiveTree keeps the linked command lowerings and adds local admission delivery, native attachment ownership and exact release checks. The new native work qualifies the existing graph and resource custody without a permanent duplicate semantic graph.
+
+### Matched runtime
+
+The same P13-C counter and Deck routes ran cold in Chrome 159.0.8154.58 on the same local host. Each fetched one uncached, identity-encoded shipped module. Hashes matched the served asset and the build. The runtime samples used separate instrumented loads. The production bootstrap input scan found zero Mirror modules. [Raw samples](../hson-p13-m4/MEASUREMENTS.json)
+
+| Measure for each fixture | Integrated Wave 3 | M4 | Delta |
+| --- | ---: | ---: | ---: |
+| Hosted JavaScript body bytes | 1,125,214 | 1,073,621 | −51,593 |
+| Resource Timing transfer bytes | 1,125,514 | 1,073,921 | −51,593 |
+| CDP network bytes | 1,125,491 | 1,073,898 | −51,593 |
+
+The M4 asset SHA-256 was `45ec6d0b2a0844995d4d3b2432217a111d0c45c5ed752019bc04e43e5649deb8`. Settled graph counts, clone and traversal work, and sampled V8 bytes matched Wave 3 in both workloads.
+
+| Position | Canonical / projected / exact native / sparse identities | Shallow clone calls / deep clone entries / editor root clones | Traversal passes / visited nodes | V8 canonical objects / own bytes / backing bytes | V8 correspondence own / backing bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| counter initial | 18 / 0 / 10 / 1 | — | — | 38 / 528 / 2968 | 48 / 292 |
+| counter increment | 18 / 0 / 10 / 1 | 16 / 97 / 3 | 2 / 34 | 38 / 712 / 224 | 48 / 292 |
+| deck initial | 41 / 0 / 24 / 8 | — | — | 90 / 1244 / 7036 | 48 / 588 |
+| deck slide | 47 / 0 / 28 / 10 | 68 / 1267 / 5 | 4 / 86 | 102 / 1948 / 600 | 48 / 668 |
+| deck move | 47 / 0 / 28 / 10 | 42 / 1269 / 5 | 2 / 92 | 102 / 1948 / 600 | 48 / 668 |
+
+At each settled position the V8 retaining path from the attachment ended at the selected LiveMap Library root. Both workloads collected their superseded semantic roots. After repeated normal disposal and GC, no tracked canonical nodes, attachments, correspondence indexes, overlays, occurrences or resource releases survived. The adopted native bodies remained as static presentations. The counter and Deck samples do not measure whole-process peak memory.

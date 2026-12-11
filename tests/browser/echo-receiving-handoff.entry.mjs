@@ -1,8 +1,12 @@
 import { hsonLiveMap } from '../../src/api/livemap/index.ts';
 import { echo_receiving_document_handoff_internal } from '../../src/api/echo/echo.receiving-replica.ts';
 import { echo_map_internal } from '../../src/internal/governor-maps.ts';
-import { capture_continuation_document_root } from '../../src/api/continuation/continuation.common.ts';
-import { adopt_exact_existing_document } from '../../src/api/continuation/continuation.adopt.ts';
+import { exact_managed_styles } from '../../src/api/continuation/continuation.adopt.ts';
+import { plan_browser_realization } from '../../src/internal/browser-realization/browser-realization-plan.ts';
+import { plan_portable_document_subjects } from '../../src/internal/browser-realization/portable-document-subjects.ts';
+import { plan_managed_document_css } from '../../src/internal/browser-realization/managed-document-css.ts';
+import { match_browser_realization_root } from '../../src/internal/browser-realization/browser-realization-dom.ts';
+import { resolve_document_path } from '../../src/api/livemap/livemap.document.path.ts';
 import { get_node_for_el } from '../../src/api/livetree/utils/node-map-helpers.ts';
 
 const assert = (value, message) => { if (!value) throw Error(message); };
@@ -11,7 +15,14 @@ const rejectsExpired = run => {
   try { run(); } catch (error) { failure = error; }
   assert(failure instanceof Error && /Receiving handoff has expired/.test(failure.message), 'Expected handoff freshness rejection');
 };
-// Deliberately stop at aborting preflight: no commit, CSS switch, Mirror, or public continuation.
+function matchNative(canonical, root, evidence) {
+  evidence.assertCurrent();
+  exact_managed_styles(root, evidence.portableCss);
+  const browser = plan_portable_document_subjects(plan_browser_realization(canonical), canonical, evidence.quads);
+  return match_browser_realization_root(plan_managed_document_css(browser, evidence.portableCss), root).links;
+}
+
+// Preflight verifies the native peers and does not acquire their ownership.
 globalThis.receivingHandoffPreflight = async ({ sessions, endpoint }) => {
   const root = document.documentElement, nodes = [root, ...root.querySelectorAll('*')];
   const computed = element => { const css = getComputedStyle(element);
@@ -39,20 +50,16 @@ globalThis.receivingHandoffPreflight = async ({ sessions, endpoint }) => {
         echo = await hsonLiveMap.echo.create({ now: session.cut, credential: session.credential, transport });
         const cap = echo_receiving_document_handoff_internal(echo), evidence = cap.prepare('page');
         const selected = echo_map_internal(echo).doc.must('page');
-        const canonical = capture_continuation_document_root(selected);
+        const canonical = selected.root();
         for (let attempt = 0; attempt < 2; attempt++) {
           cap.assert(evidence, 'page');
-          const adoption = adopt_exact_existing_document(canonical, root, evidence.portableCss, { quads: evidence.quads });
-          try {
-            evidence.assertCurrent();
-            assert(adoption.portableSubjects.length === evidence.subjects.length, 'Complete portable carrier matching');
-            for (const matched of adoption.portableSubjects) {
-              const subject = evidence.subjects.find(s => s.name === matched.name);
-              assert(subject?.quid === matched.quid, 'Original label maps to receiving subject');
-              assert(matched.element.getAttribute('hson:quad') === matched.name, 'Original marker retained');
-              assert(nodes.includes(matched.element), 'Original Element retained by reference');
-            }
-          } finally { adoption.abort(); }
+          const links = matchNative(canonical, root, evidence);
+          for (const subject of evidence.subjects) {
+            const canonicalNode = resolve_document_path(canonical, 'document', subject.path);
+            const match = links.find(link => link.canonicalNode === canonicalNode);
+            assert(match?.domNode.getAttribute('hson:quad') === subject.name, 'Portable marker matches the exact selected occurrence');
+            assert(nodes.includes(match.domNode), 'Preflight retained the original Element');
+          }
           assert(nodes.every(e => get_node_for_el(e) === undefined), 'Aborted preflight releases native mappings');
           assert(root.outerHTML === before, 'Preflight and abort leave markup, CSS, attributes intact');
           assert(nodes.every((e, i) => [root, ...root.querySelectorAll('*')][i] === e), 'Same node inventory');
@@ -67,9 +74,8 @@ globalThis.receivingHandoffPreflight = async ({ sessions, endpoint }) => {
         const expired = () => {
           rejectsExpired(() => {
             cap.assert(evidence, 'page');
-            // A stale assertion must never authorize even temporary exact adoption.
-            const adoption = adopt_exact_existing_document(canonical, root, evidence.portableCss, { quads: evidence.quads });
-            adoption.abort();
+            // A stale assertion must never authorize exact native preflight.
+            matchNative(canonical, root, evidence);
           });
           rejectsExpired(() => cap.prepare('page'));
           rejectsExpired(evidence.assertCurrent);

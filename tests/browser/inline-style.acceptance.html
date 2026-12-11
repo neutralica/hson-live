@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset="utf-8"></head><body>
 <!-- SSR fixture is inserted by the source browser runner. -->
 <script type="module">
-import { hson, hsonLiveTree, hsonLiveMap, hsonTransform, hsonMirror, continue_document } from '../../src/index.ts';
+import { hson, hsonLiveTree, hsonLiveMap, hsonTransform } from '../../src/index.ts';
 import { canonical_hson_graph_equal } from '../../src/core/canonical-hson-equal.ts';
 import { install_libraries_snapshot } from '../../src/api/livemap/index.ts';
 import { project_livetree } from '../../src/api/livetree/creation/project-live-tree.ts';
@@ -111,10 +111,9 @@ try {
 
   const map = hsonLiveMap.create({ page: { document: '<main <p style="color:red; broken"/>/>' } });
   const library = map.doc.must('page');
-  const mirror = hsonMirror(library);
-  const local = mirror.tree.find.must.byTag('p');
+  const attached = hsonLiveTree.attach(library, { mount: document.body });
+  const local = attached.find.must.byTag('p');
   const localRuntime = runtime_for_tree(local);
-  mount(mirror.tree);
   const paragraph = local.dom.el();
   const issued = localRuntime.issuedQuids.size;
   let notifications = 0;
@@ -138,8 +137,7 @@ try {
     check('complete style projection matches the retained native attribute', paragraph.getAttribute('style') === serialize_style(local.node.$_attrs.style));
   } finally {
     stop();
-    paragraph.closest('main')?.remove();
-    mirror.dispose();
+    attached.disposeAttachment();
   }
 
   const state = await fetch('/__state').then(response => response.json());
@@ -151,16 +149,16 @@ try {
   check('SSR first render has native importance and order', computed(serverParagraph).color === 'rgb(255, 0, 0)' && computed(serverParagraph).marginTop === '5px');
   const mutations = new MutationObserver(() => {});
   mutations.observe(root, { subtree: true, attributes: true, childList: true });
-  const continued = continue_document({ map: restored, document: restored.doc.must('page'), root });
+  const continued = hsonLiveTree.attach(restored.doc.must('page'), { adopt: root });
   try {
-    check('continuation adopts native identity without writes', continued.tree.dom.el() === root && root.querySelector('p') === serverParagraph && mutations.takeRecords().length === 0);
-    const continuedP = continued.tree.find.must.byTag('p');
+    check('continuation adopts native identity without writes', continued.dom.el() === root && root.querySelector('p') === serverParagraph && mutations.takeRecords().length === 0);
+    const continuedP = continued.find.must.byTag('p');
     const continuedRuntime = runtime_for_tree(continuedP), count = continuedRuntime.issuedQuids.size;
     check('continuation preserves opaque storage and edit boundary', typeof continuedP.node.$_attrs.style === 'string' && rejects(() => continuedP.style.set.color('green')));
     continuedP.attrs.set('style', { color: 'green!important', marginTop: '5px' });
     check('explicit replacement realizes accepted graph and preserves sparse identity', computed(serverParagraph).color === 'rgb(0, 128, 0)'
       && computed(serverParagraph).marginTop === '5px' && continuedP.dom.el() === serverParagraph && continuedRuntime.issuedQuids.size === count);
-  } finally { mutations.disconnect(); continued.dispose(); }
+  } finally { mutations.disconnect(); continued.disposeAttachment(); }
 } catch (error) { results.push({ name: String(error.stack ?? error), pass: false }); }
 document.body.dataset.result = encodeURIComponent(JSON.stringify(results));
 </script></body></html>

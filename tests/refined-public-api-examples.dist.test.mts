@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { Hson } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
 import { hsonTransform } from "hson-live/transform";
-import { reflect_document } from "hson-live/mirror";
+import { hsonLiveTree } from "hson-live/livetree";
 import { test } from "node:test";
 
-await test("Public document reflection bindings follow a revision and dispose", async () => {
+await test("Public LiveMap and LiveTree authoring use their respective graph owners", async () => {
   const canonical = hsonTransform.fromTrustedHtml("<main><p>Ready</p></main>").toHson().serialize();
   assert.match(hsonTransform.fromHson(canonical).toHtml().serialize(), /<main>/);
 
@@ -19,15 +19,11 @@ await test("Public document reflection bindings follow a revision and dispose", 
 
   const documents = hsonLiveMap.create({ page: { document: '<main "Ready"/>' } });
   const page = documents.doc.must("page");
-  const binding = reflect_document(page);
-  assert.equal(binding.status, "active");
-  const html = binding.tree.find.must({ tag: "html" });
   page.at([]).asElement()?.attrs.set("title", "canonical");
-  assert.equal(html.attrs.get("title"), "canonical");
-  assert.equal(binding.sourceRevision, page.rev);
-  html.attrs.set("title", "delegated");
-  assert.equal(page.at([]).asElement()?.attrs.get("title"), "delegated");
-  assert.equal(binding.sourceRevision, page.rev);
-  binding.dispose();
-  assert.equal(binding.status, "disposed");
+  assert.match(page.render(), /title="canonical"/);
+  const standalone = hsonLiveTree.fromHson('<main "Draft"/>');
+  standalone.attrs.set("title", "independent");
+  assert.equal(standalone.attrs.get("title"), "independent");
+  assert.equal(standalone.realization, undefined);
+  assert.match(page.render(), /title="canonical"/);
 });

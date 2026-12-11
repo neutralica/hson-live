@@ -1055,5 +1055,568 @@
       }
     },
     "instrumentedPlannerInputs": []
+  },
+  "m4Candidate": {
+    "commit": "cb263635b1f67e67ab8509aafdaef4788cf1e61a",
+    "tree": "13258d744300165b71ac1628ea00874701526ae5",
+    "assetSha256": "45ec6d0b2a0844995d4d3b2432217a111d0c45c5ed752019bc04e43e5649deb8",
+    "work": {
+      "counter": {
+        "transfer": {
+          "bodyBytes": 1073621,
+          "timing": {
+            "transfer": 1073921,
+            "encoded": 1073621,
+            "decoded": 1073621
+          },
+          "scripts": 1,
+          "cached": false,
+          "cdpNetworkBytes": 1073898,
+          "encoding": "identity"
+        },
+        "chrome": "Chrome/159.0.8154.58",
+        "stages": [
+          {
+            "name": "initial",
+            "revision": 0,
+            "canonical": 18,
+            "projected": 0,
+            "native": 10,
+            "exact": 10,
+            "identities": 1,
+            "resources": 1,
+            "priorCleared": null,
+            "heap": {
+              "canonical": {
+                "objects": 38,
+                "objectBytes": 528,
+                "backingBytes": 2968
+              },
+              "correspondence": {
+                "objects": 3,
+                "objectBytes": 48,
+                "backingBytes": 292
+              },
+              "attachmentToRoot": [
+                {
+                  "type": "property",
+                  "key": "aggregate",
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "libraries",
+                  "name": "libraries"
+                },
+                {
+                  "type": "internal",
+                  "key": "context",
+                  "name": "system / Context / scope @54181"
+                },
+                {
+                  "type": "context",
+                  "key": "s",
+                  "name": "Array"
+                },
+                {
+                  "type": "element",
+                  "key": 0,
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "root",
+                  "name": "Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "increment",
+            "revision": 1,
+            "canonical": 18,
+            "projected": 0,
+            "native": 10,
+            "exact": 10,
+            "identities": 1,
+            "resources": 1,
+            "priorCleared": true,
+            "heap": {
+              "canonical": {
+                "objects": 38,
+                "objectBytes": 712,
+                "backingBytes": 224
+              },
+              "correspondence": {
+                "objects": 3,
+                "objectBytes": 48,
+                "backingBytes": 292
+              },
+              "attachmentToRoot": [
+                {
+                  "type": "property",
+                  "key": "aggregate",
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "libraries",
+                  "name": "libraries"
+                },
+                {
+                  "type": "internal",
+                  "key": "context",
+                  "name": "system / Context / scope @54181"
+                },
+                {
+                  "type": "context",
+                  "key": "s",
+                  "name": "Array"
+                },
+                {
+                  "type": "element",
+                  "key": 0,
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "root",
+                  "name": "Object"
+                }
+              ]
+            },
+            "work": {
+              "plan_browser_realization": 7,
+              "plan_element": 49,
+              "clone_node": 16,
+              "clone_hson_node": 97,
+              "clone_live_root": 3,
+              "traversal": {
+                "liveTreeInstances": 2,
+                "subtreeTraversalPasses": 2,
+                "subtreeNodesTraversed": 34,
+                "ownershipIndexPasses": 0,
+                "ownershipNodesIndexed": 0,
+                "appendBranchCalls": 0,
+                "batchAttachmentPasses": 0,
+                "branchesBatchAttached": 0,
+                "appendValidationTargetNodes": 0,
+                "appendValidationBranchNodes": 0,
+                "hsonHostInsertions": 0,
+                "domProjectionCalls": 0,
+                "domElementsCreated": 0,
+                "domTextNodesCreated": 0,
+                "domFragmentsCreated": 0,
+                "domAppendOperations": 0,
+                "quidEnsureCalls": 0,
+                "quidRegistryWrites": 0,
+                "quidLookups": 0
+              }
+            }
+          }
+        ],
+        "disposed": {
+          "state": "disposed",
+          "bodyRetained": true,
+          "remaining": {
+            "initial": {
+              "root": {
+                "alive": 0,
+                "of": 1
+              },
+              "attachment": {
+                "alive": 0,
+                "of": 1
+              },
+              "nodes": {
+                "alive": 0,
+                "of": 18
+              },
+              "indexes": {
+                "alive": 0,
+                "of": 3
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 1
+              },
+              "occurrences": {
+                "alive": 0,
+                "of": 2
+              },
+              "resources": {
+                "alive": 0,
+                "of": 1
+              }
+            },
+            "increment": {
+              "root": {
+                "alive": 0,
+                "of": 1
+              },
+              "attachment": {
+                "alive": 0,
+                "of": 1
+              },
+              "nodes": {
+                "alive": 0,
+                "of": 18
+              },
+              "indexes": {
+                "alive": 0,
+                "of": 3
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 1
+              },
+              "occurrences": {
+                "alive": 0,
+                "of": 2
+              },
+              "resources": {
+                "alive": 0,
+                "of": 1
+              }
+            }
+          }
+        }
+      },
+      "deck": {
+        "transfer": {
+          "bodyBytes": 1073621,
+          "timing": {
+            "transfer": 1073921,
+            "encoded": 1073621,
+            "decoded": 1073621
+          },
+          "scripts": 1,
+          "cached": false,
+          "cdpNetworkBytes": 1073898,
+          "encoding": "identity"
+        },
+        "chrome": "Chrome/159.0.8154.58",
+        "stages": [
+          {
+            "name": "initial",
+            "revision": 0,
+            "canonical": 41,
+            "projected": 0,
+            "native": 24,
+            "exact": 24,
+            "identities": 8,
+            "resources": 4,
+            "priorCleared": null,
+            "heap": {
+              "canonical": {
+                "objects": 90,
+                "objectBytes": 1244,
+                "backingBytes": 7036
+              },
+              "correspondence": {
+                "objects": 3,
+                "objectBytes": 48,
+                "backingBytes": 588
+              },
+              "attachmentToRoot": [
+                {
+                  "type": "property",
+                  "key": "aggregate",
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "libraries",
+                  "name": "libraries"
+                },
+                {
+                  "type": "internal",
+                  "key": "context",
+                  "name": "system / Context / scope @104855"
+                },
+                {
+                  "type": "context",
+                  "key": "s",
+                  "name": "Array"
+                },
+                {
+                  "type": "element",
+                  "key": 0,
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "root",
+                  "name": "Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "slide",
+            "revision": 1,
+            "canonical": 47,
+            "projected": 0,
+            "native": 28,
+            "exact": 28,
+            "identities": 10,
+            "resources": 5,
+            "priorCleared": true,
+            "heap": {
+              "canonical": {
+                "objects": 102,
+                "objectBytes": 1948,
+                "backingBytes": 600
+              },
+              "correspondence": {
+                "objects": 3,
+                "objectBytes": 48,
+                "backingBytes": 668
+              },
+              "attachmentToRoot": [
+                {
+                  "type": "property",
+                  "key": "aggregate",
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "libraries",
+                  "name": "libraries"
+                },
+                {
+                  "type": "internal",
+                  "key": "context",
+                  "name": "system / Context / scope @104855"
+                },
+                {
+                  "type": "context",
+                  "key": "s",
+                  "name": "Array"
+                },
+                {
+                  "type": "element",
+                  "key": 0,
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "root",
+                  "name": "Object"
+                }
+              ]
+            },
+            "work": {
+              "plan_browser_realization": 7,
+              "plan_element": 118,
+              "clone_node": 68,
+              "clone_hson_node": 1267,
+              "clone_live_root": 5,
+              "traversal": {
+                "liveTreeInstances": 8,
+                "subtreeTraversalPasses": 4,
+                "subtreeNodesTraversed": 86,
+                "ownershipIndexPasses": 0,
+                "ownershipNodesIndexed": 0,
+                "appendBranchCalls": 0,
+                "batchAttachmentPasses": 0,
+                "branchesBatchAttached": 0,
+                "appendValidationTargetNodes": 0,
+                "appendValidationBranchNodes": 0,
+                "hsonHostInsertions": 0,
+                "domProjectionCalls": 0,
+                "domElementsCreated": 9,
+                "domTextNodesCreated": 6,
+                "domFragmentsCreated": 0,
+                "domAppendOperations": 0,
+                "quidEnsureCalls": 0,
+                "quidRegistryWrites": 0,
+                "quidLookups": 0
+              }
+            }
+          },
+          {
+            "name": "move",
+            "revision": 2,
+            "canonical": 47,
+            "projected": 0,
+            "native": 28,
+            "exact": 28,
+            "identities": 10,
+            "resources": 5,
+            "priorCleared": true,
+            "heap": {
+              "canonical": {
+                "objects": 102,
+                "objectBytes": 1948,
+                "backingBytes": 600
+              },
+              "correspondence": {
+                "objects": 3,
+                "objectBytes": 48,
+                "backingBytes": 668
+              },
+              "attachmentToRoot": [
+                {
+                  "type": "property",
+                  "key": "aggregate",
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "libraries",
+                  "name": "libraries"
+                },
+                {
+                  "type": "internal",
+                  "key": "context",
+                  "name": "system / Context / scope @104855"
+                },
+                {
+                  "type": "context",
+                  "key": "s",
+                  "name": "Array"
+                },
+                {
+                  "type": "element",
+                  "key": 0,
+                  "name": "Object"
+                },
+                {
+                  "type": "property",
+                  "key": "root",
+                  "name": "Object"
+                }
+              ]
+            },
+            "work": {
+              "clone_live_root": 5,
+              "clone_hson_node": 1269,
+              "clone_node": 42,
+              "plan_browser_realization": 4,
+              "plan_element": 72,
+              "traversal": {
+                "liveTreeInstances": 5,
+                "subtreeTraversalPasses": 2,
+                "subtreeNodesTraversed": 92,
+                "ownershipIndexPasses": 0,
+                "ownershipNodesIndexed": 0,
+                "appendBranchCalls": 0,
+                "batchAttachmentPasses": 0,
+                "branchesBatchAttached": 0,
+                "appendValidationTargetNodes": 0,
+                "appendValidationBranchNodes": 0,
+                "hsonHostInsertions": 0,
+                "domProjectionCalls": 0,
+                "domElementsCreated": 0,
+                "domTextNodesCreated": 0,
+                "domFragmentsCreated": 0,
+                "domAppendOperations": 0,
+                "quidEnsureCalls": 0,
+                "quidRegistryWrites": 0,
+                "quidLookups": 0
+              }
+            }
+          }
+        ],
+        "disposed": {
+          "state": "disposed",
+          "bodyRetained": true,
+          "remaining": {
+            "initial": {
+              "root": {
+                "alive": 0,
+                "of": 1
+              },
+              "attachment": {
+                "alive": 0,
+                "of": 1
+              },
+              "nodes": {
+                "alive": 0,
+                "of": 41
+              },
+              "indexes": {
+                "alive": 0,
+                "of": 3
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 1
+              },
+              "occurrences": {
+                "alive": 0,
+                "of": 6
+              },
+              "resources": {
+                "alive": 0,
+                "of": 4
+              }
+            },
+            "slide": {
+              "root": {
+                "alive": 0,
+                "of": 1
+              },
+              "attachment": {
+                "alive": 0,
+                "of": 1
+              },
+              "nodes": {
+                "alive": 0,
+                "of": 47
+              },
+              "indexes": {
+                "alive": 0,
+                "of": 3
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 1
+              },
+              "occurrences": {
+                "alive": 0,
+                "of": 6
+              },
+              "resources": {
+                "alive": 0,
+                "of": 5
+              }
+            },
+            "move": {
+              "root": {
+                "alive": 0,
+                "of": 1
+              },
+              "attachment": {
+                "alive": 0,
+                "of": 1
+              },
+              "nodes": {
+                "alive": 0,
+                "of": 47
+              },
+              "indexes": {
+                "alive": 0,
+                "of": 3
+              },
+              "overlay": {
+                "alive": 0,
+                "of": 1
+              },
+              "occurrences": {
+                "alive": 0,
+                "of": 7
+              },
+              "resources": {
+                "alive": 0,
+                "of": 5
+              }
+            }
+          }
+        }
+      }
+    },
+    "inputsWithMirror": []
   }
 }

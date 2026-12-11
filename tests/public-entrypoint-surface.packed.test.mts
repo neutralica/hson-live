@@ -18,8 +18,8 @@ LiveMapAdmittedLibraries LiveMapLibraryAdmission
 LocusLibrary LocusDataLibrary LocusDataLocation LocusDocumentLibrary LocusDocumentLocation
 ReadLibrary ReadDataLibrary ReadDataLocation ReadDocumentLibrary
 ANY_DATA ANY_DOCUMENT AsyncLiveTree AsyncLiveTreeAttrs AsyncLiveTreeClasslist AsyncLiveTreeFlags AsyncLiveTreeForm AsyncLiveTreeId AsyncLiveTreeText LocusInteractionDescriptor
-AuthorityProjectionSnapshot BinaryDecodeOptions BrowserRealizationHtml DataLiveMapMode DecodedSsrBootstrap DetachedLiveContent DocumentContinuation DocumentContinuationError
-DocumentMirror DocumentMirrorError DocumentMirrorStatus DocumentSsrError Echo EchoActionFn EchoActionPromise EchoActionRequest
+AuthorityProjectionSnapshot BinaryDecodeOptions BrowserRealizationHtml DataLiveMapMode DecodedSsrBootstrap DetachedLiveContent DocumentContinuationError
+DocumentSsrError Echo EchoActionFn EchoActionPromise EchoActionRequest
 EchoActionStatusResult EchoAttachmentEvent EchoEndpointTransport EchoReplicaTransport EchoSubmission EchoHttpTransport EchoHttpTransportOptions EchoWebSocketConstructor EchoWebSocketLike EchoWebSocketTransport EchoWebSocketTransportOptions EchoOptions EchoReplicaOptions EchoSyncError EchoRetryActionFn EchoSession EchoSessionError EchoSessionFailure EchoSessionOptions
 EchoSessionResult EchoSessionStatus EncodedSsrBootstrap HostedDocumentContinuation LocusLocalInitializer LocusSessionApi LocusSession LocusSessionCreateOptions LocusSessionNow LocusSessionHtmlNow Hson HsonCanonical
 HsonAuthored HsonData HsonDataValue HsonDataInput HsonDocument HsonEventSource HsonFacade HsonNumber HsonSchema HsonSchemaData InteractionActionDispatcher
@@ -28,14 +28,14 @@ LocalBehaviorContext LocalBehaviorDefinitionOptions LocalBehaviorResult
 LiveHostApplication LiveHostApplicationContext LiveHostRuntime LiveHostConnection LiveHostConnectionRoute LiveHostCreateInput LiveHostLocusAcquisition LiveHostLocusEvictionResult LiveHostLocusRegistry LiveHostLocusRegistryOptions
 LiveHostLocusRegistryResult LiveHostPrincipal LiveHostRequestRoute LiveMap LiveMapDataLibrary LiveMapDataLibraryInput LiveMapDocumentAttributeNotFoundError LiveMapDocumentIdentityProvenanceError
 LiveMapDocumentIdentityRegistrationError LiveMapDocumentInstallError LiveMapDocumentLibrary LiveMapDocumentLibraryInput LiveMapDocumentLocation LiveMapDocumentQuadLocation LiveMapDocumentMode LiveMapDocumentMutationError LiveMapDocumentStagingError LiveMapInput
-LiveMapLibraryAddOperation LiveMapLibraryDefinition LiveMapDefinitions LiveMapDynamicLibrary LiveMapKnownNames LiveMapLibraryInput LiveMapLibrarySchemaUseOperation LiveMapDocumentPart LiveMapPartCollection LiveMapPartsLibraryInput LiveMapStagedWriter LiveMapStagedDataLibrary LiveMapStagedDocumentLibrary LiveTree LiveTreeAlreadyAttachedError LiveTreeAttributeError LiveTreeBatchError LiveTreeDisposedError LiveTreeLifecycleResult LiveTreeLinkedIdentityRequiredError
+LiveMapLibraryAddOperation LiveMapLibraryDefinition LiveMapDefinitions LiveMapDynamicLibrary LiveMapKnownNames LiveMapLibraryInput LiveMapLibrarySchemaUseOperation LiveMapDocumentPart LiveMapPartCollection LiveMapPartsLibraryInput LiveMapStagedWriter LiveMapStagedDataLibrary LiveMapStagedDocumentLibrary LiveTree LiveTreeAttachOptions LiveTreeRealization LiveTreeAlreadyAttachedError LiveTreeAttributeError LiveTreeBatchError LiveTreeDisposedError LiveTreeLifecycleResult LiveTreeLinkedIdentityRequiredError
 LiveTreeProtectedRootError LiveTreeQuidReuseError BrowserInteractionDescriptor Locus LocusActionContext LocusActionTerminalOutcome LocusActionName LocusActionPayloads
 LocusActivity LocusActivityKind LocusActivitySnapshot LocusActivityState LocusAuthorityError LocusDisconnectedError LocusHttpBinding
-LocusDuplicateActionIdError LocusLibraryDefinition LocusDefinitions LocusLocalLibraryDefinition LocusDefinitionOptions LocusResult LocusStage LocusWebSocketLike Mirror ReadonlyHsonNode HsonFromSchema JsonFromSchema SsrBootstrapCodecError SsrBootstrapCodecOptions
+LocusDuplicateActionIdError LocusLibraryDefinition LocusDefinitions LocusLocalLibraryDefinition LocusDefinitionOptions LocusResult LocusStage LocusWebSocketLike ReadonlyHsonNode HsonFromSchema JsonFromSchema SsrBootstrapCodecError SsrBootstrapCodecOptions
 SsrBootstrapKind TransformBinarySerialize TransformError TransformErrorDetails TransformErrorRelated TransformErrorSource TreeSelector activate_interactions
-add_interaction bind_locus_http bind_locus_websocket continue_document continue_hosted_document create_livehost_locus_registry decode_ssr_bootstrap enable_interactions
-encode_ssr_bootstrap hson hsonCalc hsonLiveMap hsonLiveTree hsonMirror hsonLiveHost
-hsonTransform is_transform_error read_transform_error_details reflect_document remove_interaction replace_interaction
+add_interaction bind_locus_http bind_locus_websocket continue_hosted_document create_livehost_locus_registry decode_ssr_bootstrap enable_interactions
+encode_ssr_bootstrap hson hsonCalc hsonLiveMap hsonLiveTree hsonLiveHost
+hsonTransform is_transform_error read_transform_error_details remove_interaction replace_interaction
 `.trim().split(/\s+/).sort();
 
 const DIAGNOSTICS_EXPORTS = `
@@ -62,7 +62,6 @@ const PACKAGE_EXPORTS = `
 ./locus
 ./locus/node
 ./number
-./mirror
 ./hosted-document/bootstrap
 ./ssr
 ./transform
@@ -76,7 +75,6 @@ const declarationFiles = [
   "dist/number.d.ts",
   "dist/api/livemap/index.d.ts",
   "dist/api/livetree/index.d.ts",
-  "dist/api/mirror/index.d.ts",
   "dist/api/echo/index.d.ts",
   "dist/api/locus/index.d.ts",
   "dist/api/locus/node/index.d.ts",
@@ -306,7 +304,6 @@ const ownerProofs = Object.freeze({
   "dist/api/livetree/index.d.ts": ["CssMap", "ReadonlyHsonNode", "make_tree_selector", "LiveTreeAttributeErrorCode", "LIVETREE_DISPOSED_ERROR_CODE",
     "LiveTreeActionContext", "LiveTreeActionHandler", "LiveTreeActions", "LocalActionResult"],
   "dist/api/livemap/index.d.ts": ["CssMap", "LiveMapGraphCommit", "LiveMapRegistryCommitObserverApi", "LiveMapSnapshot", "snap_live_path"],
-  "dist/api/mirror/index.d.ts": ["DocumentMirrorErrorCode", "DOCUMENT_MIRROR_DISPOSED_ERROR_CODE"],
   "dist/api/echo/index.d.ts": ["EchoSync", "EchoSyncStatus", "EchoSyncFailure"],
   "dist/api/locus/index.d.ts": ["LocusDefinitionOptions"],
   "dist/api/locus/node/index.d.ts": ["bind_node_locus_websocket", "NodeLocusWebSocketOptions"],
@@ -352,34 +349,18 @@ await check("retired local Action message types are absent from public declarati
   }
 });
 
-await check("Collection Mirror is absent from public declarations while Document Mirror remains callable", () => {
+await check("Mirror is absent from production declarations and diagnostics", () => {
   for (const file of declarationFiles) {
     const exports = declaration_exports(file);
-    assert.deepEqual(exports.filter((name) => /CollectionMirror|COLLECTION_MIRROR_|^reflect_collection$/.test(name)), [], file);
+    assert.deepEqual(exports.filter(name => /^(?:Mirror|DocumentMirror.*|DOCUMENT_MIRROR_.*|hsonMirror|reflect_document|reflect_collection|continue_document)$/.test(name)), [], file);
   }
-  const mirrorExports = declaration_exports("dist/api/mirror/index.d.ts");
-  for (const name of ["hsonMirror", "Mirror", "reflect_document", "DocumentMirror", "DocumentMirrorStatus", "DocumentMirrorError", "DocumentMirrorErrorCode"]) {
-    assert.ok(mirrorExports.includes(name), `${name} must remain exported`);
-  }
-  const facadePath = resolve(repositoryRoot, "dist/api/mirror/mirror.facade.d.ts");
-  const facade = program.getSourceFile(facadePath);
-  assert.ok(facade !== undefined);
-  const module = checker.getSymbolAtLocation(facade);
-  assert.ok(module !== undefined);
-  const mirror = checker.getExportsOfModule(module).find((symbol) => symbol.getName() === "Mirror");
-  assert.ok(mirror !== undefined);
-  const mirrorType = checker.getDeclaredTypeOfSymbol(mirror);
-  assert.ok(mirrorType.getCallSignatures().length > 0);
-  assert.equal(mirrorType.getProperty("collection"), undefined);
-  for (const path of ["dist/api/mirror/mirror.collection.d.ts", "dist/api/mirror/mirror.collection.error.d.ts", "dist/types/mirror.types.d.ts"]) {
-    assert.equal(existsSync(resolve(repositoryRoot, path)), false, path);
-  }
+  assert.equal(existsSync(resolve(repositoryRoot, "dist/api/mirror")), false);
   const profile = readFileSync(resolve(repositoryRoot, "dist/api/livetree/debug/materialization-profile.d.ts"), "utf8");
   assert.doesNotMatch(profile, /reflectSourceReadMs|reflectRendererCreateMs|reflectSurvivorUpdateMs|reflectAttachmentMs/);
 });
 
 await check("retired entrypoints fail package resolution", () => {
-  for (const specifier of ["hson-live/reflect", "hson-live/types", "hson-live/diagnostics/test-exports",
+  for (const specifier of ["hson-live/reflect", "hson-live/mirror", "hson-live/types", "hson-live/diagnostics/test-exports",
     "hson-live/scout", "hson-live/scout/auto"]) {
     const child = spawnSync(process.execPath, ["--input-type=module", "--eval", `await import(${JSON.stringify(specifier)})`], {
       cwd: repositoryRoot,
@@ -499,7 +480,7 @@ await check("packed consumer resolves only curated package entrypoints", () => {
         `${name} packed browser graph retained Node adapters`);
     }
 
-    for (const specifier of ["hson-live/reflect", "hson-live/types", "hson-live/diagnostics/test-exports"]) {
+    for (const specifier of ["hson-live/reflect", "hson-live/mirror", "hson-live/types", "hson-live/diagnostics/test-exports"]) {
       const rejected = spawnSync(process.execPath, ["--input-type=module", "--eval", `await import(${JSON.stringify(specifier)})`], {
         cwd: consumerRoot,
         encoding: "utf8",
@@ -520,7 +501,6 @@ await check("all retained overlapping runtime values preserve strict identity", 
     number: await import("hson-live/number"),
     livetree: await import("hson-live/livetree"),
     livemap: await import("hson-live/livemap"),
-    mirror: await import("hson-live/mirror"),
     echo: await import("hson-live/echo"),
     locus: await import("hson-live/locus"),
     ssr: await import("hson-live/ssr"),
@@ -532,7 +512,6 @@ await check("all retained overlapping runtime values preserve strict identity", 
     number: ["hsonCalc"],
     livetree: ["hsonLiveTree", "LiveTree", "TreeSelector", "LiveTreeAlreadyAttachedError", "LiveTreeAttributeError", "LiveTreeBatchError", "LiveTreeDisposedError", "LiveTreeProtectedRootError", "LiveTreeQuidReuseError", "LiveTreeLinkedIdentityRequiredError"],
     livemap: ["hsonLiveMap", "LiveMapDocumentAttributeNotFoundError", "LiveMapDocumentIdentityProvenanceError", "LiveMapDocumentIdentityRegistrationError", "LiveMapDocumentInstallError", "LiveMapDocumentMutationError", "LiveMapDocumentStagingError"],
-    mirror: ["hsonMirror", "reflect_document", "DocumentMirrorError"],
     echo: ["EchoSyncError", "EchoSessionError"],
     locus: ["LocusDisconnectedError", "LocusDuplicateActionIdError", "LocusAuthorityError"],
     ssr: ["decode_ssr_bootstrap", "DocumentSsrError", "encode_ssr_bootstrap", "SsrBootstrapCodecError"],

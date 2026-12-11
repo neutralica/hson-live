@@ -91,8 +91,6 @@ for (const specifier of publicSpecifiers) {
   import_in_fresh_process([specifier]);
 }
 
-import_in_fresh_process(["hson-live/livetree", "hson-live/mirror"]);
-import_in_fresh_process(["hson-live/mirror", "hson-live/livetree"]);
 
 check("diagnostics entrypoints exist in the package and built output", () => {
   assert.notEqual(manifest.exports["./diagnostics"], undefined);
@@ -237,8 +235,6 @@ check("SSR declarations expose only the approved semantic surface", () => {
 check("stale public terminology is absent from maintained declarations", () => {
   const declarations = [
     "index.d.ts",
-    "api/mirror/mirror.document.d.ts",
-    "api/mirror/mirror.document.error.d.ts",
     "api/locus/index.d.ts",
     "api/ssr/index.d.ts",
     "api/transform/index.d.ts",
@@ -398,8 +394,6 @@ console.log(JSON.stringify({
   freshProcesses: publicSpecifiers.length + 2,
   entrypoints: publicSpecifiers,
   importOrders: [
-    ["hson-live/livetree", "hson-live/mirror"],
-    ["hson-live/mirror", "hson-live/livetree"],
   ],
 }));
 testEvents.terminal("pass");

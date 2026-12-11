@@ -17,7 +17,7 @@
       transport = hsonLiveMap.echo.transport.http({ endpoint: "/_hson" });
       continuation = await continue_hosted_document({ now: setup.now, credential: setup.credential,
         transport, root, interactions: {} });
-      if (continuation.echo.sync.status !== "caught_up" || continuation.mirror.status !== "active") {
+      if (continuation.echo.sync.status !== "caught_up" || continuation.tree.realization.status !== "active") {
         throw new Error("HTTP continuation did not converge.");
       }
       if (root !== frame.contentDocument.documentElement || button !== root.querySelector("button")) {
@@ -37,7 +37,7 @@
       result.dataset.status = "fail";
       result.textContent = cause instanceof Error ? cause.message : String(cause);
     } finally {
-      continuation?.dispose();
+      continuation?.tree.disposeAttachment();
       continuation?.echo.dispose();
       transport?.dispose();
     }

@@ -1,22 +1,15 @@
-import { retained_historic_root, retained_subject } from "./helpers/retained-livetree-subject.mts";
+import { retained_historic_root } from "./helpers/retained-livetree-subject.mts";
 // @hson-live-external-test
 import assert from "node:assert/strict";
 import type { HsonNode } from "../src/core/types.ts";
 import { create_linked_livetree_in_runtime, create_livetree } from "../src/api/livetree/creation/create-livetree.ts";
-import { get_el_for_node, link_node_to_el } from "../src/api/livetree/utils/node-map-helpers.ts";
+import { link_node_to_el } from "../src/api/livetree/utils/node-map-helpers.ts";
 import {
   disposables_drain_for_subjects,
   lifecycle_resource_counts_for_subject,
   own_disposable_for_subject,
 } from "../src/api/livetree/managers/lifecycle-registry.ts";
 import { create_livetree_runtime, runtime_for_tree } from "../src/api/livetree/runtime/livetree-runtime.ts";
-import {
-  _create_livetree_for_runtime_test,
-  _create_livetree_runtime_test_handle,
-  _reflect_document_for_runtime_test,
-} from "../src/_tests/diagnostics-internal.ts";
-import { element, path, projected_element, raw_node } from "./helpers/mirror-unit6.mts";
-import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
 
@@ -104,31 +97,6 @@ function attach(node: HsonNode): RuntimeElement {
   return target;
 }
 
-function authored_node(root: HsonNode): HsonNode {
-  const node = root.$_content[0];
-  if (node === null || typeof node !== "object") throw new Error("Expected an authored document node.");
-  return node;
-}
-
-function socket_pair() {
-  const clientMessages = new Set<(raw: string) => void>();
-  const serverMessages = new Set<(raw: string) => void>();
-  const clientSent: string[] = [];
-  const client = {
-    send(raw: string) { clientSent.push(raw); for (const listener of [...serverMessages]) listener(raw); },
-    close() {},
-    onMessage(listener: (raw: string) => void) { clientMessages.add(listener); return () => clientMessages.delete(listener); },
-    onClose() { return () => {}; },
-  };
-  const server = {
-    send(raw: string) { for (const listener of [...clientMessages]) listener(raw); },
-    close() {},
-    onMessage(listener: (raw: string) => void) { serverMessages.add(listener); return () => serverMessages.delete(listener); },
-    onClose() { return () => {}; },
-  };
-  return { client, server, clientSent };
-}
-
 await check("QUID-free standalone listeners work, dispose manually, and clean terminally", () => {
   const node: HsonNode = { $_tag: "button", $_content: [] };
   const tree = create_linked_livetree_in_runtime(node, create_livetree_runtime());
@@ -187,114 +155,24 @@ await check("detach, reinsertion, and aliases preserve exact ownership", () => {
   assert.equal(secondTarget.listeners.has("click"), false);
 });
 
-await check("QUID-free local Mirror registration leaves graph, revision, publication, and overlay unchanged", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element(`<main/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  const node = raw_node(retained_subject(binding.tree), []);
-  const tree = _create_livetree_for_runtime_test(runtime, node).adoptRoots(retained_historic_root(binding.tree));
-  const target = attach(node);
-  const beforeState = { root: map.root(), rev: map.rev };
-  const beforeRevision = map.rev;
-  let publications = 0;
-  const stop = map.commits.observe(() => { publications += 1; });
+await check("standalone empty retires all descendants without retiring an independent owner", () => {
+  const first: HsonNode = { $_tag: "button", $_content: [] };
+  const second: HsonNode = { $_tag: "button", $_content: [] };
+  const retained: HsonNode = { $_tag: "button", $_content: [] };
+  const parent = create_livetree({ $_tag: "main", $_content: [{ $_tag: "_hson_elem", $_content: [first, second] }] });
+  const handles = [first, second].map(node => create_livetree(node).adoptRoots(retained_historic_root(parent)));
+  const independent = create_livetree(retained);
+  const targets = [first, second, retained].map(attach);
   let calls = 0;
-  const listener = tree.listen.onClick(() => { calls += 1; });
-
-  target.dispatch("click");
+  for (const handle of [...handles, independent]) handle.listen.onClick(() => { calls += 1; });
+  parent.empty();
+  parent.empty();
+  for (const target of targets) target.dispatch("click");
   assert.equal(calls, 1);
-  assert.equal(node.$_meta?.quid, undefined);
-  assert.equal(map.rev, beforeRevision);
-  assert.equal(publications, 0);
-  assert.deepEqual({ root: map.root(), rev: map.rev }, beforeState);
-
-  const acquired = tree.quid;
-  assert.equal(typeof acquired, "string");
-  target.dispatch("click");
-  assert.equal(calls, 2);
-  assert.equal(lifecycle_resource_counts_for_subject(node, runtime_for_tree(tree)).listener, 1);
-
-  listener.off();
-  assert.equal(target.listeners.has("click"), false);
-  stop();
-  binding.dispose();
-  binding.tree.remove();
-});
-
-await check("distinct QUID-free reflected subjects keep independent resources", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element(`<main <a/> <b/>/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  const firstNode = raw_node(retained_subject(binding.tree), [0, 0]);
-  const secondNode = raw_node(retained_subject(binding.tree), [0, 1]);
-  const first = _create_livetree_for_runtime_test(runtime, firstNode).adoptRoots(retained_historic_root(binding.tree));
-  const second = _create_livetree_for_runtime_test(runtime, secondNode).adoptRoots(retained_historic_root(binding.tree));
-  const firstTarget = attach(firstNode);
-  const secondTarget = attach(secondNode);
-  let firstCalls = 0;
-  let secondCalls = 0;
-  const firstListener = first.listen.onClick(() => { firstCalls += 1; });
-  second.listen.onClick(() => { secondCalls += 1; });
-
-  firstListener.off();
-  firstTarget.dispatch("click");
-  secondTarget.dispatch("click");
-  assert.deepEqual([firstCalls, secondCalls], [0, 1]);
-  assert.equal(firstNode.$_meta?.quid, undefined);
-  assert.equal(secondNode.$_meta?.quid, undefined);
-  assert.equal(lifecycle_resource_counts_for_subject(firstNode, runtime_for_tree(first)).listener, 0);
-  assert.equal(lifecycle_resource_counts_for_subject(secondNode, runtime_for_tree(second)).listener, 1);
-  binding.dispose();
-});
-
-await check("compatible Mirror reuse preserves resources on the same exact subject", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element(`<main <a/>/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  const original = raw_node(retained_subject(binding.tree), [0, 0]);
-  const tree = _create_livetree_for_runtime_test(runtime, original).adoptRoots(retained_historic_root(binding.tree));
-  const acquired = tree.quid;
-  const target = attach(original);
-  target.setAttribute("hson:quid", acquired);
-  let calls = 0;
-  tree.listen.onClick(() => { calls += 1; });
-
-  map.document.attrs.set(path(0, 0), "title", "same");
-  assert.equal(binding.status, "active");
-  assert.equal(binding.sourceRevision, 1);
-  assert.equal(target.getAttribute("title"), "same");
-  assert.equal(raw_node(retained_subject(binding.tree), [0, 0]), original);
-  assert.equal(typeof acquired, "string");
-  assert.equal(get_el_for_node(original), target);
-  target.dispatch("click");
-  assert.equal(calls, 1);
-
-  binding.dispose();
-});
-
-await check("ordinary replacement cleans the outgoing subject without transfer", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element(`<main <a/>/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  const original = raw_node(retained_subject(binding.tree), [0, 0]);
-  const tree = _create_livetree_for_runtime_test(runtime, original).adoptRoots(retained_historic_root(binding.tree));
-  assert.equal(typeof tree.quid, "string");
-  const outgoingEvents = tree.events;
-  let calls = 0;
-  const off = outgoingEvents.on("probe", () => { calls += 1; });
-  assert.equal(lifecycle_resource_counts_for_subject(original, runtime_for_tree(tree)).treeEvent, 1);
-  outgoingEvents.emit("probe");
-  assert.equal(calls, 1);
-
-  map.document.content.replace(path(0), 0, projected_element(`<a title="different"/>`));
-  const replacement = raw_node(retained_subject(binding.tree), [0, 0]);
-  assert.notEqual(replacement, original);
-  assert.equal(lifecycle_resource_counts_for_subject(original, runtime_for_tree(tree)).treeEvent, 0);
-  assert.equal(lifecycle_resource_counts_for_subject(replacement, runtime_for_tree(tree)).treeEvent, 0);
-  assert.throws(() => outgoingEvents.emit("probe"), /disposed/);
-  assert.equal(calls, 1);
-  off();
-  binding.dispose();
+  assert.ok(handles.every(handle => handle.isDisposed));
+  assert.ok(targets.slice(0, 2).every(target => !target.listeners.has("click")));
+  assert.equal(targets[2]!.listeners.get("click")?.size, 1);
+  parent.remove(); independent.remove();
 });
 
 await check("exact-subject terminal draining reaches a fixed point after isolated failure", () => {
