@@ -17,7 +17,7 @@ import { make_style_get_many, make_style_getter, StyleGetMany, StyleGetter, Styl
 import { prepare_style_map, make_css_var_facade, make_style_setter, StyleSetter, StyleSetterAdapters } from "../managers/style-setter.js";
 import type { NormalizedCssMap } from "../../../core/css-map.js";
 import { PERSISTED_QUID_LENGTH } from "../../../core/hson-node-quid.js";
-import { active_subject_for_tree, default_livetree_runtime, runtime_for_tree } from "../runtime/livetree-runtime.js";
+import { active_subject_for_tree, attached_subject_for_tree, default_livetree_runtime, runtime_for_tree } from "../runtime/livetree-runtime.js";
 
 function manager_for_host(host: LiveTree): CssRuntimeManager {
   const runtime = runtime_for_tree(host);
@@ -27,6 +27,7 @@ function manager_for_host(host: LiveTree): CssRuntimeManager {
 }
 
 function assert_css_write_available(host: LiveTree, quid: string): void {
+  attached_subject_for_tree(host)?.assertActive();
   const runtime = runtime_for_tree(host);
   const subject = runtime.quidToNode.get(quid);
   if (subject) assert_mutation_publication_available(subject);
@@ -54,7 +55,7 @@ function cache_surface_value<TValue>(
 function prepare_tree_css(
   host: LiveTree, quid: string, selector: string, map: NormalizedCssMap,
   apply: (property: string, value: string | undefined) => void,
-  scopeKey = "", ruleApi: CssRuleFacade = api_for_host(host),
+  scopeKey = "", ruleApi: CssRuleFacade = manager_for_host(host).ownedRulesForQuid(quid),
 ): () => void {
   const writes: (() => void)[] = [];
   visit_structured_css(map, selector, [], (targetSelector, scopes, property, value) => {
@@ -83,7 +84,7 @@ const mkCssQuidAdapter = (host: LiveTree, mgr: CssRuntimeManager, quid: string):
   clear: () => {
     assert_css_write_available(host, quid);
     mgr.clearQuid(quid);
-    mgr.dropGlobalRulesByPrefix(selectorRuleOwnerKey(host, quid));
+    mgr.dropGlobalRulesByPrefix(selectorRuleOwnerKey(host, quid), quid);
   },
 });
 
@@ -153,7 +154,7 @@ function mkSelectorStyleGetter(
   const manager = manager_for_host(host);
   const selector = resolveSelector(quid, pattern, manager);
   const ruleKey = selectorRuleKey(host, quid, selector, scopeKey);
-  const declarations = () => Object.entries(manager.readGlobalDeclarations(ruleKey) ?? {});
+  const declarations = () => Object.entries(manager.readGlobalDeclarations(ruleKey, quid) ?? {});
   return {
     normalizeKey: property => property,
     read: property => {
@@ -175,7 +176,7 @@ function mkSelectorStyleHandle(
   scopeKey = "",
   ruleApi?: CssRuleFacade,
 ): StyleHandle<LiveTree> {
-  const runtimeRuleApi = ruleApi ?? api_for_host(ret);
+  const runtimeRuleApi = ruleApi ?? manager_for_host(ret).ownedRulesForQuid(quid);
   const setter = mkSelectorStyleSetter(ret, quid, patternRaw, scopeKey, runtimeRuleApi);
   const getterAdapters = mkSelectorStyleGetter(ret, quid, patternRaw, scopeKey);
   const getMany = make_style_get_many(getterAdapters);
@@ -215,8 +216,7 @@ function mkResolvedSelectorStyleSetter(
   scopeKey = "",
   ruleApi?: CssRuleFacade,
 ): StyleSetter<LiveTree> {
-  const gcss = api_for_host(ret);
-  const runtimeRuleApi = ruleApi ?? gcss;
+  const runtimeRuleApi = ruleApi ?? manager_for_host(ret).ownedRulesForQuid(quid);
   // CHANGED: setter and getter must address the selector rule by the same
   // resolved selector+scope key.
   const ruleKey = selectorRuleKey(ret, quid, selector, scopeKey);
@@ -231,7 +231,6 @@ function mkResolvedSelectorStyleSetter(
     clear: () => {
       assert_css_write_available(ret, quid);
       handle.clear();
-      gcss.drop(ruleKey);
     },
   });
 }
@@ -256,7 +255,7 @@ function mkScopedQuidStyleHandle(
     clear: () => {
       assert_css_write_available(ret, quid);
       handle.clear();
-      manager.dropGlobalRulesByPrefix(selectorRuleOwnerKey(ret, quid, scopeKey));
+      manager.dropGlobalRulesByPrefix(selectorRuleOwnerKey(ret, quid, scopeKey), quid);
     },
   });
 
@@ -279,7 +278,7 @@ function mkScopedQuidStyleHandle(
     atProperty: gcss.atProperty,
     keyframes: gcss.keyframes,
     get anim() {
-      return cache_surface_value(this, "anim", manager.animForQuids([quid]));
+      return cache_surface_value(this, "anim", manager.animForQuids([quid], () => assert_css_write_available(ret, quid)));
     },
     selector: (pattern: string) => mkSelectorStyleHandle(ret, quid, pattern, scopeKey, ruleApi),
     media: (query: MediaQueryInput) => mkScopedQuidStyleHandle(ret, quid, joinScopeKey(scopeKey, scopeKeyFor("media", mediaToAtRule(query))), ruleApi.media(query)),
@@ -299,7 +298,7 @@ function scopedMethods(
   ret: LiveTree,
   quid: string,
 ) {
-  const gcss = api_for_host(ret);
+  const gcss = manager_for_host(ret).ownedRulesForQuid(quid);
 
   return {
     media: (query: MediaQueryInput) => mkScopedQuidStyleHandle(ret, quid, scopeKeyFor("media", mediaToAtRule(query)), gcss.media(query)),
@@ -444,7 +443,7 @@ export function css_for_quid(host: LiveTree, quid: string): CssTreeHandle {
       return documentCss && runtimeCss ? `${documentCss}\n\n${runtimeCss}` : documentCss || runtimeCss;
     },
     get anim() {
-      return cache_surface_value(this, "anim", mgr.animForQuids([id]));
+      return cache_surface_value(this, "anim", mgr.animForQuids([id], () => assert_css_write_available(host, id)));
     },
     selector: (pattern: string) => mkSelectorStyleHandle(host, id, pattern),
     ...scopedMethods(host, id),

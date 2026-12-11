@@ -15,7 +15,7 @@ import { managed_css_rule_key, managed_css_group_header, trim_managed_css } from
 const GLOBAL_VARS_RULE_KEY = "global-vars::root";
 const GLOBAL_VARS_SELECTOR = ":root";
 
-type StoredGlobalRule = GlobalRule & { ruleKey: string; order: number; scopes: string[] };
+type StoredGlobalRule = GlobalRule & { ruleKey: string; order: number; scopes: string[]; ownerQuid?: string };
 
 /**
  * Render a StyleSetter value into CSS declaration text.
@@ -48,8 +48,7 @@ export function render_rule(selector: string, decls: Record<string, string>): st
 /** Runtime operations kept behind the LiveTree package boundary. @internal */
 export type GlobalCssRuntimeApi = CssGlobalsApi & Readonly<{
   dispose: () => void;
-  dropByPrefix: (prefix: string) => void;
-  dropBySelectorFragment: (fragment: string) => void;
+  dropByPrefix: (prefix: string, quid: string) => void;
   renderAll: () => string;
 }>;
 
@@ -100,8 +99,12 @@ export class GlobalCss {
     return GlobalCss.invoke().api(onChange);
   }
 
-  public declarations(ruleKey: string): Readonly<Record<string, string>> | undefined {
-    return [...this.rules.values()].find(rule => rule.ruleKey === ruleKey)?.decls;
+  public declarations(ruleKey: string, quid: string): Readonly<Record<string, string>> | undefined {
+    return [...this.rules.values()].find(rule => rule.ruleKey === ruleKey && rule.ownerQuid === quid)?.decls;
+  }
+
+  public ownedRules(quid: string): CssRuleFacade {
+    return this.facade([], quid);
   }
 
   /** Runtime-local facade factory. @internal */
@@ -116,8 +119,7 @@ export class GlobalCss {
       var: g().varsFacade(),
       dispose: () => { this.listeners.delete(onChange); },
       drop: (ruleKey: string) => g().remove(ruleKey),
-      dropByPrefix: (prefix: string) => g().removeByPrefix(prefix),
-      dropBySelectorFragment: (fragment: string) => g().removeBySelectorFragment(fragment),
+      dropByPrefix: (prefix: string, quid: string) => g().removeByPrefix(prefix, quid),
       clearAll: () => g().clear(),
       has: (ruleKey: string) => g().has(ruleKey),
       list: () => g().list(),
@@ -132,29 +134,29 @@ export class GlobalCss {
  * @param scopes At-rule wrappers applied to rules created by this facade.
  * @returns A facade for creating rules and nested scoped facades.
  */
-  private facade(scopes: readonly string[] = []): CssRuleFacade {
+  private facade(scopes: readonly string[] = [], ownerQuid?: string): CssRuleFacade {
     const g = () => this;
 
     return {
       rule: (ruleKey: string, selector: string) =>
-        g().rule(ruleKey, selector, scopes),
+        g().rule(ruleKey, selector, scopes, ownerQuid),
 
       sel: (selector: string) =>
-        g().rule(GlobalCss.id_for_selector(selector), selector, scopes),
+        g().rule(GlobalCss.id_for_selector(selector), selector, scopes, ownerQuid),
 
       var: g().varsFacade(),
 
       scope: (scopeName: string, atRule: string) =>
-        g().facade([...scopes, managed_css_group_header(atRule)]),
+        g().facade([...scopes, managed_css_group_header(atRule)], ownerQuid),
 
       media: (query: MediaQueryInput) =>
-        g().facade([...scopes, managed_css_group_header(mediaToAtRule(query))]),
+        g().facade([...scopes, managed_css_group_header(mediaToAtRule(query))], ownerQuid),
 
       supports: (cond: SupportsQueryInput) =>
-        g().facade([...scopes, managed_css_group_header(convertSupportsToAt(cond))]),
+        g().facade([...scopes, managed_css_group_header(convertSupportsToAt(cond))], ownerQuid),
 
       layer: (layerName: string) =>
-        g().facade([...scopes, managed_css_group_header("@layer " + layerName)]),
+        g().facade([...scopes, managed_css_group_header("@layer " + layerName)], ownerQuid),
     } as const;
   }
 
@@ -175,6 +177,7 @@ export class GlobalCss {
     keyStr: string,
     selStr: string,
     scopes: readonly string[] = [],
+    ownerQuid?: string,
   ): GlobalRuleHandle {
     const ruleKey = managed_css_rule_key(keyStr);
     const selector = trim_managed_css(selStr);
@@ -185,7 +188,7 @@ export class GlobalCss {
 
     // The scope stack is part of rule identity; a selector may coexist at base,
     // media, supports, layer, and nested scopes. No DOM state participates.
-    const identity = this.identity(ruleKey, scopes);
+    const identity = this.identity(ruleKey, scopes, ownerQuid);
     const currentDecls = (): Record<string, string> => {
       const current = this.rules.get(identity);
       return current !== undefined && canonical_css_selector(current.selector) === canonical_css_selector(selector) ? { ...current.decls } : {};
@@ -205,6 +208,7 @@ export class GlobalCss {
       this.rules.set(identity, {
         ruleKey, selector: storedSelector, decls: { ...decls }, scopes: [...scopes],
         order: prior?.order ?? this.allocateOrder(),
+        ...(ownerQuid === undefined ? {} : { ownerQuid }),
       });
       this.rendered.set(identity, cssText);
       this.notifyChanged();
@@ -216,7 +220,7 @@ export class GlobalCss {
         visit_structured_css(map, selector, scopes, (targetSelector, context, property, value) => {
           const target = render_css_selector(targetSelector);
           const key = canonical_css_selector(target) === canonical_css_selector(selector) ? ruleKey : `sel:${canonical_css_selector(target)}`;
-          const handle = this.rule(key, target, context);
+          const handle = this.rule(key, target, context, ownerQuid);
           writes.push(() => handle.setProp(property, value));
         });
         return () => { for (const write of writes) write(); };
@@ -389,8 +393,8 @@ export class GlobalCss {
     return `sel:${canonical_css_selector(selStr)}`;
   }
 
-  private identity(ruleKey: string, scopes: readonly string[]): string {
-    return JSON.stringify([scopes, ruleKey]);
+  private identity(ruleKey: string, scopes: readonly string[], ownerQuid?: string): string {
+    return JSON.stringify([scopes, ruleKey, ownerQuid]);
   }
 
   /** Public drop addresses every scope bearing the supplied explicit key. */
@@ -407,12 +411,12 @@ export class GlobalCss {
     if (changed) { this.notifyChanged(); }
   }
 
-  private removeByPrefix(prefixRaw: string): void {
+  private removeByPrefix(prefixRaw: string, quid: string): void {
     const prefix = managed_css_rule_key(prefixRaw);
     if (!prefix) return;
     let changed = false;
     for (const [identity, rule] of this.rules) {
-      if (!rule.ruleKey.startsWith(prefix)) continue;
+      if (rule.ownerQuid !== quid || !rule.ruleKey.startsWith(prefix)) continue;
       this.rules.delete(identity);
       this.rendered.delete(identity);
       changed = true;
@@ -420,17 +424,15 @@ export class GlobalCss {
     if (changed) { this.notifyChanged(); }
   }
 
-  private removeBySelectorFragment(fragmentRaw: string): void {
-    const fragment = trim_managed_css(fragmentRaw);
-    if (!fragment) return;
+  public removeOwnedRules(quid: string): boolean {
     let changed = false;
     for (const [identity, rule] of this.rules) {
-      if (!rule.selector.includes(fragment)) continue;
+      if (rule.ownerQuid !== quid) continue;
       this.rules.delete(identity);
       this.rendered.delete(identity);
       changed = true;
     }
-    if (changed) { this.notifyChanged(); }
+    return changed;
   }
 
   /**

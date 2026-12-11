@@ -19,7 +19,7 @@ import {
   type ReceivingPosition,
 } from "../../livemap/livemap.receiving-consequence.js";
 import { ensure_livemap_document_canonical_identity, register_livemap_receiving_native, type AttachDocumentCallback } from "../../livemap/livemap.document.registration.js";
-import type { LiveMapDocumentIdentityOverlay } from "../../livemap/livemap.document.identity.js";
+import { livemap_document_identity_quids, type LiveMapDocumentIdentityOverlay } from "../../livemap/livemap.document.identity.js";
 import { construct_exact_runtime_livetree, type LiveTree } from "../livetree.js";
 import { finish_realization_owner, register_realization_owner, type LiveTreeRealization } from "./document-realization-owner.js";
 import { attached_document_edits } from "../lifecycle/document-bound-edits.js";
@@ -27,6 +27,7 @@ import {
   LiveTreeLinkedIdentityRequiredError, receiving_document_subject_belongs, route_receiving_document_binding, type DocumentBindingNodeRegistration,
 } from "../lifecycle/document-binding-state.js";
 import { build_listener } from "../managers/listener-builder.js";
+import { CssRuntimeManager } from "../managers/css-manager.js";
 import type { DocumentListenerBinding } from "../managers/lifecycle-registry.js";
 import { begin_mutation_publication } from "../lifecycle/mutation-publication.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
@@ -57,11 +58,12 @@ function indexed_paths(root: HsonNode): Map<HsonNode, LiveMapDocumentPath> {
 
 // The runtime keeps issued QUIDs for its lifetime. A selected Library may
 // reacquire its own still-accepted identity after releasing its presentation.
-const DOCUMENT_IDENTITY_OWNERS = new WeakMap<LiveTreeRuntime, Map<string, WeakRef<object>>>();
+type DocumentIdentityOwner = { library: WeakRef<object>; attachment: WeakRef<object> | undefined };
+const DOCUMENT_IDENTITY_OWNERS = new WeakMap<LiveTreeRuntime, Map<string, DocumentIdentityOwner>>();
 
-function record_document_identity(runtime: LiveTreeRuntime, quid: string, library: object): void {
-  const owners = DOCUMENT_IDENTITY_OWNERS.get(runtime) ?? new Map<string, WeakRef<object>>();
-  owners.set(quid, new WeakRef(library));
+function record_document_identity(runtime: LiveTreeRuntime, quid: string, library: object, attachment: object): void {
+  const owners = DOCUMENT_IDENTITY_OWNERS.get(runtime) ?? new Map<string, DocumentIdentityOwner>();
+  owners.set(quid, { library: new WeakRef(library), attachment: new WeakRef(attachment) });
   DOCUMENT_IDENTITY_OWNERS.set(runtime, owners);
   runtime.issuedQuids.add(quid);
 }
@@ -424,7 +426,7 @@ export class ReceivingDocumentAttachment {
           apply: () => {
             this.runtime.nodeToQuid.set(subject, quid);
             this.runtime.quidToNode.set(quid, subject);
-            record_document_identity(this.runtime, quid, this.options.library);
+            record_document_identity(this.runtime, quid, this.options.library, this.owner);
           },
           rollback: () => {
             this.runtime.nodeToQuid.delete(subject);
@@ -455,7 +457,7 @@ export class ReceivingDocumentAttachment {
       const quid = overlay.quidAtPath(path);
       if (quid === undefined) continue;
       const registered = this.runtime.quidToNode.get(quid);
-      const previousOwner = DOCUMENT_IDENTITY_OWNERS.get(this.runtime)?.get(quid)?.deref();
+      const previousOwner = DOCUMENT_IDENTITY_OWNERS.get(this.runtime)?.get(quid)?.library.deref();
       const priorClaim = previousOwner === this.options.library || acceptedPredecessor?.pathForQuid(quid) !== undefined;
       if (registered !== node && !(registered !== undefined && replaceable.has(registered))
         && (registered !== undefined || this.runtime.pendingQuidClaims.has(quid) || (this.runtime.issuedQuids.has(quid) && !priorClaim))) {
@@ -516,6 +518,43 @@ export class ReceivingDocumentAttachment {
     this.collectSubjectReleases(subject);
   }
 
+  private queueCssRetirement(change?: ReceivingDocumentConsequence): boolean {
+    const owners = DOCUMENT_IDENTITY_OWNERS.get(this.runtime);
+    if (owners === undefined) return false;
+    const before = change?.reset ? undefined : change?.before?.overlay;
+    if (before !== undefined && before === change?.after?.overlay
+      && !change.graph.some(step => step.effect !== undefined)) return false;
+    const quids = before === undefined ? owners.keys() : livemap_document_identity_quids(before);
+    const retired: string[] = [];
+    for (const quid of quids) {
+      const claim = owners.get(quid);
+      if (claim?.attachment?.deref() !== this.owner) continue;
+      const priorPath = before?.pathForQuid(quid);
+      if (change !== undefined && priorPath !== undefined) {
+        const successor = map_receiving_subject(change, priorPath);
+        if (successor !== undefined && change.after?.overlay.quidAtPath(successor) === quid) continue;
+      }
+      // Native links and weak handle tokens may already be gone after a failed
+      // realization. The admitted QUID still belongs to this attachment.
+      claim.attachment = undefined;
+      retired.push(quid);
+    }
+    const manager = this.runtime.cssManager;
+    if (!(manager instanceof CssRuntimeManager) || retired.length === 0) return false;
+    this.pendingReleases.add(() => {
+      while (retired.length !== 0) {
+        const quid = retired[retired.length - 1]!;
+        const current = owners.get(quid)?.attachment?.deref();
+        if (current === undefined || current === this.owner) manager.releaseOwnedCssForQuid(quid);
+        retired.pop();
+      }
+      // Keep native publication in the existing release retry path. If it
+      // fails, a retry renders current rules without repeating model removal.
+      manager.syncNow();
+    });
+    return true;
+  }
+
   private releasePending(): void {
     const failures: unknown[] = [];
     for (const release of this.pendingReleases) {
@@ -540,7 +579,7 @@ export class ReceivingDocumentAttachment {
       if (quid !== undefined) {
         this.runtime.quidToNode.set(quid, node);
         this.runtime.nodeToQuid.set(node, quid);
-        record_document_identity(this.runtime, quid, this.options.library);
+        record_document_identity(this.runtime, quid, this.options.library, this.owner);
       }
     }
     this.lastRoot = new WeakRef(root);
@@ -609,10 +648,15 @@ export class ReceivingDocumentAttachment {
     if (change?.after !== undefined && change.after.binding.identity !== this.options.library) return;
     if (change !== undefined && change.after === undefined) return; // Selected Library withdrawal owns terminal release.
     if (accepted.events !== undefined) this.options.observeEvents(accepted.events);
+    const freshCut = this.state === "failed" && accepted.kind === "cut" && change?.after !== undefined
+      && (accepted.delivery !== undefined || this.options.local !== undefined);
+    let releaseCss = change !== undefined && this.queueCssRetirement(freshCut ? undefined : change);
     if (!this.options.canRealize()) return;
     if (this.state === "failed") {
-      if (accepted.kind === "cut" && change?.after !== undefined && (accepted.delivery !== undefined || this.options.local !== undefined)) {
-        this.establishFresh(borrow, change);
+      if (freshCut) this.establishFresh(borrow, change!, releaseCss);
+      else if (releaseCss) {
+        try { this.releasePending(); }
+        catch (cause) { this.failedRecovery(cause); }
       }
       return;
     }
@@ -703,6 +747,7 @@ export class ReceivingDocumentAttachment {
       assertCurrent();
       correspondenceChanged = true;
       if (change?.reset || change?.graph.some(step => step.effect?.kind === "replace-root")) this.retireDocumentListeners();
+      releaseCss = false;
       this.releasePending();
       const reconcileEvents = accepted.events !== undefined || accepted.kind === "cut"
         || change?.graph.some(step => step.effect !== undefined) === true;
@@ -714,7 +759,7 @@ export class ReceivingDocumentAttachment {
       this.error = undefined;
     } catch (cause) {
       const canCompensate = !correspondenceChanged && this.options.canRealize();
-      const compensated = canCompensate ? effects.compensate(cause) : cause;
+      let compensated = canCompensate ? effects.compensate(cause) : cause;
       let verifiedPrior = false;
       if (before !== undefined && canCompensate && compensated === cause) {
         try { this.checkNative(before, this.native, true); verifiedPrior = true; } catch { /* Stale output is unverified. */ }
@@ -730,6 +775,13 @@ export class ReceivingDocumentAttachment {
       if (next !== undefined && next !== prior) this.forget(next);
       this.lastRoot = undefined;
       this.state = "failed";
+      if (releaseCss) {
+        try { this.releasePending(); }
+        catch (releaseFailure) {
+          compensated = new AggregateError([compensated, releaseFailure], "Receiving realization and CSS retirement failed.");
+          verifiedPrior = false;
+        }
+      }
       const nativeFailure = new IncrementalNativeFailure(verifiedPrior, compensated, true, { attrs: effects.attributeWrites });
       this.error = new Error("Receiving native realization failed.", { cause: nativeFailure });
       this.options.failed(nativeFailure);
@@ -755,7 +807,7 @@ export class ReceivingDocumentAttachment {
     }
   }
 
-  private establishFresh(borrow: ReceivingConsequenceBorrow, change: ReceivingDocumentConsequence): void {
+  private establishFresh(borrow: ReceivingConsequenceBorrow, change: ReceivingDocumentConsequence, releaseCss: boolean): void {
     const accepted = borrow.read();
     const version = change.after!;
     this.state = "replacing";
@@ -789,7 +841,8 @@ export class ReceivingDocumentAttachment {
       const fresh = children.nodeType === 11 ? Array.from(children.childNodes) : [children];
       for (const node of fresh) owned.add(node);
       assertCurrent();
-      this.assertFreshFootprint();
+      const styleManager = this.runtime.cssManager;
+      const styleHost = this.assertFreshFootprint();
       const hasLayout = (nodes: Node[]) => this.ownsRoot() && same_nodes(Array.from(this.target.childNodes), nodes);
       effects.write(() => hasLayout(before), () => hasLayout(fresh),
         () => this.target.replaceChildren(...fresh), () => this.target.replaceChildren(...before));
@@ -804,7 +857,9 @@ export class ReceivingDocumentAttachment {
       this.checkIdentities(paths, version.overlay, new Set(), change.before?.overlay);
       this.publish(root, accepted.after, paths, { ...change, reset: true });
       this.retireDocumentListeners();
+      releaseCss = false;
       this.releasePending();
+      if (styleHost?.isConnected === false && styleManager instanceof CssRuntimeManager) styleManager.syncNow(true);
       const checkCss = this.options.qualifyResources(assertCurrent, true);
       assertCurrent();
       this.options.reveal();
@@ -829,15 +884,27 @@ export class ReceivingDocumentAttachment {
       }
       this.lastRoot = undefined;
       this.state = "failed";
+      if (releaseCss) {
+        try { this.releasePending(); }
+        catch (releaseFailure) {
+          cause = new AggregateError([cause, releaseFailure], "Receiving fresh cut and CSS retirement failed.");
+        }
+      }
       const failure = new IncrementalNativeFailure(false, cause, true, { attrs: effects.attributeWrites });
       this.error = new Error("Receiving fresh cut failed to realize.", { cause: failure });
       this.options.failed(failure);
     }
   }
 
-  private assertFreshFootprint(): void {
+  private assertFreshFootprint(): Node | undefined {
+    const styleManager = this.runtime.cssManager;
+    let styleHost: Node | undefined;
     const visit = (native: Node): void => {
       if (this.options.ownsCssCarrier(native)) return;
+      if (styleManager instanceof CssRuntimeManager && styleManager.ownsStyleHost(native)) {
+        styleHost = native;
+        return;
+      }
       if (!this.native.has(native) || get_node_for_dom(native) !== undefined) {
         throw new Error("Fresh cut overlaps independently owned native material.");
       }
@@ -845,6 +912,7 @@ export class ReceivingDocumentAttachment {
       for (const child of Array.from(target.childNodes)) visit(child);
     };
     for (const child of Array.from(this.target.childNodes)) visit(child);
+    return styleHost;
   }
 
   private prepareNativeAliases(change: ReceivingDocumentConsequence, prior: HsonNode, before: BrowserRealizationElement,
@@ -1067,6 +1135,7 @@ export class ReceivingDocumentAttachment {
     this.stopNativeRegistration?.();
     this.stopNativeRegistration = undefined;
     this.state = "disposed";
+    this.queueCssRetirement();
     for (const ref of this.tokens) {
       const subject = ref.deref();
       if (subject === undefined) continue;

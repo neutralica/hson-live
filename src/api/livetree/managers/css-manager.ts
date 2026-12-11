@@ -109,7 +109,7 @@ export class CssRuntimeManager {
   private readonly rulesByQuid: Map<string, Map<string, string>> = new Map();
   private readonly quidRuleOrder = new Map<string, number>();
   private nextRuleOrder = 0;
-  private readonly styleEls = new Map<Document, HTMLStyleElement[]>();
+  private readonly styleHosts = new Map<Document, { host: HTMLElement; mount: Element; styles: HTMLStyleElement[] }>();
   private readonly opaqueStyles: { order: number; text: string }[] = [];
   private atPropManager: PropertyRegistry;
   private keyframeManager: KeyframesRegistry;
@@ -192,27 +192,49 @@ export class CssRuntimeManager {
 
   /** Runtime styles share an infrastructure host, never a CSS parser context. */
   private ensureStyleElements(doc: Document, count: number): HTMLStyleElement[] {
-    let styles = this.styleEls.get(doc) ?? [];
     const mount = doc.head ?? doc.body ?? doc.documentElement;
     if (!mount) throw new Error("CssManager requires a style mount.");
-    let host = styles[0]?.parentElement;
-    if (!host?.isConnected) {
-      host = doc.createElement(CSS_HOST_TAG);
+    let entry = this.styleHosts.get(doc);
+    if (entry === undefined) {
+      const host = doc.createElement(CSS_HOST_TAG);
       host.id = CSS_HOST_ID;
-      mount.appendChild(host);
       mark_runtime_infrastructure(host);
-      styles = [];
+      entry = { host, mount, styles: [] };
+      this.styleHosts.set(doc, entry);
     }
-    while (styles.length > count) styles.pop()!.remove();
+    const { host, styles } = entry;
+    if (!host.isConnected && host.parentNode !== mount) {
+      if (!this.ownsStyleHost(host)) throw new Error("Runtime stylesheet host contains unqualified native material.");
+      entry.mount = mount;
+      mount.appendChild(host);
+    }
+    if (host.parentNode !== entry.mount) throw new Error("Runtime stylesheet host lost its native placement.");
+    while (styles.length > count) {
+      const style = styles[styles.length - 1]!;
+      style.remove();
+      if (style.parentNode != null) throw new Error("Runtime stylesheet carrier release did not finish.");
+      styles.pop();
+    }
     while (styles.length < count) {
       const style = doc.createElement("style");
       if (styles.length === 0) style.id = CSS_STYLE_ID;
-      host.appendChild(style);
       mark_runtime_infrastructure(style);
       styles.push(style);
     }
-    this.styleEls.set(doc, styles);
+    for (const style of styles) {
+      if (style.parentNode == null) host.appendChild(style);
+      if (style.parentNode !== host) throw new Error("Runtime stylesheet carrier lost its native placement.");
+    }
     return styles;
+  }
+
+  /** Qualify the exact runtime carrier without admitting foreign material inside it. */
+  public ownsStyleHost(native: Node): boolean {
+    const doc = native.ownerDocument;
+    const entry = doc === null ? undefined : this.styleHosts.get(doc);
+    return entry?.host === native && native.childNodes.length === entry.styles.length
+      && entry.styles.every((style, index) => native.childNodes[index] === style
+        && Array.from(style.childNodes).every(child => child.nodeType === 3));
   }
 
   private runtimeDocuments(): readonly Document[] {
@@ -284,14 +306,23 @@ export class CssRuntimeManager {
   }
 
   private syncToDom(): void {
-    const carriers = this.renderCarriers();
-    for (const document of this.runtimeDocuments()) {
-      if (carriers.length === 0 && !this.styleEls.has(document)
-        && runtime_has_document_css_binding(this.runtime)) continue;
-      const styles = this.ensureStyleElements(document, Math.max(1, carriers.length));
-      styles.forEach((style, index) => { style.textContent = carriers[index] ?? ""; });
-    }
     this.changed = false;
+    try {
+      const carriers = this.renderCarriers();
+      for (const document of this.runtimeDocuments()) {
+        if (carriers.length === 0 && !this.styleHosts.has(document)
+          && runtime_has_document_css_binding(this.runtime)) continue;
+        const styles = this.ensureStyleElements(document, Math.max(1, carriers.length));
+        styles.forEach((style, index) => {
+          const text = carriers[index] ?? "";
+          if (style.textContent !== text) style.textContent = text;
+          if (style.textContent !== text) throw new Error("Runtime stylesheet publication did not finish.");
+        });
+      }
+    } catch (cause) {
+      this.changed = true;
+      throw cause;
+    }
   }
 
   /**
@@ -308,13 +339,15 @@ export class CssRuntimeManager {
    *
    * @returns An `AnimAdapters<CssAnimScope>` implementation bound to this manager.
    */
-  private makeAnimAdapters(): AnimAdapters<CssAnimScope> {
+  private makeAnimAdapters(assertAvailable?: () => void): AnimAdapters<CssAnimScope> {
     return {
       removeStyleProp: (scope, prop) => {
+        assertAvailable?.();
         for (const quid of scope.quids) this.unsetForQuid(quid, normalize_css_key(prop));
         return scope;
       },
       setStyleProp: (scope, prop, value) => {
+        assertAvailable?.();
         const propCanon = normalize_css_key(prop);
 
         for (const quid of scope.quids) {
@@ -528,12 +561,18 @@ export class CssRuntimeManager {
 
     this.clearQuid(q);
     this.keyframeManager.releaseOwner(q);
-    this.globals_invoke().dropBySelectorFragment(this.selectorForQuid(q));
+    if (this.globalCss.removeOwnedRules(q)) this.markChanged();
+  }
+
+  /** Use the originating subject's ownership for selector-backed rules. */
+  public ownedRulesForQuid(quid: string) {
+    this.globals_invoke();
+    return this.globalCss.ownedRules(quid);
   }
 
   /** Drop selector-backed rules owned by one internal LiveTree CSS handle. */
-  public dropGlobalRulesByPrefix(prefix: string): void {
-    this.globals_invoke().dropByPrefix(prefix);
+  public dropGlobalRulesByPrefix(prefix: string, quid: string): void {
+    this.globals_invoke().dropByPrefix(prefix, quid);
   }
 
   // --- WRITE API (QUID-based) -------------------------------------------
@@ -607,9 +646,9 @@ export class CssRuntimeManager {
    * @param quids The QUIDs that comprise the animation scope.
    * @returns A `CssAnimHandle` that controls animations for that scope.
    */
-  public animForQuids(quids: readonly string[]): CssAnimHandle {
+  public animForQuids(quids: readonly string[], assertAvailable?: () => void): CssAnimHandle {
 
-    const core = apply_animation(this.makeAnimAdapters()); // AnimApiCore<CssAnimScope>
+    const core = apply_animation(this.makeAnimAdapters(assertAvailable)); // AnimApiCore<CssAnimScope>
     const scope: CssAnimScope = { quids };
 
     return bind_anim_api(scope, core); // AnimApi<CssAnimScope>
@@ -702,12 +741,11 @@ export class CssRuntimeManager {
     });
 
     // clear style element if it exists
-    for (const styles of this.styleEls.values()) {
-      const host = styles[0]?.parentElement;
+    for (const { host, styles } of this.styleHosts.values()) {
       for (const style of styles) style.remove();
-      if (host?.childNodes.length === 0) host.remove();
+      if (host.childNodes.length === 0) host.remove();
     }
-    this.styleEls.clear();
+    this.styleHosts.clear();
     this.globals_invoke().clearAll();
   }
 
@@ -719,12 +757,11 @@ export class CssRuntimeManager {
     this.scheduled = false;
     this.changed = false;
     this.runtime.styleDocumentListeners.delete(this.documentListener);
-    for (const styles of this.styleEls.values()) for (const styleEl of styles) {
-      const host = styleEl.parentElement;
-      styleEl.remove();
-      if (host?.childNodes.length === 0) host.remove();
+    for (const { host, styles } of this.styleHosts.values()) {
+      for (const style of styles) style.remove();
+      if (host.childNodes.length === 0) host.remove();
     }
-    this.styleEls.clear();
+    this.styleHosts.clear();
     this.rulesByQuid.clear();
     this.quidRuleOrder.clear();
     this.orderedGlobalDefinitions.clear();
@@ -775,7 +812,7 @@ export class CssRuntimeManager {
    * This is the "force it now" path used by devFlush and (optionally) tests.
    */
   // TODO make private/dev mode
-  public syncNow(): void {
+  public syncNow(force = false): void {
     // cancel any pending scheduled flush to avoid double work
     if (this.rafId !== null && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(this.rafId);
@@ -783,7 +820,7 @@ export class CssRuntimeManager {
     this.rafId = null;
     this.scheduled = false;
     // no-op if nothing changed
-    if (!this.changed) return;
+    if (!this.changed && !force) return;
 
     // perform the actual write
     this.syncToDom();
@@ -798,8 +835,8 @@ export class CssRuntimeManager {
 
   /** Runtime-local CSS facade for LiveTree handles. @internal */
   /** @internal Read runtime-owned declarations directly for selector handles. */
-  public readGlobalDeclarations(key: string): Readonly<Record<string, string>> | undefined {
-    return this.globalCss.declarations(key);
+  public readGlobalDeclarations(key: string, quid: string): Readonly<Record<string, string>> | undefined {
+    return this.globalCss.declarations(key, quid);
   }
 
   public static apiForRuntime(runtime: LiveTreeRuntime): CssGlobalHandle {
