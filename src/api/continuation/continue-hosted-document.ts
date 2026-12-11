@@ -1,12 +1,8 @@
 import { DEFAULT_HOSTED_HTTP_REQUEST_MS } from "../livemap/livemap.hosted-limits.internal.js";
 import { ReceivingDocumentAttachment } from "../livetree/runtime/receiving-document-attachment.js";
 import { IncrementalNativeFailure } from "../../internal/browser-realization/native-effects.js";
-import { collect_subtree_nodes } from "../livetree/utils/subtree-traversal.js";
-import { get_dom_for_node, get_node_for_dom } from "../livetree/utils/node-map-helpers.js";
-import { runtime_for_node, subject_for_tree } from "../livetree/runtime/livetree-runtime.js";
+import { get_node_for_dom } from "../livetree/utils/node-map-helpers.js";
 import { browser_realization_content_target } from "../../internal/browser-realization/browser-realization-dom.js";
-import { lower_browser_attribute_value } from "../../internal/browser-realization/browser-realization-plan.js";
-import { prepare_portable_native_handoff } from "./continuation.portable.js";
 import { capture_startup_dom } from "./continuation.startup-dom.js";
 import type { ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
 import type { InteractionActionDispatcher, InteractionFailure } from "../../types/interaction.types.js";
@@ -22,10 +18,9 @@ import { client_projection_identity_internal } from "../locus/locus.authority-pr
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { is_staged_thenable } from "../livemap/livemap.staged.js";
 import { activate_document_interactions_internal } from "../interactions/interactions.js";
-import { runtime_for_tree } from "../livetree/runtime/livetree-runtime.js";
 import { bind_document_css_tree } from "../livetree/managers/bound-document-css.js";
-import { reflect_existing_document_in_runtime } from "../mirror/mirror.document.js";
-import { adopt_exact_existing_document, type ExactDocumentAdoption } from "./continuation.adopt.js";
+import type { DocumentMirror } from "../mirror/mirror.document.js";
+import type { ExactDocumentAdoption } from "./continuation.adopt.js";
 import {
   reserve_continuation_root,
   activate_continuation_root,
@@ -34,7 +29,6 @@ import {
   validate_interaction_shape,
   schedule_continuation_runtime_activation,
   continuation_document_library_name,
-  capture_continuation_document_root,
 } from "./continuation.common.js";
 import { DocumentContinuationError } from "./continuation.error.js";
 import type { HostedDocumentContinuation } from "./continuation.types.js";
@@ -46,15 +40,6 @@ let startupFaultHook: ((point: HostedStartupPoint, echo: ReturnType<typeof prepa
 /** @internal Deterministic startup fault seam; not a package export. */
 export function set_hosted_startup_fault_hook_for_tests(hook: typeof startupFaultHook): void {
   startupFaultHook = hook;
-}
-
-export async function continue_hosted_document(options: HostedContinuationOptions): Promise<HostedDocumentContinuation> {
-  return continue_hosted_document_internal(options);
-}
-
-/** @internal Lazy package-root composition point. */
-export async function continue_hosted_document_internal(options: HostedContinuationOptions): Promise<HostedDocumentContinuation> {
-  return prepare_hosted_document_internal(options).start();
 }
 
 /** The browser mount owns the transport from acquisition and Echo owns its connection. */
@@ -80,7 +65,21 @@ type PreparedHostedDocument = Readonly<{
 /** Prepare a hosted replica and reserve its exact root without inspecting the DOM. @internal */
 type HostedBrowser = Readonly<{ view: Window; suspend: () => void }>;
 
-export function prepare_hosted_document_internal(options: HostedContinuationOptions, browser?: HostedBrowser): PreparedHostedDocument {
+type HostedProjectedAdoption = Readonly<{
+  adopt: (root: Element, handoff: ReceivingDocumentHandoff) => ExactDocumentAdoption;
+  prepareNative: (adoption: ExactDocumentAdoption, handoff: ReceivingDocumentHandoff, assertCurrent: () => void) =>
+    Readonly<{ apply: () => void; finish: () => void; rollback: () => void }>;
+  attach: (adoption: ExactDocumentAdoption, lifecycle: Readonly<{
+    canRealize: () => boolean;
+    failed: (failure?: IncrementalNativeFailure) => void;
+    qualifyResources: (assertCurrent: () => void) => void;
+  }>) => DocumentMirror;
+}>;
+
+type HostedAdoption = HostedBrowser
+  | Readonly<{ prepareProjected: (selected: ReturnType<typeof resolve_continuation_document>["selected"]) => HostedProjectedAdoption }>;
+
+export function prepare_hosted_document_internal(options: HostedContinuationOptions, mode: HostedAdoption): PreparedHostedDocument {
   if (typeof options !== "object" || options === null) {
     throw new TypeError("Hosted document continuation options must be an object.");
   }
@@ -116,7 +115,8 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
     const handoffOwner = echo_receiving_document_handoff_internal(echo);
     const handoff = handoffOwner.prepare(selectedName);
     const revision = resolved.selected.rev;
-    const canonicalRoot = browser === undefined ? capture_continuation_document_root(resolved.selected) : undefined;
+    const browser = "view" in mode ? mode : undefined;
+    const projected = "prepareProjected" in mode ? mode.prepareProjected(resolved.selected) : undefined;
     const root = options.root;
     const interactions = options.interactions;
     let state: "prepared" | "starting" | "started" | "failed" | "disposed" = "prepared";
@@ -133,7 +133,7 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
         state = "starting";
         const stopLoss = replica.onAttachmentLost((_reason, cause) => cancel(cause));
         return start_hosted_document({
-          prepared: replica, resolved, revision, canonicalRoot, root, interactions, releaseRoot, handoffOwner, handoff,
+          prepared: replica, resolved, revision, projected, root, interactions, releaseRoot, handoffOwner, handoff,
           browser, cancel,
           assertStarting,
           async waitFor(operation) {
@@ -175,7 +175,7 @@ type HostedStart = Readonly<{
   prepared: ReturnType<typeof prepare_echo_replica_internal>;
   resolved: ReturnType<typeof resolve_continuation_document>;
   revision: number;
-  canonicalRoot: HsonNode | undefined;
+  projected: HostedProjectedAdoption | undefined;
   root: Element;
   interactions: HostedContinuationOptions["interactions"];
   releaseRoot: () => void;
@@ -189,15 +189,15 @@ type HostedStart = Readonly<{
 }>;
 
 async function start_hosted_document(context: HostedStart): Promise<HostedDocumentContinuation> {
-  const { prepared, resolved, revision, canonicalRoot, root, interactions, releaseRoot, handoffOwner, handoff,
+  const { prepared, resolved, revision, projected, root, interactions, releaseRoot, handoffOwner, handoff,
     assertStarting, waitFor, browser } = context;
   const echo = prepared.echo;
   let adoption: ExactDocumentAdoption | undefined;
   let direct: ReceivingDocumentAttachment | undefined;
-  let reflect: ReturnType<typeof reflect_existing_document_in_runtime> | undefined;
+  let reflect: DocumentMirror | undefined;
   let disposeInteractions: (() => void) | undefined;
   let disposeCssBinding: ((preserve?: boolean) => void) | undefined;
-  let nativeHandoff: ReturnType<typeof prepare_portable_native_handoff> | undefined;
+  let nativeHandoff: ReturnType<HostedProjectedAdoption["prepareNative"]> | undefined;
   let restoreDom: (() => void) | undefined;
   let stopActivation: (() => void) | undefined;
   let stopTerminal: (() => void) | undefined;
@@ -273,33 +273,19 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   };
   const onRealizationFailure = (failure?: IncrementalNativeFailure): void => {
     nativeFailure = failure;
-    if (!published || closing || browser === undefined) return;
-    if (direct !== undefined) {
-      if (failure?.verifiedPrior !== true || prepared.grantInvalidated()) {
-        try { conceal(); } catch (cause) {
-          direct.failedRecovery(cause);
-          closeBrowserMount();
-          return;
-        }
+    if (!published || closing || direct === undefined) return;
+    if (failure?.verifiedPrior !== true || prepared.grantInvalidated()) {
+      try { conceal(); } catch (cause) {
+        direct.failedRecovery(cause);
+        closeBrowserMount();
+        return;
       }
-      if (recoveringNative) return;
-      recoveringNative = true;
-      queueMicrotask(() => {
-        try { if (!closing && direct?.status === "failed") conceal(); }
-        finally { void recoverNative().catch(cause => globalThis.reportError?.(cause)); }
-      });
-      return;
     }
-    if (disposeInteractions !== undefined) {
-      // Keep this release reachable for a later withdrawal if native cleanup fails.
-      const release = disposeInteractions;
-      queueMicrotask(() => { try { release(); } catch { /* Disposal will retry pending releases. */ } });
-    }
-    if (failure?.verifiedPrior !== true || prepared.grantInvalidated()) conceal();
-    else queueMicrotask(() => {
-      if (!closing) {
-        try { conceal(); } catch (cause) { globalThis.reportError?.(cause); }
-      }
+    if (recoveringNative) return;
+    recoveringNative = true;
+    queueMicrotask(() => {
+      try { if (!closing && direct?.status === "failed") conceal(); }
+      finally { void recoverNative().catch(cause => globalThis.reportError?.(cause)); }
     });
   };
   const hide = (event: PageTransitionEvent): void => {
@@ -331,8 +317,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     closing = true;
     clearTimeout(recoveryDeadline);
     withdrawn ||= prepared.grantInvalidated();
-    // A lifecycle signal can arrive in a native reaction during Mirror's
-    // current transaction. Fence Events now, then release at its boundary.
+    // A lifecycle signal can arrive during native placement.
+    // Fence Events now and release ownership after the apply unwinds.
     queueMicrotask(() => {
       try { disposeMount(); }
       catch (cause) {
@@ -342,30 +328,15 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     });
   }
   function prepareWithdrawal(): () => void {
-    const runtime = reflect === undefined ? undefined : runtime_for_tree(reflect.tree);
     const managed = new Set<Node>([...admittedTopLevel, ...direct?.ownedNative().filter(node => node !== root) ?? []]);
-    for (const child of direct === undefined ? Array.from(root.childNodes) : []) {
-      const subject = get_node_for_dom(child);
-      if (subject !== undefined && runtime_for_node(subject) === runtime) managed.add(child);
-    }
     const attrs = new Set(direct?.ownedRootAttributes() ?? initialRootAttrs);
     if (!published) for (const name of initialRootAttrs) attrs.add(name);
-    const rootSubject = reflect === undefined || direct !== undefined ? undefined : subject_for_tree(reflect.tree);
-    if (rootSubject !== undefined) for (const subject of collect_subtree_nodes(rootSubject, "pre")) {
-      const native = get_dom_for_node(subject);
-      if (native !== undefined && native !== root && native.isConnected
-        && get_node_for_dom(native) === subject && runtime_for_node(subject) === runtime) managed.add(native);
-    }
     for (const [node, subject] of nativeFailure?.unresolvedNative?.nodes ?? []) {
       const owner = get_node_for_dom(node);
       if (owner === undefined || owner === subject) managed.add(node);
     }
     for (const node of nativeFailure?.unresolvedNative?.nativeOnly ?? []) {
       if (get_node_for_dom(node) === undefined) managed.add(node);
-    }
-    for (const [name, value] of Object.entries(rootSubject?.$_attrs ?? {})) {
-      const lowered = lower_browser_attribute_value(name, value, "html");
-      if (lowered !== undefined) attrs.add(lowered.name);
     }
     const preparedOwners = new WeakMap<Node, WeakRef<HsonNode>>();
     if (direct !== undefined) for (const native of managed) {
@@ -383,9 +354,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
         attempt(() => {
           const owns = (candidate: Node): boolean => {
             const subject = get_node_for_dom(candidate);
-            if (subject !== undefined && (direct === undefined ? runtime_for_node(subject) !== runtime
-              : preparedOwners.get(candidate)?.deref() !== subject)) return false;
-            if (direct === undefined) return true;
+            if (subject !== undefined && preparedOwners.get(candidate)?.deref() !== subject) return false;
             const target = candidate.nodeType === 1 ? browser_realization_content_target(candidate as Element) : candidate;
             return Array.from(target.childNodes).every(owns);
           };
@@ -416,11 +385,9 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   }
   function disposeMount(): void {
     if (disposing || cleanup?.length === 0) return;
-    if (browser !== undefined && published && !closing && (reflect?.status === "replacing"
-      || (reflect?.status === "active" && (direct === undefined
-        ? reflect.sourceRevision !== resolved.selected.rev : !direct.hasCurrentRealization())))) {
-      // Mirror still owns its in-flight graph reservation. Fence use and
-      // conceal now, then release runtime ownership after the apply unwinds.
+    if (published && !closing && (direct?.status === "replacing"
+      || (direct?.status === "active" && !direct.hasCurrentRealization()))) {
+      // Reentrant disposal fences the in-flight apply before releasing ownership.
       closeBrowserMount();
       conceal();
       return;
@@ -432,21 +399,17 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     const failures: unknown[] = [];
     try {
       if (cleanup === undefined) {
-        const canLeaveStatic = browser !== undefined && !withdrawn && reflect?.status === "active"
-          && (direct?.hasCurrentRealization() ?? reflect.sourceRevision === resolved.selected.rev);
+        const canLeaveStatic = !withdrawn && direct?.hasCurrentRealization() === true;
         cleanup = [];
         if (browser !== undefined && !withdrawn && !canLeaveStatic) cleanup.push(conceal);
         cleanup.push(releaseBrowserObservers, () => stopActivation?.(), () => disposeInteractions?.(),
           () => disposeCssBinding?.(canLeaveStatic));
         if (browser !== undefined && withdrawn) {
-          // Capture exact ownership before dropping Mirror or adoption mappings.
+          // Capture exact ownership before dropping native correspondence.
           cleanup.push(() => { withdrawal ??= prepareWithdrawal(); withdrawal(); });
         }
         cleanup.push(() => reflect?.dispose());
-        if (browser !== undefined) {
-        if (direct === undefined) cleanup.push(() => adoption?.releaseNative(reflect?.tree));
-        cleanup.push(echo.dispose);
-      }
+        if (browser !== undefined) cleanup.push(echo.dispose);
       }
       cleanup = cleanup.filter(run => {
         try { run(); return false; } catch (cause) { failures.push(cause); return true; }
@@ -480,14 +443,14 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     };
     try {
       assertHandoff();
-      if (canonicalRoot === undefined) {
+      if (projected === undefined) {
         direct = new ReceivingDocumentAttachment(internal_livemap_aggregate_authority(resolved.aggregate),
           handoff.libraryName, resolved.selected, root, { canRealize, canInvoke: canDispatch, canRead: () => !prepared.grantInvalidated(), initialAdoption: () => !published,
             ownsCssCarrier: node => ownsCssCarrier?.(node) === true,
             qualifyResources, failed: onRealizationFailure, reveal });
         adoption = direct.adopt(handoff, assertHandoff);
         reflect = direct;
-      } else adoption = adopt_exact_existing_document(canonicalRoot, root, handoff.portableCss, { quads: handoff.quads });
+      } else adoption = projected.adopt(root, handoff);
       startupFaultHook?.("adopted", echo);
       assertHandoff();
       if (resolved.selected.rev !== revision) {
@@ -497,9 +460,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       throw new DocumentContinuationError("adopt", cause);
     }
     try {
-      if (direct === undefined) nativeHandoff = prepare_portable_native_handoff(adoption, {
-        portableCss: handoff.portableCss, receivingCss: handoff.receivingCss, assertCurrent: assertHandoff,
-      });
+      nativeHandoff = projected?.prepareNative(adoption, handoff, assertHandoff);
       nativeHandoff?.apply();
       startupFaultHook?.("native", echo);
       assertHandoff();
@@ -507,13 +468,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       throw new DocumentContinuationError("adopt", cause);
     }
     try {
-      reflect ??= reflect_existing_document_in_runtime(
-        resolved.selected,
-        adoption.tree,
-        runtime_for_tree(adoption.tree),
-        { canRealize, failed: onRealizationFailure, ownTreeCallbacks: browser !== undefined, qualifyResources },
-      );
-      if (reflect.status !== "active" || reflect.sourceRevision !== revision) {
+      reflect ??= projected?.attach(adoption, { canRealize, failed: onRealizationFailure, qualifyResources });
+      if (reflect?.status !== "active" || reflect.sourceRevision !== revision) {
         throw new Error("Mirror did not establish exact correspondence at the captured revision.");
       }
     } catch (cause) {

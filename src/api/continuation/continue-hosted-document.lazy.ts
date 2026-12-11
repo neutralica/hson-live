@@ -20,6 +20,6 @@ export type HostedContinuationOptions = EchoReplicaOptions & Readonly<{
 }>;
 
 export async function continue_hosted_document(options: HostedContinuationOptions): Promise<HostedDocumentContinuation> {
-  const implementation = await import("./continue-hosted-document.js");
-  return implementation.continue_hosted_document_internal(options);
+  const { prepare_explicit_hosted_document } = await import("./continue-hosted-document.explicit.js");
+  return prepare_explicit_hosted_document(options).start();
 }

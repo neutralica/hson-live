@@ -16,7 +16,8 @@ import type { LocusRequestedProjection } from "../src/types/locus.projection.typ
 import { get_node_for_el } from "../src/api/livetree/utils/node-map-helpers.ts";
 import { runtime_for_tree, runtime_owns_document, subject_for_tree } from "../src/api/livetree/runtime/livetree-runtime.ts";
 import { document_binding_for_node } from "../src/api/livetree/lifecycle/document-binding-state.js";
-import { prepare_hosted_document_internal, set_hosted_startup_fault_hook_for_tests } from "../src/api/continuation/continue-hosted-document.ts";
+import { prepare_hosted_document_internal as prepare_browser_hosted_document, set_hosted_startup_fault_hook_for_tests } from "../src/api/continuation/continue-hosted-document.ts";
+import { prepare_explicit_hosted_document as prepare_hosted_document_internal } from "../src/api/continuation/continue-hosted-document.explicit.ts";
 import { set_document_adoption_fault_hook_for_tests } from "../src/api/continuation/continuation.adopt.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_portable_aggregate_commit } from "../src/api/livemap/livemap.hosted.ts";
@@ -71,7 +72,7 @@ async function checkAcceptance() {
     const { root, body, button } = native_button_page();
     try {
       const session = await locus.session.create({ libraries: ["page"] });
-      const mounted = await prepare_hosted_document_internal({
+      const mounted = await prepare_browser_hosted_document({
         now: session.now({ html: "page" }), credential: session.credential!, transport, root: root as unknown as Element,
       }, { view: view as unknown as Window, suspend() {} }).start();
       const otherRoot = native_button_page().root as unknown as Element;
