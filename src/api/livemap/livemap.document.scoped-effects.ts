@@ -13,16 +13,16 @@ import type { LiveMapCssOp, LiveMapDocumentPath } from "../../types/livemap.type
 import type { DocumentCompositionStyle } from "./livemap.document.composition.js";
 import { document_scoped_quads_equal, materialize_document_scoped_record, prepare_scoped_graph_operation, retain_document_scoped_operation, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { assert_runtime_scoped_stylesheet, borrow_document_scoped_library, portable_scoped_graph, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import { assert_runtime_scoped_stylesheet, borrow_document_scoped_library, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { decode_document_scoped_quads, DOCUMENT_SCOPED_QUAD_LIMITS, scoped_disposable_subject_label, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
-import { append_document_path, resolve_document_path, compare_document_paths, document_path_effect_for_graph_operation, document_path_is_prefix, transform_document_path, validate_document_path } from "./livemap.document.path.js";
+import { append_document_path, resolve_document_path, compare_document_paths, document_path_effect_for_graph_operation, document_path_is_prefix, map_document_operation_path, validate_document_path } from "./livemap.document.path.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
 import { canonical_graph_equal } from "./livemap.document.install.js";
 import { replace_livemap_document_identity_overlay_effects, livemap_document_identity_overlay_equal, livemap_document_identity_quids } from "./livemap.document.identity.js";
 import { stage_livemap_identity_epoch } from "./livemap.identity-epoch.js";
 import { encode_scoped_effect_graph_operation, decode_scoped_effect_graph_operation, HOSTED_MAX_OPERATIONS } from "./livemap.hosted.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "./livemap.hosted-limits.internal.js";
-import { encode_exact_hson_value } from "./livemap.document.view-state-codec.js";
+import { encode_qualified_document_fingerprint_graph } from "./livemap.document.view-state-codec.js";
 
 type BindingEffect = Readonly<{ owner: LiveMapDocumentPath | null; binding: ScopedQuadBindingRecord }>;
 type StyleEffect = Readonly<{ css: PortableDocumentStylesheetRecord; subjects: DocumentScopedQuadRecord["subjects"] }>;
@@ -52,27 +52,20 @@ const sortScopes = (items: readonly ScopedQuadOccurrenceRecord[]) => [...items].
 
 /** Alpha-normalize only disposable CSS labels. Authored namespace names are untouched. */
 function fingerprint(value: PortableDocumentScopedLibrary): string {
-  // Digest-only tokens never enter a transport record. Preserve existing replay hashes.
+  return sha256_sync(key({ graph: encode_qualified_document_fingerprint_graph(value.root), ...fingerprint_companions(value) }));
+}
+
+function fingerprint_companions(value: PortableDocumentScopedLibrary) {
   const names = new Map(value.scopes.subjects.map((subject, index) => [subject.name, `_${index.toString(36).padStart(9, "0")}`]));
-  return sha256_sync(key({ graph: encode_exact_hson_value(value.root), document: value.scopes.document,
-    occurrences: value.scopes.occurrences, subjects: value.scopes.subjects.map(s => s.path),
-    css: remap_portable_document_css_identities(value.css, names) }));
+  return { document: value.scopes.document, occurrences: value.scopes.occurrences,
+    subjects: value.scopes.subjects.map(s => s.path), css: remap_portable_document_css_identities(value.css, names) };
 }
 
 /** Canonical graph movement; replacement survival is precisely the existing
  * private relative lineage, never a synthetic label or a caller QUID claim. */
 function movePath(path: LiveMapDocumentPath, operation: DocumentGraphOp, subject: boolean): LiveMapDocumentPath | undefined {
-  const effect = document_path_effect_for_graph_operation(operation);
-  if (effect === undefined) return path;
-  const result = transform_document_path(path, effect);
-  if (result.kind === "unchanged" || result.kind === "moved") return result.path;
-  if (result.kind === "invalid") fail();
-  if (subject && operation.op === "replace-content") {
-    const base = [...operation.target.path, operation.index];
-    const survivor = operation.lineage?.find(entry => same([...base, ...entry.source], path));
-    if (survivor !== undefined) return validate_document_path([...base, ...survivor.destination]);
-  }
-  return undefined;
+  return map_document_operation_path(path, document_path_effect_for_graph_operation(operation),
+    subject && operation.op === "replace-content" ? operation.lineage : undefined);
 }
 
 /** Pure coordinate projection shared by evidence capture and preflight. It does
@@ -138,7 +131,7 @@ export function capture_document_scoped_effect(before: PreparedDocumentScopedLib
     retired: baseline.retired, removed: baseline.removed, created, added, styles: stylesForStep(styles, next) };
   // Exercise the receiving semantics now, not against some later live state.
   const verified = project_graph_companions(a, result, operation, b.root);
-  if (fingerprint(verified) !== result.after) fail();
+  if (!same(fingerprint_companions(verified), fingerprint_companions(b))) fail();
   return freeze(result);
 }
 
@@ -253,7 +246,7 @@ function project_graph_companions(before: PortableDocumentScopedLibrary, effect:
  * returned/published on failure. This is an unpublished candidate computation,
  * not a transport receipt or cross-message replay/durability authority. @internal */
 export function replay_document_scoped_effects(before: PreparedDocumentScopedLibrary, input: unknown,
-  authority: DocumentScopedIdentityAuthority, validateRoot: (root: PreparedDocumentScopedLibrary["root"]) => void, startOrdinal = 0): PreparedDocumentScopedLibrary {
+  authority: DocumentScopedIdentityAuthority, validateRoot?: (root: PreparedDocumentScopedLibrary["root"]) => void, startOrdinal = 0): PreparedDocumentScopedLibrary {
   authority.assertCurrent();
   const effects = validate_document_scoped_effects(input, startOrdinal);
   let portable = borrow_document_scoped_library(before);
@@ -270,7 +263,7 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
       if (planned === undefined) fail();
       root = planned.root;
       overlay = planned.overlay;
-      portable = project_graph_companions(portable, effect, operation, portable_scoped_graph(root));
+      portable = project_graph_companions(portable, effect, operation, root);
     }
     digest = fingerprint(portable);
     if (digest !== effect.after) fail();
@@ -279,7 +272,8 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
   });
   // Match the owning aggregate boundary: schema constrains the completed
   // transaction, not temporary graphs between two valid ordered operations.
-  validateRoot(portable.root); authority.assertCurrent();
+  if (validateRoot !== undefined) validateRoot(clone_hson_graph_without_quids(portable.root));
+  authority.assertCurrent();
   // Labels are excluded from issuance even when independently renamed on wire.
   const foreign = new Set(effects.flatMap(effect => effect.styles.flatMap(style => style.subjects.map(s => s.name.slice(1)))));
   let current = before, changed = false;
@@ -375,7 +369,7 @@ export function capture_document_scoped_css_effect(before: PreparedDocumentScope
   const a = borrow_document_scoped_library(before), b = borrow_document_scoped_library(next);
   const effect: DocumentScopedEffect = { ordinal, before: fingerprint(a), after: fingerprint(b), graph: JSON.stringify(portable),
     retired: [], removed: [], created: [], added: [], styles };
-  if (fingerprint(applyPortableCss(a, effect, portable)) !== effect.after) fail();
+  if (!same(fingerprint_companions(applyPortableCss(a, effect, portable)), fingerprint_companions(b))) fail();
   return freeze(effect);
 }
 

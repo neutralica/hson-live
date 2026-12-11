@@ -1,8 +1,7 @@
 import type { HsonNode } from "../../core/types.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
-import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
-import { encode_exact_hson_value } from "./livemap.document.view-state-codec.js";
+import { encode_qualified_document_fingerprint_graph } from "./livemap.document.view-state-codec.js";
 import { decode_scoped_effect_graph_operation, HOSTED_MAX_OPERATIONS } from "./livemap.hosted.js";
 import { assert_portable_document_css_correspondence, decode_document_quad_records, decode_document_quads, document_quad_disposition } from "./livemap.document.quad.js";
 import { document_css_subject_identities, remap_portable_document_css_identities } from "../../internal/css/css-identity-translation.js";
@@ -46,9 +45,8 @@ export function canonical_flat_correspondence(root: HsonNode, css: PortableDocum
     subjects: subjects.map(s => ({ ...s, name: names.get(s.name) ?? s.name })).sort((a, b) => a.name < b.name ? -1 : 1) };
 }
 
-export function flat_document_fingerprint(root: HsonNode, css: PortableDocumentStylesheetRecord, subjects?: PortableDocumentQuads): string {
-  return sha256_sync(JSON.stringify({ graph: encode_exact_hson_value(clone_hson_graph_without_quids(root)),
-    ...canonical_flat_correspondence(root, css, subjects) }));
+export function flat_document_fingerprint(root: HsonNode, correspondence: ReturnType<typeof canonical_flat_correspondence>): string {
+  return sha256_sync(JSON.stringify({ graph: encode_qualified_document_fingerprint_graph(root), ...correspondence }));
 }
 
 /** Envelope validation precedes candidate planning; graph-qualified validation

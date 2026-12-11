@@ -84,6 +84,7 @@ type ExactValuePayload = Readonly<{
 
 type Budget = {
   nodes: number;
+  portableDocument?: boolean;
 };
 
 /** @internal Encode one validated document capture as deterministic compact Hson data. */
@@ -200,13 +201,20 @@ export function encode_exact_hson_value(
   return encode_exact_hson_value_representation(value, limits);
 }
 
+/** Current-wire fingerprint of an already qualified LiveMap Document. Apply
+ * its portable field projection within the bounded exact representation walk. */
+export function encode_qualified_document_fingerprint_graph(root: HsonNode): string {
+  return encode_exact_hson_value_representation(root, codec_limits(), true);
+}
+
 function encode_exact_hson_value_representation(
   value: HsonNode | Primitive,
   limits: CodecLimits,
+  portableDocument = false,
 ): string {
   const payloadValue: ExactValuePayload = {
     valueKind: "canonical-graph-content",
-    value: encode_value(value, 1, { nodes: 0 }, limits),
+    value: encode_value(value, 1, { nodes: 0, portableDocument }, limits),
   };
   let payload: string;
   try {
@@ -338,6 +346,14 @@ function encode_bag(
       "VIEW_STATE_SNAPSHOT_GRAPH_INVALID",
       "View-state snapshot graph contains an invalid field bag.",
     );
+  }
+  if (budget.portableDocument) {
+    // clone_hson_graph_without_quids historically elides empty node bags.
+    if (key === "$_meta" && Object.hasOwn(value, "quid")) {
+      const { quid, ...portable } = value;
+      value = portable;
+    }
+    if (Object.keys(value).length === 0) return { presence: "absent" };
   }
   assert_depth(depth, limits);
   return { presence: "present", entries: encode_entries(value, depth + 1, budget, limits) };

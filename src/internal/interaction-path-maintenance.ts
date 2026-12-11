@@ -15,7 +15,8 @@ import {
   document_path_effect_for_graph_operation,
   document_path_is_prefix,
   resolve_document_path,
-  transform_document_path,
+  map_document_operation_path,
+  document_path_equal,
   validate_document_path,
 } from "../api/livemap/livemap.document.path.js";
 
@@ -80,6 +81,8 @@ export function rewrite_interaction_subjects(
 ): OrderedProjectedValue | undefined {
   const effect = document_path_effect_for_graph_operation(operation);
   if (effect === undefined || !Array.isArray(descriptors)) return undefined;
+  const replacementSlot = operation.op === "replace-content" && operation.lineage !== undefined
+      ? append_document_path(operation.target.path, operation.index) : undefined;
   let changed = false;
   const next: OrderedProjectedValue[] = [];
   for (const entry of descriptors) {
@@ -100,30 +103,14 @@ export function rewrite_interaction_subjects(
       continue;
     }
     const priorQuid = beforeOverlay.quidAtPath(path);
-    let continuedPath = priorQuid === undefined ? undefined : afterOverlay.pathForQuid(priorQuid);
-    if (operation.op === "replace-content" && operation.lineage !== undefined) {
-      const scope = append_document_path(operation.target.path, operation.index);
-      if (document_path_is_prefix(scope, path)) {
-        const relative = path.slice(scope.length);
-        const match = operation.lineage.find(({ source }) =>
-          source.length === relative.length && source.every((part, index) => part === relative[index]));
-        continuedPath = match === undefined
-          ? undefined
-          : validate_document_path([...scope, ...match.destination]);
-      }
-    }
-    const transformed = transform_document_path(path, effect);
-    if (transformed.kind === "invalid") throw new TypeError(transformed.reason);
-    const targetPath = continuedPath ?? (transformed.kind === "retired" ? undefined : transformed.path);
+    const exact = priorQuid === undefined ? undefined : afterOverlay.pathForQuid(priorQuid);
+    const mapped = map_document_operation_path(path, effect, operation.op === "replace-content" ? operation.lineage : undefined);
+    const targetPath = replacementSlot !== undefined && document_path_is_prefix(replacementSlot, path) ? mapped : exact ?? mapped;
     if (targetPath === undefined) {
       changed = true;
       continue;
     }
-    if (transformed.kind === "unchanged" && continuedPath === undefined) {
-      next.push(entry);
-      continue;
-    }
-    if (targetPath.length === path.length && targetPath.every((part, index) => part === path[index])) {
+    if (document_path_equal(targetPath, path)) {
       next.push(entry);
       continue;
     }

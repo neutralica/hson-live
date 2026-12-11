@@ -7,8 +7,8 @@ import type { LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import type { DocumentGraphOp, DocumentReplacementLineage } from "./livemap.document.lineage.js";
 import {
-  append_document_path, document_path_effect_for_graph_operation, document_path_equal,
-  parent_document_path, resolve_document_path, transform_document_path,
+  append_document_path, document_path_effect_for_graph_operation, map_document_operation_path,
+  parent_document_path, resolve_document_path,
   validate_document_path, type LiveMapDocumentPathEffect,
 } from "./livemap.document.path.js";
 import type { HostedAuthorityFence, HostedRegistryBinding } from "./livemap.hosted.js";
@@ -152,30 +152,8 @@ export function receiving_graph_step(index: number, operation: DocumentGraphOp, 
   return Object.freeze({ index, effect, lineage, owners: Object.freeze(owners) });
 }
 
-function inverse_effect(effect: LiveMapDocumentPathEffect): LiveMapDocumentPathEffect {
-  switch (effect.kind) {
-    case "insert": return { ...effect, kind: "delete" };
-    case "delete": return { ...effect, kind: "insert" };
-    case "move": return { ...effect, from: effect.to, to: effect.from };
-    default: return effect;
-  }
-}
-
 export function map_receiving_step_path(path: LiveMapDocumentPath, step: ReceivingGraphStep, reverse: boolean): LiveMapDocumentPath | undefined {
-  if (step.effect === undefined) return path;
-  const effect = reverse ? inverse_effect(step.effect) : step.effect;
-  const result = transform_document_path(path, effect);
-  if (result.kind === "unchanged" || result.kind === "moved") return result.path;
-  if (result.kind === "retired" && effect.kind === "replace") {
-    const slot = append_document_path(effect.parent, effect.index);
-    const relative = validate_document_path(path.slice(slot.length));
-    for (const { source, destination } of step.lineage ?? []) {
-      if (document_path_equal(relative, reverse ? destination : source)) {
-        return validate_document_path([...slot, ...(reverse ? source : destination)]);
-      }
-    }
-  }
-  return undefined;
+  return map_document_operation_path(path, step.effect, step.lineage, reverse);
 }
 
 /** Compact correspondence of canonical occurrences, including unaddressed carriers and primitive slots.

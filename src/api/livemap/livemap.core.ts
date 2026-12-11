@@ -99,6 +99,7 @@ import { LiveMapDocumentPathError, document_path_effect_for_graph_operation, doc
 import { livemap_document_identity_quid_unavailable } from "./livemap.document.registration.js";
 import {
   clone_live_root,
+  replace_live_path_from_projected,
   overwrite_hson_node,
   project_live_path,
   snap_live_path,
@@ -179,7 +180,7 @@ import {
 import {
   livemap_projected_operation_equal,
 } from "./livemap.transport.js";
-import { type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
+import { materialize_livemap_projected_op, type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import { aggregate_write_ops, plan_write_ops, write_op_from_projected_effect, must_core_array_value, type LiveMapCoreWriteOp, type LiveMapPlannedOps } from "./livemap.data-planner.js";
 
 // Shared empty input keeps unrelated local preparations free of receiving scratch.
@@ -1290,7 +1291,7 @@ function make_livemap_registry_engine(
         const state = require_library(identity);
         if (state.mode !== "document" || state.documentScopes !== undefined) throw new Error("Flat replay requires never-scoped document ownership.");
         const before = portable_quads(state);
-        if (flat_document_fingerprint(state.root, before.css!, before.quads) !== effect.before) throw new Error("Stale flat document correspondence.");
+        if (flat_document_fingerprint(state.root, canonical_flat_correspondence(state.root, before.css!, before.quads)) !== effect.before) throw new Error("Stale flat document correspondence.");
       });
     }
     // Plan Parts once against the installed baseline, so earlier Document
@@ -1490,7 +1491,7 @@ function make_livemap_registry_engine(
       let next: PreparedDocumentScopedLibrary;
       if (receiving !== undefined) {
         // Schema validates the complete transaction below.
-        next = replay_document_scoped_effects(before, encode_document_scoped_effects([receiving]), scopedAuthority, () => {}, ordinal);
+        next = replay_document_scoped_effects(before, encode_document_scoped_effects([receiving]), scopedAuthority, undefined, ordinal);
       } else if (write.kind === "css") {
         const cssOperation = canonical_portable_document_css_op(write.operation);
         if (!capturePublication) localCss = describe_local_scoped_css_operation(before, cssOperation);
@@ -1587,6 +1588,18 @@ function make_livemap_registry_engine(
             throw new Error("Transactional Hson system state cannot own graph identity.");
           }
           if (write.kind === "replay-data") {
+            if (receivingRevision !== undefined && receivingProvenance?.get(write)?.projected !== undefined) {
+              // The shared operation was checked against the authority partition.
+              // Install its derived replacement in the independent composed graph.
+              const composed = write.operation;
+              if (composed.kind !== "replace") throw new Error("Missing composed Event replacement.");
+              const edit = replace_live_path_from_projected(candidate.root, composed.path, composed.next);
+              must_replay_value(composed.path, composed.prev, edit.prev, operationIndex);
+              if (!edit.changed) throw new LiveMapReplayInputError("Unchanged composed Event operation.",
+                operationIndex, "UNCHANGED_STAGED_OPERATION");
+              append({ target, operation: materialize_livemap_projected_op(composed), projected: composed });
+              continue;
+            }
             const { planned } = plan_received_data_operation(candidate.root, write.operation, operationIndex);
             emit_data(planned, () => target);
             continue;
@@ -1875,7 +1888,7 @@ function make_livemap_registry_engine(
         if (!is_aggregate_document_candidate(candidate)) throw new Error("Flat effect requires a document.");
         const final = canonical_flat_correspondence(candidate.root, effect.css, effect.subjects);
         if (JSON.stringify(final) !== JSON.stringify({ css: effect.css, subjects: effect.subjects })
-          || flat_document_fingerprint(candidate.root, effect.css, effect.subjects) !== effect.after) throw new Error("Invalid final flat correspondence.");
+          || flat_document_fingerprint(candidate.root, final) !== effect.after) throw new Error("Invalid final flat correspondence.");
         const authored = [...(retain_document_quad_bindings(candidate.library.documentQuads, candidate.overlay)?.byName ?? [])]
           .map(([name, quid]) => ({ name, path: candidate.overlay.pathForQuid(quid)! })).sort((a,b) => a.name < b.name ? -1 : 1);
         if (JSON.stringify(authored) !== JSON.stringify(effect.subjects.filter(s => document_quad_disposition(s) === "authored"))) throw new Error("Flat replay cannot introduce or reassign authored QUADs.");
@@ -1978,7 +1991,7 @@ function make_livemap_registry_engine(
       if (is_aggregate_document_candidate(candidate)) {
         const scoped = scopedCandidates?.get(candidate.library.identity);
         if (scoped !== undefined) seal_scoped_candidate(scoped, candidate.operations);
-        else if (candidate.library.hsonSchema !== undefined) {
+        else if (!receivingFlat.has(candidate.library.identity) && candidate.library.hsonSchema !== undefined) {
           must_hson_schema_root(candidate.library.hsonSchema, candidate.root);
         }
       } else {
@@ -2152,17 +2165,25 @@ function make_livemap_registry_engine(
         // Received correspondence still has to reproduce an accepted effect.
         if (index < 0 && !receivingFlat.has(state.identity)) continue;
         if (hostedIncremental && !receivingFlat.has(state.identity)) throw new Error("Hosted incremental subject-owned CSS requires authenticated flat correspondence.");
-        const previous = require_library(state.identity), before = portable_quads(previous);
         const graphs = operations.filter(entry => entry.target.domain === "application" && entry.target.library === state.identity)
           .flatMap(entry => "domain" in entry.operation && entry.operation.domain === "graph" && entry.operation.op !== "ensure-quid"
             ? [encode_scoped_effect_graph_operation(entry.operation)] : []);
-        const effect: DocumentFlatEffect = { kind: "flat", before: flat_document_fingerprint(previous.root, before.css!, before.quads),
-          after: flat_document_fingerprint(state.root, final.css!, final.quads), graphs,
-          ...canonical_flat_correspondence(state.root, final.css!, final.quads) };
-        const received = receivingFlat.get(state.identity);
-        if (received !== undefined) with_livemap_replay_operation_index(receivingProvenance?.get(received)?.operationIndex, () => {
-          if (JSON.stringify(effect) !== JSON.stringify(received)) throw new Error("Flat replay does not reproduce accepted transaction effects.");
-        });
+        const correspondence = canonical_flat_correspondence(state.root, final.css!, final.quads);
+        let effect = receivingFlat.get(state.identity);
+        if (effect === undefined) {
+          const previous = require_library(state.identity), before = portable_quads(previous);
+          effect = { kind: "flat", before: flat_document_fingerprint(previous.root, canonical_flat_correspondence(previous.root, before.css!, before.quads)),
+            after: flat_document_fingerprint(state.root, correspondence), graphs, ...correspondence };
+        } else {
+          // Both graph commitments already matched. Authenticate what actually
+          // survived operation normalization and local CSS identity binding.
+          const received = effect;
+          with_livemap_replay_operation_index(receivingProvenance?.get(received)?.operationIndex, () => {
+            if (JSON.stringify({ kind: "flat", before: received.before, after: received.after, graphs, ...correspondence }) !== JSON.stringify(received)) {
+              throw new Error("Flat replay does not reproduce accepted transaction effects.");
+            }
+          });
+        }
         if (index < 0) throw new Error("Flat correspondence requires an accepted document operation.");
         if (capturePublication) (publicationEffects ??= new Map()).set(index, { flat: effect });
       }
@@ -2286,6 +2307,13 @@ function make_livemap_registry_engine(
             receiving.checkGrant, receiving.delivery, { composition: nextComposition, mapRevision: commit.rev });
         }
         const observedDocuments = capture_observed_documents(afterStates);
+        // Observation preparation and the acceptance hook may reenter. Recheck
+        // the exact authority and local claims before the first installed write.
+        assertPreparationCurrent();
+        receiving?.checkGrant();
+        if (constructionClaims.some(({ library, quid }) => livemap_document_identity_quid_unavailable(library, quid))) {
+          throw new Error("A reserved Document identity became unavailable before installation.");
+        }
 
         if (resetsIdentityEpoch) mapIdentityEpoch.replace(afterActive.keys());
         else mapIdentityEpoch.install(nextLedger!);
@@ -3898,7 +3926,7 @@ function make_livemap_registry_engine(
     const managementOwner = transitionController.managedExecutionOwner();
     const checkManagement = managementOwner === undefined ? undefined
       : transitionController.captureManagementFence(managementOwner);
-    const assertManagementCurrent = () => { checkManagement?.(); assertAcceptance?.(); };
+    const assertManagementCurrent = () => { checkManagement?.(); assertAcceptance?.(); checkManagement?.(); };
     const composition = clientComposition;
     if (composition === undefined || managementOwner === undefined || managementOwner !== clientManagementOwner) {
       throw new Error("Hosted receiving requires the managed Echo projection.");
@@ -3957,13 +3985,7 @@ function make_livemap_registry_engine(
           };
           const partitions = partition_interaction_descriptors(current, classify);
           replaySharedRoot ??= projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(partitions.shared)]]));
-          const sharedValue = project_live_path(replaySharedRoot, entry.projected.path);
-          must_replay_value(entry.projected.path, entry.projected.prev, sharedValue, operationIndex);
-          const planned = plan_write_ops(replaySharedRoot, [write_op_from_projected_effect(entry.projected)]);
-          must_replay_value(entry.projected.path, entry.projected.next,
-            project_live_path(replaySharedRoot, entry.projected.path), operationIndex);
-          // Authenticate the authority's shared operation before composing local descriptors.
-          must_replay_operation(entry.projected, planned.effects, operationIndex, true);
+          plan_received_data_operation(replaySharedRoot, entry.projected, operationIndex);
           const incoming = project_live_path(replaySharedRoot, ["descriptors"]);
           if (incoming === undefined) throw new Error("Authority interaction descriptors are unavailable.");
           const incomingPartition = partition_interaction_descriptors(incoming, classify);

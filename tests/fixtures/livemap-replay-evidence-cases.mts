@@ -15,7 +15,7 @@ import { create_echo_aggregate_replica_capability_internal } from "../../src/api
 import { ordered_projected_object as object, ordered_projected_array as array, is_ordered_projected_object } from "../../src/core/ordered-projected-value.js";
 import { project_live_path } from "../../src/api/livemap/livemap.editor.js";
 import type { LiveMapAggregateCommit } from "../../src/api/livemap/livemap.library.js";
-import { flat_document_fingerprint, is_flat_document_effect } from "../../src/api/livemap/livemap.document.flat-effects.js";
+import { canonical_flat_correspondence, flat_document_fingerprint, is_flat_document_effect } from "../../src/api/livemap/livemap.document.flat-effects.js";
 import { LiveMapDocumentPathError, validate_document_path } from "../../src/api/livemap/livemap.document.path.js";
 import { ordered_projected_array_move, ordered_projected_array_splice, ordered_projected_value_at, ordered_projected_value_replace } from "../../src/core/ordered-projected-value-mutation.js";
 import type { OrderedProjectedValue } from "../../src/core/ordered-projected-value.js";
@@ -342,8 +342,8 @@ function expanded_fixture(count: number, schema?: HsonSchema, interaction = fals
   writes.push({ target: a.target(ids[0]!, ["n"]), kind: "set", value: 1 });
   const commit = portable(publish_test_writes(a, writes).hosted);
   const effects: PrivateScopedAggregateOperation[] = names.map((library, index) => ({ library, domain: "document", effect: {
-    kind: "flat", before: flat_document_fingerprint(before[index]!, css, []),
-    after: flat_document_fingerprint(a.root(ids[index + 1]!), css, []),
+    kind: "flat", before: flat_document_fingerprint(before[index]!, canonical_flat_correspondence(before[index]!, css, [])),
+    after: flat_document_fingerprint(a.root(ids[index + 1]!), canonical_flat_correspondence(a.root(ids[index + 1]!), css, [])),
     graphs: commit.operations.filter(op => op.library === library).map(op => op.payload), css, subjects: [],
   } }));
   const set = entry({ kind: "set", path: ["n"], prev: 0, next: 1 });
@@ -874,7 +874,7 @@ async function final_validation_cases(check: Check): Promise<void> {
       const zero = operations[1]; assert.ok(zero?.domain === "document" && is_flat_document_effect(zero.effect));
       const css = { format: "hson-document-css-2" as const, entries: [{ kind: "text" as const, text: "aside { color: navy; }" }] };
       operations[1] = { ...zero, effect: { ...zero.effect, graphs: [], css,
-        after: flat_document_fingerprint(f.before[1]!, css, []) } };
+        after: flat_document_fingerprint(f.before[1]!, canonical_flat_correspondence(f.before[1]!, css, [])) } };
       // Ordinary Data is filtered out of the private Document decoding pass.
       // Keep it between Document effects, including the effect with no graphs.
       operations.splice(1, 0, entry({ kind: "set", path: ["n"], prev: 0, next: 1 }));

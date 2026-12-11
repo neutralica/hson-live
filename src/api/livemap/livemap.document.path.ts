@@ -1,3 +1,4 @@
+import type { DocumentReplacementLineage } from "./livemap.document.lineage.js";
 import { ROOT_TAG } from "../../core/constants.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { HsonNode, Primitive, ReadonlyHsonNode } from "../../core/types.js";
@@ -290,4 +291,34 @@ function document_path_base<T extends ReadonlyHsonNode>(root: T, mode: LiveMapDo
     throw new LiveMapDocumentPathError("DOCUMENT_ROOT_UNAVAILABLE", "the owned internal document root is unavailable");
   }
   return root;
+}
+
+function inverse_effect(effect: LiveMapDocumentPathEffect): LiveMapDocumentPathEffect {
+  switch (effect.kind) {
+    case "insert": return { ...effect, kind: "delete" };
+    case "delete": return { ...effect, kind: "insert" };
+    case "move": return { ...effect, from: effect.to, to: effect.from };
+    default: return effect;
+  }
+}
+
+/** Map one occurrence through a checked graph edit. Replacement continuity is
+ * explicitly partial in both directions, including at an unchanged coordinate. */
+export function map_document_operation_path(path: LiveMapDocumentPath, effect: LiveMapDocumentPathEffect | undefined,
+  lineage?: DocumentReplacementLineage, reverse = false): LiveMapDocumentPath | undefined {
+  if (effect === undefined) return path;
+  if (reverse) effect = inverse_effect(effect);
+  const result = transform_document_path(path, effect);
+  if (result.kind === "unchanged" || result.kind === "moved") return result.path;
+  if (result.kind === "invalid") throw new TypeError(result.reason);
+  if (result.kind === "retired" && effect.kind === "replace") {
+    const slot = append_document_path(effect.parent, effect.index);
+    const relative = validate_document_path(path.slice(slot.length));
+    for (const { source, destination } of lineage ?? []) {
+      if (document_path_equal(relative, reverse ? destination : source)) {
+        return validate_document_path([...slot, ...(reverse ? source : destination)]);
+      }
+    }
+  }
+  return undefined;
 }

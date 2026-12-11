@@ -1,3 +1,4 @@
+import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { capture_internal_document } from "./helpers/document-capture.mts";
 // @hson-live-external-test
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { Hson, hsonLiveMap } from "../src/index.ts";
 import {
   livemap_document_identity_overlay_for,
 } from "../src/api/livemap/livemap.document.identity.ts";
-import { set_livemap_document_quid_candidate_source_for_tests } from "../src/api/livemap/livemap.document.registration.ts";
+import { ensure_livemap_document_canonical_identity, register_livemap_document_identity_authority, set_livemap_document_quid_candidate_source_for_tests } from "../src/api/livemap/livemap.document.registration.ts";
 import { FakeElement } from "./helpers/fake-document.mts";
 
 const Q1 = "000002c01";
@@ -37,14 +38,6 @@ function check(name: string, run: () => void): void {
 
 const documentTarget = (...path: number[]) => Object.freeze({ kind: "path" as const, path: Object.freeze(path) });
 const target = (...path: number[]) => documentTarget(0, 0, 1, 0, 0, ...path);
-function canonical_main_meta(map: ReturnType<typeof element>) {
-  const authority = internal_livemap_aggregate_authority(registry_for_document_library(map));
-  const library = authority.libraries()[0];
-  if (library === undefined) throw new Error("Missing document library");
-  const main = raw_node(authority.root(library), []);
-  if (typeof main !== "object" || main === null) throw new Error("Missing document root element");
-  return main.$_meta;
-}
 const errorCode = (code: string) => (error: unknown) =>
   typeof error === "object" && error !== null && "code" in error && error.code === code;
 
@@ -155,23 +148,33 @@ check("one acquisition adds only one sparse overlay entry", () => {
   assert.equal(map.document.byQuid(Q1)?.$_attrs?.data, "500");
 });
 
-check("local overlay remains authoritative when legacy node metadata disappears", () => {
-  const map = element(`<main @${Q1}/>`);
+check("local overlay remains authoritative without physical metadata", () => {
+  const map = element("<main/>");
+  set_livemap_document_quid_candidate_source_for_tests(map.document, () => Q1);
   const handle = acquire_document_identity(map.document, target());
-  const meta = canonical_main_meta(map);
-  if (meta === undefined) throw new Error("missing unsafe metadata fixture");
-  delete meta.quid;
+  assert.equal(raw_node(map.root(), []).$_meta?.quid, undefined);
   assert.equal(map.rev, 0);
-  assert.equal(livemap_document_identity_overlay_for(map).pathForQuid(Q1) !== undefined, true);
+  assert.ok(livemap_document_identity_overlay_for(map).pathForQuid(Q1));
   assert.equal(handle.active, true);
 });
 
 check("supported acquisition rejects an internally-created graph-overlay disagreement", () => {
   const map = element(`<main @${Q1}/>`);
-  const meta = canonical_main_meta(map);
-  if (meta === undefined) throw new Error("missing unsafe metadata fixture");
-  meta.quid = Q2;
-  assert.throws(() => acquire_document_identity(map.document, target()), errorCode("INVALID_DOCUMENT_IDENTITY"));
+  const authority = internal_livemap_aggregate_authority(registry_for_document_library(map));
+  const root = map.root();
+  const main = raw_node(root, []);
+  assert.ok(main.$_meta);
+  main.$_meta.quid = Q2;
+  const owner = {};
+  const unexpected = (): never => { throw new Error("A conflicting claim cannot be installed."); };
+  register_livemap_document_identity_authority(owner, {
+    mode: "document", root: () => root, rev: () => map.rev, overlay: () => livemap_document_identity_overlay_for(map),
+    identityEpoch: authority.identityEpoch(), captureFence: () => authority.captureFence(),
+    acquireLocalIdentity: unexpected, commitOperation: unexpected,
+  });
+  assert.throws(() => ensure_livemap_document_canonical_identity(owner, {
+    kind: "path", path: validate_document_path(target().path),
+  }), errorCode("INVALID_DOCUMENT_IDENTITY"));
 });
 
 check("identity-free capture output strips acquired metadata intentionally", () => {
