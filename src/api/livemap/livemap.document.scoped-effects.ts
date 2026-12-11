@@ -1,3 +1,5 @@
+import { reconcile_operation_identity } from "./livemap.document.mutation.js";
+import { apply_replacement_lineage } from "./livemap.document.lineage.js";
 import { map_scoped_css_operation } from "./livemap.document.scoped-css.js";
 import { apply_portable_document_css_op, canonical_portable_document_css_op } from "../../internal/css/portable-document-operations.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
@@ -9,12 +11,12 @@ import type { LiveMapCssOp, LiveMapDocumentPath } from "../../types/livemap.type
 import type { DocumentCompositionStyle } from "./livemap.document.composition.js";
 import { document_scoped_quads_equal, materialize_document_scoped_record, prepare_scoped_graph_operation, retain_document_scoped_operation, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { assert_runtime_scoped_stylesheet, capture_document_scoped_library, decode_document_scoped_library, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import { assert_runtime_scoped_stylesheet, capture_document_scoped_library, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { decode_document_scoped_quads, DOCUMENT_SCOPED_QUAD_LIMITS, scoped_disposable_subject_label, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
-import { compare_document_paths, document_path_effect_for_graph_operation, document_path_is_prefix, transform_document_path, validate_document_path } from "./livemap.document.path.js";
+import { append_document_path, resolve_document_path, compare_document_paths, document_path_effect_for_graph_operation, document_path_is_prefix, transform_document_path, validate_document_path } from "./livemap.document.path.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
 import { canonical_graph_equal } from "./livemap.document.install.js";
-import { build_livemap_document_identity_overlay, livemap_document_identity_overlay_equal, livemap_document_identity_quids } from "./livemap.document.identity.js";
+import { replace_livemap_document_identity_overlay_effects, livemap_document_identity_overlay_equal, livemap_document_identity_quids } from "./livemap.document.identity.js";
 import { stage_livemap_identity_epoch } from "./livemap.identity-epoch.js";
 import { encode_scoped_effect_graph_operation, decode_scoped_effect_graph_operation, HOSTED_MAX_OPERATIONS } from "./livemap.hosted.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "./livemap.hosted-limits.internal.js";
@@ -133,7 +135,7 @@ export function capture_document_scoped_effect(before: PreparedDocumentScopedLib
   const result = { ordinal, before: fingerprint(a), after: fingerprint(b), graph: encode_scoped_effect_graph_operation(operation),
     retired: baseline.retired, removed: baseline.removed, created, added, styles: stylesForStep(styles, next) };
   // Exercise the receiving semantics now, not against some later live state.
-  const verified = applyPortable(a, result);
+  const verified = project_graph_companions(a, result, operation, b.root);
   if (fingerprint(verified) !== result.after) fail();
   return freeze(result);
 }
@@ -203,11 +205,8 @@ export function validate_document_scoped_effects(input: unknown, startOrdinal = 
   }));
 }
 
-function applyPortable(before: PortableDocumentScopedLibrary, effect: DocumentScopedEffect): PortableDocumentScopedLibrary {
-  if (fingerprint(before) !== effect.before) fail();
-  const operation = decode_document_scoped_operation(effect.graph);
-  if (operation.domain === "css") return applyPortableCss(before, effect, operation);
-  const planned = prepare_scoped_graph_operation({ root: before.root, overlay: build_livemap_document_identity_overlay(before.root, "document") }, operation);
+function project_graph_companions(before: PortableDocumentScopedLibrary, effect: DocumentScopedEffect,
+  operation: DocumentGraphOp, root: PortableDocumentScopedLibrary["root"]): PortableDocumentScopedLibrary {
   const baseline = retained(before.scopes, operation);
   if (!same(baseline.retired, effect.retired) || !same(baseline.removed, effect.removed)) fail();
   const prefix = operation.op === "replace-root" ? validate_document_path([]) : operation.op === "insert-content" || operation.op === "replace-content"
@@ -218,7 +217,7 @@ function applyPortable(before: PortableDocumentScopedLibrary, effect: DocumentSc
   const additions = (owner: LiveMapDocumentPath | null) => effect.added.filter(entry => same(owner, entry.owner)).map(entry => entry.binding);
   const scopes = decode_document_scoped_quads({ document: sortBindings([...baseline.document, ...additions(null)]),
     occurrences: sortScopes([...baseline.occurrences.map(scope => ({ ...scope, bindings: sortBindings([...scope.bindings, ...additions(scope.root)]) })), ...effect.created]), subjects: [],
-  }, planned.root);
+  }, root);
   if (effect.added.some(entry => entry.owner !== null && !baseline.occurrences.some(scope => same(scope.root, entry.owner)))) fail();
 
   const retiredRoots = new Set(effect.retired.map(scope => key(scope.root)));
@@ -235,7 +234,7 @@ function applyPortable(before: PortableDocumentScopedLibrary, effect: DocumentSc
   for (const style of effect.styles) {
     // The existing complete codec validates exact CSS demands and ownership;
     // it is used here only to validate an incremental contribution.
-    decode_document_scoped_library({ root: planned.root, scopes: { ...scopes, subjects: style.subjects }, css: style.css });
+    qualify_document_scoped_companions(root, { ...scopes, subjects: style.subjects }, style.css);
     const owners = new Set(style.subjects.filter(subject => createdRoots.has(key(subject.path))).map(subject => subject.name));
     if (style.css.entries.some(entry => entry.owner === undefined || !owners.has(entry.owner.name))) fail();
     contributions.push(style);
@@ -245,7 +244,7 @@ function applyPortable(before: PortableDocumentScopedLibrary, effect: DocumentSc
   const labels = new Map(subjects.map(subject => [key(subject.path), subject.name]));
   const merged = merge_part_stylesheets(contributions.map(style => remap_portable_document_css_identities(style.css,
     new Map(style.subjects.map(subject => [subject.name, labels.get(key(subject.path))!])))));
-  return decode_document_scoped_library({ root: planned.root, scopes: { ...scopes, subjects }, css: encode_portable_document_stylesheet(merged) });
+  return qualify_document_scoped_companions(root, { ...scopes, subjects }, encode_portable_document_stylesheet(merged));
 }
 
 /** Entire-batch preflight precedes the shared sparse issuer. No prefix is
@@ -254,13 +253,28 @@ function applyPortable(before: PortableDocumentScopedLibrary, effect: DocumentSc
 export function replay_document_scoped_effects(before: PreparedDocumentScopedLibrary, input: unknown,
   authority: DocumentScopedIdentityAuthority, validateRoot: (root: PreparedDocumentScopedLibrary["root"]) => void, startOrdinal = 0): PreparedDocumentScopedLibrary {
   authority.assertCurrent();
-  const effects = validate_document_scoped_effects(input, startOrdinal), states: PortableDocumentScopedLibrary[] = [];
+  const effects = validate_document_scoped_effects(input, startOrdinal);
   let portable = capture_document_scoped_library(before);
-  for (const effect of effects) {
-    portable = applyPortable(portable, effect);
-    if (fingerprint(portable) !== effect.after) fail();
-    states.push(portable); authority.assertCurrent();
-  }
+  let root = before.root, overlay = before.overlay;
+  let digest = effects.length === 0 ? undefined : fingerprint(portable);
+  const checked = effects.map(effect => {
+    if (digest !== effect.before) fail();
+    const operation = decode_document_scoped_operation(effect.graph);
+    const sourceOverlay = overlay;
+    const planned = operation.domain === "css" ? undefined : prepare_scoped_graph_operation({ root, overlay }, operation);
+    if (operation.domain === "css") {
+      portable = applyPortableCss(portable, effect, operation);
+    } else {
+      if (planned === undefined) fail();
+      root = planned.root;
+      overlay = planned.overlay;
+      portable = project_graph_companions(portable, effect, operation, root);
+    }
+    digest = fingerprint(portable);
+    if (digest !== effect.after) fail();
+    authority.assertCurrent();
+    return { effect, operation, planned, sourceOverlay, state: portable };
+  });
   // Match the owning aggregate boundary: schema constrains the completed
   // transaction, not temporary graphs between two valid ordered operations.
   validateRoot(portable.root); authority.assertCurrent();
@@ -269,11 +283,9 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
   let current = before, changed = false;
   const identityEffects = [], steps = [];
   const replayedEffects: DocumentScopedEffect[] = [];
-  for (const [index, effect] of effects.entries()) {
-    const operation = decode_document_scoped_operation(effect.graph);
+  for (const { effect, operation, planned, sourceOverlay, state } of checked) {
     if (operation.domain === "css") {
       // CSS cannot mint subjects or replace occurrence lifetimes.
-      const state = states[index]!;
       const next = restore_document_scoped_library_styles({ ...current, identityEffects: [], steps: [], initialStyles: [],
         changed: true, assertCurrent: authority.assertCurrent }, state);
       let styleIndex = 0;
@@ -293,20 +305,36 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
       current = next; authority.assertCurrent(); continue;
     }
     replayedEffects.push(effect);
-    const planned = prepare_scoped_graph_operation(current, operation);
-    const context = { owner: current.owner, root: planned.root, overlay: planned.overlay,
-      issued: stage_livemap_identity_epoch(current.issued, livemap_document_identity_quids(current.overlay), livemap_document_identity_quids(planned.overlay)) };
+    if (planned === undefined) fail();
+    let localOperation = planned.operation, overlay = planned.overlay, localEffects = planned.identityEffects;
+    // A prior step in this batch may have reserved additional local subjects
+    // after graph preflight. Carry those claims through the checked operation.
+    if (sourceOverlay !== current.overlay) {
+      if (operation.op === "replace-root") {
+        localEffects = replace_livemap_document_identity_overlay_effects(current.overlay, overlay);
+      } else {
+        if (operation.op === "replace-content") {
+          const path = append_document_path(operation.target.path, operation.index);
+          apply_replacement_lineage(resolve_document_path(current.root, "document", path),
+            operation.replacement, operation.lineage ?? [], { overlay: current.overlay, path });
+          localOperation = operation;
+        }
+        const rebound = reconcile_operation_identity(current.overlay, localOperation);
+        overlay = rebound.overlay;
+        localEffects = rebound.effects;
+      }
+    }
+    const context = { owner: current.owner, root: planned.root, overlay,
+      issued: stage_livemap_identity_epoch(current.issued, livemap_document_identity_quids(current.overlay), livemap_document_identity_quids(overlay)) };
     const retainedScopes = retain_document_scoped_operation(current, current.scopes, operation, context);
-    const state = states[index]!;
     const materialized = materialize_document_scoped_record(context, retainedScopes, state.scopes, state.scopes.subjects.map(s => s.path), authority, foreign);
-    identityEffects.push(...planned.identityEffects, ...materialized.effects);
-    const step = Object.freeze({ operation: planned.operation, context: Object.freeze(materialized), scopes: materialized.scopes, styles: Object.freeze([]) });
+    identityEffects.push(...localEffects, ...materialized.effects);
+    const step = Object.freeze({ operation: localOperation, context: Object.freeze(materialized), scopes: materialized.scopes, styles: Object.freeze([]) });
     steps.push(step);
     const next = { ...restore_document_scoped_library_styles({ ...materialized, identityEffects, steps, initialStyles: [],
       changed: true, assertCurrent: authority.assertCurrent }, state), effects };
     changed ||= !canonical_graph_equal(current.root, next.root) || !livemap_document_identity_overlay_equal(current.overlay, next.overlay)
       || !document_scoped_quads_equal(current.scopes, next.scopes) || !portable_document_stylesheet_equal(current.stylesheet, next.stylesheet);
-    if (fingerprint(capture_document_scoped_library(next)) !== effect.after) fail();
     current = next;
     authority.assertCurrent();
   }
@@ -343,7 +371,7 @@ export function capture_document_scoped_css_effect(before: PreparedDocumentScope
   const a = capture_document_scoped_library(before), b = capture_document_scoped_library(next);
   const effect: DocumentScopedEffect = { ordinal, before: fingerprint(a), after: fingerprint(b), graph: JSON.stringify(portable),
     retired: [], removed: [], created: [], added: [], styles };
-  if (fingerprint(applyPortable(a, effect)) !== effect.after) fail();
+  if (fingerprint(applyPortableCss(a, effect, portable)) !== effect.after) fail();
   return freeze(effect);
 }
 
@@ -351,8 +379,8 @@ function applyPortableCss(before: PortableDocumentScopedLibrary, effect: Documen
   if (effect.retired.length || effect.removed.length || effect.created.length || effect.added.length) fail();
   // Union correspondence by destination coordinate; no author names or runtime
   // identity are inferred from labels. Each operation carrier is validated fully.
-  for (const style of effect.styles) decode_document_scoped_library({ root: before.root,
-    scopes: { ...before.scopes, subjects: style.subjects }, css: style.css });
+  for (const style of effect.styles) qualify_document_scoped_companions(before.root,
+    { ...before.scopes, subjects: style.subjects }, style.css);
   const paths = new Map([...before.scopes.subjects, ...effect.styles.flatMap(style => style.subjects)]
     .map(subject => [key(subject.path), subject.path]));
   const subjects = [...paths.values()].sort(compare_document_paths).map((path, index) =>
@@ -370,8 +398,8 @@ function applyPortableCss(before: PortableDocumentScopedLibrary, effect: Documen
   const css = encode_portable_document_stylesheet(apply_portable_document_css_op(
     decode_portable_document_stylesheet(remap(before.css, before.scopes.subjects)), translated));
   const demanded = new Set(document_css_subject_identities(css, "inbound"));
-  return decode_document_scoped_library({ root: before.root, scopes: { ...before.scopes,
-    subjects: subjects.filter(subject => demanded.has(subject.name)) }, css });
+  return qualify_document_scoped_companions(before.root, { ...before.scopes,
+    subjects: subjects.filter(subject => demanded.has(subject.name)) }, css);
 }
 
 /** Own local CSS observation semantics and verify subject references without a transport effect. @internal */

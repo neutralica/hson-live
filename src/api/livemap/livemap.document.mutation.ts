@@ -725,7 +725,7 @@ export function prepare_ensure_document_quid(
   return prepare_finished_mutation(mode, root, overlay, operation, operationName);
 }
 
-function reconcile_operation_identity(
+export function reconcile_operation_identity(
   overlay: LiveMapDocumentIdentityOverlay,
   operation: DocumentGraphOp,
 ): LiveMapDocumentIdentityReconciliation {
