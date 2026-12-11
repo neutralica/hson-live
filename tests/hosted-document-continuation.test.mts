@@ -82,11 +82,17 @@ async function checkAcceptance() {
         assert.equal(runtime_for_tree(mounted.tree), runtime);
         const linkedRoot = get_node_for_el(root as unknown as Element)!;
         const linkedButton = get_node_for_el(button as unknown as Element)!;
-        body.beforeReplace = () => {
-          body.beforeReplace = undefined;
+        const insertBefore = body.insertBefore;
+        let navigated = false;
+        body.insertBefore = function (node, reference) {
+          const inserted = insertBefore.call(this, node, reference);
+          body.insertBefore = insertBefore;
+          navigated = true;
           view.dispatchEvent(new Event("pagehide"));
+          return inserted;
         };
         await locus.stage(w => { w.doc.page.at([1]).asElement().insert(1, node("<i/>")); });
+        assert.equal(navigated, true);
         for (let i = 0; i < 100 && mounted.mirror.status !== "disposed"; i++) await delay(10);
         assert.equal(mounted.mirror.status, "disposed");
         assert.equal(document_binding_for_node(linkedRoot), undefined);
