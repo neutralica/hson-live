@@ -206,7 +206,6 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   const recoverNative = async (): Promise<void> => {
     try {
       if (closing || withdrawn) return;
-      if (echo.session.status !== "attached") throw new Error("The affected receiving Session is no longer attached.");
       const deadline = new Promise<never>((_resolve, reject) => {
         recoveryDeadline = setTimeout(() => reject(new Error("Hosted native recovery exceeded the HTTP request window.")),
           DEFAULT_HOSTED_HTTP_REQUEST_MS);
