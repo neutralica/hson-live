@@ -325,9 +325,11 @@ const qualified = await runChromeProbe(`
     } finally { stop(); tree.disposeAttachment(); }
   }
 
-  function queuedQuadCss() {
+  function queuedQuadCss(scoped) {
+    const parts = scoped ? { parts: { parts: { leaf: { document: "<span hson:part/>" } } } } : {};
+    const content = scoped ? '<hson-part lib="parts" at="leaf"/>' : "";
     const map = hsonLiveMap.create({ watch: { document: "<aside/>" },
-      panel: { document: '<main <button @:peer id="peer"/>/>' } });
+      panel: { document: '<main <button @:peer id="peer"/> ' + content + '/>' }, ...parts });
     const page = map.doc.must("panel"), watch = map.doc.must("watch");
     const doc = new DOMParser().parseFromString(page.render(), "text/html");
     const authority = internal_livemap_aggregate_authority(map);
@@ -397,7 +399,7 @@ const qualified = await runChromeProbe(`
       ordered: run(false), recovered: run(true), superseded: supersededGraph(),
       graphThenEvent: graphThenEvent(false), graphThenFault: graphThenEvent(true),
       css: qualifiedResources(false), fencedOnce: qualifiedResources(true),
-      stagedQuad: queuedQuadCss(), rotatedOnce: replacedDuringExtraction(),
+      stagedQuad: queuedQuadCss(false), stagedScopedQuad: queuedQuadCss(true), rotatedOnce: replacedDuringExtraction(),
     });
   } catch (error) {
     document.querySelector("pre").textContent = JSON.stringify({ error: error.stack ?? String(error) });
@@ -451,9 +453,11 @@ assert.deepEqual(qualified.fencedOnce, {
   status: "active", revision: 3, accepted: 3, calls: ["armed", "later"], styles: [], beforeQualification: [], prevented: true,
 });
 
-assert.match(qualified.stagedQuad.css, /color:\s*red/);
-const { css, ...stagedQuad } = qualified.stagedQuad;
-assert.deepEqual(stagedQuad, { status: "active", revision: 3, accepted: 3, sameGraph: true, sameButton: true, invoked: 1 });
+for (const result of [qualified.stagedQuad, qualified.stagedScopedQuad]) {
+  const { css, ...stagedQuad } = result;
+  assert.match(css, /color:\s*red/);
+  assert.deepEqual(stagedQuad, { status: "active", revision: 3, accepted: 3, sameGraph: true, sameButton: true, invoked: 1 });
+}
 assert.deepEqual(qualified.rotatedOnce, {
   status: "active", revision: 2, accepted: 2, article: true, during: 0, invoked: 1,
 });
