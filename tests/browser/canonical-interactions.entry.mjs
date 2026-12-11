@@ -7,3 +7,4 @@ export { internal_livemap_aggregate_authority } from "../../dist/api/livemap/liv
 export { echo_map_internal } from "../../dist/internal/governor-maps.js";
 export { INTERACTION_RESERVED_LIBRARY_KEY } from "../../dist/internal/interaction-storage.js";
 export { install_libraries_snapshot } from "../../dist/api/livemap/index.js";
+export { checkDocumentEventLifetimes, checkDocumentEventRecovery, checkReentrantDocumentRegistrationRollback, checkSharedDocumentEventOwners } from "./canonical-document-event-lifetime.mjs";

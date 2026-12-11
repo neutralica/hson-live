@@ -15,7 +15,7 @@ import {
   ANY_DATA,
   ANY_DOCUMENT,
   Hson,
-  continue_document,
+  hsonLiveTree,
   continue_hosted_document,
   decode_ssr_bootstrap,
   encode_ssr_bootstrap,
@@ -23,17 +23,15 @@ import {
   hsonLiveMap,
   install_libraries_snapshot,
   lookup_document_quad_internal,
-  set_document_adoption_fault_hook_for_tests,
   get_node_for_el,
   continuation_runtime_for_document,
   echo_map_internal,
-  create_linked_livetree_in_runtime, set_interaction_activation_initialization_materialization_hook_for_tests,
 } from "/bundle.js";
 
 const results = [];
-const check = (name, condition) => {
+const check = (name, condition, { continueOnFailure = false } = {}) => {
   results.push({ name, pass: Boolean(condition) });
-  if (!condition) throw new Error(`Failed: ${name}`);
+  if (!condition && !continueOnFailure) throw new Error(`Failed: ${name}`);
 };
 
 async function withoutObservationReads(run) {
@@ -76,39 +74,44 @@ try {
     const before = JSON.stringify(map.capture());
     const observer = new MutationObserver(() => {});
     observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
-    const grafted = continue_document({ map, document: page, root });
-    check(`QUAD graft preserves exact DOM without writes (${fixture.multiple})`, observer.takeRecords().length === 0
-      && grafted.tree.dom.el() === root && root.querySelector("#quad-button") === button
+    const grafted = hsonLiveTree.attach(page, { adopt: root });
+    const writes = observer.takeRecords();
+    const addressed = fixture.cut.libs.libraries[0].quads.map(({ name }) => name === "root" ? root : name === "confirm" ? button : other);
+    check(`QUAD adoption preserves exact DOM and writes only receiving identity (${fixture.multiple})`,
+      writes.length === addressed.length
+      && addressed.every(element => writes.some(({ type, attributeName, target }) =>
+        type === "attributes" && attributeName === "hson:quid" && target === element))
+      && grafted.dom.el() === root && root.querySelector("#quad-button") === button
       && root.querySelector("#quad-other") === other && root.querySelector('style[data-hson-managed-document-css="managed"]') === style);
     observer.disconnect();
-    const runtime = runtime_for_tree(grafted.tree);
+    const runtime = runtime_for_tree(grafted);
     for (const { name } of fixture.cut.libs.libraries[0].quads) {
-      const address = lookup_document_quad_internal(page, name), tree = grafted.tree.find.byQuid(address.quid);
+      const address = lookup_document_quad_internal(page, name), tree = grafted.find.byQuid(address.quid);
       const element = name === "root" ? root : name === "confirm" ? button : other;
       check(`QUAD ${name} uses the receiving subject (${fixture.multiple})`, tree.dom.el() === element
-        && tree.quid === address.quid && tree.node.$_meta.quid === address.quid
+        && tree.quid === address.quid && element.getAttribute("hson:quid") === address.quid
         && runtime.quidToNode.get(address.quid) === subject_for_tree(tree)
         && runtime.nodeToQuid.get(subject_for_tree(tree)) === address.quid
         && !fixture.serverQuids.includes(address.quid));
     }
     check(`QUAD graft stays sparse (${fixture.multiple})`, runtime.issuedQuids.size === fixture.cut.libs.libraries[0].quads.length
-      && grafted.tree.find.must.byTag("span").node.$_meta?.quid === undefined
-      && JSON.stringify(map.capture()) === before && root.querySelector('[hson\\:quid]') === null);
+      && grafted.find.must.byTag("span").node.$_meta?.quid === undefined
+      && JSON.stringify(map.capture()) === before);
     check(`QUAD graft retains managed CSS (${fixture.multiple})`, frame.contentWindow.getComputedStyle(button).color === "rgb(11, 22, 33)");
     const address = lookup_document_quad_internal(page, "confirm"), parent = address.path.slice(0, -1);
     page.document.content.move({ kind: "path", path: parent }, 0, 1);
-    check(`QUAD movement retains Element and address (${fixture.multiple})`, grafted.mirror.status === "active"
+    check(`QUAD movement retains Element and address (${fixture.multiple})`, grafted.realization.status === "active"
       && button.parentNode.children[1] === button && lookup_document_quad_internal(page, "confirm").path.at(-1) === 1);
     page.document.attrs.set({ kind: "path", path: [...parent, 1] }, "title", "continued");
-    check(`QUAD attribute update retains identity (${fixture.multiple})`, grafted.mirror.status === "active"
+    check(`QUAD attribute update retains identity (${fixture.multiple})`, grafted.realization.status === "active"
       && lookup_document_quad_internal(page, "confirm").quid === address.quid
-      && grafted.tree.find.byQuid(address.quid).dom.el() === button && button.title === "continued");
+      && grafted.find.byQuid(address.quid).dom.el() === button && button.title === "continued");
     page.css.sel("#quad-button").setProp("color", "rgb(44, 55, 66)");
     check(`QUAD graft live managed CSS updates (${fixture.multiple})`, frame.contentWindow.getComputedStyle(button).color === "rgb(44, 55, 66)"
       && root.querySelector('style[data-hson-managed-document-css="managed"]') === style);
-    grafted.dispose(); frame.remove();
+    grafted.disposeAttachment(); frame.remove();
   }
-  for (const failure of ["malformed-quid", "wrong-content", "after-runtime", "after-tree", "after-tree-dom"]) {
+  for (const failure of ["malformed-quid", "wrong-content", "identity-write", "foreign-edit"]) {
     const fixture = state.quadCuts[1], map = install_libraries_snapshot(fixture.cut.libs).map, page = map.doc.must("page");
     const frame = document.createElement("iframe"); document.body.append(frame);
     await new Promise(resolve => { frame.onload = resolve; frame.srcdoc = fixture.cut.html; });
@@ -116,21 +119,27 @@ try {
     const runtime = continuation_runtime_for_document(frame.contentDocument), before = JSON.stringify(map.capture());
     if (failure === "malformed-quid") button.setAttribute("hson:quid", "malformed");
     if (failure === "wrong-content") button.append("unexpected");
-    set_document_adoption_fault_hook_for_tests(point => {
-      if (point === failure) throw new Error("QUAD graft fault");
-      if (point === "after-tree" && failure === "after-tree-dom") button.title = "changed after matching";
-    });
+    const setAttribute = button.setAttribute;
+    if (failure === "identity-write" || failure === "foreign-edit") {
+      button.setAttribute = function(name, value) {
+        setAttribute.call(this, name, value);
+        if (name !== "hson:quid") return;
+        if (failure === "identity-write") throw new Error("Injected native identity write failure");
+        this.title = "foreign edit after matching";
+      };
+    }
+    const challenged = root.outerHTML;
     let rejected = false;
-    try { continue_document({ map, document: page, root }); }
-    catch (error) { rejected = error.phase === (failure === "after-tree-dom" ? "mirror" : "adopt"); }
-    finally { set_document_adoption_fault_hook_for_tests(undefined); }
+    try { hsonLiveTree.attach(page, { adopt: root }); }
+    catch (error) { rejected = error instanceof Error; }
+    finally { delete button.setAttribute; }
     check(`QUAD failed graft rolls back ${failure}`, rejected && get_node_for_el(root) === undefined
       && get_node_for_el(button) === undefined && runtime.quidToNode.size === 0 && runtime.issuedQuids.size === 0
-      && JSON.stringify(map.capture()) === before);
+      && JSON.stringify(map.capture()) === before && root.outerHTML === challenged);
     button.removeAttribute("hson:quid"); button.removeAttribute("title"); button.replaceChildren();
-    const retry = continue_document({ map, document: page, root });
-    check(`QUAD failed graft permits retry ${failure}`, retry.tree.find.byQuid(lookup_document_quad_internal(page, "confirm").quid).dom.el() === button);
-    retry.dispose(); frame.remove();
+    const retry = hsonLiveTree.attach(page, { adopt: root });
+    check(`QUAD failed graft permits retry ${failure}`, retry.find.byQuid(lookup_document_quad_internal(page, "confirm").quid).dom.el() === button);
+    retry.disposeAttachment(); frame.remove();
   }
   const quadFrame = document.createElement("iframe"); document.body.append(quadFrame);
   await new Promise(resolve => { quadFrame.onload = resolve; quadFrame.srcdoc = state.quadHostedCut.html; });
@@ -163,16 +172,14 @@ try {
     && quadRoot.getAttribute("data-stale-recovered") === null && quadRoot.getAttribute("hson:quid") === null
     && quadRoot.querySelector("#hosted-quad") === initialQuadButton && get_node_for_el(quadRoot) === undefined);
   const quadTransport = hsonLiveMap.echo.transport.websocket({ url: state.quadSocketUrl });
-  let obsoleteRoot;
-  set_document_adoption_fault_hook_for_tests(point => {
-    if (point === "after-tree") obsoleteRoot = create_linked_livetree_in_runtime(get_node_for_el(quadRoot), continuation_runtime_for_document(quadFrame.contentDocument));
-  });
-  let rootClicks = 0, lastClickSubject, interactionFailures = [];
+  let rootClicks = 0, documentOnce = 0, lastClickSubject, interactionFailures = [];
   const rootInteractions = { onFailure: failure => interactionFailures.push(failure) };
   const quadGrafted = await continue_hosted_document({ now: state.quadHostedCut, credential: state.quadCredential,
     transport: quadTransport, document: "page", root: quadRoot, interactions: { ...rootInteractions,
-      registerActions: actions => actions.define("rootClick", ctx => { rootClicks++; lastClickSubject = ctx.subject; }) } });
-  set_document_adoption_fault_hook_for_tests(undefined);
+      registerActions(actions) {
+        actions.define("rootClick", ctx => { rootClicks++; lastClickSubject = ctx.subject; });
+        actions.define("documentOnce", () => { documentOnce++; });
+      } } });
   const quadPage = echo_map_internal(quadGrafted.echo).doc.must("page");
   let privateRejected = false;
   try { quadGrafted.echo.data.must("secret"); } catch { privateRejected = true; }
@@ -180,79 +187,58 @@ try {
     && !JSON.stringify(state.quadHostedCut).includes("PRIVATE_ROOT_RECOVERY"));
   const quadRuntime = runtime_for_tree(quadGrafted.tree);
   quadButton = quadRoot.querySelector("#hosted-quad");
-  check("addressed descendants reconstruct under existing snapshot semantics", quadButton !== initialQuadButton
-    && get_node_for_el(initialQuadButton) === undefined);
+  check("addressed descendant keeps its exact Element through the attribute-only catch-up", quadButton === initialQuadButton
+    && quadGrafted.echo.sync.status === "caught_up");
   for (const [name, element] of [["root", quadRoot], ["target", quadButton]]) {
     const address = lookup_document_quad_internal(quadPage, name), tree = quadGrafted.tree.find.byQuid(address.quid);
     check(`hosted QUAD ${name} adopts its existing Element`, tree.dom.el() === element
-      && tree.node.$_meta.quid === address.quid && quadRuntime.quidToNode.get(address.quid) === subject_for_tree(tree)
+      && element.getAttribute("hson:quid") === address.quid && quadRuntime.quidToNode.get(address.quid) === subject_for_tree(tree)
       && !state.quadServerQuids.includes(address.quid));
   }
   const activeRootQuid = lookup_document_quad_internal(quadPage, "root").quid;
-  check("stale hosted root identity resets while its Element remains", quadGrafted.tree !== obsoleteRoot && obsoleteRoot.isDisposed
-    && quadGrafted.tree.dom.el() === quadRoot && quadRoot.getAttribute("data-stale-recovered") === "yes"
+  check("stale hosted root identity resets while its Element remains", quadGrafted.tree.dom.el() === quadRoot && quadRoot.getAttribute("data-stale-recovered") === "yes"
     && quadRoot.getAttribute("hson:quid") === activeRootQuid && quadRuntime.quidToNode.size === 2);
-  let obsoleteRejected = false;
-  try { obsoleteRoot.quid; } catch { obsoleteRejected = true; }
-  check("obsolete root handles cannot alias the receiving lifetime", obsoleteRejected
-    && quadRuntime.quidToNode.get(activeRootQuid) === subject_for_tree(quadGrafted.tree)
-    && quadRoot.parentNode.querySelectorAll("html").length === 1);
   check("hosted QUAD graft preserves managed CSS and sparse identity", quadRuntime.quidToNode.size === 2
     && quadRoot.querySelector('style[data-hson-managed-document-css="managed"]') === quadStyle
     && quadFrame.contentWindow.getComputedStyle(quadButton).color === "rgb(11, 22, 33)");
   await fetch("/__quad-mutate");
   for (let attempt = 0; attempt < 50 && quadButton.title !== "live"; attempt++) await new Promise(resolve => setTimeout(resolve, 20));
-  check("hosted QUAD live edit preserves subject correspondence", quadGrafted.mirror.status === "active"
+  check("hosted QUAD live edit preserves subject correspondence", quadGrafted.tree.realization.status === "active"
     && quadRoot.querySelector("#hosted-quad") === quadButton && quadButton.title === "live"
     && quadGrafted.tree.find.byQuid(lookup_document_quad_internal(quadPage, "target").quid).dom.el() === quadButton);
-  const clientQuadMap = echo_map_internal(quadGrafted.echo);
-  let currentBinding = quadGrafted;
-  for (let bindingRound = 0; bindingRound < 3; bindingRound++) {
-    const beforeClicks = rootClicks;
+  const owner = quadGrafted.tree;
+  const fireDocumentOnce = () => quadRoot.ownerDocument.dispatchEvent(new Event("hson-document-recovery"));
+  fireDocumentOnce(); fireDocumentOnce();
+  check("Document-owned once is consumed before hosted recovery", documentOnce === 1);
+  for (let round = 0; round < 4; round++) {
+    const previous = owner.currentRoot(), previousQuid = previous.quid;
+    const before = rootClicks;
     quadRoot.click();
-    check(`binding ${bindingRound} root interaction dispatches once`, rootClicks === beforeClicks + 1
+    check(`recovery ${round} starts with qualified dispatch`, rootClicks === before + 1
       && lastClickSubject.dom.el() === quadRoot);
-    if (bindingRound < 2) {
-      for (let recovery = 0; recovery < 2; recovery++) {
-        const previousTree = currentBinding.tree;
-        await fetch("/__quad-reconcile");
-        for (let attempt = 0; attempt < 100
-          && (currentBinding.tree === previousTree || quadGrafted.echo.sync.status !== "caught_up"); attempt++) {
-          await new Promise(resolve => setTimeout(resolve, 10));
-        }
-        check(`binding ${bindingRound} recovery ${recovery} retires old handle and keeps Element`, currentBinding.mirror.status === "active"
-          && previousTree.isDisposed && currentBinding.tree !== previousTree && currentBinding.tree.dom.el() === quadRoot
-          && get_node_for_el(quadRoot) === subject_for_tree(currentBinding.tree)
-          && quadGrafted.echo.sync.status === "caught_up");
-        const before = rootClicks;
-        quadRoot.click();
-        check(`binding ${bindingRound} recovery ${recovery} interaction follows current subject once`, rootClicks === before + 1
-          && subject_for_tree(lastClickSubject) === subject_for_tree(currentBinding.tree)
-          && !lastClickSubject.isDisposed && interactionFailures.length === 0);
-        check(`binding ${bindingRound} recovery ${recovery} CSS and QUAD stay coherent`, quadRoot.querySelectorAll("style[data-hson-managed-document-css]").length === 1
-          && lookup_document_quad_internal(quadPage, "root").quid === currentBinding.tree.quid
-          && quadFrame.contentWindow.getComputedStyle(quadRoot.querySelector("#hosted-quad")).color === "rgb(11, 22, 33)");
-      }
+    await fetch("/__quad-reconcile");
+    for (let attempt = 0; attempt < 100
+      && (owner.currentRoot() === previous || quadGrafted.echo.sync.status !== "caught_up"); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
     }
-    const disposedTree = currentBinding.tree;
-    currentBinding.dispose();
-    const beforeDisposedClick = rootClicks;
+    const current = owner.currentRoot();
+    check(`recovery ${round} expires the old subject and retains the Element`, owner.realization.status === "active"
+      && previous.isDisposed && current !== previous && current.dom.el() === quadRoot
+      && current.quid !== previousQuid && quadGrafted.echo.sync.status === "caught_up");
     quadRoot.click();
-    check(`binding ${bindingRound} disposal deactivates interactions`, rootClicks === beforeDisposedClick);
-    if (bindingRound === 2) break;
-    // Failed reused preparation must keep the previous valid cache relationship.
-    set_interaction_activation_initialization_materialization_hook_for_tests(() => { throw new Error("reused binding activation fault"); });
-    let reusedRejected = false;
-    try { continue_document({ map: clientQuadMap, document: quadPage, root: quadRoot, interactions: rootInteractions }); }
-    catch (error) { reusedRejected = error.phase === "interactions"; }
-    finally { set_interaction_activation_initialization_materialization_hook_for_tests(undefined); }
-    quadRoot.click();
-    check(`binding ${bindingRound} failed reuse rolls back without dispatch or duplicate ownership`, reusedRejected
-      && rootClicks === beforeDisposedClick && get_node_for_el(quadRoot) === subject_for_tree(disposedTree));
-    currentBinding = continue_document({ map: clientQuadMap, document: quadPage, root: quadRoot, interactions: rootInteractions });
-    check(`binding ${bindingRound + 1} reuses latest cached root`, currentBinding.tree === disposedTree
-      && currentBinding.tree.dom.el() === quadRoot && quadFrame.contentDocument.querySelectorAll("html").length === 1);
+    fireDocumentOnce();
+    check(`recovery ${round} preserves consumed Document once`, documentOnce === 1);
+    check(`recovery ${round} delivers one Event to the current subject`, rootClicks === before + 2
+      && !lastClickSubject.isDisposed && lastClickSubject.dom.el() === quadRoot && interactionFailures.length === 0);
+    check(`recovery ${round} preserves CSS and QUAD correspondence`,
+      quadRoot.querySelectorAll("style[data-hson-managed-document-css]").length === 1
+      && lookup_document_quad_internal(quadPage, "root").quid === current.quid
+      && quadFrame.contentWindow.getComputedStyle(quadRoot.querySelector("#hosted-quad")).color === "rgb(11, 22, 33)");
   }
+  owner.disposeAttachment();
+  const afterRelease = rootClicks;
+  quadRoot.click();
+  check("release deactivates the recovered root Event", rootClicks === afterRelease && owner.currentRoot() === undefined);
   quadGrafted.echo.dispose(); quadTransport.dispose(); quadFrame.remove();
 
   const currentQuadFrame = document.createElement("iframe"); document.body.append(currentQuadFrame);
@@ -263,65 +249,69 @@ try {
   const currentQuadGraft = await continue_hosted_document({ now: currentQuadCut, credential: state.quadCredential,
     transport: currentQuadTransport, document: "page", root: currentQuadRoot });
   check("current authorized root-QUAD cut retains its browser Element", currentQuadGraft.tree.dom.el() === currentQuadRoot
-    && currentQuadGraft.mirror.status === "active" && currentQuadRoot.getAttribute("data-stale-recovered") === "yes"
+    && currentQuadGraft.tree.realization.status === "active" && currentQuadRoot.getAttribute("data-stale-recovered") === "yes"
     && runtime_for_tree(currentQuadGraft.tree).issuedQuids.size === 2);
-  currentQuadGraft.dispose(); currentQuadGraft.echo.dispose(); currentQuadTransport.dispose(); currentQuadFrame.remove();
+  currentQuadGraft.tree.disposeAttachment(); currentQuadGraft.echo.dispose(); currentQuadTransport.dispose(); currentQuadFrame.remove();
 
   // A rolled-back tree is diagnostic state, not a dispatch capability.
   for (const provider of ["hosted", "local"]) {
     const failureFrame = document.createElement("iframe"); document.body.append(failureFrame);
     const failureCut = await fetch("/__quad-current").then(response => response.json());
     await new Promise(resolve => { failureFrame.onload = resolve; failureFrame.srcdoc = failureCut.html; });
-    const failureRoot = failureFrame.contentDocument.documentElement;
-    const failureStyle = failureRoot.querySelector("style[data-hson-managed-document-css]");
+    let failureRoot = failureFrame.contentDocument.documentElement;
     const failureTransport = hsonLiveMap.echo.transport.websocket({ url: state.quadSocketUrl });
     let calls = 0;
     const hosted = await continue_hosted_document({ now: failureCut, credential: state.quadCredential,
       transport: failureTransport, document: "page", root: failureRoot,
-      interactions: { registerActions: actions => actions.define("rootClick", () => { calls++; }) } });
+      interactions: { registerActions(actions) { actions.define("rootClick", () => { calls++; }); actions.define("documentOnce", () => undefined); } } });
     const client = echo_map_internal(hosted.echo), page = client.doc.must("page");
-    let binding = hosted;
+    let binding = hosted.tree;
     if (provider === "local") {
-      hosted.dispose();
-      binding = continue_document({ map: client, document: page, root: failureRoot, interactions: {} });
+      binding.disposeAttachment();
+      const doc = failureFrame.contentDocument;
+      doc.open(); doc.write(failureCut.html); doc.close();
+      failureRoot = doc.documentElement;
+      binding = hsonLiveTree.attach(page, { adopt: failureRoot, interactions: {} });
     }
     const failureButton = failureRoot.querySelector("#hosted-quad");
+    const failureStyle = failureRoot.querySelector("style[data-hson-managed-document-css]");
     failureRoot.click();
     check(`${provider} provider dispatches before native root-transfer failure`, calls === 1);
-    const retainedTree = binding.tree, oldQuid = lookup_document_quad_internal(page, "root").quid;
-    const runtime = runtime_for_tree(retainedTree), claims = new Map(runtime.quidToNode);
-    let attemptedQuid, rollbackMetadata;
+    const retainedTree = binding.currentRoot(), oldQuid = lookup_document_quad_internal(page, "root").quid;
+    const runtime = runtime_for_tree(retainedTree);
+    let attemptedQuid, rollbackMetadata, priorRealized;
     const nativeSet = failureRoot.setAttribute;
     failureRoot.setAttribute = function(name, value) {
       if (name === "hson:quid" && value !== oldQuid) {
         attemptedQuid = value;
         rollbackMetadata = this.getAttribute(name);
+        priorRealized = binding.realization.realizedRevision;
         throw new Error("active interaction root-transfer fault");
       }
       return nativeSet.call(this, name, value);
     };
     try {
       await fetch("/__quad-reconcile");
-      for (let attempt = 0; attempt < 100 && binding.mirror.status !== "failed"; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+      for (let attempt = 0; attempt < 100 && binding.realization.status !== "failed"; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
     } finally { delete failureRoot.setAttribute; }
     const acceptedQuid = lookup_document_quad_internal(page, "root").quid;
-    check(`${provider} authority accepts snapshot despite Mirror failure`, binding.mirror.status === "failed"
+    check(`${provider} authority accepts snapshot despite realization failure`, binding.realization.status === "failed"
       && acceptedQuid !== oldQuid && attemptedQuid === acceptedQuid && page.document.byQuid(oldQuid) === undefined
       && page.document.attrs.get({ kind: "path", path: [0] }, "data-recovery-round") === failureRoot.getAttribute("data-recovery-round"));
-    check(`${provider} failed transfer retains the old tree and root Element`, binding.tree === retainedTree
-      && !retainedTree.isDisposed && failureFrame.contentDocument.documentElement === failureRoot
-      && get_node_for_el(failureRoot) === subject_for_tree(retainedTree));
+    check(`${provider} failed transfer keeps the prior native root at its realized revision and fences access`,
+      binding.currentRoot() === undefined && binding.realization.realizedRevision === priorRealized
+      && failureFrame.contentDocument.documentElement === failureRoot);
     check(`${provider} failed transfer retains descendants and root metadata`, failureRoot.querySelector("#hosted-quad") === failureButton
       && failureRoot.getAttribute("hson:quid") === rollbackMetadata);
-    check(`${provider} failed transfer rolls back runtime claims`, runtime.quidToNode.size === claims.size
-      && [...claims].every(([quid, node]) => runtime.quidToNode.get(quid) === node) && !runtime.quidToNode.has(acceptedQuid));
+    check(`${provider} failed transfer clears live runtime registration`, get_node_for_el(failureRoot) === undefined
+      && !runtime.quidToNode.has(oldQuid) && !runtime.quidToNode.has(acceptedQuid));
     failureRoot.click(); failureRoot.click();
-    check(`${provider} failed Mirror cannot authorize retained-tree dispatch`, calls === 1);
+    check(`${provider} failed realization cannot authorize retained-tree dispatch`, calls === 1);
     check(`${provider} failure preserves current managed CSS`, failureRoot.querySelector("style[data-hson-managed-document-css]") === failureStyle
       && failureFrame.contentWindow.getComputedStyle(failureButton).color === "rgb(11, 22, 33)");
-    binding.dispose(); binding.dispose();
+    binding.disposeAttachment(); binding.disposeAttachment();
     failureRoot.click();
-    check(`${provider} failed binding disposes safely without dispatch`, calls === 1 && binding.mirror.status === "disposed");
+    check(`${provider} failed binding disposes safely without dispatch`, calls === 1 && binding.realization.status === "disposed");
     hosted.echo.dispose(); failureTransport.dispose(); failureFrame.remove();
   }
 
@@ -334,7 +324,7 @@ try {
     transport: incompatibleTransport, document: "page", root: incompatibleRoot });
   check("rejected incomplete authority replacement preserves recoverable native root", preserved.tree.dom.el() === incompatibleRoot
     && incompatibleFrame.contentDocument.documentElement === incompatibleRoot && incompatibleRoot.localName === "html");
-  preserved.dispose(); preserved.echo.dispose();
+  preserved.tree.disposeAttachment(); preserved.echo.dispose();
   incompatibleTransport.dispose(); incompatibleFrame.remove();
 
   const decodedLocalBootstrap = decode_ssr_bootstrap(state.encoded.local);
@@ -349,18 +339,18 @@ try {
   const localPage = localMap.doc.must(state.local.document);
   const observer = new MutationObserver(() => {});
   observer.observe(localRoot, { subtree: true, childList: true, attributes: true, characterData: true });
-  const localContinuation = await withoutObservationReads(() => continue_document({ map: localMap, document: localPage, root: localRoot }));
-  const localSubject = subject_for_tree(localContinuation.tree);
-  const localRuntime = runtime_for_tree(localContinuation.tree);
+  const localContinuation = await withoutObservationReads(() => hsonLiveTree.attach(localPage, { adopt: localRoot }));
+  const localSubject = subject_for_tree(localContinuation);
+  const localRuntime = runtime_for_tree(localContinuation);
   const localIssued = [...localRuntime.issuedQuids];
-  const localObservation = localContinuation.tree.node;
-  const localHostObservation = localContinuation.tree.hostRootNode();
+  const localObservation = localContinuation.node;
+  const localHostObservation = localContinuation.hostRootNode();
   check("local readonly observation preserves sparse identity", localObservation.$_meta?.quid === undefined
     && JSON.stringify([...localRuntime.issuedQuids]) === JSON.stringify(localIssued));
   check("local observations detach and freeze", localObservation !== localSubject && Object.isFrozen(localObservation)
-    && Object.isFrozen(localObservation.$_content) && localHostObservation !== historic_root_for_tree(localContinuation.tree));
+    && Object.isFrozen(localObservation.$_content) && localHostObservation !== historic_root_for_tree(localContinuation));
   check("local observation cannot mutate adopted root", !Reflect.set(localObservation, '$_tag', 'bad'));
-  check("local root identity survives continuation", localContinuation.tree.dom.el() === localRoot);
+  check("local root identity survives continuation", localContinuation.dom.el() === localRoot);
   check("local element identity survives continuation", localMain.firstElementChild === localParagraph);
   check("local text identity survives continuation", localParagraph.firstChild === localText);
   check("local continuation writes nothing", observer.takeRecords().length === 0);
@@ -372,16 +362,16 @@ try {
   check("local root remains QUID-free", localRoot.getAttribute("hson:quid") === null);
   check("local paragraph text was parsed", localParagraph.textContent === "ab");
   observer.disconnect();
-  const localParagraphTree = localContinuation.tree.find.must.byTag("p");
+  const localParagraphTree = localContinuation.find.must.byTag("p");
   const localQuid = localParagraphTree.quid;
   check("browser identity demand establishes local QUID", typeof localQuid === "string" && localParagraph.getAttribute("hson:quid") === localQuid);
-  check("local QUID lookup resolves adopted subject", localContinuation.tree.find.byQuid(localQuid)?.dom.el() === localParagraph);
+  check("local QUID lookup resolves adopted subject", localContinuation.find.byQuid(localQuid)?.dom.el() === localParagraph);
   localParagraphTree.css.set.color("red");
   const localCss = localParagraphTree.css.snapshot();
   check("local CSS ownership uses browser QUID", localCss.includes(localQuid)
     && /color:\s*red/.test(localCss)
     && !localCss.includes("000005201"));
-  localContinuation.dispose();
+  localContinuation.disposeAttachment();
 
   const browserLocal = localMap.cut({ html: "page" });
   check("Node and browser-compatible local SSR bytes match", browserLocal.html === state.local.html);
@@ -400,18 +390,14 @@ try {
   const localSelected = localInstalled.map.doc.must(state.local.document);
   const localObserver = new MutationObserver(() => {});
   localObserver.observe(localLibrariesRoot, { subtree: true, childList: true, attributes: true, characterData: true });
-  const localLibrariesContinuation = continue_document({
-    map: localInstalled.map,
-    document: localSelected,
-    root: localLibrariesRoot,
-  });
+  const localLibrariesContinuation = hsonLiveTree.attach(localSelected, { adopt: localLibrariesRoot });
   check("local aggregate continuation resolves the selected document name", state.localSelection.document === "page");
-  check("local aggregate continuation preserves root identity", localLibrariesContinuation.tree.dom.el() === localLibrariesRoot);
+  check("local aggregate continuation preserves root identity", localLibrariesContinuation.dom.el() === localLibrariesRoot);
   check("local aggregate continuation preserves descendant identity", localLibrariesRoot.querySelector("button") === localButton);
   check("local aggregate continuation writes nothing", localObserver.takeRecords().length === 0);
   check("local aggregate install restores the complete snapshot", localInstalled.map.data.must("state").snap(["count"]) === 7 && localInstalled.map.rev === state.localSelection.libs.revision);
   localObserver.disconnect();
-  localLibrariesContinuation.dispose();
+  localLibrariesContinuation.disposeAttachment();
 
   const decodedFull = decode_ssr_bootstrap(state.encoded.full);
   const fullMap = install_libraries_snapshot(decodedFull.bootstrap).map;
@@ -421,11 +407,11 @@ try {
   check("full-document bootstrap remains out-of-band", parsedFull.querySelector('script[type="application/vnd.hson-live.ssr-bootstrap"]') === null);
   const fullObserver = new MutationObserver(() => {});
   fullObserver.observe(fullRoot, { subtree: true, childList: true, attributes: true, characterData: true });
-  const fullContinuation = continue_document({ map: fullMap, document: fullMap.doc.must(state.full.document), root: fullRoot });
-  check("full documentElement identity survives", fullContinuation.tree.dom.el() === fullRoot);
+  const fullContinuation = hsonLiveTree.attach(fullMap.doc.must(state.full.document), { adopt: fullRoot });
+  check("full documentElement identity survives", fullContinuation.dom.el() === fullRoot);
   check("full document out-of-band continuation writes nothing", fullObserver.takeRecords().length === 0);
   fullObserver.disconnect();
-  fullContinuation.dispose();
+  fullContinuation.disposeAttachment();
 
   const cssMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
   cssMap.doc.must("page").css.sel("body").set.margin("0");
@@ -434,12 +420,12 @@ try {
   const cssBefore = cssStyle.textContent;
   const cssObserver = new MutationObserver(() => {});
   cssObserver.observe(cssRoot, { subtree: true, childList: true, characterData: true, attributes: true });
-  const cssContinuation = continue_document({ map: cssMap, document: cssMap.doc.must("page"), root: cssRoot });
+  const cssContinuation = hsonLiveTree.attach(cssMap.doc.must("page"), { adopt: cssRoot });
   check("CSS continuation adopts existing managed style without a write", cssStyle === cssRoot.querySelector('style[data-hson-managed-document-css="managed"]')
     && cssStyle.textContent === cssBefore && cssObserver.takeRecords().length === 0);
   cssObserver.disconnect();
   const cssBeforeGlobalRev = cssMap.rev;
-  const boundGlobalCss = cssContinuation.tree.css.global;
+  const boundGlobalCss = cssContinuation.currentRoot().css.global;
   await Promise.resolve();
   check("bound global reads create no competing runtime style host", cssRoot.querySelector("hson-_style#css-manager") === null);
   check("bound global access does not acquire root QUID identity", cssMap.rev === cssBeforeGlobalRev
@@ -448,7 +434,7 @@ try {
   boundGlobalCss.sel("body").set.padding("2px");
   check("bound LiveTree global writes one semantic map transition", cssMap.rev === cssRev + 1
     && cssMap.doc.must("page").css.get("sel:body")?.includes("padding:2px"));
-  check("bound LiveTree snapshot includes document CSS", cssContinuation.tree.css.snapshot().includes("padding:2px"));
+  check("bound LiveTree snapshot includes document CSS", cssContinuation.currentRoot().css.snapshot().includes("padding:2px"));
   const cssRemoveRev = cssMap.rev;
   boundGlobalCss.sel("body").remove("padding");
   check("bound rule removal is one semantic map transition", cssMap.rev === cssRemoveRev + 1
@@ -456,48 +442,45 @@ try {
   cssMap.doc.must("page").css.stylesheet("body { color: blue; }");
   check("page CSS updates adopted style and bound reads", cssStyle === cssRoot.querySelector('style[data-hson-managed-document-css="managed"]')
     && cssStyle.textContent === cssMap.doc.must("page").css.snapshot()
-    && cssContinuation.tree.css.global.list().length === 0);
+    && cssContinuation.currentRoot().css.global.list().length === 0);
   const ingressRev = cssMap.rev;
-  cssContinuation.tree.css.global.stylesheet("body { background: yellow; }");
+  cssContinuation.currentRoot().css.global.stylesheet("body { background: yellow; }");
   check("bound stylesheet ingress replaces document semantic state", cssMap.doc.must("page").css.list().length === 0
     && cssMap.doc.must("page").css.snapshot() === "body { background: yellow; }"
     && cssStyle.textContent === cssMap.doc.must("page").css.snapshot() && cssMap.rev === ingressRev + 1);
   const cssCapture = cssMap.capture();
   cssMap.doc.must("page").css.atProperty.register(["--phase", "<number>", "0"]);
   cssMap.doc.must("page").css.keyframes.set({ name: "phase", steps: { from: { opacity: "0" }, to: { opacity: "1" } } });
-  cssContinuation.tree.css.global.media({ minWidth: 1 }).sel("body").set.margin("3px");
+  cssContinuation.currentRoot().css.global.media({ minWidth: 1 }).sel("body").set.margin("3px");
   check("bound registries and scoped rules follow document state", [...cssRoot.querySelectorAll('style[data-hson-managed-document-css]')].map(style=>style.textContent).join("\n\n") === cssMap.doc.must("page").css.snapshot()
-    && cssContinuation.tree.css.global.atProperty.has("--phase")
-    && cssContinuation.tree.css.global.keyframes.has("phase"));
+    && cssContinuation.currentRoot().css.global.atProperty.has("--phase")
+    && cssContinuation.currentRoot().css.global.keyframes.has("phase"));
   cssMap.restore(cssCapture);
   check("restore converges the same managed style", cssStyle === cssRoot.querySelector('style[data-hson-managed-document-css="managed"]')
     && cssStyle.textContent === cssMap.doc.must("page").css.snapshot()
-    && !cssContinuation.tree.css.global.keyframes.has("phase"));
+    && !cssContinuation.currentRoot().css.global.keyframes.has("phase"));
   cssMap.doc.must("page").css.clearAll();
   check("clearAll removes empty managed realization", cssRoot.querySelector('style[data-hson-managed-document-css]') === null
-    && cssContinuation.tree.css.global.list().length === 0);
+    && cssContinuation.currentRoot().css.global.list().length === 0);
   cssMap.doc.must("page").css.sel("body").set.margin("1px");
   check("CSS added after an empty state creates one managed realization", cssRoot.querySelectorAll('style[data-hson-managed-document-css="managed"]').length === 1
     && cssRoot.querySelector('style[data-hson-managed-document-css]').textContent === cssMap.doc.must("page").css.snapshot());
   const reboundLocalStyle = cssRoot.querySelector('style[data-hson-managed-document-css]');
-  cssContinuation.dispose();
-  check("bound CSS disposal releases the managed sheet before reuse", reboundLocalStyle.parentNode === null
-    && reboundLocalStyle.sheet === null && cssRoot.querySelector('style[data-hson-managed-document-css]') === null);
-  const reboundLocal = continue_document({ map: cssMap, root: cssRoot });
-  check("bound CSS recontinuation reuses the tree and managed element", reboundLocal.tree === cssContinuation.tree
-    && cssRoot.querySelector('style[data-hson-managed-document-css]') === reboundLocalStyle);
-  reboundLocal.dispose();
-
-  const reboundMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
-  reboundMap.doc.must("page").css.sel("body").set.margin("0");
-  const reboundRoot = new DOMParser().parseFromString(reboundMap.doc.must("page").render(), "text/html").documentElement;
-  const reboundStyle = reboundRoot.querySelector('style[data-hson-managed-document-css]');
-  const firstBinding = continue_document({ map: reboundMap, root: reboundRoot });
-  firstBinding.dispose();
-  const secondBinding = continue_document({ map: reboundMap, root: reboundRoot });
-  check("CSS recontinuation reuses exact managed style", secondBinding.tree === firstBinding.tree
-    && reboundRoot.querySelector('style[data-hson-managed-document-css]') === reboundStyle);
-  secondBinding.dispose();
+  const staticCss = reboundLocalStyle.textContent;
+  cssContinuation.disposeAttachment();
+  check("bound CSS release keeps the static presentation", reboundLocalStyle.parentNode !== null
+    && !reboundLocalStyle.hasAttribute("data-hson-managed-document-css")
+    && reboundLocalStyle.textContent === staticCss);
+  const parsedAgain = new DOMParser().parseFromString(cssMap.doc.must("page").render(), "text/html");
+  const exactAgain = parsedAgain.querySelector('style[data-hson-managed-document-css]');
+  const reboundLocal = hsonLiveTree.attach(cssMap.doc.must("page"), { adopt: parsedAgain.documentElement });
+  check("bound CSS reattachment uses a fresh subject and preserves exact parsed style",
+    cssContinuation.isDisposed && reboundLocal.dom.el() === parsedAgain.documentElement
+    && parsedAgain.querySelector('style[data-hson-managed-document-css]') === exactAgain);
+  cssMap.doc.must("page").css.sel("body").set.margin("5px");
+  check("managed CSS writes only to the fresh attachment", reboundLocalStyle.textContent === staticCss
+    && exactAgain.textContent.includes("margin:5px"));
+  reboundLocal.disposeAttachment();
 
   const malformedMap = hsonLiveMap.create({ page: { document: '<html <head/> <body/>/>' } });
   malformedMap.doc.must("page").css.sel("body").set.color("red");
@@ -506,8 +489,8 @@ try {
     const root = new DOMParser().parseFromString(malformedHtml, "text/html").documentElement;
     mutate(root);
     let failure;
-    try { continue_document({ map: malformedMap, root }); } catch (cause) { failure = cause; }
-    check(name, failure?.phase === "adopt" && failure.cause instanceof Error);
+    try { hsonLiveTree.attach(malformedMap.doc.must("page"), { adopt: root }); } catch (cause) { failure = cause; }
+    check(name, failure instanceof Error);
   };
   rejectCss("missing managed style fails adoption", (root) => root.querySelector('style[data-hson-managed-document-css]').remove());
   rejectCss("duplicate managed style fails adoption", (root) => root.querySelector("head").appendChild(root.querySelector('style[data-hson-managed-document-css]').cloneNode(true)));
@@ -525,15 +508,15 @@ try {
   stale.setAttribute("data-hson-managed-document-css", "managed");
   staleRoot.querySelector("head").appendChild(stale);
   let staleFailure;
-  try { continue_document({ map: emptyCssMap, root: staleRoot }); } catch (cause) { staleFailure = cause; }
-  check("managed style with empty semantic CSS fails adoption", staleFailure?.phase === "adopt");
+  try { hsonLiveTree.attach(emptyCssMap.doc.must("page"), { adopt: staleRoot }); } catch (cause) { staleFailure = cause; }
+  check("managed style with empty semantic CSS fails adoption", staleFailure instanceof Error);
 
   const emptyStartRoot = new DOMParser().parseFromString(emptyCssMap.doc.must("page").render(), "text/html").documentElement;
-  const emptyStartContinuation = continue_document({ map: emptyCssMap, root: emptyStartRoot });
+  const emptyStartContinuation = hsonLiveTree.attach(emptyCssMap.doc.must("page"), { adopt: emptyStartRoot });
   emptyCssMap.doc.must("page").css.sel("body").set.color("green");
   check("first post-continuation CSS commit creates managed style", emptyStartRoot.querySelectorAll('style[data-hson-managed-document-css="managed"]').length === 1
     && emptyStartRoot.querySelector("style").textContent === emptyCssMap.doc.must("page").css.snapshot());
-  emptyStartContinuation.dispose();
+  emptyStartContinuation.disposeAttachment();
 
   const styledLibraries = hsonLiveMap.create({
     alpha: { document: '<html <head <style "body{color:red;}"/>/> <body <p "A"/>/>/>' },
@@ -546,28 +529,27 @@ try {
   const authoredStyle = alphaRoot.querySelector("head style:not([data-hson-managed-document-css])");
   const alphaManaged = alphaRoot.querySelector('style[data-hson-managed-document-css]');
   const betaManaged = betaRoot.querySelector('style[data-hson-managed-document-css]');
-  const alphaContinued = continue_document({ map: styledLibraries, document: styledLibraries.doc.must("alpha"), root: alphaRoot });
-  const betaContinued = continue_document({ map: styledLibraries, document: styledLibraries.doc.must("beta"), root: betaRoot });
+  const alphaContinued = hsonLiveTree.attach(styledLibraries.doc.must("alpha"), { adopt: alphaRoot });
+  const betaContinued = hsonLiveTree.attach(styledLibraries.doc.must("beta"), { adopt: betaRoot });
   check("authored style remains graph content alongside managed CSS", authoredStyle === alphaRoot.querySelector("head style:not([data-hson-managed-document-css])")
-    && alphaContinued.tree.find.byTag("style")?.dom.el() === authoredStyle);
+    && alphaContinued.find.byTag("style")?.dom.el() === authoredStyle);
   styledLibraries.doc.must("alpha").css.sel("body").set.margin("4px");
   check("two selected Libraries retain separate managed style ownership", alphaManaged.textContent === styledLibraries.doc.must("alpha").css.snapshot()
     && betaManaged.textContent === styledLibraries.doc.must("beta").css.snapshot()
-    && alphaContinued.tree.css.global.get("sel:body") !== betaContinued.tree.css.global.get("sel:body"));
-  const staleAlphaCss = alphaContinued.tree.css.global;
-  alphaContinued.dispose();
-  betaContinued.dispose();
-  check("disposal releases managed sheets and retains semantic CSS and caller DOM", alphaManaged.parentNode === null && betaManaged.parentNode === null
-    && alphaManaged.sheet === null && betaManaged.sheet === null
+    && alphaContinued.css.global.get("sel:body") !== betaContinued.css.global.get("sel:body"));
+  const staleAlphaCss = alphaContinued.css.global;
+  alphaContinued.disposeAttachment();
+  betaContinued.disposeAttachment();
+  check("disposal preserves static presentations and semantic CSS", alphaManaged.parentNode !== null && betaManaged.parentNode !== null
     && alphaRoot.querySelector('style[data-hson-managed-document-css]') === null
     && betaRoot.querySelector('style[data-hson-managed-document-css]') === null
-    && authoredStyle === alphaRoot.querySelector("head style:not([data-hson-managed-document-css])")
-    && alphaContinued.tree.dom.el() === alphaRoot && betaContinued.tree.dom.el() === betaRoot
+    && alphaRoot.contains(authoredStyle) && alphaRoot.contains(alphaManaged) && betaRoot.contains(betaManaged)
+    && alphaContinued.isDisposed && betaContinued.isDisposed
     && styledLibraries.doc.must("alpha").css.has("sel:body") && styledLibraries.doc.must("beta").css.has("sel:body"));
   const detachedCssText = alphaManaged.textContent;
   styledLibraries.doc.must("alpha").css.sel("body").set.padding("8px");
   let staleBoundWriteFailed = false;
-  try { staleAlphaCss.sel("body").set.padding("9px"); } catch (cause) { staleBoundWriteFailed = /disposed/.test(cause.message); }
+  try { staleAlphaCss.sel("body").set.padding("9px"); } catch (cause) { staleBoundWriteFailed = /disposed|unavailable|no runtime subject/.test(cause.message); }
   check("disposal stops browser CSS observation and stale bound writes", alphaManaged.textContent === detachedCssText
     && staleBoundWriteFailed && styledLibraries.doc.must("alpha").css.get("sel:body")?.includes("padding:8px"));
 
@@ -577,7 +559,7 @@ try {
   replayTarget.doc.must("page").css.sel("body").set.margin("0");
   const replayRoot = new DOMParser().parseFromString(replayTarget.doc.must("page").render(), "text/html").documentElement;
   const replayStyle = replayRoot.querySelector('style[data-hson-managed-document-css]');
-  const replayContinued = continue_document({ map: replayTarget, root: replayRoot });
+  const replayContinued = hsonLiveTree.attach(replayTarget.doc.must("page"), { adopt: replayRoot });
   let cssCommit;
   const stopReplaySource = replaySource.commits.observe((commit) => { cssCommit = commit; });
   replaySource.doc.must("page").css.sel("body").set.padding("6px");
@@ -585,7 +567,7 @@ try {
   replayTarget.replay(cssCommit);
   check("CSS replay converges existing bound realization", replayStyle === replayRoot.querySelector('style[data-hson-managed-document-css]')
     && replayStyle.textContent === replayTarget.doc.must("page").css.snapshot());
-  replayContinued.dispose();
+  replayContinued.disposeAttachment();
 
   const cascadeMap = hsonLiveMap.create({ page: { document: '<html <head/> <body <p id="target" "Target"/>/>/>' } });
   cascadeMap.doc.must("page").css.sel("p").set.color("blue");
@@ -597,9 +579,9 @@ try {
   const cascadeDocument = cascadeFrame.contentDocument;
   const cascadeRoot = cascadeDocument.documentElement;
   const cascadeManaged = cascadeRoot.querySelector('style[data-hson-managed-document-css]');
-  const cascadeContinued = continue_document({ map: cascadeMap, root: cascadeRoot });
+  const cascadeContinued = hsonLiveTree.attach(cascadeMap.doc.must("page"), { adopt: cascadeRoot });
   const target = cascadeRoot.querySelector("#target");
-  const targetTree = cascadeContinued.tree.find.must.byTag("p");
+  const targetTree = cascadeContinued.find.must.byTag("p");
   check("SSR document CSS computes before runtime QUID CSS", cascadeFrame.contentWindow.getComputedStyle(target).color === "rgb(0, 0, 255)");
   const releasedQuid = targetTree.quid;
   targetTree.css.set.color("red");
@@ -624,10 +606,13 @@ try {
     && cascadeFrame.contentWindow.getComputedStyle(target).color === "rgb(255, 0, 0)");
   cascadeMap.doc.must("page").document.content.remove({ kind: "path", path: [0, 0, 1] }, 0);
   await new Promise((resolve) => cascadeFrame.contentWindow.requestAnimationFrame(() => cascadeFrame.contentWindow.requestAnimationFrame(resolve)));
-  check("releasing a QUID node retains document CSS", cascadeRoot.querySelector("#target") === null
-    && renewedManaged.textContent === cascadeMap.doc.must("page").css.snapshot()
-    && !cascadeContinued.tree.css.snapshot().includes(releasedQuid));
-  cascadeContinued.dispose();
+  check("releasing a QUID node removes the exact native node", cascadeRoot.querySelector("#target") === null && targetTree.isDisposed);
+  check("releasing a QUID node retains document CSS", cascadeRoot.querySelector('style[data-hson-managed-document-css]') === renewedManaged
+    && renewedManaged.textContent === cascadeMap.doc.must("page").css.snapshot());
+  check("releasing a QUID node retires its runtime CSS",
+    !cascadeContinued.css.snapshot().includes(releasedQuid) && !runtimeStyle.textContent.includes(releasedQuid),
+    { continueOnFailure: true });
+  cascadeContinued.disposeAttachment();
   cascadeFrame.remove();
 
   const librariesRoot = document.querySelector("#libraries-shell iframe").contentDocument.documentElement;
@@ -658,8 +643,8 @@ try {
   check("hidden interaction Library remains unavailable", hiddenUnavailable);
   check("aggregate sync catches projected N up to N+1", librariesEcho.sync.status === "caught_up"
     && librariesEcho.sync.appliedRev === state.libraries.libs.revision + 1 && librariesMap.rev === 1);
-  check("current state replaces the stale cut through the adopted Mirror", librariesRoot.querySelector("button") === librariesButton);
-  check("selected aggregate DOM converges", librariesRoot.querySelector("main").getAttribute("data-recovered") === "page");
+  check("current state replaces the stale cut through the attachment", librariesRoot.querySelector("button") === librariesButton);
+  check("selected aggregate DOM converges", librariesRoot.getAttribute("data-recovered") === "page");
   check("other public document converges", librariesEcho.doc.must("admin").at([1, 0]).attrs.get("data-recovered") === "admin");
   check("data Library converges", librariesEcho.data.must("state").snap(["count"]) === 1);
   const beforeReconnectEpoch = librariesEcho.session.epoch;
@@ -680,8 +665,7 @@ try {
   const librariesLocalQuid = librariesButtonTree.quid;
   check("aggregate browser identity is acquired locally", typeof librariesLocalQuid === "string" && librariesButton.getAttribute("hson:quid") === librariesLocalQuid);
   await withoutObservationReads(() => librariesButtonTree.async.attrs.set("data-async", "accepted"));
-  check("hosted Mirror retains exact subject after async convergence", subject_for_tree(librariesContinuation.tree) === hostedSubject
-    && librariesContinuation.tree.dom.el() === librariesRoot && librariesRoot.querySelector("button") === librariesButton);
+  check("hosted attachment retains exact Element after async convergence", librariesContinuation.tree.dom.el() === librariesRoot && librariesRoot.querySelector("button") === librariesButton);
   const afterAsync = librariesButtonTree.node;
   check("hosted readonly observations show fresh async state", afterAsync.$_attrs?.['data-async'] === 'accepted'
     && afterAsync !== librariesButtonTree.node && Object.isFrozen(afterAsync.$_attrs));
@@ -699,7 +683,6 @@ try {
   // into a runtime-global mutation capability. The button CSS was unresolved.
   const delayedHostedCss = librariesButtonTree.css;
   const staleRuntime = runtime_for_tree(librariesButtonTree);
-  const issuedBeforeDispose = [...staleRuntime.issuedQuids];
   const runtimeBeforeDispose = staleRuntime.cssManager?.renderCss() ?? "";
   const managedBeforeDispose = librariesMap.doc.must("page").css.snapshot();
   const nativeBeforeDispose = [...librariesRoot.ownerDocument.querySelectorAll("hson-_style,style")].map(node => [node, node.textContent]);
@@ -707,20 +690,23 @@ try {
   const revisionBeforeDispose = librariesMap.rev;
   let retainedClicks = 0;
   librariesButton.addEventListener("click", () => { retainedClicks++; });
-  librariesContinuation.dispose();
+  librariesContinuation.tree.disposeAttachment();
+  const issuedBeforeStaleWrite = [...staleRuntime.issuedQuids];
   let staleHostedFailed = false;
   try { delayedHostedCss.global.stylesheet("button{color:red!important}"); }
-  catch (cause) { staleHostedFailed = /disposed/.test(cause.message); }
+  catch (cause) { staleHostedFailed = /disposed|unavailable|no runtime subject/.test(cause.message); }
   check("delayed hosted global resolution rejects disposed authority", staleHostedFailed);
   check("stale hosted rejection preserves revisions and both CSS owners", librariesMap.rev === revisionBeforeDispose
     && librariesMap.doc.must("page").css.snapshot() === managedBeforeDispose
     && (staleRuntime.cssManager?.renderCss() ?? "") === runtimeBeforeDispose);
   check("stale hosted rejection preserves native CSS and computed color", getComputedStyle(librariesButton).color === colorBeforeDispose
     && nativeBeforeDispose.every(([node, text]) => node.isConnected && node.textContent === text));
-  check("stale hosted rejection does not issue identity", JSON.stringify([...staleRuntime.issuedQuids]) === JSON.stringify(issuedBeforeDispose));
+  check("stale hosted rejection does not issue identity", JSON.stringify([...staleRuntime.issuedQuids]) === JSON.stringify(issuedBeforeStaleWrite));
   librariesButton.click();
-  check("stale hosted rejection retains native element and listener", librariesButtonTree.dom.el() === librariesButton && retainedClicks === 1);
-  check("disposed hosted snapshot retains runtime-only read", delayedHostedCss.snapshot() === runtimeBeforeDispose);
+  check("stale hosted rejection retains native element and listener", librariesButtonTree.isDisposed && librariesRoot.querySelector("button") === librariesButton && retainedClicks === 1);
+  let staleSnapshot;
+  try { delayedHostedCss.snapshot(); } catch (cause) { staleSnapshot = cause; }
+  check("disposed hosted CSS no longer exposes a bound snapshot", /disposed|unavailable/.test(staleSnapshot?.message));
   librariesEcho.dispose();
   librariesTransport.dispose();
 
@@ -789,13 +775,14 @@ try {
   check("regrant installs current CSS without reviving stale realization", cssEcho.doc.must("page").css.snapshot().includes("rgb(13, 14, 15)")
     && hostedCssRoot.querySelector('style[data-hson-managed-document-css]') === null
     && !recreatedStyle.isConnected);
-  cssContinued.dispose();
+  cssContinued.tree.disposeAttachment();
   cssEcho.dispose();
   cssTransport.dispose();
   cssFrame.remove();
 
-  document.documentElement.dataset.status = "pass";
-  document.documentElement.dataset.detail = `${results.length}/${results.length}`;
+  const failed = results.filter(({ pass }) => !pass).map(({ name }) => name);
+  document.documentElement.dataset.status = failed.length === 0 ? "pass" : "fail";
+  document.documentElement.dataset.detail = `${results.length - failed.length}/${results.length}${failed.length ? ": " + failed.join(", ") : ""}`;
 } catch (cause) {
   document.documentElement.dataset.status = "fail";
   document.documentElement.dataset.detail = `${cause?.stack ?? String(cause)}\nCAUSE: ${cause?.cause?.stack ?? String(cause?.cause ?? "none")}`;

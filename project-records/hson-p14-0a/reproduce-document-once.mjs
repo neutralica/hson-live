@@ -1,16 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "esbuild";
-import { chromeIsolationArgs } from "../../scripts/validation-host-flags.mjs";
-
-const chrome = process.env.HSON_CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const version = spawnSync(chrome, ["--version"], { encoding: "utf8" });
-assert.ifError(version.error);
-assert.equal(version.status, 0, version.stderr);
+import { runChromeProbe } from "./chrome-probe.mjs";
 
 const source = `
 import { hsonLiveMap, hsonLiveTree } from "./src/index.ts";
@@ -65,35 +54,11 @@ try {
 }
 `;
 
-const work = await mkdtemp(join(tmpdir(), "hson-document-once-"));
-try {
-  const checkout = fileURLToPath(new URL("../../", import.meta.url));
-  const bundle = await build({
-    stdin: { contents: source, resolveDir: checkout },
-    bundle: true, platform: "browser", write: false,
-  });
-  const page = join(work, "index.html");
-  await writeFile(page, '<!doctype html><meta charset="utf-8"><pre></pre><script src="probe.js"></script>');
-  await writeFile(join(work, "probe.js"), bundle.outputFiles[0].text);
-  const result = spawnSync(chrome, [
-    "--headless=new", ...chromeIsolationArgs, "--disable-gpu", "--no-first-run",
-    `--user-data-dir=${join(work, "profile")}`, "--dump-dom", pathToFileURL(page).href,
-  ], { encoding: "utf8", timeout: 20_000 });
-  assert.ifError(result.error);
-  assert.equal(result.status, 0, result.stderr);
-  const record = result.stdout.match(/<pre>(.*?)<\/pre>/s);
-  assert.ok(record?.[1], "Chrome did not report a result.");
-  const observed = JSON.parse(record[1]);
-  console.log(version.stdout.trim());
-  console.log(JSON.stringify(observed, null, 2));
-  assert.equal(observed.error, undefined);
-  assert.deepEqual(observed.first, { once: 1, persistent: 1, revision: 2 });
-  assert.deepEqual(observed.second, { once: 1, persistent: 2 });
-  assert.deepEqual(observed.preDispatch, {
-    acceptedRevision: 3, realizedRevision: 3, status: "active",
-    sameRoot: true, sameDocument: true, sameDescriptors: true, article: true,
-  });
-  assert.deepEqual(observed.after, { once: 1, persistent: 3 });
-} finally {
-  await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-}
+const observed = await runChromeProbe(source);
+assert.deepEqual(observed.first, { once: 1, persistent: 1, revision: 2 });
+assert.deepEqual(observed.second, { once: 1, persistent: 2 });
+assert.deepEqual(observed.preDispatch, {
+  acceptedRevision: 3, realizedRevision: 3, status: "active",
+  sameRoot: true, sameDocument: true, sameDescriptors: true, article: true,
+});
+assert.deepEqual(observed.after, { once: 1, persistent: 3 });

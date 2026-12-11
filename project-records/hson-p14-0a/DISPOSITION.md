@@ -1,4 +1,6 @@
-# P14-0A disposition
+# P14-0A initial disposition
+
+This record describes the first stop. [Current qualification](QUALIFICATION.md) records the authorized Event repair and the remaining CSS issue.
 
 Baseline `5627ea6e92b0ca9a2cb747b77609c414f4042541`, tree `bd07b916a4b8846ab94ae25c27a1bcf89124a8e2`. The milestone stopped on a production Event lifetime defect. The worktree contains partial test migration and qualification records. There are no production changes.
 

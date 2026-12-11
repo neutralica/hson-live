@@ -1,8 +1,8 @@
-# P14-0A case inventory at the disposition stop
+# P14-0A supplemental witness inventory
 
 Historical line numbers refer to `5627ea6e92b0ca9a2cb747b77609c414f4042541`.
 The fourth-wave retirement record identifies the suites. The P14-E plan and P14-B/C/D qualification limits establish their scope and the replacement-lineage investigation.
-Pending cases still need a runnable migrated witness or verification of an existing equivalent.
+The migration runs direct attachment, explicit hosted continuation, canonical observation and the retained adjacent witnesses. Line references identify the historical checks even where fixtures have moved.
 
 ## Canonical Event Chrome
 
@@ -31,7 +31,7 @@ Pending cases still need a runnable migrated witness or verification of an exist
 | `checkNativeDuringQueuedCommits()` | line 136 | Public Document commit observations arrive in order. Readiness rejects a subscription while canonical state is ahead. Each realized revision presents the exact expected Element and the final subscriber fires once. |
 | `checkNativeDisposalDuringRegistration()` | line 137 | Native add reenters attachment disposal. Registration rejects, the exact late wrapper is removed, and the callback stays inert. |
 
-The migrated harness passed in Chrome. The separate documented defect concerns a compatible **complete Document root** replacement from the Node historical round. The browser harness's existing element replacement case remains covered.
+The compatible complete-root case now runs in the separate count probe and the new Chrome lifetime matrix. The historical Chrome element replacement case also remains active.
 
 ## Canonical Event Node
 
@@ -40,47 +40,47 @@ The migrated harness passed in Chrome. The separate documented defect concerns a
 | Historical case | Location | Disposition |
 | --- | --- | --- |
 | mixed-stage descriptors follow their logical subjects atomically | line 154 | Migrated fixture. Executed in the Event Worker. See mixed-stage cases below. |
-| hidden storage is aggregate state but not public selection | line 156 | Pending Node witness. |
-| strict Schema and authoring semantics reject before revision movement | line 187 | Pending Node witness. |
-| lower-level interaction admission rejects duplicate IDs atomically | line 223 | Pending Node witness. |
-| portable restore rejects duplicate descriptor IDs atomically | line 236 | Pending Node witness. |
-| LiveMap behavior registry owns eventless execution and exact Data admission | line 253 | Pending Node witness. |
-| local registration leaves the cut unchanged and restores no executable handlers | line 255 | Pending Node witness. |
-| canonical reorder changes listener order within one activation | line 277 | Pending Node witness. |
-| retired local Event activation releases its listeners and stays retired across readmission | line 304 | Pending Node witness. |
-| unaffected consumed once survives an active descriptor reorder | line 342 | Pending Node witness. |
-| moved consumed once stays consumed until its descriptor changes | line 366 | Pending Node witness. |
-| revoking shared interaction feature removes installed listeners | line 395 | Pending Node witness. |
-| document and interaction effects accept or reject as one authority transition | line 426 | Pending Node witness. |
-| batch and stage each admit document movement with interaction maintenance once | line 469 | Pending Node witness. |
-| Locus staging authors hidden descriptors while direct managed writes are fenced | line 495 | Pending Node witness. |
-| local to local to authoritative reconciliation owns one exact subject | line 513 | Pending Node witness. |
-| fingerprinting retains owned exact data without parsing or materialization | line 567 | Pending Node witness. |
-| native and direct invocations enforce the same input contract and report rejections | line 619 | Pending Node witness. |
-| canonical local clicks distinguish omitted arguments from an empty object | line 656 | Pending Node witness. |
-| fingerprints normalize descriptor fields and distinguish exact data changes | line 686 | Pending Node witness. |
-| failure observers receive frozen public descriptors with authenticated Data values | line 719 | Pending Node witness. |
-| interaction data admission shares action string rules and strict ownership checks | line 751 | Pending Node witness. |
-| once is retained per materialization and reset by replacement/reactivation | line 784 | Pending Node witness. |
-| authoritative to local replacement uses no cross-capability fallback | line 812 | Pending Node witness. |
-| activation observation precedes its deterministic initialization transition | line 831 | Pending Node witness. |
-| activation keeps its tree and diagnostics while late registration serves new descriptors | line 844 | Pending Node witness. |
-| document current-tree provider fails safely while retaining its registered behavior | line 902 | Pending Node witness. |
-| native Document once is consumed when the current-tree provider suppresses dispatch | line 927 | Pending Node witness. |
-| prototype names require explicit registration and missing behavior is actionable | line 974 | Pending Node witness. |
-| an activation created without a dispatcher cannot gain one by option mutation | line 1006 | Pending Node witness. |
-| failed initialization rolls back installed listeners and every observer | line 1028 | Pending Node witness. |
-| concurrent activations share definitions and own independent listeners and diagnostics | line 1077 | Pending Node witness. |
-| concurrent authoritative activations retain independent dispatchers | line 1111 | Pending Node witness. |
-| an ignored missing listener target remains eligible for later realization | line 1128 | Pending Node witness. |
-| exact subject replacement disposes A and materializes once on B | line 1144 | Pending Node witness. |
-| snapshot restore makes current hidden descriptors reconciliation truth | line 1182 | Pending Node witness. |
-| runtime failures are isolated and canonical descriptors remain | line 1203 | Pending Node witness. |
-| invocation rejection is isolated and disposal leaves imperative listeners intact | line 1230 | Pending Node witness. |
-| public Echo dispatcher preserves exact payload through configured Locus authority | line 1256 | Node migration pending. The migrated Event Worker separately checks exact dispatch, key order, -0 and replica identity. |
-| Document Events retain Library ownership, independent once state, and Mirror disposal | line 1312 | Blocked on complete root replacement continuity. Real Chrome isolated reproduction retained. Library ownership and element replacement also run in the migrated Chrome harness. |
-| Document owners remain distinct when they share a native Document | line 1514 | Pending Node witness. |
-| selected document listeners use their governing authority and exact subject | line 1537 | Pending Node witness. |
+| hidden storage is aggregate state but not public selection | line 156 | Runs in the migrated Node Event harness. |
+| strict Schema and authoring semantics reject before revision movement | line 187 | Runs in the migrated Node Event harness. |
+| lower-level interaction admission rejects duplicate IDs atomically | line 223 | Runs in the migrated Node Event harness. |
+| portable restore rejects duplicate descriptor IDs atomically | line 236 | Runs in the migrated Node Event harness. |
+| LiveMap behavior registry owns eventless execution and exact Data admission | line 253 | Runs in the migrated Node Event harness. |
+| local registration leaves the cut unchanged and restores no executable handlers | line 255 | Runs in the migrated Node Event harness. |
+| canonical reorder changes listener order within one activation | line 277 | Runs in the migrated Node Event harness. |
+| retired local Event activation releases its listeners and stays retired across readmission | line 304 | Runs in the migrated Node Event harness. |
+| unaffected consumed once survives an active descriptor reorder | line 342 | Runs in the migrated Node Event harness. |
+| moved consumed once stays consumed until its descriptor changes | line 366 | Runs in the migrated Node Event harness. |
+| revoking shared interaction feature removes installed listeners | line 395 | Runs in the migrated Node Event harness. |
+| document and interaction effects accept or reject as one authority transition | line 426 | Runs in the migrated Node Event harness. |
+| batch and stage each admit document movement with interaction maintenance once | line 469 | Runs in the migrated Node Event harness. |
+| Locus staging authors hidden descriptors while direct managed writes are fenced | line 495 | Runs in the migrated Node Event harness. |
+| local to local to authoritative reconciliation owns one exact subject | line 513 | Runs in the migrated Node Event harness. |
+| fingerprinting retains owned exact data without parsing or materialization | line 567 | Runs in the migrated Node Event harness. |
+| native and direct invocations enforce the same input contract and report rejections | line 619 | Runs in the migrated Node Event harness. |
+| canonical local clicks distinguish omitted arguments from an empty object | line 656 | Runs in the migrated Node Event harness. |
+| fingerprints normalize descriptor fields and distinguish exact data changes | line 686 | Runs in the migrated Node Event harness. |
+| failure observers receive frozen public descriptors with authenticated Data values | line 719 | Runs in the migrated Node Event harness. |
+| interaction data admission shares action string rules and strict ownership checks | line 751 | Runs in the migrated Node Event harness. |
+| once is retained per materialization and reset by replacement/reactivation | line 784 | Runs in the migrated Node Event harness. |
+| authoritative to local replacement uses no cross-capability fallback | line 812 | Runs in the migrated Node Event harness. |
+| activation observation precedes its deterministic initialization transition | line 831 | Runs in the migrated Node Event harness. |
+| activation keeps its tree and diagnostics while late registration serves new descriptors | line 844 | Runs in the migrated Node Event harness. |
+| document current-tree provider fails safely while retaining its registered behavior | line 902 | Runs in the migrated Node Event harness. |
+| native Document once is consumed when the current-tree provider suppresses dispatch | line 927 | Runs in the migrated Node Event harness. |
+| prototype names require explicit registration and missing behavior is actionable | line 974 | Runs in the migrated Node Event harness. |
+| an activation created without a dispatcher cannot gain one by option mutation | line 1006 | Runs in the migrated Node Event harness. |
+| failed initialization rolls back installed listeners and every observer | line 1028 | Runs in the migrated Node Event harness. |
+| concurrent activations share definitions and own independent listeners and diagnostics | line 1077 | Runs in the migrated Node Event harness. |
+| concurrent authoritative activations retain independent dispatchers | line 1111 | Runs in the migrated Node Event harness. |
+| an ignored missing listener target remains eligible for later realization | line 1128 | Runs in the migrated Node Event harness. |
+| exact subject replacement disposes A and materializes once on B | line 1144 | Runs in the migrated Node Event harness. |
+| snapshot restore makes current hidden descriptors reconciliation truth | line 1182 | Runs in the migrated Node Event harness. |
+| runtime failures are isolated and canonical descriptors remain | line 1203 | Runs in the migrated Node Event harness. |
+| invocation rejection is isolated and disposal leaves imperative listeners intact | line 1230 | Runs in the migrated Node Event harness. |
+| public Echo dispatcher preserves exact payload through configured Locus authority | line 1256 | Both the migrated Node and Worker witnesses check exact dispatch, key order, -0 and replica identity. |
+| Document Events retain Library ownership, independent once state, and Mirror disposal | line 1312 | Node checks attachment-owned continuity and expiration of a fixed public activation. Chrome checks exact native reinstall, order and consumed state. |
+| Document owners remain distinct when they share a native Document | line 1514 | Runs in the migrated Node Event harness. |
+| selected document listeners use their governing authority and exact subject | line 1537 | Runs in the migrated Node Event harness. |
 
 ## Event Worker and mixed stages
 
@@ -113,7 +113,7 @@ The migrated harness passed in Chrome. The separate documented defect concerns a
 | Historical location and case | Disposition |
 | --- | --- |
 | 65, exact root/element/text, attributes, release and rebind | Direct adopt and observe canonical revision. Assert no initial identity demand, exact native retention, an accepted edit, and a fresh subject on reattachment after the caller independently updates static markup. |
-| 100, stale bound CSS capabilities | Retained unresolved and resolved write refusal, unchanged CSS/revision/identity issuance, and preserved static child. The owner approved handle expiry in the [M4 checkpoint](../hson-p13-m4/CHECKPOINT.md). A cached runtime-only read is a separate CSS case still to adjudicate. |
+| 100, stale bound CSS capabilities | Retained unresolved and resolved write refusal, unchanged CSS/revision/identity issuance, and preserved static child. The owner approved handle expiry in the [M4 checkpoint](../hson-p13-m4/CHECKPOINT.md). The stale bound snapshot and authoring checks also run in the hosted witness. |
 | 135, delayed lookup after shell reuse | Fresh attachment owns the new CSS capability. The prior capability stays expired. |
 | 148, failure after first link | Replace the retired hook with the identity write fault after mapping. Assert no exact links or claims survive and retry succeeds. |
 | 148, failure after all links | Same qualified native failure and release witness. |
@@ -134,15 +134,15 @@ The migrated harness passed in Chrome. The separate documented defect concerns a
 | 361, wrong native attribute | Retained admission rejection and retry. |
 | 361, after runtime | Replaced retired hook with actual native write failure after claim preparation. |
 | 361, after tree | Replaced retired hook with actual native write failure after claim preparation. |
-| 361, after matching native material changed | Reentrant commit runs during the native identity write. Foreign native displacement after matching remains to qualify independently in Chrome. |
+| 361, after matching native material changed | Reentrant commit runs during the native identity write. The migrated Chrome `foreign-edit` case mutates native material during the identity write and checks rejection, exact rollback and retry. |
 
-The source file can run directly in an actual repository TypeScript Worker. The historical CSS Worker aggregate also imports the pending hosted Node suite.
+The dedicated Document continuation Worker executes both local and hosted entries and reports completion after both.
 
 ## Hosted SSR Node
 
-`tests/hosted-document-continuation.test.mts` still uses retired seams.
+The surviving Node cases use direct attachment, explicit hosted continuation, and the current hosted preparer for deterministic startup cancellation. Replaced recovery cases run through real Chrome and accepted wire or canonical boundaries.
 
-| Historical location and case | Continuing observation awaiting qualification |
+| Historical location and case | Continuing observation |
 | --- | --- |
 | 64, pagehide during publication | Startup aborts, no late listeners, unrelated attached root in the same Document survives. |
 | 111, scoped mismatch before connection | Exact native admission rejects before any transport work. |
@@ -153,10 +153,10 @@ The source file can run directly in an actual repository TypeScript Worker. The 
 | 186, incompatible root | Reject incomplete authority replacement without revision or native presentation change. |
 | 186, late Document and window Events | Materialize current descriptors against the latest owner and release only owned registrations. |
 | 186, fixed activation | Captured tree loses authority when its subject retires. |
-| 340, forged predecessor | A rejected successor preserves previous state or has no native consequence, as applicable to the supported boundary. Retired evidence injection needs no public replacement. |
-| 340, forged successor | Same supported boundary, independently qualify incoming evidence. |
-| 340, foreign Library evidence | Same supported boundary, qualify owner/mount isolation. |
-| 340, replayed rebase evidence | Same supported boundary, qualify stale successor or grant fencing. |
+| 340, forged predecessor | The flat correspondence bad-before fingerprint control and the maintained hosted Chrome rejected predecessor control preserve canonical and exact native state. |
+| 340, forged successor | The flat bad-after fingerprint control and the scoped replay malformed valid-prefix suffix reject with zero receiving consequence. |
+| 340, foreign Library evidence | Flat foreign-operation and scoped wrong binding/incarnation/registry controls reject before publication. Echo handoff covers actual owner and Library. |
+| 340, replayed rebase evidence | Flat duplicate replay, scoped stale or reordered position, and hosted Chrome duplicate correspondence leave accepted state intact. |
 | 401, local transfer rollback | Accepted semantics, exact native rollback, no stale dispatch or write, qualified retry. |
 | 487, invalid selected data Library | Refuse as Document before native changes. |
 | 487, local seed/context mismatch | Reject mismatched projection/initializer selection before adoption. |
@@ -178,10 +178,13 @@ The source file can run directly in an actual repository TypeScript Worker. The 
 | 957, bound global CSS authority | Read-only and writable routes, delayed stale rejection and successful authorized mutation. |
 | 995, unresolved stale CSS handle | Protect document revision, runtime resources, CSS and retained independent native callbacks. |
 
-## Supplemental SSR Chrome checks pending disposition
+## Supplemental SSR Chrome
 
-`tests/browser/document-ssr.acceptance.html` and its historical runner remain on the baseline. Looped checks use the historical variant names or parameters shown below.
-An exploratory direct run reached the hosted native failure case after exercising parsed QUAD adoption, malformed-input rejection and retry, hosted catch-up, repeated replacement and root dispatch. The historical failure case assumed the rolled-back graph's private registration table stays live. Current attachment failure fences subject access and drops those registrations. The exact continuing rollback and recovery assertions still need a reviewed migration. The exploratory patch was discarded.
+Historical check names below point to the original harness. The migrated runner uses exact native assertions and supported realization state. Where a failure occurs after accepted state, it checks that the prior native root and descendants are retained at their last realized revision, current subjects are inaccessible, the successor QUID is unavailable and Events cannot dispatch.
+
+The synthetic phase variants run as malformed-input rejection, actual native identity-write failure after applying, and foreign mutation after matching. Reattachment now exercises a fresh subject and exact parsed CSS; disposal preserves qualified static styles and retires their management marker and stale bound authoring. The removed shell cache and replay counters had no public lifetime.
+
+For hosted recovery the test observes the actual WebSocket, qualified Echo state and current root handles. Repeated replacement verifies retired QUIDs, stable HTML, current Event dispatch and consumed Document once. A governed native write failure is exercised under both explicit hosted and direct projected attachment. Read withdrawal releases managed CSS and native callbacks; regrant does not revive the retired owner.
 
 
 | Historical check | Location |
@@ -324,17 +327,21 @@ An exploratory direct run reached the hosted native failure case after exercisin
 | projection contraction retires the managed style and document | line 781 |
 | regrant installs current CSS without reviving stale realization | line 789 |
 
+The wire and handoff controls replace construction of forged private observation state. The accepted-semantics/native-failure half of those historical cases runs in the migrated hosted and direct projected SSR faults. [Flat correspondence](../../tests/fixtures/flat-correspondence-cases.mts) · [Scoped replay](../../tests/fixtures/echo-scoped-replay-cases.mts) · [Hosted Chrome](../../tests/browser/hosted-continuation.entry.mjs)
+
+The `releasing a QUID node retires its runtime CSS` assertion remains failing. Chrome independently confirmed the CSS manager and native CSSOM hold the retired rule on the original and repaired source. [Isolated CSS reproduction](reproduce-runtime-css-retirement.mjs)
+
 ### Named CSS admission variants
 
 | Historical case | Disposition |
 | --- | --- |
-| Missing managed style | Pending supplemental SSR Chrome. |
-| Duplicate managed style | Pending supplemental SSR Chrome. |
-| Wrong managed marker | Pending supplemental SSR Chrome. |
-| Wrong managed location | Pending supplemental SSR Chrome. |
-| Wrong managed text | Pending supplemental SSR Chrome. |
-| Extra forged managed style | Pending supplemental SSR Chrome. |
+| Missing managed style | Runs against the exact adopter in supplemental SSR Chrome. |
+| Duplicate managed style | Runs against the exact adopter in supplemental SSR Chrome. |
+| Wrong managed marker | Runs against the exact adopter in supplemental SSR Chrome. |
+| Wrong managed location | Runs against the exact adopter in supplemental SSR Chrome. |
+| Wrong managed text | Runs against the exact adopter in supplemental SSR Chrome. |
+| Extra forged managed style | Runs against the exact adopter in supplemental SSR Chrome. |
 
 ## Replacement lineage
 
-All seven groups run in Node and Worker. Direct/staged equal replacement still retires identity. Obsolete positional and graph lineage claims still reject atomically. Locus still rejects authored correspondence. Invalid internal correspondence still leaves graph and overlay intact. The exact internal correspondence case now checks the authoritative retained QUAD and attribute, current QUID lookup, the exact native Element and its listener, then retirement and a different native Element after ordinary replacement. The projected JavaScript reference assertion could fail on equal-looking objects with all of those observations intact. The approved identity contract is graph semantics plus the owned runtime overlay and native correspondence.
+All seven groups run in Node and Worker. Direct/staged equal replacement still retires identity. Obsolete positional and graph lineage claims still reject atomically. Locus still rejects authored correspondence. Invalid internal correspondence still leaves graph and overlay intact. The exact internal correspondence case now checks the authoritative retained QUAD and attribute, current QUID lookup, the exact native Element and its listener, then retirement and a different native Element after ordinary replacement. The lineage case checks native callback delivery and exact release in addition to the branch listener. The historical projected JavaScript reference assertion could fail on equal-looking objects with all of those observations intact. The approved identity contract is graph semantics plus the owned runtime overlay and native correspondence.

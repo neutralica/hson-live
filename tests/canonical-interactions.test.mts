@@ -16,7 +16,7 @@ import { test_application_catalog, test_public_projection } from "./helpers/host
 // @hson-live-external-test
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
-import { ANY_DATA, Hson, HsonDataValue, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, hsonMirror, remove_interaction, replace_interaction, type BrowserInteractionDescriptor, type HsonSchema, type InteractionDescriptor, type InteractionActionDispatcher, type InteractionFailure, type InteractionListener, type LocusInteractionDescriptor, type LocalBehaviorContext } from "../src/index.ts";
+import { ANY_DATA, Hson, HsonDataValue, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, remove_interaction, replace_interaction, type BrowserInteractionDescriptor, type HsonSchema, type InteractionDescriptor, type InteractionActionDispatcher, type InteractionFailure, type InteractionListener, type LocusInteractionDescriptor, type LocalBehaviorContext } from "../src/index.ts";
 import type { LiveMap } from "../src/types/livemap.types.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
@@ -27,11 +27,8 @@ import {
   set_interaction_activation_initialization_hook_for_tests,
   set_interaction_activation_initialization_materialization_hook_for_tests,
 } from "../src/api/interactions/interactions.ts";
-import { link_node_to_el } from "../src/api/livetree/utils/node-map-helpers.ts";
 import { project_livetree } from "../src/api/livetree/creation/project-live-tree.ts";
-import { create_livetree_runtime } from "../src/api/livetree/runtime/livetree-runtime.ts";
-import { reflect_document_in_runtime } from "../src/api/mirror/mirror.document.ts";
-import { install_fake_document } from "./helpers/fake-document.mts";
+import { FakeElement, install_fake_document } from "./helpers/fake-document.mts";
 import { create_test_event_emitter } from "./test-events.mjs";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
 import { admit_exact_runtime_livemap_libraries } from "../src/internal/exact-runtime-node-admission.ts";
@@ -81,6 +78,20 @@ class Target {
       if (entry.options.once) this.removeEventListener(entry.type, entry.listener);
     }
   }
+}
+
+function event_element(element: Element): FakeElement {
+  assert.ok(element instanceof FakeElement);
+  return element;
+}
+
+function registrations(target: FakeElement) {
+  return [...target.listeners.values()].flatMap(records => [...records]);
+}
+
+function fire(target: FakeElement | Target, event = new Event("click")): void {
+  if (target instanceof FakeElement) target.dispatchEvent(event);
+  else target.fire(event);
 }
 
 function map_fixture() {
@@ -278,27 +289,27 @@ await check("canonical reorder changes listener order within one activation", ()
   const map = map_fixture();
   add_interaction(map, local("first", "first"));
   add_interaction(map, local("second", "second"));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   const calls: string[] = [];
   map.actions.define("first", () => { calls.push("first"); });
   map.actions.define("second", () => { calls.push("second"); });
-  const dispose = activate_interactions({ map, tree: reflection.tree });
-  const firstListener = target.registrations[0]?.listener;
-  const secondListener = target.registrations[1]?.listener;
-  target.fire();
+  const dispose = activate_interactions({ map, tree: reflection });
+  const firstListener = registrations(target)[0]?.listener;
+  const secondListener = registrations(target)[1]?.listener;
+  fire(target);
   assert.deepEqual(calls, ["first", "second"]);
   calls.length = 0;
   const { aggregate, system, descriptors } = canonical_descriptors(map);
   aggregate.commit([{ target: aggregate.systemTarget(system, ["descriptors"]), kind: "replace",
     value: ordered_projected_array([...descriptors].reverse()) }]);
-  assert.equal(target.registrations.length, 2);
-  assert.equal(target.registrations[0]?.listener, secondListener);
-  assert.notEqual(target.registrations[1]?.listener, firstListener);
-  target.fire();
+  assert.equal(registrations(target).length, 2);
+  assert.equal(registrations(target)[0]?.listener, secondListener);
+  assert.notEqual(registrations(target)[1]?.listener, firstListener);
+  fire(target);
   assert.deepEqual(calls, ["second", "first"]);
-  dispose(); reflection.dispose();
+  dispose(); reflection.disposeAttachment();
 });
 
 await check("retired local Event activation releases its listeners and stays retired across readmission", () => {
@@ -310,33 +321,33 @@ await check("retired local Event activation releases its listeners and stays ret
   let deferred: Event | undefined;
   map.actions.define("count", () => { calls++; });
   add_interaction(map, descriptor);
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
-  const stop = activate_interactions({ map, tree: reflection.tree });
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
+  const stop = activate_interactions({ map, tree: reflection });
   let retireDuringPublication = true;
   const observe = map.commits.observe(() => {
     if (!retireDuringPublication) return;
     retireDuringPublication = false;
     aggregate.accept(aggregate.prepareRetirement({ libraries: [binding], queries: [] }));
     deferred = new Event("click", { cancelable: true });
-    target.fire(deferred);
+    fire(target, deferred);
   });
   try {
-    target.fire();
+    fire(target);
     assert.equal(calls, 1);
     map.data.must("state").at(["count"]).set(1);
     assert.equal(deferred?.defaultPrevented, false);
     assert.equal(calls, 1);
-    assert.equal(target.registrations.length, 0);
+    assert.equal(registrations(target).length, 0);
     const dynamicMap: LiveMap = map;
     dynamicMap.admit({ page: { document: Hson.document`<html <head/> <body <main <button/>/>/>/>`, schema: PageSchema } });
     add_interaction(map, descriptor);
-    assert.equal(target.registrations.length, 0);
+    assert.equal(registrations(target).length, 0);
     const result = map.actions.trigger("count");
     assert.ok(result instanceof Promise);
     assert.equal(calls, 2);
-  } finally { observe(); stop(); reflection.dispose(); }
+  } finally { observe(); stop(); reflection.disposeAttachment(); }
 });
 
 await check("unaffected consumed once survives an active descriptor reorder", () => {
@@ -344,23 +355,23 @@ await check("unaffected consumed once survives an active descriptor reorder", ()
   add_interaction(map, local("a", "a"));
   add_interaction(map, local("b", "b"));
   add_interaction(map, local("c", "c", Hson.data.from({}), { once: true }));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   const calls: string[] = [];
   for (const name of ["a", "b", "c"]) map.actions.define(name, () => { calls.push(name); });
-  const dispose = activate_interactions({ map, tree: reflection.tree });
-  target.fire();
+  const dispose = activate_interactions({ map, tree: reflection });
+  fire(target);
   assert.deepEqual(calls, ["a", "b", "c"]);
-  assert.equal(target.registrations.length, 2);
+  assert.equal(registrations(target).length, 2);
   const { aggregate, system, descriptors } = canonical_descriptors(map);
   aggregate.commit([{ target: aggregate.systemTarget(system, ["descriptors"]), kind: "replace",
     value: ordered_projected_array([descriptors[1]!, descriptors[0]!, descriptors[2]!]) }]);
-  assert.equal(target.registrations.length, 2);
+  assert.equal(registrations(target).length, 2);
   calls.length = 0;
-  target.fire();
+  fire(target);
   assert.deepEqual(calls, ["b", "a"]);
-  dispose(); reflection.dispose();
+  dispose(); reflection.disposeAttachment();
 });
 
 await check("moved consumed once stays consumed until its descriptor changes", () => {
@@ -368,28 +379,28 @@ await check("moved consumed once stays consumed until its descriptor changes", (
   add_interaction(map, local("a", "a"));
   add_interaction(map, local("b", "b"));
   add_interaction(map, local("c", "c", Hson.data.from({}), { once: true }));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   const calls: string[] = [];
   for (const name of ["a", "b", "c"]) map.actions.define(name, () => { calls.push(name); });
-  const dispose = activate_interactions({ map, tree: reflection.tree });
-  target.fire();
+  const dispose = activate_interactions({ map, tree: reflection });
+  fire(target);
   assert.deepEqual(calls, ["a", "b", "c"]);
   const { aggregate, system, descriptors } = canonical_descriptors(map);
   aggregate.commit([{ target: aggregate.systemTarget(system, ["descriptors"]), kind: "replace",
     value: ordered_projected_array([descriptors[2]!, descriptors[1]!, descriptors[0]!]) }]);
   calls.length = 0;
-  target.fire();
+  fire(target);
   assert.deepEqual(calls, ["b", "a"]);
   replace_interaction(map, local("c", "c", Hson.data.from({ step: 1 }), { once: true }));
   calls.length = 0;
-  target.fire();
+  fire(target);
   assert.deepEqual(calls, ["c", "b", "a"]);
   calls.length = 0;
-  target.fire();
+  fire(target);
   assert.deepEqual(calls, ["b", "a"]);
-  dispose(); reflection.dispose();
+  dispose(); reflection.disposeAttachment();
 });
 
 await check("revoking shared interaction feature removes installed listeners", async () => {
@@ -409,18 +420,18 @@ await check("revoking shared interaction feature removes installed listeners", a
   const replica = create_echo_aggregate_replica_capability_internal(client);
   const clientPage = client.doc.must("page");
   if (clientPage.mode !== "document") throw new Error("Expected projected page document.");
-  const reflection = hsonMirror(clientPage);
-  const subject = reflection.tree.find.must.byTag("button");
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(clientPage);
+  const subject = reflection.find.must.byTag("button");
+  const target = event_element(subject.dom.must.el());
   const failures: unknown[] = [];
   client.actions.define("run", () => undefined);
-  const dispose = activate_interactions({ map: client, tree: reflection.tree,
+  const dispose = activate_interactions({ map: client, tree: reflection,
     onFailure: (failure) => { failures.push(failure); } });
-  assert.equal(target.registrations.length, 1);
+  assert.equal(registrations(target).length, 1);
   replica.restoreHosted(authority_projection_as_client_composition_internal(capture_selected_authority_projection_snapshot(authorityMap, revoked)));
-  assert.equal(target.registrations.length, 0);
+  assert.equal(registrations(target).length, 0);
   assert.deepEqual(failures, []);
-  dispose(); reflection.dispose(); replica.dispose();
+  dispose(); reflection.disposeAttachment(); replica.dispose();
 });
 
 await check("document and interaction effects accept or reject as one authority transition", async () => {
@@ -513,10 +524,9 @@ await check("Locus staging authors hidden descriptors while direct managed write
 await check("local to local to authoritative reconciliation owns one exact subject", async () => {
   const map = map_fixture();
   add_interaction(map, local("progress", "a", Hson.data.from({ offset: -0 })));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target();
-  link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   const aggregate = internal_livemap_aggregate_authority(map);
   const revisionBeforeActivation = map.rev;
   const issuedBeforeActivation = aggregate.identityEpoch().issued().size;
@@ -532,13 +542,13 @@ await check("local to local to authoritative reconciliation owns one exact subje
   map.actions.define("b", () => { b += 1; });
   const dispose = activate_interactions({
     map,
-    tree: reflection.tree,
+    tree: reflection,
     dispatch: async (_key, payload) => { authority += 1; received = payload; },
   });
-  assert.equal(target.registrations.length, 1);
-  assert.deepEqual(target.registrations[0]?.options, { capture: true, once: false, passive: false });
+  assert.equal(registrations(target).length, 1);
+  assert.deepEqual(registrations(target)[0]?.options, { capture: true, once: false, passive: false });
   const event = new Event("click");
-  target.fire(event);
+  fire(target, event);
   assert.equal(a, 1);
   assert.equal(context?.map, map);
   assert.equal(context?.event, event);
@@ -548,20 +558,20 @@ await check("local to local to authoritative reconciliation owns one exact subje
   assert.equal(map.rev, revisionBeforeActivation);
   assert.equal(aggregate.identityEpoch().issued().size, issuedBeforeActivation);
   replace_interaction(map, local("progress", "b"));
-  assert.equal(target.registrations.length, 1);
-  target.fire();
+  assert.equal(registrations(target).length, 1);
+  fire(target);
   assert.deepEqual([a, b, authority], [1, 1, 0]);
   const exact = Hson.data.fromSource(Hson.canonical`<'2' 2 __proto__ -0 '1' 1>`);
   replace_interaction(map, authoritative("progress", "save", exact));
-  assert.equal(target.registrations.length, 1);
-  target.fire();
+  assert.equal(registrations(target).length, 1);
+  fire(target);
   await Promise.resolve();
   assert.deepEqual([a, b, authority], [1, 1, 1]);
   assert.ok(received?.equals(exact));
   dispose(); dispose();
-  assert.equal(target.registrations.length, 0);
+  assert.equal(registrations(target).length, 0);
   assert.equal(map.rev, 3);
-  reflection.dispose();
+  reflection.disposeAttachment();
 });
 
 await check("fingerprinting retains owned exact data without parsing or materialization", () => {
@@ -577,9 +587,8 @@ await check("fingerprinting retains owned exact data without parsing or material
     add_interaction(map, { ...local(`browser-${index}`, "run"), args: value });
     add_interaction(map, authoritative(`locus-${index}`, "save", value));
   }
-  const reflection = hsonMirror(map.doc.must("page"));
-  const target = new Target();
-  link_node_to_el(retained_subject(reflection.tree.find.must.byQuid(currentQ)), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const target = event_element(reflection.find.must.byQuid(currentQ).dom.must.el());
   const received: (HsonDataValue | undefined)[] = [];
   map.actions.define("run", (_ctx, args) => { received.push(args); });
   const fromHson = HsonDataValue.fromSource;
@@ -591,25 +600,25 @@ await check("fingerprinting retains owned exact data without parsing or material
     HsonDataValue.prototype.materialize = () => { throw new Error("Reconciliation must not materialize exact data."); };
     HsonDataValue.prototype.toHson = function () { serializations += 1; return toHson.call(this); };
     dispose = activate_interactions({
-      map, tree: reflection.tree,
+      map, tree: reflection,
       dispatch: async (_key, payload) => { received.push(payload); },
     });
     assert.equal(serializations, 0, "public descriptor projection retains carriers");
-    const listeners = target.registrations.map(({ listener }) => listener);
+    const listeners = registrations(target).map(({ listener }) => listener);
     assert.equal(listeners.length, values.length * 2);
-    target.fire();
+    fire(target);
     assert.equal(serializations, 0, "invocation must reuse authenticated values");
     serializations = 0;
     map.data.must("state").at(["count"]).set(1);
     assert.equal(serializations, 0, "fingerprints must not serialize data");
-    assert.deepEqual(target.registrations.map(({ listener }) => listener), listeners);
-    target.fire();
+    assert.deepEqual(registrations(target).map(({ listener }) => listener), listeners);
+    fire(target);
     assert.equal(serializations, 0);
   } finally {
     HsonDataValue.fromSource = fromHson;
     HsonDataValue.prototype.toHson = toHson;
     HsonDataValue.prototype.materialize = materialize;
-    dispose?.(); reflection.dispose();
+    dispose?.(); reflection.disposeAttachment();
   }
   const expected = values.flatMap((value) => [value, value]);
   assert.deepEqual(received.map(value => value?.toHson()), [...expected, ...expected].map(value => value?.toHson()));
@@ -619,9 +628,8 @@ await check("fingerprinting retains owned exact data without parsing or material
 await check("native and direct invocations enforce the same input contract and report rejections", async () => {
   const map = map_fixture();
   add_interaction(map, local("typed-once", "typed", Hson.data.from({}), { once: true }));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const target = new Target();
-  link_node_to_el(retained_subject(reflection.tree.find.must.byQuid(currentQ)), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const target = event_element(reflection.find.must.byQuid(currentQ).dom.must.el());
   const failures: InteractionFailure[] = [];
   let calls = 0;
   const rejected = new Error("native behavior rejection");
@@ -630,35 +638,34 @@ await check("native and direct invocations enforce the same input contract and r
     if (event !== undefined) throw rejected;
     return input;
   }, { args: { required: true, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>` } });
-  const dispose = activate_interactions({ map, tree: reflection.tree, onFailure: failure => { failures.push(failure); } });
+  const dispose = activate_interactions({ map, tree: reflection, onFailure: failure => { failures.push(failure); } });
   try {
     const directFailure = await map.actions.trigger("typed", {});
     assert.equal(directFailure.ok, false);
-    target.fire();
+    fire(target);
     assert.equal(failures[0]?.phase, "browser-invocation");
     assert.ok(failures[0].cause instanceof Error);
     assert.equal(failures[0].cause.message, directFailure.error.message);
     assert.equal(calls, 0);
     map.data.must("state").at(["count"]).set(1);
-    assert.equal(target.registrations.length, 0, "a failed invocation still consumes its native once registration");
+    assert.equal(registrations(target).length, 0, "a failed invocation still consumes its native once registration");
 
     replace_interaction(map, local("typed-once", "typed", Hson.data.from({ value: -0 }), { once: true }));
-    target.fire();
+    fire(target);
     await Promise.resolve();
     assert.equal(failures[1]?.phase, "browser-invocation");
     assert.equal(failures[1]?.cause, rejected);
     const direct = await map.actions.trigger("typed", { value: -0 });
     assert.ok(direct.ok && Object.is(direct.result?.entries()?.[0]?.[1].scalar(), -0));
     assert.equal(calls, 2);
-  } finally { dispose(); reflection.dispose(); }
+  } finally { dispose(); reflection.disposeAttachment(); }
 });
 
 await check("canonical local clicks distinguish omitted arguments from an empty object", () => {
   const map = map_fixture();
   const schema = Hson.schema`<hson:schema:data <object <>>>`;
-  const reflection = hsonMirror(map.doc.must("page"));
-  const target = new Target();
-  link_node_to_el(retained_subject(reflection.tree.find.must.byQuid(currentQ)), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const target = event_element(reflection.find.must.byQuid(currentQ).dom.must.el());
   const seen: unknown[] = [];
   const failures: InteractionFailure[] = [];
   const record: Parameters<typeof map.actions.define>[1] = (_ctx, input) => { seen.push(input?.materialize()); };
@@ -666,34 +673,33 @@ await check("canonical local clicks distinguish omitted arguments from an empty 
   map.actions.define("required", record, { args: { required: true, schema } });
   const base = { id: "presence", subject: buttonSubject, listener: { ...listener, once: true }, kind: "browser" as const };
   add_interaction(map, { ...base, key: "optional" });
-  const dispose = activate_interactions({ map, tree: reflection.tree, onFailure: failure => { failures.push(failure); } });
+  const dispose = activate_interactions({ map, tree: reflection, onFailure: failure => { failures.push(failure); } });
   try {
-    target.fire();
-    assert.equal(target.registrations.length, 0);
+    fire(target);
+    assert.equal(registrations(target).length, 0);
     replace_interaction(map, { ...base, key: "optional", args: {} });
-    target.fire();
+    fire(target);
     replace_interaction(map, { ...base, key: "required" });
-    target.fire();
+    fire(target);
     assert.deepEqual(seen, [undefined, {}]);
     assert.equal(failures.length, 1);
     assert.equal(failures[0]?.phase, "browser-invocation");
     assert.equal(Object.hasOwn(failures[0]!.descriptor, "args"), false);
     assert.match(String(failures[0]?.cause), /requires arguments/);
-    assert.equal(target.registrations.length, 0);
-  } finally { dispose(); reflection.dispose(); }
+    assert.equal(registrations(target).length, 0);
+  } finally { dispose(); reflection.disposeAttachment(); }
 });
 
 await check("fingerprints normalize descriptor fields and distinguish exact data changes", () => {
   const map = map_fixture();
   add_interaction(map, local("fingerprint", "run", Hson.data.parse`<'10' -0 '2' 2>`));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const target = new Target();
-  link_node_to_el(retained_subject(reflection.tree.find.must.byQuid(currentQ)), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const target = event_element(reflection.find.must.byQuid(currentQ).dom.must.el());
   let received: HsonDataValue | undefined;
   map.actions.define("run", (_ctx, args) => { received = args; });
-  const dispose = activate_interactions({ map, tree: reflection.tree });
+  const dispose = activate_interactions({ map, tree: reflection });
   try {
-    let installed = target.registrations[0]?.listener;
+    let installed = registrations(target)[0]?.listener;
     assert.ok(installed);
     const { aggregate, system, descriptors } = canonical_descriptors(map);
     const descriptor = descriptors[0]!;
@@ -703,17 +709,17 @@ await check("fingerprints normalize descriptor fields and distinguish exact data
     ]));
     aggregate.commit([{ target: aggregate.systemTarget(system, ["descriptors"]), kind: "replace",
       value: ordered_projected_array([reordered]) }]);
-    assert.equal(target.registrations[0]?.listener, installed);
+    assert.equal(registrations(target)[0]?.listener, installed);
     for (const data of [Hson.data.parse`<'2' 2 '10' -0>`, Hson.data.parse`<'2' 2 '10' 0>`,
       Hson.data.from({ value: "123" }), Hson.data.from({ value: 123 })]) {
       replace_interaction(map, local("fingerprint", "run", data));
-      assert.equal(target.registrations.length, 1);
-      assert.notEqual(target.registrations[0]?.listener, installed);
-      installed = target.registrations[0]?.listener;
-      target.fire();
+      assert.equal(registrations(target).length, 1);
+      assert.notEqual(registrations(target)[0]?.listener, installed);
+      installed = registrations(target)[0]?.listener;
+      fire(target);
       assert.ok(received?.equals(data));
     }
-  } finally { dispose(); reflection.dispose(); }
+  } finally { dispose(); reflection.disposeAttachment(); }
 });
 
 await check("failure observers receive frozen public descriptors with authenticated Data values", () => {
@@ -721,18 +727,17 @@ await check("failure observers receive frozen public descriptors with authentica
   const data = Hson.data.parse`<'10' -0 '2' <nested [null, "123"]>>`;
   const descriptors = [local("browser-failure", "run", data), authoritative("locus-failure", "save", data)];
   for (const descriptor of descriptors) add_interaction(map, descriptor);
-  const reflection = hsonMirror(map.doc.must("page"));
-  const target = new Target();
-  link_node_to_el(retained_subject(reflection.tree.find.must.byQuid(currentQ)), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const target = event_element(reflection.find.must.byQuid(currentQ).dom.must.el());
   const failures: InteractionFailure[] = [];
   const cause = new Error("invocation failed");
   map.actions.define("run", (_ctx, args) => { assert.ok(args?.equals(data)); throw cause; });
-  const dispose = activate_interactions({ map, tree: reflection.tree,
+  const dispose = activate_interactions({ map, tree: reflection,
     dispatch: (_key, payload) => { assert.ok(payload?.equals(data)); throw cause; },
     onFailure: (failure) => { failures.push(failure); },
   });
   try {
-    target.fire();
+    fire(target);
     assert.deepEqual(failures.map(({ descriptor }) => descriptor), descriptors);
     assert.deepEqual(failures.map(({ phase }) => phase), ["browser-invocation", "locus-invocation"]);
     for (const failure of failures) {
@@ -742,10 +747,10 @@ await check("failure observers receive frozen public descriptors with authentica
       assert.ok(Object.isFrozen(failure.descriptor.subject));
       assert.ok(Object.isFrozen(failure.descriptor.listener));
     }
-    target.fire();
+    fire(target);
     assert.equal(failures[2]?.descriptor, failures[0]?.descriptor);
     assert.equal(failures[3]?.descriptor, failures[1]?.descriptor);
-  } finally { dispose(); reflection.dispose(); }
+  } finally { dispose(); reflection.disposeAttachment(); }
 });
 
 await check("interaction data admission shares action string rules and strict ownership checks", () => {
@@ -784,61 +789,61 @@ await check("interaction data admission shares action string rules and strict ow
 await check("once is retained per materialization and reset by replacement/reactivation", () => {
   const map = map_fixture();
   add_interaction(map, local("once", "a", Hson.data.from({}), { once: true }));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   let calls = 0;
   map.actions.define("a", () => { calls += 1; });
-  let dispose = activate_interactions({ map, tree: reflection.tree });
-  target.fire(); target.fire();
+  let dispose = activate_interactions({ map, tree: reflection });
+  fire(target); fire(target);
   assert.equal(calls, 1);
   const afterFirstInvocation = map.rev;
   map.data.must("state").at(["count"]).set(1);
-  assert.equal(target.registrations.length, 0);
+  assert.equal(registrations(target).length, 0);
   assert.equal(map.rev, afterFirstInvocation + 1);
   replace_interaction(map, local("once", "a", Hson.data.from({ step: 1 }), { once: true }));
-  assert.equal(target.registrations.length, 1);
-  target.fire(); assert.equal(calls, 2);
+  assert.equal(registrations(target).length, 1);
+  fire(target); assert.equal(calls, 2);
   remove_interaction(map, "once");
   add_interaction(map, local("once", "a", Hson.data.from({ step: 2 }), { once: true }));
-  assert.equal(target.registrations.length, 1);
-  target.fire(); assert.equal(calls, 3);
+  assert.equal(registrations(target).length, 1);
+  fire(target); assert.equal(calls, 3);
   dispose();
-  dispose = activate_interactions({ map, tree: reflection.tree });
-  target.fire(); assert.equal(calls, 4);
-  dispose(); reflection.dispose();
+  dispose = activate_interactions({ map, tree: reflection });
+  fire(target); assert.equal(calls, 4);
+  dispose(); reflection.disposeAttachment();
 });
 
 await check("authoritative to local replacement uses no cross-capability fallback", async () => {
   const map = map_fixture();
   add_interaction(map, authoritative("reverse", "save", Hson.data.from(1)));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   let dispatched = 0, localCalls = 0;
   map.actions.define("run", () => { localCalls += 1; });
   const dispose = activate_interactions({
-    map, tree: reflection.tree,
+    map, tree: reflection,
     dispatch: async () => { dispatched += 1; },
   });
-  target.fire(); await Promise.resolve();
+  fire(target); await Promise.resolve();
   replace_interaction(map, local("reverse", "run"));
-  target.fire(); await Promise.resolve();
+  fire(target); await Promise.resolve();
   assert.deepEqual([dispatched, localCalls], [1, 1]);
-  dispose(); reflection.dispose();
+  dispose(); reflection.disposeAttachment();
 });
 
 await check("activation observation precedes its deterministic initialization transition", () => {
   const map = map_fixture();
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   map.actions.define("run", () => undefined);
   set_interaction_activation_initialization_hook_for_tests(() => add_interaction(map, local("race", "run")));
-  const dispose = activate_interactions({ map, tree: reflection.tree });
+  const dispose = activate_interactions({ map, tree: reflection });
   set_interaction_activation_initialization_hook_for_tests(undefined);
-  assert.equal(target.registrations.length, 1);
-  dispose(); reflection.dispose();
+  assert.equal(registrations(target).length, 1);
+  dispose(); reflection.disposeAttachment();
 });
 
 await check("activation keeps its tree and diagnostics while late registration serves new descriptors", async () => {
@@ -851,16 +856,16 @@ await check("activation keeps its tree and diagnostics while late registration s
     listener: Object.freeze({ ...listener, event: "authoritative" }),
   });
 
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const firstTarget = new Target(); link_node_to_el(retained_subject(subject), firstTarget as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const firstTarget = event_element(subject.dom.must.el());
 
-  const alternatePage = admit_exact_runtime_livemap_libraries({ page: {
-    document: parse_hson_exact_runtime(`<html <head/> <body <main <button @${currentQ}/>/>/>/>`, { allowTopLevelDocumentText: true }), schema: PageSchema,
+  const alternatePage = hsonLiveMap.create({ page: {
+    document: "<main <button/>/>", schema: PageSchema,
   } }).doc.must("page");
-  const alternateReflection = reflect_document_in_runtime(alternatePage, create_livetree_runtime());
-  const alternateSubject = alternateReflection.tree.find.must.byQuid(currentQ);
-  const alternateTarget = new Target(); link_node_to_el(retained_subject(alternateSubject), alternateTarget as unknown as Element);
+  const alternateReflection = hsonLiveTree.attach(alternatePage);
+  const alternateSubject = alternateReflection.find.must.byTag("button");
+  const alternateTarget = event_element(alternateSubject.dom.must.el());
 
   let localA = 0, removable = 0, added = 0;
   let dispatchA = 0, dispatchB = 0, failureA = 0, failureB = 0;
@@ -868,7 +873,7 @@ await check("activation keeps its tree and diagnostics while late registration s
   map.actions.define("removable", () => { removable += 1; });
   const options = {
     map,
-    tree: reflection.tree,
+    tree: reflection,
     dispatch: async () => { dispatchA += 1; },
     onFailure: () => { failureA += 1; },
   };
@@ -876,61 +881,59 @@ await check("activation keeps its tree and diagnostics while late registration s
   const failuresAfterActivation = failureA;
 
   map.actions.define("added", () => { added += 1; });
-  options.tree = alternateReflection.tree;
+  options.tree = alternateReflection;
   options.dispatch = async () => { dispatchB += 1; };
   options.onFailure = () => { failureB += 1; };
 
   map.data.must("state").at(["count"]).set(1);
-  firstTarget.fire(new Event("click"));
-  firstTarget.fire(new Event("removal"));
-  firstTarget.fire(new Event("addition"));
-  firstTarget.fire(new Event("authoritative"));
-  alternateTarget.fire(new Event("click"));
+  fire(firstTarget, new Event("click"));
+  fire(firstTarget, new Event("removal"));
+  fire(firstTarget, new Event("addition"));
+  fire(firstTarget, new Event("authoritative"));
+  fire(alternateTarget, new Event("click"));
   await Promise.resolve();
 
   assert.deepEqual([localA, removable, added], [1, 1, 0]);
   assert.deepEqual([dispatchA, dispatchB], [1, 0]);
   assert.equal(failureA > failuresAfterActivation, true);
   assert.equal(failureB, 0);
-  assert.equal(alternateTarget.registrations.length, 0);
+  assert.equal(registrations(alternateTarget).length, 0);
   add_interaction(map, local("new-local", "added", Hson.data.from({}), { event: "addition" }));
-  firstTarget.fire(new Event("addition"));
+  fire(firstTarget, new Event("addition"));
   assert.equal(added, 1, "only the new descriptor resolves the late definition");
-  dispose(); reflection.dispose(); alternateReflection.dispose();
+  dispose(); reflection.disposeAttachment(); alternateReflection.disposeAttachment();
 });
 
 await check("document current-tree provider fails safely while retaining its registered behavior", () => {
   const map = map_fixture();
   add_interaction(map, local("current-provider", "run"));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const target = new Target();
-  link_node_to_el(retained_subject(reflection.tree.find.must.byQuid(currentQ)), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const target = event_element(reflection.find.must.byQuid(currentQ).dom.must.el());
   let available = true, calls = 0, failures = 0;
   map.actions.define("run", () => { calls++; });
-  const dispose = activate_document_interactions_internal({ map, tree: reflection.tree,
+  const dispose = activate_document_interactions_internal({ map, tree: reflection,
     onFailure: () => { failures++; } }, () => {
     if (!available) throw new Error("current document tree unavailable");
-    return reflection.tree;
+    return reflection;
   });
-  target.fire(new Event("click")); assert.equal(calls, 1);
+  fire(target, new Event("click")); assert.equal(calls, 1);
   available = false;
-  target.fire(new Event("click")); assert.equal(calls, 1); assert.ok(failures > 0);
+  fire(target, new Event("click")); assert.equal(calls, 1); assert.ok(failures > 0);
   map.data.must("state").at(["count"]).set(1);
-  target.fire(new Event("click")); assert.equal(calls, 1);
+  fire(target, new Event("click")); assert.equal(calls, 1);
   available = true;
   map.data.must("state").at(["count"]).set(2);
-  target.fire(new Event("click")); assert.equal(calls, 2);
-  dispose(); target.fire(new Event("click")); assert.equal(calls, 2);
-  reflection.dispose();
+  fire(target, new Event("click")); assert.equal(calls, 2);
+  dispose(); fire(target, new Event("click")); assert.equal(calls, 2);
+  reflection.disposeAttachment();
 });
 
 await check("native Document once is consumed when the current-tree provider suppresses dispatch", () => {
   const map = map_fixture();
-  const mirror = hsonMirror(map.doc.must("page"));
+  const mirror = hsonLiveTree.attach(map.doc.must("page"));
   const doc = globalThis.document, { addEventListener, removeEventListener } = doc;
   const target = new EventTarget();
   Object.assign(doc, { addEventListener: target.addEventListener.bind(target), removeEventListener: target.removeEventListener.bind(target) });
-  project_livetree(retained_subject(mirror.tree));
   const calls: string[] = [];
   const failures: InteractionFailure[] = [];
   for (const [event, once] of [["suppressed", true], ["persistent", false], ["normal", true]] as const) {
@@ -939,9 +942,9 @@ await check("native Document once is consumed when the current-tree provider sup
       listener: { ...listener, target: "document", event, once } });
   }
   let available = true;
-  const stop = activate_document_interactions_internal({ map, tree: mirror.tree, onFailure: failure => failures.push(failure) }, () => {
+  const stop = activate_document_interactions_internal({ map, tree: mirror, onFailure: failure => failures.push(failure) }, () => {
     if (!available) throw new Error("current document tree unavailable");
-    return mirror.tree;
+    return mirror;
   });
   try {
     assert.equal(getEventListeners(target, "suppressed").length, 1);
@@ -966,7 +969,7 @@ await check("native Document once is consumed when the current-tree provider sup
     target.dispatchEvent(new Event("normal"));
     assert.deepEqual(calls, ["normal"]);
   } finally {
-    stop(); mirror.dispose();
+    stop(); mirror.disposeAttachment();
     Object.assign(doc, { addEventListener, removeEventListener });
   }
 });
@@ -976,14 +979,14 @@ await check("prototype names require explicit registration and missing behavior 
   add_interaction(map, local("prototype-only", "inherited"));
   add_interaction(map, local("prototype-to-string", "toString", Hson.data.from({}), { event: "to-string" }));
   add_interaction(map, local("prototype-constructor", "constructor", Hson.data.from({}), { event: "constructor" }));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
 
   const failures: InteractionFailure[] = [];
-  const dispose = activate_interactions({ map, tree: reflection.tree, onFailure: failure => { failures.push(failure); } });
-  assert.equal(target.registrations.length, 0);
-  target.fire();
+  const dispose = activate_interactions({ map, tree: reflection, onFailure: failure => { failures.push(failure); } });
+  assert.equal(registrations(target).length, 0);
+  fire(target);
   assert.deepEqual(failures.map(failure => failure.descriptor.key), ["inherited", "toString", "constructor"]);
   for (const failure of failures) {
     assert.equal(failure.phase, "browser-capability-resolution");
@@ -994,35 +997,35 @@ await check("prototype names require explicit registration and missing behavior 
 
   let calls = 0;
   map.actions.define("constructor", () => { calls++; });
-  const reactivate = activate_interactions({ map, tree: reflection.tree });
-  assert.equal(target.registrations.length, 1);
-  target.fire(new Event("constructor"));
+  const reactivate = activate_interactions({ map, tree: reflection });
+  assert.equal(registrations(target).length, 1);
+  fire(target, new Event("constructor"));
   assert.equal(calls, 1);
   reactivate();
-  assert.equal(target.registrations.length, 0);
-  reflection.dispose();
+  assert.equal(registrations(target).length, 0);
+  reflection.disposeAttachment();
 });
 
 await check("an activation created without a dispatcher cannot gain one by option mutation", async () => {
   const map = map_fixture();
   add_interaction(map, authoritative("fixed-dispatch-absence", "save", Hson.data.from(-0)));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   let dispatched = 0;
   const options: {
     map: typeof map;
-    tree: typeof reflection.tree;
+    tree: typeof reflection;
     dispatch?: InteractionActionDispatcher;
-  } = { map, tree: reflection.tree };
+  } = { map, tree: reflection };
   const dispose = activate_interactions(options);
   options.dispatch = async () => { dispatched += 1; };
   map.data.must("state").at(["count"]).set(1);
-  target.fire();
+  fire(target);
   await Promise.resolve();
   assert.equal(dispatched, 0);
-  assert.equal(target.registrations.length, 0);
-  dispose(); reflection.dispose();
+  assert.equal(registrations(target).length, 0);
+  dispose(); reflection.disposeAttachment();
 });
 
 await check("failed initialization rolls back installed listeners and every observer", () => {
@@ -1030,9 +1033,9 @@ await check("failed initialization rolls back installed listeners and every obse
   map.actions.define("run", () => undefined);
   add_interaction(map, local("rollback-a", "run"));
   add_interaction(map, local("rollback-b", "run"));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   let imperative = 0;
   const imperativeSub = subject.listen.onCustom("click", () => { imperative += 1; });
 
@@ -1043,43 +1046,43 @@ await check("failed initialization rolls back installed listeners and every obse
   });
   try {
     assert.throws(
-      () => activate_interactions({ map, tree: reflection.tree }),
+      () => activate_interactions({ map, tree: reflection }),
       /forced post-materialization/,
     );
   } finally {
     set_interaction_activation_initialization_materialization_hook_for_tests(undefined);
   }
   assert.equal(materializations, 1);
-  assert.equal(target.registrations.length, 1);
-  target.fire();
+  assert.equal(registrations(target).length, 1);
+  fire(target);
   assert.equal(imperative, 1);
 
   const beforeCommit = map.rev;
   assert.doesNotThrow(() => map.data.must("state").at(["count"]).set(1));
   assert.equal(map.rev, beforeCommit + 1);
-  assert.equal(target.registrations.length, 1);
+  assert.equal(registrations(target).length, 1);
 
   set_interaction_activation_initialization_hook_for_tests(() => { throw new Error("forced initialization barrier failure"); });
   try {
     assert.throws(
-      () => activate_interactions({ map, tree: reflection.tree }),
+      () => activate_interactions({ map, tree: reflection }),
       /forced initialization barrier/,
     );
   } finally {
     set_interaction_activation_initialization_hook_for_tests(undefined);
   }
-  assert.equal(target.registrations.length, 1);
+  assert.equal(registrations(target).length, 1);
   assert.doesNotThrow(() => map.data.must("state").at(["count"]).set(2));
-  assert.equal(target.registrations.length, 1);
-  imperativeSub.off(); reflection.dispose();
+  assert.equal(registrations(target).length, 1);
+  imperativeSub.off(); reflection.disposeAttachment();
 });
 
 await check("concurrent activations share definitions and own independent listeners and diagnostics", async () => {
   const map = map_fixture();
   add_interaction(map, local("concurrent", "run"));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   let imperative = 0, failureA = 0, failureB = 0;
   let calls = 0;
   const imperativeSub = subject.listen.onCustom("click", () => { imperative += 1; });
@@ -1087,117 +1090,111 @@ await check("concurrent activations share definitions and own independent listen
     if (++calls === 1) throw new Error("activation A failure");
   });
   const disposeA = activate_interactions({
-    map, tree: reflection.tree,
+    map, tree: reflection,
     onFailure: () => { failureA += 1; },
   });
   const disposeB = activate_interactions({
-    map, tree: reflection.tree,
+    map, tree: reflection,
     onFailure: () => { failureB += 1; },
   });
-  target.fire(); await Promise.resolve(); await Promise.resolve();
+  fire(target); await Promise.resolve(); await Promise.resolve();
   assert.deepEqual([imperative, calls, failureA, failureB], [1, 2, 1, 0]);
   disposeA();
-  target.fire(); await Promise.resolve();
+  fire(target); await Promise.resolve();
   assert.deepEqual([imperative, calls], [2, 3]);
   disposeB();
-  target.fire();
+  fire(target);
   assert.deepEqual([imperative, calls], [3, 3]);
-  assert.equal(target.registrations.length, 1);
+  assert.equal(registrations(target).length, 1);
   assert.deepEqual(await map.actions.trigger("run"), { ok: true });
   assert.equal(calls, 4);
-  imperativeSub.off(); reflection.dispose();
+  imperativeSub.off(); reflection.disposeAttachment();
 });
 
 await check("concurrent authoritative activations retain independent dispatchers", async () => {
   const map = map_fixture();
   add_interaction(map, authoritative("concurrent-authority", "save", Hson.data.from(-0)));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   let a = 0, b = 0;
-  const disposeA = activate_interactions({ map, tree: reflection.tree, dispatch: async () => { a += 1; } });
-  const disposeB = activate_interactions({ map, tree: reflection.tree, dispatch: async () => { b += 1; } });
-  target.fire(); await Promise.resolve();
+  const disposeA = activate_interactions({ map, tree: reflection, dispatch: async () => { a += 1; } });
+  const disposeB = activate_interactions({ map, tree: reflection, dispatch: async () => { b += 1; } });
+  fire(target); await Promise.resolve();
   assert.deepEqual([a, b], [1, 1]);
-  disposeA(); target.fire(); await Promise.resolve();
+  disposeA(); fire(target); await Promise.resolve();
   assert.deepEqual([a, b], [1, 2]);
-  disposeB(); assert.equal(target.registrations.length, 0);
-  reflection.dispose();
+  disposeB(); assert.equal(registrations(target).length, 0);
+  reflection.disposeAttachment();
 });
 
 await check("an ignored missing listener target remains eligible for later realization", () => {
   const map = map_fixture();
   add_interaction(map, local("late-target", "run", Hson.data.from({}), { missingTarget: "ignore" }));
-  const reflection = hsonMirror(map.doc.must("page"));
+  const tree = hsonLiveTree.fromHson(map.doc.must("page").hson());
   let calls = 0;
   map.actions.define("run", () => { calls += 1; });
-  const dispose = activate_interactions({ map, tree: reflection.tree });
-  const subject = reflection.tree.find.must.byQuid(currentQ);
+  const dispose = activate_interactions({ map, tree });
+  const subject = tree.find.must.byTag("button");
   assert.equal(subject.dom.el(), undefined);
-  project_livetree(retained_subject(reflection.tree));
+  project_livetree(retained_subject(tree));
   const element = subject.dom.must.el();
   element.dispatchEvent(new Event("click"));
   assert.equal(calls, 1);
-  dispose(); reflection.dispose();
+  dispose(); tree.remove();
 });
 
-await check("exact subject replacement disposes A and materializes once on B", () => {
-  const map = map_fixture();
-  add_interaction(map, local("replace-subject", "run", Hson.data.from({}), { once: true }));
-  const localQ = "000009001";
-  assert.notEqual(currentQ, localQ);
-  const page = admit_exact_runtime_livemap_libraries({ page: {
-    document: parse_hson_exact_runtime(`<html <head/> <body <main <button @${localQ}/>/>/>/>`, { allowTopLevelDocumentText: true }), schema: PageSchema,
-  } }).doc.must("page");
-  const reflection = hsonMirror(page);
-  project_livetree(retained_subject(reflection.tree));
-  const first = reflection.tree.find.must.byQuid(localQ);
-  const firstNode = retained_subject(first);
-  const firstElement = first.dom.el() as unknown as import("./helpers/fake-document.mts").FakeElement;
+await check("exact subject replacement retires A and a new descriptor materializes once on B", () => {
+  const map = map_fixture(), page = map.doc.must("page");
+  const once = local("replace-subject", "run", Hson.data.from({}), { once: true });
   let calls = 0;
-  map.actions.define("run", () => { calls += 1; });
-  const dispose = activate_interactions({ map, tree: reflection.tree });
-  assert.equal(firstElement.listeners.get("click")?.size, 1);
-  firstElement.dispatchEvent(new Event("click"));
-  assert.equal(calls, 1);
-  const replacement = { $_tag: "button", $_content: [] };
-  page.at([1, 0, 0]).replace(replacement);
-  assert.equal(reflection.tree.find.byQuid(localQ), undefined);
-  project_livetree(retained_subject(reflection.tree));
-  const second = reflection.tree.find.must.byTag("button");
-  const secondQuid = second.quid;
-  assert.notEqual(secondQuid, localQ);
-  project_livetree(retained_subject(second));
-  const secondElement = second.dom.el() as unknown as import("./helpers/fake-document.mts").FakeElement;
-  assert.notEqual(firstNode, retained_subject(second));
-  assert.equal(firstElement.listeners.has("click"), false);
-  assert.equal(secondElement.listeners.get("click")?.size, 1);
-  firstElement.dispatchEvent(new Event("click"));
-  secondElement.dispatchEvent(new Event("click"));
-  secondElement.dispatchEvent(new Event("click"));
-  assert.equal(calls, 2);
-  dispose(); reflection.dispose();
+  map.actions.define("run", () => { calls++; });
+  add_interaction(map, once);
+  const tree = hsonLiveTree.attach(page, { interactions: {} });
+  try {
+    const first = tree.find.must.byQuid(currentQ), firstElement = event_element(first.dom.must.el());
+    assert.equal(registrations(firstElement).length, 1);
+    fire(firstElement);
+    assert.equal(calls, 1);
+    page.at([1, 0, 0]).replace({ $_tag: "button", $_content: [] });
+    const second = tree.find.must.byTag("button"), secondElement = event_element(second.dom.must.el());
+    assert.equal(tree.find.byQuid(currentQ), undefined);
+    assert.equal(first.isDisposed, true);
+    assert.notEqual(secondElement, firstElement);
+    assert.notEqual(second.quid, currentQ);
+    assert.equal(registrations(firstElement).length, 0);
+    assert.equal(registrations(secondElement).length, 0);
+    add_interaction(map, once);
+    assert.equal(registrations(secondElement).length, 1);
+    fire(firstElement);
+    fire(secondElement);
+    fire(secondElement);
+    assert.equal(calls, 2);
+  } finally { tree.disposeAttachment(); }
 });
 
 await check("snapshot restore makes current hidden descriptors reconciliation truth", () => {
   const map = map_fixture();
   add_interaction(map, local("recover", "a"));
-  const aggregate = internal_livemap_aggregate_authority(map);
   const snapshot = map.capture();
   replace_interaction(map, local("recover", "b"));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
   let a = 0, b = 0;
   map.actions.define("a", () => { a += 1; });
   map.actions.define("b", () => { b += 1; });
-  const dispose = activate_interactions({ map, tree: reflection.tree });
-  target.fire();
-  map.restore(snapshot);
-  assert.equal(target.registrations.length, 1);
-  target.fire();
-  assert.deepEqual([a, b], [1, 1]);
-  dispose(); reflection.dispose();
+  const tree = hsonLiveTree.attach(map.doc.must("page"), { interactions: {} });
+  try {
+    const before = event_element(tree.find.must.byQuid(currentQ).dom.must.el());
+    fire(before);
+    map.restore(snapshot);
+    const after = event_element(tree.currentRoot()!.find.must.byTag("button").dom.must.el());
+    assert.equal(registrations(after).length, 1);
+    if (before !== after) {
+      assert.equal(registrations(before).length, 0);
+      fire(before);
+    }
+    fire(after);
+    assert.deepEqual([a, b], [1, 1]);
+  } finally { tree.disposeAttachment(); }
 });
 
 await check("runtime failures are isolated and canonical descriptors remain", async () => {
@@ -1207,50 +1204,50 @@ await check("runtime failures are isolated and canonical descriptors remain", as
   add_interaction(map, authoritative("no-dispatch", "save", Hson.data.from(1)));
   add_interaction(map, local("missing-target", "ok", Hson.data.from(null), { target: "window" }));
   add_interaction(map, local("working", "ok"));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   const phases: string[] = [];
   let calls = 0;
   map.actions.define("ok", () => { calls += 1; });
   const dispose = activate_interactions({
-    map, tree: reflection.tree,
+    map, tree: reflection,
     onFailure: (failure) => { phases.push(failure.phase); },
   });
-  target.fire(); await Promise.resolve();
+  fire(target); await Promise.resolve();
   assert.equal(calls, 1);
   assert.equal(phases.includes("browser-capability-resolution"), true);
   assert.equal(phases.includes("subject-resolution"), true);
   assert.equal(phases.includes("locus-capability-resolution"), true);
   assert.equal(phases.includes("listener-installation"), true);
   assert.equal(map.rev, 5);
-  dispose(); reflection.dispose();
+  dispose(); reflection.disposeAttachment();
 });
 
 await check("invocation rejection is isolated and disposal leaves imperative listeners intact", async () => {
   const map = map_fixture();
   add_interaction(map, authoritative("reject", "save", Hson.data.from(1)));
-  const reflection = hsonMirror(map.doc.must("page"));
-  const subject = reflection.tree.find.must.byQuid(currentQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const reflection = hsonLiveTree.attach(map.doc.must("page"));
+  const subject = reflection.find.must.byQuid(currentQ);
+  const target = event_element(subject.dom.must.el());
   let imperative = 0;
   const imperativeSub = subject.listen.onCustom("click", () => { imperative += 1; });
   const phases: string[] = [];
   const dispose = activate_interactions({
-    map, tree: reflection.tree, dispatch: async () => { throw new Error("rejected"); },
+    map, tree: reflection, dispatch: async () => { throw new Error("rejected"); },
     onFailure: (failure) => { phases.push(failure.phase); },
   });
-  target.fire(); await Promise.resolve(); await Promise.resolve();
+  fire(target); await Promise.resolve(); await Promise.resolve();
   assert.equal(phases.includes("locus-invocation"), true);
   assert.equal(imperative, 1);
   const beforeDispose = map.rev;
   dispose(); dispose();
   replace_interaction(map, local("reject", "missing"));
   assert.equal(map.rev, beforeDispose + 1);
-  assert.equal(target.registrations.length, 1);
-  target.fire();
+  assert.equal(registrations(target).length, 1);
+  fire(target);
   assert.equal(imperative, 2);
-  imperativeSub.off(); reflection.dispose();
+  imperativeSub.off(); reflection.disposeAttachment();
 });
 
 await check("public Echo dispatcher preserves exact payload through configured Locus authority", async () => {
@@ -1281,35 +1278,35 @@ await check("public Echo dispatcher preserves exact payload through configured L
   const echo = create_recovery_test_driver({ transport: test_echo_transport(pair.client), map: echoMap });
   await activate_echo(echo);
   assert.throws(() => add_interaction(echoMap, local("replica-write", "save")), /library mutation authority/i);
-  const reflection = hsonMirror(echoMap.doc.must("page"));
+  const reflection = hsonLiveTree.attach(echoMap.doc.must("page"));
   const page = echoMap.doc.must("page");
   if (!("document" in page)) throw new Error("Expected document library.");
   const localQ = "000009999";
   set_livemap_document_quid_candidate_source_for_tests(page.document, () => localQ);
   acquire_document_identity(page.document, { kind: "path", path: validate_document_path([0, 0, 1, 0, 0, 0, 0]) });
   assert.equal(page.document.byQuid(currentQ), undefined);
-  const subject = reflection.tree.find.must.byQuid(localQ);
-  const target = new Target(); link_node_to_el(retained_subject(subject), target as unknown as Element);
+  const subject = reflection.find.must.byQuid(localQ);
+  const target = event_element(subject.dom.must.el());
   let localCalls = 0;
   echoMap.actions.define("save", () => { localCalls += 1; });
   const dispose = activate_interactions({
     map: echoMap,
-    tree: reflection.tree,
+    tree: reflection,
     dispatch: async (key, payload) => {
       const result = await echo.action(key, payload);
       if (result.type !== "ack") throw result.error;
     },
   });
-  target.fire();
+  fire(target);
   for (let attempt = 0; attempt < 20 && handled === undefined; attempt += 1) await Promise.resolve();
   assert.equal(localCalls, 0);
   assert.ok(handled?.equals(exact));
   assert.deepEqual(handled === undefined ? undefined : (handled).entries()?.map(([name]) => name), ["10", "2", "__proto__"]);
   assert.equal(Object.is(handled === undefined ? undefined : ((handled).entries()?.[0]?.[1]!).materialize(), -0), true);
-  dispose(); reflection.dispose(); echo.dispose(); locus.dispose();
+  dispose(); reflection.disposeAttachment(); echo.dispose(); locus.dispose();
 });
 
-await check("Document Events retain Library ownership, independent once state, and Mirror disposal", async () => {
+await check("Document Events retain Library ownership, independent once state, and attachment disposal", async () => {
   const nativeDocument = new Target(), nativeWindow = new Target();
   const doc = globalThis.document;
   Object.assign(doc, { addEventListener: nativeDocument.addEventListener.bind(nativeDocument),
@@ -1325,12 +1322,11 @@ await check("Document Events retain Library ownership, independent once state, a
   map.actions.define("KEY", (ctx, input) => { seen.push(ctx); args.push(input?.materialize()); });
   map.actions.define("ONCE", () => { once++; });
   assert.equal(nativeDocument.registrations.length, 0);
-  const mirror = hsonMirror(page);
-  project_livetree(retained_subject(mirror.tree));
-  assert.equal(nativeDocument.registrations.length, 0);
   const failures: InteractionFailure[] = [];
-  const a = activate_interactions({ map, tree: mirror.tree, onFailure: failure => failures.push(failure) });
-  const b = activate_interactions({ map, tree: mirror.tree, onFailure: failure => failures.push(failure) });
+  const mirror = hsonLiveTree.attach(page, { interactions: { onFailure: failure => failures.push(failure) } });
+  assert.equal(nativeDocument.registrations.length, 1);
+  const fixedFailures: InteractionFailure[] = [];
+  const b = activate_interactions({ map, tree: mirror, onFailure: failure => fixedFailures.push(failure) });
   try {
     assert.deepEqual(failures, []);
     assert.equal(nativeDocument.registrations.length, 2);
@@ -1348,30 +1344,33 @@ await check("Document Events retain Library ownership, independent once state, a
     assert.equal(once, 2);
     nativeDocument.fire(key);
     assert.equal(seen.length, 4);
-    const replacement = hsonLiveMap.create({ page: { document: "<section/>" } }).doc.must("page").root().$_content[0]!;
-    page.document.content.replace({ kind: "path", path: [] }, 0, replacement);
-    assert.equal(mirror.status, "active");
+    const previousRoot = mirror.currentRoot();
+    const replacement = hsonLiveMap.create({ page: { document: "<section/>" } }).doc.must("page").root();
+    map.batch(stage => stage.doc.must("page").graph({ domain: "graph", op: "replace-root", mode: "document", root: replacement }));
+    assert.ok(previousRoot?.isDisposed);
+    assert.equal(mirror.realization!.status, "active");
     nativeWindow.fire();
     nativeDocument.fire(key);
     assert.equal(once, 2);
-    assert.equal(seen.length, 6);
+    assert.equal(seen.length, 5);
     assert.deepEqual(failures, []);
-    a(); a();
+    assert.deepEqual(fixedFailures.map(failure => failure.phase), ["subject-resolution", "subject-resolution"]);
+    b(); b();
     nativeDocument.fire(key);
-    assert.equal(seen.length, 7);
+    assert.equal(seen.length, 6);
     assert.equal(nativeDocument.registrations.length, 1);
-    const intent = map.capture();
-    mirror.dispose();
+    const { descriptors: intent } = canonical_descriptors(map);
+    mirror.disposeAttachment();
     assert.equal(nativeDocument.registrations.length, 0);
-    assert.deepEqual(map.capture(), intent);
+    assert.deepEqual(canonical_descriptors(map).descriptors, intent);
     const direct = await map.actions.trigger("KEY");
     assert.equal(direct.ok, true);
     assert.deepEqual(seen.at(-1), { map });
-  } finally { a(); b(); mirror.dispose(); }
+  } finally { b(); mirror.disposeAttachment(); }
 });
 
 for (const route of ["callback", "canonical"] as const) {
-  await check(`Mirror disposes a partially installed Document ${route} listener`, () => {
+  await check(`Attachment disposes a partially installed Document ${route} listener`, () => {
     const installationFailure = new Error("native registration threw after attaching");
     class FailingTarget extends EventTarget {
       removals = 0;
@@ -1388,12 +1387,11 @@ for (const route of ["callback", "canonical"] as const) {
     const doc = globalThis.document, { addEventListener, removeEventListener } = doc;
     Object.assign(doc, { addEventListener: target.addEventListener.bind(target), removeEventListener: target.removeEventListener.bind(target) });
     const map = hsonLiveMap.create({ page: { document: "<main/>" } });
-    const page = map.doc.must("page"), mirror = hsonMirror(page);
+    const page = map.doc.must("page"), mirror = hsonLiveTree.attach(page);
     let stop: (() => void) | undefined;
     let calls = 0;
     try {
-      project_livetree(retained_subject(mirror.tree));
-      const binding = livemap_document_listener_binding(page.document);
+          const binding = livemap_document_listener_binding(page.document);
       assert.ok(binding);
       if (route === "callback") {
         assert.throws(() => page.listen.onClick(() => { calls++; }), error => error === installationFailure);
@@ -1402,7 +1400,7 @@ for (const route of ["callback", "canonical"] as const) {
         add_interaction(map, { id: "partial-install", subject: { library: "page", kind: "document" },
           kind: "browser", key: "run", listener: { ...listener, target: "document" } });
         const failures: InteractionFailure[] = [];
-        stop = activate_interactions({ map, tree: mirror.tree, onFailure: failure => failures.push(failure) });
+        stop = activate_interactions({ map, tree: mirror, onFailure: failure => failures.push(failure) });
         assert.deepEqual(failures.map(({ phase, cause }) => [phase, cause]), [["listener-installation", installationFailure]]);
       }
       assert.equal(getEventListeners(target, "click").length, 1);
@@ -1411,27 +1409,27 @@ for (const route of ["callback", "canonical"] as const) {
       target.dispatchEvent(new Event("click"));
       assert.equal(calls, 0);
 
-      mirror.dispose();
-      stop?.(); stop?.(); mirror.dispose();
+      mirror.disposeAttachment();
+      stop?.(); stop?.(); mirror.disposeAttachment();
       assert.equal(getEventListeners(target, "click").length, 0);
       assert.equal(target.removals, 2);
       assert.equal(lifecycle_resource_counts_for_subject(binding, binding.runtime).total, 0);
       target.dispatchEvent(new Event("click"));
       assert.equal(calls, 0);
     } finally {
-      stop?.(); mirror.dispose();
+      stop?.(); mirror.disposeAttachment();
       Object.assign(doc, { addEventListener, removeEventListener });
     }
   });
 }
 
-for (const scenario of ["standalone activation", "Mirror activation", "reentrant callback", "reentrant canonical"] as const) {
+for (const scenario of ["standalone activation", "attachment activation", "reentrant callback", "reentrant canonical"] as const) {
   await check(`Document failed-install cleanup survives ${scenario}`, () => {
     const reentrant = scenario === "reentrant callback" || scenario === "reentrant canonical";
     const map = hsonLiveMap.create({ page: { document: "<main/>" } });
     const page = map.doc.must("page");
-    const mirror = scenario === "standalone activation" ? undefined : hsonMirror(page);
-    const tree = mirror?.tree ?? hsonLiveTree.fromHson("<main/>");
+    const mirror = scenario === "standalone activation" ? undefined : hsonLiveTree.attach(page);
+    const tree = mirror ?? hsonLiveTree.fromHson("<main/>");
     const runtime = runtime_for_tree(tree);
     const binding = livemap_document_listener_binding(page.document);
     const target = new EventTarget();
@@ -1447,13 +1445,13 @@ for (const scenario of ["standalone activation", "Mirror activation", "reentrant
       },
       removeEventListener(...args: Parameters<EventTarget["removeEventListener"]>) {
         removals++;
-        if (reentrant) mirror?.dispose();
+        if (reentrant) mirror?.disposeAttachment();
         if (removals === 1) throw rollbackFailure;
         target.removeEventListener(...args);
       },
     });
     try {
-      project_livetree(retained_subject(tree));
+      if (mirror === undefined) project_livetree(retained_subject(tree));
       const existingOwners = new Set(runtime.ownerDisposables.keys());
       let healthyOwner: object | undefined;
       if (scenario === "reentrant callback") {
@@ -1481,11 +1479,11 @@ for (const scenario of ["standalone activation", "Mirror activation", "reentrant
       target.dispatchEvent(new Event("click"));
       assert.equal(calls, reentrant ? 0 : 1);
       if (reentrant) {
-        assert.equal(mirror?.status, "disposed");
-        mirror?.dispose(); mirror?.dispose();
+        assert.equal(mirror?.realization?.status, "disposed");
+        mirror?.disposeAttachment(); mirror?.disposeAttachment();
       } else {
         stop?.(); stop?.();
-        assert.equal(mirror?.status, binding === undefined ? undefined : "active");
+        assert.equal(mirror?.realization?.status, binding === undefined ? undefined : "active");
       }
       assert.equal(getEventListeners(target, "click").length, reentrant ? 0 : 1);
       assert.equal(removals, 2);
@@ -1497,15 +1495,15 @@ for (const scenario of ["standalone activation", "Mirror activation", "reentrant
       }
       target.dispatchEvent(new Event("click"));
       assert.equal(calls, reentrant ? 0 : 2);
-      mirror?.dispose();
+      mirror?.disposeAttachment();
       healthy?.(); healthy?.();
-      stop?.(); mirror?.dispose();
+      stop?.(); mirror?.disposeAttachment();
       assert.equal(getEventListeners(target, "click").length, 0);
       assert.equal(removals, reentrant ? 2 : 3);
       assert.equal([...runtime.ownerDisposables.keys()].filter(owner => !existingOwners.has(owner)).length, 0);
       if (binding !== undefined) assert.equal(lifecycle_resource_counts_for_subject(binding, runtime).total, 0);
     } finally {
-      try { stop?.(); healthy?.(); mirror?.dispose(); }
+      try { stop?.(); healthy?.(); mirror?.disposeAttachment(); }
       finally { Object.assign(doc, { addEventListener, removeEventListener }); }
     }
   });
@@ -1517,21 +1515,22 @@ await check("Document owners remain distinct when they share a native Document",
     removeEventListener: target.removeEventListener.bind(target) });
   const map = hsonLiveMap.create({ first: { document: "<main/>" }, second: { document: "<aside/>" } });
   const first = map.doc.must("first"), second = map.doc.must("second");
-  const a = hsonMirror(first), b = hsonMirror(second);
-  project_livetree(retained_subject(a.tree)); project_livetree(retained_subject(b.tree));
+  const a = hsonLiveTree.fromHson(first.hson()), b = hsonLiveTree.fromHson(second.hson());
+  project_livetree(retained_subject(a));
+  project_livetree(retained_subject(b));
   const subjects: unknown[] = [];
   map.actions.define("run", ctx => { subjects.push(ctx.subject); });
   const intent: InteractionDescriptor = { id: "retarget", subject: { library: "first", kind: "document" },
     listener: { ...listener, target: "document", once: true }, kind: "browser", key: "run" };
   add_interaction(map, intent);
-  const stopA = activate_interactions({ map, tree: a.tree, document: "first" });
-  const stopB = activate_interactions({ map, tree: b.tree, document: "second" });
+  const stopA = activate_interactions({ map, tree: a, document: "first" });
+  const stopB = activate_interactions({ map, tree: b, document: "second" });
   try {
-    target.fire();
+    fire(target);
     replace_interaction(map, { ...intent, subject: { library: "second", kind: "document" } });
-    target.fire(); target.fire();
+    fire(target); fire(target);
     assert.deepEqual(subjects, [first, second]);
-  } finally { stopA(); stopB(); a.dispose(); b.dispose(); }
+  } finally { stopA(); stopB(); a.remove(); b.remove(); }
 });
 
 await check("selected document listeners use their governing authority and exact subject", document_listener_cases);

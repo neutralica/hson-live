@@ -197,7 +197,7 @@ async function checkAcceptance() {
   }
 
   // Authored addresses issue identities into the Library overlay, not its portable root.
-  // The same cases run in an actual Worker through livetree-css-lazy.worker.mts.
+  // The same cases run in an actual Worker through document-continuation.worker.mts.
   for (const restored of [false, true]) {
     const server = make_livemap_from_authored_libraries_internal({ page: { document: restored
       ? '<main @:root <button @:confirm/> <aside @:other/> <span/>/>'

@@ -141,7 +141,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
     });
     await librariesLocus.stage((draft) => {
       draft.data.must("state").at(["count"]).set(1);
-      draft.doc.must("page").at([1, 0]).asElement().attrs.set("data-recovered", "page");
+      draft.doc.must("page").at([]).asElement().attrs.set("data-recovered", "page");
       draft.doc.must("admin").at([1, 0]).asElement().attrs.set("data-recovered", "admin");
     });
 
@@ -155,7 +155,11 @@ await test("Native Chrome server-rendered document adoption", async () => {
     if (librariesSocketAddress === null || typeof librariesSocketAddress === "string") throw new Error("Libraries browser socket server has no TCP address.");
     const librariesSocketUrl = `ws://127.0.0.1:${librariesSocketAddress.port}`;
 
-    cssLocus = hsonLiveMap.locus.create({ "page": { document: '<html <head/> <body <p id="hosted-css-target" "hosted"/> <p id="hosted-layer-target" "grouped"/>/>/>', access: "shared" } }, { defaultProjection: { libraries: ["page"] }, authorizeProjection: () => ({ libraries: ["page"], writableDocuments: ["page"] }) });
+    cssLocus = hsonLiveMap.locus.create({ "page": { document: '<html <head/> <body <p id="hosted-css-target" "hosted"/> <p id="hosted-layer-target" "grouped"/>/>/>', access: "shared" } }, {
+      defaultProjection: { libraries: ["page"] },
+      authorizeProjection: ({ requested }) => ({ libraries: requested.libraries,
+        writableDocuments: requested.libraries.includes("page") ? ["page"] : [] }),
+    });
     await cssLocus.stage(draft => { draft.doc.must("page").css({domain:"css",kind:"append",
       stylesheet:opaque_document_stylesheet('@layer { #hosted-layer-target { CoLoR: red !important; } #hosted-layer-target { color: blue !important; } }')}); });
     await cssLocus.stage((draft) => { draft.doc.must("page").css({ domain: "css", kind: "rule", ruleKey: "sel:#hosted-css-target", scopes: [],
@@ -178,6 +182,8 @@ await test("Native Chrome server-rendered document adoption", async () => {
       '<html @:root <head/> <body <button @:target id="hosted-quad"/>/>/>' }, secret: { json: { sentinel: "PRIVATE_ROOT_RECOVERY" } }, side: { document: "<aside/>" } });
     enable_interactions(quadMap);
     add_interaction(quadMap, { ...browserInteraction, id: "quad-root-click", subject: { library: "page", path: [0] }, key: "rootClick" });
+    add_interaction(quadMap, { ...browserInteraction, id: "quad-document-once", subject: { library: "page", kind: "document" },
+      listener: { ...browserInteraction.listener, target: "document", event: "hson-document-recovery", once: true }, key: "documentOnce" });
     quadMap.doc.must("page").css.stylesheet('#hosted-quad{color:rgb(11,22,33)}');
     quadLocus = create_locus_hosted_aggregate_authority_internal({ map: quadMap,
       libraries: [{ name: "page", ownership: "shared" }, { name: "secret", ownership: "private" }, { name: "side", ownership: "shared" }], defaultProjection: { libraries: ["page"], systemFeatures: ["interactions"] },

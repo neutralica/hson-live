@@ -13,6 +13,10 @@
       assertCanonicalClosure,
       bind_locus_http,
       continue_hosted_document,
+      checkDocumentEventLifetimes,
+      checkDocumentEventRecovery,
+      checkReentrantDocumentRegistrationRollback,
+      checkSharedDocumentEventOwners,
       decode_hosted_root,
       echo_map_internal,
       enable_interactions,
@@ -129,6 +133,10 @@
       checkListenerConveniences();
       checkSelectedLocalListeners();
       await checkLibraryOwnedEvents();
+      checkDocumentEventLifetimes();
+      checkDocumentEventRecovery();
+      checkReentrantDocumentRegistrationRollback();
+      checkSharedDocumentEventOwners();
       await checkSelectedHostedListener();
       checkNativeDuringAcceptedMove();
       checkNativeDuringQueuedCommits();
@@ -1822,7 +1830,7 @@
       const add = button.addEventListener, remove = button.removeEventListener;
       button.addEventListener = function(type, handler, options) {
         if (type === "click") installed = handler;
-        continued.disposeAttachment();
+        try { continued.disposeAttachment(); } catch { /* A native callback installation is pending. */ }
         return add.call(this, type, handler, options);
       };
       button.removeEventListener = function(type, handler, options) {
