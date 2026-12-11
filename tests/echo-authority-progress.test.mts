@@ -144,6 +144,40 @@ await check("progress advances the managed authority position without replacing 
   replica.dispose();
 });
 
+for (const kind of ["cut", "progress"] as const) {
+  await check(`${kind} qualifies the accepted consequence before advancing the receiver`, () => {
+    const { authority, map, replica, aggregate, snapshot } = fixture();
+    publish_test_stage(authority, writer => writer.doc.must("page").at([]).asElement().attrs.set("title", "successor"));
+    const successor = capture_current_test_snapshot(internal_livemap_aggregate_authority(authority));
+    const apply = kind === "cut" ? () => replica.restoreHosted(successor)
+      : () => replica.advanceHostedProgress(progress(snapshot, snapshot.revision));
+    const before = capture_current_test_snapshot(aggregate);
+    const freeze = Object.freeze;
+    const fault = new Error("Injected receiving consequence preparation failure.");
+    let notices = 0;
+    const stop = aggregate.observeReceivingConsequences(() => { notices += 1; });
+    try {
+      Object.defineProperty(Object, "freeze", { value: (value: unknown) => {
+        if (typeof value === "object" && value !== null && "kind" in value && value.kind === kind
+          && "owner" in value && value.owner === aggregate && "delivery" in value) throw fault;
+        return freeze(value);
+      } });
+      try { assert.throws(apply, error => error === fault); }
+      finally { Object.defineProperty(Object, "freeze", { value: freeze }); }
+      assert.equal(replica.clientProjection()?.revision, snapshot.revision);
+      assert.equal(map.rev, before.revision);
+      assert.deepEqual(capture_current_test_snapshot(aggregate), before);
+      assert.equal(notices, 0);
+
+      apply();
+      assert.equal(replica.clientProjection()?.revision, successor.revision);
+      assert.deepEqual(capture_current_test_snapshot(aggregate).libraries,
+        kind === "cut" ? successor.libraries : before.libraries);
+      assert.equal(notices, 1);
+    } finally { stop(); replica.dispose(); }
+  });
+}
+
 await check("progress requires the owner, contiguous revision, and exact authority fence", () => {
   const { map, replica, aggregate, snapshot } = fixture();
   const valid = progress(snapshot, 0);
