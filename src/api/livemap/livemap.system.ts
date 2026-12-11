@@ -1,5 +1,5 @@
+import type { QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import type { HsonNode } from "../../core/types.js";
-import type { HsonSchema } from "../transform/transform.types.js";
 
 /** Opaque identity for one Hson-owned transactional state domain. */
 export type LiveMapSystemIdentity = object;
@@ -10,7 +10,7 @@ export type LiveMapSystemState = {
   readonly key: string;
   readonly transportName: string;
   root: HsonNode;
-  readonly hsonSchema: HsonSchema;
+  readonly hsonSchema: QualifiedHsonSchema;
 };
 
 /** Allocate the stable identity used by the authority's interaction-state slot. @internal */

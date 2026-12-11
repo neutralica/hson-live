@@ -17,7 +17,7 @@ export type ClientProjectionInstallation = Readonly<Pick<PortableAggregateSnapsh
     root: import("../../core/types.js").HsonNode;
     validation?: "hson-part-collection-v1";
     scope?: "hson-internal";
-    schema: import("../transform/transform.types.js").HsonSchema;
+    schema: import("../../internal/hson-schema/compiled-handle.js").QualifiedHsonSchema;
   }>[];
 }>;
 

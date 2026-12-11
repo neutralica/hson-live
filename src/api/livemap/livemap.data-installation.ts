@@ -5,7 +5,7 @@ import type { HsonNode } from "../../core/types.js";
 import { compiled_hson_schema_of } from "../../internal/hson-schema/compiled-handle.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import type { DataLiveMapMode } from "../../types/livemap.types.js";
-import type { HsonSchema } from "../transform/transform.types.js";
+import type { QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import { admit_owned_livemap_root, admit_public_livemap_root } from "./livemap.node-admission.js";
 import { build_livemap_projected_identity_overlay, type LiveMapProjectedIdentityOverlay } from "./livemap.projected.identity.js";
 
@@ -13,7 +13,7 @@ type QualifiedData = Readonly<{
   root: HsonNode;
   mode: DataLiveMapMode;
   projectedOverlay: LiveMapProjectedIdentityOverlay;
-  schema: HsonSchema;
+  schema: QualifiedHsonSchema;
 }>;
 
 declare const data_material: unique symbol;
@@ -22,7 +22,7 @@ const pending = new WeakMap<object, QualifiedData>();
 
 /** Own and qualify the initial material before handing it to the graph installer. */
 export function qualify_data_material(
-  input: unknown, schema: HsonSchema, operation: string, portable: boolean,
+  input: unknown, schema: QualifiedHsonSchema, operation: string, portable: boolean,
 ): QualifiedDataMaterial {
   const root = (portable ? admit_public_livemap_root : admit_owned_livemap_root)(input, "data", operation);
   const mode = classify_data_root_mode(root);

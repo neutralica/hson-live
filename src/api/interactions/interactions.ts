@@ -6,7 +6,7 @@ import { ROOT_TAG } from "../../core/constants.js";
 import { document_path_equal, validate_document_path, resolve_document_path } from "../livemap/livemap.document.path.js";
 import { map_receiving_subject, type ReceivingDocumentConsequence } from "../livemap/livemap.receiving-consequence.js";
 import { wrap_in_tree } from "../livetree/creation/create-livetree.js";
-import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
+import { internal_livemap_aggregate_authority, type ReceivingLiveMapAuthority, type InternalLiveMapAggregateAuthority } from "../livemap/livemap.internal.js";
 import { observe_library_retirement_internal } from "../livemap/livemap.libraries.js";
 import { resolve_livemap_action_internal } from "../livemap/livemap.actions.js";
 import { kind_live_path, project_live_path } from "../livemap/livemap.editor.js";
@@ -77,7 +77,7 @@ export type DocumentEventRealization = Readonly<{
 }>;
 
 type ActivationSnapshot = Readonly<{
-  aggregate: ReturnType<typeof internal_livemap_aggregate_authority>;
+  aggregate: ReceivingLiveMapAuthority & Partial<Pick<InternalLiveMapAggregateAuthority, "observe" | "observeRestore">>;
   resolveSubject: (descriptor: InteractionDescriptor) => NativeListenerSubject | undefined;
   document: string;
   documentHandle: object;
@@ -158,7 +158,7 @@ export function activate_document_interactions_internal(
 /** @internal */
 export function activate_receiving_document_interactions(
   options: Omit<InteractionActivationOptions, "tree" | "document" | "map"> & Readonly<{
-    aggregate: ReturnType<typeof internal_livemap_aggregate_authority>;
+    aggregate: ReceivingLiveMapAuthority & Partial<Pick<InternalLiveMapAggregateAuthority, "observe" | "observeRestore">>;
     document: string;
     selected: object;
   }>,
@@ -486,6 +486,7 @@ function activate_event_bindings(
   try {
     stopRetirement = observe_library_retirement_internal(activation.documentHandle, dispose);
     if (!consequenceDriven) {
+      if (aggregate.observe === undefined || aggregate.observeRestore === undefined) throw new Error("Editable Event observation is unavailable.");
       stopCommit = aggregate.observe(() => reconcile(), library.identity);
       stopRestore = aggregate.observeRestore(() => reconcile(), library.identity);
       stopRealizations = activation.observeRealizations?.(reconcile);

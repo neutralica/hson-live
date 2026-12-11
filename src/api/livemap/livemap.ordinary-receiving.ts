@@ -1,10 +1,10 @@
 import { INTERACTION_RESERVED_LIBRARY_KEY } from "../../internal/interaction-storage.js";
 import { register_echo_map_capability_internal } from "../../internal/echo-map-capability.js";
-import { install_livemap_registry } from "./livemap.core.js";
+import { install_livemap_document_receiver } from "./livemap.core.js";
 import { qualify_document_material } from "./livemap.document-material.js";
 import { install_facade_retirement } from "./livemap.library-retirement.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
-import { register_internal_livemap_aggregate_owner, type InternalLiveMapAggregateAuthority } from "./livemap.internal.js";
+import { register_internal_livemap_aggregate_owner, type ReceivingLiveMapAuthority } from "./livemap.internal.js";
 import { is_client_projection_installation, type ClientProjectionInstallation } from "./livemap.hosted.internal.types.js";
 import { own_portable_aggregate_snapshot } from "./livemap.hosted.js";
 import type { EchoReplicaInstallation } from "../echo/echo.aggregate-replica.lifecycle.js";
@@ -26,11 +26,8 @@ export function install_ordinary_document(installation: ClientProjectionInstalla
   if (document === undefined || document.mode !== "document") throw new Error("Ordinary delivery requires its selected Document.");
   const system = installation.libraries.find(entry => entry.scope === "hson-internal");
   const material = qualify_document_material({ ...document, hsonSchema: document.schema }, `Library ${name}`, "portable");
-  const built = install_livemap_registry([{ kind: "document", documentMaterial: material }],
-    system === undefined ? [] : [{ key: INTERACTION_RESERVED_LIBRARY_KEY, transportName: system.name, root: system.root, hsonSchema: system.schema }],
-    { names: [name], qualifiedSystem: system?.root });
-  const { aggregate } = built;
-  const identity = built.identities[0]!;
+  const { aggregate, identity } = install_livemap_document_receiver(material, name,
+    system === undefined ? undefined : { key: INTERACTION_RESERVED_LIBRARY_KEY, transportName: system.name, root: system.root, hsonSchema: system.schema });
   aggregate.configureClientComposition(installation, true);
   const receiver = Object.freeze({ name, identity, aggregate });
   register_internal_livemap_aggregate_owner(receiver, aggregate);
@@ -52,7 +49,7 @@ export function install_ordinary_document(installation: ClientProjectionInstalla
 export type OrdinaryDocumentReceiver = Readonly<{
   name: string;
   identity: LiveMapLibraryIdentity;
-  aggregate: InternalLiveMapAggregateAuthority;
+  aggregate: ReceivingLiveMapAuthority;
 }>;
 
 export const ordinaryDocumentInstallation: EchoReplicaInstallation<OrdinaryDocumentReceiver> = {

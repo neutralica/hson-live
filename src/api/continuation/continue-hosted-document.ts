@@ -5,7 +5,7 @@ import { IncrementalNativeFailure } from "../../internal/browser-realization/nat
 import { get_node_for_dom } from "../livetree/utils/node-map-helpers.js";
 import { browser_realization_content_target } from "../../internal/browser-realization/browser-realization-dom.js";
 import { capture_startup_dom, capture_static_presentation } from "./continuation.startup-dom.js";
-import type { InternalLiveMapAggregateAuthority, ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
+import type { ReceivingLiveMapAuthority, ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
 import type { InteractionActionDispatcher, InteractionFailure } from "../../types/interaction.types.js";
 import type { HsonNode } from "../../core/types.js";
 import { echo_receiving_document_handoff_internal, prepare_echo_replica_internal } from "../echo/echo.receiving-replica.js";
@@ -94,7 +94,7 @@ type PreparedPeer = Pick<ReturnType<typeof prepare_ordinary_echo_replica>,
   "echo" | "attach" | "complete" | "completeFresh" | "grantInvalidated" | "onAttachmentLost">;
 type HostedPeer<Result> = Readonly<{
   prepared: PreparedPeer;
-  aggregate: InternalLiveMapAggregateAuthority;
+  aggregate: ReceivingLiveMapAuthority;
   identity: LiveMapLibraryIdentity;
   documentOwner: object;
   retirement: object;

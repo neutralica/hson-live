@@ -13,7 +13,7 @@ import {
 } from "./livemap.document.path.js";
 import type { HostedAuthorityFence, HostedRegistryBinding } from "./livemap.hosted.js";
 import type { DocumentScopedQuads } from "./livemap.document.scoped-quad.js";
-import type { InternalLiveMapAggregateAuthority } from "./livemap.internal.js";
+import type { ReceivingLiveMapAuthority } from "./livemap.internal.js";
 
 type ProjectionPosition = Readonly<{ digest: string | undefined; sequence: number }>;
 /** Echo retains the exact invocation and attachment behind this post-install fence. */
@@ -66,7 +66,7 @@ export type ReceivingDocumentConsequence = Readonly<{
 }>;
 
 export type ReceivingConsequence = Readonly<{
-  owner: InternalLiveMapAggregateAuthority;
+  owner: ReceivingLiveMapAuthority;
   kind: "update" | "progress" | "topology" | "cut" | "withdrawal";
   before: ReceivingPosition;
   after: ReceivingPosition;

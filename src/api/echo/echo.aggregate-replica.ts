@@ -1,7 +1,7 @@
 import type { ClientProjectionInstallation } from "../livemap/livemap.hosted.internal.types.js";
 import type { ReceivingDelivery, ReceivingTopologyToken } from "../livemap/livemap.receiving-consequence.js";
-import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
-import { hson_schema_source_digest } from "../schema/hson-schema.js";
+import { internal_livemap_receiving_authority } from "../livemap/livemap.internal.js";
+import { hson_schema_source_digest } from "../../internal/hson-schema/qualified-definition.js";
 import type { DocumentAuthoring } from "../livemap/livemap.document.authoring.js";
 import type { JsonValue } from "../../core/types.js";
 import type {
@@ -221,7 +221,7 @@ function create_registry_echo_semantic_client_internal<
   // Keep the cursor current before installation listeners can accept another
   // message.
   function observeInstalledPosition(installedMap: Map): void {
-    compositionDisposers.push(internal_livemap_aggregate_authority(installedMap).observeAuthorityPosition(() => {
+    compositionDisposers.push(internal_livemap_receiving_authority(installedMap).observeAuthorityPosition(() => {
       authorityRev = replica.clientProjection()?.revision ?? replica.hostedPosition().revision;
     }, "installed"));
   }

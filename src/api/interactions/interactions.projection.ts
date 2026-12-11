@@ -1,14 +1,16 @@
 import { validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
-import { issue_builtin_hson_schema, type HsonSchema } from "../schema/hson-schema.js";
+import { nominal_hson_schema, type HsonSchema } from "../schema/hson-schema.js";
+import { qualify_builtin_schema } from "../../internal/hson-schema/qualified-definition.js";
+import type { HsonSchemaFacts } from "../../internal/hson-schema/compiled-handle.js";
 import type { HsonNode } from "../../core/types.js";
 import { projected_value_from_hson_node, projected_value_to_hson_root } from "../../core/projected-value-graph.js";
-import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue, type OrderedProjectedObject } from "../../core/ordered-projected-value.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { interaction_descriptors_from_root } from "../../internal/interaction-partitions.js";
 import { validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
 import type { OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
 
-function interaction_schema(): HsonSchema {
+function qualify_interaction_schema(): HsonSchemaFacts {
   // Exact subject alternatives and cross-field placement are checked below.
   const common = {
     id: "string",
@@ -30,7 +32,7 @@ function interaction_schema(): HsonSchema {
     } },
   };
   const eventArgs = { optional: { array: { array: "any" } } };
-  return issue_builtin_hson_schema({
+  return qualify_builtin_schema({
     type: "data",
     root: { object: { descriptors: { array: { union: [
       { object: { ...common, kind: { exact: "browser" }, key: "string", args: { optional: "any" }, eventArgs } },
@@ -40,19 +42,22 @@ function interaction_schema(): HsonSchema {
 }
 
 // The registry digest fences the complete current canonical representation.
+let interactionFacts: HsonSchemaFacts | undefined;
 let interactionSchema: HsonSchema | undefined;
 
 /** Stable reserved system binding used in registry admission. @internal */
-export function interaction_schema_internal(): HsonSchema { return interactionSchema ??= interaction_schema(); }
+export function interaction_schema_internal(): HsonSchema { return interactionSchema ??= nominal_hson_schema(interaction_schema_facts_internal()); }
 
-/** Closed structural admission for the reserved slot, including authored argument plans. @internal */
-export function interaction_state_schema_internal(): HsonSchema { return interaction_schema_internal(); }
+/** Closed structural rules for the reserved slot, including authored argument plans. @internal */
+export function interaction_schema_facts_internal(): HsonSchemaFacts {
+  return interactionFacts ??= qualify_interaction_schema();
+}
 
 /** Admit exact state and validate plan semantics that depend on other Descriptor fields. @internal */
 export function validate_interaction_state_internal(
   root: HsonNode, isDocumentLibrary: (name: string) => boolean = () => true,
 ): readonly OrderedProjectedValue[] {
-  validate_hson_schema_graph(interaction_schema_internal(), root);
+  validate_hson_schema_graph(interaction_schema_facts_internal(), root);
   const descriptors = interaction_descriptors_from_root(projected_value_from_hson_node(root));
   validate_interaction_subjects(ordered_projected_array(descriptors), isDocumentLibrary);
   for (const descriptor of descriptors) validate_descriptor_event_plan(descriptor);
@@ -61,7 +66,7 @@ export function validate_interaction_state_internal(
 
 /** Select descriptor state by an already-authorized document set. @internal */
 export function project_interaction_state_internal(root: HsonNode, includedDocuments: ReadonlySet<string>,
-  ordinary?: OrdinaryEventProjection): HsonNode {
+  select?: (descriptor: OrderedProjectedObject, library: string) => boolean): HsonNode {
   const descriptors = validate_interaction_state_internal(root);
   const included = descriptors.filter((descriptor) => {
     if (!is_ordered_projected_object(descriptor)) throw new Error("Canonical interaction descriptor is malformed.");
@@ -69,8 +74,16 @@ export function project_interaction_state_internal(root: HsonNode, includedDocum
     if (!is_ordered_projected_object(subject)) throw new Error("Canonical interaction subject is malformed.");
     const library = subject.entries.find(([key]) => key === "library")?.[1];
     if (typeof library !== "string") throw new Error("Canonical interaction subject is malformed.");
-    if (!includedDocuments.has(library)) return false;
-    if (ordinary === undefined) return true;
+    return includedDocuments.has(library) && (select === undefined || select(descriptor, library));
+  });
+  return projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(included)]]));
+}
+
+/** Select the issuer's ordinary Events after applying its authorized action policy. @internal */
+export function project_authority_interaction_state_internal(root: HsonNode, includedDocuments: ReadonlySet<string>,
+  ordinary?: OrdinaryEventProjection): HsonNode {
+  if (ordinary === undefined) return project_interaction_state_internal(root, includedDocuments);
+  return project_interaction_state_internal(root, includedDocuments, (descriptor, library) => {
     if (library !== ordinary.document) return false;
     // One admitted Event is one registration with one destination. Omitting
     // the registration also omits its native effects and argument plan.
@@ -85,5 +98,4 @@ export function project_interaction_state_internal(root: HsonNode, includedDocum
     if (typeof action === "string") ordinary.onLocalActionOmitted?.(library, action);
     return false;
   });
-  return projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(included)]]));
 }

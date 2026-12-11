@@ -12,7 +12,7 @@ type InteractionDraftCapability = Readonly<{
 
 const DRAFTS = new WeakMap<object, InteractionDraftCapability>();
 /** Provision the canonical domain when an interaction consumer needs it. */
-export function require_interaction_system_internal(aggregate: InternalLiveMapAggregateAuthority): LiveMapSystemIdentity {
+export function require_interaction_system_internal(aggregate: Pick<InternalLiveMapAggregateAuthority, "interactionSystem">): LiveMapSystemIdentity {
   return aggregate.interactionSystem();
 }
 

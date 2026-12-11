@@ -71,7 +71,7 @@ export type PortableQuadRestoration = Readonly<{
 
 /** Local, single-document handoff prepared by the restoring Library owner. @internal */
 export type PortableDocumentHandoff = Readonly<{
-  owner: InternalLiveMapAggregateAuthority;
+  owner: ReceivingLiveMapAuthority;
   library: LiveMapLibraryIdentity;
   libraryName: string;
   quads: import("../../types/livemap.types.js").PortableDocumentQuads | undefined;
@@ -447,7 +447,16 @@ export type InternalLiveMapPathAuthority = Readonly<{
   snap: () => JsonValue | undefined;
 }>;
 
-const INTERNAL_AGGREGATE_OWNERS = new WeakMap<object, InternalLiveMapAggregateAuthority>();
+/** Managed reception, shared by ordinary and editable peers. @internal */
+export type ReceivingLiveMapAuthority = Pick<InternalLiveMapAggregateAuthority,
+  | "libraries" | "revision" | "configureClientComposition" | "claimClientDocumentHandoff"
+  | "claimManagement" | "releaseManagement" | "captureManagedRestorationFence" | "captureManagementFence"
+  | "restoreClientHostedManaged" | "replayClientHostedManaged" | "hostedPosition" | "clientProjection"
+  | "advanceHostedProgressManaged" | "publishReceivingTopology" | "observeAuthorityPosition"
+  | "currentReceivingDocument" | "observeReceivingConsequences" | "stylesheet" | "hostedRegistry"
+  | "libraryBinding" | "libraryBindings" | "interactionSystem" | "systemRoot">;
+
+const INTERNAL_AGGREGATE_OWNERS = new WeakMap<object, ReceivingLiveMapAuthority | InternalLiveMapAggregateAuthority>();
 
 /** Register one in-package canonical-state reader. Never exported publicly. */
 export function register_internal_livemap_owner(owner: object, root: () => HsonNode): void {
@@ -457,13 +466,20 @@ export function register_internal_livemap_owner(owner: object, root: () => HsonN
 /** Register the hidden multi-library transition seam; it is intentionally not a package API. */
 export function register_internal_livemap_aggregate_owner(
   owner: object,
-  authority: InternalLiveMapAggregateAuthority,
+  authority: ReceivingLiveMapAuthority,
 ): void {
   INTERNAL_AGGREGATE_OWNERS.set(owner, authority);
 }
 
 /** Read the bounded aggregate architecture seam for focused in-package tests. @internal */
 export function internal_livemap_aggregate_authority(owner: object): InternalLiveMapAggregateAuthority {
+  const authority = INTERNAL_AGGREGATE_OWNERS.get(owner);
+  if (authority !== undefined && "prepare" in authority) return authority;
+  throw new Error("LiveMap internal aggregate authority is unavailable.");
+}
+
+/** Read the managed receiving capability from the same owner registry. @internal */
+export function internal_livemap_receiving_authority(owner: object): ReceivingLiveMapAuthority {
   const authority = INTERNAL_AGGREGATE_OWNERS.get(owner);
   if (authority === undefined) throw new Error("LiveMap internal aggregate authority is unavailable.");
   return authority;

@@ -1,4 +1,4 @@
-import type { HsonSchema } from "../../api/transform/transform.types.js";
+import type { QualifiedHsonSchema } from "../hson-schema/compiled-handle.js";
 import { HsonSchemaError } from "../../api/livemap/livemap.error.js";
 import { compiled_hson_schema_of } from "../hson-schema/compiled-handle.js";
 import { assert_canonical_hson_data_value, projected_value_from_hson_node } from "../../core/projected-value-graph.js";
@@ -6,7 +6,7 @@ import type { OrderedProjectedValue } from "../../core/ordered-projected-value.j
 import { evaluate_canonical_document_schema, evaluate_canonical_projected_schema } from "../canonical-schema/evaluate.js";
 
 /** @internal Validate an already-owned canonical graph without string round-tripping. */
-export function validate_hson_schema_graph(schema: HsonSchema, graph: import("../../core/types.js").HsonNode): void {
+export function validate_hson_schema_graph(schema: QualifiedHsonSchema, graph: import("../../core/types.js").HsonNode): void {
   const compiled = compiled_hson_schema_of(schema);
   let result;
   if (compiled.semantic.kind === "document" || compiled.semantic.kind === "document-element") {
@@ -22,7 +22,7 @@ export function validate_hson_schema_graph(schema: HsonSchema, graph: import("..
 }
 
 /** @internal Evaluate owned Data directly, preserving qualification and diagnostic mapping. */
-export function validate_hson_schema_data(schema: HsonSchema, value: OrderedProjectedValue): void {
+export function validate_hson_schema_data(schema: QualifiedHsonSchema, value: OrderedProjectedValue): void {
   assert_canonical_hson_data_value(value);
   require_schema_match(evaluate_canonical_projected_schema(compiled_hson_schema_of(schema).graph, value));
 }

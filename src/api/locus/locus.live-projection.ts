@@ -7,7 +7,7 @@ import { interaction_descriptors_from_root } from "../../internal/interaction-pa
 import { decode_hosted_root, encode_hosted_root, make_portable_aggregate_commit, encode_authoritative_scoped_commit, encode_authoritative_topology_commit, make_hosted_registry, type HostedAggregateCommit, type PortableAggregateCommit, type PrivateScopedAggregateOperation, type HostedRegistryBinding } from "../livemap/livemap.hosted.js";
 import { encode_livemap_replay_transport } from "../livemap/livemap.transport.js";
 import { HsonSchema } from "../schema/hson-schema.js";
-import { interaction_schema_internal, project_interaction_state_internal } from "../interactions/interactions.projection.js";
+import { interaction_schema_internal, project_authority_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { is_locus_effective_projection_internal, type LocusEffectiveProjection } from "./locus.projection.js";
 import type { OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
 
@@ -152,7 +152,7 @@ export function project_prepared_locus_live_transition(
     let interactionAdds: typeof accepted;
     if (accepted !== undefined && includeInteractions) {
       const documents = new Set(visible.filter((entry) => entry.mode === "document").map((entry) => entry.name));
-      const projected = project_interaction_state_internal(decode_hosted_root(accepted), documents, ordinary);
+      const projected = project_authority_interaction_state_internal(decode_hosted_root(accepted), documents, ordinary);
       if (interaction_descriptors_from_root(projected_value_from_hson_node(projected)).length > 0) {
         interactionAdds = encode_hosted_root(projected);
       }
@@ -170,9 +170,9 @@ export function project_prepared_locus_live_transition(
     entry.library !== INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME && effective.includesLibrary(entry.library)) ?? [];
   if (includeInteractions && beforeSystemRoot !== undefined && afterSystemRoot !== undefined && beforeSystemRoot !== afterSystemRoot) {
     const includedDocuments = new Set(effective.libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
-    const previous = project_interaction_state_internal(beforeSystemRoot, includedDocuments, ordinary === undefined
+    const previous = project_authority_interaction_state_internal(beforeSystemRoot, includedDocuments, ordinary === undefined
       ? undefined : { document: ordinary.document, eventActions: ordinary.eventActions });
-    const next = project_interaction_state_internal(afterSystemRoot, includedDocuments, ordinary);
+    const next = project_authority_interaction_state_internal(afterSystemRoot, includedDocuments, ordinary);
     if (!canonical_hson_graph_equal(previous, next)) {
       const payload = encode_livemap_replay_transport([Object.freeze({
         kind: "replace", path: Object.freeze([]),

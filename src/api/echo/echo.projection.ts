@@ -1,3 +1,4 @@
+import { nominal_hson_schema } from "../schema/hson-schema.js";
 import { INTERACTION_RESERVED_LIBRARY_KEY } from "../../internal/interaction-storage.js";
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { ClientProjectionInstallation } from "../livemap/livemap.hosted.internal.types.js";
@@ -22,7 +23,7 @@ export function client_projection_definitions_internal(installation: ClientProje
     if (entry.scope === "hson-internal") {
       systems.push({ key: INTERACTION_RESERVED_LIBRARY_KEY, transportName: name, root, hsonSchema: schema });
     } else {
-      inputs.push({ name, family: mode === "document" ? "document" : "data", schema, root,
+      inputs.push({ name, family: mode === "document" ? "document" : "data", schema: nominal_hson_schema(schema), root,
         ...(validation === undefined ? {} : { validation }),
         ...(scopes === undefined ? {} : { scopes }),
         ...(quads === undefined ? {} : { quads }) });

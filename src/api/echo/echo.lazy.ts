@@ -16,7 +16,7 @@ import type {
 } from "../../types/locus.types.js";
 import type { EchoReplicaTransport } from "../../types/echo.transport.types.js";
 import type { EchoMapManagementLease } from "../../internal/echo-map-capability.js";
-import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
+import { internal_livemap_receiving_authority } from "../livemap/livemap.internal.js";
 import { EchoSyncError } from "./echo.error.js";
 import { make_echo_library_selector } from "./echo.governed.js";
 import { register_echo_map_internal } from "../../internal/governor-maps.js";
@@ -130,7 +130,7 @@ export function create_echo_replica_shell<Map extends object, TActions extends L
     registerAuthorities?: () => readonly LocusDisposer[];
   }>,
 ): EchoShell<Extra, TActions> {
-  const logicalMapId = internal_livemap_aggregate_authority(options.map).clientProjection()?.authority.logicalMapId;
+  const logicalMapId = internal_livemap_receiving_authority(options.map).clientProjection()?.authority.logicalMapId;
   if (logicalMapId === undefined) throw new Error("Echo replica requires an admitted authority projection.");
   const connection = create_echo_semantic_connection_internal<TActions>({
     transport: options.transport,

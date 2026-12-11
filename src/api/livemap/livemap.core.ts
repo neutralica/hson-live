@@ -48,8 +48,8 @@ import { deliver_receiving_consequence, receiving_graph_step, type ReceivingCons
   type ReceivingGraphStep, type ReceivingPosition, type ReceivingTopologyToken } from "./livemap.receiving-consequence.js";
 import type { PortableQuadRestoration, PortableDocumentHandoff, ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "./livemap.internal.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
-import { hson_schema_source_digest } from "../schema/hson-schema.js";
-import { hson_schema_digest, hson_schema_state, compiled_hson_schema_of } from "../../internal/hson-schema/compiled-handle.js";
+import { broad_data_schema_facts, qualify_portable_schema, hson_schema_source_digest } from "../../internal/hson-schema/qualified-definition.js";
+import { hson_schema_digest, hson_schema_state, compiled_hson_schema_of, type QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 // Registry LiveMap transition and aggregate authority.
 import { is_client_projection_installation, type ClientProjectionInstallation, type PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 
@@ -71,10 +71,10 @@ import type { HsonNode, JsonValue } from "../../core/types.js";
 import { rewrite_interaction_subjects, validate_interaction_descriptor_ids, validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
 import { interaction_descriptors_from_root, merge_interaction_descriptors, partition_interaction_descriptors } from "../../internal/interaction-partitions.js";
 import { INTERACTION_RESERVED_LIBRARY_KEY, INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
-import { interaction_schema_internal, interaction_state_schema_internal, validate_interaction_state_internal } from "../interactions/interactions.projection.js";
+import { interaction_schema_facts_internal, validate_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
-import { ANY_DATA, ANY_DOCUMENT, HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
+import { nominal_hson_schema, HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
 import type { LiveMapCssOp, LiveMapDocumentPath, LiveMapGraphCommit, LiveMapGraphOp, LiveMapLibraryAddOperation, LiveMapSnapshot, LivePath } from "../../types/livemap.types.js";
 import { apply_portable_document_css_op, canonical_portable_document_css_op } from "../../internal/css/portable-document-operations.js";
 import { decode_portable_document_stylesheet, empty_portable_document_stylesheet, encode_portable_document_stylesheet, portable_document_stylesheet_equal, render_portable_document_stylesheet_carriers } from "../../internal/css/portable-document-stylesheet.js";
@@ -146,7 +146,8 @@ import {
 } from "./livemap.identity-epoch.js";
 import type { LiveMapAggregateRestore } from "./livemap.internal.js";
 import {
-  type InternalLiveMapAggregateAuthority
+  type InternalLiveMapAggregateAuthority,
+  type ReceivingLiveMapAuthority,
 } from "./livemap.internal.js";
 import {
   assert_livemap_library_count,
@@ -183,6 +184,8 @@ import {
 import { materialize_livemap_projected_op, type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import { aggregate_write_ops, plan_write_ops, write_op_from_projected_effect, must_core_array_value, type LiveMapCoreWriteOp, type LiveMapPlannedOps } from "./livemap.data-planner.js";
 
+const ordinaryHostedBuild: boolean = false;
+
 // Shared empty input keeps unrelated local preparations free of receiving scratch.
 const no_flat_receiving_effects: ReadonlyMap<LiveMapLibraryIdentity, DocumentFlatEffect> = new Map();
 
@@ -216,7 +219,7 @@ export type InitialSystemState = Readonly<{
   key: string;
   transportName: string;
   root: HsonNode;
-  hsonSchema: HsonSchema;
+  hsonSchema: QualifiedHsonSchema;
 }>;
 
 type RegistryOptions = Readonly<{
@@ -281,19 +284,36 @@ export function install_livemap_registry(
 
 
 
+/** Install privately admitted Document material directly into the shared receiving owner. @internal */
+export function install_livemap_document_receiver(
+  material: QualifiedDocumentMaterial,
+  name: string,
+  system?: InitialSystemState,
+): Readonly<{ aggregate: ReceivingLiveMapAuthority; identity: LiveMapLibraryIdentity }> {
+  const document = take_qualified_document_material(material);
+  const aggregate = make_livemap_registry_engine([{ graph: document.graph, hsonSchema: document.schema, document }],
+    system === undefined ? [] : [system], { names: [name], qualifiedSystem: system?.root }, true);
+  return Object.freeze({ aggregate, identity: aggregate.libraries()[0]! });
+}
+
 type InitialLibrary = Readonly<{
   graph: ReturnType<typeof prepare_livemap_root>;
-  hsonSchema?: HsonSchema;
+  hsonSchema?: QualifiedHsonSchema;
   validation?: DataLibraryValidation;
   document?: QualifiedDocument;
 }>;
 
 /** Build one map authority around the admitted named library roots. */
+function make_livemap_registry_engine(registry: readonly InitialLibrary[], systems: readonly InitialSystemState[],
+  options: RegistryOptions): InternalLiveMapAggregateAuthority;
+function make_livemap_registry_engine(registry: readonly InitialLibrary[], systems: readonly InitialSystemState[],
+  options: RegistryOptions, receivingOnly: true): ReceivingLiveMapAuthority;
 function make_livemap_registry_engine(
   registry: readonly InitialLibrary[],
   systems: readonly InitialSystemState[] = [],
   { names, authoring, qualifiedSystem, installRetirement }: RegistryOptions,
-): InternalLiveMapAggregateAuthority {
+  receivingOnly = false,
+): ReceivingLiveMapAuthority {
   const states = registry.map(({ graph, hsonSchema, validation }) => make_livemap_library(graph, hsonSchema, validation));
   const libraryRegistry = make_livemap_library_registry(states);
   // Revision, transition, publication, and QUID identity authority stay on the
@@ -614,7 +634,7 @@ function make_livemap_registry_engine(
   if (initialSystem !== undefined || states.some(state => state.mode === "document")) interaction_state();
 
   function new_system_state(input?: InitialSystemState): LiveMapSystemState {
-    const hsonSchema = input?.hsonSchema ?? interaction_schema_internal();
+    const hsonSchema = input?.hsonSchema ?? interaction_schema_facts_internal();
     const graph = prepare_livemap_root(input?.root
       ?? projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array([])]])));
     if (graph.mode === "document" || (graph.projectedOverlay?.size ?? 0) !== 0) {
@@ -670,22 +690,13 @@ function make_livemap_registry_engine(
 
   type SemanticChanges = Pick<LiveMapAggregateCommit, "changed" | "prevRev" | "rev" | "operations">;
 
-  function build_hosted_commit(input: SemanticChanges, documents?: ReadonlyMap<number, DocumentPublicationEffect>): HostedAggregateCommit {
-    const position = require_hosted_state();
-    const operations = documents === undefined ? input.operations
-      : input.operations.map((entry, index) => ({ ...entry, ...documents.get(index) }));
-    return make_hosted_commit(position.fence, position.registry, position.byIdentity, { ...input, operations });
-  }
-
-  /** Read the stable candidate only while its original preparation is current. */
-  function prepare_hosted_publication(transition: PreparedLiveMapAuthorityTransition): HostedAggregateCommit {
-    transitionController.assertPreparedAuthority(transition);
-    if (clientComposition !== undefined) throw new Error("Receiving transitions cannot publish Locus authority evidence.");
-    const hosted = pendingHostedPublication.get(transition)?.();
-    if (hosted === undefined) throw new Error("Prepared Locus publication evidence is unavailable.");
-    transitionController.assertPreparedAuthority(transition);
-    return hosted;
-  }
+  const buildHostedCommit = ordinaryHostedBuild ? undefined :
+    (input: SemanticChanges, documents?: ReadonlyMap<number, DocumentPublicationEffect>): HostedAggregateCommit => {
+      const position = require_hosted_state();
+      const operations = documents === undefined ? input.operations
+        : input.operations.map((entry, index) => ({ ...entry, ...documents.get(index) }));
+      return make_hosted_commit(position.fence, position.registry, position.byIdentity, { ...input, operations });
+    };
 
   function require_library(identity: LiveMapLibraryIdentity): LiveMapLibraryState {
     return libraryRegistry.require(identity);
@@ -816,15 +827,6 @@ function make_livemap_registry_engine(
     };
   }
 
-  function assert_uncomposed_mutation_allowed(): void {
-    // Client composition survives release of the temporary management lease.
-    if (clientComposition !== undefined) throw new LiveMapTransitionError(
-      "LIVEMAP_MANAGED_MUTATION_REJECTED",
-      "Client-composed LiveMap mutation requires Echo authority.",
-    );
-    transitionController.assertPublicMutationAllowed();
-  }
-
   function capture_managed_restoration_fence(owner: object): () => void {
     const management = transitionController.captureManagementFence(owner), position = capture_fence();
     const composition = clientComposition, generation = transitionController.generation;
@@ -934,132 +936,6 @@ function make_livemap_registry_engine(
     return locations;
   }
 
-  /** One map-wide, non-revisioned identity installation shared by every Library. */
-  function transact_local_identity(
-    library: LiveMapLibraryState,
-    quid: string,
-    installOverlay: () => void,
-    restoreOverlay: () => void,
-    participant?: LiveMapRuntimeIdentityParticipant,
-  ): void {
-    transitionController.assertLocalIdentityAllowed();
-    if (library.validation !== undefined) throw new Error("Part definitions cannot acquire runtime subject identity.");
-    if (localIdentityTransactionActive) throw new Error("A LiveMap local identity transaction is already active.");
-    const before = aggregate_quid_locations(libraryRegistry.all());
-    if (before.has(quid) || mapIdentityEpoch.issued().has(quid)) {
-      throw new Error("LiveMap-wide local QUID candidate was already issued.");
-    }
-    const nextLedger = stage_livemap_identity_epoch(
-      mapIdentityEpoch.issued(),
-      before.keys(),
-      [...before.keys(), quid],
-    );
-    const revision = mapRevision;
-    const generation = identityGeneration;
-    const currentRoot = library.root;
-    const currentOverlay = library.documentOverlay ?? library.projectedOverlay;
-    localIdentityTransactionActive = true;
-    let reservation: ReturnType<LiveMapRuntimeIdentityParticipant["preflight"]> | undefined;
-    let overlayInstalled = false;
-    let claimApplied = false;
-    try {
-      reservation = participant?.preflight();
-      if (mapRevision !== revision || identityGeneration !== generation
-        || library.root !== currentRoot
-        || (library.documentOverlay ?? library.projectedOverlay) !== currentOverlay) {
-        throw new Error("LiveMap local identity preflight became stale.");
-      }
-      reservation?.apply();
-      claimApplied = reservation !== undefined;
-      installOverlay();
-      overlayInstalled = true;
-      participant?.realize();
-      // All fallible local claims and projections are complete before the
-      // monotonic issued ledger and generation become visible.
-      mapIdentityEpoch.install(nextLedger);
-      identityGeneration += 1;
-    } catch (cause) {
-      if (overlayInstalled) restoreOverlay();
-      reservation?.rollback();
-      if (claimApplied) participant?.rollbackRealization();
-      throw cause;
-    } finally {
-      reservation?.release();
-      localIdentityTransactionActive = false;
-    }
-  }
-
-  function acquire_local_document_identity(
-    libraryIdentity: LiveMapLibraryIdentity,
-    path: LiveMapDocumentPath,
-    quid: string,
-    participant?: LiveMapRuntimeIdentityParticipant,
-  ): void {
-    const library = require_library(libraryIdentity);
-    if (library.mode !== "document") throw new Error("Local document identity requires a document Library.");
-    const endpoint = resolve_document_path(library.root, "document", path);
-    if (!is_ordinary_element_node(endpoint)) throw new Error("Local document identity target is ineligible.");
-    const previous = require_document_overlay(library.documentOverlay);
-    if (previous.quidAtPath(path) !== undefined) throw new Error("Local document identity target is already claimed.");
-    const next = register_livemap_document_identity_at_path(previous, quid, path).overlay;
-    const amendments: Array<readonly [ObservedDocuments, NonNullable<ReturnType<LiveMapAggregateRestore["documentState"]>>]> = [];
-    const observed = participant?.documentRevision?.();
-    if (observed !== undefined && observed !== mapRevision) {
-      // The native participant receives this local claim synchronously. Carry
-      // it through any outstanding commits where its exact path still holds.
-      let position = observed;
-      let lastRoot: HsonNode | undefined;
-      for (const [commit, documents] of documentStateByAggregate) {
-        if (commit.rev <= observed) continue;
-        const state = documents.get(libraryIdentity);
-        if (commit.prevRev !== position || state === undefined) break;
-        for (const operation of documentCommitByAggregate.get(commit)?.get(libraryIdentity)?.ops ?? []) {
-          const effect = document_path_effect_for_graph_operation(operation);
-          if (effect !== undefined && transform_document_path(path, effect).kind !== "unchanged") {
-            throw new Error("Local Document identity requires current subject correspondence.");
-          }
-        }
-        const overlay = state.overlay === previous ? next : register_livemap_document_identity_at_path(state.overlay, quid, path).overlay;
-        amendments.push([documents, Object.freeze({ root: state.root, overlay })]);
-        position = commit.rev;
-        lastRoot = state.root;
-      }
-      if (position !== mapRevision || lastRoot !== library.root) {
-        throw new Error("Local Document identity requires current subject correspondence.");
-      }
-    }
-    transact_local_identity(
-      library,
-      quid,
-      () => { library.documentOverlay = next; },
-      () => { library.documentOverlay = previous; },
-      participant,
-    );
-    for (const [documents, state] of amendments) documents.set(libraryIdentity, state);
-  }
-
-  function acquire_local_projected_identity(
-    libraryIdentity: LiveMapLibraryIdentity,
-    path: LivePath,
-    quid: string,
-  ): void {
-    const library = require_library(libraryIdentity);
-    if (library.mode === "document") throw new Error("Local data identity requires a data Library.");
-    const endpoint = resolve_value_node(library.root, path);
-    if (endpoint === undefined || !is_livemap_projected_identity_target(endpoint)) {
-      throw new Error("Local data identity target is ineligible.");
-    }
-    const previous = require_projected_overlay(library.projectedOverlay);
-    if (previous.quidAtPath(path) !== undefined) throw new Error("Local data identity target is already claimed.");
-    const next = register_livemap_projected_identity_at_path(previous, quid, path);
-    transact_local_identity(
-      library,
-      quid,
-      () => { library.projectedOverlay = next; },
-      () => { library.projectedOverlay = previous; },
-    );
-  }
-
   function make_aggregate_data_candidate(library: LiveMapLibraryState): AggregateDataCandidate {
     const overlay = require_projected_library(library);
     aggregateCandidateRootsCloned += 2;
@@ -1088,47 +964,6 @@ function make_livemap_registry_engine(
     return "operations" in candidate;
   }
 
-  function prepare_retirement(selection: LiveMapRetirementSelection,
-    writes: readonly LiveMapAggregateWrite[] = [], owner?: object): PreparedLiveMapAuthorityTransition {
-    assert_uncomposed_mutation_allowed();
-    const management = owner === undefined ? transitionController.captureManagementPosition()
-      : transitionController.captureManagementFence(owner);
-    const position = capture_fence(), generation = transitionController.generation;
-    const assertCurrent = () => {
-      management(); position();
-      if (owner === undefined) transitionController.runUnmanaged(assert_uncomposed_mutation_allowed);
-      else transitionController.runManaged(owner, assert_uncomposed_mutation_allowed);
-      if (generation !== transitionController.generation) throw new Error("LiveMap retirement preparation is stale.");
-    };
-    const selectedLibraries = selection.libraries, selectedQueries = selection.queries;
-    const libraryCount = selectedLibraries.length, queryCount = selectedQueries.length;
-    if (!Number.isSafeInteger(libraryCount) || libraryCount < 0 || libraryCount > libraryRegistry.size()
-      || !Number.isSafeInteger(queryCount) || queryCount < 0 || queryCount > QUERY_MAX_MEMBERS
-      || libraryCount + queryCount === 0) throw new Error("LiveMap retirement selection is outside its allowed bounds.");
-    const libraries = new Map<LiveMapLibraryIdentity, LiveMapLibraryBinding>();
-    for (let index = 0; index < libraryCount; index += 1) {
-      const binding = selectedLibraries[index];
-      if (binding === undefined || libraryRegistry.namedBinding(binding.name) !== binding || libraries.has(binding.identity)) {
-        throw new Error("LiveMap retirement requires a distinct current Library binding.");
-      }
-      libraries.set(binding.identity, binding);
-    }
-    const queryChanges: Extract<QueryChange, { kind: "retire" }>[] = [];
-    for (let index = 0; index < queryCount; index += 1) {
-      const query = selectedQueries[index];
-      if (query === undefined) throw new Error("LiveMap retirement requires a current Query lifetime.");
-      queryChanges.push(Object.freeze({ kind: "retire", name: query.name, lifetime: query.lifetime }));
-    }
-    const retirement = Object.freeze({
-      libraries: Object.freeze([...libraries.values()]),
-      queries: Object.freeze(queryChanges.map(({ name, lifetime }) => Object.freeze({ name, lifetime }))),
-    });
-    const suffix = Object.freeze([...writes]);
-    assertCurrent();
-    return prepare_authority_transition(suffix, false, true, undefined, undefined, assertCurrent,
-      undefined, undefined, queryChanges, undefined, retirement);
-  }
-
   function prepare_authority_transition(
     writes: readonly LiveMapAggregateWrite[],
     hostedIncremental = false,
@@ -1145,7 +980,8 @@ function make_livemap_registry_engine(
   ): PreparedLiveMapAuthorityTransition {
     const preparedGeneration = transitionController.generation;
     const managementOwner = transitionController.managedExecutionOwner();
-    const capturePublication = clientComposition === undefined && managementOwner !== undefined;
+    // The ordinary entry has no publisher, local recipe program or editable Library.
+    const capturePublication = !ordinaryHostedBuild && clientComposition === undefined && managementOwner !== undefined;
     // Replay must retain the grant captured before caller-controlled decoding.
     // Direct aggregate preparation captures before inspecting writes/operations.
     const assertManagementCurrent = entryManagementFence ?? (managementOwner === undefined
@@ -1191,7 +1027,7 @@ function make_livemap_registry_engine(
       const binding = libraryRegistry.namedBinding(name);
       return binding !== undefined && !retiredIdentities?.has(binding.identity) ? binding : undefined;
     };
-    const survivingQueryRoot = (identity: LiveMapLibraryIdentity) =>
+    const survivingQueryRoot = ordinaryHostedBuild ? undefined : (identity: LiveMapLibraryIdentity) =>
       retiredIdentities?.has(identity) ? undefined : query_data_root(identity);
     if (retiredIdentities !== undefined) for (const { target } of writes) {
       if (target.domain === "application" && retiredIdentities.has(target.library)) {
@@ -1247,7 +1083,7 @@ function make_livemap_registry_engine(
     let submittedIndex: number | undefined;
     let publicationEffects: Map<number, DocumentPublicationEffect> | undefined;
     const append = (entry: LiveMapAggregateOperation, evidence?: DocumentPublicationEffect): void => {
-      if (capturePublication && evidence !== undefined) (publicationEffects ??= new Map()).set(operations.length, evidence);
+      if (!ordinaryHostedBuild && capturePublication && evidence !== undefined) (publicationEffects ??= new Map()).set(operations.length, evidence);
       operations.push(submittedIndex === undefined ? entry : { ...entry, submittedIndex });
     };
     const receivingFlatCssPositions = receivingFlat.size === 0 ? undefined : new Map<LiveMapLibraryIdentity, number>();
@@ -1285,52 +1121,55 @@ function make_livemap_registry_engine(
       candidate: AggregateDataCandidate; ops: LiveMapPlannedOps["ops"]; effects: LiveMapPlannedOps["effects"];
       replay?: Readonly<{ before: OrderedProjectedValue | undefined; after: OrderedProjectedValue | undefined }>;
     }>>();
-    for (const [index, write] of writes.entries()) {
-      try {
-        if (write.target.domain !== "application" || write.kind === "interaction") continue;
-        const library = require_library(write.target.library);
-        if (library.validation !== PART_COLLECTION_VALIDATION) continue;
-        const operation = write.kind === "collection" ? `${write.command.collection}.${write.command.method}`
-          : write.kind === "replay-data" ? `replay ${write.operation.kind}` : write.kind;
-        if (write.kind === "graph" || write.kind === "css" || write.kind === "ensure-quid") {
-          throw immutable_part_error(part_library_name(library), String(write.target.path[0] ?? "*"), operation);
+    if (!ordinaryHostedBuild) {
+      for (const [index, write] of writes.entries()) {
+        try {
+          if (write.target.domain !== "application" || write.kind === "interaction") continue;
+          const library = require_library(write.target.library);
+          if (library.validation !== PART_COLLECTION_VALIDATION) continue;
+          const operation = write.kind === "collection" ? `${write.command.collection}.${write.command.method}`
+            : write.kind === "replay-data" ? `replay ${write.operation.kind}` : write.kind;
+          if (write.kind === "graph" || write.kind === "css" || write.kind === "ensure-quid") {
+            throw immutable_part_error(part_library_name(library), String(write.target.path[0] ?? "*"), operation);
+          }
+          // Scalar equal sets can disappear during normalization. An explicit request
+          // against an admitted member still cannot become replacement authority.
+          if (write.kind === "replace" || write.kind === "delete"
+            || write.kind === "set" && write.target.path.length > 0) {
+            assert_part_write(library, write.target.path, operation);
+          }
+          let candidate = partCandidates.get(library.identity);
+          if (candidate === undefined) {
+            candidate = make_aggregate_data_candidate(library);
+            partCandidates.set(library.identity, candidate);
+            pendingPartAdmissions.add(library.identity);
+          }
+          const before = write.kind === "replay-data" ? project_live_path(candidate.root, write.operation.path) : undefined;
+          const localWrites = write.kind === "replay-data" ? [write_op_from_projected_effect(write.operation)]
+            : aggregate_write_ops(write, candidate.root);
+          for (const local of localWrites) {
+            if (local.kind === "constructive-set") {
+              for (const [key] of local.value.entries) assert_part_write(library, [...local.path, key], operation);
+            } else assert_part_write(library, local.path, operation, local.kind === "rename" ? local : undefined);
+          }
+          // Governed Parts cannot own runtime identities; the same graph planner
+          // produces their exact installation and transport evidence.
+          const planned = plan_write_ops(candidate.root, localWrites);
+          partPlans.set(index, { candidate, ops: planned.ops, effects: planned.effects,
+            ...(write.kind === "replay-data" ? { replay: { before, after: project_live_path(candidate.root, write.operation.path) } } : {}) });
+        } catch (cause) {
+          with_livemap_replay_operation_index(receivingProvenance?.get(write)?.operationIndex, () => { throw cause; });
         }
-        // Scalar equal sets can disappear during normalization. An explicit request
-        // against an admitted member still cannot become replacement authority.
-        if (write.kind === "replace" || write.kind === "delete"
-          || write.kind === "set" && write.target.path.length > 0) {
-          assert_part_write(library, write.target.path, operation);
-        }
-        let candidate = partCandidates.get(library.identity);
-        if (candidate === undefined) {
-          candidate = make_aggregate_data_candidate(library);
-          partCandidates.set(library.identity, candidate);
-          pendingPartAdmissions.add(library.identity);
-        }
-        const before = write.kind === "replay-data" ? project_live_path(candidate.root, write.operation.path) : undefined;
-        const localWrites = write.kind === "replay-data" ? [write_op_from_projected_effect(write.operation)]
-          : aggregate_write_ops(write, candidate.root);
-        for (const local of localWrites) {
-          if (local.kind === "constructive-set") {
-            for (const [key] of local.value.entries) assert_part_write(library, [...local.path, key], operation);
-          } else assert_part_write(library, local.path, operation, local.kind === "rename" ? local : undefined);
-        }
-        // Governed Parts cannot own runtime identities; the same graph planner
-        // produces their exact installation and transport evidence.
-        const planned = plan_write_ops(candidate.root, localWrites);
-        partPlans.set(index, { candidate, ops: planned.ops, effects: planned.effects,
-          ...(write.kind === "replay-data" ? { replay: { before, after: project_live_path(candidate.root, write.operation.path) } } : {}) });
-      } catch (cause) {
-        with_livemap_replay_operation_index(receivingProvenance?.get(write)?.operationIndex, () => { throw cause; });
       }
     }
     const admitPendingParts = (identity: LiveMapLibraryIdentity) => {
-      if (!pendingPartAdmissions.has(identity)) return;
-      const candidate = partCandidates.get(identity)!;
-      validate_part_additions(must_projected_root_value(candidate.baseRoot), must_projected_root_value(candidate.root));
-      pendingPartAdmissions.delete(identity);
+      if (!ordinaryHostedBuild && pendingPartAdmissions.has(identity)) {
+        const candidate = partCandidates.get(identity)!;
+        validate_part_additions(must_projected_root_value(candidate.baseRoot), must_projected_root_value(candidate.root));
+        pendingPartAdmissions.delete(identity);
+      }
     };
-    const readPartCandidate = (collection: string, member: string) => {
+    const readPartCandidate = ordinaryHostedBuild ? undefined : (collection: string, member: string) => {
       const binding = lookupBinding(collection);
       if (binding === undefined) throw new Error(`Unknown Part collection ${JSON.stringify(collection)}.`);
       if (binding.mode !== "data-object" || binding.validation === undefined) {
@@ -1427,22 +1266,22 @@ function make_livemap_registry_engine(
     let nextRegions = survivingRecipes(documentRegions);
     const newTextOwners = new Set<string>(), newRegionOwners = new Set<string>();
     let preview: ReadMaintainedValue | undefined;
-    const preview_candidate_reader = (): ReadMaintainedValue => {
+    const preview_candidate_reader = ordinaryHostedBuild ? undefined : (): ReadMaintainedValue => {
       if (preview !== undefined) return preview;
       const roots = new Map<LiveMapLibraryIdentity, HsonNode>();
       for (const write of writes) {
         if (write.target.domain === "system" || write.kind === "interaction" || write.kind === "graph"
           || write.kind === "css" || write.kind === "ensure-quid" || write.kind === "replay-data") continue;
         const identity = write.target.library;
-        const installed = survivingQueryRoot(identity);
+        const installed = survivingQueryRoot!(identity);
         if (installed === undefined) continue;
         const root = roots.get(identity) ?? clone_live_root(installed);
         plan_write_ops(root, aggregate_write_ops(write, root));
         roots.set(identity, root);
       }
-      const readRoot = (identity: LiveMapLibraryIdentity) => roots.get(identity) ?? survivingQueryRoot(identity);
+      const readRoot = (identity: LiveMapLibraryIdentity) => roots.get(identity) ?? survivingQueryRoot!(identity);
       const completed = evaluate_queries(queries, readRoot, queryChanges);
-      preview = candidate_maintained_reader(completed, readRoot);
+      preview = candidate_maintained_reader!(completed, readRoot);
       return preview;
     };
 
@@ -1466,30 +1305,31 @@ function make_livemap_registry_engine(
       } : { ...previous, issued: stagedIssuedLedger };
       const previousDigest = previous?.effects?.at(-1)?.after;
       const receiving = receivingScoped?.get(write);
-      const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent,
-        readPart: readPartCandidate, lowerAuthored: authoring?.()?.lower,
-        readMaintained: (reference: Parameters<ReadMaintainedValue>[0]) => preview_candidate_reader()(reference) };
+      const receivingAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent };
       const ordinal = scopedOrdinals?.get(library.identity) ?? 0;
       let localCss: LiveMapCssOp | undefined;
       let next: PreparedDocumentScopedLibrary;
       if (receiving !== undefined) {
         // Schema validates the complete transaction below.
         if (receiving.ordinal !== ordinal) throw new Error("Invalid scoped operation ordinal.");
-        next = replay_document_scoped_effects(before, [{ effect: receiving, operation: write.operation }], scopedAuthority, previousDigest);
+        next = replay_document_scoped_effects(before, [{ effect: receiving, operation: write.operation }], receivingAuthority, previousDigest);
+      } else if (ordinaryHostedBuild) {
+        throw new Error("Scoped document effects require private Locus/Echo preparation.");
       } else if (write.kind === "css") {
         const cssOperation = canonical_portable_document_css_op(write.operation);
         if (!capturePublication) localCss = describe_local_scoped_css_operation(before, cssOperation);
         next = prepare_document_scoped_css_operation(before, cssOperation, ordinal, capturePublication, previousDigest);
       } else {
         next = prepare_document_scoped_library_styles(prepare_document_scoped_operations(before, before.scopes, [write.operation],
-          scopedAuthority, completedRegion), before.stylesheet, before, capturePublication, previousDigest);
+          { ...receivingAuthority, readPart: readPartCandidate!, lowerAuthored: authoring?.()?.lower,
+            readMaintained: reference => preview_candidate_reader!()(reference) }, completedRegion), before.stylesheet, before, capturePublication, previousDigest);
       }
       const step = next.steps[0], effect = next.effects?.[0];
-      if (step !== undefined) {
+      if (!ordinaryHostedBuild && step !== undefined) {
         const beforeRegions = nextRegions.get(library.identity) ?? [];
         const retained = track_maintained_document_regions(beforeRegions, step.operation, before.overlay, next.overlay);
         const incoming = step.regions === undefined ? [] : attach_maintained_document_regions(step.regions,
-          next.root, next.overlay, readPartCandidate, preview_candidate_reader());
+          next.root, next.overlay, readPartCandidate!, preview_candidate_reader!());
         for (const region of incoming) newRegionOwners.add(region.owner);
         if (retained !== beforeRegions || incoming.length !== 0) {
           const edited = new Map(nextRegions);
@@ -1497,12 +1337,12 @@ function make_livemap_registry_engine(
           if (current.length === 0) edited.delete(library.identity);
           else edited.set(library.identity, current);
           nextRegions = edited;
-          assert_region_budget(nextRegions);
+          assert_region_budget!(nextRegions);
         }
         const beforeText = nextText.get(library.identity) ?? [];
         const tracked = track_maintained_document_text(beforeText, step.operation, next.overlay, derived);
         const added = step.textRecipes === undefined ? [] : attach_maintained_document_text(step.textRecipes,
-          next.root, next.overlay, preview_candidate_reader());
+          next.root, next.overlay, preview_candidate_reader!());
         for (const recipe of added) newTextOwners.add(recipe.owner);
         if (tracked !== beforeText || added.length !== 0) {
           if (nextText === documentText) nextText = new Map(documentText);
@@ -1533,7 +1373,7 @@ function make_livemap_registry_engine(
         operation,
       }), effect === undefined ? undefined : { scoped: Object.freeze({ ...effect, ordinal }) });
       let nextOrdinal = ordinal + 1;
-      if (write.kind === "graph" && receiving === undefined && managementOwner === undefined
+      if (!ordinaryHostedBuild && write.kind === "graph" && receiving === undefined && managementOwner === undefined
         && !portable_document_stylesheet_equal(before.stylesheet, next.stylesheet)) {
         const cssOperation = { domain: "css" as const, kind: "replace" as const,
           stylesheet: encode_portable_document_stylesheet(next.stylesheet) };
@@ -1590,22 +1430,25 @@ function make_livemap_registry_engine(
             emit_data(planned, () => target);
             continue;
           }
-          // Earlier Document operations have already maintained these subjects.
-          // Lower this edit here so it cannot restore stale descriptor paths.
-          if (write.kind === "interaction") {
-            const current = project_live_path(candidate.root, target.path);
-            if (current === undefined) throw new Error("Canonical interaction descriptors are unavailable.");
-            write = { target, kind: "replace", value: write.edit(current) };
+          if (ordinaryHostedBuild) throw new Error("Expected a received Event operation.");
+          else {
+            // Earlier Document operations have already maintained these subjects.
+            // Lower this edit here so it cannot restore stale descriptor paths.
+            if (write.kind === "interaction") {
+              const current = project_live_path(candidate.root, target.path);
+              if (current === undefined) throw new Error("Canonical interaction descriptors are unavailable.");
+              write = { target, kind: "replace", value: write.edit(current) };
+            }
+            const localWrites = aggregate_write_ops(write, candidate.root);
+            const planned = plan_write_ops(candidate.root, localWrites);
+            emit_data(planned, path => aggregate_system_target(system.identity, path));
           }
-          const localWrites = aggregate_write_ops(write, candidate.root);
-          const planned = plan_write_ops(candidate.root, localWrites);
-          emit_data(planned, path => aggregate_system_target(system.identity, path));
           continue;
         }
         if (write.kind === "interaction") throw new Error("Interaction edits require canonical system state.");
         const library = require_library(write.target.library);
         const partPlan = partPlans.get(expandedWriteIndex);
-        if (partPlan !== undefined) {
+        if (!ordinaryHostedBuild && partPlan !== undefined) {
           const { candidate, ops, effects, replay } = partPlan;
           candidates.set(library.identity, candidate);
           if (write.kind === "replay-data") {
@@ -1617,7 +1460,7 @@ function make_livemap_registry_engine(
           } else emit_data({ ops, effects }, path => aggregate_target(library.identity, path));
           continue;
         }
-        if (write.kind === "graph" && write.assertDocumentShape !== undefined) {
+        if (!ordinaryHostedBuild && write.kind === "graph" && write.assertDocumentShape !== undefined) {
           if (library.mode !== "document" || write.logicalLocation === undefined) throw new Error("Document refinement requires logical coordinates.");
           // Check the current candidate in command order without enlisting an untouched Document.
           const root = candidates.get(library.identity)?.root ?? library.root;
@@ -1626,7 +1469,7 @@ function make_livemap_registry_engine(
           if (write.assertDocumentShape === "present" ? shape === "missing" : shape !== write.assertDocumentShape) throw new Error(`Document location is not ${write.assertDocumentShape}.`);
           continue;
         }
-        if (write.kind === "graph" && write.logicalLocation !== undefined) {
+        if (!ordinaryHostedBuild && write.kind === "graph" && write.logicalLocation !== undefined) {
           const candidate = candidate_for(library.identity);
           if (!is_aggregate_document_candidate(candidate)) throw new Error("Logical document commands require a document Library.");
           const document = { mode: "document" as const, root: () => candidate.root };
@@ -1648,7 +1491,7 @@ function make_livemap_registry_engine(
           }
           write = { ...write, operation: lowered, target: aggregate_target(library.identity, document_operation_path(lowered)) };
         }
-        if (write.kind === "graph" && write.attrsCommand !== undefined) {
+        if (!ordinaryHostedBuild && write.kind === "graph" && write.attrsCommand !== undefined) {
           const candidate = candidate_for(library.identity);
           if (!is_aggregate_document_candidate(candidate) || write.operation.op !== "replace-attrs") {
             throw new Error("Bulk attribute commands require a document element.");
@@ -1657,19 +1500,19 @@ function make_livemap_registry_engine(
             write.operation.target, write.attrsCommand) };
         }
         const target = aggregate_target(library.identity, write.target.path);
-        const incoming = write.kind !== "graph" ? undefined : write.operation.op === "insert-content" ? write.operation.content
+        const incoming = ordinaryHostedBuild || write.kind !== "graph" ? undefined : write.operation.op === "insert-content" ? write.operation.content
           : write.operation.op === "replace-content" ? write.operation.replacement
           : write.operation.op === "replace-root" ? write.operation.root : undefined;
         // Local writes retain complete Part construction evidence. Managed callers
         // still opt into scoped preparation explicitly; replay supplies its own evidence.
         // Installed empty scopes and earlier operations in this batch retain provenance.
-        const scoped = receivingScoped?.has(write) || scopedDocuments && (library.documentScopes !== undefined
+        const scoped = receivingScoped?.has(write) || !ordinaryHostedBuild && scopedDocuments && (library.documentScopes !== undefined
           || scopedCandidates?.has(library.identity) || write.kind === "graph" && write.operation.op === "replace-root"
           || is_Node(incoming) && has_part_connector(incoming));
         if (!scopedDocuments && !receivingScoped?.has(write) && (library.documentScopes !== undefined || scopedCandidates?.has(library.identity))) {
           throw new Error("Scoped document effects require private Locus/Echo preparation.");
         }
-        if (write.kind === "css" && write.cssCommand !== undefined) {
+        if (!ordinaryHostedBuild && write.kind === "css" && write.cssCommand !== undefined) {
           if (scoped) {
             assertScopedCurrent();
           }
@@ -1758,6 +1601,7 @@ function make_livemap_registry_engine(
           throw new Error("Aggregate projected operations require a data library.");
         }
         if (write.kind === "ensure-quid") {
+          if (ordinaryHostedBuild) throw new Error("Expected a received Document identity operation.");
           if (!is_persisted_quid(write.quid)) {
             throw new Error("Aggregate QUID registration requires a persisted QUID.");
           }
@@ -1803,55 +1647,62 @@ function make_livemap_registry_engine(
           emit_data(planned, () => target);
           continue;
         }
-        const localWrites = aggregate_write_ops(write, candidate.root);
-        const planned = plan_write_ops(candidate.root, localWrites, candidate.overlay);
-        const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
-        if (!localWrites.some((operation) => operation.kind === "replace" && operation.path.length === 0)) {
-          stage_candidate_identity(
-            livemap_projected_identity_quids(candidate.overlay),
-            livemap_projected_identity_quids(nextOverlay),
-          );
-        }
+        if (ordinaryHostedBuild) throw new Error("Expected a received Library operation.");
+        else {
+          const localWrites = aggregate_write_ops(write, candidate.root);
+          const planned = plan_write_ops(candidate.root, localWrites, candidate.overlay);
+          const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
+          if (!localWrites.some((operation) => operation.kind === "replace" && operation.path.length === 0)) {
+            stage_candidate_identity(
+              livemap_projected_identity_quids(candidate.overlay),
+              livemap_projected_identity_quids(nextOverlay),
+            );
+          }
 
-        candidate.overlay = nextOverlay;
-        emit_data(planned, path => aggregate_target(library.identity, path));
+          candidate.overlay = nextOverlay;
+          emit_data(planned, path => aggregate_target(library.identity, path));
+        }
       } catch (cause) {
         with_livemap_replay_operation_index(receivingProvenance?.get(submittedWrite)?.operationIndex, () => { throw cause; });
       }
     }
 
     submittedIndex = undefined;
-    const completedDataRoot = (identity: LiveMapLibraryIdentity) => {
-      const installed = survivingQueryRoot(identity);
-      return installed === undefined ? undefined : candidates.get(identity)?.root ?? installed;
-    };
-    const nextQueries = evaluate_queries(queries, completedDataRoot, queryChanges);
-    const readText = candidate_maintained_reader(nextQueries, completedDataRoot);
-    for (const [identity, regions] of nextRegions) {
-      const library = require_library(identity);
-      for (const region of regions) {
-        const current = candidates.get(identity);
-        const overlay = current !== undefined && is_aggregate_document_candidate(current)
-          ? current.overlay : require_document_overlay(library.documentOverlay);
-        const prepared = prepare_maintained_region_operation(region, current?.root ?? library.root, overlay, readPartCandidate, readText);
-        if (prepared !== undefined) {
-          if (newRegionOwners.has(region.owner)) throw new Error("New Part region must already match the completed candidate.");
-          apply_scoped_write(library, { kind: "graph",
-            target: aggregate_target(identity, document_operation_path(prepared.operation)), operation: prepared.operation },
-          undefined, prepared.composition);
+    let nextQueries = queries;
+    if (!ordinaryHostedBuild) {
+      const completedDataRoot = (identity: LiveMapLibraryIdentity) => {
+        const installed = survivingQueryRoot!(identity);
+        return installed === undefined ? undefined : candidates.get(identity)?.root ?? installed;
+      };
+      nextQueries = evaluate_queries(queries, completedDataRoot, queryChanges);
+      const readText = candidate_maintained_reader!(nextQueries, completedDataRoot);
+      for (const [identity, regions] of nextRegions) {
+        const library = require_library(identity);
+        for (const region of regions) {
+          const current = candidates.get(identity);
+          const overlay = current !== undefined && is_aggregate_document_candidate(current)
+            ? current.overlay : require_document_overlay(library.documentOverlay);
+          const prepared = prepare_maintained_region_operation(region, current?.root ?? library.root, overlay, readPartCandidate!, readText);
+          if (prepared !== undefined) {
+            if (newRegionOwners.has(region.owner)) throw new Error("New Part region must already match the completed candidate.");
+            apply_scoped_write(library, { kind: "graph",
+              target: aggregate_target(identity, document_operation_path(prepared.operation)), operation: prepared.operation },
+            undefined, prepared.composition);
+          }
         }
       }
-    }
-    for (const [identity, recipes] of nextText) {
-      const library = require_library(identity);
-      for (const recipe of recipes) {
-        const current = candidates.get(identity)?.root ?? library.root;
-        const operation = prepare_maintained_text_operation(recipe, current, readText);
-        if (operation !== undefined) {
-          if (newTextOwners.has(recipe.owner)) throw new Error("New maintained text must already match the completed candidate.");
-          apply_scoped_write(library, { target: aggregate_target(identity, document_operation_path(operation)), kind: "graph", operation }, recipe);
+      for (const [identity, recipes] of nextText) {
+        const library = require_library(identity);
+        for (const recipe of recipes) {
+          const current = candidates.get(identity)?.root ?? library.root;
+          const operation = prepare_maintained_text_operation(recipe, current, readText);
+          if (operation !== undefined) {
+            if (newTextOwners.has(recipe.owner)) throw new Error("New maintained text must already match the completed candidate.");
+            apply_scoped_write(library, { target: aggregate_target(identity, document_operation_path(operation)), kind: "graph", operation }, recipe);
+          }
         }
       }
+
     }
 
     if (retiredLibraries?.some(binding => binding.mode === "document") && systemState?.key === INTERACTION_RESERVED_LIBRARY_KEY) {
@@ -1960,7 +1811,7 @@ function make_livemap_registry_engine(
       }
       return !uncertain && sources.size === 1 ? sources.values().next().value : undefined;
     };
-    const validate_final_schema = (schema: HsonSchema, root: HsonNode, target: LiveMapAggregateWrite["target"]): void => {
+    const validate_final_schema = (schema: QualifiedHsonSchema, root: HsonNode, target: LiveMapAggregateWrite["target"]): void => {
       try { must_hson_schema_root(schema, root); }
       catch (cause) {
         let source: number | undefined;
@@ -1985,7 +1836,7 @@ function make_livemap_registry_engine(
         }
         const root = candidate.root;
         qualify_livemap_data(root, "LiveMap Data candidate");
-        validate_final_schema(candidate.library.hsonSchema ?? ANY_DATA, root, aggregate_target(candidate.library.identity, []));
+        validate_final_schema(candidate.library.hsonSchema ?? broad_data_schema_facts(), root, aggregate_target(candidate.library.identity, []));
         const nextMode = classify_data_root_mode(root);
         if (nextMode !== candidate.library.mode) {
           throw new Error(`LiveMap data root mode is fixed at construction: expected ${candidate.library.mode}; observed ${nextMode}.`);
@@ -2049,7 +1900,7 @@ function make_livemap_registry_engine(
       const root = systemCandidate.root;
       qualify_livemap_data(root, "LiveMap system candidate");
       validate_final_schema(systemCandidate.system.key === INTERACTION_RESERVED_LIBRARY_KEY
-        ? interaction_state_schema_internal() : systemCandidate.system.hsonSchema, root, aggregate_system_target(systemCandidate.system.identity, []));
+        ? interaction_schema_facts_internal() : systemCandidate.system.hsonSchema, root, aggregate_system_target(systemCandidate.system.identity, []));
       if (systemCandidate.system.key === INTERACTION_RESERVED_LIBRARY_KEY) {
         // Legacy history and detached receiving still guarantee their exact-root representation.
         if (hostedIncremental) encode_hosted_root(root);
@@ -2169,7 +2020,7 @@ function make_livemap_registry_engine(
           });
         }
         if (index < 0) throw new Error("Flat correspondence requires an accepted document operation.");
-        if (capturePublication) (publicationEffects ??= new Map()).set(index, { flat: effect });
+        if (!ordinaryHostedBuild && capturePublication) (publicationEffects ??= new Map()).set(index, { flat: effect });
       }
     }
     assertPreparationCurrent();
@@ -2356,30 +2207,32 @@ function make_livemap_registry_engine(
             publishRetirement?.();
             publishLocal?.();
             publishLocal = undefined;
-            deliver_livemap_observers(aggregateWatches, watch => {
-              if (!acceptedCommit.operations.some((operation) => (
-                operation.target.library === watch.library && paths_overlap(watch.path, operation.target.path)
-              ))) return;
-              // An earlier listener may retire this identity during publication.
-              const library = libraryRegistry.get(watch.library);
-              if (library === undefined || library.mode === "document") return;
-              watch.listener(aggregate_snap(watch.library, watch.path));
-            }, "watch");
-            deliver_livemap_observers(aggregateFeeds, feed => {
-              const operations = acceptedCommit.operations.filter((operation) => (
-                operation.target.library === feed.library && paths_overlap(feed.path, operation.target.path)
-              ));
-              if (operations.length === 0) return;
-              const library = libraryRegistry.get(feed.library);
-              if (library === undefined || library.mode === "document") return;
-              feed.listener(Object.freeze({
-                commit: acceptedCommit,
-                path: feed.path,
-                operations: Object.freeze(operations),
-                value: aggregate_snap(feed.library, feed.path),
-              }));
-            }, "feed");
-            deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
+            if (!ordinaryHostedBuild) {
+              deliver_livemap_observers(aggregateWatches, watch => {
+                if (!acceptedCommit.operations.some((operation) => (
+                  operation.target.library === watch.library && paths_overlap(watch.path, operation.target.path)
+                ))) return;
+                // An earlier listener may retire this identity during publication.
+                const library = libraryRegistry.get(watch.library);
+                if (library === undefined || library.mode === "document") return;
+                watch.listener(aggregate_snap(watch.library, watch.path));
+              }, "watch");
+              deliver_livemap_observers(aggregateFeeds, feed => {
+                const operations = acceptedCommit.operations.filter((operation) => (
+                  operation.target.library === feed.library && paths_overlap(feed.path, operation.target.path)
+                ));
+                if (operations.length === 0) return;
+                const library = libraryRegistry.get(feed.library);
+                if (library === undefined || library.mode === "document") return;
+                feed.listener(Object.freeze({
+                  commit: acceptedCommit,
+                  path: feed.path,
+                  operations: Object.freeze(operations),
+                  value: aggregate_snap(feed.library, feed.path),
+                }));
+              }, "feed");
+              deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
+            }
             publishAuthorityPosition(acceptedCommit.rev);
             publishReceiving?.();
           } finally {
@@ -2390,12 +2243,12 @@ function make_livemap_registry_engine(
       },
     });
     if (nextSystemRoot !== undefined) preparedSystemRoots.set(prepared, nextSystemRoot);
-    if (capturePublication) {
+    if (!ordinaryHostedBuild && capturePublication) {
       let hosted: HostedAggregateCommit | undefined;
       pendingHostedPublication.set(prepared, () => {
         if (hosted === undefined) {
           if (systemCandidate !== undefined) encode_hosted_root(systemCandidate.root);
-          if (survivingBindings === undefined) hosted = build_hosted_commit(commit, publicationEffects);
+          if (survivingBindings === undefined) hosted = buildHostedCommit!(commit, publicationEffects);
           else {
             const previous = require_hosted_state();
             retirementRegistry = make_hosted_registry([...survivingBindings, system_binding(interaction_state())]);
@@ -2414,41 +2267,6 @@ function make_livemap_registry_engine(
 
   function document_operation_path(operation: LiveMapGraphOp): LivePath {
     return operation.op === "replace-root" ? [] : operation.target.path;
-  }
-
-  function commit_document_operation<TOp extends LiveMapGraphOp>(
-    libraryIdentity: LiveMapLibraryIdentity,
-    operation: TOp,
-  ): LiveMapGraphCommit<TOp> {
-    const library = require_library(libraryIdentity);
-    if (library.mode !== "document" || library.documentOverlay === undefined) {
-      throw new Error("Aggregate document mutation requires one document library.");
-    }
-    let transition: PreparedLiveMapAuthorityTransition;
-    try {
-      transition = prepare_authority_transition([{
-        target: aggregate_target(libraryIdentity, document_operation_path(operation)), kind: "graph", operation,
-      }]);
-    } catch (cause) {
-      if (cause instanceof LiveMapIdentityEpochError && cause.code === "SAME_EPOCH_QUID_REUSE") {
-        throw new LiveMapDocumentMutationError(
-          "DOCUMENT_IDENTITY_REUSE",
-          operation.op,
-          "a retired QUID cannot identify unrelated content in the same LiveMap epoch",
-          { cause },
-        );
-      }
-      throw cause;
-    }
-    const accepted = transitionController.acceptAuthority(transition).commit;
-    const documentCommit = documentCommitByAggregate.get(accepted)?.get(library.identity);
-    if (documentCommit !== undefined) return documentCommit as LiveMapGraphCommit<TOp>;
-    return Object.freeze({
-      changed: false,
-      prevRev: accepted.prevRev,
-      rev: accepted.rev,
-      ops: Object.freeze([]),
-    });
   }
 
   function make_internal_path_authority(
@@ -2666,7 +2484,7 @@ function make_livemap_registry_engine(
     name: string;
     authored?: boolean;
     root: HsonNode;
-    hsonSchema: HsonSchema;
+    hsonSchema: QualifiedHsonSchema;
     family: "data" | "document";
     validation?: DataLibraryValidation;
     quads?: PortableDocumentQuads;
@@ -2680,21 +2498,14 @@ function make_livemap_registry_engine(
     scopes?: DocumentScopedQuadRecord;
   }>;
 
-  function assert_region_budget(regions: ReadonlyMap<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]>): void {
+  const assert_region_budget = ordinaryHostedBuild ? undefined :
+    (regions: ReadonlyMap<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]>): void => {
     let count = 0;
     for (const entries of regions.values()) {
       count += entries.length;
       if (count > MAX_MAINTAINED_REGIONS) throw new Error("Maintained Part region count exceeds the LiveMap limit.");
     }
-  }
-
-  function read_installed_part(collection: string, member: string) {
-    const binding = libraryRegistry.namedBinding(collection);
-    const selected = binding?.validation === PART_COLLECTION_VALIDATION
-      ? read_admitted_part_member(project_installed_data(binding.identity, [member]), member) : undefined;
-    if (selected === undefined) throw new Error(`Unknown Part member ${JSON.stringify([collection, member])}.`);
-    return selected;
-  }
+  };
 
   function eligible_query_data(library: LiveMapLibraryState | undefined): library is LiveMapLibraryState {
     return library !== undefined && library.mode !== "document" && library.validation === undefined;
@@ -2711,375 +2522,13 @@ function make_livemap_registry_engine(
     return eligible_query_data(library) ? library.root : undefined;
   }
 
-  function candidate_maintained_reader(results: QueryResults,
-    root: (identity: LiveMapLibraryIdentity) => HsonNode | undefined = query_data_root): ReadMaintainedValue {
+  const candidate_maintained_reader = ordinaryHostedBuild ? undefined : (results: QueryResults,
+    root: (identity: LiveMapLibraryIdentity) => HsonNode | undefined = query_data_root): ReadMaintainedValue => {
     return maintained_value_reader(results, name => {
       const identity = query_data_identity(name);
       return identity === undefined ? undefined : root(identity);
     });
-  }
-
-  function prepare_query_members(members: readonly AuthoredQueryMember[],
-    pending: ReadonlyMap<string, LiveMapLibraryState> = new Map()): readonly QueryChange[] {
-    return establish_authored_queries(members, name => {
-      const binding = libraryRegistry.namedBinding(name);
-      const state = pending.get(name) ?? (binding === undefined ? undefined : libraryRegistry.get(binding.identity));
-      return eligible_query_data(state) ? state.identity : undefined;
-    });
-  }
-
-  function prepare_add_libraries(definitions: readonly LibraryAddition[], clientLocal = false, entryManagementFence?: () => void,
-    parts: readonly (PartLibraryCandidate | undefined)[] = [],
-    replayedInteractions?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
-    queryMembers: readonly AuthoredQueryMember[] = []): Readonly<{
-    transition: PreparedLiveMapAuthorityTransition;
-    identities: readonly LiveMapLibraryIdentity[];
-  }> {
-    if (clientLocal) {
-      if (clientComposition === undefined) throw new Error("Client-local topology admission requires a composed LiveMap.");
-    } else transitionController.assertPublicMutationAllowed();
-    const executionOwner = transitionController.managedExecutionOwner();
-    const assertManagementCurrent = entryManagementFence ?? (executionOwner === undefined
-      ? transitionController.captureManagementPosition()
-      : transitionController.captureManagementFence(executionOwner));
-    assertManagementCurrent?.();
-    const managementGeneration = transitionController.generation;
-    const prevRev = mapRevision;
-    if (queryMembers.length !== 0 && clientComposition !== undefined) {
-      throw new Error("Query admission requires the originating LiveMap authority.");
-    }
-    if (definitions.length === 0) {
-      if (queryMembers.length === 0) throw new Error("LiveMap topology batch is empty.");
-      const changes = prepare_query_members(queryMembers);
-      return Object.freeze({
-        transition: prepare_authority_transition([], false, undefined, undefined, undefined, assertManagementCurrent,
-          undefined, undefined, changes),
-        identities: Object.freeze([]),
-      });
-    }
-    assert_livemap_library_count(libraryRegistry.size() + definitions.length);
-    for (const { name } of definitions) assert_livemap_library_name(name);
-    const generation = identityGeneration;
-    const reserved = new Set<string>();
-    // The managed source-definition entry marks authored ingress. Canonical
-    // topology replay/projection never carries that private marker.
-    const assertSourcesCurrent = capture_fence();
-    const defined = new Map(definitions.map((definition, index) => [definition.name, { definition, part: parts[index] }]));
-    const readPart = (collection: string, member: string) => {
-      const pending = defined.get(collection), definition = pending?.definition;
-      const binding = libraryRegistry.namedBinding(collection);
-      const source = definition === undefined ? binding === undefined ? undefined : require_library(binding.identity) : definition;
-      const mode = definition === undefined ? binding?.mode : classify_live_root_mode(definition.root, definition.family);
-      if (source === undefined) throw new Error(`Unknown Part collection ${JSON.stringify(collection)}.`);
-      if (mode !== "data-object" || source.validation === undefined) {
-        throw new Error(`Library ${JSON.stringify(collection)} is not a governed Part collection; register it with definition: { parts }.`);
-      }
-      const part = pending?.part !== undefined ? read_admitted_part(pending.part.value, member)
-        : definition === undefined && binding !== undefined ? read_admitted_part_member(project_installed_data(binding.identity, [member]), member)
-        : validate_data_library(source.root, mode, source.validation)?.find(part => part.key === member);
-      if (part === undefined) throw new Error(`Unknown Part member ${JSON.stringify([collection, member])}.`);
-      return part;
-    };
-    let preview: ReadMaintainedValue | undefined;
-    const dataDefinitions = definitions.filter(definition => definition.family === "data" && definition.validation === undefined);
-    definitions = definitions.map(definition => {
-      if (definition.authored !== true || definition.family !== "document") return definition;
-      const sourceAuthoring = authoring?.();
-      if (sourceAuthoring === undefined) throw new Error("Document source authoring is unavailable for this Library.");
-      const quads = own_document_quads(definition);
-      const { quads: _quads, ...ordinary } = definition;
-      return { ...ordinary, ...sourceAuthoring.realize(definition.name, { root: definition.root, quads }, readPart, reference =>
-        (preview ??= preview_maintained_values(queryMembers, queries, dataDefinitions, query_data_identity, query_data_root))(reference)) };
-    });
-    assertSourcesCurrent();
-    const candidateAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: () => {
-      assertManagementCurrent?.();
-      assertSourcesCurrent();
-      if (transitionController.generation !== managementGeneration) throw new Error("Library admission management changed.");
-    } };
-    const qualifiedDocuments = definitions.map(definition => definition.family !== "document" ? undefined
-      : take_qualified_document_material(qualify_document_material(definition, `LiveMap Library ${JSON.stringify(definition.name)}`,
-        "portable", { css: definition.css === undefined ? undefined : encode_portable_document_stylesheet(definition.css) })));
-    const foreignPayloads = document_material_payloads(qualifiedDocuments.filter(document => document !== undefined));
-    const prepared = definitions.map((definition, index) => {
-      const { name, root, hsonSchema, family } = definition;
-      const validation = own_data_library_validation(definition);
-      const document = qualifiedDocuments[index];
-      if (document !== undefined) {
-        assert_data_library_validation(validation, "document", undefined, hsonSchema);
-        const state = make_livemap_library(document.graph, hsonSchema);
-        const css = bind_initial_document(state, document, reserved, candidateAuthority, foreignPayloads);
-        candidateAuthority.assertCurrent();
-        return Object.freeze({ name, state, hsonSchema, css });
-      }
-      const part = parts[index];
-      const operation = `LiveMap Library ${JSON.stringify(name)}`;
-      const qualifiedData = validation === undefined
-        ? take_qualified_data_material(qualify_data_material(root, hsonSchema, operation, true)) : undefined;
-      const graph = qualifiedData ?? part?.graph ?? prepare_livemap_root(admit_public_livemap_root(root, family, operation), family);
-      if (qualifiedData === undefined) {
-        must_hson_schema_family(hsonSchema, family);
-        must_hson_schema_root(hsonSchema, graph.root);
-      }
-      if (part === undefined) validate_data_library(graph.root, graph.mode, validation);
-      assert_data_library_validation(validation, graph.mode, undefined, hsonSchema);
-      if (has_part_connector(graph.root)) throw new Error("Canonical Library admission cannot contain construction connectors.");
-      if (definition.compositionStyles !== undefined || definition.compositionScopes !== undefined) {
-        throw new Error("Part styles require a document candidate.");
-      }
-      if (own_document_scopes(definition) !== undefined) throw new TypeError("Initial scopes require a document Library.");
-      if (definition.css !== undefined) throw new TypeError("Initial CSS requires a document Library.");
-      decode_document_quads(own_document_quads(definition), graph.root, graph.mode);
-      candidateAuthority.assertCurrent();
-      return Object.freeze({ name, state: make_livemap_library(graph, hsonSchema, validation), hsonSchema, css: undefined });
-    });
-    const existingBindings = libraryRegistry.all().map((state) => {
-      const binding = libraryRegistry.binding(state.identity);
-      if (binding === undefined) throw new Error("LiveMap Library binding is unavailable.");
-      return binding;
-    });
-    const newBindings = prepared.map(({ name, state, hsonSchema }): LiveMapLibraryBinding => Object.freeze({
-      name, identity: state.identity, mode: state.mode, schema: hsonSchema,
-      ...(state.validation === undefined ? {} : { validation: state.validation }),
-    }));
-    const application = [...existingBindings, ...newBindings];
-    const names = new Set(application.map(binding => binding.name));
-    if (names.size !== application.length || names.has(INTERACTION_RESERVED_LIBRARY_KEY)) {
-      throw new Error("LiveMap Library name is duplicated or reserved.");
-    }
-    let nextQueries = queries;
-    if (queryMembers.length > 0) {
-      const pendingQueryData = new Map(prepared.map(({ name, state }) => [name, state]));
-      const pendingQueryByIdentity = new Map(prepared.map(({ state }) => [state.identity, state]));
-      nextQueries = evaluate_queries(queries, identity => {
-        const state = pendingQueryByIdentity.get(identity) ?? libraryRegistry.get(identity);
-        return eligible_query_data(state) ? state.root : undefined;
-      }, prepare_query_members(queryMembers, pendingQueryData));
-    }
-    let nextText: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]> | undefined;
-    let nextRegions: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]> | undefined;
-    const pendingRoots = new Map(prepared.filter(({ state }) => eligible_query_data(state)).map(({ name, state }) => [name, state.root]));
-    const readText = maintained_value_reader(nextQueries, name => {
-      const identity = query_data_identity(name);
-      return pendingRoots.get(name) ?? (identity === undefined ? undefined : query_data_root(identity));
-    });
-    for (const [index, definition] of definitions.entries()) {
-      if (!definition.compositionText?.length && !definition.compositionRegions?.length) continue;
-      const { state } = prepared[index]!;
-      const overlay = require_document_overlay(state.documentOverlay);
-      if (definition.compositionText?.length) {
-        (nextText ??= new Map(documentText)).set(state.identity,
-          attach_maintained_document_text(definition.compositionText, state.root, overlay, readText));
-      }
-      if (definition.compositionRegions?.length) {
-        (nextRegions ??= new Map(documentRegions)).set(state.identity,
-          attach_maintained_document_regions(definition.compositionRegions, state.root, overlay, readPart, readText));
-      }
-    }
-    if (nextRegions !== undefined) assert_region_budget(nextRegions);
-    const attachments = definitions.flatMap(definition => (definition.compositionInteractions ?? [])
-      .map(attachment => ({ library: definition.name, attachment })));
-    const documentInteractions = definitions.flatMap(definition => definition.documentInteractions ?? []);
-    const nextSystem = systemState ?? (prepared.some(({ state }) => state.mode === "document") ? new_system_state() : undefined);
-    let nextSystemRoot = nextSystem?.root;
-    let interactionAdds: LiveMapLibraryAddOperation["operation"]["interactionAdds"];
-    if (attachments.length > 0 || documentInteractions.length > 0 || replayedInteractions !== undefined) {
-      if (replayedInteractions !== undefined && !clientLocal && clientComposition !== undefined
-        && !clientComposition.bindings.has(INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME)) {
-        throw new Error("Projected Library interaction additions require the interactions feature.");
-      }
-      let additions: readonly OrderedProjectedValue[];
-      if (replayedInteractions === undefined) {
-        additions = [...documentInteractions, ...attachments.map(({ library, attachment }) => composed_interaction_value(library, attachment))];
-      } else {
-        if (attachments.length > 0 || documentInteractions.length > 0) throw new Error("Replayed Library interactions cannot carry authored sources.");
-        const root = decode_hosted_root(replayedInteractions);
-        admit_portable_hson_node(root, "Library interaction additions");
-        additions = validate_interaction_state_internal(root);
-        if (additions.length === 0) throw new Error("Library interaction additions are empty.");
-      }
-      const newDocuments = new Map(prepared.filter(({ state }) => state.mode === "document").map(({ name, state }) => [name, state.root]));
-      const appended = ordered_projected_array(additions);
-      validate_interaction_subjects(appended, name => newDocuments.has(name), (name, path) => {
-        const root = newDocuments.get(name)!;
-        if (!is_ordinary_element_node(resolve_document_path(root, "document", path))) {
-          throw new Error("Library interaction subject must resolve to an admitted Document element.");
-        }
-      });
-      const current = ordered_projected_array(interaction_descriptors_from_graph(nextSystemRoot!));
-      const { shared, local } = partition_interaction_descriptors(current, name =>
-        clientComposition === undefined || clientComposition.bindings.has(name) ? "shared" : "local");
-      const combined = clientLocal ? merge_interaction_descriptors(shared, [...local, ...additions])
-        : merge_interaction_descriptors([...shared, ...additions], local);
-      const applicationByName = new Map(application.map(binding => [binding.name, binding]));
-      validate_interaction_subjects(combined, name => applicationByName.get(name)?.mode === "document");
-      nextSystemRoot = seal_livemap_graph(projected_value_to_hson_root(ordered_projected_object([["descriptors", combined]])));
-      validate_interaction_state_internal(nextSystemRoot);
-      if (replayedInteractions !== undefined) encode_hosted_root(nextSystemRoot);
-      interactionAdds = encode_hosted_root(projected_value_to_hson_root(ordered_projected_object([["descriptors", appended]])));
-    }
-    let nextRegistry: HostedRegistry | undefined;
-    const beforeActive = aggregate_quid_locations(libraryRegistry.all());
-    const afterActive = aggregate_quid_locations([...libraryRegistry.all(), ...prepared.map((item) => item.state)]);
-    const nextLedger = stage_livemap_identity_epoch(mapIdentityEpoch.issued(), beforeActive.keys(), afterActive.keys());
-    const first = prepared[0];
-    if (first === undefined) throw new Error("LiveMap topology batch is empty.");
-    const topology = own_commit_description({
-      library: first.name,
-      operation: Object.freeze({ kind: "library-add" as const,
-        libraries: Object.freeze(prepared.map(({ name, state, hsonSchema, css }) => Object.freeze({
-          name,
-          mode: state.mode,
-          schema: hsonSchema.toHson(),
-          ...(state.validation === undefined ? {} : { validation: state.validation }),
-          root: encode_hosted_root(clone_hson_graph_without_quids(state.root)),
-          ...(state.documentScopes === undefined ? (() => {
-            const captured = portable_quads(state, nextLedger, css !== undefined);
-            if (captured.css === undefined) return captured;
-            const normalized = canonical_flat_correspondence(state.root, captured.css, captured.quads);
-            return { css: normalized.css, ...(normalized.subjects.length ? { quads: normalized.subjects } : {}) };
-          })()
-            : (() => {
-              const captured = capture_document_scoped_library({ owner: state.identity, root: state.root,
-                overlay: require_document_overlay(state.documentOverlay), issued: nextLedger, scopes: state.documentScopes,
-                stylesheet: state.stylesheet!, identityEffects: [], initialStyles: [], steps: [], changed: false,
-                effects: undefined, assertCurrent: candidateAuthority.assertCurrent });
-              const portable = normalize_document_scoped_library_subjects(captured);
-              return { documentContract: "scoped" as const, scopes: portable.scopes, css: portable.css };
-            })()),
-        }))),
-        ...(interactionAdds === undefined ? {} : { interactionAdds }),
-      }),
-    });
-    const buildTopology = (): HostedAggregateCommit => {
-      const hosted = require_hosted_state();
-      const registry = make_hosted_registry([...application, system_binding(nextSystem ?? interaction_state())]);
-      const result = make_hosted_topology_commit(hosted.fence, hosted.registry, registry, topology, prevRev);
-      nextRegistry = registry;
-      return result;
-    };
-    const commit: LiveMapAggregateCommit = Object.freeze({
-      kind: "aggregate", changed: true, prevRev, rev: prevRev + 1,
-      operations: Object.freeze([]), topology,
-    });
-    let publicationQueued = false;
-    const transition = transitionController.prepareAuthority({
-      commit,
-      assertManagementCurrent,
-      libraryModes: Object.freeze(prepared.map(({ state }) => state.mode)),
-      release: () => {
-        if (!publicationQueued) documentStateByAggregate.delete(commit);
-        preparedSystemRoots.delete(transition);
-        pendingHostedPublication.delete(transition);
-      },
-      baseStillCurrent: () => mapRevision === prevRev && identityGeneration === generation,
-      install: () => {
-        mapIdentityEpoch.install(nextLedger);
-        identityGeneration += 1;
-        libraryRegistry.add(prepared.map(({ state }) => { mark_quad_document_root(state.root, state.documentQuads); return state; }));
-        hostedRegistry = nextRegistry;
-        libraryRegistry.installBindings(application);
-        queries = nextQueries;
-        if (nextText !== undefined) documentText = nextText;
-        if (nextRegions !== undefined) documentRegions = nextRegions;
-        if (nextSystem !== undefined && nextSystemRoot !== undefined) {
-          systemState = nextSystem;
-          systemState.root = nextSystemRoot;
-        }
-        mapRevision = commit.rev;
-        documentStateByAggregate.set(commit, capture_observed_documents());
-      },
-      notify: (acceptedCommit) => {
-        publicationQueued = true;
-        enqueuePublication(() => {
-          try {
-            aggregateAcceptedTransitions += 1;
-            aggregatePublications += 1;
-            deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
-            publishAuthorityPosition(acceptedCommit.rev);
-          } finally { documentStateByAggregate.delete(acceptedCommit); }
-        });
-      },
-    });
-    // The transition controller diagnoses a stale revision before the remaining
-    // capture and management freshness checks.
-    try { candidateAuthority.assertCurrent(); }
-    catch (cause) { transitionController.discardAuthority(transition); throw cause; }
-    if (nextSystemRoot !== undefined) preparedSystemRoots.set(transition, nextSystemRoot);
-    if (executionOwner !== undefined && clientComposition === undefined) {
-      let hosted: HostedAggregateCommit | undefined;
-      pendingHostedPublication.set(transition, () => {
-        if (hosted === undefined) {
-          if (nextSystemRoot !== undefined && nextSystemRoot !== systemState?.root) encode_hosted_root(nextSystemRoot);
-          hosted = buildTopology();
-        }
-        return hosted;
-      });
-    }
-    return Object.freeze({ transition, identities: Object.freeze(prepared.map(({ state }) => state.identity)) });
-  }
-
-  function add_libraries(definitions: readonly LibraryAddition[], afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
-    beforeInstall?: () => void, parts: readonly (PartLibraryCandidate | undefined)[] = [],
-    interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
-    queryMembers: readonly AuthoredQueryMember[] = []): LiveMapAggregateCommit {
-    assert_uncomposed_mutation_allowed();
-    if (definitions.length === 0 && queryMembers.length === 0) return Object.freeze({
-      kind: "aggregate", changed: false, prevRev: mapRevision, rev: mapRevision, operations: Object.freeze([]),
-    });
-    const prepared = prepare_add_libraries(definitions, false, undefined, parts, interactionAdds, queryMembers);
-    // A source-derived candidate retains its original capture fence through all admission validation.
-    beforeInstall?.();
-    // Serialization may acquire exclusive management after the initial admission permission check.
-    assert_uncomposed_mutation_allowed();
-    return transitionController.acceptAuthority(prepared.transition, () =>
-      afterInstall?.(prepared.identities)).commit;
-  }
-
-  function add_client_local_libraries(definitions: readonly LibraryAddition[], afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
-    assertAcceptance?: () => void, interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"]): LiveMapAggregateCommit {
-    const prepared = prepare_add_libraries(definitions, true, undefined, [], interactionAdds);
-    try { assertAcceptance?.(); }
-    catch (cause) { transitionController.discardAuthority(prepared.transition); throw cause; }
-    return transitionController.acceptAuthority(prepared.transition, () =>
-      afterInstall?.(prepared.identities)).commit;
-  }
-
-  function use_library_schema(
-    libraryIdentity: LiveMapLibraryIdentity,
-    schema: HsonSchema,
-    expectedPreviousSchemaDigest?: string,
-  ): LiveMapAggregateCommit {
-    const state = require_library(libraryIdentity);
-    if (clientComposition !== undefined) {
-      if (clientComposition.projected.has(libraryIdentity)) {
-        throw new LiveMapTransitionError(
-          "LIVEMAP_MANAGED_MUTATION_REJECTED",
-          "Shared LiveMap Library Schema attachment requires Locus authority.",
-        );
-      }
-    } else transitionController.assertPublicMutationAllowed();
-    if (state.validation === PART_COLLECTION_VALIDATION) {
-      throw new TypeError("Part collections do not support supplemental Schema attachment.");
-    }
-    if (!(schema instanceof HsonSchemaHandle)) throw new TypeError("LiveMap Library Schema attachment requires a genuine HsonSchema.");
-    const family = state.mode === "document" ? "document" as const : "data" as const;
-    must_hson_schema_family(schema, family);
-    const current = state.hsonSchema;
-    if (current === undefined) throw new Error("LiveMap Library governing Schema is unavailable.");
-    const currentDigest = hson_schema_digest(current);
-    if (expectedPreviousSchemaDigest !== undefined && expectedPreviousSchemaDigest !== currentDigest) {
-      throw new Error("LiveMap Library Schema replay prior-contract digest is incompatible.");
-    }
-    const prevRev = mapRevision;
-    if (currentDigest === hson_schema_digest(schema)) {
-      return Object.freeze({ kind: "aggregate", changed: false, prevRev, rev: prevRev,
-        operations: Object.freeze([]) });
-    }
-    // Admission fixes even a family-top binding for this Library's lifetime.
-    // Reject before preparing a transition or touching graph/identity evidence.
-    throw new Error("LiveMap Library governing Schema is immutable after admission.");
-  }
+  };
 
   function stylesheet(libraryIdentity: LiveMapLibraryIdentity) {
     const state = require_library(libraryIdentity);
@@ -3087,537 +2536,6 @@ function make_livemap_registry_engine(
       throw new Error("Document stylesheet requires a document Library.");
     }
     return state.stylesheet;
-  }
-
-  function commit_stylesheet(libraryIdentity: LiveMapLibraryIdentity, operation: LiveMapCssOp): LiveMapAggregateCommit {
-    if (clientComposition === undefined) transitionController.assertPublicMutationAllowed();
-    else if (clientComposition.projected.has(libraryIdentity)) {
-      throw new Error("Projected document CSS requires authority authoring.");
-    }
-    const assertCurrent = capture_fence();
-    const normalized = canonical_portable_document_css_op(operation);
-    if (new TextEncoder().encode(JSON.stringify(normalized)).byteLength > HOSTED_MAX_SNAPSHOT_BYTES) {
-      throw new TypeError("Document CSS operation exceeds the snapshot bound.");
-    }
-    assertCurrent();
-    const prepared = prepare_authority_transition([{
-      target: aggregate_target(libraryIdentity, []), kind: "css", operation: normalized,
-    }]);
-    return transitionController.acceptAuthority(prepared).commit;
-  }
-
-  function maintained_recipe_coordinates() {
-    const recipes = new Map<LiveMapLibraryIdentity, DocumentRecipes>();
-    for (const identity of new Set([...documentText.keys(), ...documentRegions.keys()])) {
-      const state = require_library(identity);
-      const overlay = require_document_overlay(state.documentOverlay);
-      const text = documentText.get(identity) ?? [];
-      const ownerPath = (owner: string) => {
-        const path = overlay.pathForQuid(owner);
-        if (path === undefined) throw new Error("Maintained Part owner is unavailable during capture.");
-        return path;
-      };
-      recipes.set(identity, {
-        text: text.map(recipe => ({ ...recipe, owner: ownerPath(recipe.owner) })),
-        regions: (documentRegions.get(identity) ?? []).map(region => ({ ...region.recipe, path: ownerPath(region.owner) })),
-        ...(state.documentScopes === undefined ? {} : {
-          scopes: encode_document_scoped_quads(state.documentScopes, {
-            owner: identity, root: state.root, overlay, issued: mapIdentityEpoch.issued(),
-          }, []),
-        }),
-      });
-    }
-    return recipes;
-  }
-
-  function capture_scoped_library(state: LiveMapLibraryState, assertCurrent: () => void): PortableDocumentScopedLibrary {
-    if (state.documentScopes === undefined) throw new Error("Document lacks scoped capture evidence.");
-    return capture_document_scoped_library({ owner: state.identity, root: state.root,
-      overlay: require_document_overlay(state.documentOverlay), issued: mapIdentityEpoch.issued(),
-      scopes: state.documentScopes, stylesheet: stylesheet(state.identity), identityEffects: [], initialStyles: [], steps: [],
-      changed: false, effects: undefined, assertCurrent });
-  }
-
-  function capture_libraries_aggregate(): LiveMapSnapshot {
-    const checkCapture = capture_fence();
-    const hosted = portable_registry_state();
-    const systemState = interaction_state();
-    const recipes = maintained_recipe_coordinates();
-    const libraries = hosted.registry.libraries.map((entry) => {
-      const binding = hosted.byName.get(entry.name);
-      if (binding === undefined) throw new Error("Hosted registry binding is unavailable during aggregate capture.");
-      const state = binding.scope === "hson-internal"
-        ? (() => {
-          if (binding.identity !== systemState.identity) {
-            throw new Error("Hosted system-state binding is unavailable during aggregate capture.");
-          }
-          return systemState;
-        })()
-        : require_library(binding.identity as LiveMapLibraryIdentity);
-      const document = binding.scope === "hson-internal" ? undefined : require_library(binding.identity as LiveMapLibraryIdentity);
-      const captured = recipes.size > 0 && document?.documentScopes !== undefined
-        ? normalize_document_scoped_library_subjects(capture_scoped_library(document, checkCapture)) : undefined;
-      return Object.freeze({
-        name: entry.name,
-        mode: entry.mode,
-        schema: entry.schema,
-        schemaDigest: entry.schemaDigest,
-        root: encode_hosted_root(captured?.root ?? clone_hson_graph_without_quids(state.root)),
-        ...(captured !== undefined ? { scopes: captured.scopes, css: captured.css }
-          : document === undefined ? {} : portable_quads(document)),
-      });
-    });
-    const snapshot: LiveMapSnapshot = Object.freeze({
-      format: LIVEMAP_LIBRARIES_SNAPSHOT_FORMAT,
-      revision: mapRevision,
-      registry: hosted.registry,
-      registryDigest: hosted.registry.digest,
-      libraries: Object.freeze(libraries),
-    });
-    checkCapture();
-    assert_libraries_snapshot_bound(snapshot);
-    if (recipes.size > 0) capturedDocumentRecipes.set(snapshot, recipes);
-    capturedTopology.set(snapshot, { libraries: libraryRegistry.bindings().map(binding => binding.identity), queries: [...queries.values()].map(query => query.lifetime) });
-    return snapshot;
-  }
-
-  function capture_selected_libraries(names: readonly string[], includeSystem: boolean, scoped = false) {
-    const checkCapture = capture_fence();
-    const revision = mapRevision;
-    const authority = hostedFence;
-    const libraries = names.map((name) => {
-      const binding = libraryRegistry.namedBinding(name);
-      if (binding === undefined) {
-        throw new Error("Selected hosted Library is unavailable.");
-      }
-      const state = require_library(binding.identity as LiveMapLibraryIdentity);
-      if (scoped && state.documentScopes !== undefined) {
-        return Object.freeze({ name, ...capture_scoped_library(state, checkCapture) });
-      }
-      return Object.freeze({ name, root: clone_hson_graph_without_quids(state.root),
-        ...portable_quads(state) });
-    });
-    const system = includeSystem ? clone_hson_graph_without_quids(interaction_state().root) : null;
-    // The synchronous structural capture admits no policy or application callbacks.
-    if (mapRevision !== revision || hostedFence !== authority) {
-      throw new Error("Selected hosted authority changed during capture.");
-    }
-    checkCapture();
-    return Object.freeze({ authority, revision, libraries: Object.freeze(libraries), system });
-  }
-
-  function capture_selected_hosted(names: readonly string[], includeSystem: boolean, scoped = false,
-    projectSystem?: (root: HsonNode) => HsonNode) {
-    const { fence: authority } = require_hosted_state();
-    const { revision, libraries, system } = capture_selected_libraries(names, includeSystem, scoped);
-    return Object.freeze({ authority, revision,
-      libraries: Object.freeze(libraries.map(library => Object.freeze({
-        ...library, root: encode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES),
-      }))),
-      system: system === null ? null : encode_hosted_root(projectSystem === undefined ? system : projectSystem(system), HOSTED_MAX_SNAPSHOT_BYTES),
-    });
-  }
-
-  function restore_local_topology(
-    snapshot: LiveMapSnapshot,
-    afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
-    checkRestore = capture_fence(),
-    expectedQueries?: QueryRestoreEvidence,
-  ): PortableQuadRestoration {
-    if (clientComposition !== undefined) {
-      throw new Error("Client projection topology requires hosted synchronization.");
-    }
-    if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0
-      || snapshot.registryDigest !== snapshot.registry.digest
-      || snapshot.libraries.length !== snapshot.registry.libraries.length) {
-      throw new Error("LiveMap topology snapshot envelope is malformed.");
-    }
-    const hosted = portable_registry_state();
-    const systemState = interaction_state();
-    for (const binding of hosted.byName.values()) {
-      if (binding.validation !== PART_COLLECTION_VALIDATION) continue;
-      if (!snapshot.registry.libraries.some(entry => entry.name === binding.name)) {
-        assert_part_write(require_library(binding.identity), [], "topology restoration removing Library");
-      }
-    }
-    const candidates: Array<Readonly<{
-      state: LiveMapLibraryState;
-      prepared: ReturnType<typeof prepare_livemap_root>;
-      addressState: ReturnType<typeof reconstruct_quads>;
-      css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
-      newlyInstalled: boolean;
-      schema: HsonSchema;
-      name: string;
-    }>> = [];
-    const reserved = new Set<string>();
-    const foreignPayloads = disposable_document_quad_payloads(snapshot.libraries.map(entry => own_document_quads(entry)));
-    const associations: PortableQuadRestoration["associations"][number][] = [];
-    const portableStylesheets = new Map<LiveMapLibraryIdentity, import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheetRecord>();
-    let systemRoot: HsonNode | undefined;
-    for (let index = 0; index < snapshot.registry.libraries.length; index += 1) {
-      const entry = snapshot.registry.libraries[index];
-      const encoded = snapshot.libraries[index];
-      if (entry === undefined || encoded === undefined || entry.name !== encoded.name
-        || entry.mode !== encoded.mode) {
-        throw new Error("LiveMap topology snapshot Library metadata is malformed.");
-      }
-      const schema = qualify_snapshot_schema(entry, encoded, "LiveMap topology snapshot Library metadata is malformed.");
-      const schemaDigest = hson_schema_digest(schema);
-      const validation = own_data_library_validation(entry);
-      const root = decode_hosted_root(encoded.root, HOSTED_MAX_SNAPSHOT_BYTES);
-      admit_portable_hson_node(root, "LiveMap topology snapshot");
-      const prepared = prepare_livemap_root(root, entry.mode === "document" ? "document" : "data");
-      if (prepared.mode !== entry.mode) throw new Error("LiveMap topology snapshot root mode disagrees with registry.");
-      const prior = hosted.byName.get(entry.name);
-      if (prior?.validation === PART_COLLECTION_VALIDATION) {
-        preserve_part_members(require_library(prior.identity), prepared, "topology restoration");
-      }
-      must_hson_schema_family(schema, entry.mode === "document" ? "document" : "data");
-      if (entry.scope === "hson-internal") validate_interaction_state_internal(prepared.root);
-      else must_hson_schema_root(schema, prepared.root);
-      validate_data_library(prepared.root, prepared.mode, validation);
-      if (entry.scope === "hson-internal") {
-        if (systemState.transportName !== entry.name
-          || hson_schema_digest(systemState.hsonSchema) !== schemaDigest || entry.mode !== "data-object") {
-          throw new Error("LiveMap topology snapshot system state is incompatible.");
-        }
-        systemRoot = seal_livemap_graph(prepared.root);
-      } else {
-        const old = hosted.byName.get(entry.name);
-        if (old?.validation !== undefined && old.validation !== validation) {
-          throw new Error("Restoration cannot remove an existing Part collection validation contract.");
-        }
-        const compatible = old !== undefined && old.scope === undefined
-          && old.mode === entry.mode && old.validation === validation && hson_schema_digest(old.schema) === schemaDigest;
-        if (old !== undefined && !compatible) {
-          throw new Error("Restoration cannot replace an established Library contract; its governing Schema is immutable after admission.");
-        }
-        const state = compatible
-          ? require_library(old.identity as LiveMapLibraryIdentity)
-          : make_livemap_library(prepared, schema, validation);
-        const correspondence: DocumentQuadCorrespondence[] = [];
-        const portableCss = prepared.mode === "document" ? decode_portable_document_stylesheet(encoded.css) : undefined;
-        const addressState = reconstruct_document(prepared, own_document_quads(encoded), portableCss, reserved, correspondence, foreignPayloads);
-        if (portableCss !== undefined) portableStylesheets.set(state.identity, portableCss);
-        associations.push(...correspondence.map(subject => Object.freeze({ ...subject, library: state.identity, libraryName: entry.name })));
-        candidates.push(Object.freeze({ name: entry.name, state, prepared, schema: state.hsonSchema!, newlyInstalled: !compatible,
-          addressState,
-          ...(entry.mode === "document" ? { css: addressState.stylesheet } : {}) }));
-      }
-    }
-    if (systemRoot === undefined) {
-      throw new Error("LiveMap topology snapshot omitted configured system state.");
-    }
-    validate_interaction_subjects(project_live_path(systemRoot, ["descriptors"]),
-      (name) => snapshot.registry.libraries.some((entry) => entry.name === name && entry.mode === "document"
-        && entry.scope === undefined));
-    encode_hosted_root(systemRoot);
-    const bindings: HostedRegistryBinding[] = candidates.map(({ name, state, schema }) => Object.freeze({
-      name, identity: state.identity, mode: state.mode, schema,
-      ...(state.validation === undefined ? {} : { validation: state.validation }),
-    }));
-    bindings.push(system_binding(systemState));
-    const registry = make_hosted_registry(bindings);
-    if (registry.digest !== snapshot.registry.digest
-      || registry.digest !== registry_from_entries(snapshot.registry.libraries).digest) {
-      throw new Error("LiveMap topology snapshot registry is inconsistent.");
-    }
-    const previousRevision = mapRevision;
-    const changedLibraries = Object.freeze(candidates
-      .filter(({ state, prepared, newlyInstalled, css }) => newlyInstalled || !canonical_graph_equal(state.root, prepared.root)
-        || (css !== undefined && !portable_document_stylesheet_equal(stylesheet(state.identity), css)))
-      .map(({ state }) => state.identity));
-    const nextQueries = evaluate_queries(queries, identity => candidates.find(({ state }) =>
-      state.identity === identity && state.mode !== "document" && state.validation === undefined)?.prepared.root,
-    undefined, expectedQueries);
-    // Portable restoration starts a fresh identity epoch. Existing shared
-    // records remain live; removed/replaced identities disappear from lookup.
-    checkRestore();
-    mapIdentityEpoch.replace(reserved);
-    identityGeneration += 1;
-    for (const { state, prepared, css, addressState } of candidates) {
-      Object.assign(state, {
-        root: prepared.root,
-        ...addressState,
-        projectedOverlay: prepared.projectedOverlay,
-        ...(css === undefined ? {} : { stylesheet: css }),
-      });
-    }
-    const restoredIdentities = new Set(candidates.map(({ state }) => state.identity));
-    for (const { identity } of libraryRegistry.all()) {
-      if (!restoredIdentities.has(identity)) release_library_subscriptions(identity);
-    }
-    libraryRegistry.replace(candidates.map(({ state }) => state));
-    systemState.root = systemRoot;
-    hostedRegistry = registry;
-    libraryRegistry.installBindings(bindings.filter(binding => binding.scope === undefined));
-    queries = nextQueries;
-    mapRevision = snapshot.revision;
-    for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
-    transitionController.invalidate();
-    const documents = capture_observed_documents();
-    const documentState: LiveMapAggregateRestore["documentState"] = identity => documents.get(identity);
-    publishInstalledPosition();
-    const restored = Object.freeze(candidates.map(({ state }) => state.identity));
-    const correspondence = Object.freeze({ associations: Object.freeze(associations), assertCurrent: capture_fence() });
-    portableRestorations.set(correspondence, portableStylesheets);
-    afterTopologyInstall?.(restored);
-    const event = Object.freeze({ previousRevision, revision: snapshot.revision, libraries: restored,
-      changedLibraries, documentState, continuity: "new-epoch" as const });
-    enqueuePublication(() => {
-      deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
-      publishAuthorityPosition(event.revision);
-    });
-    return correspondence;
-  }
-
-  function restore_libraries_aggregate(
-    snapshot: LiveMapSnapshot,
-    afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
-    currentTopologyOnly = false,
-    expectedQueries?: QueryRestoreEvidence,
-  ): PortableQuadRestoration {
-    const position = capture_fence(), generation = transitionController.generation;
-    const owner = transitionController.managedExecutionOwner();
-    const grant = owner === undefined ? transitionController.captureManagementPosition()
-      : transitionController.captureManagementFence(owner);
-    const checkRestore = () => {
-      position(); grant?.();
-      assert_uncomposed_mutation_allowed();
-      transitionController.assertLocalIdentityAllowed();
-      if (generation !== transitionController.generation) throw new Error("Restoration authority changed during preparation.");
-    };
-    checkRestore();
-    const captured = capturedTopology.get(snapshot);
-    const configuredRecipes = capturedDocumentRecipes.get(snapshot) ?? maintained_recipe_coordinates();
-    const scopedRestore = configuredRecipes.size > 0;
-    const hosted = portable_registry_state();
-    const systemState = interaction_state();
-    snapshot = own_libraries_snapshot(snapshot, scopedRestore);
-    checkRestore();
-    assert_full_hosted_registry(snapshot.registry.libraries);
-    for (const entry of snapshot.registry.libraries) {
-      const binding = hosted.byName.get(entry.name);
-      if (binding === undefined || binding.scope === "hson-internal") continue;
-      // Topology restoration checks immutable Part members before binding compatibility.
-      if (binding.validation === PART_COLLECTION_VALIDATION) continue;
-      const established = hson_schema_state(binding.schema);
-      if (entry.schema !== established.source && established.digest !== hson_schema_source_digest(entry.schema)) {
-        throw new Error("Restoration cannot replace an established Library contract; its governing Schema is immutable after admission.");
-      }
-    }
-    if ((currentTopologyOnly && snapshot.registry.digest !== hosted.registry.digest)
-      || captured?.libraries.some(identity => libraryRegistry.binding(identity) === undefined)) {
-      throw new Error("LiveMap restore requires the current Library topology; install a different capture in a fresh map.");
-    }
-    if (captured?.queries.some(lifetime => retiredQueryLifetimes.has(lifetime))) {
-      throw new Error("LiveMap restore requires current captured Query lifetimes.");
-    }
-    if (snapshot.registry.digest !== hosted.registry.digest) {
-      if (scopedRestore) throw new Error("Maintained Part restoration requires compatible Library topology.");
-      return restore_local_topology(snapshot, afterTopologyInstall, checkRestore, expectedQueries);
-    }
-    if (snapshot.format !== LIVEMAP_LIBRARIES_SNAPSHOT_FORMAT
-      || snapshot.registryDigest !== hosted.registry.digest
-      || snapshot.registry.digest !== hosted.registry.digest
-      || registry_from_entries(snapshot.registry.libraries, hosted.byName).digest !== hosted.registry.digest) {
-      throw new Error("Hosted aggregate snapshot registry is incompatible with this LiveMap.");
-    }
-    if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0
-      || snapshot.libraries.length !== hosted.registry.libraries.length) {
-      throw new Error("Hosted aggregate snapshot envelope is malformed.");
-    }
-
-    const candidates: Array<Readonly<{
-      library: LiveMapLibraryState;
-      root: HsonNode;
-      mode: LiveMapLibraryState["mode"];
-      css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
-      documentQuads?: DocumentQuadBindings;
-      documentScopes?: LiveMapLibraryState["documentScopes"];
-      portable?: PortableDocumentScopedLibrary;
-      documentOverlay?: import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay;
-      projectedOverlay?: LiveMapProjectedIdentityOverlay;
-    }>> = [];
-    const reserved = new Set<string>();
-    const foreignPayloads = new Set([...disposable_document_quad_payloads(snapshot.libraries.map(entry => own_document_quads(entry))),
-      ...snapshot.libraries.flatMap(entry => entry.scopes?.subjects.map(subject => subject.name.slice(1)) ?? [])]);
-    const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: checkRestore };
-    const previousIssued = enumerate_livemap_issued_quids(mapIdentityEpoch.issued());
-    const associations: PortableQuadRestoration["associations"][number][] = [];
-    const portableStylesheets = new Map<LiveMapLibraryIdentity, import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheetRecord>();
-    let systemCandidate: Readonly<{
-      state: LiveMapSystemState;
-      root: HsonNode;
-    }> | undefined;
-    for (let index = 0; index < snapshot.libraries.length; index += 1) {
-      const encoded = snapshot.libraries[index];
-      const entry = hosted.registry.libraries[index];
-      if (encoded === undefined || entry === undefined
-        || encoded.name !== entry.name || encoded.mode !== entry.mode
-        || encoded.schemaDigest !== entry.schemaDigest
-        || (encoded.schema !== entry.schema && hson_schema_source_digest(encoded.schema) !== entry.schemaDigest)) {
-        throw new Error("Hosted aggregate snapshot Library metadata disagrees with its registry.");
-      }
-      const binding = hosted.byName.get(entry.name);
-      if (binding === undefined) throw new Error("Hosted aggregate snapshot Library binding is unavailable.");
-      const root = decode_hosted_root(encoded.root, HOSTED_MAX_SNAPSHOT_BYTES);
-      admit_portable_hson_node(root, "LiveMap Libraries snapshot");
-      const prepared = prepare_livemap_root(root, entry.mode === "document" ? "document" : "data");
-      if (prepared.mode !== entry.mode) throw new Error("Hosted aggregate snapshot root mode disagrees with its registry.");
-      if (binding.scope !== "hson-internal") preserve_part_members(require_library(binding.identity), prepared, "snapshot restoration");
-      if (binding.scope === "hson-internal") validate_interaction_state_internal(prepared.root);
-      else must_hson_schema_root(binding.schema, prepared.root);
-      validate_data_library(prepared.root, prepared.mode, binding.validation);
-      if (entry.scope === "hson-internal") {
-        if (binding.identity !== systemState.identity
-          || prepared.mode === "document" || (prepared.projectedOverlay?.size ?? 0) !== 0) {
-          throw new Error("Hosted aggregate snapshot system state is incompatible.");
-        }
-        systemCandidate = Object.freeze({
-          state: systemState,
-          root: seal_livemap_graph(prepared.root),
-        });
-        continue;
-      }
-      const library = require_library(binding.identity as LiveMapLibraryIdentity);
-      const correspondence: DocumentQuadCorrespondence[] = [];
-      const scopeInput = own_document_scopes(encoded);
-      if (scopeInput === undefined && library.documentScopes !== undefined) {
-        throw new Error("Scoped restoration requires complete scoped evidence.");
-      }
-      const portable = scopeInput === undefined ? undefined : qualify_document_scoped_companions(prepared.root, scopeInput, encoded.css);
-      const local = portable === undefined ? undefined : reconstruct_prepared_scoped_library(library, prepared, portable,
-        scopedAuthority, make_livemap_issued_quid_ledger([...previousIssued, ...reserved]), foreignPayloads);
-      const portableCss = prepared.mode === "document" ? decode_portable_document_stylesheet(encoded.css) : undefined;
-      const addressState = local === undefined
-        ? reconstruct_document(prepared, own_document_quads(encoded), portableCss, reserved, correspondence, foreignPayloads)
-        : { documentOverlay: local.overlay, documentQuads: scoped_aliases(local), stylesheet: local.stylesheet };
-      if (local !== undefined) for (const quid of livemap_document_identity_quids(local.overlay)) reserved.add(quid);
-      if (portableCss !== undefined) portableStylesheets.set(library.identity, portableCss);
-      associations.push(...correspondence.map(subject => Object.freeze({ ...subject, library: library.identity, libraryName: entry.name })));
-      candidates.push(Object.freeze({
-        library,
-        root: local?.root ?? prepared.root,
-        mode: prepared.mode,
-        ...(prepared.mode === "document" ? { css: addressState.stylesheet } : {}),
-        ...addressState,
-        ...(local === undefined ? {} : { documentScopes: local.scopes, portable }),
-        projectedOverlay: prepared.projectedOverlay,
-      }));
-    }
-    const candidateStates = candidates.map((candidate) => ({
-      ...candidate.library,
-      root: candidate.root,
-      mode: candidate.mode,
-      documentOverlay: candidate.documentOverlay,
-      documentQuads: candidate.documentQuads,
-      projectedOverlay: candidate.projectedOverlay,
-      ...(candidate.css === undefined ? {} : { stylesheet: candidate.css }),
-    }));
-    if (systemCandidate !== undefined) {
-      validate_interaction_subjects(project_live_path(systemCandidate.root, ["descriptors"]),
-        (name) => hosted.registry.libraries.some((entry) => entry.name === name && entry.mode === "document"
-          && entry.scope === undefined));
-    }
-    const active = aggregate_quid_locations(candidateStates);
-    for (const quid of active.keys()) {
-      if (!reserved.has(quid)) {
-        throw new Error("Hosted aggregate snapshot active QUID is absent from its issued ledger.");
-      }
-    }
-
-    // All fallible decoding, compilation, Schema, mode, identity, and bound checks
-    // are complete before this single installation section begins.
-    const previousRevision = mapRevision;
-    const changedLibraries = Object.freeze(candidates
-      .filter((candidate) => !canonical_graph_equal(candidate.library.root, candidate.root)
-        || (candidate.documentOverlay !== undefined && !livemap_document_identity_overlay_equal(
-          require_document_overlay(candidate.library.documentOverlay), candidate.documentOverlay))
-        || (candidate.css !== undefined && !portable_document_stylesheet_equal(stylesheet(candidate.library.identity), candidate.css)))
-      .map((candidate) => candidate.library.identity));
-    if (systemCandidate === undefined) {
-      throw new Error("Hosted aggregate snapshot omitted configured transactional system state.");
-    }
-    encode_hosted_root(systemCandidate.root);
-    const nextQueries = evaluate_queries(queries, identity => candidates.find(({ library }) =>
-      library.identity === identity && library.mode !== "document" && library.validation === undefined)?.root,
-    undefined, expectedQueries);
-    const restoredText = new Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]>();
-    const restoredRegions = new Map<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]>();
-    if (configuredRecipes.size > 0) {
-      const roots = new Map(candidates.map(candidate => [candidate.library.identity, candidate.root]));
-      const read = candidate_maintained_reader(nextQueries, identity => roots.get(identity));
-      const descriptors = interaction_descriptors_from_root(project_live_path(systemCandidate.root, [])!);
-      const readPart = (collection: string, member: string) => {
-        const binding = hosted.byName.get(collection);
-        const root = binding?.validation === PART_COLLECTION_VALIDATION ? roots.get(binding.identity as LiveMapLibraryIdentity) : undefined;
-        const selected = root === undefined ? undefined : read_admitted_part_member(project_live_path(root, [member]), member);
-        if (selected === undefined) throw new Error(`Restored Part ${collection}/${member} is unavailable.`);
-        return selected;
-      };
-      for (const [identity, recipes] of configuredRecipes) {
-        const candidate = candidates.find(item => item.library.identity === identity);
-        if (candidate?.documentOverlay === undefined || candidate.portable === undefined) {
-          throw new Error("Restored maintained Part requires complete scoped material.");
-        }
-        if (recipes.scopes === undefined) throw new Error("Configured maintained Part scope is unavailable.");
-        if (recipes.text.length > 0) {
-          verify_restored_part_scopes(recipes.text.map(recipe => recipe.owner), recipes.scopes, candidate.portable.scopes, true);
-          restoredText.set(identity, attach_maintained_document_text(recipes.text, candidate.root, candidate.documentOverlay, read));
-        }
-        if (recipes.regions.length > 0) {
-          verify_restored_part_scopes(recipes.regions.map(recipe => recipe.path), recipes.scopes, candidate.portable.scopes, false);
-          restoredRegions.set(identity, attach_maintained_document_regions(
-            recipes.regions, candidate.root, candidate.documentOverlay, readPart, read,
-            { name: hosted.byIdentity.get(identity)!.name, document: candidate.portable, descriptors }));
-        }
-      }
-      assert_region_budget(restoredRegions);
-    }
-    checkRestore();
-    for (const candidate of candidates) {
-      Object.assign(candidate.library, {
-        root: candidate.root,
-        documentOverlay: candidate.documentOverlay,
-        documentQuads: candidate.documentQuads,
-        documentScopes: candidate.documentScopes,
-        projectedOverlay: candidate.projectedOverlay,
-        ...(candidate.css === undefined ? {} : { stylesheet: candidate.css }),
-      });
-    }
-    systemCandidate.state.root = systemCandidate.root;
-    mapIdentityEpoch.replace(reserved);
-    identityGeneration += 1;
-    queries = nextQueries;
-    documentText = restoredText;
-    documentRegions = restoredRegions;
-    mapRevision = snapshot.revision;
-    transitionController.invalidate();
-    for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
-    const documents = capture_observed_documents();
-    const documentState: LiveMapAggregateRestore["documentState"] = identity => documents.get(identity);
-    publishInstalledPosition();
-    // A hosted recovery snapshot is an atomic replacement boundary, not a
-    // fabricated operation commit.  Selected document libraries use this to
-    // deliver their normal in-place snapshot observation to Document observers while
-    // retained data/document handles continue to resolve through the same
-    // stable library records above.
-    const restored = Object.freeze(libraryRegistry.all().map((library) => library.identity));
-    const correspondence = Object.freeze({ associations: Object.freeze(associations), assertCurrent: capture_fence() });
-    portableRestorations.set(correspondence, portableStylesheets);
-    const event = Object.freeze({
-      previousRevision,
-      revision: snapshot.revision,
-      libraries: restored,
-      changedLibraries, documentState,
-      continuity: "new-epoch" as const,
-    });
-    enqueuePublication(() => {
-      deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
-      publishAuthorityPosition(event.revision);
-    });
-    return correspondence;
   }
 
   function restore_client_projection(
@@ -3717,12 +2635,12 @@ function make_livemap_registry_engine(
       if (entry.scope !== "hson-internal" && oldBinding === undefined && hosted.byName.has(entry.name)) {
         throw new Error("Client-local Library collides with the authority projection.");
       }
-      const schema = established ?? suppliedSchema ?? HsonSchemaHandle.fromHson(entry.schema);
+      const schema = established ?? suppliedSchema ?? qualify_portable_schema(entry.schema);
       const root = admitted?.libraries[index]?.root ?? decode_hosted_root(encoded.root, HOSTED_MAX_SNAPSHOT_BYTES);
       admit_portable_hson_node(root, "Client projection snapshot");
       const prepared = prepare_livemap_root(root, entry.mode === "document" ? "document" : "data");
       if (prepared.mode !== entry.mode) throw new Error("Client projection snapshot root mode is incompatible.");
-      if (oldBinding?.validation === PART_COLLECTION_VALIDATION
+      if (!ordinaryHostedBuild && oldBinding?.validation === PART_COLLECTION_VALIDATION
         && snapshot.authority.incarnationId === composition.authority.incarnationId) {
         preserve_part_members(require_library(oldBinding.identity), prepared, "receiving reconciliation");
       }
@@ -4029,122 +2947,22 @@ function make_livemap_registry_engine(
     identityGeneration += 1;
   }
 
-  const aggregateAuthority: InternalLiveMapAggregateAuthority = Object.freeze({
+  const receivingAuthority: ReceivingLiveMapAuthority = {
     libraries: () => Object.freeze(libraryRegistry.all().map((library) => library.identity)),
     revision: () => mapRevision,
     libraryBindings: libraryRegistry.bindings,
     libraryBinding: libraryRegistry.binding,
-    systemState: (key) => systemState?.key === key ? systemState.identity : undefined,
     interactionSystem: () => {
       const state = interaction_state();
       if (state.key !== INTERACTION_RESERVED_LIBRARY_KEY) throw new Error("LiveMap lacks the required canonical interaction binding.");
       return state.identity;
     },
     systemRoot: (system) => require_system(system).root,
-    systemTarget: aggregate_system_target,
-    configureLibraries: configure_libraries,
-    admit: add_libraries,
-    addOwnedLibraries: (definitions, afterInstall, beforeInstall, interactionAdds, queryMembers) =>
-      add_libraries(definitions, afterInstall, beforeInstall, definitions.map(own_part_candidate), interactionAdds, queryMembers),
-    addClientLocalLibraries: add_client_local_libraries,
-    assertPublicMutationAllowed: () => transitionController.runUnmanaged(assert_uncomposed_mutation_allowed),
-    captureFence: capture_fence,
-    captureAdmissionFence: () => {
-      const position = capture_fence(), generation = transitionController.generation;
-      const management = transitionController.captureManagementPosition();
-      return () => {
-        position(); management();
-        if (generation !== transitionController.generation) throw new Error("LiveMap admission obligations changed.");
-      };
-    },
-    captureDocumentSsr: (identity, demanded) => {
-      const assertCurrent = capture_fence(), state = require_library(identity);
-      if (state.mode !== "document") throw new Error("SSR subject capture requires a document Library.");
-      if (state.documentScopes !== undefined) throw new Error("Scoped document SSR remains inactive.");
-      const overlay = require_document_overlay(state.documentOverlay);
-      const quads = project_document_correspondence(state.root, overlay, state.documentQuads,
-        mapIdentityEpoch.issued(), demanded);
-      const correspondence: DocumentQuadCorrespondence[] = (quads ?? []).map(entry => {
-        const quid = overlay.quidAtPath(entry.path);
-        if (quid === undefined || !mapIdentityEpoch.issued().has(quid)) throw new Error("SSR subject requires active owner issuance.");
-        return Object.freeze({ name: entry.name, path: entry.path, quid, disposition: document_quad_disposition(entry) });
-      });
-      const root = clone_hson_graph_without_quids(state.root);
-      const authoredCss = encode_portable_document_stylesheet(stylesheet(identity));
-      const css = document_css_mentions_subject_identity(authoredCss)
-        ? translate_document_css_identities(authoredCss, "outbound", { associations: correspondence, assertCurrent })
-        : authoredCss;
-      assertCurrent();
-      return Object.freeze({ revision: mapRevision, root, css,
-        ...(quads === undefined ? {} : { quads }), correspondence: Object.freeze(correspondence) });
-    },
-    documentQuad: (identity: LiveMapLibraryIdentity, name: string | undefined, quid: string | undefined) => {
-      const state = require_library(identity);
-      return resolve_document_quad(state.root, require_document_overlay(state.documentOverlay), state.documentQuads, name, quid);
-    },
-    projectDocumentCorrespondence: (identity, quids) => {
-      const check = capture_fence(), state = require_library(identity);
-      if (state.mode !== "document") throw new Error("Correspondence requires a document Library.");
-      const result = project_document_correspondence(state.root, require_document_overlay(state.documentOverlay),
-        state.documentQuads, mapIdentityEpoch.issued(), quids);
-      check();
-      return result;
-    },
-    prepareAddOwnedLibrariesManaged: (owner, definitions, assertEntryCurrent, interactionAdds, queryMembers) => {
-      const assertManagedEntryCurrent = capture_managed_restoration_fence(owner);
-      const assertCurrent = () => { assertEntryCurrent?.(); assertManagedEntryCurrent(); };
-      assertCurrent();
-      return transitionController.runManaged(owner, () => prepare_add_libraries(definitions, false, assertCurrent,
-        definitions.map(own_part_candidate), interactionAdds, queryMembers));
-    },
-    prepareAddLibrariesManaged: (owner, definitions, assertEntryCurrent) => {
-      const assertManagedEntryCurrent = capture_managed_restoration_fence(owner);
-      const assertCurrent = () => { assertEntryCurrent?.(); assertManagedEntryCurrent(); };
-      assertCurrent();
-      return transitionController.runManaged(owner, () => prepare_add_libraries(definitions, false, assertCurrent));
-    },
-    useLibrarySchema: use_library_schema,
-    librarySchema: (library) => {
-      const schema = require_library(library).hsonSchema;
-      if (schema === undefined) throw new Error("LiveMap Library governing Schema is unavailable.");
-      return schema;
-    },
     hostedRegistry: () => portable_registry_state().registry,
     hostedPosition: () => {
       const hosted = require_hosted_state();
       return Object.freeze({ authority: hosted.fence, revision: mapRevision, registryDigest: hosted.registry.digest });
     },
-    documentAuthority: (identity) => {
-      if (require_library(identity).mode !== "document") throw new Error("Document authority requires a document Library.");
-      return clientComposition !== undefined && !clientComposition.projected.has(identity) ? undefined : documentAuthorityFence;
-    },
-    setInitialHostedAuthority: (authority, owner) => {
-      if (owner === undefined) transitionController.assertPublicMutationAllowed();
-      else transitionController.runManaged(owner, transitionController.assertPublicMutationAllowed);
-      const hosted = require_hosted_state();
-      if (mapRevision !== 0 || typeof authority.logicalMapId !== "string" || !authority.logicalMapId
-        || typeof authority.incarnationId !== "string" || !authority.incarnationId) {
-        throw new Error("A hosted authority identity may be set only before its first transition.");
-      }
-      transitionController.invalidate();
-      const sameAuthority = hosted.fence.logicalMapId === authority.logicalMapId && hosted.fence.incarnationId === authority.incarnationId;
-      if (!sameAuthority) documentAuthorityFence = Object.freeze({ ...authority });
-      hostedFence = Object.freeze({ ...authority });
-      authorityInstallation += 1;
-      const documents = capture_observed_documents();
-      const documentState: LiveMapAggregateRestore["documentState"] = identity => documents.get(identity);
-      const continuity = sameAuthority ? "same-epoch" as const : "new-epoch" as const;
-      const event = Object.freeze({ previousRevision: mapRevision, revision: mapRevision,
-        libraries: Object.freeze(libraryRegistry.all().map((library) => library.identity)),
-        changedLibraries: Object.freeze([]), documentState, continuity });
-      publishInstalledPosition();
-      enqueuePublication(() => {
-        deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
-        publishAuthorityPosition(event.revision);
-      });
-    },
-    captureSelectedLibraries: capture_selected_libraries,
-    captureSelectedHosted: capture_selected_hosted,
     captureManagementFence: (owner) => transitionController.captureManagementFence(owner),
     captureManagedRestorationFence: capture_managed_restoration_fence,
     configureClientComposition: configure_client_composition,
@@ -4154,141 +2972,10 @@ function make_livemap_registry_engine(
       revision: clientComposition.revision,
       libraries: Object.freeze([...clientComposition.bindings.keys()]),
     }),
-    extendClientProjectionManaged: (owner, names, expectedDigest) => transitionController.runManaged(owner, () => {
-      const composition = clientComposition;
-      const hosted = require_hosted_state();
-      if (composition === undefined || clientManagementOwner !== owner) {
-        throw new Error("Client projection topology requires Echo management.");
-      }
-      const bindings = new Map(composition.bindings);
-      const projected = new Set(composition.projected);
-      for (const name of names) {
-        if (bindings.has(name)) throw new Error("Client projection already owns the Library.");
-        const binding = hosted.byName.get(name);
-        if (binding === undefined || binding.scope === "hson-internal") {
-          throw new Error("Client projection topology is unavailable.");
-        }
-        bindings.set(name, binding);
-        projected.add(binding.identity as LiveMapLibraryIdentity);
-      }
-      const application = [...bindings.values()].filter((binding) => binding.scope !== "hson-internal")
-        .sort((a, b) => a.name.localeCompare(b.name));
-      const system = [...bindings.values()].filter((binding) => binding.scope === "hson-internal");
-      const registry = make_hosted_registry([...application, ...system]);
-      if (registry.digest !== expectedDigest) throw new Error("Client projection registry digest is incompatible.");
-      for (const name of names) {
-        const binding = bindings.get(name);
-        if (binding !== undefined) projectedCaptureContinuity.set(binding.identity as LiveMapLibraryIdentity, Object.freeze({}));
-      }
-      clientComposition = Object.freeze({ ...composition, registry, projected, bindings });
-    }),
-    prepareClientProjectionSystemManaged: (owner, root, newSharedDocuments) => transitionController.runManaged(owner, () => {
-      if (clientComposition === undefined || clientManagementOwner !== owner) {
-        throw new Error("Client projected system state is unavailable.");
-      }
-      admit_portable_hson_node(root, "Client projected system root");
-      const prepared = prepare_livemap_root(root, "data");
-      if (prepared.mode !== "data-object") throw new Error("Client projected system root mode is incompatible.");
-      const descriptors = validate_interaction_state_internal(prepared.root);
-      const hosted = require_hosted_state();
-      const classify = (name: string): "shared" | "local" | undefined => {
-        const binding = hosted.byName.get(name);
-        if (binding?.mode !== "document" || binding.scope !== undefined) return undefined;
-        return clientComposition?.bindings.has(name) ? "shared" : "local";
-      };
-      const local = partition_interaction_descriptors(
-        interaction_descriptors_from_graph(interaction_state().root), classify).local;
-      const projectedDocuments = new Set([...clientComposition.bindings.values()]
-        .filter((binding) => binding.mode === "document").map((binding) => binding.name));
-      for (const name of newSharedDocuments) projectedDocuments.add(name);
-      const incoming = partition_interaction_descriptors(descriptors, (name) =>
-        projectedDocuments.has(name) ? "shared" : undefined);
-      const merged = merge_interaction_descriptors(incoming.shared, local);
-      const composedValue = ordered_projected_object([["descriptors", merged]]);
-      const composedRoot = seal_livemap_graph(projected_value_to_hson_root(composedValue));
-      validate_interaction_state_internal(composedRoot);
-      encode_hosted_root(composedRoot);
-      return () => { interaction_state().root = composedRoot; };
-    }),
-    captureLibraries: capture_libraries_aggregate,
     stylesheet,
-    commitStylesheet: commit_stylesheet,
-    restoreLibraries: (snapshot, afterTopologyInstall, currentTopologyOnly, expectedQueries) => transitionController.runUnmanaged(
-      () => restore_libraries_aggregate(snapshot, afterTopologyInstall, currentTopologyOnly, expectedQueries)),
-    restorePortableLibraries: (snapshot) => restore_libraries_aggregate(snapshot),
-    restorePortableLibrariesWithCorrespondence: (snapshot) => {
-      return restore_libraries_aggregate(snapshot);
-    },
-    assertPortableDocumentHandoff: (candidate) => {
-      if (!portableHandoffs.has(candidate)) throw new Error("Portable handoff candidate belongs to another Library authority.");
-      candidate.assertCurrent();
-    },
     claimClientDocumentHandoff: (owner, projection) => {
       if (claimInitialHandoff === undefined) throw new Error("Receiving handoff requires an initial client composition.");
       return claimInitialHandoff(owner, projection);
-    },
-    preparePortableDocumentHandoff: (identity, restoration) => {
-      // The installation capability proves completeness, including disposable
-      // subjects that deliberately have no retained authored QUAD registration.
-      if (!portableRestorations.has(restoration)) throw new Error("Portable correspondence belongs to another restoring authority.");
-      restoration.assertCurrent();
-      transitionController.assertPublicMutationAllowed();
-      if (clientComposition !== undefined) throw new Error("Portable document handoff requires an ordinary local Library.");
-      const state = require_library(identity), binding = libraryRegistry.binding(identity);
-      if (state.mode !== "document" || binding === undefined) throw new Error("Portable handoff requires the selected document Library.");
-      const overlay = require_document_overlay(state.documentOverlay);
-      const associations = restoration.associations.filter(entry => entry.library === identity);
-      const entries = associations.map((entry): PortableDocumentQuads[number] => {
-        const currentPath = overlay.pathForQuid(entry.quid);
-        if (entry.libraryName !== binding.name || overlay.quidAtPath(entry.path) !== entry.quid
-          || currentPath === undefined || !document_path_equal(currentPath, entry.path)
-          || !mapIdentityEpoch.issued().has(entry.quid)
-          || !is_ordinary_element_node(resolve_document_path(state.root, "document", entry.path))) {
-          throw new Error("Portable handoff subject does not match its owning Library and exact path.");
-        }
-        const authored = resolve_document_quad(state.root, overlay, state.documentQuads, entry.name, undefined);
-        if (entry.disposition === "authored" ? authored?.quid !== entry.quid
-          : entry.disposition !== "disposable" || authored !== undefined || state.documentQuads?.byQuid.has(entry.quid)) {
-          throw new Error("Portable handoff disposition conflicts with authored Library associations.");
-        }
-        return entry.disposition === "disposable"
-          ? { name: entry.name, path: entry.path, disposition: "disposable" }
-          : { name: entry.name, path: entry.path };
-      });
-      const quads = entries.length === 0 ? undefined : decode_document_quads(entries, state.root, "document");
-      const portable = portableRestorations.get(restoration)?.get(identity);
-      if (portable === undefined) throw new Error("Portable restoration stylesheet evidence is unavailable.");
-      const translated = document_css_mentions_subject_identity(portable)
-        ? translate_document_css_identities(portable, "inbound", { associations, assertCurrent: restoration.assertCurrent }, true)
-        : portable;
-      if (!portable_document_stylesheet_equal(stylesheet(identity), decode_portable_document_stylesheet(translated))) {
-        throw new Error("Portable restoration CSS evidence disagrees with the current receiving Library.");
-      }
-      const portableCss = render_portable_document_stylesheet_carriers(decode_portable_document_stylesheet(portable));
-      const receivingCss = render_portable_document_stylesheet_carriers(decode_portable_document_stylesheet(translated));
-      restoration.assertCurrent();
-      let check = capture_fence(), accepted = false;
-      const root = state.root;
-      const candidate: PortableDocumentHandoff = Object.freeze({ owner: aggregateAuthority, library: identity, libraryName: binding.name,
-        quads, portableCss, receivingCss, assertCurrent: () => check(),
-        acceptCss: () => {
-          check();
-          if (accepted) return;
-          const before = mapRevision, generation = identityGeneration, authority = hostedFence, registry = hostedRegistry;
-          const commit = commit_stylesheet(identity, { domain: "css", kind: "replace", stylesheet: translated });
-          // Publication can reenter. Only this exact accepted CSS transition
-          // earns a new fence; any other graph/identity/authority change rejects.
-          if (mapRevision !== commit.rev || commit.prevRev !== before || identityGeneration !== generation
-            || hostedFence !== authority || hostedRegistry !== registry || state.root !== root || state.documentOverlay !== overlay
-            || !portable_document_stylesheet_equal(stylesheet(identity), decode_portable_document_stylesheet(translated))) {
-            throw new Error("Receiving authority changed during portable CSS acceptance.");
-          }
-          accepted = true;
-          check = capture_fence();
-        },
-      });
-      portableHandoffs.add(candidate);
-      return candidate;
     },
     restoreClientHostedManaged: (owner, snapshot, prepareTopology, scoped, assertAcceptance, delivery) => transitionController.runManaged(
       owner,
@@ -4298,40 +2985,6 @@ function make_livemap_registry_engine(
       owner,
       () => replay_client_hosted_aggregate(commit, authorityRev, scoped, assertAcceptance, delivery),
     ),
-    prepareReceivingTopology: owner => {
-      if (receivingObservers.size === 0 || clientComposition === undefined) return undefined;
-      const checkGrant = transitionController.captureManagementFence(owner);
-      const original = clientComposition, generation = transitionController.generation, identity = identityGeneration;
-      const before = receiving_position(original);
-      const sharedDescriptors = (composition: NonNullable<typeof clientComposition>) => systemState === undefined ? []
-        : partition_interaction_descriptors(interaction_descriptors_from_graph(systemState.root), name =>
-          composition.bindings.has(name) ? "shared" : "local").shared;
-      const beforeDescriptors = sharedDescriptors(original);
-      return names => {
-        // Complete only the immediately following additive installation, before
-        // the existing aggregate observers receive its commit.
-        const composition = clientComposition;
-        if (composition === undefined || mapRevision !== before.mapRevision + 1
-          || generation + 1 !== transitionController.generation || identity + 1 !== identityGeneration
-          || original.authority !== composition.authority || original.revision !== composition.revision
-          || composition.bindings.size !== original.bindings.size + names.length
-          || [...original.bindings].some(([name, binding]) => composition.bindings.get(name) !== binding)) return undefined;
-        try { checkGrant(); } catch { return undefined; }
-        const documents = names.flatMap(name => {
-          const binding = composition.bindings.get(name);
-          return binding?.mode !== "document" ? [] : [Object.freeze({
-            after: receiving_document_version(binding), graph: Object.freeze([]), css: Object.freeze([]), reset: true as const,
-          })];
-        });
-        const after = sharedDescriptors(composition);
-        const events = ordered_projected_value_equal(ordered_projected_array(beforeDescriptors), ordered_projected_array(after))
-          ? undefined : Object.freeze({ before: Object.freeze(beforeDescriptors), after: Object.freeze(after) });
-        const token: ReceivingTopologyToken = Object.freeze({});
-        receivingTopologies.set(token, Object.freeze({ before, documents, events,
-          assertCurrent: capture_managed_restoration_fence(owner) }));
-        return token;
-      };
-    },
     publishReceivingTopology: (owner, token, delivery) => {
       try {
         const checkGrant = transitionController.captureManagementFence(owner);
@@ -4384,33 +3037,6 @@ function make_livemap_registry_engine(
       if (composition === undefined || clientManagementOwner === undefined || binding?.mode !== "document") return undefined;
       return { position: receiving_position(composition), document: receiving_document_version(binding) };
     },
-    currentLocalDocument: identity => {
-      const document = local_document_version(identity);
-      if (document === undefined) return undefined;
-      return { position: local_document_position(identity), document,
-        dispatchRevision: localDocumentObservers.get(identity)?.dispatchRevision ?? mapRevision };
-    },
-    observeLocalDocument: (identity, receive) => {
-      if (localDocumentObservers.has(identity) || local_document_version(identity) === undefined) {
-        throw new Error("Local Document realization authority is unavailable.");
-      }
-      const observer = { receive, dispatchRevision: mapRevision };
-      localDocumentObservers.set(identity, observer);
-      const restore = (event: LiveMapAggregateRestore): void => {
-        if (!event.libraries.includes(identity) || mapRevision !== event.revision) return;
-        const after = local_document_version(identity);
-        if (after === undefined) return;
-        observer.dispatchRevision = event.revision;
-        prepare_local_document_publication(identity, { after, reset: true, graph: [], css: [] },
-          local_document_position(identity, event.previousRevision), event.revision, "cut", undefined,
-          local_document_events(after.binding.name), observer)();
-      };
-      const offRestore = subscribe(aggregateRestoreObservers, restore, identity);
-      return () => {
-        offRestore();
-        if (localDocumentObservers.get(identity) === observer) localDocumentObservers.delete(identity);
-      };
-    },
     observeReceivingConsequences: observer => {
       receivingObservers.add(observer);
       return () => { receivingObservers.delete(observer); };
@@ -4419,148 +3045,6 @@ function make_livemap_registry_engine(
       Object.freeze({ phase, listener: revision => {
         if (library === undefined || libraryRegistry.get(library) !== undefined) listener(revision);
       } }), library),
-    target: aggregate_target,
-    root: (identity) => {
-      const library = require_library(identity);
-      if (library.validation !== PART_COLLECTION_VALIDATION) return library.root;
-      const assertCurrent = capture_fence();
-      // Internal observations cannot hand out writable installed Part storage.
-      const root = clone_live_root(library.root);
-      assertCurrent();
-      return root;
-    },
-    projectData: project_installed_data,
-    dataKind: (identity, path) => kind_live_path(installed_data_root(identity), must_live_path(path)),
-    dataKeys: (identity, path) => keys_live_path(installed_data_root(identity), must_live_path(path)),
-    dataArrayRange: (identity, path, bounds) => snap_live_array_range(installed_data_root(identity), must_live_path(path), bounds),
-    dataLength: (identity, path) => length_live_path(installed_data_root(identity), must_live_path(path)),
-    documentOverlay: (library) => {
-      const overlay = require_library(library).documentOverlay;
-      if (overlay === undefined) throw new Error("Selected LiveMap library is not a document library.");
-      return overlay;
-    },
-    projectedOverlay: (library) => {
-      const overlay = require_library(library).projectedOverlay;
-      if (overlay === undefined) throw new Error("Selected LiveMap library is not a data library.");
-      return overlay;
-    },
-    documentCaptureContinuity: (library) => projectedCaptureContinuity.get(require_library(library).identity),
-    identityEpoch: () => mapIdentityEpoch,
-    acquireLocalDocumentIdentity: acquire_local_document_identity,
-    acquireLocalProjectedIdentity: acquire_local_projected_identity,
-    snap: aggregate_snap,
-    handle: make_internal_path_authority,
-    resolveQuid: (quid) => aggregate_quid_locations(libraryRegistry.all()).get(quid),
-    prepare: prepare_authority_transition,
-    previewMaintained: (members, pending) => preview_maintained_values(members, queries, pending, query_data_identity, query_data_root),
-    maintainedCoordinates: name => {
-      const binding = libraryRegistry.namedBinding(name);
-      if (binding === undefined) return undefined;
-      const text = documentText.get(binding.identity);
-      const regions = documentRegions.get(binding.identity);
-      if (text === undefined && regions === undefined) return undefined;
-      const overlay = require_document_overlay(require_library(binding.identity).documentOverlay);
-      return Object.freeze({
-        text: Object.freeze(text?.map(recipe => recipe.path) ?? []),
-        regions: Object.freeze(regions?.map(region => {
-          const path = overlay.pathForQuid(region.owner);
-          if (path === undefined) throw new Error("Maintained Part owner is unavailable during cut.");
-          return path;
-        }) ?? []),
-      });
-    },
-    establishInitialComposition: (documents, saved) => {
-      if (!documents.some(document => document.compositionText?.length || document.compositionRegions?.length)) return;
-      assert_uncomposed_mutation_allowed();
-      const position = capture_fence(), management = transitionController.captureManagementPosition();
-      const read = candidate_maintained_reader(queries);
-      const next = new Map(documentText);
-      const regions = new Map(documentRegions);
-      const descriptors = saved === undefined ? [] : interaction_descriptors_from_root(project_live_path(interaction_state().root, [])!);
-      for (const document of documents) {
-        if (!document.compositionText?.length && !document.compositionRegions?.length) continue;
-        const binding = libraryRegistry.namedBinding(document.name);
-        if (binding === undefined) throw new Error("Maintained initial Document is unavailable.");
-        const state = require_library(binding.identity);
-        const overlay = require_document_overlay(state.documentOverlay);
-        const capture = saved?.get(document.name);
-        if (capture !== undefined && (capture.scopes === undefined || document.compositionScopes === undefined)) {
-          throw new Error("Saved maintained Part requires scoped material.");
-        }
-        if (document.compositionText?.length) {
-          if (capture?.scopes !== undefined) verify_restored_part_scopes(document.compositionText.map(recipe => recipe.owner),
-            document.compositionScopes!, capture.scopes, true);
-          next.set(state.identity, attach_maintained_document_text(document.compositionText, state.root, overlay, read));
-        }
-        if (document.compositionRegions?.length) {
-          if (capture?.scopes !== undefined) verify_restored_part_scopes(document.compositionRegions.map(recipe => recipe.path),
-            document.compositionScopes!, capture.scopes, false);
-          const evidence = capture === undefined ? undefined : { name: document.name, descriptors,
-            document: qualify_document_scoped_companions(state.root, capture.scopes, capture.css) };
-          regions.set(state.identity, attach_maintained_document_regions(document.compositionRegions, state.root, overlay, read_installed_part, read, evidence));
-        }
-      }
-      assert_region_budget(regions);
-      position(); management();
-      transitionController.acceptAuthority(transitionController.prepareAuthority({
-        commit: Object.freeze({ kind: "aggregate", changed: false, prevRev: mapRevision, rev: mapRevision, operations: Object.freeze([]) }),
-        privateChanged: true, libraryModes: [], assertManagementCurrent: management,
-        baseStillCurrent: () => { position(); return true; },
-        install: () => { documentText = next; documentRegions = regions; }, notify: () => {},
-      }));
-    },
-    establishInitialQueries: members => {
-      if (members.length === 0) return;
-      assert_uncomposed_mutation_allowed();
-      const changes = prepare_query_members(members);
-      transitionController.acceptAuthority(prepare_authority_transition([], false, undefined, undefined, undefined,
-        undefined, undefined, undefined, changes));
-    },
-    prepareRetirement: (selection, writes) =>
-      transitionController.runUnmanaged(() => prepare_retirement(selection, writes)),
-    prepareRetirementManaged: (owner, selection, writes) =>
-      transitionController.runManaged(owner, () => prepare_retirement(selection, writes, owner)),
-    prepareQueryChanges: (changes, writes = [], owner) => {
-      const prepare = () => {
-        assert_uncomposed_mutation_allowed();
-        return prepare_authority_transition(writes, false, undefined, undefined, undefined, undefined, undefined, undefined, changes);
-      };
-      return owner === undefined ? transitionController.runUnmanaged(prepare) : transitionController.runManaged(owner, prepare);
-    },
-    queryNames: () => Object.freeze([...queries.keys()].sort()),
-    readQuery: (name, path = []) => {
-      const selected = queries.get(name)?.value;
-      if (selected === undefined) return undefined;
-      const checked = must_live_path(path);
-      if (checked.length === 0) return selected;
-      const value = ordered_projected_value_at(hson_data_value(selected), checked);
-      return value === undefined ? undefined : hson_data_from_value(value);
-    },
-    queryLifetime: name => queries.get(name)?.lifetime,
-    withPublicBatch: transitionController.withPublicBatch,
-    prepareManaged: (owner, writes, scopedDocuments) => transitionController.runManaged(
-      owner,
-      () => prepare_authority_transition(writes, false, scopedDocuments),
-    ),
-    documentScopes: (identity) => require_library(identity).documentScopes,
-    scopedDocumentState: (identity) => {
-      const library = require_library(identity), assertCurrent = capture_fence();
-      const context = { owner: identity, root: library.root, overlay: require_document_overlay(library.documentOverlay), issued: mapIdentityEpoch.issued() };
-      return capture_document_scoped_library({ ...context,
-        scopes: library.documentScopes ?? make_document_scoped_quads(context,
-          [...(library.documentQuads?.byName ?? [])].map(([name, quid]) => ({ name, quid, kind: "element" })), []),
-        stylesheet: stylesheet(identity), effects: undefined, identityEffects: [], initialStyles: [], steps: [], changed: false, assertCurrent });
-    },
-    prepareHostedPublication: prepare_hosted_publication,
-    preparedSystemRoot: (transition) => {
-      const root = preparedSystemRoots.get(transition);
-      if (root === undefined) throw new Error("Unknown prepared authority transition.");
-      return root;
-    },
-    accept: transitionController.acceptAuthority,
-    reserve: transitionController.reserveAuthority,
-    assertPrepared: transitionController.assertPreparedAuthority,
-    discard: transitionController.discardAuthority,
     claimManagement: (owner) => {
 
       transitionController.claimManagement(owner, () => Promise.reject(new LiveMapTransitionError(
@@ -4573,52 +3057,1619 @@ function make_livemap_registry_engine(
       transitionController.releaseManagement(owner);
       if (clientManagementOwner === owner) { releaseInitialHandoff(); clientManagementOwner = undefined; }
     },
-    // Direct Data, interaction and Document commits never enter as replay.
-    commit: (writes) => transitionController.runUnmanaged(
-      () => transitionController.acceptAuthority(prepare_authority_transition(writes)).commit),
-    commitDocumentOperation: (library, operation) => transitionController.runUnmanaged(
-      () => commit_document_operation(library, operation)),
-    documentCommitFor: (library, commit) => documentCommitByAggregate.get(commit)?.get(library),
-    documentStateFor: (library, commit) => documentStateByAggregate.get(commit)?.get(library),
-    aggregateCommitForDocument: (commit) => aggregateByDocumentCommit.get(commit),
-    observe: (listener, library) => subscribe(aggregateObservers, commit => {
-      if (library === undefined || libraryRegistry.get(library) !== undefined) listener(commit);
-    }, library),
-    observeRestore: (listener, library) => subscribe(aggregateRestoreObservers, event => {
-      if (library === undefined || libraryRegistry.get(library) !== undefined) listener(event);
-    }, library),
-    watch: (library, path, listener) => {
-      const watch: AggregateWatch = Object.freeze({
-        library: require_library(library).identity,
-        path: clone_live_path(must_live_path(path)),
-        listener,
+  };
+  let aggregateAuthority: ReceivingLiveMapAuthority;
+  if (ordinaryHostedBuild || receivingOnly) {
+    aggregateAuthority = Object.freeze(receivingAuthority);
+  } else {
+
+
+    /** Read the stable candidate only while its original preparation is current. */
+    function prepare_hosted_publication(transition: PreparedLiveMapAuthorityTransition): HostedAggregateCommit {
+      transitionController.assertPreparedAuthority(transition);
+      if (clientComposition !== undefined) throw new Error("Receiving transitions cannot publish Locus authority evidence.");
+      const hosted = pendingHostedPublication.get(transition)?.();
+      if (hosted === undefined) throw new Error("Prepared Locus publication evidence is unavailable.");
+      transitionController.assertPreparedAuthority(transition);
+      return hosted;
+    }
+
+    function assert_uncomposed_mutation_allowed(): void {
+      // Client composition survives release of the temporary management lease.
+      if (clientComposition !== undefined) throw new LiveMapTransitionError(
+        "LIVEMAP_MANAGED_MUTATION_REJECTED",
+        "Client-composed LiveMap mutation requires Echo authority.",
+      );
+      transitionController.assertPublicMutationAllowed();
+    }
+
+    /** One map-wide, non-revisioned identity installation shared by every Library. */
+    function transact_local_identity(
+      library: LiveMapLibraryState,
+      quid: string,
+      installOverlay: () => void,
+      restoreOverlay: () => void,
+      participant?: LiveMapRuntimeIdentityParticipant,
+    ): void {
+      transitionController.assertLocalIdentityAllowed();
+      if (library.validation !== undefined) throw new Error("Part definitions cannot acquire runtime subject identity.");
+      if (localIdentityTransactionActive) throw new Error("A LiveMap local identity transaction is already active.");
+      const before = aggregate_quid_locations(libraryRegistry.all());
+      if (before.has(quid) || mapIdentityEpoch.issued().has(quid)) {
+        throw new Error("LiveMap-wide local QUID candidate was already issued.");
+      }
+      const nextLedger = stage_livemap_identity_epoch(
+        mapIdentityEpoch.issued(),
+        before.keys(),
+        [...before.keys(), quid],
+      );
+      const revision = mapRevision;
+      const generation = identityGeneration;
+      const currentRoot = library.root;
+      const currentOverlay = library.documentOverlay ?? library.projectedOverlay;
+      localIdentityTransactionActive = true;
+      let reservation: ReturnType<LiveMapRuntimeIdentityParticipant["preflight"]> | undefined;
+      let overlayInstalled = false;
+      let claimApplied = false;
+      try {
+        reservation = participant?.preflight();
+        if (mapRevision !== revision || identityGeneration !== generation
+          || library.root !== currentRoot
+          || (library.documentOverlay ?? library.projectedOverlay) !== currentOverlay) {
+          throw new Error("LiveMap local identity preflight became stale.");
+        }
+        reservation?.apply();
+        claimApplied = reservation !== undefined;
+        installOverlay();
+        overlayInstalled = true;
+        participant?.realize();
+        // All fallible local claims and projections are complete before the
+        // monotonic issued ledger and generation become visible.
+        mapIdentityEpoch.install(nextLedger);
+        identityGeneration += 1;
+      } catch (cause) {
+        if (overlayInstalled) restoreOverlay();
+        reservation?.rollback();
+        if (claimApplied) participant?.rollbackRealization();
+        throw cause;
+      } finally {
+        reservation?.release();
+        localIdentityTransactionActive = false;
+      }
+    }
+
+    function acquire_local_document_identity(
+      libraryIdentity: LiveMapLibraryIdentity,
+      path: LiveMapDocumentPath,
+      quid: string,
+      participant?: LiveMapRuntimeIdentityParticipant,
+    ): void {
+      const library = require_library(libraryIdentity);
+      if (library.mode !== "document") throw new Error("Local document identity requires a document Library.");
+      const endpoint = resolve_document_path(library.root, "document", path);
+      if (!is_ordinary_element_node(endpoint)) throw new Error("Local document identity target is ineligible.");
+      const previous = require_document_overlay(library.documentOverlay);
+      if (previous.quidAtPath(path) !== undefined) throw new Error("Local document identity target is already claimed.");
+      const next = register_livemap_document_identity_at_path(previous, quid, path).overlay;
+      const amendments: Array<readonly [ObservedDocuments, NonNullable<ReturnType<LiveMapAggregateRestore["documentState"]>>]> = [];
+      const observed = participant?.documentRevision?.();
+      if (observed !== undefined && observed !== mapRevision) {
+        // The native participant receives this local claim synchronously. Carry
+        // it through any outstanding commits where its exact path still holds.
+        let position = observed;
+        let lastRoot: HsonNode | undefined;
+        for (const [commit, documents] of documentStateByAggregate) {
+          if (commit.rev <= observed) continue;
+          const state = documents.get(libraryIdentity);
+          if (commit.prevRev !== position || state === undefined) break;
+          for (const operation of documentCommitByAggregate.get(commit)?.get(libraryIdentity)?.ops ?? []) {
+            const effect = document_path_effect_for_graph_operation(operation);
+            if (effect !== undefined && transform_document_path(path, effect).kind !== "unchanged") {
+              throw new Error("Local Document identity requires current subject correspondence.");
+            }
+          }
+          const overlay = state.overlay === previous ? next : register_livemap_document_identity_at_path(state.overlay, quid, path).overlay;
+          amendments.push([documents, Object.freeze({ root: state.root, overlay })]);
+          position = commit.rev;
+          lastRoot = state.root;
+        }
+        if (position !== mapRevision || lastRoot !== library.root) {
+          throw new Error("Local Document identity requires current subject correspondence.");
+        }
+      }
+      transact_local_identity(
+        library,
+        quid,
+        () => { library.documentOverlay = next; },
+        () => { library.documentOverlay = previous; },
+        participant,
+      );
+      for (const [documents, state] of amendments) documents.set(libraryIdentity, state);
+    }
+
+    function acquire_local_projected_identity(
+      libraryIdentity: LiveMapLibraryIdentity,
+      path: LivePath,
+      quid: string,
+    ): void {
+      const library = require_library(libraryIdentity);
+      if (library.mode === "document") throw new Error("Local data identity requires a data Library.");
+      const endpoint = resolve_value_node(library.root, path);
+      if (endpoint === undefined || !is_livemap_projected_identity_target(endpoint)) {
+        throw new Error("Local data identity target is ineligible.");
+      }
+      const previous = require_projected_overlay(library.projectedOverlay);
+      if (previous.quidAtPath(path) !== undefined) throw new Error("Local data identity target is already claimed.");
+      const next = register_livemap_projected_identity_at_path(previous, quid, path);
+      transact_local_identity(
+        library,
+        quid,
+        () => { library.projectedOverlay = next; },
+        () => { library.projectedOverlay = previous; },
+      );
+    }
+
+    function prepare_retirement(selection: LiveMapRetirementSelection,
+      writes: readonly LiveMapAggregateWrite[] = [], owner?: object): PreparedLiveMapAuthorityTransition {
+      assert_uncomposed_mutation_allowed();
+      const management = owner === undefined ? transitionController.captureManagementPosition()
+        : transitionController.captureManagementFence(owner);
+      const position = capture_fence(), generation = transitionController.generation;
+      const assertCurrent = () => {
+        management(); position();
+        if (owner === undefined) transitionController.runUnmanaged(assert_uncomposed_mutation_allowed);
+        else transitionController.runManaged(owner, assert_uncomposed_mutation_allowed);
+        if (generation !== transitionController.generation) throw new Error("LiveMap retirement preparation is stale.");
+      };
+      const selectedLibraries = selection.libraries, selectedQueries = selection.queries;
+      const libraryCount = selectedLibraries.length, queryCount = selectedQueries.length;
+      if (!Number.isSafeInteger(libraryCount) || libraryCount < 0 || libraryCount > libraryRegistry.size()
+        || !Number.isSafeInteger(queryCount) || queryCount < 0 || queryCount > QUERY_MAX_MEMBERS
+        || libraryCount + queryCount === 0) throw new Error("LiveMap retirement selection is outside its allowed bounds.");
+      const libraries = new Map<LiveMapLibraryIdentity, LiveMapLibraryBinding>();
+      for (let index = 0; index < libraryCount; index += 1) {
+        const binding = selectedLibraries[index];
+        if (binding === undefined || libraryRegistry.namedBinding(binding.name) !== binding || libraries.has(binding.identity)) {
+          throw new Error("LiveMap retirement requires a distinct current Library binding.");
+        }
+        libraries.set(binding.identity, binding);
+      }
+      const queryChanges: Extract<QueryChange, { kind: "retire" }>[] = [];
+      for (let index = 0; index < queryCount; index += 1) {
+        const query = selectedQueries[index];
+        if (query === undefined) throw new Error("LiveMap retirement requires a current Query lifetime.");
+        queryChanges.push(Object.freeze({ kind: "retire", name: query.name, lifetime: query.lifetime }));
+      }
+      const retirement = Object.freeze({
+        libraries: Object.freeze([...libraries.values()]),
+        queries: Object.freeze(queryChanges.map(({ name, lifetime }) => Object.freeze({ name, lifetime }))),
       });
-      return subscribe(aggregateWatches, watch, library);
-    },
-    feed: (library, path, listener) => {
-      const feed: AggregateFeed = Object.freeze({
-        library: require_library(library).identity,
-        path: clone_live_path(must_live_path(path)),
-        listener,
+      const suffix = Object.freeze([...writes]);
+      assertCurrent();
+      return prepare_authority_transition(suffix, false, true, undefined, undefined, assertCurrent,
+        undefined, undefined, queryChanges, undefined, retirement);
+    }
+
+    function commit_document_operation<TOp extends LiveMapGraphOp>(
+      libraryIdentity: LiveMapLibraryIdentity,
+      operation: TOp,
+    ): LiveMapGraphCommit<TOp> {
+      const library = require_library(libraryIdentity);
+      if (library.mode !== "document" || library.documentOverlay === undefined) {
+        throw new Error("Aggregate document mutation requires one document library.");
+      }
+      let transition: PreparedLiveMapAuthorityTransition;
+      try {
+        transition = prepare_authority_transition([{
+          target: aggregate_target(libraryIdentity, document_operation_path(operation)), kind: "graph", operation,
+        }]);
+      } catch (cause) {
+        if (cause instanceof LiveMapIdentityEpochError && cause.code === "SAME_EPOCH_QUID_REUSE") {
+          throw new LiveMapDocumentMutationError(
+            "DOCUMENT_IDENTITY_REUSE",
+            operation.op,
+            "a retired QUID cannot identify unrelated content in the same LiveMap epoch",
+            { cause },
+          );
+        }
+        throw cause;
+      }
+      const accepted = transitionController.acceptAuthority(transition).commit;
+      const documentCommit = documentCommitByAggregate.get(accepted)?.get(library.identity);
+      if (documentCommit !== undefined) return documentCommit as LiveMapGraphCommit<TOp>;
+      return Object.freeze({
+        changed: false,
+        prevRev: accepted.prevRev,
+        rev: accepted.rev,
+        ops: Object.freeze([]),
       });
-      return subscribe(aggregateFeeds, feed, library);
-    },
-    inspect: () => Object.freeze({
-      revision: mapRevision,
-      libraries: Object.freeze(libraryRegistry.all().map((library) => Object.freeze({
-        identity: library.identity,
-        mode: library.mode,
-        root: clone_live_root(library.root),
-        hsonSchemaAttached: library.hsonSchema !== undefined,
-      }))),
-    }),
-    telemetry: () => Object.freeze({
-      candidateRootsCloned: aggregateCandidateRootsCloned,
-      schemaValidations: aggregateSchemaValidations,
-      aggregatePublications,
-      acceptedTransitions: aggregateAcceptedTransitions,
-    }),
-  });
+    }
+
+    function read_installed_part(collection: string, member: string) {
+      const binding = libraryRegistry.namedBinding(collection);
+      const selected = binding?.validation === PART_COLLECTION_VALIDATION
+        ? read_admitted_part_member(project_installed_data(binding.identity, [member]), member) : undefined;
+      if (selected === undefined) throw new Error(`Unknown Part member ${JSON.stringify([collection, member])}.`);
+      return selected;
+    }
+
+    function prepare_query_members(members: readonly AuthoredQueryMember[],
+      pending: ReadonlyMap<string, LiveMapLibraryState> = new Map()): readonly QueryChange[] {
+      return establish_authored_queries(members, name => {
+        const binding = libraryRegistry.namedBinding(name);
+        const state = pending.get(name) ?? (binding === undefined ? undefined : libraryRegistry.get(binding.identity));
+        return eligible_query_data(state) ? state.identity : undefined;
+      });
+    }
+
+    function prepare_add_libraries(definitions: readonly LibraryAddition[], clientLocal = false, entryManagementFence?: () => void,
+      parts: readonly (PartLibraryCandidate | undefined)[] = [],
+      replayedInteractions?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
+      queryMembers: readonly AuthoredQueryMember[] = []): Readonly<{
+      transition: PreparedLiveMapAuthorityTransition;
+      identities: readonly LiveMapLibraryIdentity[];
+    }> {
+      if (clientLocal) {
+        if (clientComposition === undefined) throw new Error("Client-local topology admission requires a composed LiveMap.");
+      } else transitionController.assertPublicMutationAllowed();
+      const executionOwner = transitionController.managedExecutionOwner();
+      const assertManagementCurrent = entryManagementFence ?? (executionOwner === undefined
+        ? transitionController.captureManagementPosition()
+        : transitionController.captureManagementFence(executionOwner));
+      assertManagementCurrent?.();
+      const managementGeneration = transitionController.generation;
+      const prevRev = mapRevision;
+      if (queryMembers.length !== 0 && clientComposition !== undefined) {
+        throw new Error("Query admission requires the originating LiveMap authority.");
+      }
+      if (definitions.length === 0) {
+        if (queryMembers.length === 0) throw new Error("LiveMap topology batch is empty.");
+        const changes = prepare_query_members(queryMembers);
+        return Object.freeze({
+          transition: prepare_authority_transition([], false, undefined, undefined, undefined, assertManagementCurrent,
+            undefined, undefined, changes),
+          identities: Object.freeze([]),
+        });
+      }
+      assert_livemap_library_count(libraryRegistry.size() + definitions.length);
+      for (const { name } of definitions) assert_livemap_library_name(name);
+      const generation = identityGeneration;
+      const reserved = new Set<string>();
+      // The managed source-definition entry marks authored ingress. Canonical
+      // topology replay/projection never carries that private marker.
+      const assertSourcesCurrent = capture_fence();
+      const defined = new Map(definitions.map((definition, index) => [definition.name, { definition, part: parts[index] }]));
+      const readPart = (collection: string, member: string) => {
+        const pending = defined.get(collection), definition = pending?.definition;
+        const binding = libraryRegistry.namedBinding(collection);
+        const source = definition === undefined ? binding === undefined ? undefined : require_library(binding.identity) : definition;
+        const mode = definition === undefined ? binding?.mode : classify_live_root_mode(definition.root, definition.family);
+        if (source === undefined) throw new Error(`Unknown Part collection ${JSON.stringify(collection)}.`);
+        if (mode !== "data-object" || source.validation === undefined) {
+          throw new Error(`Library ${JSON.stringify(collection)} is not a governed Part collection; register it with definition: { parts }.`);
+        }
+        const part = pending?.part !== undefined ? read_admitted_part(pending.part.value, member)
+          : definition === undefined && binding !== undefined ? read_admitted_part_member(project_installed_data(binding.identity, [member]), member)
+          : validate_data_library(source.root, mode, source.validation)?.find(part => part.key === member);
+        if (part === undefined) throw new Error(`Unknown Part member ${JSON.stringify([collection, member])}.`);
+        return part;
+      };
+      let preview: ReadMaintainedValue | undefined;
+      const dataDefinitions = definitions.filter(definition => definition.family === "data" && definition.validation === undefined);
+      definitions = definitions.map(definition => {
+        if (definition.authored !== true || definition.family !== "document") return definition;
+        const sourceAuthoring = authoring?.();
+        if (sourceAuthoring === undefined) throw new Error("Document source authoring is unavailable for this Library.");
+        const quads = own_document_quads(definition);
+        const { quads: _quads, ...ordinary } = definition;
+        return { ...ordinary, ...sourceAuthoring.realize(definition.name, { root: definition.root, quads }, readPart, reference =>
+          (preview ??= preview_maintained_values(queryMembers, queries, dataDefinitions, query_data_identity, query_data_root))(reference)) };
+      });
+      assertSourcesCurrent();
+      const candidateAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: () => {
+        assertManagementCurrent?.();
+        assertSourcesCurrent();
+        if (transitionController.generation !== managementGeneration) throw new Error("Library admission management changed.");
+      } };
+      const qualifiedDocuments = definitions.map(definition => definition.family !== "document" ? undefined
+        : take_qualified_document_material(qualify_document_material(definition, `LiveMap Library ${JSON.stringify(definition.name)}`,
+          "portable", { css: definition.css === undefined ? undefined : encode_portable_document_stylesheet(definition.css) })));
+      const foreignPayloads = document_material_payloads(qualifiedDocuments.filter(document => document !== undefined));
+      const prepared = definitions.map((definition, index) => {
+        const { name, root, hsonSchema, family } = definition;
+        const validation = own_data_library_validation(definition);
+        const document = qualifiedDocuments[index];
+        if (document !== undefined) {
+          assert_data_library_validation(validation, "document", undefined, hsonSchema);
+          const state = make_livemap_library(document.graph, hsonSchema);
+          const css = bind_initial_document(state, document, reserved, candidateAuthority, foreignPayloads);
+          candidateAuthority.assertCurrent();
+          return Object.freeze({ name, state, hsonSchema, css });
+        }
+        const part = parts[index];
+        const operation = `LiveMap Library ${JSON.stringify(name)}`;
+        const qualifiedData = validation === undefined
+          ? take_qualified_data_material(qualify_data_material(root, hsonSchema, operation, true)) : undefined;
+        const graph = qualifiedData ?? part?.graph ?? prepare_livemap_root(admit_public_livemap_root(root, family, operation), family);
+        if (qualifiedData === undefined) {
+          must_hson_schema_family(hsonSchema, family);
+          must_hson_schema_root(hsonSchema, graph.root);
+        }
+        if (part === undefined) validate_data_library(graph.root, graph.mode, validation);
+        assert_data_library_validation(validation, graph.mode, undefined, hsonSchema);
+        if (has_part_connector(graph.root)) throw new Error("Canonical Library admission cannot contain construction connectors.");
+        if (definition.compositionStyles !== undefined || definition.compositionScopes !== undefined) {
+          throw new Error("Part styles require a document candidate.");
+        }
+        if (own_document_scopes(definition) !== undefined) throw new TypeError("Initial scopes require a document Library.");
+        if (definition.css !== undefined) throw new TypeError("Initial CSS requires a document Library.");
+        decode_document_quads(own_document_quads(definition), graph.root, graph.mode);
+        candidateAuthority.assertCurrent();
+        return Object.freeze({ name, state: make_livemap_library(graph, hsonSchema, validation), hsonSchema, css: undefined });
+      });
+      const existingBindings = libraryRegistry.all().map((state) => {
+        const binding = libraryRegistry.binding(state.identity);
+        if (binding === undefined) throw new Error("LiveMap Library binding is unavailable.");
+        return binding;
+      });
+      const newBindings = prepared.map(({ name, state, hsonSchema }): LiveMapLibraryBinding => Object.freeze({
+        name, identity: state.identity, mode: state.mode, schema: hsonSchema,
+        ...(state.validation === undefined ? {} : { validation: state.validation }),
+      }));
+      const application = [...existingBindings, ...newBindings];
+      const names = new Set(application.map(binding => binding.name));
+      if (names.size !== application.length || names.has(INTERACTION_RESERVED_LIBRARY_KEY)) {
+        throw new Error("LiveMap Library name is duplicated or reserved.");
+      }
+      let nextQueries = queries;
+      if (queryMembers.length > 0) {
+        const pendingQueryData = new Map(prepared.map(({ name, state }) => [name, state]));
+        const pendingQueryByIdentity = new Map(prepared.map(({ state }) => [state.identity, state]));
+        nextQueries = evaluate_queries(queries, identity => {
+          const state = pendingQueryByIdentity.get(identity) ?? libraryRegistry.get(identity);
+          return eligible_query_data(state) ? state.root : undefined;
+        }, prepare_query_members(queryMembers, pendingQueryData));
+      }
+      let nextText: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]> | undefined;
+      let nextRegions: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]> | undefined;
+      const pendingRoots = new Map(prepared.filter(({ state }) => eligible_query_data(state)).map(({ name, state }) => [name, state.root]));
+      const readText = maintained_value_reader(nextQueries, name => {
+        const identity = query_data_identity(name);
+        return pendingRoots.get(name) ?? (identity === undefined ? undefined : query_data_root(identity));
+      });
+      for (const [index, definition] of definitions.entries()) {
+        if (!definition.compositionText?.length && !definition.compositionRegions?.length) continue;
+        const { state } = prepared[index]!;
+        const overlay = require_document_overlay(state.documentOverlay);
+        if (definition.compositionText?.length) {
+          (nextText ??= new Map(documentText)).set(state.identity,
+            attach_maintained_document_text(definition.compositionText, state.root, overlay, readText));
+        }
+        if (definition.compositionRegions?.length) {
+          (nextRegions ??= new Map(documentRegions)).set(state.identity,
+            attach_maintained_document_regions(definition.compositionRegions, state.root, overlay, readPart, readText));
+        }
+      }
+      if (nextRegions !== undefined) assert_region_budget!(nextRegions);
+      const attachments = definitions.flatMap(definition => (definition.compositionInteractions ?? [])
+        .map(attachment => ({ library: definition.name, attachment })));
+      const documentInteractions = definitions.flatMap(definition => definition.documentInteractions ?? []);
+      const nextSystem = systemState ?? (prepared.some(({ state }) => state.mode === "document") ? new_system_state() : undefined);
+      let nextSystemRoot = nextSystem?.root;
+      let interactionAdds: LiveMapLibraryAddOperation["operation"]["interactionAdds"];
+      if (attachments.length > 0 || documentInteractions.length > 0 || replayedInteractions !== undefined) {
+        if (replayedInteractions !== undefined && !clientLocal && clientComposition !== undefined
+          && !clientComposition.bindings.has(INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME)) {
+          throw new Error("Projected Library interaction additions require the interactions feature.");
+        }
+        let additions: readonly OrderedProjectedValue[];
+        if (replayedInteractions === undefined) {
+          additions = [...documentInteractions, ...attachments.map(({ library, attachment }) => composed_interaction_value(library, attachment))];
+        } else {
+          if (attachments.length > 0 || documentInteractions.length > 0) throw new Error("Replayed Library interactions cannot carry authored sources.");
+          const root = decode_hosted_root(replayedInteractions);
+          admit_portable_hson_node(root, "Library interaction additions");
+          additions = validate_interaction_state_internal(root);
+          if (additions.length === 0) throw new Error("Library interaction additions are empty.");
+        }
+        const newDocuments = new Map(prepared.filter(({ state }) => state.mode === "document").map(({ name, state }) => [name, state.root]));
+        const appended = ordered_projected_array(additions);
+        validate_interaction_subjects(appended, name => newDocuments.has(name), (name, path) => {
+          const root = newDocuments.get(name)!;
+          if (!is_ordinary_element_node(resolve_document_path(root, "document", path))) {
+            throw new Error("Library interaction subject must resolve to an admitted Document element.");
+          }
+        });
+        const current = ordered_projected_array(interaction_descriptors_from_graph(nextSystemRoot!));
+        const { shared, local } = partition_interaction_descriptors(current, name =>
+          clientComposition === undefined || clientComposition.bindings.has(name) ? "shared" : "local");
+        const combined = clientLocal ? merge_interaction_descriptors(shared, [...local, ...additions])
+          : merge_interaction_descriptors([...shared, ...additions], local);
+        const applicationByName = new Map(application.map(binding => [binding.name, binding]));
+        validate_interaction_subjects(combined, name => applicationByName.get(name)?.mode === "document");
+        nextSystemRoot = seal_livemap_graph(projected_value_to_hson_root(ordered_projected_object([["descriptors", combined]])));
+        validate_interaction_state_internal(nextSystemRoot);
+        if (replayedInteractions !== undefined) encode_hosted_root(nextSystemRoot);
+        interactionAdds = encode_hosted_root(projected_value_to_hson_root(ordered_projected_object([["descriptors", appended]])));
+      }
+      let nextRegistry: HostedRegistry | undefined;
+      const beforeActive = aggregate_quid_locations(libraryRegistry.all());
+      const afterActive = aggregate_quid_locations([...libraryRegistry.all(), ...prepared.map((item) => item.state)]);
+      const nextLedger = stage_livemap_identity_epoch(mapIdentityEpoch.issued(), beforeActive.keys(), afterActive.keys());
+      const first = prepared[0];
+      if (first === undefined) throw new Error("LiveMap topology batch is empty.");
+      const topology = own_commit_description({
+        library: first.name,
+        operation: Object.freeze({ kind: "library-add" as const,
+          libraries: Object.freeze(prepared.map(({ name, state, hsonSchema, css }) => Object.freeze({
+            name,
+            mode: state.mode,
+            schema: hsonSchema.toHson(),
+            ...(state.validation === undefined ? {} : { validation: state.validation }),
+            root: encode_hosted_root(clone_hson_graph_without_quids(state.root)),
+            ...(state.documentScopes === undefined ? (() => {
+              const captured = portable_quads(state, nextLedger, css !== undefined);
+              if (captured.css === undefined) return captured;
+              const normalized = canonical_flat_correspondence(state.root, captured.css, captured.quads);
+              return { css: normalized.css, ...(normalized.subjects.length ? { quads: normalized.subjects } : {}) };
+            })()
+              : (() => {
+                const captured = capture_document_scoped_library({ owner: state.identity, root: state.root,
+                  overlay: require_document_overlay(state.documentOverlay), issued: nextLedger, scopes: state.documentScopes,
+                  stylesheet: state.stylesheet!, identityEffects: [], initialStyles: [], steps: [], changed: false,
+                  effects: undefined, assertCurrent: candidateAuthority.assertCurrent });
+                const portable = normalize_document_scoped_library_subjects(captured);
+                return { documentContract: "scoped" as const, scopes: portable.scopes, css: portable.css };
+              })()),
+          }))),
+          ...(interactionAdds === undefined ? {} : { interactionAdds }),
+        }),
+      });
+      const buildTopology = (): HostedAggregateCommit => {
+        const hosted = require_hosted_state();
+        const registry = make_hosted_registry([...application, system_binding(nextSystem ?? interaction_state())]);
+        const result = make_hosted_topology_commit(hosted.fence, hosted.registry, registry, topology, prevRev);
+        nextRegistry = registry;
+        return result;
+      };
+      const commit: LiveMapAggregateCommit = Object.freeze({
+        kind: "aggregate", changed: true, prevRev, rev: prevRev + 1,
+        operations: Object.freeze([]), topology,
+      });
+      let publicationQueued = false;
+      const transition = transitionController.prepareAuthority({
+        commit,
+        assertManagementCurrent,
+        libraryModes: Object.freeze(prepared.map(({ state }) => state.mode)),
+        release: () => {
+          if (!publicationQueued) documentStateByAggregate.delete(commit);
+          preparedSystemRoots.delete(transition);
+          pendingHostedPublication.delete(transition);
+        },
+        baseStillCurrent: () => mapRevision === prevRev && identityGeneration === generation,
+        install: () => {
+          mapIdentityEpoch.install(nextLedger);
+          identityGeneration += 1;
+          libraryRegistry.add(prepared.map(({ state }) => { mark_quad_document_root(state.root, state.documentQuads); return state; }));
+          hostedRegistry = nextRegistry;
+          libraryRegistry.installBindings(application);
+          queries = nextQueries;
+          if (nextText !== undefined) documentText = nextText;
+          if (nextRegions !== undefined) documentRegions = nextRegions;
+          if (nextSystem !== undefined && nextSystemRoot !== undefined) {
+            systemState = nextSystem;
+            systemState.root = nextSystemRoot;
+          }
+          mapRevision = commit.rev;
+          documentStateByAggregate.set(commit, capture_observed_documents());
+        },
+        notify: (acceptedCommit) => {
+          publicationQueued = true;
+          enqueuePublication(() => {
+            try {
+              aggregateAcceptedTransitions += 1;
+              aggregatePublications += 1;
+              deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
+              publishAuthorityPosition(acceptedCommit.rev);
+            } finally { documentStateByAggregate.delete(acceptedCommit); }
+          });
+        },
+      });
+      // The transition controller diagnoses a stale revision before the remaining
+      // capture and management freshness checks.
+      try { candidateAuthority.assertCurrent(); }
+      catch (cause) { transitionController.discardAuthority(transition); throw cause; }
+      if (nextSystemRoot !== undefined) preparedSystemRoots.set(transition, nextSystemRoot);
+      if (executionOwner !== undefined && clientComposition === undefined) {
+        let hosted: HostedAggregateCommit | undefined;
+        pendingHostedPublication.set(transition, () => {
+          if (hosted === undefined) {
+            if (nextSystemRoot !== undefined && nextSystemRoot !== systemState?.root) encode_hosted_root(nextSystemRoot);
+            hosted = buildTopology();
+          }
+          return hosted;
+        });
+      }
+      return Object.freeze({ transition, identities: Object.freeze(prepared.map(({ state }) => state.identity)) });
+    }
+
+    function add_libraries(definitions: readonly LibraryAddition[], afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
+      beforeInstall?: () => void, parts: readonly (PartLibraryCandidate | undefined)[] = [],
+      interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"],
+      queryMembers: readonly AuthoredQueryMember[] = []): LiveMapAggregateCommit {
+      assert_uncomposed_mutation_allowed();
+      if (definitions.length === 0 && queryMembers.length === 0) return Object.freeze({
+        kind: "aggregate", changed: false, prevRev: mapRevision, rev: mapRevision, operations: Object.freeze([]),
+      });
+      const prepared = prepare_add_libraries(definitions, false, undefined, parts, interactionAdds, queryMembers);
+      // A source-derived candidate retains its original capture fence through all admission validation.
+      beforeInstall?.();
+      // Serialization may acquire exclusive management after the initial admission permission check.
+      assert_uncomposed_mutation_allowed();
+      return transitionController.acceptAuthority(prepared.transition, () =>
+        afterInstall?.(prepared.identities)).commit;
+    }
+
+    function add_client_local_libraries(definitions: readonly LibraryAddition[], afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
+      assertAcceptance?: () => void, interactionAdds?: LiveMapLibraryAddOperation["operation"]["interactionAdds"]): LiveMapAggregateCommit {
+      const prepared = prepare_add_libraries(definitions, true, undefined, [], interactionAdds);
+      try { assertAcceptance?.(); }
+      catch (cause) { transitionController.discardAuthority(prepared.transition); throw cause; }
+      return transitionController.acceptAuthority(prepared.transition, () =>
+        afterInstall?.(prepared.identities)).commit;
+    }
+
+    function use_library_schema(
+      libraryIdentity: LiveMapLibraryIdentity,
+      schema: HsonSchema,
+      expectedPreviousSchemaDigest?: string,
+    ): LiveMapAggregateCommit {
+      const state = require_library(libraryIdentity);
+      if (clientComposition !== undefined) {
+        if (clientComposition.projected.has(libraryIdentity)) {
+          throw new LiveMapTransitionError(
+            "LIVEMAP_MANAGED_MUTATION_REJECTED",
+            "Shared LiveMap Library Schema attachment requires Locus authority.",
+          );
+        }
+      } else transitionController.assertPublicMutationAllowed();
+      if (state.validation === PART_COLLECTION_VALIDATION) {
+        throw new TypeError("Part collections do not support supplemental Schema attachment.");
+      }
+      if (!(schema instanceof HsonSchemaHandle)) throw new TypeError("LiveMap Library Schema attachment requires a genuine HsonSchema.");
+      const family = state.mode === "document" ? "document" as const : "data" as const;
+      must_hson_schema_family(schema, family);
+      const current = state.hsonSchema;
+      if (current === undefined) throw new Error("LiveMap Library governing Schema is unavailable.");
+      const currentDigest = hson_schema_digest(current);
+      if (expectedPreviousSchemaDigest !== undefined && expectedPreviousSchemaDigest !== currentDigest) {
+        throw new Error("LiveMap Library Schema replay prior-contract digest is incompatible.");
+      }
+      const prevRev = mapRevision;
+      if (currentDigest === hson_schema_digest(schema)) {
+        return Object.freeze({ kind: "aggregate", changed: false, prevRev, rev: prevRev,
+          operations: Object.freeze([]) });
+      }
+      // Admission fixes even a family-top binding for this Library's lifetime.
+      // Reject before preparing a transition or touching graph/identity evidence.
+      throw new Error("LiveMap Library governing Schema is immutable after admission.");
+    }
+
+    function commit_stylesheet(libraryIdentity: LiveMapLibraryIdentity, operation: LiveMapCssOp): LiveMapAggregateCommit {
+      if (clientComposition === undefined) transitionController.assertPublicMutationAllowed();
+      else if (clientComposition.projected.has(libraryIdentity)) {
+        throw new Error("Projected document CSS requires authority authoring.");
+      }
+      const assertCurrent = capture_fence();
+      const normalized = canonical_portable_document_css_op(operation);
+      if (new TextEncoder().encode(JSON.stringify(normalized)).byteLength > HOSTED_MAX_SNAPSHOT_BYTES) {
+        throw new TypeError("Document CSS operation exceeds the snapshot bound.");
+      }
+      assertCurrent();
+      const prepared = prepare_authority_transition([{
+        target: aggregate_target(libraryIdentity, []), kind: "css", operation: normalized,
+      }]);
+      return transitionController.acceptAuthority(prepared).commit;
+    }
+
+    function maintained_recipe_coordinates() {
+      const recipes = new Map<LiveMapLibraryIdentity, DocumentRecipes>();
+      for (const identity of new Set([...documentText.keys(), ...documentRegions.keys()])) {
+        const state = require_library(identity);
+        const overlay = require_document_overlay(state.documentOverlay);
+        const text = documentText.get(identity) ?? [];
+        const ownerPath = (owner: string) => {
+          const path = overlay.pathForQuid(owner);
+          if (path === undefined) throw new Error("Maintained Part owner is unavailable during capture.");
+          return path;
+        };
+        recipes.set(identity, {
+          text: text.map(recipe => ({ ...recipe, owner: ownerPath(recipe.owner) })),
+          regions: (documentRegions.get(identity) ?? []).map(region => ({ ...region.recipe, path: ownerPath(region.owner) })),
+          ...(state.documentScopes === undefined ? {} : {
+            scopes: encode_document_scoped_quads(state.documentScopes, {
+              owner: identity, root: state.root, overlay, issued: mapIdentityEpoch.issued(),
+            }, []),
+          }),
+        });
+      }
+      return recipes;
+    }
+
+    function capture_scoped_library(state: LiveMapLibraryState, assertCurrent: () => void): PortableDocumentScopedLibrary {
+      if (state.documentScopes === undefined) throw new Error("Document lacks scoped capture evidence.");
+      return capture_document_scoped_library({ owner: state.identity, root: state.root,
+        overlay: require_document_overlay(state.documentOverlay), issued: mapIdentityEpoch.issued(),
+        scopes: state.documentScopes, stylesheet: stylesheet(state.identity), identityEffects: [], initialStyles: [], steps: [],
+        changed: false, effects: undefined, assertCurrent });
+    }
+
+    function capture_libraries_aggregate(): LiveMapSnapshot {
+      const checkCapture = capture_fence();
+      const hosted = portable_registry_state();
+      const systemState = interaction_state();
+      const recipes = maintained_recipe_coordinates();
+      const libraries = hosted.registry.libraries.map((entry) => {
+        const binding = hosted.byName.get(entry.name);
+        if (binding === undefined) throw new Error("Hosted registry binding is unavailable during aggregate capture.");
+        const state = binding.scope === "hson-internal"
+          ? (() => {
+            if (binding.identity !== systemState.identity) {
+              throw new Error("Hosted system-state binding is unavailable during aggregate capture.");
+            }
+            return systemState;
+          })()
+          : require_library(binding.identity as LiveMapLibraryIdentity);
+        const document = binding.scope === "hson-internal" ? undefined : require_library(binding.identity as LiveMapLibraryIdentity);
+        const captured = recipes.size > 0 && document?.documentScopes !== undefined
+          ? normalize_document_scoped_library_subjects(capture_scoped_library(document, checkCapture)) : undefined;
+        return Object.freeze({
+          name: entry.name,
+          mode: entry.mode,
+          schema: entry.schema,
+          schemaDigest: entry.schemaDigest,
+          root: encode_hosted_root(captured?.root ?? clone_hson_graph_without_quids(state.root)),
+          ...(captured !== undefined ? { scopes: captured.scopes, css: captured.css }
+            : document === undefined ? {} : portable_quads(document)),
+        });
+      });
+      const snapshot: LiveMapSnapshot = Object.freeze({
+        format: LIVEMAP_LIBRARIES_SNAPSHOT_FORMAT,
+        revision: mapRevision,
+        registry: hosted.registry,
+        registryDigest: hosted.registry.digest,
+        libraries: Object.freeze(libraries),
+      });
+      checkCapture();
+      assert_libraries_snapshot_bound(snapshot);
+      if (recipes.size > 0) capturedDocumentRecipes.set(snapshot, recipes);
+      capturedTopology.set(snapshot, { libraries: libraryRegistry.bindings().map(binding => binding.identity), queries: [...queries.values()].map(query => query.lifetime) });
+      return snapshot;
+    }
+
+    function capture_selected_libraries(names: readonly string[], includeSystem: boolean, scoped = false) {
+      const checkCapture = capture_fence();
+      const revision = mapRevision;
+      const authority = hostedFence;
+      const libraries = names.map((name) => {
+        const binding = libraryRegistry.namedBinding(name);
+        if (binding === undefined) {
+          throw new Error("Selected hosted Library is unavailable.");
+        }
+        const state = require_library(binding.identity as LiveMapLibraryIdentity);
+        if (scoped && state.documentScopes !== undefined) {
+          return Object.freeze({ name, ...capture_scoped_library(state, checkCapture) });
+        }
+        return Object.freeze({ name, root: clone_hson_graph_without_quids(state.root),
+          ...portable_quads(state) });
+      });
+      const system = includeSystem ? clone_hson_graph_without_quids(interaction_state().root) : null;
+      // The synchronous structural capture admits no policy or application callbacks.
+      if (mapRevision !== revision || hostedFence !== authority) {
+        throw new Error("Selected hosted authority changed during capture.");
+      }
+      checkCapture();
+      return Object.freeze({ authority, revision, libraries: Object.freeze(libraries), system });
+    }
+
+    function capture_selected_hosted(names: readonly string[], includeSystem: boolean, scoped = false,
+      projectSystem?: (root: HsonNode) => HsonNode) {
+      const { fence: authority } = require_hosted_state();
+      const { revision, libraries, system } = capture_selected_libraries(names, includeSystem, scoped);
+      return Object.freeze({ authority, revision,
+        libraries: Object.freeze(libraries.map(library => Object.freeze({
+          ...library, root: encode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES),
+        }))),
+        system: system === null ? null : encode_hosted_root(projectSystem === undefined ? system : projectSystem(system), HOSTED_MAX_SNAPSHOT_BYTES),
+      });
+    }
+
+    function restore_local_topology(
+      snapshot: LiveMapSnapshot,
+      afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
+      checkRestore = capture_fence(),
+      expectedQueries?: QueryRestoreEvidence,
+    ): PortableQuadRestoration {
+      if (clientComposition !== undefined) {
+        throw new Error("Client projection topology requires hosted synchronization.");
+      }
+      if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0
+        || snapshot.registryDigest !== snapshot.registry.digest
+        || snapshot.libraries.length !== snapshot.registry.libraries.length) {
+        throw new Error("LiveMap topology snapshot envelope is malformed.");
+      }
+      const hosted = portable_registry_state();
+      const systemState = interaction_state();
+      for (const binding of hosted.byName.values()) {
+        if (binding.validation !== PART_COLLECTION_VALIDATION) continue;
+        if (!snapshot.registry.libraries.some(entry => entry.name === binding.name)) {
+          assert_part_write(require_library(binding.identity), [], "topology restoration removing Library");
+        }
+      }
+      const candidates: Array<Readonly<{
+        state: LiveMapLibraryState;
+        prepared: ReturnType<typeof prepare_livemap_root>;
+        addressState: ReturnType<typeof reconstruct_quads>;
+        css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
+        newlyInstalled: boolean;
+        schema: QualifiedHsonSchema;
+        name: string;
+      }>> = [];
+      const reserved = new Set<string>();
+      const foreignPayloads = disposable_document_quad_payloads(snapshot.libraries.map(entry => own_document_quads(entry)));
+      const associations: PortableQuadRestoration["associations"][number][] = [];
+      const portableStylesheets = new Map<LiveMapLibraryIdentity, import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheetRecord>();
+      let systemRoot: HsonNode | undefined;
+      for (let index = 0; index < snapshot.registry.libraries.length; index += 1) {
+        const entry = snapshot.registry.libraries[index];
+        const encoded = snapshot.libraries[index];
+        if (entry === undefined || encoded === undefined || entry.name !== encoded.name
+          || entry.mode !== encoded.mode) {
+          throw new Error("LiveMap topology snapshot Library metadata is malformed.");
+        }
+        const schema = qualify_snapshot_schema(entry, encoded, "LiveMap topology snapshot Library metadata is malformed.");
+        const schemaDigest = hson_schema_digest(schema);
+        const validation = own_data_library_validation(entry);
+        const root = decode_hosted_root(encoded.root, HOSTED_MAX_SNAPSHOT_BYTES);
+        admit_portable_hson_node(root, "LiveMap topology snapshot");
+        const prepared = prepare_livemap_root(root, entry.mode === "document" ? "document" : "data");
+        if (prepared.mode !== entry.mode) throw new Error("LiveMap topology snapshot root mode disagrees with registry.");
+        const prior = hosted.byName.get(entry.name);
+        if (prior?.validation === PART_COLLECTION_VALIDATION) {
+          preserve_part_members(require_library(prior.identity), prepared, "topology restoration");
+        }
+        must_hson_schema_family(schema, entry.mode === "document" ? "document" : "data");
+        if (entry.scope === "hson-internal") validate_interaction_state_internal(prepared.root);
+        else must_hson_schema_root(schema, prepared.root);
+        validate_data_library(prepared.root, prepared.mode, validation);
+        if (entry.scope === "hson-internal") {
+          if (systemState.transportName !== entry.name
+            || hson_schema_digest(systemState.hsonSchema) !== schemaDigest || entry.mode !== "data-object") {
+            throw new Error("LiveMap topology snapshot system state is incompatible.");
+          }
+          systemRoot = seal_livemap_graph(prepared.root);
+        } else {
+          const old = hosted.byName.get(entry.name);
+          if (old?.validation !== undefined && old.validation !== validation) {
+            throw new Error("Restoration cannot remove an existing Part collection validation contract.");
+          }
+          const compatible = old !== undefined && old.scope === undefined
+            && old.mode === entry.mode && old.validation === validation && hson_schema_digest(old.schema) === schemaDigest;
+          if (old !== undefined && !compatible) {
+            throw new Error("Restoration cannot replace an established Library contract; its governing Schema is immutable after admission.");
+          }
+          const state = compatible
+            ? require_library(old.identity as LiveMapLibraryIdentity)
+            : make_livemap_library(prepared, schema, validation);
+          const correspondence: DocumentQuadCorrespondence[] = [];
+          const portableCss = prepared.mode === "document" ? decode_portable_document_stylesheet(encoded.css) : undefined;
+          const addressState = reconstruct_document(prepared, own_document_quads(encoded), portableCss, reserved, correspondence, foreignPayloads);
+          if (portableCss !== undefined) portableStylesheets.set(state.identity, portableCss);
+          associations.push(...correspondence.map(subject => Object.freeze({ ...subject, library: state.identity, libraryName: entry.name })));
+          candidates.push(Object.freeze({ name: entry.name, state, prepared, schema: state.hsonSchema!, newlyInstalled: !compatible,
+            addressState,
+            ...(entry.mode === "document" ? { css: addressState.stylesheet } : {}) }));
+        }
+      }
+      if (systemRoot === undefined) {
+        throw new Error("LiveMap topology snapshot omitted configured system state.");
+      }
+      validate_interaction_subjects(project_live_path(systemRoot, ["descriptors"]),
+        (name) => snapshot.registry.libraries.some((entry) => entry.name === name && entry.mode === "document"
+          && entry.scope === undefined));
+      encode_hosted_root(systemRoot);
+      const bindings: HostedRegistryBinding[] = candidates.map(({ name, state, schema }) => Object.freeze({
+        name, identity: state.identity, mode: state.mode, schema,
+        ...(state.validation === undefined ? {} : { validation: state.validation }),
+      }));
+      bindings.push(system_binding(systemState));
+      const registry = make_hosted_registry(bindings);
+      if (registry.digest !== snapshot.registry.digest
+        || registry.digest !== registry_from_entries(snapshot.registry.libraries).digest) {
+        throw new Error("LiveMap topology snapshot registry is inconsistent.");
+      }
+      const previousRevision = mapRevision;
+      const changedLibraries = Object.freeze(candidates
+        .filter(({ state, prepared, newlyInstalled, css }) => newlyInstalled || !canonical_graph_equal(state.root, prepared.root)
+          || (css !== undefined && !portable_document_stylesheet_equal(stylesheet(state.identity), css)))
+        .map(({ state }) => state.identity));
+      const nextQueries = evaluate_queries(queries, identity => candidates.find(({ state }) =>
+        state.identity === identity && state.mode !== "document" && state.validation === undefined)?.prepared.root,
+      undefined, expectedQueries);
+      // Portable restoration starts a fresh identity epoch. Existing shared
+      // records remain live; removed/replaced identities disappear from lookup.
+      checkRestore();
+      mapIdentityEpoch.replace(reserved);
+      identityGeneration += 1;
+      for (const { state, prepared, css, addressState } of candidates) {
+        Object.assign(state, {
+          root: prepared.root,
+          ...addressState,
+          projectedOverlay: prepared.projectedOverlay,
+          ...(css === undefined ? {} : { stylesheet: css }),
+        });
+      }
+      const restoredIdentities = new Set(candidates.map(({ state }) => state.identity));
+      for (const { identity } of libraryRegistry.all()) {
+        if (!restoredIdentities.has(identity)) release_library_subscriptions(identity);
+      }
+      libraryRegistry.replace(candidates.map(({ state }) => state));
+      systemState.root = systemRoot;
+      hostedRegistry = registry;
+      libraryRegistry.installBindings(bindings.filter(binding => binding.scope === undefined));
+      queries = nextQueries;
+      mapRevision = snapshot.revision;
+      for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
+      transitionController.invalidate();
+      const documents = capture_observed_documents();
+      const documentState: LiveMapAggregateRestore["documentState"] = identity => documents.get(identity);
+      publishInstalledPosition();
+      const restored = Object.freeze(candidates.map(({ state }) => state.identity));
+      const correspondence = Object.freeze({ associations: Object.freeze(associations), assertCurrent: capture_fence() });
+      portableRestorations.set(correspondence, portableStylesheets);
+      afterTopologyInstall?.(restored);
+      const event = Object.freeze({ previousRevision, revision: snapshot.revision, libraries: restored,
+        changedLibraries, documentState, continuity: "new-epoch" as const });
+      enqueuePublication(() => {
+        deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
+        publishAuthorityPosition(event.revision);
+      });
+      return correspondence;
+    }
+
+    function restore_libraries_aggregate(
+      snapshot: LiveMapSnapshot,
+      afterTopologyInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void,
+      currentTopologyOnly = false,
+      expectedQueries?: QueryRestoreEvidence,
+    ): PortableQuadRestoration {
+      const position = capture_fence(), generation = transitionController.generation;
+      const owner = transitionController.managedExecutionOwner();
+      const grant = owner === undefined ? transitionController.captureManagementPosition()
+        : transitionController.captureManagementFence(owner);
+      const checkRestore = () => {
+        position(); grant?.();
+        assert_uncomposed_mutation_allowed();
+        transitionController.assertLocalIdentityAllowed();
+        if (generation !== transitionController.generation) throw new Error("Restoration authority changed during preparation.");
+      };
+      checkRestore();
+      const captured = capturedTopology.get(snapshot);
+      const configuredRecipes = capturedDocumentRecipes.get(snapshot) ?? maintained_recipe_coordinates();
+      const scopedRestore = configuredRecipes.size > 0;
+      const hosted = portable_registry_state();
+      const systemState = interaction_state();
+      snapshot = own_libraries_snapshot(snapshot, scopedRestore);
+      checkRestore();
+      assert_full_hosted_registry(snapshot.registry.libraries);
+      for (const entry of snapshot.registry.libraries) {
+        const binding = hosted.byName.get(entry.name);
+        if (binding === undefined || binding.scope === "hson-internal") continue;
+        // Topology restoration checks immutable Part members before binding compatibility.
+        if (binding.validation === PART_COLLECTION_VALIDATION) continue;
+        const established = hson_schema_state(binding.schema);
+        if (entry.schema !== established.source && established.digest !== hson_schema_source_digest(entry.schema)) {
+          throw new Error("Restoration cannot replace an established Library contract; its governing Schema is immutable after admission.");
+        }
+      }
+      if ((currentTopologyOnly && snapshot.registry.digest !== hosted.registry.digest)
+        || captured?.libraries.some(identity => libraryRegistry.binding(identity) === undefined)) {
+        throw new Error("LiveMap restore requires the current Library topology; install a different capture in a fresh map.");
+      }
+      if (captured?.queries.some(lifetime => retiredQueryLifetimes.has(lifetime))) {
+        throw new Error("LiveMap restore requires current captured Query lifetimes.");
+      }
+      if (snapshot.registry.digest !== hosted.registry.digest) {
+        if (scopedRestore) throw new Error("Maintained Part restoration requires compatible Library topology.");
+        return restore_local_topology(snapshot, afterTopologyInstall, checkRestore, expectedQueries);
+      }
+      if (snapshot.format !== LIVEMAP_LIBRARIES_SNAPSHOT_FORMAT
+        || snapshot.registryDigest !== hosted.registry.digest
+        || snapshot.registry.digest !== hosted.registry.digest
+        || registry_from_entries(snapshot.registry.libraries, hosted.byName).digest !== hosted.registry.digest) {
+        throw new Error("Hosted aggregate snapshot registry is incompatible with this LiveMap.");
+      }
+      if (!Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0
+        || snapshot.libraries.length !== hosted.registry.libraries.length) {
+        throw new Error("Hosted aggregate snapshot envelope is malformed.");
+      }
+
+      const candidates: Array<Readonly<{
+        library: LiveMapLibraryState;
+        root: HsonNode;
+        mode: LiveMapLibraryState["mode"];
+        css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
+        documentQuads?: DocumentQuadBindings;
+        documentScopes?: LiveMapLibraryState["documentScopes"];
+        portable?: PortableDocumentScopedLibrary;
+        documentOverlay?: import("./livemap.document.identity.js").LiveMapDocumentIdentityOverlay;
+        projectedOverlay?: LiveMapProjectedIdentityOverlay;
+      }>> = [];
+      const reserved = new Set<string>();
+      const foreignPayloads = new Set([...disposable_document_quad_payloads(snapshot.libraries.map(entry => own_document_quads(entry))),
+        ...snapshot.libraries.flatMap(entry => entry.scopes?.subjects.map(subject => subject.name.slice(1)) ?? [])]);
+      const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: checkRestore };
+      const previousIssued = enumerate_livemap_issued_quids(mapIdentityEpoch.issued());
+      const associations: PortableQuadRestoration["associations"][number][] = [];
+      const portableStylesheets = new Map<LiveMapLibraryIdentity, import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheetRecord>();
+      let systemCandidate: Readonly<{
+        state: LiveMapSystemState;
+        root: HsonNode;
+      }> | undefined;
+      for (let index = 0; index < snapshot.libraries.length; index += 1) {
+        const encoded = snapshot.libraries[index];
+        const entry = hosted.registry.libraries[index];
+        if (encoded === undefined || entry === undefined
+          || encoded.name !== entry.name || encoded.mode !== entry.mode
+          || encoded.schemaDigest !== entry.schemaDigest
+          || (encoded.schema !== entry.schema && hson_schema_source_digest(encoded.schema) !== entry.schemaDigest)) {
+          throw new Error("Hosted aggregate snapshot Library metadata disagrees with its registry.");
+        }
+        const binding = hosted.byName.get(entry.name);
+        if (binding === undefined) throw new Error("Hosted aggregate snapshot Library binding is unavailable.");
+        const root = decode_hosted_root(encoded.root, HOSTED_MAX_SNAPSHOT_BYTES);
+        admit_portable_hson_node(root, "LiveMap Libraries snapshot");
+        const prepared = prepare_livemap_root(root, entry.mode === "document" ? "document" : "data");
+        if (prepared.mode !== entry.mode) throw new Error("Hosted aggregate snapshot root mode disagrees with its registry.");
+        if (binding.scope !== "hson-internal") preserve_part_members(require_library(binding.identity), prepared, "snapshot restoration");
+        if (binding.scope === "hson-internal") validate_interaction_state_internal(prepared.root);
+        else must_hson_schema_root(binding.schema, prepared.root);
+        validate_data_library(prepared.root, prepared.mode, binding.validation);
+        if (entry.scope === "hson-internal") {
+          if (binding.identity !== systemState.identity
+            || prepared.mode === "document" || (prepared.projectedOverlay?.size ?? 0) !== 0) {
+            throw new Error("Hosted aggregate snapshot system state is incompatible.");
+          }
+          systemCandidate = Object.freeze({
+            state: systemState,
+            root: seal_livemap_graph(prepared.root),
+          });
+          continue;
+        }
+        const library = require_library(binding.identity as LiveMapLibraryIdentity);
+        const correspondence: DocumentQuadCorrespondence[] = [];
+        const scopeInput = own_document_scopes(encoded);
+        if (scopeInput === undefined && library.documentScopes !== undefined) {
+          throw new Error("Scoped restoration requires complete scoped evidence.");
+        }
+        const portable = scopeInput === undefined ? undefined : qualify_document_scoped_companions(prepared.root, scopeInput, encoded.css);
+        const local = portable === undefined ? undefined : reconstruct_prepared_scoped_library(library, prepared, portable,
+          scopedAuthority, make_livemap_issued_quid_ledger([...previousIssued, ...reserved]), foreignPayloads);
+        const portableCss = prepared.mode === "document" ? decode_portable_document_stylesheet(encoded.css) : undefined;
+        const addressState = local === undefined
+          ? reconstruct_document(prepared, own_document_quads(encoded), portableCss, reserved, correspondence, foreignPayloads)
+          : { documentOverlay: local.overlay, documentQuads: scoped_aliases(local), stylesheet: local.stylesheet };
+        if (local !== undefined) for (const quid of livemap_document_identity_quids(local.overlay)) reserved.add(quid);
+        if (portableCss !== undefined) portableStylesheets.set(library.identity, portableCss);
+        associations.push(...correspondence.map(subject => Object.freeze({ ...subject, library: library.identity, libraryName: entry.name })));
+        candidates.push(Object.freeze({
+          library,
+          root: local?.root ?? prepared.root,
+          mode: prepared.mode,
+          ...(prepared.mode === "document" ? { css: addressState.stylesheet } : {}),
+          ...addressState,
+          ...(local === undefined ? {} : { documentScopes: local.scopes, portable }),
+          projectedOverlay: prepared.projectedOverlay,
+        }));
+      }
+      const candidateStates = candidates.map((candidate) => ({
+        ...candidate.library,
+        root: candidate.root,
+        mode: candidate.mode,
+        documentOverlay: candidate.documentOverlay,
+        documentQuads: candidate.documentQuads,
+        projectedOverlay: candidate.projectedOverlay,
+        ...(candidate.css === undefined ? {} : { stylesheet: candidate.css }),
+      }));
+      if (systemCandidate !== undefined) {
+        validate_interaction_subjects(project_live_path(systemCandidate.root, ["descriptors"]),
+          (name) => hosted.registry.libraries.some((entry) => entry.name === name && entry.mode === "document"
+            && entry.scope === undefined));
+      }
+      const active = aggregate_quid_locations(candidateStates);
+      for (const quid of active.keys()) {
+        if (!reserved.has(quid)) {
+          throw new Error("Hosted aggregate snapshot active QUID is absent from its issued ledger.");
+        }
+      }
+
+      // All fallible decoding, compilation, Schema, mode, identity, and bound checks
+      // are complete before this single installation section begins.
+      const previousRevision = mapRevision;
+      const changedLibraries = Object.freeze(candidates
+        .filter((candidate) => !canonical_graph_equal(candidate.library.root, candidate.root)
+          || (candidate.documentOverlay !== undefined && !livemap_document_identity_overlay_equal(
+            require_document_overlay(candidate.library.documentOverlay), candidate.documentOverlay))
+          || (candidate.css !== undefined && !portable_document_stylesheet_equal(stylesheet(candidate.library.identity), candidate.css)))
+        .map((candidate) => candidate.library.identity));
+      if (systemCandidate === undefined) {
+        throw new Error("Hosted aggregate snapshot omitted configured transactional system state.");
+      }
+      encode_hosted_root(systemCandidate.root);
+      const nextQueries = evaluate_queries(queries, identity => candidates.find(({ library }) =>
+        library.identity === identity && library.mode !== "document" && library.validation === undefined)?.root,
+      undefined, expectedQueries);
+      const restoredText = new Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]>();
+      const restoredRegions = new Map<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]>();
+      if (configuredRecipes.size > 0) {
+        const roots = new Map(candidates.map(candidate => [candidate.library.identity, candidate.root]));
+        const read = candidate_maintained_reader!(nextQueries, identity => roots.get(identity));
+        const descriptors = interaction_descriptors_from_root(project_live_path(systemCandidate.root, [])!);
+        const readPart = (collection: string, member: string) => {
+          const binding = hosted.byName.get(collection);
+          const root = binding?.validation === PART_COLLECTION_VALIDATION ? roots.get(binding.identity as LiveMapLibraryIdentity) : undefined;
+          const selected = root === undefined ? undefined : read_admitted_part_member(project_live_path(root, [member]), member);
+          if (selected === undefined) throw new Error(`Restored Part ${collection}/${member} is unavailable.`);
+          return selected;
+        };
+        for (const [identity, recipes] of configuredRecipes) {
+          const candidate = candidates.find(item => item.library.identity === identity);
+          if (candidate?.documentOverlay === undefined || candidate.portable === undefined) {
+            throw new Error("Restored maintained Part requires complete scoped material.");
+          }
+          if (recipes.scopes === undefined) throw new Error("Configured maintained Part scope is unavailable.");
+          if (recipes.text.length > 0) {
+            verify_restored_part_scopes(recipes.text.map(recipe => recipe.owner), recipes.scopes, candidate.portable.scopes, true);
+            restoredText.set(identity, attach_maintained_document_text(recipes.text, candidate.root, candidate.documentOverlay, read));
+          }
+          if (recipes.regions.length > 0) {
+            verify_restored_part_scopes(recipes.regions.map(recipe => recipe.path), recipes.scopes, candidate.portable.scopes, false);
+            restoredRegions.set(identity, attach_maintained_document_regions(
+              recipes.regions, candidate.root, candidate.documentOverlay, readPart, read,
+              { name: hosted.byIdentity.get(identity)!.name, document: candidate.portable, descriptors }));
+          }
+        }
+        assert_region_budget!(restoredRegions);
+      }
+      checkRestore();
+      for (const candidate of candidates) {
+        Object.assign(candidate.library, {
+          root: candidate.root,
+          documentOverlay: candidate.documentOverlay,
+          documentQuads: candidate.documentQuads,
+          documentScopes: candidate.documentScopes,
+          projectedOverlay: candidate.projectedOverlay,
+          ...(candidate.css === undefined ? {} : { stylesheet: candidate.css }),
+        });
+      }
+      systemCandidate.state.root = systemCandidate.root;
+      mapIdentityEpoch.replace(reserved);
+      identityGeneration += 1;
+      queries = nextQueries;
+      documentText = restoredText;
+      documentRegions = restoredRegions;
+      mapRevision = snapshot.revision;
+      transitionController.invalidate();
+      for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
+      const documents = capture_observed_documents();
+      const documentState: LiveMapAggregateRestore["documentState"] = identity => documents.get(identity);
+      publishInstalledPosition();
+      // A hosted recovery snapshot is an atomic replacement boundary, not a
+      // fabricated operation commit.  Selected document libraries use this to
+      // deliver their normal in-place snapshot observation to Document observers while
+      // retained data/document handles continue to resolve through the same
+      // stable library records above.
+      const restored = Object.freeze(libraryRegistry.all().map((library) => library.identity));
+      const correspondence = Object.freeze({ associations: Object.freeze(associations), assertCurrent: capture_fence() });
+      portableRestorations.set(correspondence, portableStylesheets);
+      const event = Object.freeze({
+        previousRevision,
+        revision: snapshot.revision,
+        libraries: restored,
+        changedLibraries, documentState,
+        continuity: "new-epoch" as const,
+      });
+      enqueuePublication(() => {
+        deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
+        publishAuthorityPosition(event.revision);
+      });
+      return correspondence;
+    }
+
+    const editableAuthority: InternalLiveMapAggregateAuthority = {
+      ...receivingAuthority,
+      systemState: (key) => systemState?.key === key ? systemState.identity : undefined,
+      systemTarget: aggregate_system_target,
+      configureLibraries: configure_libraries,
+      admit: add_libraries,
+      addOwnedLibraries: (definitions, afterInstall, beforeInstall, interactionAdds, queryMembers) =>
+        add_libraries(definitions, afterInstall, beforeInstall, definitions.map(own_part_candidate), interactionAdds, queryMembers),
+      addClientLocalLibraries: add_client_local_libraries,
+      assertPublicMutationAllowed: () => transitionController.runUnmanaged(assert_uncomposed_mutation_allowed),
+      captureFence: capture_fence,
+      captureAdmissionFence: () => {
+        const position = capture_fence(), generation = transitionController.generation;
+        const management = transitionController.captureManagementPosition();
+        return () => {
+          position(); management();
+          if (generation !== transitionController.generation) throw new Error("LiveMap admission obligations changed.");
+        };
+      },
+      captureDocumentSsr: (identity, demanded) => {
+        const assertCurrent = capture_fence(), state = require_library(identity);
+        if (state.mode !== "document") throw new Error("SSR subject capture requires a document Library.");
+        if (state.documentScopes !== undefined) throw new Error("Scoped document SSR remains inactive.");
+        const overlay = require_document_overlay(state.documentOverlay);
+        const quads = project_document_correspondence(state.root, overlay, state.documentQuads,
+          mapIdentityEpoch.issued(), demanded);
+        const correspondence: DocumentQuadCorrespondence[] = (quads ?? []).map(entry => {
+          const quid = overlay.quidAtPath(entry.path);
+          if (quid === undefined || !mapIdentityEpoch.issued().has(quid)) throw new Error("SSR subject requires active owner issuance.");
+          return Object.freeze({ name: entry.name, path: entry.path, quid, disposition: document_quad_disposition(entry) });
+        });
+        const root = clone_hson_graph_without_quids(state.root);
+        const authoredCss = encode_portable_document_stylesheet(stylesheet(identity));
+        const css = document_css_mentions_subject_identity(authoredCss)
+          ? translate_document_css_identities(authoredCss, "outbound", { associations: correspondence, assertCurrent })
+          : authoredCss;
+        assertCurrent();
+        return Object.freeze({ revision: mapRevision, root, css,
+          ...(quads === undefined ? {} : { quads }), correspondence: Object.freeze(correspondence) });
+      },
+      documentQuad: (identity: LiveMapLibraryIdentity, name: string | undefined, quid: string | undefined) => {
+        const state = require_library(identity);
+        return resolve_document_quad(state.root, require_document_overlay(state.documentOverlay), state.documentQuads, name, quid);
+      },
+      projectDocumentCorrespondence: (identity, quids) => {
+        const check = capture_fence(), state = require_library(identity);
+        if (state.mode !== "document") throw new Error("Correspondence requires a document Library.");
+        const result = project_document_correspondence(state.root, require_document_overlay(state.documentOverlay),
+          state.documentQuads, mapIdentityEpoch.issued(), quids);
+        check();
+        return result;
+      },
+      prepareAddOwnedLibrariesManaged: (owner, definitions, assertEntryCurrent, interactionAdds, queryMembers) => {
+        const assertManagedEntryCurrent = capture_managed_restoration_fence(owner);
+        const assertCurrent = () => { assertEntryCurrent?.(); assertManagedEntryCurrent(); };
+        assertCurrent();
+        return transitionController.runManaged(owner, () => prepare_add_libraries(definitions, false, assertCurrent,
+          definitions.map(own_part_candidate), interactionAdds, queryMembers));
+      },
+      prepareAddLibrariesManaged: (owner, definitions, assertEntryCurrent) => {
+        const assertManagedEntryCurrent = capture_managed_restoration_fence(owner);
+        const assertCurrent = () => { assertEntryCurrent?.(); assertManagedEntryCurrent(); };
+        assertCurrent();
+        return transitionController.runManaged(owner, () => prepare_add_libraries(definitions, false, assertCurrent));
+      },
+      useLibrarySchema: use_library_schema,
+      librarySchema: (library) => {
+        const schema = require_library(library).hsonSchema;
+        if (schema === undefined) throw new Error("LiveMap Library governing Schema is unavailable.");
+        return nominal_hson_schema(schema);
+      },
+      documentAuthority: (identity) => {
+        if (require_library(identity).mode !== "document") throw new Error("Document authority requires a document Library.");
+        return clientComposition !== undefined && !clientComposition.projected.has(identity) ? undefined : documentAuthorityFence;
+      },
+      setInitialHostedAuthority: (authority, owner) => {
+        if (owner === undefined) transitionController.assertPublicMutationAllowed();
+        else transitionController.runManaged(owner, transitionController.assertPublicMutationAllowed);
+        const hosted = require_hosted_state();
+        if (mapRevision !== 0 || typeof authority.logicalMapId !== "string" || !authority.logicalMapId
+          || typeof authority.incarnationId !== "string" || !authority.incarnationId) {
+          throw new Error("A hosted authority identity may be set only before its first transition.");
+        }
+        transitionController.invalidate();
+        const sameAuthority = hosted.fence.logicalMapId === authority.logicalMapId && hosted.fence.incarnationId === authority.incarnationId;
+        if (!sameAuthority) documentAuthorityFence = Object.freeze({ ...authority });
+        hostedFence = Object.freeze({ ...authority });
+        authorityInstallation += 1;
+        const documents = capture_observed_documents();
+        const documentState: LiveMapAggregateRestore["documentState"] = identity => documents.get(identity);
+        const continuity = sameAuthority ? "same-epoch" as const : "new-epoch" as const;
+        const event = Object.freeze({ previousRevision: mapRevision, revision: mapRevision,
+          libraries: Object.freeze(libraryRegistry.all().map((library) => library.identity)),
+          changedLibraries: Object.freeze([]), documentState, continuity });
+        publishInstalledPosition();
+        enqueuePublication(() => {
+          deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
+          publishAuthorityPosition(event.revision);
+        });
+      },
+      captureSelectedLibraries: capture_selected_libraries,
+      captureSelectedHosted: capture_selected_hosted,
+      extendClientProjectionManaged: (owner, names, expectedDigest) => transitionController.runManaged(owner, () => {
+        const composition = clientComposition;
+        const hosted = require_hosted_state();
+        if (composition === undefined || clientManagementOwner !== owner) {
+          throw new Error("Client projection topology requires Echo management.");
+        }
+        const bindings = new Map(composition.bindings);
+        const projected = new Set(composition.projected);
+        for (const name of names) {
+          if (bindings.has(name)) throw new Error("Client projection already owns the Library.");
+          const binding = hosted.byName.get(name);
+          if (binding === undefined || binding.scope === "hson-internal") {
+            throw new Error("Client projection topology is unavailable.");
+          }
+          bindings.set(name, binding);
+          projected.add(binding.identity as LiveMapLibraryIdentity);
+        }
+        const application = [...bindings.values()].filter((binding) => binding.scope !== "hson-internal")
+          .sort((a, b) => a.name.localeCompare(b.name));
+        const system = [...bindings.values()].filter((binding) => binding.scope === "hson-internal");
+        const registry = make_hosted_registry([...application, ...system]);
+        if (registry.digest !== expectedDigest) throw new Error("Client projection registry digest is incompatible.");
+        for (const name of names) {
+          const binding = bindings.get(name);
+          if (binding !== undefined) projectedCaptureContinuity.set(binding.identity as LiveMapLibraryIdentity, Object.freeze({}));
+        }
+        clientComposition = Object.freeze({ ...composition, registry, projected, bindings });
+      }),
+      prepareClientProjectionSystemManaged: (owner, root, newSharedDocuments) => transitionController.runManaged(owner, () => {
+        if (clientComposition === undefined || clientManagementOwner !== owner) {
+          throw new Error("Client projected system state is unavailable.");
+        }
+        admit_portable_hson_node(root, "Client projected system root");
+        const prepared = prepare_livemap_root(root, "data");
+        if (prepared.mode !== "data-object") throw new Error("Client projected system root mode is incompatible.");
+        const descriptors = validate_interaction_state_internal(prepared.root);
+        const hosted = require_hosted_state();
+        const classify = (name: string): "shared" | "local" | undefined => {
+          const binding = hosted.byName.get(name);
+          if (binding?.mode !== "document" || binding.scope !== undefined) return undefined;
+          return clientComposition?.bindings.has(name) ? "shared" : "local";
+        };
+        const local = partition_interaction_descriptors(
+          interaction_descriptors_from_graph(interaction_state().root), classify).local;
+        const projectedDocuments = new Set([...clientComposition.bindings.values()]
+          .filter((binding) => binding.mode === "document").map((binding) => binding.name));
+        for (const name of newSharedDocuments) projectedDocuments.add(name);
+        const incoming = partition_interaction_descriptors(descriptors, (name) =>
+          projectedDocuments.has(name) ? "shared" : undefined);
+        const merged = merge_interaction_descriptors(incoming.shared, local);
+        const composedValue = ordered_projected_object([["descriptors", merged]]);
+        const composedRoot = seal_livemap_graph(projected_value_to_hson_root(composedValue));
+        validate_interaction_state_internal(composedRoot);
+        encode_hosted_root(composedRoot);
+        return () => { interaction_state().root = composedRoot; };
+      }),
+      captureLibraries: capture_libraries_aggregate,
+      commitStylesheet: commit_stylesheet,
+      restoreLibraries: (snapshot, afterTopologyInstall, currentTopologyOnly, expectedQueries) => transitionController.runUnmanaged(
+        () => restore_libraries_aggregate(snapshot, afterTopologyInstall, currentTopologyOnly, expectedQueries)),
+      restorePortableLibraries: (snapshot) => restore_libraries_aggregate(snapshot),
+      restorePortableLibrariesWithCorrespondence: (snapshot) => {
+        return restore_libraries_aggregate(snapshot);
+      },
+      assertPortableDocumentHandoff: (candidate) => {
+        if (!portableHandoffs.has(candidate)) throw new Error("Portable handoff candidate belongs to another Library authority.");
+        candidate.assertCurrent();
+      },
+      preparePortableDocumentHandoff: (identity, restoration) => {
+        // The installation capability proves completeness, including disposable
+        // subjects that deliberately have no retained authored QUAD registration.
+        if (!portableRestorations.has(restoration)) throw new Error("Portable correspondence belongs to another restoring authority.");
+        restoration.assertCurrent();
+        transitionController.assertPublicMutationAllowed();
+        if (clientComposition !== undefined) throw new Error("Portable document handoff requires an ordinary local Library.");
+        const state = require_library(identity), binding = libraryRegistry.binding(identity);
+        if (state.mode !== "document" || binding === undefined) throw new Error("Portable handoff requires the selected document Library.");
+        const overlay = require_document_overlay(state.documentOverlay);
+        const associations = restoration.associations.filter(entry => entry.library === identity);
+        const entries = associations.map((entry): PortableDocumentQuads[number] => {
+          const currentPath = overlay.pathForQuid(entry.quid);
+          if (entry.libraryName !== binding.name || overlay.quidAtPath(entry.path) !== entry.quid
+            || currentPath === undefined || !document_path_equal(currentPath, entry.path)
+            || !mapIdentityEpoch.issued().has(entry.quid)
+            || !is_ordinary_element_node(resolve_document_path(state.root, "document", entry.path))) {
+            throw new Error("Portable handoff subject does not match its owning Library and exact path.");
+          }
+          const authored = resolve_document_quad(state.root, overlay, state.documentQuads, entry.name, undefined);
+          if (entry.disposition === "authored" ? authored?.quid !== entry.quid
+            : entry.disposition !== "disposable" || authored !== undefined || state.documentQuads?.byQuid.has(entry.quid)) {
+            throw new Error("Portable handoff disposition conflicts with authored Library associations.");
+          }
+          return entry.disposition === "disposable"
+            ? { name: entry.name, path: entry.path, disposition: "disposable" }
+            : { name: entry.name, path: entry.path };
+        });
+        const quads = entries.length === 0 ? undefined : decode_document_quads(entries, state.root, "document");
+        const portable = portableRestorations.get(restoration)?.get(identity);
+        if (portable === undefined) throw new Error("Portable restoration stylesheet evidence is unavailable.");
+        const translated = document_css_mentions_subject_identity(portable)
+          ? translate_document_css_identities(portable, "inbound", { associations, assertCurrent: restoration.assertCurrent }, true)
+          : portable;
+        if (!portable_document_stylesheet_equal(stylesheet(identity), decode_portable_document_stylesheet(translated))) {
+          throw new Error("Portable restoration CSS evidence disagrees with the current receiving Library.");
+        }
+        const portableCss = render_portable_document_stylesheet_carriers(decode_portable_document_stylesheet(portable));
+        const receivingCss = render_portable_document_stylesheet_carriers(decode_portable_document_stylesheet(translated));
+        restoration.assertCurrent();
+        let check = capture_fence(), accepted = false;
+        const root = state.root;
+        const candidate: PortableDocumentHandoff = Object.freeze({ owner: aggregateAuthority, library: identity, libraryName: binding.name,
+          quads, portableCss, receivingCss, assertCurrent: () => check(),
+          acceptCss: () => {
+            check();
+            if (accepted) return;
+            const before = mapRevision, generation = identityGeneration, authority = hostedFence, registry = hostedRegistry;
+            const commit = commit_stylesheet(identity, { domain: "css", kind: "replace", stylesheet: translated });
+            // Publication can reenter. Only this exact accepted CSS transition
+            // earns a new fence; any other graph/identity/authority change rejects.
+            if (mapRevision !== commit.rev || commit.prevRev !== before || identityGeneration !== generation
+              || hostedFence !== authority || hostedRegistry !== registry || state.root !== root || state.documentOverlay !== overlay
+              || !portable_document_stylesheet_equal(stylesheet(identity), decode_portable_document_stylesheet(translated))) {
+              throw new Error("Receiving authority changed during portable CSS acceptance.");
+            }
+            accepted = true;
+            check = capture_fence();
+          },
+        });
+        portableHandoffs.add(candidate);
+        return candidate;
+      },
+      prepareReceivingTopology: owner => {
+        if (receivingObservers.size === 0 || clientComposition === undefined) return undefined;
+        const checkGrant = transitionController.captureManagementFence(owner);
+        const original = clientComposition, generation = transitionController.generation, identity = identityGeneration;
+        const before = receiving_position(original);
+        const sharedDescriptors = (composition: NonNullable<typeof clientComposition>) => systemState === undefined ? []
+          : partition_interaction_descriptors(interaction_descriptors_from_graph(systemState.root), name =>
+            composition.bindings.has(name) ? "shared" : "local").shared;
+        const beforeDescriptors = sharedDescriptors(original);
+        return names => {
+          // Complete only the immediately following additive installation, before
+          // the existing aggregate observers receive its commit.
+          const composition = clientComposition;
+          if (composition === undefined || mapRevision !== before.mapRevision + 1
+            || generation + 1 !== transitionController.generation || identity + 1 !== identityGeneration
+            || original.authority !== composition.authority || original.revision !== composition.revision
+            || composition.bindings.size !== original.bindings.size + names.length
+            || [...original.bindings].some(([name, binding]) => composition.bindings.get(name) !== binding)) return undefined;
+          try { checkGrant(); } catch { return undefined; }
+          const documents = names.flatMap(name => {
+            const binding = composition.bindings.get(name);
+            return binding?.mode !== "document" ? [] : [Object.freeze({
+              after: receiving_document_version(binding), graph: Object.freeze([]), css: Object.freeze([]), reset: true as const,
+            })];
+          });
+          const after = sharedDescriptors(composition);
+          const events = ordered_projected_value_equal(ordered_projected_array(beforeDescriptors), ordered_projected_array(after))
+            ? undefined : Object.freeze({ before: Object.freeze(beforeDescriptors), after: Object.freeze(after) });
+          const token: ReceivingTopologyToken = Object.freeze({});
+          receivingTopologies.set(token, Object.freeze({ before, documents, events,
+            assertCurrent: capture_managed_restoration_fence(owner) }));
+          return token;
+        };
+      },
+      currentLocalDocument: identity => {
+        const document = local_document_version(identity);
+        if (document === undefined) return undefined;
+        return { position: local_document_position(identity), document,
+          dispatchRevision: localDocumentObservers.get(identity)?.dispatchRevision ?? mapRevision };
+      },
+      observeLocalDocument: (identity, receive) => {
+        if (localDocumentObservers.has(identity) || local_document_version(identity) === undefined) {
+          throw new Error("Local Document realization authority is unavailable.");
+        }
+        const observer = { receive, dispatchRevision: mapRevision };
+        localDocumentObservers.set(identity, observer);
+        const restore = (event: LiveMapAggregateRestore): void => {
+          if (!event.libraries.includes(identity) || mapRevision !== event.revision) return;
+          const after = local_document_version(identity);
+          if (after === undefined) return;
+          observer.dispatchRevision = event.revision;
+          prepare_local_document_publication(identity, { after, reset: true, graph: [], css: [] },
+            local_document_position(identity, event.previousRevision), event.revision, "cut", undefined,
+            local_document_events(after.binding.name), observer)();
+        };
+        const offRestore = subscribe(aggregateRestoreObservers, restore, identity);
+        return () => {
+          offRestore();
+          if (localDocumentObservers.get(identity) === observer) localDocumentObservers.delete(identity);
+        };
+      },
+      target: aggregate_target,
+      root: (identity) => {
+        const library = require_library(identity);
+        if (library.validation !== PART_COLLECTION_VALIDATION) return library.root;
+        const assertCurrent = capture_fence();
+        // Internal observations cannot hand out writable installed Part storage.
+        const root = clone_live_root(library.root);
+        assertCurrent();
+        return root;
+      },
+      projectData: project_installed_data,
+      dataKind: (identity, path) => kind_live_path(installed_data_root(identity), must_live_path(path)),
+      dataKeys: (identity, path) => keys_live_path(installed_data_root(identity), must_live_path(path)),
+      dataArrayRange: (identity, path, bounds) => snap_live_array_range(installed_data_root(identity), must_live_path(path), bounds),
+      dataLength: (identity, path) => length_live_path(installed_data_root(identity), must_live_path(path)),
+      documentOverlay: (library) => {
+        const overlay = require_library(library).documentOverlay;
+        if (overlay === undefined) throw new Error("Selected LiveMap library is not a document library.");
+        return overlay;
+      },
+      projectedOverlay: (library) => {
+        const overlay = require_library(library).projectedOverlay;
+        if (overlay === undefined) throw new Error("Selected LiveMap library is not a data library.");
+        return overlay;
+      },
+      documentCaptureContinuity: (library) => projectedCaptureContinuity.get(require_library(library).identity),
+      identityEpoch: () => mapIdentityEpoch,
+      acquireLocalDocumentIdentity: acquire_local_document_identity,
+      acquireLocalProjectedIdentity: acquire_local_projected_identity,
+      snap: aggregate_snap,
+      handle: make_internal_path_authority,
+      resolveQuid: (quid) => aggregate_quid_locations(libraryRegistry.all()).get(quid),
+      prepare: prepare_authority_transition,
+      previewMaintained: (members, pending) => preview_maintained_values(members, queries, pending, query_data_identity, query_data_root),
+      maintainedCoordinates: name => {
+        const binding = libraryRegistry.namedBinding(name);
+        if (binding === undefined) return undefined;
+        const text = documentText.get(binding.identity);
+        const regions = documentRegions.get(binding.identity);
+        if (text === undefined && regions === undefined) return undefined;
+        const overlay = require_document_overlay(require_library(binding.identity).documentOverlay);
+        return Object.freeze({
+          text: Object.freeze(text?.map(recipe => recipe.path) ?? []),
+          regions: Object.freeze(regions?.map(region => {
+            const path = overlay.pathForQuid(region.owner);
+            if (path === undefined) throw new Error("Maintained Part owner is unavailable during cut.");
+            return path;
+          }) ?? []),
+        });
+      },
+      establishInitialComposition: (documents, saved) => {
+        if (!documents.some(document => document.compositionText?.length || document.compositionRegions?.length)) return;
+        assert_uncomposed_mutation_allowed();
+        const position = capture_fence(), management = transitionController.captureManagementPosition();
+        const read = candidate_maintained_reader!(queries);
+        const next = new Map(documentText);
+        const regions = new Map(documentRegions);
+        const descriptors = saved === undefined ? [] : interaction_descriptors_from_root(project_live_path(interaction_state().root, [])!);
+        for (const document of documents) {
+          if (!document.compositionText?.length && !document.compositionRegions?.length) continue;
+          const binding = libraryRegistry.namedBinding(document.name);
+          if (binding === undefined) throw new Error("Maintained initial Document is unavailable.");
+          const state = require_library(binding.identity);
+          const overlay = require_document_overlay(state.documentOverlay);
+          const capture = saved?.get(document.name);
+          if (capture !== undefined && (capture.scopes === undefined || document.compositionScopes === undefined)) {
+            throw new Error("Saved maintained Part requires scoped material.");
+          }
+          if (document.compositionText?.length) {
+            if (capture?.scopes !== undefined) verify_restored_part_scopes(document.compositionText.map(recipe => recipe.owner),
+              document.compositionScopes!, capture.scopes, true);
+            next.set(state.identity, attach_maintained_document_text(document.compositionText, state.root, overlay, read));
+          }
+          if (document.compositionRegions?.length) {
+            if (capture?.scopes !== undefined) verify_restored_part_scopes(document.compositionRegions.map(recipe => recipe.path),
+              document.compositionScopes!, capture.scopes, false);
+            const evidence = capture === undefined ? undefined : { name: document.name, descriptors,
+              document: qualify_document_scoped_companions(state.root, capture.scopes, capture.css) };
+            regions.set(state.identity, attach_maintained_document_regions(document.compositionRegions, state.root, overlay, read_installed_part, read, evidence));
+          }
+        }
+        assert_region_budget!(regions);
+        position(); management();
+        transitionController.acceptAuthority(transitionController.prepareAuthority({
+          commit: Object.freeze({ kind: "aggregate", changed: false, prevRev: mapRevision, rev: mapRevision, operations: Object.freeze([]) }),
+          privateChanged: true, libraryModes: [], assertManagementCurrent: management,
+          baseStillCurrent: () => { position(); return true; },
+          install: () => { documentText = next; documentRegions = regions; }, notify: () => {},
+        }));
+      },
+      establishInitialQueries: members => {
+        if (members.length === 0) return;
+        assert_uncomposed_mutation_allowed();
+        const changes = prepare_query_members(members);
+        transitionController.acceptAuthority(prepare_authority_transition([], false, undefined, undefined, undefined,
+          undefined, undefined, undefined, changes));
+      },
+      prepareRetirement: (selection, writes) =>
+        transitionController.runUnmanaged(() => prepare_retirement(selection, writes)),
+      prepareRetirementManaged: (owner, selection, writes) =>
+        transitionController.runManaged(owner, () => prepare_retirement(selection, writes, owner)),
+      prepareQueryChanges: (changes, writes = [], owner) => {
+        const prepare = () => {
+          assert_uncomposed_mutation_allowed();
+          return prepare_authority_transition(writes, false, undefined, undefined, undefined, undefined, undefined, undefined, changes);
+        };
+        return owner === undefined ? transitionController.runUnmanaged(prepare) : transitionController.runManaged(owner, prepare);
+      },
+      queryNames: () => Object.freeze([...queries.keys()].sort()),
+      readQuery: (name, path = []) => {
+        const selected = queries.get(name)?.value;
+        if (selected === undefined) return undefined;
+        const checked = must_live_path(path);
+        if (checked.length === 0) return selected;
+        const value = ordered_projected_value_at(hson_data_value(selected), checked);
+        return value === undefined ? undefined : hson_data_from_value(value);
+      },
+      queryLifetime: name => queries.get(name)?.lifetime,
+      withPublicBatch: transitionController.withPublicBatch,
+      prepareManaged: (owner, writes, scopedDocuments) => transitionController.runManaged(
+        owner,
+        () => prepare_authority_transition(writes, false, scopedDocuments),
+      ),
+      documentScopes: (identity) => require_library(identity).documentScopes,
+      scopedDocumentState: (identity) => {
+        const library = require_library(identity), assertCurrent = capture_fence();
+        const context = { owner: identity, root: library.root, overlay: require_document_overlay(library.documentOverlay), issued: mapIdentityEpoch.issued() };
+        return capture_document_scoped_library({ ...context,
+          scopes: library.documentScopes ?? make_document_scoped_quads(context,
+            [...(library.documentQuads?.byName ?? [])].map(([name, quid]) => ({ name, quid, kind: "element" })), []),
+          stylesheet: stylesheet(identity), effects: undefined, identityEffects: [], initialStyles: [], steps: [], changed: false, assertCurrent });
+      },
+      prepareHostedPublication: prepare_hosted_publication,
+      preparedSystemRoot: (transition) => {
+        const root = preparedSystemRoots.get(transition);
+        if (root === undefined) throw new Error("Unknown prepared authority transition.");
+        return root;
+      },
+      accept: transitionController.acceptAuthority,
+      reserve: transitionController.reserveAuthority,
+      assertPrepared: transitionController.assertPreparedAuthority,
+      discard: transitionController.discardAuthority,
+      // Direct Data, interaction and Document commits never enter as replay.
+      commit: (writes) => transitionController.runUnmanaged(
+        () => transitionController.acceptAuthority(prepare_authority_transition(writes)).commit),
+      commitDocumentOperation: (library, operation) => transitionController.runUnmanaged(
+        () => commit_document_operation(library, operation)),
+      documentCommitFor: (library, commit) => documentCommitByAggregate.get(commit)?.get(library),
+      documentStateFor: (library, commit) => documentStateByAggregate.get(commit)?.get(library),
+      aggregateCommitForDocument: (commit) => aggregateByDocumentCommit.get(commit),
+      observe: (listener, library) => subscribe(aggregateObservers, commit => {
+        if (library === undefined || libraryRegistry.get(library) !== undefined) listener(commit);
+      }, library),
+      observeRestore: (listener, library) => subscribe(aggregateRestoreObservers, event => {
+        if (library === undefined || libraryRegistry.get(library) !== undefined) listener(event);
+      }, library),
+      watch: (library, path, listener) => {
+        const watch: AggregateWatch = Object.freeze({
+          library: require_library(library).identity,
+          path: clone_live_path(must_live_path(path)),
+          listener,
+        });
+        return subscribe(aggregateWatches, watch, library);
+      },
+      feed: (library, path, listener) => {
+        const feed: AggregateFeed = Object.freeze({
+          library: require_library(library).identity,
+          path: clone_live_path(must_live_path(path)),
+          listener,
+        });
+        return subscribe(aggregateFeeds, feed, library);
+      },
+      inspect: () => Object.freeze({
+        revision: mapRevision,
+        libraries: Object.freeze(libraryRegistry.all().map((library) => Object.freeze({
+          identity: library.identity,
+          mode: library.mode,
+          root: clone_live_root(library.root),
+          hsonSchemaAttached: library.hsonSchema !== undefined,
+        }))),
+      }),
+      telemetry: () => Object.freeze({
+        candidateRootsCloned: aggregateCandidateRootsCloned,
+        schemaValidations: aggregateSchemaValidations,
+        aggregatePublications,
+        acceptedTransitions: aggregateAcceptedTransitions,
+      }),
+    };
+    aggregateAuthority = Object.freeze(editableAuthority);
+  }
 
   return aggregateAuthority;
 }
@@ -4697,7 +4748,7 @@ function must_replay_operation(
 }
 
 /** Enforce the sole public Schema authority against one complete canonical root. */
-function must_hson_schema_family(schema: HsonSchema, family: "data" | "document"): void {
+function must_hson_schema_family(schema: QualifiedHsonSchema, family: "data" | "document"): void {
   const kind = compiled_hson_schema_of(schema).semantic.kind;
   const schemaFamily = kind === "document" || kind === "document-element" ? "document" : "data";
   if (schemaFamily !== family) throw new Error(`LiveMap ${family} Library requires a ${family} Schema.`);
@@ -4709,7 +4760,7 @@ function must_hson_schema_family(schema: HsonSchema, family: "data" | "document"
  * In particular, a configured unique issue's relatedPath is not a local scalar
  * constraint, even though its reported path ends at one conflicting selector.
  */
-function schema_validation_dependency(schema: HsonSchema, path: LivePath): LivePath {
+function schema_validation_dependency(schema: QualifiedHsonSchema, path: LivePath): LivePath {
   const graph = compiled_hson_schema_of(schema).graph;
   let ref = graph.capabilities.projectedRoot;
   let depth = 0;
@@ -4733,7 +4784,7 @@ function schema_validation_dependency(schema: HsonSchema, path: LivePath): LiveP
   return path.slice(0, depth);
 }
 
-function must_hson_schema_root(schema: HsonSchema, root: HsonNode): void {
+function must_hson_schema_root(schema: QualifiedHsonSchema, root: HsonNode): void {
   validate_hson_schema_graph(schema, root);
 }
 

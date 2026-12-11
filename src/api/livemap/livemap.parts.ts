@@ -1,14 +1,15 @@
 import { STR_TAG } from "../../core/constants.js";
 import { part_bare_operand, part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { is_part_receiving_attribute, part_argument_name, part_scoped_text_references } from "../../internal/part-placeholder.js";
-import type { HsonSchema } from "../transform/transform.types.js";
+import type { QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
 import { analyze_part_definition, validate_part_definition_flags } from "../../internal/part-definition.js";
 import { read_part_events, type parse_part_event, type PartEvents } from "../../internal/part-events.js";
 import { structured_part_stylesheet } from "../../internal/css/structured-css.js";
 import { document_css_subject_identities } from "../../internal/css/css-identity-translation.js";
-import { ANY_DATA, hson_schema_digest, hson_schema_source_digest } from "../schema/hson-schema.js";
+import { hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
+import { broad_data_schema_facts, hson_schema_source_digest } from "../../internal/hson-schema/qualified-definition.js";
 import type { HsonNode } from "../../core/types.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
@@ -70,13 +71,13 @@ export function own_data_library_validation(input: object): DataLibraryValidatio
 }
 
 /** Contracts belong only to ordinary object data Libraries. @internal */
-export function assert_data_library_validation(validation: DataLibraryValidation | undefined, mode: string, scope?: string, schema?: string | HsonSchema): void {
+export function assert_data_library_validation(validation: DataLibraryValidation | undefined, mode: string, scope?: string, schema?: string | QualifiedHsonSchema): void {
   if (validation !== undefined && (validation !== PART_COLLECTION_VALIDATION || mode !== "data-object" || scope !== undefined)) {
     throw new TypeError("Part collection validation requires an ordinary object data Library.");
   }
   if (validation !== undefined && schema !== undefined) {
     const digest = typeof schema === "string" ? hson_schema_source_digest(schema) : hson_schema_digest(schema);
-    if (digest !== hson_schema_digest(ANY_DATA)) throw new TypeError("Part collections do not support supplemental Schema attachment.");
+    if (digest !== hson_schema_digest(broad_data_schema_facts())) throw new TypeError("Part collections do not support supplemental Schema attachment.");
   }
 }
 

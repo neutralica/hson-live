@@ -3,7 +3,7 @@ import type { ClientProjectionInstallation, PortableAggregateSnapshot } from "..
 import type { LiveMap } from "../../types/livemap.types.js";
 import type { LocusDisposer } from "../../types/locus.types.js";
 import type { EchoMapManagementLease } from "../../internal/echo-map-capability.js";
-import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
+import { internal_livemap_receiving_authority } from "../livemap/livemap.internal.js";
 import type { PortableAggregateCommit, PrivateScopedAggregateCommit } from "../livemap/livemap.hosted.js";
 import type { LiveMapLibraryAddOperation } from "../../types/livemap.types.js";
 import { install_client_projected_topology_internal, reconcile_client_projection_snapshot_internal } from "../livemap/livemap.libraries.js";
@@ -65,7 +65,7 @@ export function create_echo_replica_lifecycle<Map extends object>(
   let readinessPublication: (() => void) | undefined;
   let disposed = false;
   let failure: unknown;
-  if (map !== undefined && management === undefined) internal_livemap_aggregate_authority(map).claimManagement(owner);
+  if (map !== undefined && management === undefined) internal_livemap_receiving_authority(map).claimManagement(owner);
 
   const terminalError = (): Error => new Error("Hosted aggregate replica capability is disposed.");
 
@@ -78,26 +78,26 @@ export function create_echo_replica_lifecycle<Map extends object>(
       if (disposed) throw terminalError();
       if (map === next) return;
       if (map !== undefined) throw new Error("Hosted aggregate replica already owns a receiving map.");
-      const aggregate = internal_livemap_aggregate_authority(next);
+      const aggregate = internal_livemap_receiving_authority(next);
       aggregate.claimManagement(owner);
       attachedManagementFence = aggregate.captureManagementFence(owner);
       map = next;
     },
     hostedPosition() {
       if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
-      return internal_livemap_aggregate_authority(map).hostedPosition();
+      return internal_livemap_receiving_authority(map).hostedPosition();
     },
     clientProjection() {
-      return map === undefined ? undefined : internal_livemap_aggregate_authority(map).clientProjection();
+      return map === undefined ? undefined : internal_livemap_receiving_authority(map).clientProjection();
     },
     captureManagementFence() {
       if (disposed) throw terminalError();
-      const check = map === undefined ? () => attachedManagementFence?.() : internal_livemap_aggregate_authority(map).captureManagementFence(owner);
+      const check = map === undefined ? () => attachedManagementFence?.() : internal_livemap_receiving_authority(map).captureManagementFence(owner);
       return () => { if (disposed) throw terminalError(); check(); };
     },
     captureRestorationFence() {
       if (disposed) throw terminalError();
-      const check = map === undefined ? () => {} : internal_livemap_aggregate_authority(map).captureManagedRestorationFence(owner);
+      const check = map === undefined ? () => {} : internal_livemap_receiving_authority(map).captureManagedRestorationFence(owner);
       return () => { if (disposed) throw terminalError(); check(); };
     },
     restoreHosted(snapshot, assertAcceptance, delivery): void {
@@ -106,7 +106,7 @@ export function create_echo_replica_lifecycle<Map extends object>(
     },
     replayHosted(commit, authorityRev, assertAcceptance, delivery): number {
       if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
-      const aggregate = internal_livemap_aggregate_authority(map);
+      const aggregate = internal_livemap_receiving_authority(map);
       const assertCurrent = aggregate.captureManagedRestorationFence(owner);
       const check = () => { assertCurrent(); assertAcceptance?.(); };
       if (commit.format !== "hson-portable-aggregate-commit") throw new Error("Hosted receiving envelope is malformed.");
@@ -126,12 +126,12 @@ export function create_echo_replica_lifecycle<Map extends object>(
     },
     publishReceivingTopology(topology, delivery) {
       if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
-      internal_livemap_aggregate_authority(map).publishReceivingTopology(owner, topology, delivery);
+      internal_livemap_receiving_authority(map).publishReceivingTopology(owner, topology, delivery);
     },
     advanceHostedProgress(progress, assertAcceptance, delivery, topology): number {
       if (disposed) throw terminalError();
       if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
-      return internal_livemap_aggregate_authority(map).advanceHostedProgressManaged(owner, progress, assertAcceptance, delivery, topology);
+      return internal_livemap_receiving_authority(map).advanceHostedProgressManaged(owner, progress, assertAcceptance, delivery, topology);
     },
     markRecovering(): void {
       if (disposed) return;
@@ -212,7 +212,7 @@ export function create_echo_replica_lifecycle<Map extends object>(
       // Relinquish this lifetime and settle its promises before callbacks can
       // throw or establish a replacement manager on the same map.
       if (management !== undefined) management.release();
-      else if (map !== undefined) internal_livemap_aggregate_authority(map).releaseManagement(owner);
+      else if (map !== undefined) internal_livemap_receiving_authority(map).releaseManagement(owner);
       for (const waiter of waiters) waiter.reject(reason);
       for (const listener of disposing) listener(reason);
       for (const listener of changing) listener();

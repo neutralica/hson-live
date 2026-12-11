@@ -3,7 +3,8 @@ import { own_data_library_validation, validate_data_library } from "../livemap/l
 import { own_document_quads } from "../livemap/livemap.document.quad.js";
 import { assert_document_css_subjects, decode_document_quads } from "../livemap/livemap.document.quad.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
-import { hson_schema_digest, hson_schema_source_digest } from "../schema/hson-schema.js";
+import { hson_schema_digest, type HsonSchemaFacts } from "../../internal/hson-schema/compiled-handle.js";
+import { qualify_portable_schema, hson_schema_source_digest } from "../../internal/hson-schema/qualified-definition.js";
 import { register_client_projection_installation, type ClientProjectionInstallation, type PortableAggregateSnapshot } from "../livemap/livemap.hosted.internal.types.js";
 import type { HsonNode } from "../../core/types.js";
 import type { HsonSchemaData } from "../transform/transform.types.js";
@@ -12,11 +13,10 @@ import type { LocusEffectiveProjection } from "./locus.projection.js";
 import { ordinary_event_projection, type OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
 import { locus_projection_contract_digest } from "./locus.projection.js";
 import { decode_hosted_root, encode_hosted_root, make_hosted_registry, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
-import { HsonSchema } from "../schema/hson-schema.js";
 import { classify_live_root_mode } from "../livemap/livemap.document.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { admit_portable_hson_node } from "../transform/utils/hson-utils/quid-ingress.js";
-import { interaction_schema_internal, project_interaction_state_internal } from "../interactions/interactions.projection.js";
+import { interaction_schema_facts_internal, project_authority_interaction_state_internal, project_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
 import { assert_locus_interaction_binding } from "./locus.projection.js";
 import type { LocusSessionManager } from "./locus.session.js";
@@ -178,7 +178,7 @@ function admit_projection(input: unknown, scoped: boolean, forInstallation = fal
     const digest = string(value.projectionDigest);
     if (!/^[a-f0-9]{64}$/.test(digest)) return fail();
     const names = new Set<string>();
-    const schemas = new Map<string, HsonSchema>();
+    const schemas = new Map<string, HsonSchemaFacts>();
     const installed: Array<ClientProjectionInstallation["libraries"][number]> = [];
     const libraries = array(value.libraries).map((candidate): AuthorityProjectionLibrary => {
       const candidateMode = typeof candidate === "object" && candidate !== null && Object.hasOwn(candidate, "mode")
@@ -194,7 +194,7 @@ function admit_projection(input: unknown, scoped: boolean, forInstallation = fal
       const suppliedSchema = string(entry.schema);
       let schema = schemas.get(suppliedSchema);
       if (schema === undefined) {
-        schema = HsonSchema.fromHson(suppliedSchema);
+        schema = qualify_portable_schema(suppliedSchema);
         schemas.set(suppliedSchema, schema);
       }
       const schemaSource: HsonSchemaData = schema.toHson();
@@ -246,7 +246,7 @@ function admit_projection(input: unknown, scoped: boolean, forInstallation = fal
       if (encode_hosted_root(projected, HOSTED_MAX_SNAPSHOT_BYTES).payload !== encoded.payload) return fail();
       system = Object.freeze({ interactions: encoded });
       installed.push(Object.freeze({ __proto__: null, name: INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME,
-        mode: "data-object", scope: "hson-internal", root: decoded, schema: interaction_schema_internal() }));
+        mode: "data-object", scope: "hson-internal", root: decoded, schema: interaction_schema_facts_internal() }));
     } else if (value.system !== null) return fail();
     const contract = libraries.map(({ root: _root, css: _css, ...entry }) => { delete entry.quads; delete entry.scopes; return entry; });
     if (locus_projection_contract_digest(authority, contract, systemFeatures, writableDocuments) !== digest) return fail();
@@ -293,7 +293,7 @@ export function capture_selected_authority_projection_snapshot(
     const includedDocuments = new Set(effective.libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
     const selected = aggregate.captureSelectedHosted(
       effective.libraries.map((entry) => entry.name), effective.hasSystemFeature("interactions"), scoped,
-      ordinary === undefined ? undefined : root => project_interaction_state_internal(root, includedDocuments, ordinary));
+      ordinary === undefined ? undefined : root => project_authority_interaction_state_internal(root, includedDocuments, ordinary));
     if (selected.authority.logicalMapId !== effective.authority.logicalMapId
       || selected.authority.incarnationId !== effective.authority.incarnationId) return fail();
     const libraries: AuthorityProjectionLibrary[] = effective.libraries.map((contract, index) => {

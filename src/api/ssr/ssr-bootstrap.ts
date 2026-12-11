@@ -9,7 +9,8 @@ import type { LocusSessionNow } from "../../types/locus.core.types.js";
 import { admit_locus_session_now } from "../locus/locus.local-initializer.js";
 import type { HsonSchemaData } from "../transform/transform.types.js";
 import { is_Node } from "../../core/node-guards.js";
-import { hson_schema_digest, HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
+import { hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
+import { qualify_portable_schema } from "../../internal/hson-schema/qualified-definition.js";
 import { BoundedStringWriter } from "../../core/bounded-string-writer.js";
 import {
   assert_libraries_snapshot_bound,
@@ -25,6 +26,8 @@ import type {
   SsrBootstrapCodecOptions,
   SsrBootstrapKind,
 } from "./ssr-bootstrap.types.js";
+
+const ordinaryHostedBuild: boolean = false;
 
 const FORMAT = "hson-ssr-bootstrap" as const;
 const DEFAULT_MAX_ENCODED_BYTES = 96 * 1_024 * 1_024;
@@ -157,7 +160,8 @@ export function decode_ssr_bootstrap(
     canonical = compare_canonical_json_text({
       format: FORMAT,
       kind: decoded.kind,
-      payload: decoded.kind === "hosted-projection" ? decoded.bootstrap : normalize_bootstrap(decoded.bootstrap).payload,
+      payload: ordinaryHostedBuild || decoded.kind === "hosted-projection"
+        ? decoded.bootstrap : normalize_bootstrap(decoded.bootstrap).payload,
     }, json);
   }
   catch (cause) { throw error("decode", "SSR_BOOTSTRAP_PAYLOAD_INVALID", "SSR bootstrap payload is invalid.", cause); }
@@ -223,6 +227,11 @@ function decode_payload(kind: SsrBootstrapKind, input: unknown): DecodedSsrBoots
   if (kind === "hosted-projection") {
     return Object.freeze({ kind, bootstrap: admit_locus_session_now(input) });
   }
+  if (ordinaryHostedBuild) throw new TypeError("Hosted ignition requires hosted state.");
+  else return decode_libraries_payload(input);
+}
+
+function decode_libraries_payload(input: unknown): Extract<DecodedSsrBootstrap, { kind: "libraries" }> {
   const payload = record(input);
   exact_keys(payload, ["snapshotFormat", "revision", "registryFormat", "registry", "registryDigest", "snapshotRegistryDigest", "libraries"]);
   if (payload.snapshotFormat !== "hson-livemap-libraries-snapshot" || payload.registryFormat !== "hson-hosted-registry"
@@ -238,7 +247,7 @@ function decode_payload(kind: SsrBootstrapKind, input: unknown): DecodedSsrBoots
   });
   assert_libraries_snapshot_shape(local);
   assert_local_libraries_roots_portable(local);
-  return Object.freeze({ kind, bootstrap: local });
+  return Object.freeze({ kind: "libraries", bootstrap: local });
 }
 
 function assert_local_libraries_roots_portable(snapshot: LiveMapSnapshot): void {
@@ -510,7 +519,7 @@ function require_mode(value: unknown): LiveMapRootMode { if (!is_mode(value)) th
 function require_string(value: unknown): string { if (typeof value !== "string") throw new TypeError("String field is malformed."); return value; }
 function require_root_format(value: unknown): "hson-exact-value" { if (value !== "hson-exact-value") throw new TypeError("Root codec is malformed."); return value; }
 function normalized_schema(value: string, digest: string): HsonSchemaData {
-  const schema = HsonSchemaHandle.fromHson(value);
+  const schema = qualify_portable_schema(value);
   if (hson_schema_digest(schema) !== digest) throw new TypeError("Schema identity disagrees with its definition.");
   return schema.toHson();
 }

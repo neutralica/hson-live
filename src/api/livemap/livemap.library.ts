@@ -1,6 +1,6 @@
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import type { HsonNode } from "../../core/types.js";
-import type { HsonSchema } from "../transform/transform.types.js";
+import type { QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import type { LiveMapAnyOp, LiveMapRootMode, LivePath } from "../../types/livemap.types.js";
 import type { PreparedLiveMapRoot } from "./livemap.document.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
@@ -22,7 +22,7 @@ export type LiveMapLibraryBinding = Readonly<{
   name: string;
   identity: LiveMapLibraryIdentity;
   mode: LiveMapRootMode;
-  schema: HsonSchema;
+  schema: QualifiedHsonSchema;
   validation?: import("./livemap.parts.js").DataLibraryValidation;
 }>;
 
@@ -174,7 +174,7 @@ export type LiveMapLibraryState = {
   /** Library-local authored names bound only to legitimate runtime subjects. */
   documentQuads?: import("./livemap.document.quad.js").DocumentQuadBindings;
   projectedOverlay?: LiveMapProjectedIdentityOverlay;
-  readonly hsonSchema?: HsonSchema;
+  readonly hsonSchema?: QualifiedHsonSchema;
   readonly validation?: import("./livemap.parts.js").DataLibraryValidation;
   stylesheet?: PortableDocumentStylesheet;
 };
@@ -216,7 +216,7 @@ export function assert_livemap_library_count(count: number): void {
 /** Create one opaque graph-local library record. @internal */
 export function make_livemap_library(
   prepared: PreparedLiveMapRoot,
-  hsonSchema?: HsonSchema,
+  hsonSchema?: QualifiedHsonSchema,
   validation?: import("./livemap.parts.js").DataLibraryValidation,
 ): LiveMapLibraryState {
   return {

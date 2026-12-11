@@ -5,7 +5,8 @@ import { decode_hosted_root } from "../livemap/livemap.hosted.js";
 import { decode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import { admit_public_livemap_root } from "../livemap/livemap.node-admission.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
-import { hson_schema_digest } from "../schema/hson-schema.js";
+import { hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
+import { qualify_portable_schema } from "../../internal/hson-schema/qualified-definition.js";
 import type { LocusActionPayloads, LocusClientMessage } from "../../types/locus.types.js";
 import { encode_locus_client_message } from "../locus/locus.protocol.js";
 import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "../locus/locus.aggregate.protocol.js";
@@ -21,7 +22,6 @@ import type {
 import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
 import { admit_authority_projection_snapshot, client_projection_registry_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
-import { HsonSchema } from "../schema/hson-schema.js";
 import type { LiveMapLibraryAddOperation, LiveMapRootMode } from "../../types/livemap.types.js";
 import type { LocusProjectedLibraryContract } from "../locus/locus.projection.js";
 import type { LocusProjectionSystemFeature } from "../../types/locus.projection.types.js";
@@ -172,7 +172,7 @@ function decode_projection_change(value: Record<string, unknown>, id: string): L
       || entry.rootCodec !== "hson-exact-value") {
       throw new Error("Hosted projection Library contract is malformed.");
     }
-    const qualifiedSchema = HsonSchema.fromHson(schema);
+    const qualifiedSchema = qualify_portable_schema(schema);
     if (hson_schema_digest(qualifiedSchema) !== schemaDigest) throw new Error("Hosted projection Library contract is malformed.");
     const canonicalSchema = qualifiedSchema.toHson();
     const validation = own_data_library_validation(entry);
@@ -217,7 +217,7 @@ function decode_projection_change(value: Record<string, unknown>, id: string): L
         || root.format !== "hson-exact-value" || typeof root.payload !== "string") {
         throw new Error("Hosted projection topology Library is malformed.");
       }
-      const schema = HsonSchema.fromHson(entry.schema);
+      const schema = qualify_portable_schema(entry.schema);
       const graph = admit_public_livemap_root(decode_hosted_root(root), entry.mode === "document" ? "document" : "data", "Echo topology");
       validate_hson_schema_graph(schema, graph);
       const validation = own_data_library_validation(entry);

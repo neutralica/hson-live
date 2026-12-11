@@ -10,7 +10,7 @@ import { decode_document_scoped_library } from "../livemap/livemap.document.scop
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { own_data_library_validation, validate_data_library } from "../livemap/livemap.parts.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
-import { hson_schema_digest } from "../schema/hson-schema.js";
+import { hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
 import type {
   LocusLibraryCatalogEntry,
   LocusLocalInitializer,
@@ -20,6 +20,7 @@ import type { LiveMap } from "../../types/livemap.types.js";
 import type { DocumentCssRecord } from "../../types/document-css.types.js";
 import { decode_document_quads, assert_portable_document_css_correspondence } from "../livemap/livemap.document.quad.js";
 import { HsonSchema } from "../schema/hson-schema.js";
+import { qualify_portable_schema } from "../../internal/hson-schema/qualified-definition.js";
 import {
   type CanonicalLibraryDefinition,
   add_client_local_libraries_internal,
@@ -213,7 +214,7 @@ export function admit_locus_local_initializers(input: unknown): readonly LocusLo
     }
     assert_hson_identifier_name(value.name, "Library");
     names.add(value.name);
-    const schema = HsonSchema.fromHson(value.schema);
+    const schema = qualify_portable_schema(value.schema);
     const schemaSource = schema.toHson();
     if (hson_schema_digest(schema) !== value.schemaDigest) {
       throw new Error("Local initializer Schema identity is inconsistent.");

@@ -1,5 +1,5 @@
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
-import { interaction_schema_internal } from "../interactions/interactions.projection.js";
+import { interaction_schema_facts_internal } from "../interactions/interactions.projection.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import { hson_schema_digest, hson_schema_source_digest } from "../schema/hson-schema.js";
 import type {
@@ -76,7 +76,7 @@ export function assert_locus_interaction_binding(registry: HostedRegistry): void
   const binding = bindings[0];
   if (bindings.length !== 1 || binding?.name !== INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME
     || binding.mode !== "data-object" || binding.rootCodec !== "hson-exact-value"
-    || binding.schemaDigest !== hson_schema_digest(interaction_schema_internal())
+    || binding.schemaDigest !== hson_schema_digest(interaction_schema_facts_internal())
     || hson_schema_source_digest(binding.schema) !== binding.schemaDigest) {
     throw new Error("Locus authority lacks the required canonical interaction binding.");
   }

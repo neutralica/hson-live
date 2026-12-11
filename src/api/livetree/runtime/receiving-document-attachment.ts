@@ -13,7 +13,7 @@ import { prepare_compound_browser_children } from "../../../internal/browser-rea
 import { NativeEffects, IncrementalNativeFailure, write_native_attribute } from "../../../internal/browser-realization/native-effects.js";
 import { plan_portable_document_subjects } from "../../../internal/browser-realization/portable-document-subjects.js";
 import { exact_managed_styles, retain_adoption_root } from "../../continuation/continuation.adopt.js";
-import type { InternalLiveMapAggregateAuthority, ReceivingDocumentHandoff } from "../../livemap/livemap.internal.js";
+import type { InternalLiveMapAggregateAuthority, ReceivingLiveMapAuthority, ReceivingDocumentHandoff } from "../../livemap/livemap.internal.js";
 import { append_document_path, find_document_node_path, resolve_document_path, validate_document_path } from "../../livemap/livemap.document.path.js";
 import {
   map_receiving_step_path, map_receiving_subject, type LocalDocumentConsequence, type ReceivingConsequenceBorrow, type ReceivingDocumentConsequence,
@@ -181,7 +181,8 @@ export class ReceivingDocumentAttachment {
   private disconnect: (() => void) | undefined;
   private readonly pendingReleases = new Set<() => void>();
 
-  constructor(private readonly aggregate: InternalLiveMapAggregateAuthority, private readonly name: string,
+  constructor(private readonly aggregate: ReceivingLiveMapAuthority
+    & Partial<Pick<InternalLiveMapAggregateAuthority, "currentLocalDocument" | "observeLocalDocument">>, private readonly name: string,
     private readonly documentOwner: object, private readonly target: Element, private readonly options: Options) {
     this.document = target.ownerDocument;
     this.parent = target.parentNode;
@@ -243,7 +244,7 @@ export class ReceivingDocumentAttachment {
   hasQualifiedDispatch(): boolean {
     if (!this.options.canRead() || !this.options.canRealize() || !this.hasQualifiedPresentation()) return false;
     if (this.options.local !== true) return true;
-    const current = this.aggregate.currentLocalDocument(this.options.library);
+    const current = this.aggregate.currentLocalDocument?.(this.options.library);
     return current !== undefined && current.dispatchRevision <= this.revision;
   }
 
@@ -272,7 +273,7 @@ export class ReceivingDocumentAttachment {
   }
 
   private currentDocument() {
-    const current = this.options.local === true ? this.aggregate.currentLocalDocument(this.options.library)
+    const current = this.options.local === true ? this.aggregate.currentLocalDocument?.(this.options.library)
       : this.aggregate.currentReceivingDocument(this.name);
     return current?.document.binding.identity === this.options.library ? current : undefined;
   }
@@ -358,7 +359,7 @@ export class ReceivingDocumentAttachment {
           || this.runtime.pendingQuidClaims.has(quid),
       });
       this.disconnect = this.options.local === true
-        ? this.aggregate.observeLocalDocument(this.options.library, { receive: (borrow, accepted) => this.receive(borrow, accepted) })
+        ? this.aggregate.observeLocalDocument!(this.options.library, { receive: (borrow, accepted) => this.receive(borrow, accepted) })
         : this.aggregate.observeReceivingConsequences(borrow => this.receive(borrow));
     } catch (cause) {
       const failure = effects.compensate(cause);

@@ -78,7 +78,7 @@ import type {
   LiveMapWriteValue,
   LivePath,
 } from "../../types/livemap.types.js";
-import { ANY_DATA, ANY_DOCUMENT, hson_schema_digest, hson_schema_source_digest, HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
+import { nominal_hson_schema, ANY_DATA, ANY_DOCUMENT, hson_schema_digest, hson_schema_source_digest, HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
 import { ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
@@ -1356,7 +1356,7 @@ function make_livemap_library_receiver(
     for (const entry of snapshot.libraries) {
       const contract = snapshot.registry.libraries.find((candidate) => candidate.name === entry.name);
       if (contract === undefined || contract.scope === "hson-internal") continue;
-      const schema = typeof entry.schema === "string" ? HsonSchemaHandle.fromHson(entry.schema) : entry.schema;
+      const schema = typeof entry.schema === "string" ? HsonSchemaHandle.fromHson(entry.schema) : nominal_hson_schema(entry.schema);
       inputs.set(entry.name, { name: entry.name, family: entry.mode === "document" ? "document" : "data", schema });
     }
     assertCurrent();

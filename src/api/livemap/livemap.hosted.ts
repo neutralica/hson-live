@@ -1,4 +1,4 @@
-import { interaction_schema_internal } from "../interactions/interactions.projection.js";
+import { interaction_schema_facts_internal } from "../interactions/interactions.projection.js";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { is_flat_document_effect, validate_flat_document_effect, type DocumentFlatEffect } from "./livemap.document.flat-effects.js";
@@ -9,8 +9,9 @@ import { clone_node } from "../../core/clone-node.js";
 import { freeze_owned_commit_description, own_commit_description } from "./livemap.commit-description.js";
 import { own_data_library_validation, assert_data_library_validation, validate_data_library } from "./livemap.parts.js";
 import { assert_portable_document_css_correspondence, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
-import { HsonSchema as HsonSchemaHandle, hson_schema_source_digest } from "../schema/hson-schema.js";
-import { hson_schema_state, hson_schema_digest } from "../../internal/hson-schema/compiled-handle.js";
+import { HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
+import { hson_schema_source_digest } from "../../internal/hson-schema/qualified-definition.js";
+import { hson_schema_state, hson_schema_digest, type QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
@@ -109,7 +110,7 @@ export type HostedRegistryBinding = Readonly<{
   scope?: "hson-internal";
   identity: LiveMapLibraryIdentity | LiveMapSystemIdentity;
   mode: LiveMapRootMode;
-  schema: HsonSchema;
+  schema: QualifiedHsonSchema;
   /** Portable internal data-Library contract. @internal */
   validation?: "hson-part-collection-v1";
 }>;
@@ -249,7 +250,7 @@ export function assert_full_hosted_registry(entries: readonly Omit<HostedRegistr
   const system = entries.at(-1);
   if (system?.scope !== "hson-internal" || system.name !== INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME
     || system.mode !== "data-object" || system.rootCodec !== HOSTED_ROOT_FORMAT
-    || system.schemaDigest !== hson_schema_digest(interaction_schema_internal())
+    || system.schemaDigest !== hson_schema_digest(interaction_schema_facts_internal())
     || entries.slice(0, -1).some(entry => entry.scope !== undefined || entry.name === system.name)) {
     throw new HostedAggregateRepresentationError("Hosted registry lacks the required canonical interaction binding after all application Libraries.");
   }

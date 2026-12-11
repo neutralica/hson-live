@@ -1,3 +1,4 @@
+import type { QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import type { HsonNode } from "../../core/types.js";
 import { is_ordinary_element_node } from "../../core/node-guards.js";
 import { capture_plain_instruction } from "../../internal/capture-instruction.js";
@@ -8,7 +9,6 @@ import { decode_portable_document_stylesheet, encode_portable_document_styleshee
 import { compiled_hson_schema_of } from "../../internal/hson-schema/compiled-handle.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
-import type { HsonSchema } from "../transform/transform.types.js";
 import type { DocumentCompositionStyle } from "./livemap.document.composition.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { resolve_document_path, validate_document_path } from "./livemap.document.path.js";
@@ -26,7 +26,7 @@ export type FlatDocumentCompanions = Readonly<{
 
 export type QualifiedDocument = Readonly<{
   graph: Readonly<{ root: HsonNode; mode: "document"; documentOverlay: LiveMapDocumentIdentityOverlay }>;
-  schema: HsonSchema | undefined;
+  schema: QualifiedHsonSchema | undefined;
   companions:
     | Readonly<{ kind: "flat"; flat: FlatDocumentCompanions }>
     | Readonly<{ kind: "authored-scoped"; flat: FlatDocumentCompanions; scopes: DocumentScopedQuadRecord; styles: readonly DocumentCompositionStyle[] }>
@@ -39,7 +39,7 @@ const pending = new WeakMap<object, QualifiedDocument>();
 
 type DocumentMaterialInput = Readonly<{
   root: HsonNode;
-  hsonSchema?: HsonSchema;
+  hsonSchema?: QualifiedHsonSchema;
   quads?: PortableDocumentQuads;
   scopes?: DocumentScopedQuadRecord;
   compositionScopes?: DocumentScopedQuadRecord;
