@@ -4,7 +4,7 @@ import { ReceivingDocumentAttachment } from "../livetree/runtime/receiving-docum
 import { IncrementalNativeFailure } from "../../internal/browser-realization/native-effects.js";
 import { get_node_for_dom } from "../livetree/utils/node-map-helpers.js";
 import { browser_realization_content_target } from "../../internal/browser-realization/browser-realization-dom.js";
-import { capture_startup_dom } from "./continuation.startup-dom.js";
+import { capture_startup_dom, capture_static_presentation } from "./continuation.startup-dom.js";
 import type { ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
 import type { InteractionActionDispatcher, InteractionFailure } from "../../types/interaction.types.js";
 import type { HsonNode } from "../../core/types.js";
@@ -191,6 +191,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   let recoveringNative = false;
   let recoveryDeadline: ReturnType<typeof setTimeout> | undefined;
   let withdrawal: (() => void) | undefined;
+  let verifyStatic: (() => boolean) | undefined;
+  let originalCustody: (() => void) | undefined;
   const rootDocument = root.ownerDocument, rootParent = root.parentNode;
   let admittedTopLevel = Array.from(root.childNodes);
   const initialRootAttrs = new Set(root.getAttributeNames());
@@ -285,7 +287,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     });
   }
   function prepareWithdrawal(): () => void {
-    const managed = new Set<Node>([...admittedTopLevel, ...direct?.ownedNative().filter(node => node !== root) ?? []]);
+    const styles = Array.from(root.querySelectorAll("style")).filter(style => ownsCssCarrier?.(style) === true);
+    const managed = new Set<Node>([...admittedTopLevel, ...direct?.ownedNative().filter(node => node !== root) ?? [], ...styles]);
     const attrs = new Set(direct?.ownedRootAttributes() ?? initialRootAttrs);
     if (!published) for (const name of initialRootAttrs) attrs.add(name);
     for (const [node, subject] of nativeFailure?.unresolvedNative?.nodes ?? []) {
@@ -348,7 +351,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     };
   }
   function disposeMount(): void {
-    if (disposing || cleanup?.length === 0) return;
+    if (disposing || cleanup?.length === 0 && withdrawal === undefined) return;
     if (published && !closing && (direct?.status === "replacing"
       || (direct?.status === "active" && !direct.hasCurrentRealization()))) {
       // Reentrant disposal fences the in-flight apply before releasing ownership.
@@ -363,7 +366,9 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     const failures: unknown[] = [];
     try {
       if (cleanup === undefined) {
-        const assertRoot = direct?.captureRootCustody();
+        const assertRoot = direct?.captureRootCustody() ?? (() => {});
+        originalCustody = assertRoot;
+        withdrawal ??= prepareWithdrawal();
         let listenersReleased = false;
         let preserve: boolean | undefined;
         cleanup = [
@@ -378,25 +383,38 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
             if (preserve === undefined) {
               preserve = false;
               if (!withdrawn && listenersReleased && direct?.hasQualifiedPresentation() === true) {
-                try { verifyCss?.(assertRoot ?? (() => {})); preserve = !prepared.grantInvalidated(); }
+                try {
+                  verifyCss?.(assertRoot);
+                  verifyStatic = capture_static_presentation(root, assertRoot);
+                  preserve = !prepared.grantInvalidated();
+                }
                 catch { /* Conceal unqualified material. */ }
               }
             }
             if (!preserve && !withdrawn) { assertRoot?.(); conceal(); }
             disposeCssBinding?.(preserve && !withdrawn);
           },
-          () => {
-            withdrawn ||= prepared.grantInvalidated();
-            if (withdrawn) { withdrawal ??= prepareWithdrawal(); withdrawal(); }
-          },
-          () => stopRetirement?.(), () => direct?.dispose(),
+          () => direct?.dispose(),
         ];
         if (browser !== undefined) cleanup.push(echo.dispose);
       }
       cleanup = cleanup.filter(run => {
         try { run(); return false; } catch (cause) { failures.push(cause); return true; }
       });
-      if (cleanup.length === 0) {
+      withdrawn ||= prepared.grantInvalidated();
+      if (!withdrawn && cleanup.length === 0 && verifyStatic?.() === false) {
+        originalCustody?.();
+        conceal();
+      }
+      withdrawn ||= prepared.grantInvalidated();
+      if (withdrawn) {
+        try { withdrawal?.(); } catch (cause) { failures.push(cause); }
+      }
+      if (cleanup.length === 0 && failures.length === 0) {
+        stopRetirement?.();
+        withdrawal = undefined;
+        verifyStatic = undefined;
+        originalCustody = undefined;
         releaseRoot();
         direct?.finishOwnership();
       }

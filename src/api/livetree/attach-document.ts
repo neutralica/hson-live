@@ -14,7 +14,7 @@ import {
   activate_continuation_root, reserve_continuation_root, schedule_continuation_runtime_activation,
   validate_continuation_root, validate_interaction_shape,
 } from "../continuation/continuation.common.js";
-import { capture_startup_dom } from "../continuation/continuation.startup-dom.js";
+import { capture_startup_dom, capture_static_presentation } from "../continuation/continuation.startup-dom.js";
 import { echo_document_authority_for } from "../echo/echo.document-authority-registry.js";
 import type { LiveTree } from "./livetree.js";
 import { bind_document_css_tree } from "./managers/bound-document-css.js";
@@ -100,6 +100,9 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
   let withdrawn = false;
   let releases: (() => void)[] | undefined;
   let restore: (() => void) | undefined;
+  let withdrawNative: (() => void) | undefined;
+  let verifyStatic: (() => boolean) | undefined;
+  let originalCustody: (() => void) | undefined;
   const canRead = () => {
     if (closing || withdrawn) return false;
     try { void page.rev; return true; }
@@ -131,7 +134,8 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
       if (releases === undefined) {
         closing = true;
         const assertRoot = attachment!.captureRootCustody();
-        const withdraw = attachment!.prepareWithdrawal();
+        originalCustody = assertRoot;
+        withdrawNative = attachment!.prepareWithdrawal();
         let listenersReleased = false;
         let preserve: boolean | undefined;
         releases = [
@@ -145,14 +149,16 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
             if (preserve === undefined) {
               preserve = false;
               if (adopt !== undefined && !withdrawn && listenersReleased && attachment!.hasQualifiedPresentation()) {
-                try { verifyCss?.(assertRoot); preserve = !withdrawn; } catch { /* Conceal unqualified material. */ }
+                try {
+                  verifyCss?.(assertRoot);
+                  verifyStatic = capture_static_presentation(target, assertRoot);
+                  preserve = !withdrawn;
+                } catch { /* Conceal unqualified material. */ }
               }
             }
             if (adopt !== undefined && !preserve && !withdrawn) { assertRoot(); conceal(); }
             stopCss?.(preserve && !withdrawn);
           },
-          () => { if (withdrawn) withdraw(); },
-          () => stopRetirement?.(),
           () => attachment?.dispose(), removeMount,
         ];
       }
@@ -160,7 +166,18 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
       releases = releases.filter(release => {
         try { release(); return false; } catch (cause) { failures.push(cause); return true; }
       });
+      if (!withdrawn && failures.length === 0 && verifyStatic?.() === false) {
+        originalCustody?.();
+        conceal();
+      }
+      if (withdrawn && (mount === undefined || target.parentNode !== null)) {
+        try { withdrawNative?.(); } catch (cause) { failures.push(cause); }
+      }
       if (failures.length) throw new AggregateError(failures, "Document attachment disposal is incomplete.");
+      stopRetirement?.();
+      withdrawNative = undefined;
+      verifyStatic = undefined;
+      originalCustody = undefined;
       reserve();
       attachment?.finishOwnership();
     } finally { disposing = false; }
@@ -217,9 +234,15 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
   } catch (cause) {
     closing = true;
     const cleanupFailures: unknown[] = [];
-    for (const release of [stopActivation, stopRetirement, stopEvents, stopCss, abort, restore, removeMount, reserve]) {
+    for (const release of [stopActivation, stopEvents, stopCss, abort, removeMount]) {
       try { release?.(false); } catch (failure) { cleanupFailures.push(failure); }
     }
+    try {
+      if (withdrawn) withdrawNative?.();
+      else restore?.();
+    } catch (failure) { cleanupFailures.push(failure); }
+    stopRetirement?.();
+    reserve();
     if (cleanupFailures.length) throw new AggregateError([cause, ...cleanupFailures], "Document attachment startup cleanup is incomplete.");
     throw cause;
   }

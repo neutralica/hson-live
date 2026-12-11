@@ -602,7 +602,7 @@ function match_node(
 
 export function validate_attrs(plan: BrowserRealizationElement | BrowserRealizationWrapper, element: Element, allowRuntimeInfrastructure: boolean): void {
   // Initial SSR admission rejects foreign identity markup. An already bound
-  // browser runtime may carry its own QUID metadata, checked by Mirror.
+  // browser runtime may carry its own QUID metadata, checked by the attachment.
   const ignoreRuntimeQuid = allowRuntimeInfrastructure && plan.kind === "element";
   const expected = new Map(plan.attrs.filter((attr) => !ignoreRuntimeQuid || attr.name !== "hson:quid").map((attr) => [attr.name, attr.value]));
   for (const [name, value] of expected) {

@@ -58,9 +58,9 @@ type ReceivingAttachment = Readonly<{
 /** @internal */
 export type EchoAggregateClientOptions<TActions extends LocusActionPayloads = LocusActionPayloads> = Readonly<{
   transport: EchoReplicaTransport<TActions>;
-  /** Required for an unbootstrapped Echo; an existing mirror supplies it. */
+  /** Required for an unbootstrapped Echo; an existing receiving map supplies it. */
   logicalMapId?: string;
-  /** An existing aggregate mirror is restored in place during snapshot recovery. */
+  /** An existing receiving map is restored in place during snapshot recovery. */
   map?: LiveMap;
   clientId?: string;
   actionId?: () => string;
@@ -687,7 +687,7 @@ function create_registry_echo_semantic_client_internal<
         || evidence.throughRev !== active.headRev) throw new Error("Hosted recovery has not established its announced cut.");
       if (evidence.logicalMapId !== clientLogicalMapId || evidence.incarnationId !== incarnationId
         || evidence.registryDigest !== registryDigest || evidence.projectionDigest !== projectionDigest) {
-        throw new Error("Hosted recovery caught-up fence is incompatible with this mirror.");
+        throw new Error("Hosted recovery caught-up fence is incompatible with this receiving map.");
       }
       if (authorityRev !== evidence.throughRev) {
         throw new Error("Hosted recovery caught-up authority revision does not match the Echo cursor.");

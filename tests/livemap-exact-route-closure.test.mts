@@ -6,7 +6,7 @@ import { hsonTransform } from "../src/api/transform/transform.facade.ts";
 import { ANY_DATA } from "../src/api/schema/hson-schema.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_livemap_from_canonical_libraries_internal, make_livemap_client_composition_from_portable_aggregate_internal, portable_aggregate_inputs_internal } from "../src/api/livemap/livemap.libraries.ts";
-import { make_livemap_mirror_from_snapshot_internal } from "../src/api/livemap/livemap.authored-libraries.ts";
+import { restore_livemap_from_snapshot_internal } from "../src/api/livemap/livemap.authored-libraries.ts";
 import { encode_hosted_root, decode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 
 import { orderedRootReconstructionFixtures, forbid_structural_js_enumeration } from "./fixtures/structural-json-order-fixtures.mts";
@@ -158,7 +158,7 @@ for (const fixture of orderedRootReconstructionFixtures) {
     assert.equal(canonical_hson_graph_equal(admitted.inputs[0]!.root, original), true);
     const receivers = [
       () => make_livemap_from_canonical_libraries_internal([{ name: "state", family: "data", root: original, schema: ANY_DATA }]),
-      () => make_livemap_mirror_from_snapshot_internal(snapshot),
+      () => restore_livemap_from_snapshot_internal(snapshot),
       () => make_livemap_client_composition_from_portable_aggregate_internal(portable),
       () => restore_test_semantic_state(source),
     ];

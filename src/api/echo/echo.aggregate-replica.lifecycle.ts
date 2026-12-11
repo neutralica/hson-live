@@ -60,14 +60,14 @@ export function create_echo_aggregate_replica_capability_internal(
     attachMap(next): void {
       if (disposed) throw terminalError();
       if (map === next) return;
-      if (map !== undefined) throw new Error("Hosted aggregate replica already owns a mirror.");
+      if (map !== undefined) throw new Error("Hosted aggregate replica already owns a receiving map.");
       const aggregate = internal_livemap_aggregate_authority(next);
       aggregate.claimManagement(owner);
       attachedManagementFence = aggregate.captureManagementFence(owner);
       map = next;
     },
     hostedPosition() {
-      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
+      if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
       return internal_livemap_aggregate_authority(map).hostedPosition();
     },
     clientProjection() {
@@ -84,11 +84,11 @@ export function create_echo_aggregate_replica_capability_internal(
       return () => { if (disposed) throw terminalError(); check(); };
     },
     restoreHosted(snapshot, assertAcceptance, delivery): void {
-      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
+      if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
       reconcile_client_projection_snapshot_internal(map, owner, snapshot, true, assertAcceptance, delivery);
     },
     replayHosted(commit, authorityRev, assertAcceptance, delivery): number {
-      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
+      if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
       const aggregate = internal_livemap_aggregate_authority(map);
       const assertCurrent = aggregate.captureManagedRestorationFence(owner);
       const check = () => { assertCurrent(); assertAcceptance?.(); };
@@ -104,16 +104,16 @@ export function create_echo_aggregate_replica_capability_internal(
       }, authorityRev, true, check, delivery).rev;
     },
     installProjectedTopology(operation, expectedRegistryDigest, system, assertAcceptance): ReceivingTopologyToken | undefined {
-      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
+      if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
       return install_client_projected_topology_internal(map, owner, operation, expectedRegistryDigest, system, assertAcceptance);
     },
     publishReceivingTopology(topology, delivery) {
-      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
+      if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
       internal_livemap_aggregate_authority(map).publishReceivingTopology(owner, topology, delivery);
     },
     advanceHostedProgress(progress, assertAcceptance, delivery, topology): number {
       if (disposed) throw terminalError();
-      if (map === undefined) throw new Error("Hosted aggregate replica has no mirror.");
+      if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
       return internal_livemap_aggregate_authority(map).advanceHostedProgressManaged(owner, progress, assertAcceptance, delivery, topology);
     },
     markRecovering(): void {

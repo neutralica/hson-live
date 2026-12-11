@@ -1015,7 +1015,8 @@ export class ReceivingDocumentAttachment {
 
   prepareWithdrawal(): () => void {
     const target = this.target;
-    const managed = [...this.native].filter(native => native !== target);
+    const styles = Array.from(target.querySelectorAll("style")).filter(style => this.options.ownsCssCarrier(style));
+    const managed = [...this.native].filter(native => native !== target).concat(styles);
     const attributes = [...this.rootAttrs];
     const assertRoot = this.captureRootCustody();
     const claims = new WeakMap<Node, WeakRef<HsonNode>>();

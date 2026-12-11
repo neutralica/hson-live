@@ -185,6 +185,28 @@ export async function document_css_reconciliation_browser_cases(): Promise<{ nam
       assert(root.style.display === 'none' && f.carriers().length === 0, 'Disposal left an unverified static presentation visible.');
     } finally { Reflect.deleteProperty(native, 'removeEventListener'); f.tree.disposeAttachment(); f.frame.remove(); }
   });
+  check('native identity release cannot leave a changed adopted presentation visible', () => {
+    const map = hsonLiveMap.create({ page: { document: markup } });
+    replace(map, record('green'));
+    const f = open(map), root = f.doc.documentElement;
+    const native = f.tree.find.must.byTag('button').dom.must.el();
+    const quid = f.tree.find.must.byTag('button').quid;
+    assert(native.getAttribute('hson:quid') === quid, 'Expected a receiver-owned identity to release.');
+    const remove = native.removeAttribute;
+    let called = false;
+    native.removeAttribute = function (name) {
+      if (name === 'hson:quid') {
+        called = true;
+        native.setAttribute('title', 'injected during identity release');
+      }
+      return remove.call(this, name);
+    };
+    try {
+      f.tree.disposeAttachment();
+      assert(called && f.tree.realization?.status === 'disposed', 'Identity release did not finish.');
+      assert(root.style.display === 'none', 'Disposal left a changed static presentation visible.');
+    } finally { Reflect.deleteProperty(native, 'removeAttribute'); f.tree.disposeAttachment(); f.frame.remove(); }
+  });
   return checks;
 }
 

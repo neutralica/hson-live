@@ -17,7 +17,7 @@ import {
 
 const selectedDocuments = new WeakMap<object, LiveMapDocumentLibrary>();
 
-/** Keep governor document handles usable by Mirror without exposing their map. */
+/** Keep governor document handles usable by attachment without exposing their map. */
 export function register_governed_document(handle: object, selected: LiveMapDocumentLibrary): void {
   selectedDocuments.set(handle, selected);
 }

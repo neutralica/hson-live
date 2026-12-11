@@ -1449,7 +1449,7 @@ export function portable_aggregate_inputs_internal(
 }
 
 /** @internal Install a fresh map from a portable local snapshot. */
-export function make_livemap_mirror_from_snapshot_internal(
+export function restore_livemap_from_snapshot_internal(
   snapshot: LiveMapSnapshot,
   authoring?: DocumentAuthoring,
 ): LiveMap {
@@ -1493,10 +1493,10 @@ export function restore_portable_document_receiver_internal(snapshot: LiveMapSna
       ...(own_data_library_validation(registry) === undefined ? {} : { validation: own_data_library_validation(registry) }) });
   }
 
-  const mirror = make_livemap_from_canonical_libraries_internal(inputs, systems, undefined, {}, false, authoring);
-  const aggregate = internal_livemap_aggregate_authority(mirror);
+  const map = make_livemap_from_canonical_libraries_internal(inputs, systems, undefined, {}, false, authoring);
+  const aggregate = internal_livemap_aggregate_authority(map);
   const correspondence = aggregate.restorePortableLibrariesWithCorrespondence(snapshot);
-  return Object.freeze({ map: mirror, correspondence });
+  return Object.freeze({ map, correspondence });
 }
 
 function make_data_library(

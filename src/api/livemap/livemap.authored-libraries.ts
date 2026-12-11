@@ -8,7 +8,7 @@ import {
   make_livemap_from_exact_libraries_internal as installExact,
   make_livemap_from_locus_cut_internal as installCut,
   make_livemap_libraries as installSources,
-  make_livemap_mirror_from_snapshot_internal as restoreSnapshot,
+  restore_livemap_from_snapshot_internal as restoreSnapshot,
   prepare_hosted_livemap_library_add_internal as prepareAdmission,
 } from "./livemap.libraries.js";
 
@@ -54,7 +54,7 @@ export function make_livemap_libraries<const T extends LiveMapDefinitions>(input
 }
 
 /** @internal */
-export function make_livemap_mirror_from_snapshot_internal(snapshot: LiveMapSnapshot) {
+export function restore_livemap_from_snapshot_internal(snapshot: LiveMapSnapshot) {
   return restoreSnapshot(snapshot, document_authoring);
 }
 

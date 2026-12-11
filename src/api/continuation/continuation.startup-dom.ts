@@ -1,4 +1,5 @@
 import { browser_realization_content_target } from "../../internal/browser-realization/browser-realization-dom.js";
+import { MANAGED_DOCUMENT_CSS_MARKER } from "../../internal/browser-realization/managed-document-css.js";
 import { get_node_for_dom } from "../livetree/utils/node-map-helpers.js";
 
 function assert_unowned(node: Node, subtree = false): void {
@@ -100,5 +101,32 @@ export function capture_startup_dom(root: Element): () => void {
     // Transient exceptions are resolved only by a complete final checkpoint
     // match. Persistent faults must not be mistaken for successful rollback.
     if (incomplete) throw new AggregateError(failures, "Hosted startup DOM restoration incomplete.");
+  };
+}
+
+/** Verify that final native release did not alter the adopted static presentation. */
+export function capture_static_presentation(root: Element, assertRoot: () => void): () => boolean {
+  const checks: Array<() => boolean> = [];
+  const visit = (node: Node): void => {
+    const target = node.nodeType === 1 ? browser_realization_content_target(node as Element) : node;
+    const children = Array.from(target.childNodes);
+    const value = node.nodeValue;
+    checks.push(() => node.nodeValue === value && children.length === target.childNodes.length
+      && children.every((child, index) => target.childNodes[index] === child));
+    if (node.nodeType === 1) {
+      const element = node as Element;
+      const kept = Array.from(element.attributes).filter(attr => attr.name !== MANAGED_DOCUMENT_CSS_MARKER && attr.name !== "hson:quid")
+        .map(attr => ({ name: attr.name, namespace: attr.namespaceURI, value: attr.value }));
+      checks.push(() => element.attributes.length === kept.length && kept.every(attr => {
+        const actual = element.getAttributeNode(attr.name);
+        return actual?.namespaceURI === attr.namespace && actual.value === attr.value;
+      }));
+    }
+    for (const child of children) visit(child);
+  };
+  visit(root);
+  return () => {
+    assertRoot();
+    return checks.every(check => check());
   };
 }
