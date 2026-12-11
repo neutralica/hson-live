@@ -9,7 +9,7 @@ import { plan_browser_realization } from "../../internal/browser-realization/bro
 import { browser_realization_content_target, materialize_browser_realization } from "../../internal/browser-realization/browser-realization-dom.js";
 import { captured_document_presentation } from "../../internal/document-cut.js";
 import { document_realization_source, observe_library_retirement_internal } from "../livemap/livemap.libraries.js";
-import { activate_document_interactions_internal } from "../interactions/interactions.js";
+import { activate_document_interactions_internal, type DocumentEventRealization } from "../interactions/interactions.js";
 import {
   activate_continuation_root, reserve_continuation_root, schedule_continuation_runtime_activation,
   validate_continuation_root, validate_interaction_shape,
@@ -92,7 +92,7 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
   let stopCss: ((preserve: boolean) => void) | undefined;
   let qualifyCss: ((assertCurrent: () => void) => () => void) | undefined;
   let verifyCss: ((assertCurrent: () => void) => void) | undefined;
-  let qualifyEvents: ((assertCurrent: () => void) => void) | undefined;
+  let events: DocumentEventRealization | undefined;
   let ownsCss: ((node: Node) => boolean) | undefined;
   let closing = false;
   let disposing = false;
@@ -214,9 +214,10 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
       library: identity, ...(projected ? {} : { local: true }),
       canRealize: canRead, canRead, canInvoke, allowWrites: true, initialAdoption: () => false,
       ownsCssCarrier: node => ownsCss?.(node) === true,
+      observeEvents: intent => events?.observeIntent(intent),
       qualifyResources: (assertPosition, reconcileEvents) => {
         const verify = qualifyCss?.(assertPosition);
-        if (reconcileEvents) qualifyEvents?.(assertPosition);
+        if (reconcileEvents) events?.qualify(assertPosition);
         verify?.();
         return verify;
       },
@@ -233,9 +234,9 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
       (qualify, owns, verify) => { qualifyCss = qualify; ownsCss = owns; verifyCss = verify; });
     if (interactions !== undefined) {
       stopEvents = activate_document_interactions_internal({ ...interactions, map: map(), document: name, tree: attachment.tree },
-        currentTree, undefined, canInvoke, qualify => { qualifyEvents = qualify; });
+        currentTree, undefined, canInvoke, realization => { events = realization; });
     }
-    qualifyEvents?.(assertCurrent);
+    events?.qualify(assertCurrent);
     verifyCss?.(assertCurrent);
     assertCurrent();
     if (!attachment.hasQualifiedDispatch()) throw new Error("Fresh realization did not retain native correspondence.");

@@ -85,6 +85,7 @@ type Options = Readonly<{
   local?: true;
   initialAdoption: () => boolean;
   ownsCssCarrier: (node: Node) => boolean;
+  observeEvents: (events: NonNullable<import("../../livemap/livemap.receiving-consequence.js").ReceivingConsequence["events"]>) => void;
   qualifyResources: (assertCurrent: () => void, reconcileEvents: boolean) => (() => void) | undefined;
   failed: (cause: IncrementalNativeFailure) => void;
   reveal: () => void;
@@ -293,6 +294,7 @@ export class ReceivingDocumentAttachment {
       const attachment = this;
       const listener: DocumentListenerBinding = Object.freeze({
         kind: "document", get realization() { return rootElement(attachment.requireCurrentRoot()); },
+        registrationOwner: this,
         get document() { return attachment.document; }, library: this.selected.document, runtime: this.runtime,
         listeners: this.documentListeners,
         assertActive: () => { this.requireCurrentRoot(); },
@@ -606,6 +608,7 @@ export class ReceivingDocumentAttachment {
     const change = accepted.documents.find(entry => (entry.before ?? entry.after)?.binding.identity === this.options.library);
     if (change?.after !== undefined && change.after.binding.identity !== this.options.library) return;
     if (change !== undefined && change.after === undefined) return; // Selected Library withdrawal owns terminal release.
+    if (accepted.events !== undefined) this.options.observeEvents(accepted.events);
     if (!this.options.canRealize()) return;
     if (this.state === "failed") {
       if (accepted.kind === "cut" && change?.after !== undefined && (accepted.delivery !== undefined || this.options.local !== undefined)) {
@@ -744,6 +747,7 @@ export class ReceivingDocumentAttachment {
       const attachment = this;
       const next: DocumentListenerBinding = {
         kind: "document", get realization() { return rootElement(attachment.requireCurrentRoot()); },
+        registrationOwner: this,
         document: this.document, library: this.selected.document, runtime: this.runtime,
         listeners: this.documentListeners, assertActive: () => { this.requireCurrentRoot(); },
       };

@@ -53,8 +53,8 @@ type Storage = Readonly<{
 
 type RuntimeRecord = Readonly<{
   fingerprint: string;
-  node: object;
-  subject: NativeListenerSubject;
+  owner: object;
+  documentBinding?: DocumentListenerBinding;
   target: EventTarget | undefined;
   sub: ListenerSub;
   state: { consumed: boolean };
@@ -66,6 +66,14 @@ type UnresolvedBehavior = Readonly<{
 }>;
 type DefaultFailureReporter = (failure: InteractionFailure, duringExtraction: boolean) => void;
 type RuntimeDescriptor = ReturnType<typeof interaction_descriptor>;
+/** @internal */
+export type DocumentEventRealization = Readonly<{
+  qualify: (assertCurrent: () => void) => void;
+  observeIntent: (events: Readonly<{
+    before: readonly OrderedProjectedValue[];
+    after: readonly OrderedProjectedValue[];
+  }>) => void;
+}>;
 
 type ActivationSnapshot = Readonly<{
   map: LiveMap;
@@ -137,15 +145,15 @@ export function activate_interactions(options: InteractionActivationOptions): ()
 /** Document lifecycle owns this provider; public activation retains fixed-tree semantics. @internal */
 export function activate_document_interactions_internal(
   options: InteractionActivationOptions, currentTree: () => LiveTree, reportDefault?: DefaultFailureReporter,
-  canInvoke?: () => boolean, captureQualification?: (qualify: (assertCurrent: () => void) => void) => void,
+  canInvoke?: () => boolean, captureRealization?: (realization: DocumentEventRealization) => void,
 ): () => void {
-  return activate_with_tree_provider(options, currentTree, reportDefault, canInvoke, captureQualification,
+  return activate_with_tree_provider(options, currentTree, reportDefault, canInvoke, captureRealization,
     attached_subject_for_tree(options.tree) !== undefined);
 }
 
 function activate_with_tree_provider(
   options: InteractionActivationOptions, currentTree?: () => LiveTree, reportDefault?: DefaultFailureReporter,
-  canInvoke?: () => boolean, captureQualification?: (qualify: (assertCurrent: () => void) => void) => void,
+  canInvoke?: () => boolean, captureRealization?: (realization: DocumentEventRealization) => void,
   consequenceDriven = false,
 ): () => void {
   const activation = snapshot_activation(options, currentTree);
@@ -204,8 +212,13 @@ function activate_with_tree_provider(
           }
           catch { subject = undefined; }
           const fingerprint = descriptor === undefined ? undefined : descriptor_fingerprint(descriptor);
+          // A Document can renew its native callback bindings while keeping the
+          // canonical registration. Only active callbacks need reinstalling.
+          const bindingChanged = subject !== undefined && is_document_listener_binding(subject)
+            && subject !== record.documentBinding;
           if (descriptor === undefined || subject === undefined
-            || native_subject_identity(subject) !== record.node
+            || registration_owner(subject) !== record.owner
+            || (bindingChanged && !record.state.consumed)
             || ((consequenceDriven || is_document_listener_binding(subject)) && target !== record.target) || fingerprint !== record.fingerprint) {
             record.sub.off();
             records.delete(id);
@@ -362,9 +375,9 @@ function activate_with_tree_provider(
             }
             records.set(descriptor.id, Object.freeze({
               fingerprint,
-              node: native_subject_identity(subject),
+              owner: registration_owner(subject),
               target,
-              subject,
+              ...(is_document_listener_binding(subject) ? { documentBinding: subject } : {}),
               sub,
               state,
             }));
@@ -412,13 +425,29 @@ function activate_with_tree_provider(
     activationInitializationHook?.();
     reconcile();
     initializing = false;
-    captureQualification?.(assertCurrent => {
-      if (!isCurrent() || reconciling) throw new Error("Canonical Event realization is unavailable for publication.");
-      const failures: unknown[] = [];
-      qualificationFailures = failures;
-      qualificationGuard = assertCurrent;
-      try { reconcile(); } finally { qualificationFailures = undefined; qualificationGuard = undefined; }
-      if (failures.length) throw new AggregateError(failures, "Canonical Event realization did not qualify.");
+    captureRealization?.({
+      qualify(assertCurrent) {
+        if (!isCurrent() || reconciling) throw new Error("Canonical Event realization is unavailable for publication.");
+        const failures: unknown[] = [];
+        qualificationFailures = failures;
+        qualificationGuard = assertCurrent;
+        try { reconcile(); } finally { qualificationFailures = undefined; qualificationGuard = undefined; }
+        if (failures.length) throw new AggregateError(failures, "Canonical Event realization did not qualify.");
+      },
+      observeIntent({ before, after }) {
+        if (!isCurrent() || before.length === 0) return;
+        const consumed = [...records].filter(([, record]) => record.state.consumed && record.documentBinding !== undefined);
+        if (consumed.length === 0) return;
+        const predecessors = new Set(descriptor_array(ordered_projected_array(before)).map(descriptor_id));
+        // A consequence can carry only the shared partition. Treat absence
+        // as retirement only for intent observed in that exact predecessor.
+        const successors = new Map(read_descriptors(ordered_projected_array(after)).map(entry => [entry.id, entry]));
+        for (const [id, record] of consumed) {
+          if (!predecessors.has(id)) continue;
+          const next = successors.get(id);
+          if (next === undefined || descriptor_fingerprint(next) !== record.fingerprint) records.delete(id);
+        }
+      },
     });
   } catch (cause) {
     try { dispose(); } catch { /* Preserve the initialization failure after complete rollback attempts. */ }
@@ -486,6 +515,10 @@ function resolve_local_subject(activation: ActivationSnapshot, descriptor: Inter
 
 function native_subject_identity(subject: NativeListenerSubject): object {
   return is_document_listener_binding(subject) ? subject : attached_subject_for_tree(subject) ?? active_subject_for_tree(subject);
+}
+
+function registration_owner(subject: NativeListenerSubject): object {
+  return (is_document_listener_binding(subject) ? subject.registrationOwner : undefined) ?? native_subject_identity(subject);
 }
 
 /** Read only the selected installed system member; drafts keep their ordered authority. */

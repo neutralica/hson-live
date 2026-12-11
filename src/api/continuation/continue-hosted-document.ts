@@ -18,7 +18,7 @@ import type { LocusSessionNow } from "../../types/locus.core.types.js";
 import { client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { is_staged_thenable } from "../livemap/livemap.staged.js";
-import { activate_document_interactions_internal } from "../interactions/interactions.js";
+import { activate_document_interactions_internal, type DocumentEventRealization } from "../interactions/interactions.js";
 import { bind_document_css_tree } from "../livetree/managers/bound-document-css.js";
 import {
   reserve_continuation_root,
@@ -184,7 +184,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   let qualifyCss: ((assertCurrent: () => void) => () => void) | undefined;
   let verifyCss: ((assertCurrent: () => void) => void) | undefined;
   let ownsCssCarrier: ((node: Node) => boolean) | undefined;
-  let qualifyEvents: ((assertCurrent: () => void) => void) | undefined;
+  let events: DocumentEventRealization | undefined;
   let stopRetirement: (() => void) | undefined;
   let published = false, closing = false, disposing = false, suspended = false, withdrawn = false;
   let cleanup: (() => void)[] | undefined, nativeFailure: IncrementalNativeFailure | undefined;
@@ -453,7 +453,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     const qualifyResources = (assertCurrent: () => void, reconcileEvents = true): (() => void) | undefined => {
       const checkCss = qualifyCss?.(assertCurrent);
       assertCurrent();
-      if (reconcileEvents) qualifyEvents?.(assertCurrent);
+      if (reconcileEvents) events?.qualify(assertCurrent);
       assertCurrent();
       if (direct !== undefined) checkCss?.();
       return checkCss;
@@ -465,6 +465,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           canRealize, canInvoke: canDispatch, canRead: () => !prepared.grantInvalidated(),
           library: document_realization_source(resolved.selected).identity, allowWrites: browser === undefined, initialAdoption: () => !published,
           ownsCssCarrier: node => ownsCssCarrier?.(node) === true,
+          observeEvents: intent => events?.observeIntent(intent),
           qualifyResources, failed: onRealizationFailure, reveal,
         });
       adoption = direct.adopt(handoff, assertHandoff);
@@ -561,7 +562,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           }
           return direct!.tree;
         }, report_hosted_action_failure, canDispatch,
-        qualify => { qualifyEvents = qualify; });
+        realization => { events = realization; });
       } catch (cause) {
         throw new DocumentContinuationError("interactions", cause);
       }
@@ -584,7 +585,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       assertStarting();
       if (!canRealize() || direct?.hasQualifiedDispatch() !== true || echo.sync.status !== "caught_up") throw new Error("Receiving startup resources lost their current qualification.");
     };
-    try { qualifyEvents?.(assertResources); }
+    try { events?.qualify(assertResources); }
     catch (cause) { throw new DocumentContinuationError("interactions", cause); }
     verifyCss?.(assertResources);
     context.settle(true);

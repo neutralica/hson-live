@@ -170,6 +170,7 @@ function addWithOff(
   const runtime = is_document_listener_binding(tree) ? tree.runtime : runtime_for_tree(tree);
   const additionalOwner = actionOwner === owner ? undefined : actionOwner;
   const bindingListeners = "kind" in owner ? owner.listeners : undefined;
+  const attachmentOwned = ("kind" in owner && owner.kind === "attached") || bindingListeners !== undefined;
   // A failed install has no subscription to retry. Clear retired wrappers for
   // this target and event before adding another one.
   for (const off of [...(TARGET_LISTENER_REG.get(target) ?? [])]) {
@@ -181,11 +182,12 @@ function addWithOff(
   }
 
   const addNative = target.addEventListener.bind(target);
-  let installing = true;
+  let installation: "adding" | "rollback" | "finished" = "adding";
   let removing = false;
   let released = false;
   let consumed = false;
   const nativeHandler: EventListener = (event) => {
+    const installing = installation !== "finished";
     if (gate !== undefined && (installing || consumed || !gate.canInvoke())) return;
     const once = opts.once || gate?.once;
     if (once) consumed = true;
@@ -223,7 +225,11 @@ function addWithOff(
   };
   const off = (): void => {
     nativeRelease.retired = true;
-    if (released || removing) return;
+    if (released) return;
+    if (attachmentOwned && (installation === "adding" || (removing && installation === "rollback"))) {
+      throw new Error("LiveTree native listener installation has a pending release.");
+    }
+    if (removing) return;
     // Keep every cleanup entry until native removal has completed.
     nativeRelease.remove();
     released = true;
@@ -250,24 +256,31 @@ function addWithOff(
     owningListeners?.add(off);
   };
 
+  // Native add and its rollback can both reenter attachment disposal.
+  // Reserve the exact release before either call can run application code.
+  if (attachmentOwned) track();
   try {
     addNative(type, nativeHandler, opts);
     assert_listener_owner(owner);
+    if (nativeRelease.retired) throw new Error("LiveTree native listener was retired during installation.");
     if (actionOwner !== undefined) {
       assert_listener_owner(actionOwner);
       if (nativeRelease.detached) throw new Error("Authored once listener was consumed during native installation.");
     }
   } catch (cause) {
+    installation = "rollback";
     try { off(); }
     catch {
-      // Native rollback may reenter teardown. Publish the same pending release
-      // to both owners even if installation could not return a subscription.
-      track();
+      // Keep a failed removal reachable even without a subscription.
+      if (!attachmentOwned) track();
     }
     throw cause;
-  } finally { installing = false; }
-  if (nativeRelease.detached) return undefined;
-  track();
+  } finally { installation = "finished"; }
+  if (nativeRelease.detached) {
+    if (attachmentOwned) off();
+    return undefined;
+  }
+  if (!attachmentOwned) track();
   return off;
 }
 
