@@ -115,7 +115,7 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
             if (!relevant) return original.call(this, child, ...args);
             calls++;
             attempts.set(child, (attempts.get(child) ?? 0) + 1);
-            if ((persistent && (!faultedChild || child === faultedChild)) || (!faults && calls === at)) {
+            if ((persistent && child.localName === 'body') || (!persistent && !faults && calls === at)) {
               faults++; faultedChild = child;
               if (mode === 'persistent-silent-insert') return child;
               if (mode.endsWith('-after') || ['sibling-remove','sibling-insert','parent-fault','native-and-cleanup'].includes(mode)) {
@@ -170,7 +170,7 @@ export async function hostedFailures({ session, endpoint, url, recovered = false
         assert(resolvedCause && !errors(failure).includes(resolvedCause), `${mode}: resolved sibling exception is not reported as unresolved`);
         assert(errors(failure).some(error => error.message === (mode === 'persistent-silent-insert'
           ? 'Startup DOM checkpoint does not match its original state.' : `Injected native ${mode}`)), `${mode}: unresolved cause retained`);
-        const unaffected = mode === 'persistent-remove' ? parents : [parents[1]];
+        const unaffected = [...initialRoots].filter(node => node !== faultedChild);
         assert(relationships.filter(({ node }) => unaffected.some(parent => parent === node || parent.contains(node)))
           .every(({ node, children }) => node.childNodes.length === children.length && children.every((child, i) => node.childNodes[i] === child)), `${mode}: other parents restored`);
         assert(doc.head.outerHTML === headBefore && elements.every((el, i) => !el.isConnected || css(el) === styles[i]), `${mode}: CSS cleanup continued`);
