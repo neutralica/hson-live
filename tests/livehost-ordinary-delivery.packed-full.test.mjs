@@ -40,7 +40,7 @@ await test("Independent installed Application serves ordinary Documents over HTT
     assert.match(stdout, /Installed ordinary delivery passed/);
     const asset = stdout.match(/Matched module (\S+)/)[1];
     // Simulate another build of the same installed version in this disposable package only.
-    await appendFile(join(dir, "node_modules/hson-live/dist/hosted-document.js"),
+    await appendFile(join(dir, "node_modules/hson-live/dist/hosted-document-ordinary.js"),
       '\nif (typeof document === "undefined") throw new Error("Browser asset executed server-side");\n');
     const replacement = await run();
     assert.notEqual(replacement.stdout.match(/Matched module (\S+)/)[1], asset);
