@@ -707,9 +707,10 @@ export class ReceivingDocumentAttachment {
         before = layout(prior, this.target);
         const oldOwners = new Map<HsonNode, BrowserRealizationElement>();
         const oldSubjects = new Set<HsonNode>();
-        let hasEditedLeaves = false;
+        let hasEditedLeaves = false, hasDerivedWrappers = false;
         this.checkNative(before, this.native, true, (plan, native) => {
           if (plan.canonicalNode !== undefined) oldSubjects.add(plan.canonicalNode);
+          if (plan.kind === "wrapper") hasDerivedWrappers = true;
           if (plan.kind !== "element") return;
           oldOwners.set(plan.canonicalNode, plan);
           if (locally_editable_leaf(plan) && native.hasChildNodes()) hasEditedLeaves = true;
@@ -724,17 +725,19 @@ export class ReceivingDocumentAttachment {
           throw new Error("Receiving ordinary root is incompatible with the reserved native root.");
         }
         const aliased = successor === newRoot ? after : { ...after, roots: [successor] };
-        const region = structural && !reset ? this.placementOwner(change, next, successor, oldOwners, alias) : undefined;
-        const beforeOwner = region?.before ?? oldRoot, afterOwner = region?.after ?? successor;
-        const owns = this.ownerPlacement(beforeOwner.canonicalNode);
-        const pairs = structural || reset ? this.affectedOwners(afterOwner, oldOwners) : [];
+        const owner = structural && !reset && !hasDerivedWrappers
+          ? this.placementOwner(change, next, successor, alias) : undefined;
+        const pairs = structural || reset ? this.affectedOwners(owner ?? successor, oldOwners) : [];
         const moved = this.explicitlyMoved(change, prior);
         const pair = pairs.length === 1 ? pairs[0] : undefined;
         const precise = !hasEditedLeaves && moved.size === 0 && pair !== undefined
           ? prepare_precise_browser_children(pair.before, pair.after, this.ownerPlacement(pair.before.canonicalNode), this.runtime)
           : undefined;
+        // Detached construction can reenter before the first connected write.
+        // Compound placement qualifies the entire predecessor after staging.
+        const owns = () => this.ownsRoot() && get_node_for_dom(this.target) === oldRoot.canonicalNode;
         const compound = pairs.length > 0 && precise === undefined
-          ? prepare_compound_browser_children([{ before: beforeOwner, after: afterOwner, owns }], this.runtime,
+          ? prepare_compound_browser_children([{ before: oldRoot, after: successor, owns }], this.runtime,
             () => this.ownsRoot(), moved, undefined, undefined, true)
           : undefined;
         fresh = compound?.introducedNative;
@@ -1038,7 +1041,7 @@ export class ReceivingDocumentAttachment {
   }
 
   private placementOwner(change: ReceivingDocumentConsequence, next: HsonNode, successor: BrowserRealizationElement,
-    old: ReadonlyMap<HsonNode, BrowserRealizationElement>, alias: ReadonlyMap<HsonNode, HsonNode>) {
+    alias: ReadonlyMap<HsonNode, HsonNode>): BrowserRealizationElement | undefined {
     const structural = change.graph.filter(step => step.effect !== undefined);
     if (structural.length !== 1) return;
     // A single edit and its replacement lineage stay within the changed
@@ -1047,9 +1050,6 @@ export class ReceivingDocumentAttachment {
       const subject = nodeAt(next, after.path);
       if (!is_ordinary_element_node(subject)) continue;
       const predecessor = alias.get(subject) ?? subject;
-      const before = old.get(predecessor);
-      const native = get_dom_for_node(predecessor);
-      if (before === undefined || native === undefined || !this.target.contains(native)) return;
       const find = (plan: BrowserRealizationNode): BrowserRealizationElement | undefined => {
         if (plan.kind === "element" && plan.canonicalNode === predecessor) return plan;
         if (plan.kind === "element" || plan.kind === "wrapper") for (const child of plan.children) {
@@ -1057,9 +1057,7 @@ export class ReceivingDocumentAttachment {
           if (match !== undefined) return match;
         }
       };
-      const plan = find(successor);
-      if (plan !== undefined) return { before, after: plan };
-      return;
+      return find(successor);
     }
   }
 
@@ -1081,11 +1079,9 @@ export class ReceivingDocumentAttachment {
   private ownerPlacement(subject: HsonNode): () => boolean {
     const native = get_dom_for_node(subject);
     const parent = native?.parentNode, previous = native?.previousSibling, anchor = native?.nextSibling, document = native?.ownerDocument;
-    const withinRoot = native !== undefined && this.target.contains(native);
     return () => native !== undefined && this.ownsRoot() && native.parentNode === parent
       && native.previousSibling === previous && native.nextSibling === anchor
-      && native.ownerDocument === document && get_node_for_dom(native) === subject
-      && (!withinRoot || this.target.contains(native));
+      && native.ownerDocument === document && get_node_for_dom(native) === subject;
   }
 
   private writeAttrs(effects: NativeEffects, root: HsonNode, after: BrowserRealizationElement, alias: ReadonlyMap<HsonNode, HsonNode>,
