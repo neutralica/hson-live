@@ -309,7 +309,8 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   currentReceivingDocument: (name: string) => Readonly<{ position: import("./livemap.receiving-consequence.js").ReceivingPosition; document: import("./livemap.receiving-consequence.js").ReceivingDocumentVersion }> | undefined;
   observeReceivingConsequences: (observer: ReceivingConsequenceObserver) => () => void;
   currentLocalDocument: (identity: LiveMapLibraryIdentity) => ReturnType<InternalLiveMapAggregateAuthority["currentReceivingDocument"]>;
-  observeLocalDocument: (identity: LiveMapLibraryIdentity, observer: ReceivingConsequenceObserver) => () => void;
+  observeLocalDocument: (identity: LiveMapLibraryIdentity, observer: ReceivingConsequenceObserver,
+    observeEvents?: (events: NonNullable<import("./livemap.receiving-consequence.js").ReceivingConsequence["events"]>) => void) => () => void;
   /**
    * Authority position, including commits, progress, and snapshot installation.
    * The internal installed phase is for lifetime guards only: coherent identity

@@ -57,7 +57,7 @@ type RuntimeRecord = Readonly<{
   documentBinding?: DocumentListenerBinding;
   target: EventTarget | undefined;
   sub: ListenerSub;
-  state: { consumed: boolean };
+  state: { consumed: boolean; retired: boolean };
 }>;
 
 type UnresolvedBehavior = Readonly<{
@@ -216,7 +216,7 @@ function activate_with_tree_provider(
           // canonical registration. Only active callbacks need reinstalling.
           const bindingChanged = subject !== undefined && is_document_listener_binding(subject)
             && subject !== record.documentBinding;
-          if (descriptor === undefined || subject === undefined
+          if (record.state.retired || descriptor === undefined || subject === undefined
             || registration_owner(subject) !== record.owner
             || (bindingChanged && !record.state.consumed)
             || ((consequenceDriven || is_document_listener_binding(subject)) && target !== record.target) || fingerprint !== record.fingerprint) {
@@ -303,7 +303,7 @@ function activate_with_tree_provider(
             report(descriptor, "locus-capability-resolution", new Error("No authoritative interaction dispatcher is configured."));
             continue;
           }
-          const state = { consumed: false };
+          const state = { consumed: false, retired: false };
           const captured = descriptor.kind === "browser" ? descriptor.args : descriptor.payload;
           let materialized = false;
           try {
@@ -356,9 +356,9 @@ function activate_with_tree_provider(
               ? { ...descriptor.listener, missingTarget: "throw" as const } : descriptor.listener;
             const sub = install_livetree_listener(subject, listener, handler, {
               owningListeners,
-              isCurrent,
+              isCurrent: () => !state.retired && isCurrent(),
               onNativeOnce: () => { state.consumed = true; },
-              ...(canInvoke === undefined ? {} : { canInvoke }),
+              ...(canInvoke === undefined ? {} : { canInvoke: () => !state.retired && canInvoke() }),
             });
             let target: EventTarget | undefined;
             try {
@@ -436,16 +436,16 @@ function activate_with_tree_provider(
       },
       observeIntent({ before, after }) {
         if (!isCurrent() || before.length === 0) return;
-        const consumed = [...records].filter(([, record]) => record.state.consumed && record.documentBinding !== undefined);
-        if (consumed.length === 0) return;
+        const documentRecords = [...records].filter(([, record]) => record.documentBinding !== undefined);
+        if (documentRecords.length === 0) return;
         const predecessors = new Set(descriptor_array(ordered_projected_array(before)).map(descriptor_id));
         // A consequence can carry only the shared partition. Treat absence
         // as retirement only for intent observed in that exact predecessor.
         const successors = new Map(read_descriptors(ordered_projected_array(after)).map(entry => [entry.id, entry]));
-        for (const [id, record] of consumed) {
+        for (const [id, record] of documentRecords) {
           if (!predecessors.has(id)) continue;
           const next = successors.get(id);
-          if (next === undefined || descriptor_fingerprint(next) !== record.fingerprint) records.delete(id);
+          if (next === undefined || descriptor_fingerprint(next) !== record.fingerprint) record.state.retired = true;
         }
       },
     });

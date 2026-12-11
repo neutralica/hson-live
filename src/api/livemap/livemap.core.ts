@@ -470,7 +470,11 @@ function make_livemap_registry_engine(
   }> | undefined;
   let clientManagementOwner: object | undefined;
   const receivingObservers = new Set<ReceivingConsequenceObserver>();
-  const localDocumentObservers = new Map<LiveMapLibraryIdentity, ReceivingConsequenceObserver>();
+  type LocalDocumentObservation = Readonly<{
+    receive: ReceivingConsequenceObserver;
+    observeEvents?: (events: NonNullable<ReceivingConsequence["events"]>) => void;
+  }>;
+  const localDocumentObservers = new Map<LiveMapLibraryIdentity, LocalDocumentObservation>();
 
   function local_document_position(identity: LiveMapLibraryIdentity, revision = mapRevision): ReceivingPosition {
     return { generation: identity, revision, mapRevision: revision };
@@ -500,7 +504,7 @@ function make_livemap_registry_engine(
 
   function prepare_local_document_publication(identity: LiveMapLibraryIdentity, document: ReceivingDocumentConsequence,
     before: ReceivingPosition, revision: number, kind: "update" | "cut", events: ReceivingConsequence["events"],
-    expectedEvents: readonly OrderedProjectedValue[], observer: ReceivingConsequenceObserver): () => void {
+    expectedEvents: readonly OrderedProjectedValue[], observer: LocalDocumentObservation): () => void {
     const value: ReceivingConsequence = { owner: aggregateAuthority, kind, before,
       after: local_document_position(identity, revision), documents: [document], events };
     const expected = document.after;
@@ -515,8 +519,11 @@ function make_livemap_registry_engine(
       if (!isCurrent()) throw new Error("Accepted local Document realization was superseded.");
     };
     return () => {
-      // An earlier observer can supersede this Document before its own turn.
-      if (isCurrent()) deliver_receiving_consequence(observer, value, assertCurrent);
+      if (localDocumentObservers.get(identity) !== observer) return;
+      // Accepted Event lifetime boundaries still apply when native publication
+      // of this particular successor has already been superseded.
+      if (events !== undefined) observer.observeEvents?.(events);
+      if (isCurrent()) deliver_receiving_consequence(observer.receive, value, assertCurrent);
     };
   }
 
@@ -4333,10 +4340,11 @@ function make_livemap_registry_engine(
       const document = local_document_version(identity);
       return document === undefined ? undefined : { position: local_document_position(identity), document };
     },
-    observeLocalDocument: (identity, observer) => {
+    observeLocalDocument: (identity, receive, observeEvents) => {
       if (localDocumentObservers.has(identity) || local_document_version(identity) === undefined) {
         throw new Error("Local Document realization authority is unavailable.");
       }
+      const observer = { receive, observeEvents };
       localDocumentObservers.set(identity, observer);
       const restore = (event: LiveMapAggregateRestore): void => {
         if (!event.libraries.includes(identity) || mapRevision !== event.revision) return;

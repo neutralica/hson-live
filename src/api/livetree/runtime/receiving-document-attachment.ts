@@ -309,7 +309,7 @@ export class ReceivingDocumentAttachment {
           || this.runtime.pendingQuidClaims.has(quid),
       });
       this.disconnect = this.options.local === true
-        ? this.aggregate.observeLocalDocument(this.options.library, borrow => this.receive(borrow))
+        ? this.aggregate.observeLocalDocument(this.options.library, borrow => this.receive(borrow), this.options.observeEvents)
         : this.aggregate.observeReceivingConsequences(borrow => this.receive(borrow));
     } catch (cause) {
       const failure = effects.compensate(cause);
@@ -647,7 +647,7 @@ export class ReceivingDocumentAttachment {
     const change = accepted.documents.find(entry => (entry.before ?? entry.after)?.binding.identity === this.options.library);
     if (change?.after !== undefined && change.after.binding.identity !== this.options.library) return;
     if (change !== undefined && change.after === undefined) return; // Selected Library withdrawal owns terminal release.
-    if (accepted.events !== undefined) this.options.observeEvents(accepted.events);
+    if (this.options.local !== true && accepted.events !== undefined) this.options.observeEvents(accepted.events);
     const freshCut = this.state === "failed" && accepted.kind === "cut" && change?.after !== undefined
       && (accepted.delivery !== undefined || this.options.local !== undefined);
     let releaseCss = change !== undefined && this.queueCssRetirement(freshCut ? undefined : change);
