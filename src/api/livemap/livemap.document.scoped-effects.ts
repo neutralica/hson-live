@@ -1,3 +1,5 @@
+import { is_Node } from "../../core/node-guards.js";
+import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { reconcile_operation_identity } from "./livemap.document.mutation.js";
 import { apply_replacement_lineage } from "./livemap.document.lineage.js";
 import { map_scoped_css_operation } from "./livemap.document.scoped-css.js";
@@ -11,7 +13,7 @@ import type { LiveMapCssOp, LiveMapDocumentPath } from "../../types/livemap.type
 import type { DocumentCompositionStyle } from "./livemap.document.composition.js";
 import { document_scoped_quads_equal, materialize_document_scoped_record, prepare_scoped_graph_operation, retain_document_scoped_operation, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { assert_runtime_scoped_stylesheet, capture_document_scoped_library, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import { assert_runtime_scoped_stylesheet, borrow_document_scoped_library, portable_scoped_graph, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { decode_document_scoped_quads, DOCUMENT_SCOPED_QUAD_LIMITS, scoped_disposable_subject_label, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import { append_document_path, resolve_document_path, compare_document_paths, document_path_effect_for_graph_operation, document_path_is_prefix, transform_document_path, validate_document_path } from "./livemap.document.path.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
@@ -110,7 +112,7 @@ function stylesForStep(styles: readonly DocumentCompositionStyle[], next: Prepar
  * It refuses any transition this bounded representation cannot fully explain. @internal */
 export function capture_document_scoped_effect(before: PreparedDocumentScopedLibrary, next: PreparedDocumentScopedLibrary,
   operation: DocumentGraphOp, styles: readonly DocumentCompositionStyle[], ordinal: number): DocumentScopedEffect {
-  const a = capture_document_scoped_library(before), b = capture_document_scoped_library(next);
+  const a = borrow_document_scoped_library(before), b = borrow_document_scoped_library(next);
   const baseline = retained(a.scopes, operation);
   const survivors = new Set(next.scopes.occurrences.map(s => s.lifetime));
   const actualRetired = before.scopes.occurrences.filter(s => !survivors.has(s.lifetime))
@@ -254,7 +256,7 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
   authority: DocumentScopedIdentityAuthority, validateRoot: (root: PreparedDocumentScopedLibrary["root"]) => void, startOrdinal = 0): PreparedDocumentScopedLibrary {
   authority.assertCurrent();
   const effects = validate_document_scoped_effects(input, startOrdinal);
-  let portable = capture_document_scoped_library(before);
+  let portable = borrow_document_scoped_library(before);
   let root = before.root, overlay = before.overlay;
   let digest = effects.length === 0 ? undefined : fingerprint(portable);
   const checked = effects.map(effect => {
@@ -268,7 +270,7 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
       if (planned === undefined) fail();
       root = planned.root;
       overlay = planned.overlay;
-      portable = project_graph_companions(portable, effect, operation, root);
+      portable = project_graph_companions(portable, effect, operation, portable_scoped_graph(root));
     }
     digest = fingerprint(portable);
     if (digest !== effect.after) fail();
@@ -313,11 +315,13 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
       if (operation.op === "replace-root") {
         localEffects = replace_livemap_document_identity_overlay_effects(current.overlay, overlay);
       } else {
-        if (operation.op === "replace-content") {
-          const path = append_document_path(operation.target.path, operation.index);
+        if (localOperation.op === "replace-content") {
+          const path = append_document_path(localOperation.target.path, localOperation.index);
+          const replacement = is_Node(localOperation.replacement)
+            ? clone_hson_graph_without_quids(localOperation.replacement) : localOperation.replacement;
           apply_replacement_lineage(resolve_document_path(current.root, "document", path),
-            operation.replacement, operation.lineage ?? [], { overlay: current.overlay, path });
-          localOperation = operation;
+            replacement, localOperation.lineage ?? [], { overlay: current.overlay, path });
+          localOperation = { ...localOperation, replacement };
         }
         const rebound = reconcile_operation_identity(current.overlay, localOperation);
         overlay = rebound.overlay;
@@ -368,7 +372,7 @@ export function capture_document_scoped_css_effect(before: PreparedDocumentScope
     }, true);
     styles.push({ css: translated, subjects }); return translated;
   });
-  const a = capture_document_scoped_library(before), b = capture_document_scoped_library(next);
+  const a = borrow_document_scoped_library(before), b = borrow_document_scoped_library(next);
   const effect: DocumentScopedEffect = { ordinal, before: fingerprint(a), after: fingerprint(b), graph: JSON.stringify(portable),
     retired: [], removed: [], created: [], added: [], styles };
   if (fingerprint(applyPortableCss(a, effect, portable)) !== effect.after) fail();

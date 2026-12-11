@@ -3,7 +3,8 @@ import { document_css_subject_identities, remap_portable_document_css_identities
   translate_document_css_identities } from "../../internal/css/css-identity-translation.js";
 import { decode_portable_document_stylesheet, encode_portable_document_stylesheet,
   portable_document_stylesheet_equal, type PortableDocumentStylesheetRecord } from "../../internal/css/portable-document-stylesheet.js";
-import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
+import { HSON_META_QUID } from "../../core/constants.js";
+import { is_Node } from "../../core/node-guards.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { admit_public_livemap_root } from "./livemap.node-admission.js";
 import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, scoped_disposable_subject_label,
@@ -96,8 +97,36 @@ export function normalize_document_scoped_library_subjects(captured: PortableDoc
     css: remap_portable_document_css_identities(css, names) });
 }
 
+/** Borrow the portable meaning of an owner-qualified Document. Most resident
+ * graphs already have this shape. Exact same-runtime material can carry local
+ * identity, and the established portable writer omits empty attribute bags. */
+export function portable_scoped_graph(root: HsonNode): HsonNode {
+  let content = root.$_content;
+  for (let index = 0; index < content.length; index++) {
+    const child = content[index];
+    if (!is_Node(child)) continue;
+    const projected = portable_scoped_graph(child);
+    if (projected === child) continue;
+    if (content === root.$_content) content = content.slice();
+    content[index] = projected;
+  }
+  const attrs = root.$_attrs, meta = root.$_meta;
+  const emptyAttrs = attrs !== undefined && Object.keys(attrs).length === 0;
+  const projectMeta = meta !== undefined && (Object.hasOwn(meta, HSON_META_QUID) || Object.keys(meta).length === 0);
+  if (!emptyAttrs && !projectMeta && content === root.$_content) return root;
+  const projected = { ...root, $_content: content };
+  if (emptyAttrs) delete projected.$_attrs;
+  if (projectMeta) {
+    const kept = { ...meta };
+    delete kept[HSON_META_QUID];
+    if (Object.keys(kept).length === 0) delete projected.$_meta;
+    else projected.$_meta = kept;
+  }
+  return projected;
+}
+
 /** The Library authority authenticates the candidate before entering this pure capture. @internal */
-export function capture_document_scoped_library(candidate: PreparedDocumentScopedLibrary): PortableDocumentScopedLibrary {
+export function borrow_document_scoped_library(candidate: PreparedDocumentScopedLibrary): PortableDocumentScopedLibrary {
   candidate.assertCurrent();
   const runtimeCss = encode_portable_document_stylesheet(candidate.stylesheet);
   const scopes = encode_document_scoped_quads(candidate.scopes, candidate, document_css_subject_identities(runtimeCss, "outbound"));
@@ -107,9 +136,17 @@ export function capture_document_scoped_library(candidate: PreparedDocumentScope
     return { ...subject, quid };
   });
   const css = translate_document_css_identities(runtimeCss, "outbound", { associations, assertCurrent: candidate.assertCurrent }, true);
-  const result = decode_document_scoped_library({ root: clone_hson_graph_without_quids(candidate.root), scopes, css });
+  const result = qualify_document_scoped_companions(portable_scoped_graph(candidate.root), scopes, css);
   candidate.assertCurrent();
   return result;
+}
+
+/** Escaping captures own their graph independently of the Library. */
+export function capture_document_scoped_library(candidate: PreparedDocumentScopedLibrary): PortableDocumentScopedLibrary {
+  const material = borrow_document_scoped_library(candidate);
+  const root = admit_public_livemap_root(material.root, "document", "LiveMap.scoped-capture");
+  candidate.assertCurrent();
+  return Object.freeze({ ...material, root });
 }
 
 /** Consume only the separate, prevalidated transport table after staged issuance. @internal */
