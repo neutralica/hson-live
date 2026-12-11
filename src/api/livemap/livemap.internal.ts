@@ -288,8 +288,8 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   /** QUID-free network snapshot; installs a fresh local identity epoch. @internal */
   restoreClientHostedManaged: (owner: object, snapshot: import("./livemap.hosted.internal.types.js").PortableAggregateSnapshot
       | import("./livemap.hosted.internal.types.js").ClientProjectionInstallation,
-    afterTopologyInstall?: (projected: readonly Readonly<{ name: string; identity: LiveMapLibraryIdentity }>[],
-      retired: readonly LiveMapLibraryIdentity[]) => void, scoped?: boolean, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => void;
+    prepareTopology?: (projected: readonly Readonly<{ name: string; identity: LiveMapLibraryIdentity }>[]) =>
+      () => () => void, scoped?: boolean, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => void;
   /** Apply a transport snapshot while this aggregate is client-managed. @internal */
   replayClientHostedManaged: (owner: object, commit: import("./livemap.hosted.js").PortableAggregateCommit | import("./livemap.hosted.js").PrivateScopedAggregateCommit, authorityRev?: number, scoped?: boolean, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => LiveMapAggregateCommit;
   /** Apply a transport commit while this aggregate is client-managed. @internal */

@@ -557,12 +557,14 @@ function make_livemap_registry_engine(
   function seal_receiving_publication(
     kind: ReceivingConsequence["kind"], before: ReceivingPosition, documents: readonly ReceivingDocumentConsequence[],
     events: ReceivingConsequence["events"], checkGrant: () => void, delivery?: ReceivingDelivery,
-    successor?: Readonly<{ composition: NonNullable<typeof clientComposition>; mapRevision: number }>,
+    successor?: Readonly<{ composition: NonNullable<typeof clientComposition>; mapRevision: number;
+      strict?: Readonly<{ generation: number; identity: number }> }>,
   ): () => void {
     const composition = successor?.composition ?? clientComposition!;
     const revision = successor?.mapRevision ?? mapRevision;
-    const generation = transitionController.generation;
-    const installedAuthority = authorityInstallation, installedIdentity = identityGeneration;
+    const strict = successor?.strict;
+    const generation = strict?.generation ?? transitionController.generation;
+    const installedAuthority = authorityInstallation, installedIdentity = strict?.identity ?? identityGeneration;
     const checkPosition = successor === undefined ? capture_fence() : undefined;
     const value: ReceivingConsequence = Object.freeze({ owner: aggregateAuthority, kind, before,
       after: receiving_position(composition, revision), documents: Object.freeze(documents), events,
@@ -574,8 +576,9 @@ function make_livemap_registry_engine(
       // Local work can advance map revisions or issue QUIDs without replacing
       // the projection. Its borrowed Document endpoints must still be exact.
       if (composition !== clientComposition || localIdentityTransactionActive || installedAuthority !== authorityInstallation
-        || successor === undefined && generation !== transitionController.generation
-        || successor !== undefined && (mapRevision !== revision || identityGeneration !== installedIdentity) && documents.some(({ after }) => {
+        || (successor === undefined || strict !== undefined) && generation !== transitionController.generation
+        || strict !== undefined && (mapRevision !== revision || identityGeneration !== installedIdentity)
+        || successor !== undefined && strict === undefined && (mapRevision !== revision || identityGeneration !== installedIdentity) && documents.some(({ after }) => {
           if (after === undefined) return false;
           const state = libraryRegistry.get(after.binding.identity as LiveMapLibraryIdentity);
           return state?.root !== after.root || state.documentOverlay !== after.overlay
@@ -597,10 +600,9 @@ function make_livemap_registry_engine(
     & Readonly<{ assertCurrent: () => void }>;
   const receivingTopologies = new WeakMap<ReceivingTopologyToken, ReceivingTopologyEvidence>();
 
-  function take_receiving_topology(token: ReceivingTopologyToken | undefined | null): ReceivingTopologyEvidence | undefined {
+  function current_receiving_topology(token: ReceivingTopologyToken | undefined | null): ReceivingTopologyEvidence | undefined {
     if (token == null) return undefined;
     const topology = receivingTopologies.get(token);
-    receivingTopologies.delete(token);
     try { topology?.assertCurrent(); } catch { return undefined; }
     return topology;
   }
@@ -3620,8 +3622,8 @@ function make_livemap_registry_engine(
 
   function restore_client_projection(
     snapshot: PortableAggregateSnapshot | ClientProjectionInstallation,
-    afterTopologyInstall?: (projected: readonly Readonly<{ name: string; identity: LiveMapLibraryIdentity }>[],
-      retired: readonly LiveMapLibraryIdentity[]) => void,
+    prepareTopology?: (projected: readonly Readonly<{ name: string; identity: LiveMapLibraryIdentity }>[]) =>
+      () => () => void,
     scoped = false,
     assertAcceptance?: () => void,
     delivery?: ReceivingDelivery,
@@ -3818,11 +3820,13 @@ function make_livemap_registry_engine(
     const projected = new Set(candidates.map((candidate) => candidate.state.identity));
     const retired = [...composition.projected].filter((identity) => !projected.has(identity));
     const beforeActive = aggregate_quid_locations(libraryRegistry.all());
-    const afterStates = [...localStates, ...candidates.map((candidate) => Object.freeze({
+    const projectedStates = candidates.map((candidate) => candidate.changed ? {
       ...candidate.state, root: candidate.root,
       documentOverlay: candidate.documentOverlay, projectedOverlay: candidate.projectedOverlay,
+      documentQuads: candidate.documentQuads, documentScopes: candidate.documentScopes,
       ...(candidate.css === undefined ? {} : { stylesheet: candidate.css }),
-    }))];
+    } : candidate.state);
+    const afterStates = [...localStates, ...projectedStates];
     const afterActive = aggregate_quid_locations(afterStates);
     const ledger = stage_livemap_identity_epoch(mapIdentityEpoch.issued(), beforeActive.keys(), afterActive.keys());
     const previousRevision = mapRevision;
@@ -3831,49 +3835,26 @@ function make_livemap_registry_engine(
       .map((candidate) => candidate.state.identity));
     const semanticChanged = retired.length > 0 || candidates.some((candidate) => candidate.changed)
       || !canonical_graph_equal(systemState.root, composedRoot);
+    const revision = previousRevision + Number(semanticChanged);
+    const nextFence = Object.freeze({ ...snapshot.authority });
+    const nextComposition = Object.freeze({ authority: nextFence, revision: snapshot.revision,
+      registry: snapshot.registry, projected,
+      bindings: new Map([...projectedBindings, ...(systemBinding === undefined ? [] : [systemBinding])]
+        .map((binding) => [binding.name, binding])) });
     const previous = receivingObservers.size === 0 ? undefined : receiving_position(composition);
     const beforeDocuments = new Map(previous === undefined ? [] : [...composition.bindings.values()]
       .filter(binding => binding.mode === "document")
       .map(binding => [binding.identity, receiving_document_version(binding)] as const));
-    // The complete candidate is validated before this single installation.
-    checkRestore();
-    mapIdentityEpoch.install(ledger);
-    identityGeneration += 1;
-    for (const candidate of candidates) {
-      if (candidate.changed) Object.assign(candidate.state, {
-        root: candidate.root, documentOverlay: candidate.documentOverlay, documentQuads: candidate.documentQuads,
-        documentScopes: candidate.documentScopes,
-        projectedOverlay: candidate.projectedOverlay,
-        ...(candidate.css === undefined ? {} : { stylesheet: candidate.css }),
-      });
-      projectedCaptureContinuity.set(candidate.state.identity, Object.freeze({}));
-    }
-    for (const identity of retired) {
-      projectedCaptureContinuity.delete(identity);
-      release_library_subscriptions(identity);
-    }
-    libraryRegistry.replace([...localStates, ...candidates.map((candidate) => candidate.state)]);
-    systemState.root = composedRoot;
-    hostedRegistry = nextRegistry;
-    libraryRegistry.installBindings(nextBindings.filter(binding => binding.scope === undefined));
-    if (semanticChanged) mapRevision += 1;
-    hostedFence = documentAuthorityFence = Object.freeze({ ...snapshot.authority });
-    clientComposition = Object.freeze({ authority: hostedFence, revision: snapshot.revision,
-      registry: snapshot.registry, projected,
-      bindings: new Map([...projectedBindings, ...(systemBinding === undefined ? [] : [systemBinding])]
-        .map((binding) => [binding.name, binding])) });
-    transitionController.invalidate();
-    for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
-    const revision = mapRevision;
-    const documents = capture_observed_documents();
+    const documents = capture_observed_documents(afterStates);
     const documentState: LiveMapAggregateRestore["documentState"] = identity => documents.get(identity);
     let publishReceiving: (() => void) | undefined;
     if (previous !== undefined) {
       const changes: ReceivingDocumentConsequence[] = [];
       const graph = Object.freeze([]), css = Object.freeze([]);
-      for (const binding of projectedBindings) {
-        if (binding.mode !== "document") continue;
-        const before = beforeDocuments.get(binding.identity), after = receiving_document_version(binding);
+      for (const [index, binding] of projectedBindings.entries()) {
+        const state = projectedStates[index];
+        if (binding.mode !== "document" || state === undefined) continue;
+        const before = beforeDocuments.get(binding.identity), after = receiving_document_version(binding, state);
         beforeDocuments.delete(binding.identity);
         const reset = before === undefined || before.root !== after.root || before.overlay !== after.overlay
           || previous.authority.incarnationId !== snapshot.authority.incarnationId;
@@ -3882,12 +3863,10 @@ function make_livemap_registry_engine(
       for (const before of beforeDocuments.values()) changes.push(Object.freeze({ before, graph, css, reset: true }));
       const events = Object.freeze({ before: Object.freeze(previousDescriptors.shared), after: Object.freeze(incoming.shared) });
       publishReceiving = seal_receiving_publication(delivery?.terminalWithdrawal ? "withdrawal" : "cut",
-        previous, changes, events, checkGrant, delivery);
+        previous, changes, events, checkGrant, delivery, { composition: nextComposition, mapRevision: revision,
+          strict: { generation: generation + 1, identity: identityGeneration + 1 } });
     }
-    publishInstalledPosition();
-    transitionController.runUnmanaged(() => afterTopologyInstall?.(Object.freeze(candidates.map((candidate) => Object.freeze({
-      name: candidate.name, identity: candidate.state.identity,
-    }))), Object.freeze(retired)));
+    const installTopology = prepareTopology?.(projectedBindings);
     const event = Object.freeze({
       previousRevision,
       revision,
@@ -3896,6 +3875,35 @@ function make_livemap_registry_engine(
       changedLibraries, documentState,
       continuity: "same-epoch" as const,
     });
+    const installedStates = [...localStates, ...candidates.map(candidate => candidate.state)];
+    const applicationBindings = nextBindings.filter(binding => binding.scope === undefined);
+    const continuity = candidates.map(({ state }) => [state.identity, Object.freeze({})] as const);
+
+    // Finish consequence and facade preparation before changing either cursor.
+    checkRestore();
+    transitionController.invalidate();
+    mapIdentityEpoch.install(ledger);
+    identityGeneration += 1;
+    for (const [index, candidate] of candidates.entries()) {
+      if (candidate.changed) Object.assign(candidate.state, projectedStates[index]);
+    }
+    for (const [identity, token] of continuity) projectedCaptureContinuity.set(identity, token);
+    for (const identity of retired) {
+      projectedCaptureContinuity.delete(identity);
+      release_library_subscriptions(identity);
+    }
+    libraryRegistry.replace(installedStates);
+    systemState.root = composedRoot;
+    hostedRegistry = nextRegistry;
+    libraryRegistry.installBindings(applicationBindings);
+    mapRevision = revision;
+    hostedFence = documentAuthorityFence = nextFence;
+    clientComposition = nextComposition;
+    for (const state of installedStates) mark_quad_document_root(state.root, state.documentQuads);
+    const publishRetirements = installTopology?.();
+
+    publishInstalledPosition();
+    if (publishRetirements !== undefined) transitionController.runUnmanaged(publishRetirements);
     enqueuePublication(() => {
       deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
       publishAuthorityPosition(event.revision);
@@ -4282,9 +4290,9 @@ function make_livemap_registry_engine(
       portableHandoffs.add(candidate);
       return candidate;
     },
-    restoreClientHostedManaged: (owner, snapshot, afterTopologyInstall, scoped, assertAcceptance, delivery) => transitionController.runManaged(
+    restoreClientHostedManaged: (owner, snapshot, prepareTopology, scoped, assertAcceptance, delivery) => transitionController.runManaged(
       owner,
-      () => restore_client_projection(snapshot, afterTopologyInstall, scoped, assertAcceptance, delivery),
+      () => restore_client_projection(snapshot, prepareTopology, scoped, assertAcceptance, delivery),
     ),
     replayClientHostedManaged: (owner, commit, authorityRev, scoped, assertAcceptance, delivery) => transitionController.runManaged(
       owner,
@@ -4325,10 +4333,15 @@ function make_livemap_registry_engine(
       };
     },
     publishReceivingTopology: (owner, token, delivery) => {
-      const checkGrant = transitionController.captureManagementFence(owner);
-      const topology = take_receiving_topology(token);
-      if (topology !== undefined) enqueuePublication(seal_receiving_publication("topology",
-        topology.before, topology.documents, topology.events, checkGrant, delivery));
+      try {
+        const checkGrant = transitionController.captureManagementFence(owner);
+        const topology = current_receiving_topology(token);
+        receivingTopologies.delete(token);
+        if (topology !== undefined) enqueuePublication(seal_receiving_publication("topology",
+          topology.before, topology.documents, topology.events, checkGrant, delivery));
+      } catch (cause) {
+        report_livemap_observer_failure("receiving-topology", cause);
+      }
     },
     advanceHostedProgressManaged: (owner, input, assertAcceptance, delivery, token) => transitionController.runManaged(owner, () => {
       const assertCurrent = capture_managed_restoration_fence(owner);
@@ -4348,13 +4361,19 @@ function make_livemap_registry_engine(
       }
       assertAcceptance?.();
       assertCurrent();
-      const topology = take_receiving_topology(token);
+      const topology = current_receiving_topology(token);
       const publicationKind = token === undefined ? "progress" : "topology";
       const previous = receivingObservers.size === 0 ? undefined
         : token === undefined ? receiving_position(composition) : topology?.before;
-      clientComposition = Object.freeze({ ...composition, revision: progress.rev });
+      const nextComposition = Object.freeze({ ...composition, revision: progress.rev });
       const publishReceiving = previous === undefined ? undefined : seal_receiving_publication(publicationKind,
-        previous, topology?.documents ?? [], topology?.events, checkGrant, delivery);
+        previous, topology?.documents ?? [], topology?.events, checkGrant, delivery,
+        { composition: nextComposition, mapRevision,
+          strict: { generation: transitionController.generation, identity: identityGeneration } });
+      assertAcceptance?.();
+      assertCurrent();
+      if (token != null) receivingTopologies.delete(token);
+      clientComposition = nextComposition;
       publishInstalledPosition();
       if (publishReceiving !== undefined) enqueuePublication(publishReceiving);
       return progress.rev;

@@ -114,6 +114,7 @@ export function stage_livemap_identity_epoch(
   beforeActiveQuids: Iterable<string>,
   afterActiveQuids: Iterable<string>,
 ): LiveMapIssuedQuidLedger {
+  const entries = require_ledger_entries(current);
   const before = validated_quid_set(beforeActiveQuids);
   const after = validated_quid_set(afterActiveQuids);
   for (const quid of before) {
@@ -133,7 +134,7 @@ export function stage_livemap_identity_epoch(
         "A retired LiveMap QUID cannot identify another lifetime in the same owner epoch.",
       );
     }
-    if (!before.has(quid)) (next ??= new Set(require_ledger_entries(current))).add(quid);
+    if (!before.has(quid)) (next ??= new Set(entries)).add(quid);
   }
   return next === undefined ? current : make_livemap_issued_quid_ledger(next);
 }

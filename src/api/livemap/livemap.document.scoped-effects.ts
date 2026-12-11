@@ -351,7 +351,6 @@ export function decode_document_scoped_operation(payload: string): DocumentGraph
   return decode_scoped_effect_graph_operation(payload);
 }
 
-/** @internal */
 function encode_local_css_operand(before: PreparedDocumentScopedLibrary, operation: LiveMapCssOp) {
   const styles: StyleEffect[] = [];
   const portable = map_scoped_css_operation(operation, css => {
@@ -368,6 +367,7 @@ function encode_local_css_operand(before: PreparedDocumentScopedLibrary, operati
   return { portable, graph: JSON.stringify(portable), styles };
 }
 
+/** @internal */
 export function capture_document_scoped_css_effect(before: PreparedDocumentScopedLibrary, next: PreparedDocumentScopedLibrary,
   operation: LiveMapCssOp, ordinal: number, previousDigest?: string): DocumentScopedEffect {
   const { graph, styles, portable } = encode_local_css_operand(before, operation);

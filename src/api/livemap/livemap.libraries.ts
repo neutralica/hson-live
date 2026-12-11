@@ -1382,29 +1382,34 @@ function make_livemap_library_receiver(
       inputs.set(entry.name, { name: entry.name, family: entry.mode === "document" ? "document" : "data", schema });
     }
     assertCurrent();
-    aggregate.restoreClientHostedManaged(owner, snapshot, (projected, retired) => {
+    aggregate.restoreClientHostedManaged(owner, snapshot, projected => {
       const nextByName = new Map(projected.map((entry) => [entry.name, entry.identity]));
-      const retiredFacades: object[] = [];
-      for (const name of previousNames) {
+      const removals = previousNames.flatMap(name => {
         const existing = named.get(name);
-        if (existing === undefined) continue;
-        if (nextByName.get(name) === existing.identity) continue;
-        const facade = selectedFacades.get(name);
-        if (facade !== undefined) retiredFacades.push(facade);
-        named.delete(name);
-        namesByIdentity.delete(existing.identity);
-        selectedFacades.delete(name);
-      }
-      for (const entry of projected) {
-        if (named.get(entry.name)?.identity === entry.identity) continue;
+        return existing === undefined || nextByName.get(name) === existing.identity ? []
+          : [{ name, identity: existing.identity, facade: selectedFacades.get(name) }];
+      });
+      const additions = projected.flatMap(entry => {
+        if (named.get(entry.name)?.identity === entry.identity) return [];
         const input = inputs.get(entry.name);
         if (input === undefined) throw new Error("Reconciled Library definition is unavailable.");
-        add(input, entry.identity);
-      }
-      void retired;
-      for (const facade of retiredFacades) {
-        install_facade_retirement(facade)?.();
-      }
+        return [Object.freeze({ ...input, identity: entry.identity })];
+      });
+      return () => {
+        const notifyRetirement: Array<() => void> = [];
+        for (const { name, identity, facade } of removals) {
+          named.delete(name);
+          namesByIdentity.delete(identity);
+          selectedFacades.delete(name);
+          const notify = facade === undefined ? undefined : install_facade_retirement(facade);
+          if (notify !== undefined) notifyRetirement.push(notify);
+        }
+        for (const entry of additions) {
+          namesByIdentity.set(entry.identity, entry.name);
+          named.set(entry.name, entry);
+        }
+        return () => { for (const notify of notifyRetirement) notify(); };
+      };
     }, scoped, assertAcceptance, delivery);
   });
   return map;
