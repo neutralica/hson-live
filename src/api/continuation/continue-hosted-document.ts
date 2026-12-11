@@ -5,7 +5,7 @@ import { IncrementalNativeFailure } from "../../internal/browser-realization/nat
 import { get_node_for_dom } from "../livetree/utils/node-map-helpers.js";
 import { browser_realization_content_target } from "../../internal/browser-realization/browser-realization-dom.js";
 import { capture_startup_dom, capture_static_presentation } from "./continuation.startup-dom.js";
-import type { ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
+import type { InternalLiveMapAggregateAuthority, ReceivingDocumentHandoff, ReceivingDocumentHandoffOwner } from "../livemap/livemap.internal.js";
 import type { InteractionActionDispatcher, InteractionFailure } from "../../types/interaction.types.js";
 import type { HsonNode } from "../../core/types.js";
 import { echo_receiving_document_handoff_internal, prepare_echo_replica_internal } from "../echo/echo.receiving-replica.js";
@@ -13,13 +13,19 @@ import { echo_document_authority_for } from "../echo/echo.document-authority.js"
 import { create_echo_http_transport } from "../echo/echo.http.js";
 import { release_echo_transport_owner_internal, suspend_echo_transport_internal } from "../echo/echo.transport-owner.internal.js";
 import { observe_echo_terminal_internal } from "../echo/echo.terminal.internal.js";
-import { document_realization_source, observe_library_retirement_internal } from "../livemap/livemap.libraries.js";
+import { document_realization_source } from "../livemap/livemap.libraries.js";
+import { observe_library_retirement_internal } from "../livemap/livemap.library-retirement.js";
+import type { LiveMapLibraryIdentity } from "../livemap/livemap.library.js";
+import { prepare_ordinary_echo_replica } from "../echo/echo.ordinary-replica.js";
+import type { LiveMap, LiveMapDocumentBindingSource } from "../../types/livemap.types.js";
 import type { LocusSessionNow } from "../../types/locus.core.types.js";
 import { client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { is_staged_thenable } from "../livemap/livemap.staged.js";
-import { activate_document_interactions_internal, type DocumentEventRealization } from "../interactions/interactions.js";
-import { bind_document_css_tree } from "../livetree/managers/bound-document-css.js";
+import { activate_document_interactions_internal, activate_receiving_document_interactions, type DocumentEventRealization } from "../interactions/interactions.js";
+import { bind_document_css_native } from "../livetree/managers/bound-document-css.js";
+import { construct_exact_runtime_livetree } from "../livetree/livetree.js";
+import { attached_document_edits } from "../livetree/lifecycle/document-bound-edits.js";
 import {
   reserve_continuation_root,
   activate_continuation_root,
@@ -44,10 +50,30 @@ export function set_hosted_startup_fault_hook_for_tests(hook: typeof startupFaul
 /** The browser mount owns the transport from acquisition and Echo owns its connection. */
 export function start_browser_hosted_document(
   view: Window, root: Element, state: Readonly<{ now: LocusSessionNow; document: string; credential: string; endpoint: string }>,
-): Promise<HostedDocumentContinuation> {
-  const transport = create_echo_http_transport({ endpoint: new URL(state.endpoint, view.location.origin).href });
+): Promise<void> {
+  return start_browser_mount(view, root, state.endpoint,
+    transport => prepare_rich_peer({ ...state, root, transport, interactions: {} }, () => ({ publish() {} })));
+}
+
+export function start_ordinary_browser_hosted_document(
+  view: Window, root: Element, state: Readonly<{ now: LocusSessionNow; document: string; credential: string; endpoint: string }>,
+): Promise<void> {
+  return start_browser_mount(view, root, state.endpoint, transport => {
+    const prepared = prepare_ordinary_echo_replica({ now: state.now, credential: state.credential, transport }, state.document);
+    const { aggregate, identity } = prepared.receiver;
+    return {
+      prepared, aggregate, identity, documentOwner: identity, retirement: identity, handoffOwner: prepared.handoff,
+      selectedName: state.document, interactions: {}, selectedRevision: aggregate.revision, publish: () => {},
+    };
+  });
+}
+
+function start_browser_mount(
+  view: Window, root: Element, endpoint: string, prepare: (transport: ReturnType<typeof create_echo_http_transport>) => HostedPeer<void>,
+): Promise<void> {
+  const transport = create_echo_http_transport({ endpoint: new URL(endpoint, view.location.origin).href });
   try {
-    return prepare_hosted_document_internal({ ...state, root, transport, interactions: {} }, {
+    return prepare_hosted_mount(root, () => prepare(transport), {
       view, suspend: () => suspend_echo_transport_internal(transport),
     }).start();
   } catch (cause) {
@@ -56,21 +82,51 @@ export function start_browser_hosted_document(
   }
 }
 
-type PreparedHostedDocument = Readonly<{
-  start: () => Promise<HostedDocumentContinuation>;
+type PreparedHostedDocument<Result> = Readonly<{
+  start: () => Promise<Result>;
   dispose: () => void;
 }>;
 
 /** Prepare a hosted replica and reserve its exact root without inspecting the DOM. @internal */
 type HostedBrowser = Readonly<{ view: Window; suspend: () => void }>;
 
-export function prepare_hosted_document_internal(options: HostedContinuationOptions, browser?: HostedBrowser): PreparedHostedDocument {
+type PreparedPeer = Pick<ReturnType<typeof prepare_ordinary_echo_replica>,
+  "echo" | "attach" | "complete" | "completeFresh" | "grantInvalidated" | "onAttachmentLost">;
+type HostedPeer<Result> = Readonly<{
+  prepared: PreparedPeer;
+  aggregate: InternalLiveMapAggregateAuthority;
+  identity: LiveMapLibraryIdentity;
+  documentOwner: object;
+  retirement: object;
+  selectedName: string;
+  selectedRevision: () => number;
+  interactions: HostedContinuationOptions["interactions"];
+  handoffOwner: ReceivingDocumentHandoffOwner;
+  exposeTree?: typeof construct_exact_runtime_livetree;
+  edits?: (current: Parameters<typeof attached_document_edits>[1]) => ReturnType<typeof attached_document_edits>;
+  explicit?: Readonly<{ map: LiveMap; selected: LiveMapDocumentBindingSource; activateEvents: typeof activate_document_interactions_internal }>;
+  fault?: (point: HostedStartupPoint) => void;
+  publish: (direct: ReceivingDocumentAttachment, dispose: () => void) => Result;
+}>;
+
+export function prepare_hosted_document_internal(options: HostedContinuationOptions): PreparedHostedDocument<HostedDocumentContinuation> {
   if (typeof options !== "object" || options === null) {
     throw new TypeError("Hosted document continuation options must be an object.");
   }
-  validate_continuation_root(options.root);
+  return prepare_hosted_mount(options.root, () => prepare_rich_peer(options, (selected, map, echo) => ({
+    explicit: { map, selected, activateEvents: activate_document_interactions_internal },
+    exposeTree: construct_exact_runtime_livetree,
+    edits: current => attached_document_edits(selected, current, true),
+    publish: (direct, dispose) => Object.freeze({ echo, tree: direct.ownTree(dispose) }),
+  })));
+}
+
+function prepare_rich_peer<Result>(
+  options: HostedContinuationOptions,
+  exposure: (selected: LiveMapDocumentBindingSource, map: LiveMap, echo: HostedDocumentContinuation["echo"]) =>
+    Pick<HostedPeer<Result>, "explicit" | "exposeTree" | "edits" | "publish">,
+): HostedPeer<Result> {
   validate_interaction_shape(options.interactions);
-  const releaseRoot = reserve_continuation_root(options.root);
   let prepared: ReturnType<typeof prepare_echo_replica_internal> | undefined;
   try {
     prepared = prepare_echo_replica_internal(options);
@@ -98,10 +154,32 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
       throw new Error("Selected document is not governed by the supplied Echo replica.");
     }
     const handoffOwner = echo_receiving_document_handoff_internal(echo);
-    const handoff = handoffOwner.prepare(selectedName);
-    const revision = resolved.selected.rev;
-    const root = options.root;
-    const interactions = options.interactions;
+    const selected: LiveMapDocumentBindingSource = resolved.selected;
+    const identity = document_realization_source(selected).identity;
+    return {
+      prepared: replica, aggregate, identity, documentOwner: selected.document, retirement: selected,
+      selectedName, selectedRevision: () => selected.rev, interactions: options.interactions, handoffOwner,
+      fault: point => startupFaultHook?.(point, echo),
+      ...exposure(selected, resolved.aggregate, echo),
+    };
+  } catch (cause) {
+    try { prepared?.echo.dispose(); } catch { /* Preserve preparation failure. */ }
+    throw cause;
+  }
+}
+
+function prepare_hosted_mount<Result>(
+  root: Element, prepare: () => HostedPeer<Result>, browser?: HostedBrowser,
+): PreparedHostedDocument<Result> {
+  validate_continuation_root(root);
+  const releaseRoot = reserve_continuation_root(root);
+  let peer: HostedPeer<Result> | undefined;
+  try {
+    peer = prepare();
+    const { prepared: replica, handoffOwner } = peer;
+    const mounted = peer;
+    const handoff = handoffOwner.prepare(peer.selectedName);
+    const revision = peer.selectedRevision();
     let state: "prepared" | "starting" | "started" | "failed" | "disposed" = "prepared";
     let startupFailure: Error | undefined;
     let rejectPending: ((cause: Error) => void) | undefined;
@@ -111,13 +189,12 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
     };
     const assertStarting = (): void => { if (startupFailure !== undefined) throw startupFailure; };
     return Object.freeze({
-      start(): Promise<HostedDocumentContinuation> {
+      start(): Promise<Result> {
         if (state !== "prepared") return Promise.reject(new Error(`Hosted continuation cannot start from ${state} state.`));
         state = "starting";
         const stopLoss = replica.onAttachmentLost((_reason, cause) => cancel(cause));
         return start_hosted_document({
-          prepared: replica, resolved, revision, root, interactions, releaseRoot, handoffOwner, handoff,
-          browser, cancel,
+          peer: mounted, revision, root, releaseRoot, handoff, browser, cancel,
           assertStarting,
           async waitFor(operation) {
             assertStarting();
@@ -144,24 +221,21 @@ export function prepare_hosted_document_internal(options: HostedContinuationOpti
         if (state !== "prepared") throw new Error(`Hosted continuation preparation cannot dispose from ${state} state.`);
         state = "disposed";
         releaseRoot();
-        echo.dispose();
+        replica.echo.dispose();
       },
     });
   } catch (cause) {
     releaseRoot();
-    try { prepared?.echo.dispose(); } catch { /* Preserve preparation failure. */ }
+    try { peer?.prepared.echo.dispose(); } catch { /* Preserve preparation failure. */ }
     throw cause;
   }
 }
 
-type HostedStart = Readonly<{
-  prepared: ReturnType<typeof prepare_echo_replica_internal>;
-  resolved: ReturnType<typeof resolve_continuation_document>;
+type HostedStart<Result> = Readonly<{
+  peer: HostedPeer<Result>;
   revision: number;
   root: Element;
-  interactions: HostedContinuationOptions["interactions"];
   releaseRoot: () => void;
-  handoffOwner: ReceivingDocumentHandoffOwner;
   handoff: ReceivingDocumentHandoff;
   browser: HostedBrowser | undefined;
   cancel: (cause: Error) => void;
@@ -170,9 +244,9 @@ type HostedStart = Readonly<{
   settle: (ready: boolean) => void;
 }>;
 
-async function start_hosted_document(context: HostedStart): Promise<HostedDocumentContinuation> {
-  const { prepared, resolved, revision, root, interactions, releaseRoot, handoffOwner, handoff,
-    assertStarting, waitFor, browser } = context;
+async function start_hosted_document<Result>(context: HostedStart<Result>): Promise<Result> {
+  const { peer, revision, root, releaseRoot, handoff, assertStarting, waitFor, browser, cancel, settle } = context;
+  const { prepared, interactions, handoffOwner, aggregate } = peer;
   const echo = prepared.echo;
   let adoption: ReturnType<ReceivingDocumentAttachment["adopt"]> | undefined;
   let direct: ReceivingDocumentAttachment | undefined;
@@ -249,7 +323,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   };
   const hide = (event: PageTransitionEvent): void => {
     if (closing) return;
-    if (!published) context.cancel(new Error("Hosted Document navigation cancelled startup."));
+    if (!published) cancel(new Error("Hosted Document navigation cancelled startup."));
     else if (!event.persisted) closeBrowserMount();
     else if (!suspended) {
       suspended = true;
@@ -442,7 +516,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       browser.view.addEventListener("pageshow", show);
       stopTerminal = observe_echo_terminal_internal(echo, () => {
         if (published) closeBrowserMount();
-        else context.cancel(new Error("Hosted Session ended during startup."));
+        else cancel(new Error("Hosted Session ended during startup."));
       });
     }
     assertStarting();
@@ -453,10 +527,9 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     };
     try {
       assertHandoff();
-      direct = new ReceivingDocumentAttachment(internal_livemap_aggregate_authority(resolved.aggregate),
-        handoff.libraryName, resolved.selected, root, {
+      direct = new ReceivingDocumentAttachment(aggregate, handoff.libraryName, peer.documentOwner, root, {
           canRealize, canInvoke: canDispatch, canRead: () => !prepared.grantInvalidated(),
-          library: document_realization_source(resolved.selected).identity, allowWrites: browser === undefined, initialAdoption: () => !published,
+          library: peer.identity, initialAdoption: () => !published, exposeTree: peer.exposeTree, edits: peer.edits,
           ownsCssCarrier: node => ownsCssCarrier?.(node) === true,
           observeEvents: (intent, release, change) => events?.observeIntent(intent, release, change),
           qualifyResources: (assertCurrent, accepted) => {
@@ -470,16 +543,16 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           failed: onRealizationFailure, reveal,
         });
       adoption = direct.adopt(handoff, assertHandoff);
-      startupFaultHook?.("adopted", echo);
+      peer.fault?.("adopted");
       assertHandoff();
-      if (resolved.selected.rev !== revision) {
+      if (peer.selectedRevision() !== revision) {
         throw new Error("Canonical document revision changed during exact DOM adoption.");
       }
     } catch (cause) {
       throw new DocumentContinuationError("adopt", cause);
     }
     try {
-      startupFaultHook?.("native", echo);
+      peer.fault?.("native");
       assertHandoff();
     } catch (cause) {
       throw new DocumentContinuationError("adopt", cause);
@@ -488,14 +561,16 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       throw new DocumentContinuationError("realization", new Error("SSR realization did not publish at the captured revision."));
     }
     assertHandoff();
-    stopRetirement = observe_library_retirement_internal(resolved.selected, () => {
+    stopRetirement = observe_library_retirement_internal(peer.retirement, () => {
       withdrawn = true;
       if (published) closeBrowserMount();
-      else context.cancel(new Error("The hosted Document was withdrawn during startup."));
+      else cancel(new Error("The hosted Document was withdrawn during startup."));
     });
     try {
-      disposeCssBinding = bind_document_css_tree(direct.tree, resolved.selected,
-        adoption.managedStyles, true, () => direct!.tree, () => (direct?.status === "active" || direct?.status === "replacing") && canRealize(),
+      disposeCssBinding = bind_document_css_native(direct.nativeCssOwner, direct.nativeRuntime, () => root, {
+        retirement: peer.retirement, stylesheet: () => aggregate.stylesheet(peer.identity),
+        ...(peer.explicit === undefined ? {} : { binding: { document: peer.explicit.selected, hosted: true, active: true } }),
+      }, adoption.managedStyles, () => (direct?.status === "active" || direct?.status === "replacing") && canRealize(),
         (qualify, owns, verify) => {
           qualifyCss = qualify;
           ownsCssCarrier = owns;
@@ -505,14 +580,14 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       throw new DocumentContinuationError("adopt", cause);
     }
     assertHandoff();
-    startupFaultHook?.("realization", echo);
+    peer.fault?.("realization");
     assertHandoff();
     handoffOwner.release();
     try {
       await waitFor(prepared.attach);
       await waitFor(prepared.complete);
       if (echo.sync.status !== "caught_up") throw new Error("Echo sync did not reach caught-up state.");
-      if (resolved.selected.rev !== prepared.map.rev) {
+      if (peer.selectedRevision() !== aggregate.revision()) {
         throw new Error("Echo, aggregate, and selected document revisions are not current together.");
       }
     } catch (cause) {
@@ -525,7 +600,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     } catch (cause) {
       throw new DocumentContinuationError("realization", cause);
     }
-    startupFaultHook?.("recovered", echo);
+    peer.fault?.("recovered");
     assertStarting();
     if (interactions !== undefined) {
       try {
@@ -534,7 +609,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
         const registerActions = interactions.registerActions;
         if (registerActions !== undefined) {
           if (typeof registerActions !== "function") throw new TypeError("registerActions must be a function.");
-          const configured = registerActions(resolved.aggregate.actions);
+          if (peer.explicit === undefined) throw new Error("Local Actions require explicit Document continuation.");
+          const configured = registerActions(peer.explicit.map.actions);
           if (is_staged_thenable(configured)) {
             void Promise.resolve(configured).catch(() => {});
             throw new TypeError("registerActions must be synchronous.");
@@ -551,28 +627,32 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           }
           throw error;
         };
-        disposeInteractions = activate_document_interactions_internal({
-          map: resolved.aggregate,
-          tree: direct.tree,
-          document: handoff.libraryName,
-          dispatch,
-          ...(interactions.onFailure === undefined ? {} : { onFailure: interactions.onFailure }),
-        }, () => {
-          if (direct?.status !== "active" && direct?.status !== "replacing") {
+        const mount = direct;
+        const assertEventBinding = () => {
+          if (mount.status !== "active" && mount.status !== "replacing") {
             throw new Error("Document interaction binding is not active.");
           }
-          return direct!.tree;
-        }, report_hosted_action_failure, canDispatch,
-        realization => { events = realization; });
+        };
+        const eventOptions = { document: handoff.libraryName, dispatch,
+          ...(interactions.onFailure === undefined ? {} : { onFailure: interactions.onFailure }) };
+        const captureEvents = (realization: DocumentEventRealization) => { events = realization; };
+        if (peer.explicit === undefined) {
+          disposeInteractions = activate_receiving_document_interactions({ ...eventOptions, aggregate, selected: peer.retirement }, path => {
+            assertEventBinding();
+            return mount.eventSubject(path);
+          }, report_hosted_action_failure, canDispatch, captureEvents);
+        } else {
+          disposeInteractions = peer.explicit.activateEvents({ ...eventOptions, map: peer.explicit.map, tree: mount.tree }, () => {
+            assertEventBinding();
+            return mount.tree;
+          }, report_hosted_action_failure, canDispatch, captureEvents);
+        }
       } catch (cause) {
         throw new DocumentContinuationError("interactions", cause);
       }
     }
-    const result: HostedDocumentContinuation = Object.freeze({
-      echo,
-      tree: direct.ownTree(disposeMount),
-    });
-    startupFaultHook?.("publish", echo);
+    const result = peer.publish(direct, disposeMount);
+    peer.fault?.("publish");
     stopActivation = schedule_continuation_runtime_activation(() => {
       if (published && !closing) adoption?.activateRuntimeManagers();
       adoption = undefined;
@@ -589,14 +669,14 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
     try { events?.qualify(assertResources); }
     catch (cause) { throw new DocumentContinuationError("interactions", cause); }
     verifyCss?.(assertResources);
-    context.settle(true);
+    settle(true);
     published = true;
     admittedTopLevel = [];
     restoreDom = undefined;
     return result;
   } catch (cause) {
     const failures: unknown[] = [];
-    context.settle(false);
+    settle(false);
     try { releaseBrowserObservers(); } catch (failure) { failures.push(failure); }
     stopActivation?.();
     try { disposeInteractions?.(); } catch (failure) { failures.push(failure); }

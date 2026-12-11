@@ -17,7 +17,7 @@ import {
   unregister_echo_document_authority,
   type EchoDocumentAuthority,
 } from "./echo.document-authority.js";
-import { create_echo_aggregate_client_internal } from "./echo.aggregate-replica.js";
+import { create_echo_aggregate_client_internal, type EchoAggregateClient } from "./echo.aggregate-replica.js";
 import { encode_locus_portable_graph_content } from "../locus/locus.graph-content-codec.js";
 import type { EchoEndpointConnection } from "./echo.client.js";
 import { prepare_document_css_action_subjects } from "../../internal/css/document-css-action-subjects.js";
@@ -129,6 +129,14 @@ export function create_registry_echo<
     endpoint.dispose();
   };
 
+  return make_registry_echo_strategy(endpoint, logicalMapId, dispose, ensureDocumentAuthority);
+}
+
+/** Ordered sync and readiness shared by both hosted replica profiles. */
+export function make_registry_echo_strategy<Map extends object>(
+  endpoint: EchoAggregateClient<Map>, logicalMapId: string, dispose: LocusDisposer,
+  ensureDocumentAuthority?: NonNullable<ReplicaStrategy["ensureDocumentAuthority"]>,
+): ReplicaStrategy {
   let recoveryFailure: EchoSyncFailure | undefined;
 
   function failure(): EchoSyncFailure | undefined {
@@ -190,5 +198,6 @@ export function create_registry_echo<
   });
 
   return Object.freeze({ sync, dispose, get grantInvalidated() { return endpoint.grantInvalidated; },
-    failEstablishment: endpoint.failEstablishment, ensureDocumentAuthority });
+    failEstablishment: endpoint.failEstablishment,
+    ...(ensureDocumentAuthority === undefined ? {} : { ensureDocumentAuthority }) });
 }

@@ -177,7 +177,7 @@ try {
   const asset = await request(selected.asset);
   assert.match(asset.headers.get("content-type"), /javascript/);
   assert.match(asset.headers.get("cache-control"), /max-age=/);
-  assert.deepEqual(Buffer.from(await asset.arrayBuffer()), await readFile(new URL(import.meta.resolve("hson-live/hosted-document/bootstrap"))));
+  assert.deepEqual(Buffer.from(await asset.arrayBuffer()), await readFile(new URL("./hosted-document-ordinary.js", import.meta.resolve("hson-live/hosted-document/bootstrap"))));
   const count = locus.session.debug().activeSessionCount;
   const created = await post(selected.endpoint, { type: "session-create", id: "create" });
   assert.equal(created.headers.get("x-hson-attachment"), null);

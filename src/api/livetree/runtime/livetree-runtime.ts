@@ -24,7 +24,11 @@ export type LiveTreeRuntime = {
   readonly silentStyleDocuments: Set<Document>;
   readonly styleDocumentListeners: Set<(document: Document) => void>;
   readonly realizationListeners: Set<() => void>;
-  cssManager: unknown;
+  cssManager: {
+    ownsStyleHost: (host: Node) => boolean;
+    releaseOwnedCssForQuid: (quid: string) => void;
+    syncNow: (force?: boolean) => void;
+  } | undefined;
   disposeCss: (() => void) | undefined;
   disposed: boolean;
 };

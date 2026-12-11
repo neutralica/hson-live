@@ -77,11 +77,14 @@ export type DocumentEventRealization = Readonly<{
 }>;
 
 type ActivationSnapshot = Readonly<{
-  map: LiveMap;
-  tree: LiveTree;
+  aggregate: ReturnType<typeof internal_livemap_aggregate_authority>;
+  resolveSubject: (descriptor: InteractionDescriptor) => NativeListenerSubject | undefined;
   document: string;
-  documentHandle: LiveMapDocumentLibrary;
-  documentBinding: DocumentListenerBinding;
+  documentHandle: object;
+  localAction?: (key: string) => ReturnType<typeof resolve_livemap_action_internal>;
+  documentActionSubject?: LiveMapDocumentLibrary;
+  documentBinding: DocumentListenerBinding | undefined;
+  observeRealizations?: (reconcile: () => void) => () => void;
   dispatch: InteractionActivationOptions["dispatch"];
   onFailure: InteractionActivationOptions["onFailure"];
 }>;
@@ -140,7 +143,7 @@ export function remove_interaction(target: LiveMap | LiveMapStagedWriter<LiveMap
 
 /** Materialize current canonical interaction intent against one fixed active LiveTree. */
 export function activate_interactions(options: InteractionActivationOptions): () => void {
-  return activate_with_tree_provider(options);
+  return activate_event_bindings(snapshot_activation(options));
 }
 
 /** Document lifecycle owns this provider; public activation retains fixed-tree semantics. @internal */
@@ -148,23 +151,52 @@ export function activate_document_interactions_internal(
   options: InteractionActivationOptions, currentTree: () => LiveTree, reportDefault?: DefaultFailureReporter,
   canInvoke?: () => boolean, captureRealization?: (realization: DocumentEventRealization) => void,
 ): () => void {
-  return activate_with_tree_provider(options, currentTree, reportDefault, canInvoke, captureRealization,
-    attached_subject_for_tree(options.tree) !== undefined);
+  return activate_event_bindings(snapshot_activation(options, currentTree), reportDefault, canInvoke, captureRealization,
+    attached_subject_for_tree(options.tree) !== undefined, true);
 }
 
-function activate_with_tree_provider(
-  options: InteractionActivationOptions, currentTree?: () => LiveTree, reportDefault?: DefaultFailureReporter,
-  canInvoke?: () => boolean, captureRealization?: (realization: DocumentEventRealization) => void,
-  consequenceDriven = false,
+/** @internal */
+export function activate_receiving_document_interactions(
+  options: Omit<InteractionActivationOptions, "tree" | "document" | "map"> & Readonly<{
+    aggregate: ReturnType<typeof internal_livemap_aggregate_authority>;
+    document: string;
+    selected: object;
+  }>,
+  subjectAt: (path?: import("../../types/livemap.types.js").LiveMapDocumentPath) => NativeListenerSubject | undefined,
+  reportDefault: DefaultFailureReporter, canInvoke: () => boolean,
+  captureRealization: (realization: DocumentEventRealization) => void,
 ): () => void {
-  const activation = snapshot_activation(options, currentTree);
-  const aggregate = internal_livemap_aggregate_authority(activation.map);
+  return activate_event_bindings({
+    aggregate: options.aggregate, document: options.document, documentHandle: options.selected, dispatch: options.dispatch, onFailure: options.onFailure,
+    get documentBinding() {
+      const subject = subjectAt();
+      return subject !== undefined && is_document_listener_binding(subject) ? subject : undefined;
+    },
+    resolveSubject: descriptor => descriptor.subject.library === options.document
+      ? subjectAt(descriptor.subject.kind === "document" ? undefined : validate_document_path(descriptor.subject.path))
+      : undefined,
+  }, reportDefault, canInvoke, captureRealization, true, true);
+}
+
+function activate_event_bindings(
+  activation: ActivationSnapshot, reportDefault?: DefaultFailureReporter,
+  canInvoke?: () => boolean, captureRealization?: (realization: DocumentEventRealization) => void,
+  consequenceDriven = false, recheckIntent = false,
+): () => void {
+  const aggregate = activation.aggregate;
   const library = aggregate.libraryBindings().find(binding => binding.name === activation.document);
   if (library === undefined) throw new Error("Selected interaction Document binding is unavailable.");
   const isCurrent = () => !disposed && aggregate.libraryBinding(library.identity) !== undefined;
   const system = require_interaction_system_internal(aggregate);
   const records = new Map<string, RuntimeRecord>();
   const owningListeners = new Set<() => void>();
+  // An isolated installation refusal during activation is inert for the
+  // same registration. A new subject or intent is qualified normally.
+  const initialRefusals = new Map<string, Readonly<{
+    fingerprint: string;
+    owner: object;
+    target: EventTarget | undefined;
+  }>>();
   let unresolvedBehaviors = new Map<string, UnresolvedBehavior>();
   let disposed = false;
   let disposing = false;
@@ -190,6 +222,15 @@ function activate_with_tree_provider(
     } catch { /* observer isolation */ }
   };
 
+  const previouslyRefused = (descriptor: RuntimeDescriptor, subject: NativeListenerSubject, target: EventTarget | undefined): boolean => {
+    const refusal = initialRefusals.get(descriptor.id);
+    if (refusal === undefined) return false;
+    if (refusal.fingerprint === descriptor_fingerprint(descriptor) && refusal.owner === native_subject_identity(subject)
+      && refusal.target === target) return true;
+    initialRefusals.delete(descriptor.id);
+    return false;
+  };
+
   const reconcile = (accepted?: readonly OrderedProjectedValue[]): void => {
     if (!isCurrent()) return;
     if (reconciling) { pending = true; return; }
@@ -199,6 +240,9 @@ function activate_with_tree_provider(
         pending = false;
         const desired = read_descriptors(accepted ?? installed_descriptors(aggregate.systemRoot(system)));
         const desiredById = new Map(desired.map((descriptor) => [descriptor.id, descriptor] as const));
+        for (const id of initialRefusals.keys()) {
+          if (!desiredById.has(id)) initialRefusals.delete(id);
+        }
 
         for (const [id, record] of [...records]) {
           qualificationGuard?.();
@@ -206,7 +250,7 @@ function activate_with_tree_provider(
           let subject: NativeListenerSubject | undefined;
           let target: EventTarget | undefined;
           try {
-            subject = descriptor === undefined ? undefined : resolve_local_subject(activation, descriptor);
+            subject = descriptor === undefined ? undefined : activation.resolveSubject(descriptor);
             if (descriptor !== undefined && subject !== undefined && (consequenceDriven || is_document_listener_binding(subject))) {
               target = resolve_livetree_listener_targets_internal(subject, descriptor.listener.target)[0];
             }
@@ -237,12 +281,12 @@ function activate_with_tree_provider(
           let subject: NativeListenerSubject | undefined;
           let node: object | undefined;
           try {
-            subject = resolve_local_subject(activation, descriptor);
+            subject = activation.resolveSubject(descriptor);
             if (subject !== undefined) node = native_subject_identity(subject);
           } catch { subject = undefined; }
           if (descriptor.kind === "browser") {
             const previous = unresolvedBehaviors.get(descriptor.id);
-            const defined = resolve_livemap_action_internal(activation.map, descriptor.key) !== undefined;
+            const defined = activation.localAction?.(descriptor.key) !== undefined;
             if (previous !== undefined || !defined) {
               const fingerprint = descriptor_fingerprint(descriptor);
               const sameIntent = previous?.fingerprint === fingerprint ? previous : undefined;
@@ -255,9 +299,9 @@ function activate_with_tree_provider(
             }
           }
           try {
-            return subject !== undefined
-              && (descriptor.kind !== "locus" || activation.dispatch !== undefined)
-              && resolve_livetree_listener_targets_internal(subject, descriptor.listener.target).length > 0;
+            if (subject === undefined || (descriptor.kind === "locus" && activation.dispatch === undefined)) return false;
+            const target = resolve_livetree_listener_targets_internal(subject, descriptor.listener.target)[0];
+            return target !== undefined && !previouslyRefused(descriptor, subject, target);
           } catch { return false; }
         }).map(({ id }) => id);
         unresolvedBehaviors = nextUnresolved;
@@ -284,7 +328,7 @@ function activate_with_tree_provider(
           if (!isCurrent()) break;
           if (descriptor.subject.library !== activation.document || records.has(descriptor.id)) continue;
           let subject: NativeListenerSubject | undefined;
-          try { subject = resolve_local_subject(activation, descriptor); } catch (cause) {
+          try { subject = activation.resolveSubject(descriptor); } catch (cause) {
             report(descriptor, "subject-resolution", cause);
             continue;
           }
@@ -293,7 +337,7 @@ function activate_with_tree_provider(
             continue;
           }
           const invoke = descriptor.kind === "browser" && !unresolvedBehaviors.has(descriptor.id)
-            ? resolve_livemap_action_internal(activation.map, descriptor.key) : undefined;
+            ? activation.localAction?.(descriptor.key) : undefined;
           if (descriptor.kind === "browser" && invoke === undefined) {
             report(descriptor, "browser-capability-resolution", new Error(
               `Unknown local interaction action ${JSON.stringify(descriptor.key)} at resolution. Define it on map.actions before activating this descriptor.`,
@@ -307,15 +351,22 @@ function activate_with_tree_provider(
           const state = { consumed: false, retired: false };
           const captured = descriptor.kind === "browser" ? descriptor.args : descriptor.payload;
           let materialized = false;
+          const fingerprint = descriptor_fingerprint(descriptor);
+          let targetAtStart: EventTarget | undefined;
+          const isolateRefusal = initializing && reportDefault !== undefined;
+          let incompleteRollback = false;
           try {
-            const fingerprint = descriptor_fingerprint(descriptor);
+            if (isolateRefusal || initialRefusals.has(descriptor.id)) {
+              targetAtStart = resolve_livetree_listener_targets_internal(subject, descriptor.listener.target)[0];
+              if (previouslyRefused(descriptor, subject, targetAtStart)) continue;
+            }
             const plan = descriptor.eventArgs === undefined ? undefined
               : read_event_argument_plan(descriptor.listener.event, hson_data_value(descriptor.eventArgs));
             const mayInvoke = () => isCurrent() && canInvoke?.() !== false && !state.retired
               && (canInvoke === undefined || records.get(descriptor.id)?.state === state);
             const handler = (event: Event, consumeOnce: () => void): void => {
               if (!mayInvoke()) return;
-              if (currentTree !== undefined) {
+              if (recheckIntent) {
                 // Resolve current canonical intent, including maintained paths after
                 // movement. A transition must never fall back to an obsolete handle.
                 try {
@@ -324,12 +375,12 @@ function activate_with_tree_provider(
                   const currentDescriptor = currentEntry === undefined ? undefined : read_descriptor(currentEntry);
                   const current = currentDescriptor === undefined
                     || descriptor_fingerprint(currentDescriptor) !== fingerprint
-                    ? undefined : resolve_local_subject(activation, currentDescriptor);
+                    ? undefined : activation.resolveSubject(currentDescriptor);
                   if (current === undefined || native_subject_identity(current) !== native_subject_identity(subject)) return;
                 } catch (cause) { report(descriptor, "subject-resolution", cause); return; }
               } else if (is_document_listener_binding(subject)) {
                 try {
-                  if (resolve_local_subject(activation, descriptor) !== subject) return;
+                  if (activation.resolveSubject(descriptor) !== subject) return;
                 } catch (cause) { report(descriptor, "subject-resolution", cause); return; }
               }
               let data;
@@ -342,8 +393,9 @@ function activate_with_tree_provider(
               if (!mayInvoke()) return;
               consumeOnce();
               if (invoke !== undefined) {
+                if ("kind" in subject && subject.kind === "mounted-element") return;
                 const source = is_document_listener_binding(subject)
-                  ? { subjectKind: "document" as const, subject: activation.documentHandle, event }
+                  ? { subjectKind: "document" as const, subject: activation.documentActionSubject!, event }
                   : { subject, event };
                 void invoke(data, { ...source, onFailure: cause => report(descriptor, "browser-invocation", cause) });
                 return;
@@ -363,6 +415,7 @@ function activate_with_tree_provider(
               owningListeners,
               isCurrent: () => !state.retired && isCurrent(),
               onNativeOnce: () => { state.consumed = true; },
+              onRollbackIncomplete: () => { incompleteRollback = true; },
               ...(canInvoke === undefined ? {} : { canInvoke: mayInvoke }),
             });
             let target: EventTarget | undefined;
@@ -371,11 +424,12 @@ function activate_with_tree_provider(
                 target = resolve_livetree_listener_targets_internal(subject, descriptor.listener.target)[0];
               }
             } catch (cause) {
-              try { sub.off(); } catch { /* Keep native rollback reachable through the activation. */ }
+              try { sub.off(); } catch { incompleteRollback = true; /* Keep native rollback reachable through the activation. */ }
               throw cause;
             }
             if (target === undefined) {
-              sub.off();
+              try { sub.off(); }
+              catch (cause) { incompleteRollback = true; throw cause; }
               continue;
             }
             records.set(descriptor.id, Object.freeze({
@@ -387,7 +441,15 @@ function activate_with_tree_provider(
               state,
             }));
             materialized = true;
-          } catch (cause) { report(descriptor, "listener-installation", cause); }
+          } catch (cause) {
+            if (isolateRefusal && incompleteRollback) {
+              throw new Error("Event listener initialization left an unresolved native release.", { cause });
+            }
+            if (isolateRefusal && targetAtStart !== undefined) {
+              initialRefusals.set(descriptor.id, { fingerprint, owner: native_subject_identity(subject), target: targetAtStart });
+            }
+            report(descriptor, "listener-installation", cause);
+          }
           if (materialized && initializing) activationInitializationMaterializationHook?.();
         }
       } while (pending && isCurrent());
@@ -415,6 +477,7 @@ function activate_with_tree_provider(
       // Native releases remove themselves from this scope only after detaching.
       for (const off of [...owningListeners]) release(off);
       records.clear();
+      initialRefusals.clear();
       unresolvedBehaviors.clear();
     } finally { disposing = false; }
     if (failures.length > 0) throw failures[0];
@@ -425,7 +488,7 @@ function activate_with_tree_provider(
     if (!consequenceDriven) {
       stopCommit = aggregate.observe(() => reconcile(), library.identity);
       stopRestore = aggregate.observeRestore(() => reconcile(), library.identity);
-      stopRealizations = observe_livetree_realizations_internal(activation.tree, reconcile);
+      stopRealizations = activation.observeRealizations?.(reconcile);
     }
     activationInitializationHook?.();
     reconcile();
@@ -440,11 +503,16 @@ function activate_with_tree_provider(
         if (failures.length) throw new AggregateError(failures, "Canonical Event realization did not qualify.");
       },
       observeIntent({ before, after }, release, change) {
-        if (!isCurrent() || before.length === 0 || records.size === 0) return;
+        if (!isCurrent() || before.length === 0 || records.size === 0 && initialRefusals.size === 0) return;
         const predecessors = new Map(read_descriptors(before).map(entry => [entry.id, entry]));
         // A consequence can carry only the shared partition. Treat absence
         // as retirement only for intent observed in that exact predecessor.
         const successors = new Map(read_descriptors(after).map(entry => [entry.id, entry]));
+        for (const [id, refusal] of initialRefusals) {
+          const previous = predecessors.get(id), next = successors.get(id);
+          if (previous !== undefined && (next === undefined || descriptor_fingerprint(next) !== refusal.fingerprint
+            || !continues_registration_subject(previous.subject, next.subject, change))) initialRefusals.delete(id);
+        }
         for (const [id, record] of records) {
           const previous = predecessors.get(id);
           if (record.state.retired || previous === undefined) continue;
@@ -499,32 +567,39 @@ function snapshot_activation(options: InteractionActivationOptions, currentTree?
       void documentHandle.rev;
     },
   });
-  return Object.freeze({ map, get tree() { return getTree(); }, document, documentHandle, get documentBinding() {
+  const documentBinding = () => {
     const realization = active_subject_for_tree(getTree());
     const candidate = livemap_document_listener_binding(documentHandle.document);
     return candidate !== undefined && candidate.runtime === runtime && candidate.realization === realization
       ? candidate : standaloneBinding;
-  }, dispatch, onFailure });
-}
-
-function resolve_local_subject(activation: ActivationSnapshot, descriptor: InteractionDescriptor): NativeListenerSubject | undefined {
-  if (descriptor.subject.library !== activation.document) return undefined;
-  if (descriptor.subject.kind === "document") {
-    const binding = activation.documentBinding;
-    binding.assertActive();
-    return binding;
-  }
-  const path = validate_document_path(descriptor.subject.path);
-  let node;
-  const tree = activation.tree, subject = active_subject_for_tree(tree);
-  const root = subject.$_tag === ROOT_TAG ? subject : { $_tag: ROOT_TAG, $_content: [subject] };
-  try { node = resolve_document_path(root, "document", path); }
-  catch { return undefined; }
-  return is_Node(node) ? wrap_in_tree(tree, node) : undefined;
+  };
+  return Object.freeze({
+    aggregate: internal_livemap_aggregate_authority(map), document, documentHandle, documentActionSubject: documentHandle,
+    get documentBinding() { return documentBinding(); }, dispatch, onFailure,
+    localAction: (key: string) => resolve_livemap_action_internal(map, key),
+    observeRealizations: (reconcile: () => void) => observe_livetree_realizations_internal(getTree(), reconcile),
+    resolveSubject(descriptor: InteractionDescriptor): NativeListenerSubject | undefined {
+      if (descriptor.subject.library !== document) return undefined;
+      if (descriptor.subject.kind === "document") {
+        const binding = documentBinding();
+        binding.assertActive();
+        return binding;
+      }
+      const path = validate_document_path(descriptor.subject.path);
+      const tree = getTree(), subject = active_subject_for_tree(tree);
+      const root = subject.$_tag === ROOT_TAG ? subject : { $_tag: ROOT_TAG, $_content: [subject] };
+      let node;
+      try { node = resolve_document_path(root, "document", path); }
+      catch { return undefined; }
+      return is_Node(node) ? wrap_in_tree(tree, node) : undefined;
+    },
+  });
 }
 
 function native_subject_identity(subject: NativeListenerSubject): object {
-  return is_document_listener_binding(subject) ? subject : attached_subject_for_tree(subject) ?? active_subject_for_tree(subject);
+  if (is_document_listener_binding(subject)) return subject;
+  if ("kind" in subject && subject.kind === "mounted-element") return subject.owner;
+  return attached_subject_for_tree(subject) ?? active_subject_for_tree(subject);
 }
 
 function registration_owner(subject: NativeListenerSubject): object {

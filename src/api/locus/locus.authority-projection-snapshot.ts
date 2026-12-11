@@ -24,7 +24,7 @@ import type { LiveMap } from "../../types/livemap.types.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { decode_portable_document_stylesheet } from "../../internal/css/portable-document-stylesheet.js";
 
-const clientProjectionIdentity = new WeakMap<LiveMap, Readonly<{
+const clientProjectionIdentity = new WeakMap<object, Readonly<{
   digest: string;
   incarnationId: string;
   systemFeatures: AuthorityProjectionSnapshot["systemFeatures"];
@@ -40,7 +40,7 @@ const admittedSnapshots = new WeakMap<object, ProjectionAdmission>();
 const admittedScopedSnapshots = new WeakMap<object, ProjectionAdmission>();
 
 /** @internal The client contract digest is independent of its local registry. */
-export function bind_client_projection_identity_internal(map: LiveMap, snapshot: AuthorityProjectionSnapshot, scoped = false): void {
+export function bind_client_projection_identity_internal(map: object, snapshot: AuthorityProjectionSnapshot, scoped = false): void {
   const admitted = admit_authority_projection_snapshot(snapshot, scoped);
   const previous = clientProjectionIdentity.get(map);
   if (previous !== undefined && previous.incarnationId === admitted.authority.incarnationId
@@ -51,7 +51,7 @@ export function bind_client_projection_identity_internal(map: LiveMap, snapshot:
 
 /** Replace a verified Echo contract after an authorized projected fallback. @internal */
 export function replace_client_projection_identity_internal(
-  map: LiveMap, previousDigest: string | undefined, snapshot: AuthorityProjectionSnapshot, scoped = false,
+  map: object, previousDigest: string | undefined, snapshot: AuthorityProjectionSnapshot, scoped = false,
 ): void {
   const admitted = admit_authority_projection_snapshot(snapshot, scoped);
   if (clientProjectionIdentity.get(map)?.digest !== previousDigest) fail();
@@ -60,18 +60,18 @@ export function replace_client_projection_identity_internal(
 }
 
 /** @internal */
-export function client_projection_identity_internal(map: LiveMap): string | undefined {
+export function client_projection_identity_internal(map: object): string | undefined {
   return clientProjectionIdentity.get(map)?.digest;
 }
 
 /** Canonical feature contract supplied by the admitted initial projection. @internal */
-export function client_projection_features_internal(map: LiveMap): AuthorityProjectionSnapshot["systemFeatures"] | undefined {
+export function client_projection_features_internal(map: object): AuthorityProjectionSnapshot["systemFeatures"] | undefined {
   return clientProjectionIdentity.get(map)?.systemFeatures;
 }
 
 /** Advance an existing Echo map's session contract without replacing that map. @internal */
 export function advance_client_projection_identity_internal(
-  map: LiveMap,
+  map: object,
   incarnationId: string,
   previousDigest: string,
   nextDigest: string,

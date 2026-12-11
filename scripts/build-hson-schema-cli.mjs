@@ -18,5 +18,7 @@ chmodSync(outputPath, 0o755);
 
 // Publish the standard browser entry through the existing distribution writer.
 const { build_hosted_bootstrap } = await import("./hosted-bootstrap-build.mjs");
-const { outputFiles: [bootstrap] } = await build_hosted_bootstrap();
-writeFileSync(bootstrap.path, bootstrap.text);
+for (const profile of ["public", "ordinary"]) {
+  const { outputFiles: [bootstrap] } = await build_hosted_bootstrap(profile);
+  writeFileSync(bootstrap.path, bootstrap.text);
+}

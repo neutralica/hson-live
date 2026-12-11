@@ -1,3 +1,4 @@
+import type { ClientProjectionInstallation } from "../livemap/livemap.hosted.internal.types.js";
 import type { ReceivingDelivery, ReceivingTopologyToken } from "../livemap/livemap.receiving-consequence.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { hson_schema_source_digest } from "../schema/hson-schema.js";
@@ -32,7 +33,7 @@ import type {
   LocusHostedAggregateSynchronizationRequest,
 } from "../locus/locus.aggregate.transport.internal.js";
 import {
-  create_echo_aggregate_replica_capability_internal,
+  create_echo_replica_lifecycle, editableReplicaInstallation, type EchoReplicaInstallation,
   type EchoAggregateReplicaCapability,
 } from "./echo.aggregate-replica.lifecycle.js";
 import type { EchoSynchronizationOutput } from "../../types/echo.transport.types.js";
@@ -56,12 +57,12 @@ type ReceivingAttachment = Readonly<{
 }>;
 
 /** @internal */
-export type EchoAggregateClientOptions<TActions extends LocusActionPayloads = LocusActionPayloads> = Readonly<{
+export type EchoAggregateClientOptions<TActions extends LocusActionPayloads = LocusActionPayloads, Map extends object = LiveMap> = Readonly<{
   transport: EchoReplicaTransport<TActions>;
   /** Required for an unbootstrapped Echo; an existing receiving map supplies it. */
   logicalMapId?: string;
   /** An existing receiving map is restored in place during snapshot recovery. */
-  map?: LiveMap;
+  map?: Map;
   clientId?: string;
   actionId?: () => string;
   actionAttemptId?: () => string;
@@ -88,9 +89,9 @@ export type EchoAggregateRecovery = Readonly<{
 }>;
 
 /** @internal */
-export type EchoAggregateClient = Readonly<{
+export type EchoAggregateClient<Map extends object = LiveMap> = Readonly<{
   /** Undefined until an aggregate bootstrap snapshot has passed every validation check. */
-  readonly map: LiveMap | undefined;
+  readonly map: Map | undefined;
   readonly logicalMapId: string;
   readonly incarnationId: string | undefined;
   readonly registryDigest: string | undefined;
@@ -100,7 +101,7 @@ export type EchoAggregateClient = Readonly<{
   captureCssActionPosition: () => Readonly<{ at: DocumentCssActionPosition; assertCurrent: () => void }>;
   observeAuthorityPosition: (listener: (revision: number) => void) => LocusDisposer;
   /** @internal Exact aggregate replica owner used by full-Echo composition. */
-  readonly replica: EchoAggregateReplicaCapability;
+  readonly replica: EchoAggregateReplicaCapability<Map>;
   readonly clientId: string;
   readonly session: EchoSession;
   /** @internal Direct aggregate synchronization orchestration for mechanism proofs. */
@@ -123,8 +124,25 @@ export type EchoAggregateClient = Readonly<{
 export function create_echo_aggregate_client_internal<
   TActions extends LocusActionPayloads = LocusActionPayloads,
 >(options: EchoAggregateClientOptions<TActions>): EchoAggregateClient {
+  return create_echo_aggregate_receiver<TActions, LiveMap>(options, {
+    ...editableReplicaInstallation,
+    create: install_client_projection_internal,
+    installLocal: (map, seeds, assertCurrent) =>
+      install_client_local_initializers_internal(map, seeds, assertCurrent, options.localAuthoring),
+  });
+}
+
+type EchoProjectionInstallation<Map extends object> = EchoReplicaInstallation<Map> & Readonly<{
+  create: (snapshot: ClientProjectionInstallation, scoped: boolean) => Map;
+  assertScope?: (projection: Readonly<{ libraries: readonly Pick<AuthorityProjectionSnapshot["libraries"][number], "name" | "mode">[] }>, seeds: readonly LocusLocalInitializer[]) => void;
+  installLocal: (map: Map, seeds: readonly LocusLocalInitializer[], assertCurrent?: () => void) => void;
+}>;
+
+export function create_echo_aggregate_receiver<TActions extends LocusActionPayloads, Map extends object>(
+  options: EchoAggregateClientOptions<TActions, Map>, installation: EchoProjectionInstallation<Map>,
+): EchoAggregateClient<Map> {
   if (options.connection !== undefined) {
-    return create_registry_echo_semantic_client_internal(Object.freeze({ ...options, connection: options.connection }), false);
+    return create_registry_echo_semantic_client_internal(Object.freeze({ ...options, connection: options.connection }), false, installation);
   }
   const connection = create_echo_semantic_connection_internal<TActions>({
     transport: options.transport,
@@ -141,22 +159,22 @@ export function create_echo_aggregate_client_internal<
         ? "Hosted aggregate session attachment was fenced."
         : "Hosted aggregate transport interrupted."),
   });
-  return create_registry_echo_semantic_client_internal(Object.freeze({ ...options, connection }), true);
+  return create_registry_echo_semantic_client_internal(Object.freeze({ ...options, connection }), true, installation);
 }
 
 function create_registry_echo_semantic_client_internal<
-  TActions extends LocusActionPayloads,
+  TActions extends LocusActionPayloads, Map extends object,
 >(
-  options: EchoAggregateClientOptions<TActions> & Readonly<{
+  options: EchoAggregateClientOptions<TActions, Map> & Readonly<{
     connection: EchoEndpointConnection<TActions>;
   }>,
-  ownsConnection: boolean,
-): EchoAggregateClient {
+  ownsConnection: boolean, installation: EchoProjectionInstallation<Map>,
+): EchoAggregateClient<Map> {
   const { localAuthoring } = options;
   const initializers = admit_locus_local_initializers(options.initializers ?? []);
   if (localAuthoring === undefined) assert_hosted_data_initializers_internal(initializers);
   let map = options.map;
-  const replica = create_echo_aggregate_replica_capability_internal(map, options.management);
+  const replica = create_echo_replica_lifecycle(installation, map, options.management);
   let logicalMapId = options.logicalMapId;
   let incarnationId: string | undefined;
   let registryDigest: string | undefined;
@@ -202,7 +220,7 @@ function create_registry_echo_semantic_client_internal<
   const compositionDisposers: LocusDisposer[] = [];
   // Keep the cursor current before installation listeners can accept another
   // message.
-  function observeInstalledPosition(installedMap: LiveMap): void {
+  function observeInstalledPosition(installedMap: Map): void {
     compositionDisposers.push(internal_livemap_aggregate_authority(installedMap).observeAuthorityPosition(() => {
       authorityRev = replica.clientProjection()?.revision ?? replica.hostedPosition().revision;
     }, "installed"));
@@ -697,7 +715,7 @@ function create_registry_echo_semantic_client_internal<
       }
       const cutInitializers = active.outcome === "current" ? transferredInitializers : active.snapshotInitializers;
       if (cutInitializers !== undefined && map !== undefined) {
-        install_client_local_initializers_internal(map, cutInitializers, assertAdmission, localAuthoring);
+        installation.installLocal(map, cutInitializers, assertAdmission);
       }
       const assertInstalled = replica.captureRestorationFence();
       const assertCompletion = () => { assertInstalled(); assertCut(); };
@@ -758,21 +776,22 @@ function create_registry_echo_semantic_client_internal<
     const composition = client_projection_installation_internal(snapshot, true);
     assertAcceptance();
     if (active.registryDigest !== composition.registry.digest) throw new Error("Hosted projected snapshot registry is incompatible.");
-    if (localAuthoring === undefined) {
-      try {
+    try {
+      installation.assertScope?.(snapshot, local);
+      if (localAuthoring === undefined) {
         assert_hosted_data_initializers_internal(local);
         assert_hosted_projection_without_parts(snapshot.libraries);
-      } catch (cause) {
-        // An unsupported cut cannot preserve a superseded projection when
-        // the grant changed while disconnected and no invalidation reached us.
-        if (snapshot.projectionDigest !== projectionDigest) grantInvalidated = true;
-        throw cause;
       }
+    } catch (cause) {
+      // An unsupported cut cannot preserve a superseded projection when
+      // the grant changed while disconnected and no invalidation reached us.
+      if (snapshot.projectionDigest !== projectionDigest) grantInvalidated = true;
+      throw cause;
     }
     if (map === undefined) {
       if (composition.registry.libraries.length > 0 || local.length > 0 || initializers.length > 0) {
-        const created = install_client_projection_internal(composition, true);
-        install_client_local_initializers_internal(created, initializers, undefined, localAuthoring);
+        const created = installation.create(composition, true);
+        installation.installLocal(created, initializers);
         assertAcceptance();
         replica.attachMap(created);
         map = created;
@@ -841,6 +860,7 @@ function create_registry_echo_semantic_client_internal<
       message.libraries, message.systemFeatures, message.writableDocuments);
     if (nextDigest !== message.projectionDigest) throw new Error("Hosted projection change digest is incompatible.");
     if (localAuthoring === undefined) assert_hosted_data_initializers_internal(local);
+    installation.assertScope?.(message, local);
     if (message.reconciliation !== undefined) {
       if (message.topology !== undefined || message.system !== undefined) {
         throw new Error("Hosted projection reconciliation is ambiguous.");
@@ -860,8 +880,8 @@ function create_registry_echo_semantic_client_internal<
       if (localAuthoring === undefined) assert_hosted_projection_without_parts(snapshot.libraries);
       if (map === undefined) {
         if (composition.registry.libraries.length > 0 || initializers.length > 0) {
-          const created = install_client_projection_internal(composition, true);
-          install_client_local_initializers_internal(created, initializers, undefined, localAuthoring);
+          const created = installation.create(composition, true);
+          installation.installLocal(created, initializers);
           assertAcceptance();
           replica.attachMap(created);
           map = created;
@@ -883,7 +903,7 @@ function create_registry_echo_semantic_client_internal<
       installedInitializerDigest = message.initializerDigest;
       if (map !== undefined) {
         const assertSeedPosition = replica.captureRestorationFence();
-        install_client_local_initializers_internal(map, local, () => { assertSeedPosition(); assertInvocation(); }, localAuthoring);
+        installation.installLocal(map, local, () => { assertSeedPosition(); assertInvocation(); });
       }
       assertInvocation();
       return;
@@ -932,7 +952,7 @@ function create_registry_echo_semantic_client_internal<
         }));
         const composition = client_projection_installation_internal(empty);
         if (composition.registry.digest !== registryDigest) throw new Error("Empty projected topology fence is incompatible.");
-        const created = install_client_projection_internal(composition, false);
+        const created = installation.create(composition, false);
         assertAcceptance();
         replica.attachMap(created);
         map = created;
@@ -956,7 +976,7 @@ function create_registry_echo_semantic_client_internal<
     installedInitializerDigest = message.initializerDigest;
     if (topologyEvidence !== undefined) replica.publishReceivingTopology(topologyEvidence, delivery);
     const assertSeedPosition = replica.captureRestorationFence();
-    install_client_local_initializers_internal(map, local, () => { assertSeedPosition(); assertInvocation(); }, localAuthoring);
+    installation.installLocal(map, local, () => { assertSeedPosition(); assertInvocation(); });
     assertInvocation();
   }
 

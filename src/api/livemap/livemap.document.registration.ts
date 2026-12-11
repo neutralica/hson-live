@@ -15,6 +15,7 @@ import { document_path_equal, resolve_document_path } from "./livemap.document.p
 import {
   type LiveMapDocumentMutationController,
 } from "./livemap.document.mutation.js";
+import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 import type { LiveMapRuntimeIdentityParticipant } from "./livemap.runtime-identity.js";
 import {
   allocate_livemap_quid,
@@ -42,16 +43,20 @@ type ReceivingNativeParticipant = Readonly<{
   quidUnavailable: (quid: string) => boolean;
   acquireIdentity: (path: LiveMapDocumentPath, quid: string) => LiveMapRuntimeIdentityParticipant;
 }>;
-const receivingNativeForAuthority = new WeakMap<object, ReceivingNativeParticipant>();
+const receivingNativeForLibrary = new WeakMap<object, ReceivingNativeParticipant>();
+const libraryForDocumentOwner = new WeakMap<object, object>();
+
+function receiving_native(owner: object): ReceivingNativeParticipant | undefined {
+  return receivingNativeForLibrary.get(libraryForDocumentOwner.get(owner) ?? owner);
+}
 
 /** A receiving mount participates in native custody. It receives no write or identity issuance capability. */
-export function register_livemap_receiving_native(owner: object, participant: ReceivingNativeParticipant): () => void {
-  const authority = require_authority(owner);
-  if (receivingNativeForAuthority.has(authority)) {
+export function register_livemap_receiving_native(library: LiveMapLibraryIdentity, participant: ReceivingNativeParticipant): () => void {
+  if (receivingNativeForLibrary.has(library)) {
     throw new Error("Document already has a native realization.");
   }
-  receivingNativeForAuthority.set(authority, participant);
-  return () => { if (receivingNativeForAuthority.get(authority) === participant) receivingNativeForAuthority.delete(authority); };
+  receivingNativeForLibrary.set(library, participant);
+  return () => { if (receivingNativeForLibrary.get(library) === participant) receivingNativeForLibrary.delete(library); };
 }
 
 const reservedForAuthority = new WeakMap<object, Set<string>>();
@@ -63,26 +68,23 @@ export function register_livemap_document_identity_authority(
   libraryOwner?: object,
 ): void {
   authorityForOwner.set(owner, controller);
-  if (libraryOwner !== undefined) authorityForOwner.set(libraryOwner, controller);
+  if (libraryOwner !== undefined) libraryForDocumentOwner.set(owner, libraryOwner);
   reservedForAuthority.set(controller, new Set());
 }
 
 /** Reuse the registered projection's namespace for unpublished incoming subject allocation. @internal */
 export function livemap_document_identity_quid_unavailable(owner: object, quid: string): boolean {
-  const authority = authorityForOwner.get(owner);
-  return authority !== undefined && receivingNativeForAuthority.get(authority)?.quidUnavailable(quid) === true;
+  return receiving_native(owner)?.quidUnavailable(quid) === true;
 }
 
 /** Resolve the attached native Document without acquiring canonical identity. @internal */
 export function livemap_document_callback_realization(owner: object): AttachDocumentCallback | undefined {
-  const authority = authorityForOwner.get(owner);
-  return authority === undefined ? undefined : receivingNativeForAuthority.get(authority)?.attachCallback;
+  return receiving_native(owner)?.attachCallback;
 }
 
 /** The Document attachment owns this native binding, independent of element identity. */
 export function livemap_document_listener_binding(owner: object) {
-  const authority = authorityForOwner.get(owner);
-  return authority === undefined ? undefined : receivingNativeForAuthority.get(authority)?.listenerBinding;
+  return receiving_native(owner)?.listenerBinding;
 }
 
 /** Exact installed Document graph for in-package qualification. @internal */
@@ -105,7 +107,7 @@ export function ensure_livemap_document_canonical_identity(
   target: LiveMapDocumentCommitTarget,
 ): string {
   const authority = require_authority(owner);
-  const native = receivingNativeForAuthority.get(authority);
+  const native = receiving_native(owner);
   const endpoint = resolve_document_path(authority.root(), authority.mode, target.path);
   if (!is_ordinary_element_node(endpoint)) {
     throw new LiveMapDocumentMutationError(

@@ -11,8 +11,8 @@ import type { HostedAuthorityFence, HostedRegistry } from "../livemap/livemap.ho
 import type { EchoReplicaCapability } from "./echo.replica.js";
 
 /** @internal Aggregate exact-replica management and terminal lifetime. */
-export type EchoAggregateReplicaCapability = EchoReplicaCapability<LiveMap | undefined> & Readonly<{
-  attachMap: (map: LiveMap) => void;
+export type EchoAggregateReplicaCapability<Map extends object = LiveMap> = EchoReplicaCapability<Map | undefined> & Readonly<{
+  attachMap: (map: Map) => void;
   hostedPosition: () => Readonly<{ authority: HostedAuthorityFence; revision: number; registryDigest: string }>;
   clientProjection: () => Readonly<{ authority: HostedAuthorityFence; registry: HostedRegistry; revision: number; libraries: readonly string[] }> | undefined;
   restoreHosted: (snapshot: PortableAggregateSnapshot | ClientProjectionInstallation, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => void;
@@ -31,11 +31,28 @@ export type EchoAggregateReplicaCapability = EchoReplicaCapability<LiveMap | und
   }>, assertAcceptance?: () => void, delivery?: ReceivingDelivery, topology?: ReceivingTopologyToken | null) => number;
 }>;
 
+export type EchoReplicaInstallation<Map extends object> = Readonly<{
+  restore: (map: Map, owner: object, snapshot: PortableAggregateSnapshot | ClientProjectionInstallation,
+    scoped: boolean, assertAcceptance?: () => void, delivery?: ReceivingDelivery) => void;
+  topology: (map: Map, owner: object, operation: LiveMapLibraryAddOperation, expectedRegistryDigest: string,
+    system?: Readonly<{ format: "hson-exact-value"; payload: string }>, assertAcceptance?: () => void) => ReceivingTopologyToken | undefined;
+}>;
+
+export const editableReplicaInstallation: EchoReplicaInstallation<LiveMap> = {
+  restore: reconcile_client_projection_snapshot_internal, topology: install_client_projected_topology_internal,
+};
+
 /** @internal Construct an aggregate replica independently of endpoint/session mechanics. */
 export function create_echo_aggregate_replica_capability_internal(
   initialMap?: LiveMap,
   management?: EchoMapManagementLease,
 ): EchoAggregateReplicaCapability {
+  return create_echo_replica_lifecycle(editableReplicaInstallation, initialMap, management);
+}
+
+export function create_echo_replica_lifecycle<Map extends object>(
+  installation: EchoReplicaInstallation<Map>, initialMap?: Map, management?: EchoMapManagementLease,
+): EchoAggregateReplicaCapability<Map> {
   const owner = management?.owner ?? Object.freeze({});
   const readyWaiters = new Set<Readonly<{ resolve: () => void; reject: (reason: Error) => void }>>();
   const disposeListeners = new Set<(reason: Error) => void>();
@@ -85,7 +102,7 @@ export function create_echo_aggregate_replica_capability_internal(
     },
     restoreHosted(snapshot, assertAcceptance, delivery): void {
       if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
-      reconcile_client_projection_snapshot_internal(map, owner, snapshot, true, assertAcceptance, delivery);
+      installation.restore(map, owner, snapshot, true, assertAcceptance, delivery);
     },
     replayHosted(commit, authorityRev, assertAcceptance, delivery): number {
       if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
@@ -105,7 +122,7 @@ export function create_echo_aggregate_replica_capability_internal(
     },
     installProjectedTopology(operation, expectedRegistryDigest, system, assertAcceptance): ReceivingTopologyToken | undefined {
       if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");
-      return install_client_projected_topology_internal(map, owner, operation, expectedRegistryDigest, system, assertAcceptance);
+      return installation.topology(map, owner, operation, expectedRegistryDigest, system, assertAcceptance);
     },
     publishReceivingTopology(topology, delivery) {
       if (map === undefined) throw new Error("Hosted aggregate replica has no receiving map.");

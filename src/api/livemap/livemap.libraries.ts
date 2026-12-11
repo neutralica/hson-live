@@ -1,3 +1,5 @@
+import { install_facade_retirement, observe_library_retirement_internal } from "./livemap.library-retirement.js";
+export { observe_library_retirement_internal } from "./livemap.library-retirement.js";
 import { qualify_document_material } from "./livemap.document-material.js";
 import { qualify_data_material } from "./livemap.data-installation.js";
 import { register_document_location_refinements, type DocumentLocationRefinement } from "./livemap.document-refinement.js";
@@ -391,8 +393,6 @@ export function commit_document_css_internal(document: object, operation: import
   if (commit === undefined) throw new Error("Document CSS authority is unavailable.");
   commit(operation);
 }
-const LIBRARY_RETIREMENT = new WeakMap<object, Set<() => void>>();
-const RETIRED_FACADES = new WeakSet<object>();
 const DOCUMENT_CSS_RECONCILIATION = new WeakMap<object, Set<() => void>>();
 
 /** Retry pending native work at existing CSS handle boundaries, including semantic no-ops. @internal */
@@ -598,28 +598,6 @@ export function add_client_local_libraries_internal(map: LiveMap, definitions: r
   const admit = CLIENT_LOCAL_LIBRARY_ADMISSION.get(map);
   if (admit === undefined) throw new Error("Client-local topology admission requires a composed LiveMap.");
   return admit(capture_library_definitions(definitions), css, installed, assertAcceptance, interactionAdds, authoring);
-}
-
-/** Observe terminal retirement of one selected Library binding. @internal */
-export function observe_library_retirement_internal(value: object, listener: () => void): () => void {
-  if (RETIRED_FACADES.has(value)) throw new Error("LiveMap Library binding has retired.");
-  const listeners = LIBRARY_RETIREMENT.get(value) ?? new Set<() => void>();
-  listeners.add(listener);
-  LIBRARY_RETIREMENT.set(value, listeners);
-  return () => { listeners.delete(listener); };
-}
-
-function install_facade_retirement(value: object): (() => void) | undefined {
-  RETIRED_FACADES.add(value);
-  const listeners = LIBRARY_RETIREMENT.get(value);
-  LIBRARY_RETIREMENT.delete(value);
-  if (listeners === undefined) return undefined;
-  return () => {
-    try { deliver_livemap_observers([...listeners], listener => {
-      if (listeners.has(listener)) listener();
-    }, "library-retirement"); }
-    finally { listeners.clear(); }
-  };
 }
 
 /** Reconcile only the managed authority partition of an existing composed map. @internal */

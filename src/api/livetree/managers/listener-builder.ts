@@ -11,6 +11,7 @@ import type { LiveTree } from "../livetree.js";
 import { assert_livetree_node_active, is_livetree_node_disposed } from "../livetree-state.js";
 import { disposable_add_for_subject, disposable_remove_for_subject, type DocumentListenerBinding, type LifecycleOwner } from "./lifecycle-registry.js";
 import {
+  type AttachedTreeSubject,
   type LiveTreeRuntime,
   runtime_for_tree,
   active_subject_for_tree,
@@ -18,12 +19,24 @@ import {
 } from "../runtime/livetree-runtime.js";
 
 
-export type NativeListenerSubject = LiveTree | DocumentListenerBinding;
+export type MountedElementListenerSubject = Readonly<{
+  kind: "mounted-element";
+  owner: AttachedTreeSubject;
+  runtime: LiveTreeRuntime;
+  element: () => Element | undefined;
+}>;
+export type NativeListenerSubject = LiveTree | DocumentListenerBinding | MountedElementListenerSubject;
+
+function is_mounted_element(subject: NativeListenerSubject): subject is MountedElementListenerSubject {
+  return "kind" in subject && subject.kind === "mounted-element";
+}
 export function is_document_listener_binding(subject: NativeListenerSubject): subject is DocumentListenerBinding {
   return "kind" in subject && subject.kind === "document";
 }
 function listener_owner(subject: NativeListenerSubject): LifecycleOwner {
-  return is_document_listener_binding(subject) ? subject : attached_subject_for_tree(subject) ?? active_subject_for_tree(subject);
+  if (is_document_listener_binding(subject)) return subject;
+  if (is_mounted_element(subject)) return subject.owner;
+  return attached_subject_for_tree(subject) ?? active_subject_for_tree(subject);
 }
 function assert_listener_owner(owner: LifecycleOwner): void {
   if ("kind" in owner) owner.assertActive();
@@ -31,6 +44,10 @@ function assert_listener_owner(owner: LifecycleOwner): void {
 }
 function assert_listener_subject(subject: NativeListenerSubject): void {
   if (is_document_listener_binding(subject)) subject.assertActive();
+  else if (is_mounted_element(subject)) {
+    subject.owner.assertActive();
+    assert_mutation_publication_available(subject.owner.resolve()!);
+  }
   else assert_mutation_publication_available(active_subject_for_tree(subject));
 }
 
@@ -44,6 +61,7 @@ type RegistrationConfig = Readonly<{
   stopImmediatePropagation: boolean;
   actionOwner?: LifecycleOwner;
   onNativeOnce?: () => void;
+  onRollbackIncomplete?: () => void;
   isCurrent?: () => boolean;
   canInvoke?: () => boolean;
 }>;
@@ -118,15 +136,16 @@ export function resolve_livetree_listener_targets_internal(
     const nativeTarget = target === "window" ? tree.document?.defaultView : tree.document;
     return nativeTarget === null || nativeTarget === undefined ? [] : [nativeTarget];
   }
+  const elementForSubject = () => is_mounted_element(tree) ? tree.element() : tree.dom.el();
   if (target === "window" || target === "document") {
     try {
-      const mappedElement = tree.dom.el();
+      const mappedElement = elementForSubject();
       const ownerDocument = mappedElement?.ownerDocument;
       const nativeTarget = target === "window" ? ownerDocument?.defaultView : ownerDocument;
       return nativeTarget === null || nativeTarget === undefined ? [] : [nativeTarget];
     } catch { return []; }
   }
-  const element = tree.dom.el();
+  const element = elementForSubject();
   return element === null || element === undefined ? [] : [element];
 }
 
@@ -168,8 +187,9 @@ function addWithOff(
   actionOwner?: LifecycleOwner,
   onNativeOnce?: () => void,
   gate?: Readonly<{ canInvoke: () => boolean; once: boolean }>,
+  onRollbackIncomplete?: () => void,
 ): (() => void) | undefined {
-  const runtime = is_document_listener_binding(tree) ? tree.runtime : runtime_for_tree(tree);
+  const runtime = is_document_listener_binding(tree) || is_mounted_element(tree) ? tree.runtime : runtime_for_tree(tree);
   const additionalOwner = actionOwner === owner ? undefined : actionOwner;
   const bindingListeners = "kind" in owner ? owner.listeners : undefined;
   const attachmentOwned = ("kind" in owner && owner.kind === "attached") || bindingListeners !== undefined;
@@ -284,6 +304,7 @@ function addWithOff(
     catch {
       // Keep a failed removal reachable even without a subscription.
       if (!attachmentOwned) track();
+      onRollbackIncomplete?.();
     }
     throw cause;
   } finally { installation = "finished"; }
@@ -329,10 +350,11 @@ export function _listeners_debug_hard_reset(): void {
 /** Authored and canonical listeners use the same normalized native registration. @internal */
 export function install_livetree_listener(
   tree: NativeListenerSubject, listener: InteractionListener, handler: ListenerInvocation,
-  { actionOwner, owningListeners, onNativeOnce, isCurrent, canInvoke }: {
+  { actionOwner, owningListeners, onNativeOnce, isCurrent, canInvoke, onRollbackIncomplete }: {
     actionOwner?: LifecycleOwner;
     owningListeners?: Set<() => void>;
     onNativeOnce?: () => void;
+    onRollbackIncomplete?: () => void;
     isCurrent?: () => boolean;
     canInvoke?: () => boolean;
   } = {},
@@ -347,6 +369,7 @@ export function install_livetree_listener(
     stopImmediatePropagation: listener.stopImmediatePropagation,
     actionOwner,
     onNativeOnce,
+    onRollbackIncomplete,
     isCurrent,
     canInvoke,
   }, owningListeners);
@@ -394,12 +417,12 @@ function attachListener(
       const off = addWithOff(target, String(type), wrapped, options, listener_owner(tree), tree, owningListeners, release => {
         const index = offs.indexOf(release);
         if (index >= 0) offs.splice(index, 1);
-      }, config.actionOwner, config.onNativeOnce, gate);
+      }, config.actionOwner, config.onNativeOnce, gate, config.onRollbackIncomplete);
       if (off !== undefined) offs.push(off);
     }
   } catch (error) {
     try { sub.off(); }
-    catch { /* Preserve the installation failure. Pending removal is still tracked. */ }
+    catch { config.onRollbackIncomplete?.(); /* Pending removal is still tracked. */ }
     throw error;
   }
   return sub;

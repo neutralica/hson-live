@@ -34,7 +34,6 @@ import {
 
 const MAX_AUTOMATIC_RECONNECTION_ATTEMPTS = 3;
 
-type EchoMap = LiveMap;
 type EchoSyncResult = Readonly<{
   sessionId: string;
   logicalMapId: string;
@@ -42,7 +41,7 @@ type EchoSyncResult = Readonly<{
   headRev: number;
   incarnationChanged: boolean;
 }>;
-export type ReplicaOptions<TMap extends EchoMap> = Readonly<{
+export type ReplicaOptions<TMap extends object> = Readonly<{
   transport: EchoReplicaTransport;
   map: TMap;
   clientId?: LocusClientId;
@@ -61,20 +60,26 @@ export type ReplicaStrategy = Readonly<{
   dispose: LocusDisposer;
   readonly grantInvalidated: boolean;
   failEstablishment: (reason: Error) => void;
-  ensureDocumentAuthority: (selected: LiveMapDocumentLibrary) => EchoDocumentAuthority;
+  ensureDocumentAuthority?: (selected: LiveMapDocumentLibrary) => EchoDocumentAuthority;
 }>;
-type ReplicaComposition<TActions extends LocusActionPayloads> = Readonly<{
+export type ReplicaComposition<TActions extends LocusActionPayloads> = Readonly<{
   connection: EchoEndpointConnection<TActions>;
   management: EchoMapManagementLease;
 }>;
-type ReplicaInitializer = <TMap extends EchoMap, TActions extends LocusActionPayloads>(
-  options: ReplicaOptions<TMap>,
-  composition: ReplicaComposition<TActions>,
-) => ReplicaStrategy;
+export type EchoShell<Extra extends object, TActions extends LocusActionPayloads> = Readonly<{
+  echo: Echo<undefined, TActions> & Readonly<{ sync: EchoSync }> & Extra;
+  rawSession: EchoSession;
+  grantInvalidated: () => boolean;
+  onAttachmentLost: EchoEndpointConnection<TActions>["onAttachmentLost"];
+  attach: () => Promise<EchoSessionResult>;
+  detach: () => Promise<void>;
+  complete: () => Promise<EchoSyncResult>;
+  completeFresh: () => Promise<EchoSyncResult>;
+}>;
 
 /** @internal Managed shell with a coalesced deferred strategy initializer. */
 export function create_lazy_replica_echo_internal<
-  TMap extends EchoMap,
+  TMap extends LiveMap,
   TActions extends LocusActionPayloads = LocusActionPayloads,
 >(
   options: ReplicaOptions<TMap>,
@@ -90,6 +95,41 @@ export function create_lazy_replica_echo_internal<
   complete: () => Promise<EchoSyncResult>;
   completeFresh: () => Promise<EchoSyncResult>;
 }> {
+  const result = create_echo_replica_shell<TMap, TActions, object>(options, management, releaseHandoff, {
+    async load() { return (await import("./echo.registry.js")).create_registry_echo; },
+    expose(current, assertLive) {
+      const families = make_echo_library_selector(options.map, selected => {
+        const authority = current()?.ensureDocumentAuthority?.(selected);
+        if (authority === undefined) throw new Error("Echo replica library authority is not ready.");
+        return authority;
+      }, assertLive);
+      return {
+        ...families, get rev() { return options.map.rev; },
+        cut: options.map.cut.bind(options.map), commits: options.map.commits,
+      };
+    },
+    registerAuthorities() {
+      return management.documentMaps.flatMap(map => {
+        const deferred = create_deferred_echo_document_authority_internal();
+        register_echo_document_authority(map, deferred.authority);
+        return [() => unregister_echo_document_authority(map, deferred.authority), deferred.dispose];
+      });
+    },
+  });
+  const echo = result.echo as unknown as Echo<TMap, TActions>;
+  register_echo_map_internal(echo, options.map);
+  return Object.freeze({ ...result, echo });
+}
+
+/** Share Session establishment and bounded recovery with the unexposed browser mount. */
+export function create_echo_replica_shell<Map extends object, TActions extends LocusActionPayloads, Extra extends object>(
+  options: ReplicaOptions<Map>, management: EchoMapManagementLease, releaseHandoff: (() => void) | undefined,
+  profile: Readonly<{
+    load: () => Promise<(options: ReplicaOptions<Map>, composition: ReplicaComposition<TActions>) => ReplicaStrategy>;
+    expose?: (current: () => ReplicaStrategy | undefined, assertLive: () => void) => Extra;
+    registerAuthorities?: () => readonly LocusDisposer[];
+  }>,
+): EchoShell<Extra, TActions> {
   const logicalMapId = internal_livemap_aggregate_authority(options.map).clientProjection()?.authority.logicalMapId;
   if (logicalMapId === undefined) throw new Error("Echo replica requires an admitted authority projection.");
   const connection = create_echo_semantic_connection_internal<TActions>({
@@ -107,7 +147,7 @@ export function create_lazy_replica_echo_internal<
   });
   // Only the endpoint retains the reattachment credential. The deferred strategy
   // holds configuration without the sensitive session options.
-  const strategyOptions: ReplicaOptions<TMap> = Object.freeze({
+  const strategyOptions: ReplicaOptions<Map> = Object.freeze({
     transport: options.transport,
     map: options.map,
     ...(options.clientId === undefined ? {} : { clientId: options.clientId }),
@@ -117,11 +157,7 @@ export function create_lazy_replica_echo_internal<
     ...(options.transferredInitializers === undefined ? {} : { transferredInitializers: options.transferredInitializers }),
     ...(options.localAuthoring === undefined ? {} : { localAuthoring: options.localAuthoring }),
   });
-  const deferredDocumentAuthorities = management.documentMaps.map((map) => {
-    const deferred = create_deferred_echo_document_authority_internal();
-    register_echo_document_authority(map, deferred.authority);
-    return Object.freeze({ map, ...deferred });
-  });
+  const releaseAuthorities = profile.registerAuthorities?.() ?? [];
   let strategy: ReplicaStrategy | undefined;
   let initialization: Promise<ReplicaStrategy> | undefined;
   let pendingRecovery = false;
@@ -158,13 +194,11 @@ export function create_lazy_replica_echo_internal<
   const initialize = (): Promise<ReplicaStrategy> => {
     if (strategy !== undefined) return Promise.resolve(strategy);
     if (initialization !== undefined) return initialization;
-    initialization = import("./echo.registry.js")
-      .then((loaded) => {
+    initialization = profile.load().then(createReplica => {
         if (disposed) {
           throw new EchoSyncError("LOCUS_SYNC_DISPOSED", "Echo synchronization is disposed.");
         }
-        const createReplica = loaded.create_registry_echo as ReplicaInitializer;
-        const created = createReplica<TMap, TActions>(strategyOptions, Object.freeze({ connection, management }));
+        const created = createReplica(strategyOptions, Object.freeze({ connection, management }));
         strategy = created;
         return created;
       })
@@ -300,10 +334,7 @@ export function create_lazy_replica_echo_internal<
   const stopHandoffStatus = connection.onReadyChange(() => {
     if (echo.session.status === "disposed") releaseHandoff?.();
   });
-  const families = make_echo_library_selector(options.map, (selected) => {
-    if (strategy === undefined) throw new Error("Echo replica library authority is not ready.");
-    return strategy.ensureDocumentAuthority(selected);
-  }, () => { if (disposed) throw new Error("Disposed Echo authority."); });
+  const extras = profile.expose?.(() => strategy, () => { if (disposed) throw new Error("Disposed Echo authority."); });
   const disconnectReplica = (): void => {
     releaseHandoff?.();
     if (connection.available && echo.session.status === "attached") {
@@ -312,10 +343,6 @@ export function create_lazy_replica_echo_internal<
     echo.disconnect();
   };
   const publicEcho = {
-    get rev() { return options.map.rev; },
-    ...families,
-    cut: options.map.cut.bind(options.map),
-    commits: options.map.commits,
     sync,
     clientId: echo.clientId,
     session: Object.freeze({
@@ -355,10 +382,7 @@ export function create_lazy_replica_echo_internal<
       const clean = (run: () => void): void => { try { run(); } catch (cause) { failures.push(cause); } };
       clean(disconnectReplica);
       clean(() => { if (strategy === undefined) management.release(); else strategy.dispose(); });
-      for (const deferred of deferredDocumentAuthorities) {
-        clean(() => unregister_echo_document_authority(deferred.map, deferred.authority));
-        clean(deferred.dispose);
-      }
+      for (const release of releaseAuthorities) clean(release);
       clean(stopShellConnection);
       clean(stopHandoffLoss);
       clean(stopHandoffStatus);
@@ -366,8 +390,9 @@ export function create_lazy_replica_echo_internal<
       if (failures.length) throw new AggregateError(failures, "Echo replica disposal failed.");
     },
   };
-  const governedEcho = Object.freeze(publicEcho) as unknown as Echo<TMap, TActions>;
-  register_echo_map_internal(governedEcho, options.map);
+  // Copy property descriptors so public revision stays a live getter.
+  if (extras !== undefined) Object.defineProperties(publicEcho, Object.getOwnPropertyDescriptors(extras));
+  const governedEcho = Object.freeze(publicEcho) as EchoShell<Extra, TActions>["echo"];
   register_echo_terminal_observer_internal(governedEcho, listener => {
     let active = true;
     const check = () => {

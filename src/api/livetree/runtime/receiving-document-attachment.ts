@@ -1,7 +1,7 @@
 import { is_Node, is_ordinary_element_node } from "../../../core/node-guards.js";
 import { STR_TAG, VAL_TAG } from "../../../core/constants.js";
 import type { HsonNode, Primitive, ReadonlyHsonNode } from "../../../core/types.js";
-import type { LiveMapDocumentBindingSource, LiveMapDocumentPath } from "../../../types/livemap.types.js";
+import type { LiveMapDocumentPath } from "../../../types/livemap.types.js";
 import {
   browser_parent_namespace_for_target, get_browser_plan_root, mark_runtime_infrastructure,
   browser_realization_content_target, child_target, direct_children, match_browser_realization_root, matches_native_kind, materialize_browser_realization, prepare_precise_browser_children,
@@ -21,14 +21,12 @@ import {
 } from "../../livemap/livemap.receiving-consequence.js";
 import { ensure_livemap_document_canonical_identity, register_livemap_receiving_native, type AttachDocumentCallback } from "../../livemap/livemap.document.registration.js";
 import { livemap_document_identity_quids, type LiveMapDocumentIdentityOverlay } from "../../livemap/livemap.document.identity.js";
-import { construct_exact_runtime_livetree, type LiveTree } from "../livetree.js";
+import type { LiveTree } from "../livetree.js";
 import { finish_realization_owner, register_realization_owner, type LiveTreeRealization } from "./document-realization-owner.js";
-import { attached_document_edits } from "../lifecycle/document-bound-edits.js";
 import {
   LiveTreeLinkedIdentityRequiredError, receiving_document_subject_belongs, route_receiving_document_binding, type DocumentBindingNodeRegistration,
 } from "../lifecycle/document-binding-state.js";
-import { build_listener } from "../managers/listener-builder.js";
-import { CssRuntimeManager } from "../managers/css-manager.js";
+import { build_listener, type MountedElementListenerSubject } from "../managers/listener-builder.js";
 import type { DocumentListenerBinding } from "../managers/lifecycle-registry.js";
 import { begin_mutation_publication } from "../lifecycle/mutation-publication.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
@@ -69,12 +67,26 @@ function* identityClaims(overlay: LiveMapDocumentIdentityOverlay) {
   for (const quid of livemap_document_identity_quids(overlay)) yield { quid, path: overlay.pathForQuid(quid)! };
 }
 
+function deny_document_edit(): never {
+  throw new Error("This LiveTree has no semantic mutation authority.");
+}
+const reject_document_edit = async () => { deny_document_edit(); };
+const readOnlyEdits = {
+  delegateAttrs: deny_document_edit, delegateAttrsAsync: reject_document_edit,
+  delegateText: deny_document_edit, delegateTextAsync: reject_document_edit,
+  delegateEmpty: deny_document_edit, delegateEmptyAsync: reject_document_edit,
+  delegateRemove: deny_document_edit, delegateRemoveAsync: reject_document_edit,
+  rejectStructuralMutation: deny_document_edit,
+};
+
 type Subject = AttachedTreeSubject & { path: LiveMapDocumentPath | undefined };
 type Options = Readonly<{
   canRealize: () => boolean;
   canInvoke: () => boolean;
   canRead: () => boolean;
-  allowWrites: boolean;
+  exposeTree?: (node: HsonNode) => LiveTree;
+  edits?: (current: Parameters<typeof import("../lifecycle/document-bound-edits.js").attached_document_edits>[1]) =>
+    ReturnType<typeof import("../lifecycle/document-bound-edits.js").attached_document_edits>;
   library: import("../../livemap/livemap.library.js").LiveMapLibraryIdentity;
   local?: true;
   initialAdoption: () => boolean;
@@ -170,7 +182,7 @@ export class ReceivingDocumentAttachment {
   private readonly pendingReleases = new Set<() => void>();
 
   constructor(private readonly aggregate: InternalLiveMapAggregateAuthority, private readonly name: string,
-    private readonly selected: LiveMapDocumentBindingSource, private readonly target: Element, private readonly options: Options) {
+    private readonly documentOwner: object, private readonly target: Element, private readonly options: Options) {
     this.document = target.ownerDocument;
     this.parent = target.parentNode;
     this.runtime = continuation_runtime_for_document(this.document);
@@ -182,6 +194,24 @@ export class ReceivingDocumentAttachment {
   }
 
   get status() { return this.state; }
+  get nativeCssOwner() { return this.owner; }
+  get nativeRuntime() { return this.runtime; }
+
+  eventSubject(path?: LiveMapDocumentPath): DocumentListenerBinding | MountedElementListenerSubject | undefined {
+    if (path === undefined) {
+      this.listenerBinding?.assertActive();
+      return this.listenerBinding;
+    }
+    const root = this.requireCurrentRoot();
+    const node = resolve_document_path(root, "document", path);
+    if (!is_ordinary_element_node(node)) return undefined;
+    const owner = this.subjectFor(node);
+    return { kind: "mounted-element", owner, runtime: this.runtime, element: () => {
+      const subject = owner.resolve();
+      const native = subject === undefined ? undefined : get_dom_for_node(subject);
+      return native?.nodeType === 1 ? native as Element : undefined;
+    } };
+  }
   get sourceRevision() { return this.revision; }
   get failure() { return this.error; }
 
@@ -316,12 +346,12 @@ export class ReceivingDocumentAttachment {
       const listener: DocumentListenerBinding = Object.freeze({
         kind: "document", get realization() { return rootElement(attachment.requireCurrentRoot()); },
         registrationOwner: this,
-        get document() { return attachment.document; }, library: this.selected.document, runtime: this.runtime,
+        get document() { return attachment.document; }, library: this.documentOwner, runtime: this.runtime,
         listeners: this.documentListeners,
         assertActive: () => { this.requireCurrentRoot(); },
       });
       this.listenerBinding = listener;
-      this.stopNativeRegistration = register_livemap_receiving_native(this.selected.document, {
+      this.stopNativeRegistration = register_livemap_receiving_native(this.options.library, {
         get listenerBinding() { return attachment.listenerBinding!; }, attachCallback: this.attachCallback,
         acquireIdentity: this.acquireIdentity,
         quidUnavailable: quid => this.runtime.quidToNode.has(quid) || this.runtime.issuedQuids.has(quid)
@@ -376,12 +406,13 @@ export class ReceivingDocumentAttachment {
       throw new Error("Document native listener requires a current browser realization.");
     }
     if ("kind" in path) return install(build_listener(this.listenerBinding, this.documentListeners, undefined, this.options.canInvoke));
-    const node = nodeAt(this.requireCurrentRoot(), path);
-    const native = get_dom_for_node(node);
-    if (native?.nodeType !== 1) throw new Error("Document native listener subject has no exact Element.");
-    const handle = construct_exact_runtime_livetree(node);
-    const sub = install(build_listener(handle, this.documentListeners, undefined, this.options.canInvoke));
-    if (!this.options.canInvoke() || handle.dom.el() !== native) {
+    const subject = this.eventSubject(path);
+    const native = subject?.kind === "mounted-element" ? subject.element() : undefined;
+    if (subject?.kind !== "mounted-element" || native === undefined) {
+      throw new Error("Document native listener subject has no exact Element.");
+    }
+    const sub = install(build_listener(subject, this.documentListeners, undefined, this.options.canInvoke));
+    if (!this.options.canInvoke() || subject.element() !== native) {
       sub.off();
       throw new Error("Document native listener changed during registration.");
     }
@@ -410,8 +441,8 @@ export class ReceivingDocumentAttachment {
         const attachment = owner.deref();
         const quid = attachment?.currentDocument()?.document.overlay.quidAtPath(subject.path!);
         if (quid !== undefined) return quid;
-        if (attachment === undefined || !attachment.options.allowWrites) throw new LiveTreeLinkedIdentityRequiredError("access QUID");
-        return ensure_livemap_document_canonical_identity(attachment.selected.document, { kind: "path", path: subject.path! });
+        if (attachment === undefined || attachment.options.edits === undefined) throw new LiveTreeLinkedIdentityRequiredError("access QUID");
+        return ensure_livemap_document_canonical_identity(attachment.documentOwner, { kind: "path", path: subject.path! });
       },
       retired: () => subject.path === undefined || owner.deref() === undefined,
       assertActive: () => { if (subject.resolve() === undefined) throw new Error("Attached LiveTree subject is unavailable."); },
@@ -502,7 +533,7 @@ export class ReceivingDocumentAttachment {
           throw new Error("CSS identity has no exact receiving Element.");
         }
       },
-      ...attached_document_edits(this.selected, () => {
+      ...(this.options.edits?.(() => {
         if (this.state !== "active" || subject.retired() || subject.resolve() === undefined) {
           throw new Error("Attached edit has no current qualified subject.");
         }
@@ -511,7 +542,7 @@ export class ReceivingDocumentAttachment {
         const path = find_document_node_path(root, "document", node);
         if (path === undefined || !is_ordinary_element_node(node)) throw new Error("Attached edit must select an ordinary element.");
         return { root, node, path };
-      }, this.options.allowWrites),
+      }) ?? readOnlyEdits),
     };
   };
 
@@ -556,7 +587,7 @@ export class ReceivingDocumentAttachment {
       retired.push(quid);
     }
     const manager = this.runtime.cssManager;
-    if (!(manager instanceof CssRuntimeManager) || retired.length === 0) return;
+    if (manager === undefined || retired.length === 0) return;
     this.pendingReleases.add(() => {
       while (retired.length !== 0) {
         const quid = retired[retired.length - 1]!;
@@ -611,7 +642,7 @@ export class ReceivingDocumentAttachment {
         this.tokens.delete(ref);
       }
     }
-    if (this.rootTree === undefined || this.rootTree.isDisposed) this.rootTree = construct_exact_runtime_livetree(html);
+    if (this.rootTree === undefined || this.rootTree.isDisposed) this.rootTree = this.options.exposeTree?.(html);
     if (this.revision < 0) this.revision = position.mapRevision;
   }
 
@@ -845,7 +876,7 @@ export class ReceivingDocumentAttachment {
       const next: DocumentListenerBinding = {
         kind: "document", get realization() { return rootElement(attachment.requireCurrentRoot()); },
         registrationOwner: this,
-        document: this.document, library: this.selected.document, runtime: this.runtime,
+        document: this.document, library: this.documentOwner, runtime: this.runtime,
         listeners: this.documentListeners, assertActive: () => { this.requireCurrentRoot(); },
       };
       this.listenerBinding = next;
@@ -906,7 +937,7 @@ export class ReceivingDocumentAttachment {
       this.retireDocumentListeners();
       attemptedRelease = true;
       this.releasePending();
-      if (styleHost?.isConnected === false && styleManager instanceof CssRuntimeManager) styleManager.syncNow(true);
+      if (styleHost?.isConnected === false) styleManager?.syncNow(true);
       const checkCss = this.options.qualifyResources(assertCurrent, {
         reconcileEvents: true, reconcileCss: true, events: descriptors ?? accepted.events?.after, css: version.css,
       });
@@ -950,7 +981,7 @@ export class ReceivingDocumentAttachment {
     let styleHost: Node | undefined;
     const visit = (native: Node): void => {
       if (this.options.ownsCssCarrier(native)) return;
-      if (styleManager instanceof CssRuntimeManager && styleManager.ownsStyleHost(native)) {
+      if (styleManager?.ownsStyleHost(native) === true) {
         styleHost = native;
         return;
       }

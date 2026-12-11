@@ -15,7 +15,8 @@ import { ordinary_connection, ordinary_credential_context, type OrdinaryDocument
 const hash = (value: string | Uint8Array): string => createHash("sha256").update(value).digest("hex");
 
 function installed_bootstrap() {
-  const bytes = readFileSync(new URL(import.meta.resolve("hson-live/hosted-document/bootstrap")));
+  const publicBootstrap = new URL(import.meta.resolve("hson-live/hosted-document/bootstrap"));
+  const bytes = readFileSync(new URL("./hosted-document-ordinary.js", publicBootstrap));
   return { bytes, filename: "bootstrap-" + hash(bytes) + ".js" };
 }
 

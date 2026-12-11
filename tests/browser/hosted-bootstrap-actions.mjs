@@ -144,13 +144,14 @@ export async function exerciseHostedActions({
       const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener;
       const inputListeners = new Map(), lifecycle = new Set(), order = [];
       const capture = options => typeof options === 'boolean' ? options : options?.capture === true;
-      globalThis.scoutFailureFixture = { input: undefined, inputListeners, lifecycle, order };
+      globalThis.scoutFailureFixture = { input: undefined, inputListeners, lifecycle, order, onceAdds: 0 };
       EventTarget.prototype.addEventListener = function(type, listener, options) {
         if (path === '/action-authorized' && this.id === 'scout-invalid' && type === 'click') {
           order.push('descriptor-failure');
           throw new Error('${privateFailure}');
         }
         const result = add.call(this, type, listener, options);
+        if (this.id === 'scout-once' && type === 'click') scoutFailureFixture.onceAdds++;
         if (this.id === 'scout-input' && type === 'input') {
           scoutFailureFixture.input = this;
           inputListeners.set(listener, capture(options));
@@ -191,6 +192,8 @@ export async function exerciseHostedActions({
     const isolated = await expectDiagnostic('activation', () => command('Page.navigate', { url: base + '/action-authorized' }));
     assert.match(isolated, /^\[HSON hosted Action\] "SCOUT_NEEDS_ARGS"/);
     assert.deepEqual(await evaluate("scoutFailureFixture.order"), ['registered', 'descriptor-failure']);
+    assert.equal(await evaluate("scoutFailureFixture.onceAdds"), 1,
+      "Final startup qualification preserves the listener following an isolated refusal");
     assert.equal(await evaluate("scoutFailureFixture.inputListeners.size"), 1);
     await evaluate(`document.addEventListener('click', event => {
       scoutFailureFixture.nativeClick = [event.target.id, event.defaultPrevented];

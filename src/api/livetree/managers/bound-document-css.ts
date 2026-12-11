@@ -14,7 +14,8 @@ import {
 import { document_binding_for_node } from "../lifecycle/document-binding-state.js";
 import { is_runtime_infrastructure, mark_runtime_infrastructure, unmark_runtime_infrastructure } from "../../../internal/browser-realization/browser-realization-dom.js";
 import { MANAGED_DOCUMENT_CSS_MARKER, write_managed_document_css } from "../../../internal/browser-realization/managed-document-css.js";
-import { document_css_state_internal, observe_library_retirement_internal, observe_document_css_reconciliation_internal } from "../../livemap/livemap.libraries.js";
+import { document_css_state_internal, observe_document_css_reconciliation_internal } from "../../livemap/livemap.libraries.js";
+import { observe_library_retirement_internal } from "../../livemap/livemap.library-retirement.js";
 import { report_livemap_observer_failure } from "../../livemap/livemap.observer-delivery.js";
 import { document_css_subject_identities } from "../../../internal/css/css-identity-translation.js";
 import { encode_portable_document_stylesheet, render_portable_document_stylesheet_carriers, type PortableDocumentStylesheet } from "../../../internal/css/portable-document-stylesheet.js";
@@ -32,7 +33,7 @@ type Binding = {
   active: boolean;
 };
 const BINDINGS = new WeakMap<object, Binding>();
-const RUNTIME_BINDINGS = new WeakMap<LiveTreeRuntime, Set<Binding>>();
+const RUNTIME_BINDINGS = new WeakMap<LiveTreeRuntime, Set<object>>();
 
 export function runtime_has_document_css_binding(runtime: LiveTreeRuntime): boolean {
   return (RUNTIME_BINDINGS.get(runtime)?.size ?? 0) > 0;
@@ -56,14 +57,39 @@ export function bind_document_css_tree(
     verify: (assertCurrent: () => void) => void) => void,
 ): (preserve?: boolean) => void {
   const owner = document_binding_for_node(active_subject_for_tree(tree))?.owner;
-  const consequenceDriven = attached_subject_for_tree(tree) !== undefined;
   if (owner === undefined) throw new Error("Document CSS binding requires active native correspondence.");
-  if (BINDINGS.has(owner)) throw new Error("Native Document already has a CSS binding.");
-  const binding: Binding = { document, hosted, active: true };
-  BINDINGS.set(owner, binding);
-  const runtime = runtime_for_tree(tree);
-  const runtimeBindings = RUNTIME_BINDINGS.get(runtime) ?? new Set<Binding>();
-  runtimeBindings.add(binding);
+  const consequenceDriven = attached_subject_for_tree(tree) !== undefined;
+  return bind_document_css_native(owner, runtime_for_tree(tree), () => currentTree().dom.el(), {
+    retirement: document, stylesheet: () => document_css_state_internal(document),
+    binding: { document, hosted, active: true },
+    ...(consequenceDriven ? {} : {
+      observe: document.commits.observe,
+      observeRetry: retry => observe_document_css_reconciliation_internal(document, retry),
+    }),
+  }, initialStyles, canProject, captureQualification);
+}
+
+export function bind_document_css_native(
+  owner: object,
+  runtime: LiveTreeRuntime,
+  currentRoot: () => Element | null | undefined,
+  source: Readonly<{
+    retirement: object;
+    stylesheet: () => PortableDocumentStylesheet;
+    binding?: Binding;
+    observe?: (listener: () => void) => () => void;
+    observeRetry?: (retry: () => void) => () => void;
+  }>,
+  initialStyles: readonly HTMLStyleElement[],
+  canProject: () => boolean,
+  captureQualification?: Parameters<typeof bind_document_css_tree>[6],
+): (preserve?: boolean) => void {
+  const { binding } = source;
+  const consequenceDriven = source.observe === undefined;
+  const runtimeBindings = RUNTIME_BINDINGS.get(runtime) ?? new Set<object>();
+  if (runtimeBindings.has(owner)) throw new Error("Native Document already has a CSS binding.");
+  if (binding !== undefined) BINDINGS.set(owner, binding);
+  runtimeBindings.add(owner);
   RUNTIME_BINDINGS.set(runtime, runtimeBindings);
   let styles = [...initialStyles];
   styles.forEach(mark_runtime_infrastructure);
@@ -95,12 +121,12 @@ export function bind_document_css_tree(
   let offRetry = () => {};
   let qualificationGuard: (() => void) | undefined;
   let qualificationStylesheet: PortableDocumentStylesheet | undefined;
-  const currentStylesheet = () => qualificationStylesheet ?? document_css_state_internal(document);
-  const carrierCss = (state: ReturnType<typeof document_css_state_internal> | undefined): readonly string[] =>
+  const currentStylesheet = () => qualificationStylesheet ?? source.stylesheet();
+  const carrierCss = (state: PortableDocumentStylesheet | undefined): readonly string[] =>
     state === undefined ? [] : render_portable_document_stylesheet_carriers(state,
       subject => "[" + DOCUMENT_CSS_ANCHOR.replace(":", "\\:") + '="' + anchorToken(subject.name) + '"]');
-  const nativeRoot = tree.dom.el();
-  const selectHead = (root = currentTree().dom.el()): Element | undefined => Array.from(root?.childNodes ?? [])
+  const nativeRoot = currentRoot();
+  const selectHead = (root = currentRoot()): Element | undefined => Array.from(root?.childNodes ?? [])
     .find((node): node is Element => node.nodeType === 1 && (node as Element).localName === "head");
   const matchesCarriers = (next: readonly string[], head: Element | undefined): boolean =>
     styles.length >= next.length && styles.every((style, index) => index < next.length
@@ -126,7 +152,7 @@ export function bind_document_css_tree(
   };
   const verifyCurrentCarriers = (assertCurrent: () => void, accepted?: PortableDocumentStylesheet): void => {
     assertCurrent();
-    if (!matchesCurrentCarriers(accepted ?? document_css_state_internal(document))) {
+    if (!matchesCurrentCarriers(accepted ?? source.stylesheet())) {
       throw new Error("Document CSS carriers or anchors changed during native qualification.");
     }
     assertCurrent();
@@ -252,12 +278,12 @@ export function bind_document_css_tree(
       throw cause;
     }
   };
-  if (!consequenceDriven) offRetry = observe_document_css_reconciliation_internal(document, () => { if (pending) retry(true); });
-  const stop = consequenceDriven ? () => {} : document.commits.observe(() => { retry(true); });
+  offRetry = source.observeRetry?.(() => { if (pending) retry(true); }) ?? offRetry;
+  const stop = source.observe?.(() => { retry(true); });
   const deactivate = (): void => {
-    binding.active = false;
-    stop();
-    runtimeBindings.delete(binding);
+    if (binding !== undefined) binding.active = false;
+    stop?.();
+    runtimeBindings.delete(owner);
     if (BINDINGS.get(owner) === binding) BINDINGS.delete(owner);
   };
   let preserving = false;
@@ -304,13 +330,13 @@ export function bind_document_css_tree(
     // removed its carriers successfully. Cleanup success never restores authoring.
     if (failure !== undefined) throw failure;
   };
-  const offRetirement = observe_library_retirement_internal(document, dispose);
+  const offRetirement = observe_library_retirement_internal(source.retirement, dispose);
   try {
     reconcile();
     captureQualification?.((assertCurrent, accepted, changed = true) => {
       if (lifecycle !== "active" || running || !canProject()) throw new Error("Document CSS cannot qualify at this realization position.");
       assertCurrent();
-      if (changed || pending || !matchesCurrentCarriers(accepted ?? document_css_state_internal(document))) {
+      if (changed || pending || !matchesCurrentCarriers(accepted ?? source.stylesheet())) {
         assertCurrent();
         qualificationGuard = assertCurrent;
         qualificationStylesheet = accepted;

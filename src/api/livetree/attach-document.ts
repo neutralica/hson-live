@@ -18,6 +18,8 @@ import { capture_startup_dom, capture_static_presentation } from "../continuatio
 import { echo_document_authority_for } from "../echo/echo.document-authority-registry.js";
 import type { LiveTree } from "./livetree.js";
 import { bind_document_css_tree } from "./managers/bound-document-css.js";
+import { construct_exact_runtime_livetree } from "./livetree.js";
+import { attached_document_edits } from "./lifecycle/document-bound-edits.js";
 import type { PortableDocumentStylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import { continuation_runtime_for_document } from "./runtime/livetree-runtime.js";
 import { ReceivingDocumentAttachment } from "./runtime/receiving-document-attachment.js";
@@ -211,9 +213,10 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
       }
     }
     assertCurrent();
-    attachment = new ReceivingDocumentAttachment(aggregate, name, selected, target, {
+    attachment = new ReceivingDocumentAttachment(aggregate, name, selected.document, target, {
       library: identity, ...(projected ? {} : { local: true }),
-      canRealize: canRead, canRead, canInvoke, allowWrites: true, initialAdoption: () => false,
+      canRealize: canRead, canRead, canInvoke, initialAdoption: () => false,
+      exposeTree: construct_exact_runtime_livetree, edits: current => attached_document_edits(selected, current, true),
       ownsCssCarrier: node => ownsCss?.(node) === true,
       observeEvents: (intent, release, change) => events?.observeIntent(intent, release, change),
       qualifyResources: (assertPosition, accepted) => {
