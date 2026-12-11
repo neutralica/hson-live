@@ -182,3 +182,63 @@ The M4 asset SHA-256 was `45ec6d0b2a0844995d4d3b2432217a111d0c45c5ed752019bc04e4
 | deck move | 47 / 0 / 28 / 10 | 42 / 1269 / 5 | 2 / 92 | 102 / 1948 / 600 | 48 / 668 |
 
 At each settled position the V8 retaining path from the attachment ended at the selected LiveMap Library root. Both workloads collected their superseded semantic roots. After repeated normal disposal and GC, no tracked canonical nodes, attachments, correspondence indexes, overlays, occurrences or resource releases survived. The adopted native bodies remained as static presentations. The counter and Deck samples do not measure whole-process peak memory.
+
+## Fourth-wave qualification
+
+The exact input commits are the same pre-P13 and integrated Wave 3 endpoints above, M4 `2aff4fdff7a1c422315a3058c6b842726dcbfdbc`, M6 `fc0275baa55ebb1b9623e84a60d6b8fb81582993`, and M7-B `974f804870f136e18b7e3d9537f9587d5a640975`. The combined census endpoint is the commit containing this appendix. It retains the reviewed production tree from `41ff0726`. Counts follow the same physical-line rules and direct Git comparisons. [Qualified inputs and review](../hson-p13-wave4-combined/QUALIFICATION.md)
+
+Absolute cells show physical LOC and tracked file count.
+
+| Category | Pre-P13 | Integrated Wave 3 | Exact M4 | Exact M6 | Exact M7-B | Wave 4 combined |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Production | 104,665 / 547 | 108,347 / 552 | 104,951 / 548 | 108,624 / 554 | 108,625 / 553 | 105,432 / 551 |
+| LiveMap | 23,466 / 82 | 24,055 / 83 | 23,960 / 83 | 24,055 / 83 | 24,071 / 83 | 23,976 / 83 |
+| LiveTree | 13,822 / 66 | 15,061 / 67 | 15,583 / 70 | 15,061 / 67 | 15,061 / 67 | 15,502 / 70 |
+| Mirror | 2,950 / 6 | 3,229 / 6 | 0 / 0 | 3,229 / 6 | 3,229 / 6 | 0 / 0 |
+| Echo | 4,990 / 26 | 5,025 / 26 | 5,025 / 26 | 5,025 / 26 | 5,046 / 26 | 5,046 / 26 |
+| Locus | 7,484 / 36 | 7,712 / 36 | 7,712 / 36 | 7,735 / 36 | 7,938 / 37 | 7,960 / 37 |
+| LiveHost | 2,777 / 11 | 2,814 / 11 | 2,814 / 11 | 3,032 / 12 | 2,814 / 11 | 3,050 / 12 |
+| Hosted continuation | 1,531 / 11 | 1,762 / 11 | 1,142 / 9 | 1,762 / 11 | 1,777 / 11 | 1,147 / 9 |
+| Shared native realization | 1,280 / 6 | 2,236 / 8 | 2,266 / 9 | 2,236 / 8 | 2,236 / 8 | 2,266 / 9 |
+| Other shared production | 46,365 / 303 | 46,453 / 304 | 46,449 / 304 | 46,489 / 305 | 46,453 / 304 | 46,485 / 305 |
+| Tests | 154,492 / 751 | 157,193 / 760 | 153,957 / 751 | 157,888 / 762 | 157,846 / 763 | 154,668 / 756 |
+| Tooling | 6,874 / 50 | 7,767 / 53 | 7,774 / 53 | 7,767 / 53 | 7,769 / 53 | 7,765 / 53 |
+| Editor | 22,181 / 66 | 22,181 / 66 | 22,181 / 66 | 22,181 / 66 | 22,181 / 66 | 22,181 / 66 |
+| Documentation | 67,748 / 133 | 67,761 / 133 | 67,728 / 133 | 67,761 / 133 | 67,761 / 133 | 67,728 / 133 |
+| Project records | 23,384 / 143 | 26,034 / 165 | 27,887 / 168 | 26,085 / 166 | 26,092 / 166 | 28,156 / 173 |
+| Configuration | 12,255 / 8 | 12,255 / 8 | 12,251 / 8 | 12,255 / 8 | 12,255 / 8 | 12,251 / 8 |
+
+Endpoint deltas give LOC additions, deletions and signed net, followed by files added and removed. Each column uses its own endpoint diff.
+
+| Category | Wave 3 → M4 | Wave 3 → M6 | Wave 3 → M7-B | Wave 3 → combined | Pre-P13 → combined | M4 → combined |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Production | +1,148 / −4,544 / −3,396 (+4 / −8) | +420 / −143 / +277 (+2 / +0) | +317 / −39 / +278 (+1 / +0) | +1,904 / −4,819 / −2,915 (+7 / −8) | +5,551 / −4,784 / +767 (+12 / −8) | +759 / −278 / +481 (+3 / +0) |
+| LiveMap | +139 / −234 / −95 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +23 / −7 / +16 (+0 / +0) | +162 / −241 / −79 (+0 / +0) | +843 / −333 / +510 (+1 / +0) | +23 / −7 / +16 (+0 / +0) |
+| LiveTree | +755 / −233 / +522 (+3 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +758 / −317 / +441 (+3 / +0) | +2,101 / −421 / +1,680 (+4 / +0) | +4 / −85 / −81 (+0 / +0) |
+| Mirror | +0 / −3,229 / −3,229 (+0 / −6) | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / −3,229 / −3,229 (+0 / −6) | +0 / −2,950 / −2,950 (+0 / −6) | +0 / +0 / +0 (+0 / +0) |
+| Echo | +11 / −11 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +22 / −1 / +21 (+0 / +0) | +33 / −12 / +21 (+0 / +0) | +102 / −46 / +56 (+0 / +0) | +22 / −1 / +21 (+0 / +0) |
+| Locus | +0 / +0 / +0 (+0 / +0) | +65 / −42 / +23 (+0 / +0) | +246 / −20 / +226 (+1 / +0) | +309 / −61 / +248 (+1 / +0) | +587 / −111 / +476 (+1 / +0) | +309 / −61 / +248 (+1 / +0) |
+| LiveHost | +0 / +0 / +0 (+0 / +0) | +319 / −101 / +218 (+1 / +0) | +0 / +0 / +0 (+0 / +0) | +337 / −101 / +236 (+1 / +0) | +397 / −124 / +273 (+1 / +0) | +337 / −101 / +236 (+1 / +0) |
+| Hosted continuation | +185 / −805 / −620 (+0 / −2) | +0 / +0 / +0 (+0 / +0) | +26 / −11 / +15 (+0 / +0) | +211 / −826 / −615 (+0 / −2) | +350 / −734 / −384 (+0 / −2) | +28 / −23 / +5 (+0 / +0) |
+| Shared native realization | +40 / −10 / +30 (+1 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +40 / −10 / +30 (+1 / +0) | +1,009 / −23 / +986 (+3 / +0) | +0 / +0 / +0 (+0 / +0) |
+| Other shared production | +18 / −22 / −4 (+0 / +0) | +36 / +0 / +36 (+1 / +0) | +0 / +0 / +0 (+0 / +0) | +54 / −22 / +32 (+1 / +0) | +162 / −42 / +120 (+2 / +0) | +36 / +0 / +36 (+1 / +0) |
+| Tests | +948 / −4,184 / −3,236 (+2 / −11) | +695 / +0 / +695 (+2 / +0) | +653 / +0 / +653 (+3 / +0) | +2,705 / −5,230 / −2,525 (+7 / −11) | +5,351 / −5,175 / +176 (+16 / −11) | +1,766 / −1,055 / +711 (+5 / +0) |
+| Tooling | +37 / −30 / +7 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +4 / −2 / +2 (+0 / +0) | +68 / −70 / −2 (+0 / +0) | +932 / −41 / +891 (+3 / +0) | +31 / −40 / −9 (+0 / +0) |
+| Editor | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) |
+| Documentation | +68 / −101 / −33 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +72 / −105 / −33 (+0 / +0) | +96 / −116 / −20 (+0 / +0) | +4 / −4 / +0 (+0 / +0) |
+| Project records | +1,853 / +0 / +1,853 (+3 / +0) | +51 / +0 / +51 (+1 / +0) | +58 / +0 / +58 (+1 / +0) | +2,122 / +0 / +2,122 (+8 / +0) | +4,772 / +0 / +4,772 (+30 / +0) | +269 / +0 / +269 (+5 / +0) |
+| Configuration | +0 / −4 / −4 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / +0 / +0 (+0 / +0) | +0 / −4 / −4 (+0 / +0) | +0 / −4 / −4 (+0 / +0) | +0 / +0 / +0 (+0 / +0) |
+
+The Mirror deletion is genuine retirement. The remaining continuation and LiveTree rows include relocated subject resolution, native custody, qualified edit and release responsibilities. The six old Mirror files account for 3,229 Wave 3 LOC. The subsequent fixture-only linked constructor and unused continuation capture also disappear. New machinery covers issuer selection and finite registry residency, retained binding dependencies, terminal work admission and custody, and targeted native withdrawal. Test, tooling, editor and documentation deltas are recorded separately. [Retirement and test disposition](../hson-p13-wave4-combined/RETIREMENT.md)
+
+### Matched shipped transfer
+
+Both the counter and co-resident Deck routes ran cold on Chrome 159.0.8154.58. Each loaded one uncached, identity-encoded shipped module. The Action probes advanced authority and presentation. [Combined raw transfer](../hson-p13-wave4-combined/TRANSFER.json), [M3 raw graph, clone, traversal, heap and disposal](../hson-p13-m3/MEASUREMENTS.json), [matched M4 raw samples](../hson-p13-m4/MEASUREMENTS.json)
+
+| Bytes per route | Integrated Wave 3 | Exact M4 | Wave 4 combined | Wave 3 → combined | M4 → combined |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Shipped JavaScript body | 1,125,214 | 1,073,621 | 1,074,126 | −51,088 | +505 |
+| Resource Timing transfer | 1,125,514 | 1,073,921 | 1,074,426 | −51,088 | +505 |
+| CDP network | 1,125,491 | 1,073,898 | 1,074,403 | −51,088 | +505 |
+
+The earlier matched graph and memory numbers apply to the given settled positions of the P13-C counter and Deck workloads. The sampled V8 sizes cover selected graph and correspondence objects, with GC samples after repeated disposal. They do not measure peak memory, whole-process retained size, all authored shapes or general workload latency. The combined placement checkpoint independently reproduced 18 canonical nodes, 10 exact native correspondences and one sparse identity for its receiving counter. Graph, traversal, clone and sampled heap results for M3 and M4 are retained with their original workload boundaries. The combined wave repeated transfer. Runtime effects beyond those witnesses remain unmeasured.
