@@ -629,7 +629,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       completed.push("fault " + fault);
     });
   });
-  assert.equal(completed.length, 30);
+  assert.equal(completed.length, 31);
   console.log(JSON.stringify({ witness: "precise native placement", ...chrome, completed }));
 });
 

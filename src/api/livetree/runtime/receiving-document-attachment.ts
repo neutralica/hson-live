@@ -712,7 +712,8 @@ export class ReceivingDocumentAttachment {
       next = this.ownedRoot(change?.after?.root ?? prior);
       const reset = change?.reset === true || change?.graph.some(step => step.effect?.kind === "replace-root") === true;
       const structural = change?.graph.some(step => step.effect !== undefined) === true;
-      const cssChanged = (change?.css.length ?? 0) !== 0 || change?.before?.css !== change?.after?.css;
+      const cssChanged = (change?.css.length ?? 0) !== 0
+        || accepted.kind === "cut" && change?.before?.css !== change?.after?.css;
       if (change !== undefined && (reset || prior !== next
         || local === undefined && change.before?.overlay !== change.after?.overlay)) {
         const overlay = () => local === undefined ? change.after!.overlay : this.currentDocument()!.document.overlay;
