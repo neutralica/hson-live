@@ -1,3 +1,4 @@
+import { serialize_canonical_hson_data } from "../../core/hson-data-canonical-codec.js";
 import { assert_complete_document } from "../../internal/complete-document-validation.js";
 import type { LiveMapDocumentCapture } from "./livemap.document.capture.js";
 import { assert_invariants } from "../../core/assert-invariants.js";
@@ -8,7 +9,7 @@ import {
   is_hson_metadata_key,
 } from "../../core/hson-metadata.js";
 import { parse_hson } from "../transform/parsers/parse-hson.js";
-import { parse_json } from "../transform/parsers/parse-json.js";
+import { admit_native_json_value, parse_json } from "../transform/parsers/parse-json.js";
 import { json_value_from_node } from "../transform/serializers/serialize-json.js";
 import { serialize_hson } from "../transform/serializers/serialize-hson.js";
 import { detach_hson_root_value } from "../transform/utils/node-utils/detach-hson-root-value.js";
@@ -218,10 +219,7 @@ function encode_exact_hson_value_representation(
   };
   let payload: string;
   try {
-    payload = serialize_hson(
-      detach_hson_root_value(parse_json(payloadValue as JsonValue)),
-      { noBreak: true },
-    );
+    payload = serialize_canonical_hson_data(admit_native_json_value(payloadValue), { noBreak: true });
   } catch (cause) {
     throw codec_error(
       "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID",

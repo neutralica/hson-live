@@ -548,9 +548,13 @@ export function parse_json(input: string | JsonValue): HsonNode {
 
 /** Capture a native JSON value, including literal strings, before graph construction. */
 export function parse_json_value(value: JsonValue): HsonNode {
-    let admitted: OrderedProjectedValue;
+    return buildJsonRoot(admit_native_json_value(value));
+}
+
+/** Admit native JSON with its existing Transform diagnostics. @internal */
+export function admit_native_json_value(value: unknown): OrderedProjectedValue {
     try {
-        admitted = admit_projected_value(value);
+        return admit_projected_value(value);
     } catch (error) {
         if (error instanceof ProjectedValueAdmissionError) {
             if (error.code === "NONFINITE_NUMBER" && is_transform_error(error.cause)) {
@@ -569,7 +573,6 @@ export function parse_json_value(value: JsonValue): HsonNode {
         }
         throw error;
     }
-    return buildJsonRoot(admitted);
 }
 
 // Both inputs share structural envelope checks and canonical graph validation.
