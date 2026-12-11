@@ -12,7 +12,7 @@ import { create_recovery_test_driver } from "../helpers/replica-driver.mts";
 import { client_projection_map } from "../helpers/client-projection.mts";
 import { parentPort } from "node:worker_threads";
 import { test_public_projection } from "../helpers/hosted-catalog.mts";
-import { Hson, HsonDataValue, activate_interactions, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, hsonMirror, type HsonSchema, type InteractionDescriptor, type InteractionListener } from "../../src/index.ts";
+import { Hson, HsonDataValue, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, type HsonSchema, type InteractionDescriptor, type InteractionListener } from "../../src/index.ts";
 import type { LocusWebSocketLike } from "../../src/types/locus.types.ts";
 import { link_node_to_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
@@ -24,7 +24,7 @@ import { validate_document_path } from "../../src/api/livemap/livemap.document.p
 import { authored_event_cases } from "./authored-event-cases.mts";
 import { local_behavior_cases } from "./local-behavior-cases.mts";
 import { document_listener_cases } from "./document-listener-cases.mts";
-import { FakeElement } from "../helpers/fake-document.mts";
+import { FakeElement, install_fake_document } from "../helpers/fake-document.mts";
 
 await local_behavior_cases();
 await document_listener_cases();
@@ -116,24 +116,23 @@ echo.connect();
 await echo.session.create();
 await echo.completeRecovery();
 
-const reflection = hsonMirror(replicaMap.doc.must("page"));
 const page = replicaMap.doc.must("page");
 if (!("document" in page)) throw new Error("Expected document library.");
 const localQ = "000008398";
 set_livemap_document_quid_candidate_source_for_tests(page.document, () => localQ);
 acquire_document_identity(page.document, { kind: "path", path: validate_document_path([0, 0, 0]) });
 if (page.document.byQuid(QUID) !== undefined) throw new Error("Worker Echo inherited the Locus QUID.");
-const subject = reflection.tree.find.must.byQuid(localQ);
-const target = new EventTarget();
-link_node_to_el(retained_subject(subject), target as unknown as Element);
-const dispose = activate_interactions({
-  map: replicaMap,
-  tree: reflection.tree,
-  dispatch: async (key, payload) => {
-    const result = await echo.action(key, payload);
-    if (result.type !== "ack") throw result.error;
+install_fake_document();
+const tree = hsonLiveTree.attach(page, {
+  interactions: {
+    dispatch: async (key, payload) => {
+      const result = await echo.action(key, payload);
+      if (result.type !== "ack") throw result.error;
+    },
   },
 });
+const target = tree.find.must.byQuid(localQ).dom.must.el();
+assert.ok(target instanceof FakeElement);
 target.dispatchEvent(new Event("click"));
 for (let attempt = 0; attempt < 30 && handled === undefined; attempt += 1) await Promise.resolve();
 
@@ -145,7 +144,6 @@ parentPort?.postMessage(Object.freeze({
   order: handled === undefined ? [] : (handled).entries()?.map(([name]) => name) ?? [],
   negativeZero: Object.is(handled === undefined ? undefined : ((handled).entries()?.[0]?.[1]!).materialize(), -0),
 }));
-dispose();
-reflection.dispose();
+tree.disposeAttachment();
 echo.dispose();
 locus.dispose();

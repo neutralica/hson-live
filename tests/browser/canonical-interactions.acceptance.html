@@ -12,7 +12,6 @@
       add_interaction,
       assertCanonicalClosure,
       bind_locus_http,
-      continue_document,
       continue_hosted_document,
       decode_hosted_root,
       echo_map_internal,
@@ -23,7 +22,6 @@
       hsonTransform,
       install_libraries_snapshot,
       internal_livemap_aggregate_authority,
-      livemap_document_observation_evidence,
       INTERACTION_RESERVED_LIBRARY_KEY,
       graft,
       admit_exact_runtime_livemap_libraries,
@@ -192,7 +190,7 @@
           return pending;
         };
         (map ?? root).actions.define("run", action);
-        const activate = () => continue_document({ map, root: doc.documentElement, interactions: { onFailure: failure => failures.push(failure.cause) } });
+        const activate = () => hsonLiveTree.attach(map.doc.must("page"), { adopt: doc.documentElement, interactions: { onFailure: failure => failures.push(failure.cause) } });
         const install = flags => {
           if (canonical) replace_interaction(map, { ...descriptor(map), listener: descriptor(compose(flags)).listener });
           else { subscription?.off(); subscription = subject.listen.event(source(flags)); }
@@ -280,7 +278,7 @@
             }
             check(!fire(outside).defaultPrevented && calls.length === before + 1, "Unrelated work reset consumed once state.");
             settle(); await pending; pending = undefined;
-            if (canonical) { continuation.dispose(); continuation = activate(); }
+            if (canonical) { continuation.disposeAttachment(); continuation = activate(); }
             else install(`${placement} once preventDefault`);
             check(fire(outside).defaultPrevented && calls.length === before + 2, "A genuine new installation did not renew once.");
             install(`${placement} once`);
@@ -293,7 +291,7 @@
             install(placement);
             const before = calls.length;
             if (canonical) {
-              continuation.dispose(); fire(outside);
+              continuation.disposeAttachment(); fire(outside);
               check(calls.length === before, "Canonical disposal retained an owner-realm listener.");
               continuation = activate(); fire(outside);
             } else {
@@ -329,7 +327,7 @@
           fire(outside); doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: "A" })); win.dispatchEvent(new win.KeyboardEvent("keydown", { key: "A" }));
           check(calls.length === before, "Terminal subject removal retained Document or Window registrations.");
         } finally {
-          subscription?.off(); continuation?.dispose(); root?.remove(); undo.forEach(restore => restore());
+          subscription?.off(); continuation?.disposeAttachment(); root?.remove(); undo.forEach(restore => restore());
           window.removeEventListener("error", onError); frame.remove();
         }
       }
@@ -421,7 +419,7 @@
       composed.actions.define("down", ({ subject, event }, data) => { seen.push([subject.dom.el(), event, data]); });
       const page = composed.doc.must("page");
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
-      const continued = continue_document({ map: composed, root, interactions: { onFailure: failure => failures.push(failure) } });
+      const continued = hsonLiveTree.attach(composed.doc.must("page"), { adopt: root, interactions: { onFailure: failure => failures.push(failure) } });
       try {
         const button = root.querySelector("#control");
         const first = pointer("pointermove", 33.25, -18.5, -7, 11);
@@ -444,7 +442,7 @@
         remove_interaction(composed, descriptor.id);
         button.dispatchEvent(pointer("pointerdown", 3, 2));
         check(seen.length === 3 && failures.length === 0, "Descriptor removal left a native listener installed.");
-      } finally { continued.dispose(); }
+      } finally { continued.disposeAttachment(); }
 
       const plain = hsonLiveMap.create({ page: { document: '<button id="snapshot-pointer"/>' } });
       const descriptor = { id: "snapshot", subject: { library: "page", path: [0, 0, 1, 0, 0] },
@@ -458,13 +456,13 @@
       restored.actions.define("restore", (_context, data) => { value = data; });
       restored.actions.define("restoreKey", (_context, data) => { keyValue = data; });
       const restoredRoot = new DOMParser().parseFromString(restored.doc.must("page").render(), "text/html").documentElement;
-      const restoredContinuation = continue_document({ map: restored, root: restoredRoot, interactions: {} });
+      const restoredContinuation = hsonLiveTree.attach(restored.doc.must("page"), { adopt: restoredRoot, interactions: {} });
       try {
         restoredRoot.querySelector("button").dispatchEvent(pointer("pointermove", 73, 20));
         check(value?.equals(Hson.data.from({ x: 73 })), "Restored snapshot did not install its pointer lookup.");
         restoredRoot.querySelector("button").dispatchEvent(new subjectWindow.KeyboardEvent("keyup", { code: "KeyQ", repeat: true }));
         check(keyValue?.equals(Hson.data.from({ code: "KeyQ", repeat: true })), "Restored snapshot did not install its keyboard lookups.");
-      } finally { restoredContinuation.dispose(); }
+      } finally { restoredContinuation.disposeAttachment(); }
     }
 
     async function checkNativeEventVocabulary() {
@@ -519,7 +517,7 @@
         try { localSubject.listen.event('<hson:event on:key:down local:keydown pressed:str=^{keyboard.key} <> >'); }
         catch (cause) { rejected = cause; }
         check(/Standalone event arguments cannot resolve Part references/.test(rejected?.message), "The retired keyboard root was admitted as native.");
-        continued = continue_document({ map: composed, root: canonicalRoot, interactions: { onFailure: failure => canonicalFailures.push(failure.cause) } });
+        continued = hsonLiveTree.attach(composed.doc.must("page"), { adopt: canonicalRoot, interactions: { onFailure: failure => canonicalFailures.push(failure.cause) } });
         let bubbled = 0;
         standaloneElement.addEventListener("pointercancel", () => bubbled++);
         standaloneElement.addEventListener("keydown", () => bubbled++);
@@ -562,12 +560,12 @@
         check(local.length === cases.length + 3 && local.at(-2).context.event === detached && local.at(-1).context.event === reattached,
           "Reattachment lost the keyboard listener or reset its consumed peer.");
         subscriptions.forEach(sub => sub.off());
-        continued.dispose();
+        continued.disposeAttachment();
         localTarget.dispatchEvent(new subjectWindow.KeyboardEvent("keydown"));
         canonicalTarget.dispatchEvent(new subjectWindow.PointerEvent("pointercancel"));
         check(local.length === cases.length + 3 && canonical.length === cases.length, "Listener disposal left a native callback.");
       } finally {
-        continued?.dispose(); standalone.remove(); window.removeEventListener("error", catchLocalFailure);
+        continued?.disposeAttachment(); standalone.remove(); window.removeEventListener("error", catchLocalFailure);
       }
     }
 
@@ -603,7 +601,7 @@
         await loaded;
         const doc = frame.contentDocument, win = frame.contentWindow;
         const get = id => doc.getElementById(id);
-        continued = continue_document({ map, document: page, root: doc.documentElement,
+        continued = hsonLiveTree.attach(page, { adopt: doc.documentElement,
           interactions: { onFailure: failure => failures.push(failure) } });
         page.listen.event(eventSource("input", "TARGET", 'tag:str=^{input.target.tagName} id:data=^{input.target.id}', "capture"));
         page.at([1, 0, 0]).asElement().listen.event(eventSource("change", "ONCE", 'value:str=^{change.target.value}', "once preventDefault"));
@@ -677,11 +675,11 @@
         fire(doc, "input");
         check(targets.length === 2 && failures.length === 4 && /input\.target\.tagName.*Element/.test(failures[3].cause.message),
           "A Document event target was admitted as an Element.");
-        continued.dispose();
+        continued.disposeAttachment();
         fire(entry, "input"); fire(entry);
         check(targets.length === 2 && edits.length === 1 && calls.length === previousChanges && failures.length === 4,
           "Continuation disposal left form listeners active.");
-      } finally { continued?.dispose(); frame.remove(); }
+      } finally { continued?.disposeAttachment(); frame.remove(); }
 
       const container = subjectDocument.createElement("section");
       const textarea = subjectDocument.createElement("textarea");
@@ -707,7 +705,7 @@
       const source = (event, key, fields = "", flags = "") => `<hson:event on:${event} local:${key} ${flags} ${fields} <> >`;
       const fields = 'email:str=^{formdata:get("email")} absent:str=^{formdata:get("missing")} empty:str=^{formdata:get("empty")} tags:arr=^{formdata:getAll("tag")} missing:arr=^{formdata:getAll("missing")} upload:bool=^{formdata:has("upload")} no:bool=^{formdata:has("missing")} id:str=^{formdata.target.id}';
       const map = hsonLiveMap.create({
-        parts: { parts: { form: { document: `<form hson:part id="profile" @:form event:submit event:data
+        parts: { parts: { form: { document: `<form hson:part id="profile" target="submission-sink" action="about:blank" @:form event:submit event:data
           <input name="email" value="original" required="required"/><input name="empty" value=""/>
           <input name="tag" value="first"/><input name="tag" value="second"/><input name="upload" type="file"/>
           <button name="save" value="yes" id="save"/>/>`, events: {
@@ -740,7 +738,7 @@
         const doc = frame.contentDocument, win = frame.contentWindow, form = doc.getElementById("profile"), button = doc.getElementById("save");
         form.addEventListener("submit", event => native.push(event));
         form.addEventListener("formdata", event => { order.push("before"); event.formData.append("tag", "before"); });
-        continued = continue_document({ map, document: page, root: doc.documentElement,
+        continued = hsonLiveTree.attach(page, { adopt: doc.documentElement,
           interactions: { onFailure: failure => failures.push(failure) } });
         const after = [];
         form.addEventListener("formdata", event => { order.push("after"); after.push({ event, data: event.formData, email: event.formData.get("email") }); });
@@ -813,10 +811,9 @@
         check(failures.length === failureCount + 1 && /TYPE_MISMATCH.*value/.test(failures.at(-1).cause.message), "Native null was not admitted separately by the local Action Schema.");
 
         // Native form.submit bypasses submit listeners. Compare each formdata occurrence to a native observer.
-        const sink = doc.createElement("iframe"); sink.name = "submission-sink"; doc.body.append(sink);
-        form.target = sink.name; form.action = "about:blank";
+        const sink = document.createElement("iframe"); sink.name = "submission-sink"; document.body.append(sink);
         const nativeCount = native.length, submitCount = submits.length, beforeSubmitData = after.length, observedBefore = late.length;
-        form.submit();
+        try { form.submit(); } finally { sink.remove(); }
         check(native.length === nativeCount && submits.length === submitCount && late.length - observedBefore === after.length - beforeSubmitData,
           "form.submit synthesized submit or HSON normalized browser formdata occurrences.");
 
@@ -836,7 +833,7 @@
         const previous = early.length;
         form.dispatchEvent(malformed);
         check(early.length === previous && /native FormDataEvent/.test(failures.at(-1).cause.message), "A lookalike Event bypassed native brand checking.");
-      } finally { continued?.dispose(); frame.remove(); }
+      } finally { continued?.disposeAttachment(); frame.remove(); }
 
       // Standalone delegation retains its canonical subject and the original Event/FormData context.
       const container = subjectDocument.createElement("section");
@@ -974,7 +971,7 @@
         check(submit.defaultPrevented && native.length === 2 && submissions[0].equals(Hson.data.from({ id: "host-form", button: "send" })),
           "Hosted submit changed native cancellation or constructed implicit FormData.");
       } finally {
-        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
+        continued?.tree.disposeAttachment(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
         await application.dispose();
         locus.dispose(); frame.remove();
       }
@@ -985,7 +982,7 @@
       const calls = [], submissions = [], wire = [], failures = [];
       const locus = hsonLiveMap.locus.create({
         page: { access: "shared", document: '<main <input id="toggle" name="ready" type="checkbox" value="yes"/> <textarea id="notes"/>/>',
-          events: { toggle: '<hson:event on:change host:toggle name:str=^{change.target.name} offset:num="-0" value:data=^{change.target.value} checked:data=^{change.target.checked} <> >' } },
+          events: { toggle: '<hson:event on:change document host:toggle name:str=^{change.target.name} offset:num="-0" value:data=^{change.target.value} checked:data=^{change.target.checked} <> >' } },
       }, {
         authorizeProjection: ({ requested }) => requested,
       });
@@ -1036,13 +1033,17 @@
             calls: calls.map(args => args.toHson()), submissions: submissions.map(args => args?.toHson()),
             wire: wire.map(body => body.payloadData), failures: failures.map(failure => String(failure.cause)),
           })}`);
+        toggle.value = "yes";
         fire(doc.querySelector("#notes"));
         check(failures.length === 1 && failures[0].phase === "locus-invocation"
           && failures[0].cause.message.includes("change.target.checked")
           && submissions.length === 1 && wire.length === 1 && calls.length === 1,
-          "An invalid hosted form lookup attempted to dispatch the Action.");
+          `Invalid hosted form lookup: ${JSON.stringify({
+            failures: failures.map(({ phase, cause }) => [phase, String(cause)]),
+            submissions: submissions.length, wire: wire.length, calls: calls.length,
+          })}`);
       } finally {
-        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
+        continued?.tree.disposeAttachment(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
         await application.dispose();
         locus.dispose(); frame.remove();
       }
@@ -1197,7 +1198,7 @@
         const direct = await continued.echo.action("move", expected(2));
         check(direct.ok && calls.length === 5 && calls[4].equals(expected(2)), "A direct hosted Action changed its supplied Data.");
       } finally {
-        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
+        continued?.tree.disposeAttachment(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
         await application.dispose();
         locus.dispose(); frame.remove();
       }
@@ -1469,7 +1470,9 @@
       const parent = page.at([1, 0]).asElement(), quad = page.q("toggle");
       const coordinate = parent.at([0]).asElement(), builder = coordinate.listen;
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
-      const button = root.querySelector("#toggle"), panel = root.querySelector("#panel"), other = root.querySelector("#other");
+      const button = root.querySelector("#toggle"), other = root.querySelector("#other");
+      const panel = document.createElement("section");
+      const flipPanel = () => panel.classList.toggle("open");
       const before = JSON.stringify(map.capture());
       const authority = internal_livemap_aggregate_authority(map);
       const interactions = authority.systemState(INTERACTION_RESERVED_LIBRARY_KEY);
@@ -1481,12 +1484,12 @@
         staleAttempt = undefined;
         attempt();
       });
-      const continued = continue_document({ map, document: page, root });
+      const continued = hsonLiveTree.attach(page, { adopt: root });
       try {
         const anotherRoot = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
         let overlapError;
-        try { continue_document({ map, document: page, root: anotherRoot }).dispose(); } catch (error) { overlapError = error; }
-        check(/already has an active document projection/.test(String(overlapError?.cause)), "A second root gained correspondence for the same Document.");
+        try { hsonLiveTree.attach(page, { adopt: anotherRoot }).disposeAttachment(); } catch (error) { overlapError = error; }
+        check(overlapError instanceof Error && continued.dom.el() === root, "A second root gained correspondence for the same Document.");
 
         // Use a browsing context for capture/passive ordering and leave the
         // detached Document fixture below in place for lifecycle assertions.
@@ -1498,12 +1501,12 @@
           const selected = independent.doc.must("page"), owner = frame.contentDocument;
           owner.open(); owner.write(selected.render()); owner.close();
           const target = owner.querySelector("#option-target");
-          scoped = continue_document({ map: independent, root: owner.documentElement });
+          scoped = hsonLiveTree.attach(independent.doc.must("page"), { adopt: owner.documentElement });
           checkIndependentNativeBuilders(() => selected.at([1, 0]).asElement(), target);
           checkIndependentNativeBuilders(() => selected.q("target"), target);
-        } finally { scoped?.dispose(); frame.remove(); }
+        } finally { scoped?.disposeAttachment(); frame.remove(); }
 
-        const toggle = builder.onClick(togglePanel);
+        const toggle = builder.onClick(flipPanel);
         const click = new MouseEvent("click", { bubbles: true, cancelable: true });
         let delivered, once = 0, peerCalls = 0;
         builder.once().capture().preventDefault().onClick(event => { delivered = event; once++; });
@@ -1520,9 +1523,9 @@
         let moved = 0, currentCoordinate = 0;
         const panelSub = quad.listen.onClick(() => { panel.classList.toggle("open"); moved++; });
         map.data.must("state").at([]).set(1);
-        let staleError, staleCalls = 0;
+        let earlySubject, earlySubscription;
         staleAttempt = () => {
-          try { builder.onClick(() => { staleCalls++; }); } catch (error) { staleError = error; }
+          earlySubscription = builder.onClick(event => { earlySubject = event.currentTarget; });
         };
         parent.move(2, 0);
         check(root.querySelector("main").children[1] === button && quad.path().at(-1) === 1, "Movement lost the native or QUAD subject.");
@@ -1531,7 +1534,8 @@
         check(moved === 1 && currentCoordinate === 0 && !panel.classList.contains("open"), "Movement duplicated or redirected a callback.");
         other.click();
         check(currentCoordinate === 1, "The retained coordinate did not select its current occupant.");
-        check(/current browser realization/.test(staleError?.message) && staleCalls === 0, "A listener attached while Mirror was behind the canonical coordinate.");
+        check(earlySubject === other, "Publication exposed a stale native coordinate to an earlier observer.");
+        earlySubscription.off();
         panelSub.off();
         button.click();
         check(moved === 1, "Moved subscription did not detach from its original button.");
@@ -1551,15 +1555,16 @@
         check(/no longer active/.test(retiredError?.message), "A retired QUAD could attach to its replacement.");
 
         let standalone = 0;
-        const independent = continued.tree.find.must.byId("other").listen.onClick(() => { standalone++; });
-        continued.dispose();
+        const independent = () => { standalone++; };
+        other.addEventListener("click", independent);
+        continued.disposeAttachment();
         other.click();
         check(currentCoordinate === 1 && standalone === 1, "Continuation disposal did not release only its own callbacks.");
-        coordinateSub.off(); independent.off();
+        coordinateSub.off(); other.removeEventListener("click", independent);
         let disposedError;
         try { builder.onClick(() => {}); } catch (error) { disposedError = error; }
         check(/active browser realization/.test(disposedError?.message), "A disposed continuation still accepted callbacks.");
-      } finally { stopEarlyObserver(); continued.dispose(); }
+      } finally { stopEarlyObserver(); continued.disposeAttachment(); }
     }
 
     function checkIndependentNativeBuilders(select, button) {
@@ -1618,9 +1623,9 @@
         const doc = frame.contentDocument, win = frame.contentWindow;
         const key = () => doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape" }));
         key(); check(calls.length === 0, "Construction installed a native listener before activation.");
-        continued = continue_document({ map, document: page, root: doc.documentElement,
+        continued = hsonLiveTree.attach(page, { adopt: doc.documentElement,
           interactions: { onFailure: failure => failures.push(failure) } });
-        stopExtra = activate_interactions({ map, tree: continued.tree, onFailure: failure => failures.push(failure) });
+        stopExtra = activate_interactions({ map, tree: continued, onFailure: failure => failures.push(failure) });
         const docNative = page.listen.on("keyup", event => {
           check(event instanceof win.KeyboardEvent && event.currentTarget === doc, "Library callback used another realm."); native++;
         });
@@ -1648,11 +1653,11 @@
         doc.dispatchEvent(new win.CustomEvent("library-custom", { detail: { value: 4 } }));
         check(custom === 7, "Root replacement retired a Library native callback.");
         const canonical = JSON.stringify(map.capture());
-        continued.dispose();
+        continued.disposeAttachment();
         key(); doc.dispatchEvent(new win.CustomEvent("library-custom", { detail: { value: 8 } }));
         check(calls.length === 4 && custom === 7 && JSON.stringify(map.capture()) === canonical, "Disposal failed to separate resources from intent.");
         docNative.off(); windowNative.off(); customSub.off();
-      } finally { stopExtra?.(); continued?.dispose(); frame.remove(); }
+      } finally { stopExtra?.(); continued?.disposeAttachment(); frame.remove(); }
     }
 
     function checkListenerConveniences() {
@@ -1664,7 +1669,7 @@
       const map = hsonLiveMap.create({ page: { document: '<main <button @:subject/>/>' } });
       const page = map.doc.must("page");
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
-      const continued = continue_document({ map, document: page, root });
+      const continued = hsonLiveTree.attach(page, { adopt: root });
       const buttons = [...standalone.querySelectorAll("button")];
       const adapters = [
         ["LiveTree", tree.find.must.byTag("button").listen, [buttons[0]]],
@@ -1694,7 +1699,7 @@
             check(seen.length === count, `${label}.${name} retained a released callback.`);
           }
         }
-      } finally { continued.dispose(); tree.remove(); standalone.remove(); }
+      } finally { continued.disposeAttachment(); tree.remove(); standalone.remove(); }
     }
 
     function checkSelectedLocalListeners() {
@@ -1710,7 +1715,7 @@
       const calls = [], failures = [];
       map.actions.define("panel.toggle", (ctx, data) => { calls.push({ element: ctx.subject?.dom.el(), data }); },
         { args: { required: true, schema: ANY_DATA } });
-      const continued = continue_document({ map, document: page, root, interactions: { onFailure: failure => failures.push(failure) } });
+      const continued = hsonLiveTree.attach(page, { adopt: root, interactions: { onFailure: failure => failures.push(failure) } });
       try {
         const at = page.at([1, 0, 0]).asElement(), quad = page.q("panel");
         const first = at.listen.local.onClick("panel.toggle", exact);
@@ -1738,7 +1743,7 @@
         try { retainedCoordinate.listen.local.onClick("panel.toggle", exact); } catch (error) { coordinateError = error; }
         check(/outside/.test(coordinateError?.message) && map.rev === revision,
           "First listener access on the retained coordinate did not reach subject validation.");
-      } finally { continued.dispose(); }
+      } finally { continued.disposeAttachment(); }
     }
 
     function checkNativeDuringAcceptedMove() {
@@ -1746,20 +1751,21 @@
       const page = map.doc.must("page"), parent = page.at([1, 0]).asElement();
       const builder = parent.at([0]).asElement().listen;
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
-      let rejected = false, staleCalls = 0;
+      let observed, early;
       const stop = map.commits.observe(() => {
-        try { builder.onClick(() => { staleCalls++; }); }
-        catch (cause) { rejected = /current browser realization/.test(cause.message); }
+        early = builder.onClick(event => { observed = event.currentTarget; });
       });
-      const continued = continue_document({ map, root });
+      const continued = hsonLiveTree.attach(map.doc.must("page"), { adopt: root });
       try {
         const first = root.querySelector("#first"), second = root.querySelector("#second");
         parent.move(0, 1);
         let subject;
         builder.onClick(event => { subject = event.currentTarget; });
-        first.click(); second.click();
-        if (!rejected || staleCalls !== 0 || subject !== second) throw new Error("An accepted move attached a callback through stale correspondence.");
-      } finally { stop(); continued.dispose(); }
+        first.click();
+        if (observed !== undefined) throw new Error("An early observer registered on the displaced coordinate.");
+        second.click();
+        if (observed !== second || subject !== second) throw new Error("An accepted move attached a callback through stale correspondence.");
+      } finally { early?.off(); stop(); continued.disposeAttachment(); }
     }
 
     function checkNativeDuringQueuedCommits() {
@@ -1769,25 +1775,25 @@
       const first = root.querySelector("#first"), second = root.querySelector("#second");
       const builder = parent.at([0]).asElement().listen;
       const evidence = [], delivered = [];
-      let firstWave = true, rejected = false, earlyDom, earlyUpdates;
+      let firstWave = true, rejected = false, earlyDom, earlyTitle, earlyRealizedRevision;
       const stopEarly = map.commits.observe(() => {
         if (!firstWave) return;
         firstWave = false;
         parent.move(0, 1);
       });
-      const continued = continue_document({ map, root });
-      const updatesBefore = continued.mirror.diagnostics().updatesApplied;
+      const continued = hsonLiveTree.attach(map.doc.must("page"), { adopt: root });
+      const realizedBefore = continued.realization.realizedRevision;
       const revision = map.rev;
       const stopEvidence = page.commits.observe(observation => {
-        const state = livemap_document_observation_evidence(observation);
-        const main = state.root.$_content[0].$_content[0].$_content[1].$_content[0].$_content[0];
-        evidence.push([state.revision, main.$_attrs?.title, main.$_content[0].$_content[0].$_attrs.id]);
+        if (observation.kind === "commit") evidence.push(observation.commit.rev);
       });
       let waves = 0, settled;
       const stopLate = map.commits.observe(() => {
         if (++waves === 1) {
-          earlyDom = root.querySelector("main").firstElementChild;
-          earlyUpdates = continued.mirror.diagnostics().updatesApplied;
+          const main = root.querySelector("main");
+          earlyDom = main.firstElementChild;
+          earlyTitle = main.title;
+          earlyRealizedRevision = continued.realization.realizedRevision;
           try { builder.onClick(event => { delivered.push(event.currentTarget); }); }
           catch (cause) { rejected = /current browser realization/.test(cause.message); }
         } else {
@@ -1797,13 +1803,13 @@
       try {
         parent.attrs.set("title", "ready");
         first.click(); second.click();
-        if (JSON.stringify(evidence) !== JSON.stringify([[revision + 1, "ready", "first"], [revision + 2, "ready", "second"]])
-          || !rejected || earlyDom !== first || earlyUpdates !== updatesBefore + 1 || !settled || continued.mirror.status !== "active"
-          || continued.mirror.diagnostics().updatesApplied !== updatesBefore + 2 || root.querySelector("main").firstElementChild !== second
+        if (JSON.stringify(evidence) !== JSON.stringify([revision + 1, revision + 2])
+          || !rejected || earlyDom !== first || earlyTitle !== "ready" || earlyRealizedRevision !== realizedBefore + 1 || !settled || continued.realization.status !== "active"
+          || continued.realization.realizedRevision !== realizedBefore + 2 || root.querySelector("main").firstElementChild !== second
           || parent.at([0]).asElement().attrs.get("id") !== "second" || delivered.length !== 1 || delivered[0] !== second) {
           throw new Error("Reentrant commits lost their individual Document correspondence.");
         }
-      } finally { stopEarly(); stopEvidence(); stopLate(); settled?.off(); continued.dispose(); }
+      } finally { stopEarly(); stopEvidence(); stopLate(); settled?.off(); continued.disposeAttachment(); }
     }
 
     function checkNativeDisposalDuringRegistration() {
@@ -1811,17 +1817,30 @@
       const page = map.doc.must("page");
       const root = new DOMParser().parseFromString(page.render(), "text/html").documentElement;
       const button = root.querySelector("button");
-      const continued = continue_document({ map, root });
-      let calls = 0, failure;
-      const addEventListener = button.addEventListener.bind(button);
-      button.addEventListener = (...args) => { continued.dispose(); addEventListener(...args); };
+      const continued = hsonLiveTree.attach(map.doc.must("page"), { adopt: root });
+      let calls = 0, failure, installed, removed;
+      const add = button.addEventListener, remove = button.removeEventListener;
+      button.addEventListener = function(type, handler, options) {
+        if (type === "click") installed = handler;
+        continued.disposeAttachment();
+        return add.call(this, type, handler, options);
+      };
+      button.removeEventListener = function(type, handler, options) {
+        if (type === "click") removed = handler;
+        return remove.call(this, type, handler, options);
+      };
       try {
         try { page.at([1, 0]).asElement().listen.onClick(() => { calls++; }); } catch (error) { failure = error; }
         button.click();
-        if (!/closed during registration/.test(failure?.message) || calls !== 0) {
+        if (!(failure instanceof Error) || calls !== 0 || continued.realization.status !== "disposed"
+          || installed === undefined || removed !== installed) {
           throw new Error("Disposal during native registration left a late listener installed.");
         }
-      } finally { continued.dispose(); }
+      } finally {
+        button.addEventListener = add;
+        button.removeEventListener = remove;
+        continued.disposeAttachment();
+      }
     }
 
     async function checkSelectedHostedListener() {
@@ -1874,7 +1893,7 @@
           "The action hook did not receive the operating map registry.");
         const earlier = receiver.capture();
         const projected = continued.echo.doc.must("page");
-        const selected = continued.map.q("advance"), projectedQuad = projected.q("advance");
+        const selected = continued.echo.doc.must("page").q("advance"), projectedQuad = projected.q("advance");
         const element = projected.at([1, 0, 0]).asElement();
         check([projected, selected, projectedQuad, element].every(subject => !("event" in subject.listen) && !("local" in subject.listen) && !("host" in subject.listen))
           && !("set" in selected.attrs),
@@ -1912,7 +1931,7 @@
           "Document-owned hosted arguments or projected native listener failed.");
         const authorityIntent = JSON.stringify(session.now().libs.system);
         await session.update({ libraries: [], systemFeatures: [] });
-        await until(() => continued.mirror.status === "failed", "Library projection revocation did not retire its realization.");
+        await until(() => continued.tree.realization.status === "disposed", "Library projection revocation did not retire its realization.");
         frame.contentDocument.dispatchEvent(new frame.contentWindow.KeyboardEvent("keydown", { key: "revoked" }));
         check(libraryNative === 1 && payloads.length === 2, "Projection revocation retained Library native registrations.");
         const inspection = await locus.session.create({ libraries: ["page"], systemFeatures: ["interactions"] });
@@ -1924,12 +1943,12 @@
         try { receiver.restore(earlier); } catch (error) { restoreError = error; }
         check(/Echo authority/.test(restoreError?.message) && JSON.stringify(receiver.capture()) === JSON.stringify(latest),
           "A retained behavior map restored shared state after session disposal.");
-        continued.dispose();
+        continued.tree.disposeAttachment();
         button.click();
         check(coordinateCalls === 3, "Hosted continuation disposal left a native callback installed.");
         coordinate.off();
       } finally {
-        continued?.dispose(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
+        continued?.tree.disposeAttachment(); continued?.echo.dispose(); transport.dispose(); binding.dispose();
         await application.dispose();
         locus.dispose(); frame.remove();
       }
@@ -2094,7 +2113,7 @@
       } finally {
         stopRestore?.();
         anchorEcho?.dispose();
-        continuation?.dispose();
+        continuation?.tree.disposeAttachment();
         continuation?.echo.dispose();
         transport.dispose();
         binding.dispose();

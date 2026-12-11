@@ -12,10 +12,7 @@ import { resolve_locus_document_action } from "../../src/api/locus/locus.documen
 import { encode_locus_portable_graph_content } from "../../src/api/locus/locus.graph-content-codec.ts";
 import type { LocusDocumentActionPayloads } from "../../src/types/locus.protocol.types.ts";
 import type { HsonNode } from "../../src/core/types.ts";
-import { install_fake_document } from "../helpers/fake-document.mts";
-import { retained_subject } from "../helpers/retained-livetree-subject.mts";
-import { raw_node, mount } from "../helpers/mirror-unit6.mts";
-import { get_el_for_node } from "../../src/api/livetree/utils/node-map-helpers.ts";
+import { FakeElement, install_fake_document } from "../helpers/fake-document.mts";
 // @ts-expect-error Caller-authored lineage has no public exported type.
 import type { LiveMapReplacementLineage } from "../../src/api/livemap/index.ts";
 
@@ -89,14 +86,16 @@ export function document_replacement_boundary_cases(check: (name: string, run: (
     }
     assert.equal(resolve_locus_document_action(page, "document.content.replace", payload).kind, "ready");
   });
-  check("internal exact evidence automatically preserves sparse identity, projected node, DOM and listeners", () => {
+  check("internal exact evidence automatically preserves sparse identity, native Element and listeners", () => {
     const map = fixture(), page = map.doc.must("page"), old = page.q("keep")!;
     const authority = internal_livemap_aggregate_authority(map), id = authority.libraries()[0]!;
     const quid = lookup_document_quad_internal(page, "keep")!.quid;
-    const binding = hsonLiveTree.attach(page), node = raw_node(retained_subject(binding.currentRoot()!), [0, 0]);
-    mount(retained_subject(binding.currentRoot()!)); const native = get_el_for_node(node);
-    const tree = binding.currentRoot()!.find.byQuid(quid)!; let calls = 0;
+    const binding = hsonLiveTree.attach(page);
+    const tree = binding.find.must.byQuid(quid), native = tree.dom.must.el();
+    assert.ok(native instanceof FakeElement);
+    let calls = 0, clicks = 0;
     tree.events.on("probe", () => calls++);
+    tree.listen.onClick(() => clicks++);
     const next = replacement(); next.$_attrs = { title: "exact" }; assign_hson_node_quid(next, quid);
     const accepted = authority.commit([{ target: authority.target(id, target.path), kind: "graph", operation: {
       domain: "graph", op: "replace-content", target, index: 0, replacement: next,
@@ -106,10 +105,24 @@ export function document_replacement_boundary_cases(check: (name: string, run: (
     const internal: DocumentGraphReplaceContentOp = operation;
     assert.deepEqual(internal.lineage, [{ source: [], destination: [] }]);
     assert.equal(old.active, true); assert.equal(old.attrs.get("title"), "exact");
-    assert.equal(raw_node(retained_subject(binding.currentRoot()!), [0, 0]), node); assert.equal(get_el_for_node(node), native);
-    tree.events.emit("probe"); assert.equal(calls, 1); assert.equal(binding.realization!.status, "active");
+    assert.equal(tree.quid, quid);
+    assert.equal(tree.dom.must.el(), native);
+    assert.equal(binding.currentRoot()!.find.must.byQuid(quid).dom.must.el(), native);
+    assert.equal(native.getAttribute("title"), "exact");
+    native.dispatchEvent(new Event("click"));
+    tree.events.emit("probe");
+    assert.equal(calls, 1);
+    assert.equal(clicks, 1);
+    assert.equal(binding.realization!.status, "active");
     page.document.content.replace(target, 0, replacement());
-    assert.equal(old.active, false); assert.throws(() => tree.events.emit("probe"), /disposed|active|retired/i);
+    assert.equal(old.active, false);
+    assert.equal(binding.currentRoot()!.find.byQuid(quid), undefined);
+    assert.notEqual(binding.currentRoot()!.find.must.byTag("button").dom.must.el(), native);
+    assert.equal(tree.isDisposed, true);
+    native.dispatchEvent(new Event("click"));
+    assert.equal(clicks, 1);
+    assert.equal(native.listeners.has("click"), false);
+    assert.throws(() => tree.events.emit("probe"), /subject is unavailable/i);
     binding.disposeAttachment();
   });
   check("invalid internal correspondence fails without changing graph or overlay", () => {

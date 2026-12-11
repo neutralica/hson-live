@@ -1,16 +1,13 @@
 import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, add_interaction, replace_interaction, remove_interaction, enable_interactions,
-  activate_interactions, hsonMirror, type InteractionDescriptor } from "../../src/index.ts";
+  hsonLiveTree, type InteractionDescriptor } from "../../src/index.ts";
 import { locus_map_internal } from "../../src/internal/governor-maps.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { node_to_json_value } from "../../src/api/livemap/livemap.editor.ts";
 import { validate_document_path, resolve_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 import { FakeElement, install_fake_document } from "../helpers/fake-document.mts";
-import { get_el_for_node } from "../../src/api/livetree/utils/node-map-helpers.ts";
-import { project_livetree } from "../../src/api/livetree/creation/project-live-tree.ts";
-import { retained_subject } from "../helpers/retained-livetree-subject.mts";
 
 export async function mixed_stage_interaction_cases(): Promise<void> {
   install_fake_document();
@@ -102,16 +99,12 @@ export async function mixed_stage_interaction_cases(): Promise<void> {
     interactions: [descriptor("existing", 0)],
   });
   const map = locus_map_internal(locus);
-  const reflection = hsonMirror(locus.doc.must("page"));
-  project_livetree(retained_subject(reflection.tree));
-  const one = reflection.tree.find.must.byId("one"), two = reflection.tree.find.must.byId("two");
-  const oneNode = retained_subject(one), twoNode = retained_subject(two);
-  const oneEl = get_el_for_node(oneNode), twoEl = get_el_for_node(twoNode);
-  assert.ok(oneEl instanceof FakeElement && twoEl instanceof FakeElement);
   const calls: string[] = [];
   map.actions.define("existing", () => { calls.push("one"); });
   map.actions.define("new", () => { calls.push("two"); });
-  const dispose = activate_interactions({ map, tree: reflection.tree });
+  const tree = hsonLiveTree.attach(locus.doc.must("page"), { interactions: {} });
+  const oneEl = tree.find.must.byId("one").dom.must.el(), twoEl = tree.find.must.byId("two").dom.must.el();
+  assert.ok(oneEl instanceof FakeElement && twoEl instanceof FakeElement);
   const beforeFailure = JSON.stringify(capture_current_test_snapshot(internal_livemap_aggregate_authority(map)));
   await assert.rejects(locus.stage(stage => {
     stage.doc.must("page").content.move({ kind: "path", path: parent }, 0, 1);
@@ -124,8 +117,8 @@ export async function mixed_stage_interaction_cases(): Promise<void> {
     add_interaction(stage, descriptor("new", 0));
   });
   assert.deepEqual(subjects(map), { existing: at(1, "one"), new: at(0, "two") });
-  assert.equal(retained_subject(reflection.tree.find.must.byId("one")), oneNode);
-  assert.equal(retained_subject(reflection.tree.find.must.byId("two")), twoNode);
+  assert.equal(tree.find.must.byId("one").dom.must.el(), oneEl);
+  assert.equal(tree.find.must.byId("two").dom.must.el(), twoEl);
   assert.equal(oneEl.listeners.get("click")?.size, 1);
   assert.equal(twoEl.listeners.get("click")?.size, 1);
   oneEl.dispatchEvent(new Event("click"));
@@ -146,5 +139,5 @@ export async function mixed_stage_interaction_cases(): Promise<void> {
   oneEl.dispatchEvent(new Event("click"));
   assert.deepEqual(calls, ["one"]);
   assert.equal(oneEl.listeners.get("click")?.size ?? 0, 0);
-  dispose(); reflection.dispose(); locus.dispose();
+  tree.disposeAttachment(); locus.dispose();
 }
