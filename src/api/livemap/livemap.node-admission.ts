@@ -50,7 +50,9 @@ export function qualify_livemap_content(node: HsonNode, endpoint: HsonNode, oper
 
 /** Before reconciliation/publication, qualify an already private document candidate. */
 export function qualify_livemap_document(root: HsonNode, operation: string): void {
+  if (sealedRoots.get(root) === "document") return;
   qualify_exact_hson_graph(root, operation, "document-root", true);
+  if (sealedRoots.has(root)) sealedRoots.set(root, "document");
 }
 
 /** Qualify the complete private Data candidate without recapturing its storage. */
@@ -64,4 +66,27 @@ export function is_livemap_primitive_slot(endpoint: HsonNode, value: unknown): b
   if (endpoint.$_tag === VAL_TAG) return value === null || typeof value === "boolean"
     || typeof value === "number" && Number.isFinite(value);
   return (endpoint.$_tag === ROOT_TAG || endpoint.$_tag === ELEM_TAG) && typeof value === "string";
+}
+
+// Only owner-qualified roots can vouch for the immutability of their descendants.
+const sealedRoots = new WeakMap<HsonNode, "storage" | "document">();
+export function is_sealed_livemap_graph(root: HsonNode): boolean {
+  return sealedRoots.has(root);
+}
+
+/** Seal private canonical storage before it can be borrowed by multiple
+ * transaction versions. Admission creates mutable plain records. Shared children
+ * of later path copies have already been sealed through this same boundary. */
+export function seal_livemap_graph(root: HsonNode): HsonNode {
+  const pending: object[] = [root];
+  while (pending.length) {
+    const value = pending.pop()!;
+    if (Object.isFrozen(value)) continue;
+    for (const child of Object.values(value)) {
+      if (child !== null && typeof child === "object") pending.push(child);
+    }
+    Object.freeze(value);
+  }
+  if (!sealedRoots.has(root)) sealedRoots.set(root, "storage");
+  return root;
 }

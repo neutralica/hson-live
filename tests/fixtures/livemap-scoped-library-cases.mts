@@ -1,3 +1,4 @@
+import { canonical_hson_graph_equal } from "../../src/core/canonical-hson-equal.js";
 import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
 import { capture_current_test_snapshot } from "../helpers/authority-current.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
@@ -163,7 +164,7 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
     const f = fixture(); unpublished(f, () => {
       const c = f.initial('<hson-part lib="parts" at="panel"/>'), old = at(c, [0, 0, 1, 0, 0]);
       const next = f.next(c, [replace([0, 0, 1, 0], 0, "green")]);
-      assert.deepEqual(next.root, c.root); assert.equal(next.changed, true);
+      assert.ok(canonical_hson_graph_equal(next.root, c.root)); assert.equal(next.changed, true);
       assert.notEqual(at(next, [0, 0, 1, 0, 0]).lifetime, old.lifetime);
       assert.equal(css(next).includes(old.rootQuid), false); assert.equal(css(next).includes('red'), false);
       assert.ok(css(next).includes('green')); assert.ok(css(next).includes('blue'));
@@ -173,7 +174,7 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
     const f = fixture(); unpublished(f, () => {
       const c = f.initial('<main <i/>/>');
       const next = f.next(c, [insert([0, 0, 1, 0, 0, 0], 0, "panel"), move([0, 0, 1, 0, 0, 0], 0, 1), replace([0, 0, 1, 0, 0, 0], 1, "green"), remove([0, 0, 1, 0, 0, 0], 1)]);
-      assert.deepEqual(next.root, c.root); assert.equal(next.changed, true); assert.equal(next.scopes.occurrences.length, 0);
+      assert.ok(canonical_hson_graph_equal(next.root, c.root)); assert.equal(next.changed, true); assert.equal(next.scopes.occurrences.length, 0);
       assert.equal(css(next), css(c)); assert.ok(next.issued.size > c.issued.size);
     });
   });

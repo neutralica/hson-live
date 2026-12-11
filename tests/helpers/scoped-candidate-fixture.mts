@@ -10,7 +10,7 @@ import { prepare_document_scoped_library_styles, type PreparedDocumentScopedLibr
 import {
   capture_document_scoped_library, decode_document_scoped_library, restore_document_scoped_library_styles,
 } from "../../src/api/livemap/livemap.document.scoped-portable.ts";
-import { encode_document_scoped_effects, replay_document_scoped_effects } from "../../src/api/livemap/livemap.document.scoped-effects.ts";
+import { decode_document_scoped_effects, encode_document_scoped_effects, replay_document_scoped_effects } from "../../src/api/livemap/livemap.document.scoped-effects.ts";
 import { read_admitted_part_member } from "../../src/api/livemap/livemap.parts.ts";
 import { prepare_livemap_root } from "../../src/api/livemap/livemap.document.ts";
 import { canonical_hson_graph_equal } from "../../src/core/canonical-hson-equal.ts";
@@ -82,7 +82,8 @@ export function scoped_candidate_fixture(graph: InternalLiveMapAggregateAuthorit
     receive(before: PreparedDocumentScopedLibrary, input: unknown) {
       check_owner(before);
       const schema = graph.librarySchema(before.owner);
-      return validate(before.owner, replay_document_scoped_effects(before, input, authority(before.assertCurrent),
+      const owner = authority(before.assertCurrent);
+      return validate(before.owner, replay_document_scoped_effects(before, decode_document_scoped_effects(input), owner, undefined,
         root => { if (schema !== undefined) validate_hson_schema_graph(schema, root); }));
     },
     restore(library: LiveMapLibraryIdentity, input: unknown) {

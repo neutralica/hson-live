@@ -70,16 +70,15 @@ function merge(context: DocumentScopedQuadContext, state: DocumentScopedQuads,
     ...incoming.occurrences.map(scope => ({ ...scope, parent: scope.parent ?? parentPath }))]
       .sort((a, b) => compare_document_paths(a.root, b.root)), subjects: [],
   }, context.root);
-  return materialize_document_scoped_record(context, state, record, demands, authority, foreignPayloads);
+  return materialize_document_scoped_record(context, state.occurrences, record, demands, authority, foreignPayloads);
 }
 
 /** Shared sparse issuer for composition and prevalidated incremental replay.
  * Existing occurrence markers are retained by their reconciled root coordinates.
  * Callers must retire replaced lifetimes before entering this function. @internal */
-export function materialize_document_scoped_record(context: DocumentScopedQuadContext, state: DocumentScopedQuads,
+export function materialize_document_scoped_record(context: DocumentScopedQuadContext, surviving: DocumentScopedQuads["occurrences"],
   record: DocumentScopedQuadRecord, demands: readonly (readonly number[])[],
   authority: DocumentScopedIdentityAuthority, foreignPayloads: ReadonlySet<string> = new Set()) {
-  decode_document_scoped_quads(record, context.root);
   const requested = new Map<string, LiveMapDocumentPath>();
   for (const path of [...record.document.map(binding => binding.path), ...record.occurrences.flatMap(scope =>
     [scope.root, ...scope.bindings.map(binding => binding.path)]), ...demands]) {
@@ -107,7 +106,7 @@ export function materialize_document_scoped_record(context: DocumentScopedQuadCo
   }
   const next: DocumentScopedQuadContext = { ...context, overlay,
     issued: stage_livemap_identity_epoch(context.issued, livemap_document_identity_quids(context.overlay), livemap_document_identity_quids(overlay)) };
-  const lifetimes = new Map(state.occurrences.map(scope => [JSON.stringify(context.overlay.pathForQuid(scope.rootQuid)), scope.lifetime]));
+  const lifetimes = new Map(surviving.map(scope => [JSON.stringify(context.overlay.pathForQuid(scope.rootQuid)), scope.lifetime]));
   for (const scope of record.occurrences) if (!lifetimes.has(JSON.stringify(scope.root))) {
     lifetimes.set(JSON.stringify(scope.root), new_document_quad_occurrence(context.owner));
   }

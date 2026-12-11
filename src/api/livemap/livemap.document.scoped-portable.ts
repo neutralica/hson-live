@@ -96,7 +96,9 @@ export function normalize_document_scoped_library_subjects(captured: PortableDoc
     css: remap_portable_document_css_identities(css, names) });
 }
 
-/** The Library authority authenticates the candidate before entering this pure capture. @internal */
+/** Borrow an owner-qualified root with its portable companion coordinates.
+ * The root can retain local metadata until the fingerprint writer or an
+ * escaping capture projects it. This view stays inside preparation. @internal */
 export function borrow_document_scoped_library(candidate: PreparedDocumentScopedLibrary): PortableDocumentScopedLibrary {
   candidate.assertCurrent();
   const runtimeCss = encode_portable_document_stylesheet(candidate.stylesheet);

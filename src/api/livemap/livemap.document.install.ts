@@ -15,13 +15,13 @@ import {
   validate_livemap_document_admission,
   type LiveMapDocumentIdentityEpochController,
 } from "./livemap.document.capture.js";
-import { classify_live_root_mode, seal_document_graph } from "./livemap.document.js";
+import { classify_live_root_mode } from "./livemap.document.js";
 import {
   build_livemap_document_identity_overlay,
   LiveMapDocumentIdentityError,
   type LiveMapDocumentIdentityOverlay,
 } from "./livemap.document.identity.js";
-import { admit_owned_livemap_root, qualify_livemap_document } from "./livemap.node-admission.js";
+import { seal_livemap_graph, admit_owned_livemap_root, qualify_livemap_document } from "./livemap.node-admission.js";
 
 export type PreparedDocumentInstall = Readonly<{
   mode: LiveMapDocumentMode;
@@ -164,7 +164,7 @@ export function prepare_document_install(
   try {
     return {
       mode: observedMode,
-      root: seal_document_graph(root),
+      root: seal_livemap_graph(root),
       overlay: identity === "same-epoch"
         ? same_epoch_livemap_document_overlay(capture)
           ?? build_livemap_document_identity_overlay(root, observedMode)

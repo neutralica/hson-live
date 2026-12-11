@@ -17,7 +17,7 @@ import { lower_document_css_command } from "../../internal/document-css-commands
 import { governed_document_element_target, governed_document_slot, governed_document_remove_slot, governed_document_insert_slot, governed_document_move_target } from "../../internal/governed-document.js";
 import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { encode_document_scoped_quads, make_document_scoped_quads } from "./livemap.document.scoped-quad.js";
-import { capture_document_scoped_css_effect, describe_local_scoped_css_operation, local_scoped_css_operation, prepare_document_scoped_css_operation, encode_document_scoped_effects, replay_document_scoped_effects } from "./livemap.document.scoped-effects.js";
+import { capture_document_scoped_css_effect, describe_local_scoped_css_operation, local_scoped_css_operation, prepare_document_scoped_css_operation, replay_document_scoped_effects } from "./livemap.document.scoped-effects.js";
 import { PART_COLLECTION_VALIDATION, assert_data_library_validation, own_data_library_validation, own_part_candidate, validate_data_library, read_admitted_part, read_admitted_part_member, validate_part_additions, assert_part_members_preserved, immutable_part_error, type DataLibraryValidation, type PartLibraryCandidate } from "./livemap.parts.js";
 import { allocate_livemap_quid } from "./livemap.quid-allocation.js";
 import { prepare_document_scoped_composition, prepare_document_scoped_operations, prepare_document_scoped_reconstruction, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
@@ -89,7 +89,7 @@ import { clone_livemap_document_exact_view, livemap_document_identity_overlay_eq
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { classify_live_root_mode, prepare_livemap_root } from "./livemap.document.js";
 import { establish_authored_queries, evaluate_queries, maintained_value_reader, preview_maintained_values, QUERY_MAX_MEMBERS, type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
-import { admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data } from "./livemap.node-admission.js";
+import { seal_livemap_graph, admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data } from "./livemap.node-admission.js";
 import {
   admit_public_document_graph_operation,
   lower_document_attrs_command,
@@ -622,7 +622,7 @@ function make_livemap_registry_engine(
       identity: make_livemap_system_identity(),
       key: input?.key ?? INTERACTION_RESERVED_LIBRARY_KEY,
       transportName: input?.transportName ?? INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME,
-      root: graph.root,
+      root: seal_livemap_graph(graph.root),
       hsonSchema,
     };
     if (state.key === INTERACTION_RESERVED_LIBRARY_KEY) {
@@ -760,26 +760,6 @@ function make_livemap_registry_engine(
     }
     assertCurrent();
     return { ...addressState, stylesheet };
-  }
-
-  function seal_scoped_candidate(candidate: PreparedDocumentScopedLibrary, operations: readonly LiveMapGraphOp[]): void {
-    const library = require_library(candidate.owner);
-    assert_complete_document(candidate.root, render_portable_document_stylesheet_carriers(candidate.stylesheet));
-    if (library.hsonSchema !== undefined) must_hson_schema_root(library.hsonSchema, candidate.root);
-    candidate.assertCurrent();
-    // Authentication must also protect the graph that the scopes and CSS were
-    // checked against. These are detached, qualified graphs; freezing them
-    // cannot freeze source Libraries or caller input. Operations clone before
-    // editing, so subsequent preparation still uses the ordinary mutation path.
-    const pending: unknown[] = [candidate.root, ...candidate.steps.map(step => step.context.root), ...operations];
-    const seen = new Set<object>();
-    while (pending.length) {
-      const value = pending.pop();
-      if (value === null || typeof value !== "object" || seen.has(value)) continue;
-      seen.add(value);
-      pending.push(...Object.values(value));
-      Object.freeze(value);
-    }
   }
 
   function reconstruct_prepared_scoped_library(library: LiveMapLibraryState, prepared: ReturnType<typeof prepare_livemap_root>,
@@ -1367,7 +1347,7 @@ function make_livemap_registry_engine(
       const system = interaction_state();
       systemCandidate ??= {
         system,
-        baseRoot: clone_live_root(system.root),
+        baseRoot: system.root,
         root: clone_live_root(system.root),
       };
       return systemCandidate;
@@ -1482,6 +1462,7 @@ function make_livemap_registry_engine(
         effects: undefined, identityEffects: [], initialStyles: [], steps: [],
         changed: false, assertCurrent: assertScopedCurrent,
       } : { ...previous, issued: stagedIssuedLedger };
+      const previousDigest = previous?.effects?.at(-1)?.after;
       const receiving = receivingScoped?.get(write);
       const scopedAuthority = { identityOwner: mapIdentityEpoch.owner, assertCurrent: assertScopedCurrent,
         readPart: readPartCandidate, lowerAuthored: authoring?.()?.lower,
@@ -1491,14 +1472,15 @@ function make_livemap_registry_engine(
       let next: PreparedDocumentScopedLibrary;
       if (receiving !== undefined) {
         // Schema validates the complete transaction below.
-        next = replay_document_scoped_effects(before, encode_document_scoped_effects([receiving]), scopedAuthority, undefined, ordinal);
+        if (receiving.ordinal !== ordinal) throw new Error("Invalid scoped operation ordinal.");
+        next = replay_document_scoped_effects(before, [{ effect: receiving, operation: write.operation }], scopedAuthority, previousDigest);
       } else if (write.kind === "css") {
         const cssOperation = canonical_portable_document_css_op(write.operation);
         if (!capturePublication) localCss = describe_local_scoped_css_operation(before, cssOperation);
-        next = prepare_document_scoped_css_operation(before, cssOperation, ordinal, capturePublication);
+        next = prepare_document_scoped_css_operation(before, cssOperation, ordinal, capturePublication, previousDigest);
       } else {
         next = prepare_document_scoped_library_styles(prepare_document_scoped_operations(before, before.scopes, [write.operation],
-          scopedAuthority, completedRegion), before.stylesheet, before, capturePublication);
+          scopedAuthority, completedRegion), before.stylesheet, before, capturePublication, previousDigest);
       }
       const step = next.steps[0], effect = next.effects?.[0];
       if (step !== undefined) {
@@ -1561,10 +1543,12 @@ function make_livemap_registry_engine(
       (scopedOrdinals ??= new Map()).set(library.identity, nextOrdinal);
       if (step !== undefined) stage_interaction_paths(library, candidate.root, candidate.overlay, next.overlay, step.operation, step.interactions);
       for (const quid of livemap_document_identity_quids(next.overlay)) {
-        if (candidate.overlay.pathForQuid(quid) === undefined) constructionClaims.push({ library: library.identity, quid });
+        if (candidate.overlay.pathForQuid(quid) !== undefined) continue;
+        if (planned_quid_is_active(quid)) throw new Error(`LiveMap-wide active QUID collision for ${JSON.stringify(quid)}.`);
+        constructionClaims.push({ library: library.identity, quid });
       }
-      stage_candidate_identity(livemap_document_identity_quids(candidate.overlay), livemap_document_identity_quids(next.overlay));
-      stagedIssuedLedger = merge_issued_ledgers(stagedIssuedLedger, next.issued);
+      // Scoped preparation started from this aggregate's complete staged ledger.
+      stagedIssuedLedger = next.issued;
       candidate.root = next.root;
       candidate.overlay = next.overlay;
       if (step !== undefined) {
@@ -1989,9 +1973,7 @@ function make_livemap_registry_engine(
     for (const candidate of candidates.values()) {
       aggregateSchemaValidations += 1;
       if (is_aggregate_document_candidate(candidate)) {
-        const scoped = scopedCandidates?.get(candidate.library.identity);
-        if (scoped !== undefined) seal_scoped_candidate(scoped, candidate.operations);
-        else if (!receivingFlat.has(candidate.library.identity) && candidate.library.hsonSchema !== undefined) {
+        if (!receivingFlat.has(candidate.library.identity) && candidate.library.hsonSchema !== undefined) {
           must_hson_schema_root(candidate.library.hsonSchema, candidate.root);
         }
       } else {
@@ -2225,6 +2207,7 @@ function make_livemap_registry_engine(
     if (documentCommits.size > 0) documentCommitByAggregate.set(commit, documentCommits);
     let publishRetirement: (() => void) | undefined;
     let publicationQueued = false;
+    const nextSystemRoot = systemCandidate === undefined ? systemState?.root : seal_livemap_graph(systemCandidate.root);
     const prepared = transitionController.prepareAuthority({
       commit,
       privateChanged: nextQueries !== queries || nextText !== documentText || nextRegions !== documentRegions,
@@ -2250,7 +2233,7 @@ function make_livemap_registry_engine(
           : canonical_graph_equal(candidate.library.root, candidate.baseRoot))
         && [...(cssCandidates ?? [])].every(([identity, candidate]) => stylesheet(identity) === candidate.before)
         && (systemCandidate === undefined
-          || canonical_graph_equal(systemCandidate.system.root, systemCandidate.baseRoot));
+          || systemCandidate.system.root === systemCandidate.baseRoot);
       },
       install: () => {
         // A reservation retains the candidate, not a revoked management grant.
@@ -2338,7 +2321,7 @@ function make_livemap_registry_engine(
         }
         for (const [identity, candidate] of cssCandidates ?? []) require_library(identity).stylesheet = candidate.after;
         if (systemCandidate !== undefined) {
-          overwrite_hson_node(systemCandidate.system.root, systemCandidate.root);
+          systemCandidate.system.root = systemCandidate.root;
         }
         queries = nextQueries;
         documentText = nextText;
@@ -2404,7 +2387,6 @@ function make_livemap_registry_engine(
         });
       },
     });
-    const nextSystemRoot = systemCandidate?.root ?? systemState?.root;
     if (nextSystemRoot !== undefined) preparedSystemRoots.set(prepared, nextSystemRoot);
     if (capturePublication) {
       let hosted: HostedAggregateCommit | undefined;
@@ -2929,7 +2911,7 @@ function make_livemap_registry_engine(
         : merge_interaction_descriptors([...shared, ...additions], local);
       const applicationByName = new Map(application.map(binding => [binding.name, binding]));
       validate_interaction_subjects(combined, name => applicationByName.get(name)?.mode === "document");
-      nextSystemRoot = projected_value_to_hson_root(ordered_projected_object([["descriptors", combined]]));
+      nextSystemRoot = seal_livemap_graph(projected_value_to_hson_root(ordered_projected_object([["descriptors", combined]])));
       validate_interaction_state_internal(nextSystemRoot);
       if (replayedInteractions !== undefined) encode_hosted_root(nextSystemRoot);
       interactionAdds = encode_hosted_root(projected_value_to_hson_root(ordered_projected_object([["descriptors", appended]])));
@@ -3297,7 +3279,7 @@ function make_livemap_registry_engine(
           || hson_schema_digest(systemState.hsonSchema) !== schemaDigest || entry.mode !== "data-object") {
           throw new Error("LiveMap topology snapshot system state is incompatible.");
         }
-        systemRoot = prepared.root;
+        systemRoot = seal_livemap_graph(prepared.root);
       } else {
         const old = hosted.byName.get(entry.name);
         if (old?.validation !== undefined && old.validation !== validation) {
@@ -3492,7 +3474,7 @@ function make_livemap_registry_engine(
         }
         systemCandidate = Object.freeze({
           state: systemState,
-          root: prepared.root,
+          root: seal_livemap_graph(prepared.root),
         });
         continue;
       }
@@ -3821,6 +3803,7 @@ function make_livemap_registry_engine(
     const composedRoot = projected_value_to_hson_root(ordered_projected_object([["descriptors",
       merge_interaction_descriptors(incoming.shared, previousDescriptors.local)]]));
     validate_interaction_state_internal(composedRoot);
+    seal_livemap_graph(composedRoot);
     encode_hosted_root(composedRoot);
     // Only the authority cursor omits the binding when the session lacks the
     // feature. The composed map always owns its local canonical store.
@@ -4214,7 +4197,7 @@ function make_livemap_registry_engine(
         projectedDocuments.has(name) ? "shared" : undefined);
       const merged = merge_interaction_descriptors(incoming.shared, local);
       const composedValue = ordered_projected_object([["descriptors", merged]]);
-      const composedRoot = projected_value_to_hson_root(composedValue);
+      const composedRoot = seal_livemap_graph(projected_value_to_hson_root(composedValue));
       validate_interaction_state_internal(composedRoot);
       encode_hosted_root(composedRoot);
       return () => { interaction_state().root = composedRoot; };

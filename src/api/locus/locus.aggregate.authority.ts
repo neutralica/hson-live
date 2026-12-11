@@ -10,7 +10,6 @@ import { is_locus_document_action_name } from "./locus.document-actions.js";
 import { resolve_livemap_library_internal, type OwnedLibraryDefinition } from "../livemap/livemap.libraries.js";
 import { with_action_document } from "../../internal/action-document.js";
 import { own_document_quads } from "../livemap/livemap.document.quad.js";
-import { clone_live_root } from "../livemap/livemap.editor.js";
 import { resolve_document_css_action_subjects } from "../../internal/css/document-css-action-subjects.js";
 import type { HsonNode, JsonValue } from "../../core/types.js";
 import { admit_data_input, type HsonDataInput } from "../data/hson-data.js";
@@ -376,11 +375,10 @@ export function create_locus_hosted_aggregate_authority_internal<
         }
       }
       if (recipients === undefined) return;
-      // LiveMap can overwrite its installed system root during acceptance.
-      // Keep the prior value until the installed transition reaches its connected subscribers.
+      // Both qualified Event versions remain coherent throughout publication.
       const before = aggregate.systemRoot(require_interaction_system_internal(aggregate));
       const after = aggregate.preparedSystemRoot(transition);
-      preparedSystemRoots = Object.freeze({ commit, before: before === after ? before : clone_live_root(before), after });
+      preparedSystemRoots = Object.freeze({ commit, before, after });
       return () => { preparedSystemRoots = undefined; };
     },
     onFault: () => dispose_authority(new Error("Locus authority faulted.")),

@@ -375,7 +375,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   scopedDocumentState: (library: LiveMapLibraryIdentity) => import("./livemap.document.scoped-portable.js").PortableDocumentScopedLibrary;
   /** Bounded representation for an explicitly requested, still-pending hosted publication. @internal */
   prepareHostedPublication: (transition: PreparedLiveMapAuthorityTransition) => HostedAggregateCommit;
-  /** Detached resulting system root of one prepared transition, before acceptance. @internal */
+  /** Borrowed immutable system root of one prepared transition, before acceptance. @internal */
   preparedSystemRoot: (transition: PreparedLiveMapAuthorityTransition) => HsonNode;
   accept: LiveMapTransitionController["acceptAuthority"];
   reserve: LiveMapTransitionController["reserveAuthority"];

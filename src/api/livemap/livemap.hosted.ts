@@ -3,7 +3,7 @@ import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/inte
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { is_flat_document_effect, validate_flat_document_effect, type DocumentFlatEffect } from "./livemap.document.flat-effects.js";
 import { decode_document_scoped_library, own_document_scopes, own_topology_document_scopes } from "./livemap.document.scoped-portable.js";
-import { decode_document_scoped_operation, scoped_effect_matches_operation, portable_document_scoped_effect, encode_document_scoped_effects, validate_document_scoped_effects, type DocumentScopedEffect } from "./livemap.document.scoped-effects.js";
+import { scoped_effect_matches_operation, portable_document_scoped_effect, encode_document_scoped_effects, decode_document_scoped_effects, type DocumentScopedEffect, type DecodedScopedEffect } from "./livemap.document.scoped-effects.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
 import { clone_node } from "../../core/clone-node.js";
 import { freeze_owned_commit_description, own_commit_description } from "./livemap.commit-description.js";
@@ -367,11 +367,11 @@ export function make_hosted_commit(
   }
   for (const [library, effects] of scopedByLibrary) {
     // Validate the shared incremental representation, including contiguous ordinals.
-    const captured = validate_document_scoped_effects(encode_document_scoped_effects(effects));
+    const captured = decode_document_scoped_effects(encode_document_scoped_effects(effects));
     let ordinal = 0;
     for (let index = 0; index < replay.length; index++) {
       const entry = replay[index]!;
-      if (entry.library === library && entry.scoped !== undefined) replay[index] = Object.freeze({ ...entry, scoped: captured[ordinal++]! });
+      if (entry.library === library && entry.scoped !== undefined) replay[index] = Object.freeze({ ...entry, scoped: captured[ordinal++]!.effect });
     }
   }
   // Hosted codecs normalize a separate semantic/replay representation. Own that
@@ -494,7 +494,7 @@ export function encode_authoritative_scoped_commit(authority: HostedAggregateCom
     operations.push({ library: evidence.library, domain: "document", effect });
   }
   for (const batch of batches.values()) {
-    validate_document_scoped_effects(encode_document_scoped_effects(batch));
+    decode_document_scoped_effects(encode_document_scoped_effects(batch));
   }
   // Keep the prepared operation sequence as owned data. Byte measurement
   // must not transform the representation that will be reused for delivery.
@@ -662,7 +662,7 @@ export function decode_private_scoped_aggregate_commit(input: PrivateScopedAggre
     throw new HostedAggregateRepresentationError("Private scoped commit envelope is malformed.");
   }
   assert_encoded_bound(input, HOSTED_MAX_COMMIT_BYTES, "Private scoped commit");
-  const effects = new Map<string, DocumentScopedEffect[]>();
+  const effects = new Map<string, DecodedScopedEffect[]>();
   const flat = new Map<string, DocumentFlatEffect>();
   const ordinary: PortableAggregateOperation[] = [];
   const ordinaryIndices: number[] = [];
@@ -692,10 +692,11 @@ export function decode_private_scoped_aggregate_commit(input: PrivateScopedAggre
       return;
     }
     if (flat.has(binding.name)) throw incompatible_graph();
-    const effect = validate_document_scoped_effects(encode_document_scoped_effects([operation.effect]), batch.length)[0]!;
-    if ((batch.length > 0 && batch.at(-1)!.after !== effect.before)
+    const decoded = decode_document_scoped_effects(encode_document_scoped_effects([operation.effect]), batch.length)[0]!;
+    const { effect } = decoded;
+    if ((batch.length > 0 && batch.at(-1)!.effect.after !== effect.before)
       || JSON.stringify(effect) !== JSON.stringify(operation.effect)) throw incompatible_graph();
-    batch.push(effect);
+    batch.push(decoded);
     effects.set(binding.name, batch);
   }));
   const decoded = ordinary.length === 0 ? [] : decode_portable_aggregate_commit({
@@ -717,8 +718,7 @@ export function decode_private_scoped_aggregate_commit(input: PrivateScopedAggre
     }
     const ordinal = ordinals.get(operation.library) ?? 0;
     ordinals.set(operation.library, ordinal + 1);
-    const scoped = effects.get(operation.library)![ordinal]!;
-    const effectOperation = decode_document_scoped_operation(scoped.graph);
+    const { effect: scoped, operation: effectOperation } = effects.get(operation.library)![ordinal]!;
     return [Object.freeze({ operationIndex, library: bindings.get(operation.library)!, semantic: effectOperation,
       ...(effectOperation.domain === "css" ? { css: effectOperation } : { graph: effectOperation }), scoped })];
   }));

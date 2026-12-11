@@ -125,7 +125,7 @@ export function stage_livemap_identity_epoch(
     }
   }
 
-  const next = new Set(require_ledger_entries(current));
+  let next: Set<string> | undefined;
   for (const quid of after) {
     if (current.has(quid) && !before.has(quid)) {
       throw new LiveMapIdentityEpochError(
@@ -133,9 +133,9 @@ export function stage_livemap_identity_epoch(
         "A retired LiveMap QUID cannot identify another lifetime in the same owner epoch.",
       );
     }
-    next.add(quid);
+    if (!before.has(quid)) (next ??= new Set(require_ledger_entries(current))).add(quid);
   }
-  return make_livemap_issued_quid_ledger(next);
+  return next === undefined ? current : make_livemap_issued_quid_ledger(next);
 }
 
 /** Attach internal accounting to a public owner without widening its API. */

@@ -74,7 +74,7 @@ function install(stylesheet: PortableDocumentStylesheet, styles: readonly Docume
  * @internal
  */
 export function prepare_document_scoped_library_styles(candidate: PreparedDocumentScopedComposition,
-  stylesheet: PortableDocumentStylesheet, before?: PreparedDocumentScopedLibrary, captureEffects = false): PreparedDocumentScopedLibrary {
+  stylesheet: PortableDocumentStylesheet, before?: PreparedDocumentScopedLibrary, captureEffects = false, previousDigest?: string): PreparedDocumentScopedLibrary {
   candidate.assertCurrent();
   let css = candidate.steps.length === 0
     ? install(stylesheet, candidate.initialStyles, candidate, candidate.assertCurrent) : stylesheet;
@@ -85,7 +85,7 @@ export function prepare_document_scoped_library_styles(candidate: PreparedDocume
     const next = { ...step.context, scopes: step.scopes };
     css = install(retire_document_scoped_styles(css, previous, next), step.styles, next, candidate.assertCurrent);
     const prepared: PreparedDocumentScopedLibrary = { ...candidate, ...next, stylesheet: css, effects: [], steps: [] };
-    if (captureEffects) effects.push(capture_document_scoped_effect(previous, prepared, step.operation, step.styles, effects.length));
+    if (captureEffects) effects.push(capture_document_scoped_effect(previous, prepared, step.operation, step.styles, effects.length, effects.at(-1)?.after ?? previousDigest));
     previous = prepared;
   }
   candidate.assertCurrent();

@@ -11,7 +11,7 @@ import { merge_part_stylesheets, retire_part_styles_by_owner } from "../../inter
 import { decode_portable_document_stylesheet, encode_portable_document_stylesheet, portable_document_stylesheet_equal, type PortableDocumentStylesheetRecord } from "../../internal/css/portable-document-stylesheet.js";
 import type { LiveMapCssOp, LiveMapDocumentPath } from "../../types/livemap.types.js";
 import type { DocumentCompositionStyle } from "./livemap.document.composition.js";
-import { document_scoped_quads_equal, materialize_document_scoped_record, prepare_scoped_graph_operation, retain_document_scoped_operation, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
+import { document_scoped_quads_equal, materialize_document_scoped_record, prepare_scoped_graph_operation, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
 import { assert_runtime_scoped_stylesheet, borrow_document_scoped_library, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { decode_document_scoped_quads, DOCUMENT_SCOPED_QUAD_LIMITS, scoped_disposable_subject_label, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
@@ -43,6 +43,8 @@ export type DocumentScopedEffect = Readonly<{
   added: readonly BindingEffect[];
   styles: readonly StyleEffect[];
 }>;
+
+export type DecodedScopedEffect = Readonly<{ effect: DocumentScopedEffect; operation: DocumentGraphOp | LiveMapCssOp }>;
 
 const key = (value: unknown) => JSON.stringify(value);
 const same = (a: unknown, b: unknown) => key(a) === key(b);
@@ -104,7 +106,7 @@ function stylesForStep(styles: readonly DocumentCompositionStyle[], next: Prepar
 /** Called while the operation-local candidate and old lifetime ownership exist.
  * It refuses any transition this bounded representation cannot fully explain. @internal */
 export function capture_document_scoped_effect(before: PreparedDocumentScopedLibrary, next: PreparedDocumentScopedLibrary,
-  operation: DocumentGraphOp, styles: readonly DocumentCompositionStyle[], ordinal: number): DocumentScopedEffect {
+  operation: DocumentGraphOp, styles: readonly DocumentCompositionStyle[], ordinal: number, previousDigest?: string): DocumentScopedEffect {
   const a = borrow_document_scoped_library(before), b = borrow_document_scoped_library(next);
   const baseline = retained(a.scopes, operation);
   const survivors = new Set(next.scopes.occurrences.map(s => s.lifetime));
@@ -127,10 +129,11 @@ export function capture_document_scoped_effect(before: PreparedDocumentScopedLib
     if (old === undefined || !same(old.parent, scope.parent)) fail();
     collect(scope.bindings, old.bindings, scope.root);
   }
-  const result = { ordinal, before: fingerprint(a), after: fingerprint(b), graph: encode_scoped_effect_graph_operation(operation),
+  const result = { ordinal, before: previousDigest ?? fingerprint(a), after: fingerprint(b), graph: encode_scoped_effect_graph_operation(operation),
     retired: baseline.retired, removed: baseline.removed, created, added, styles: stylesForStep(styles, next) };
-  // Exercise the receiving semantics now, not against some later live state.
-  const verified = project_graph_companions(a, result, operation, b.root);
+  // The graph edit is already qualified. Check that its described companion
+  // changes account for the actual authority-owned resource state.
+  const verified = project_graph_companions(a, result, operation, b.root, baseline);
   if (!same(fingerprint_companions(verified), fingerprint_companions(b))) fail();
   return freeze(result);
 }
@@ -175,7 +178,7 @@ export function encode_document_scoped_effects(effects: readonly DocumentScopedE
   return JSON.stringify({ count: effects.length, after: effects.at(-1)?.after ?? null, effects });
 }
 /** Strict private producer validation; not receipt or replay authority. @internal */
-export function validate_document_scoped_effects(input: unknown, startOrdinal = 0): readonly DocumentScopedEffect[] {
+export function decode_document_scoped_effects(input: unknown, startOrdinal = 0): readonly DecodedScopedEffect[] {
   if (typeof input !== "string" || input.length > HOSTED_MAX_SNAPSHOT_BYTES) fail();
   const envelope = fields(JSON.parse(input), ["count", "after", "effects"]), items = array(envelope.effects);
   if (Object.is(envelope.count, -0) || envelope.count !== items.length || (items.length === 0 ? envelope.after !== null
@@ -185,7 +188,7 @@ export function validate_document_scoped_effects(input: unknown, startOrdinal = 
     const item = fields(value, ["ordinal", "before", "after", "graph", "retired", "removed", "created", "added", "styles"]);
     if (Object.is(item.ordinal, -0) || item.ordinal !== startOrdinal + ordinal || typeof item.graph !== "string" || typeof item.before !== "string"
       || typeof item.after !== "string" || !/^[a-f0-9]{64}$/.test(item.before) || !/^[a-f0-9]{64}$/.test(item.after)) fail();
-    decode_document_scoped_operation(item.graph);
+    const operation = decode_document_scoped_operation(item.graph);
     const styles = array(item.styles).map(value => {
       const style = fields(value, ["css", "subjects"]);
       const subjects = array(style.subjects).map(value => {
@@ -195,14 +198,13 @@ export function validate_document_scoped_effects(input: unknown, startOrdinal = 
       });
       return { css: decode_portable_document_stylesheet(style.css), subjects };
     });
-    return { ordinal: item.ordinal, before: item.before, after: item.after, graph: item.graph, retired: array(item.retired).map(occurrence),
-      removed: array(item.removed).map(bindingEffect), created: array(item.created).map(occurrence), added: array(item.added).map(bindingEffect), styles };
+    return { operation, effect: { ordinal: item.ordinal, before: item.before, after: item.after, graph: item.graph, retired: array(item.retired).map(occurrence),
+      removed: array(item.removed).map(bindingEffect), created: array(item.created).map(occurrence), added: array(item.added).map(bindingEffect), styles } };
   }));
 }
 
 function project_graph_companions(before: PortableDocumentScopedLibrary, effect: DocumentScopedEffect,
-  operation: DocumentGraphOp, root: PortableDocumentScopedLibrary["root"]): PortableDocumentScopedLibrary {
-  const baseline = retained(before.scopes, operation);
+  operation: DocumentGraphOp, root: PortableDocumentScopedLibrary["root"], baseline = retained(before.scopes, operation)): PortableDocumentScopedLibrary {
   if (!same(baseline.retired, effect.retired) || !same(baseline.removed, effect.removed)) fail();
   const prefix = operation.op === "replace-root" ? validate_document_path([]) : operation.op === "insert-content" || operation.op === "replace-content"
     ? validate_document_path([...operation.target.path, operation.index]) : undefined;
@@ -245,16 +247,14 @@ function project_graph_companions(before: PortableDocumentScopedLibrary, effect:
 /** Entire-batch preflight precedes the shared sparse issuer. No prefix is
  * returned/published on failure. This is an unpublished candidate computation,
  * not a transport receipt or cross-message replay/durability authority. @internal */
-export function replay_document_scoped_effects(before: PreparedDocumentScopedLibrary, input: unknown,
-  authority: DocumentScopedIdentityAuthority, validateRoot?: (root: PreparedDocumentScopedLibrary["root"]) => void, startOrdinal = 0): PreparedDocumentScopedLibrary {
+export function replay_document_scoped_effects(before: PreparedDocumentScopedLibrary, inputs: readonly DecodedScopedEffect[],
+  authority: DocumentScopedIdentityAuthority, previousDigest?: string, validateRoot?: (root: PreparedDocumentScopedLibrary["root"]) => void): PreparedDocumentScopedLibrary {
   authority.assertCurrent();
-  const effects = validate_document_scoped_effects(input, startOrdinal);
   let portable = borrow_document_scoped_library(before);
   let root = before.root, overlay = before.overlay;
-  let digest = effects.length === 0 ? undefined : fingerprint(portable);
-  const checked = effects.map(effect => {
+  let digest = inputs.length === 0 ? undefined : previousDigest ?? fingerprint(portable);
+  const checked = inputs.map(({ effect, operation }) => {
     if (digest !== effect.before) fail();
-    const operation = decode_document_scoped_operation(effect.graph);
     const sourceOverlay = overlay;
     const planned = operation.domain === "css" ? undefined : prepare_scoped_graph_operation({ root, overlay }, operation);
     if (operation.domain === "css") {
@@ -275,7 +275,7 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
   if (validateRoot !== undefined) validateRoot(clone_hson_graph_without_quids(portable.root));
   authority.assertCurrent();
   // Labels are excluded from issuance even when independently renamed on wire.
-  const foreign = new Set(effects.flatMap(effect => effect.styles.flatMap(style => style.subjects.map(s => s.name.slice(1)))));
+  const foreign = new Set(inputs.flatMap(({ effect }) => effect.styles.flatMap(style => style.subjects.map(s => s.name.slice(1)))));
   let current = before, changed = false;
   const identityEffects = [], steps = [];
   const replayedEffects: DocumentScopedEffect[] = [];
@@ -294,9 +294,8 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
         });
         return translate_document_css_identities(css, "inbound", { associations, assertCurrent: authority.assertCurrent }, true);
       });
-      const captured = capture_document_scoped_css_effect(current, next, local, effect.ordinal);
-      if (captured.before !== effect.before || captured.after !== effect.after) fail();
-      replayedEffects.push(captured);
+      const { graph, styles } = encode_local_css_operand(current, local);
+      replayedEffects.push(freeze({ ...effect, graph, styles }));
       changed ||= !portable_document_stylesheet_equal(current.stylesheet, next.stylesheet);
       current = next; authority.assertCurrent(); continue;
     }
@@ -324,13 +323,14 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
     }
     const context = { owner: current.owner, root: planned.root, overlay,
       issued: stage_livemap_identity_epoch(current.issued, livemap_document_identity_quids(current.overlay), livemap_document_identity_quids(overlay)) };
-    const retainedScopes = retain_document_scoped_operation(current, current.scopes, operation, context);
-    const materialized = materialize_document_scoped_record(context, retainedScopes, state.scopes, state.scopes.subjects.map(s => s.path), authority, foreign);
+    const retired = new Set(effect.retired.map(scope => key(scope.root)));
+    const surviving = current.scopes.occurrences.filter(scope => !retired.has(key(current.overlay.pathForQuid(scope.rootQuid))));
+    const materialized = materialize_document_scoped_record(context, surviving, state.scopes, state.scopes.subjects.map(s => s.path), authority, foreign);
     identityEffects.push(...localEffects, ...materialized.effects);
     const step = Object.freeze({ operation: localOperation, context: Object.freeze(materialized), scopes: materialized.scopes, styles: Object.freeze([]) });
     steps.push(step);
-    const next = { ...restore_document_scoped_library_styles({ ...materialized, identityEffects, steps, initialStyles: [],
-      changed: true, assertCurrent: authority.assertCurrent }, state), effects };
+    const next = restore_document_scoped_library_styles({ ...materialized, identityEffects, steps, initialStyles: [],
+      changed: true, assertCurrent: authority.assertCurrent }, state);
     changed ||= !canonical_graph_equal(current.root, next.root) || !livemap_document_identity_overlay_equal(current.overlay, next.overlay)
       || !document_scoped_quads_equal(current.scopes, next.scopes) || !portable_document_stylesheet_equal(current.stylesheet, next.stylesheet);
     current = next;
@@ -352,8 +352,7 @@ export function decode_document_scoped_operation(payload: string): DocumentGraph
 }
 
 /** @internal */
-export function capture_document_scoped_css_effect(before: PreparedDocumentScopedLibrary, next: PreparedDocumentScopedLibrary,
-  operation: LiveMapCssOp, ordinal: number): DocumentScopedEffect {
+function encode_local_css_operand(before: PreparedDocumentScopedLibrary, operation: LiveMapCssOp) {
   const styles: StyleEffect[] = [];
   const portable = map_scoped_css_operation(operation, css => {
     const subjects = document_css_subject_identities(css, "outbound").map(quid => {
@@ -366,8 +365,14 @@ export function capture_document_scoped_css_effect(before: PreparedDocumentScope
     }, true);
     styles.push({ css: translated, subjects }); return translated;
   });
+  return { portable, graph: JSON.stringify(portable), styles };
+}
+
+export function capture_document_scoped_css_effect(before: PreparedDocumentScopedLibrary, next: PreparedDocumentScopedLibrary,
+  operation: LiveMapCssOp, ordinal: number, previousDigest?: string): DocumentScopedEffect {
+  const { graph, styles, portable } = encode_local_css_operand(before, operation);
   const a = borrow_document_scoped_library(before), b = borrow_document_scoped_library(next);
-  const effect: DocumentScopedEffect = { ordinal, before: fingerprint(a), after: fingerprint(b), graph: JSON.stringify(portable),
+  const effect: DocumentScopedEffect = { ordinal, before: previousDigest ?? fingerprint(a), after: fingerprint(b), graph,
     retired: [], removed: [], created: [], added: [], styles };
   if (!same(fingerprint_companions(applyPortableCss(a, effect, portable)), fingerprint_companions(b))) fail();
   return freeze(effect);
@@ -410,13 +415,13 @@ export function describe_local_scoped_css_operation(before: PreparedDocumentScop
 
 /** @internal */
 export function prepare_document_scoped_css_operation(before: PreparedDocumentScopedLibrary, operation: LiveMapCssOp,
-  ordinal: number, captureEffect = true): PreparedDocumentScopedLibrary {
+  ordinal: number, captureEffect = true, previousDigest?: string): PreparedDocumentScopedLibrary {
   before.assertCurrent();
   const stylesheet = apply_portable_document_css_op(before.stylesheet, operation);
   const next = { ...before, stylesheet, steps: [], identityEffects: [], initialStyles: [],
     changed: !portable_document_stylesheet_equal(before.stylesheet, stylesheet) };
   return Object.freeze({ ...next, effects: captureEffect
-    ? Object.freeze([capture_document_scoped_css_effect(before, next, operation, ordinal)]) : undefined });
+    ? Object.freeze([capture_document_scoped_css_effect(before, next, operation, ordinal, previousDigest)]) : undefined });
 }
 
 /** Compare immutable effect evidence with its semantic operation before encoding.

@@ -6,7 +6,7 @@ import type { HsonNode } from "../../core/types.js";
 import type { DataLiveMapMode, LiveMapRootMode } from "../../types/livemap.types.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
 import { build_livemap_document_identity_overlay, type LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
-import { admit_owned_livemap_root } from "./livemap.node-admission.js";
+import { admit_owned_livemap_root, seal_livemap_graph } from "./livemap.node-admission.js";
 import { build_livemap_projected_identity_overlay, type LiveMapProjectedIdentityOverlay } from "./livemap.projected.identity.js";
 import { assert_document_special_tags } from "../../core/document-special-tags.js";
 import { data_root_shape } from "./livemap.data-installation.js";
@@ -17,29 +17,6 @@ export type PreparedLiveMapRoot = Readonly<{
   documentOverlay?: LiveMapDocumentIdentityOverlay;
   projectedOverlay?: LiveMapProjectedIdentityOverlay;
 }>;
-
-// Only owner-qualified roots can vouch for the immutability of their descendants.
-const sealedDocuments = new WeakSet<HsonNode>();
-export function is_sealed_document_graph(root: HsonNode): boolean {
-  return sealedDocuments.has(root);
-}
-
-/** Seal private canonical storage before it can be borrowed by multiple
- * Document versions. Admission creates mutable plain records. Shared children
- * of later path copies have already been sealed through this same boundary. */
-export function seal_document_graph(root: HsonNode): HsonNode {
-  const pending: object[] = [root];
-  while (pending.length) {
-    const value = pending.pop()!;
-    if (Object.isFrozen(value)) continue;
-    for (const child of Object.values(value)) {
-      if (child !== null && typeof child === "object") pending.push(child);
-    }
-    Object.freeze(value);
-  }
-  sealedDocuments.add(root);
-  return root;
-}
 
 /** Exactly capture/qualify raw storage before owner projection or identity. */
 export function prepare_livemap_root(input: HsonNode, family?: "data" | "document"): PreparedLiveMapRoot {
@@ -65,7 +42,7 @@ export function prepare_captured_livemap_root(captured: HsonNode, family?: "data
     const documentOverlay = build_livemap_document_identity_overlay(root, mode);
     classify_live_root_mode(root, family);
     return {
-      root: seal_document_graph(root),
+      root: seal_livemap_graph(root),
       mode,
       documentOverlay,
     };
@@ -84,6 +61,11 @@ export function classify_live_root_mode(root: HsonNode, family?: "data" | "docum
     throw new Error("LiveMap cannot own a malformed canonical Hson root.", { cause });
   }
 
+  return classify_invariant_live_root(root, family);
+}
+
+/** Classify a root whose graph invariants have already been checked. */
+export function classify_invariant_live_root(root: HsonNode, family?: "data" | "document"): LiveMapRootMode {
   const mode = classify_live_root_shape(root, family);
   if (family === "data" && mode === "document" || family === "document" && mode !== "document") {
     throw new Error(`LiveMap ${family} root has an incompatible semantic family.`);
