@@ -5,8 +5,6 @@ import { document_graph_operation } from "./helpers/document-library.mts";
 import { Hson, hsonLiveMap } from "../src/index.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 import { element, projected_element } from "./helpers/mirror-unit6.mts";
-import { _create_livetree_runtime_test_handle, _reflect_document_for_runtime_test } from "../src/_tests/diagnostics-internal.ts";
-
 
 const events = create_test_event_emitter("livemap.document-logical-traversal", undefined, import.meta.url);
 let checks = 0;
@@ -101,15 +99,6 @@ check("first empty-main insertion lowers through element content", () => {
   const map = hsonLiveMap.create({ page: { document: "<main/>", schema: Multi } });
   map.doc.must("page").at([1, 0]).asElement()!.insert(0, projected_element('<item/>'));
   assert.match(map.doc.must("page").render(), /<item/);
-});
-
-check("Mirror consumes first element content materialization", () => {
-  const page = registry('<main/>').doc.must("page");
-  const binding = _reflect_document_for_runtime_test(_create_livetree_runtime_test_handle(), page);
-  page.at([1, 0]).asElement()!.insert(0, projected_element('<item/>'));
-  assert.equal(binding.status, "active");
-  assert.equal(binding.sourceRevision, 1);
-  binding.dispose();
 });
 
 events.terminal("pass");

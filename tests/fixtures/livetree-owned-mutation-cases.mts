@@ -1,6 +1,6 @@
 import { hsonLiveTree } from "../../src/api/livetree/livetree.facade.ts";
 import { default_livetree_runtime } from "../../src/api/livetree/runtime/livetree-runtime.ts";
-import { create_linked_livetree_in_runtime } from "../../src/api/livetree/creation/create-livetree.ts";
+import { create_staged_livetree_in_runtime } from "../../src/api/livetree/creation/create-livetree.ts";
 import { create_livetree_runtime } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 import assert from "node:assert/strict";
 import { LiveTree } from "../../src/api/livetree/livetree.ts";
@@ -36,18 +36,17 @@ export function owned_mutation_cases(check: (name: string, run: () => void) => v
       assert.deepEqual(state(tree), before);
     } finally { tree.remove(); }
   });
-  check("overlapping selection keeps equal-markup linked occurrences distinct without issuing QUIDs", () => {
+  check("overlapping selection keeps equal-markup standalone occurrences distinct", () => {
     const runtime = create_livetree_runtime();
     const raw = n("main", n("_hson_elem", n("button"), n("button")));
-    const tree = create_linked_livetree_in_runtime(raw, runtime);
+    const tree = create_staged_livetree_in_runtime(raw, runtime);
     try {
-      const before = state(tree);
       const selected = tree.findAll(["button", { tag: "button" }, "button"]);
       assert.equal(selected.length, 2);
       assert.equal(subject_for_tree(selected.at(0)!), at(raw, 0, 0));
       assert.equal(subject_for_tree(selected.at(1)!), at(raw, 0, 1));
-      assert.deepEqual(state(tree), before);
-      assert.equal(runtime.issuedQuids.size, 0);
+      assert.notEqual(selected.at(0)!.quid, selected.at(1)!.quid);
+      assert.equal(runtime.issuedQuids.size, 2);
     } finally { tree.remove(); }
   });
   check("fresh source occurrences own independent subjects and all nested storage", () => {
@@ -101,15 +100,15 @@ export function owned_mutation_cases(check: (name: string, run: () => void) => v
       assert.equal(runtime.quidToNode.get(made[0]!.quid), subject_for_tree(made[0]!));
     } finally { host.remove(); }
   });
-  check("sparse linked moves and handle aliases preserve absence", () => {
+  check("standalone moves and handle aliases preserve exact identity", () => {
     const runtime = create_livetree_runtime(), raw = n("main", n("_hson_elem", n("p")));
-    const host = create_linked_livetree_in_runtime(raw, runtime), child = host.content.first()!;
-    const before = state(host); assert.equal(subject_for_tree(child).$_meta, undefined);
-    const emptyRoot = create_linked_livetree_in_runtime(n("_hson_root"), runtime);
+    const host = create_staged_livetree_in_runtime(raw, runtime), child = host.content.first()!;
+    const before = state(host), identity = child.quid;
+    const emptyRoot = create_staged_livetree_in_runtime(n("_hson_root"), runtime);
     assert.throws(() => host.append(emptyRoot)); assert.deepEqual(state(host), before);
     assert.deepEqual(subject_for_tree(emptyRoot).$_content, []); emptyRoot.remove();
     child.detach(); host.append(child);
-    assert.equal(subject_for_tree(child), at(raw, 0, 0)); assert.equal(subject_for_tree(child).$_meta, undefined);
+    assert.equal(subject_for_tree(child), at(raw, 0, 0)); assert.equal(child.quid, identity);
     assert.deepEqual([...runtime.issuedQuids], before.issued); assert.deepEqual([...runtime.quidToNode], before.claims);
     assert.equal(subject_for_tree(new LiveTree(child)), subject_for_tree(child)); host.remove();
   });
@@ -123,7 +122,7 @@ export function owned_mutation_cases(check: (name: string, run: () => void) => v
     assert.throws(() => append_branches_atomic(target, [host, branch])); assert.deepEqual(state(host), prior);
     target.remove(); host.remove();
     const receiver = new LiveTree(n("main")), local = new LiveTree(n("p"));
-    const foreign = create_linked_livetree_in_runtime(n("span"), create_livetree_runtime());
+    const foreign = create_staged_livetree_in_runtime(n("span"), create_livetree_runtime());
     subject_for_tree(local).$_content = [n("_hson_elem", subject_for_tree(foreign))];
     const localBefore = state(local), receiverBefore = state(receiver), foreignBefore = state(foreign);
     assert.throws(() => receiver.append(local));

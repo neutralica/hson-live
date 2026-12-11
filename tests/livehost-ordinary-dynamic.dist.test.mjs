@@ -13,6 +13,7 @@ import { hsonLiveMap } from "hson-live";
 import { internal_livemap_aggregate_authority } from "../dist/api/livemap/livemap.internal.js";
 import { locus_retirement_internal } from "../dist/api/locus/locus.retirement.internal.js";
 import { locus_map_internal } from "../dist/internal/governor-maps.js";
+import { application_hosting } from "../dist/internal/application-admission.js";
 import { assertRetired, runDynamicFixture, until } from "./fixtures/livehost-ordinary-dynamic.mjs";
 
 const tls = {
@@ -402,6 +403,52 @@ await test("ordinary registry shutdown drains exact admitted work before disposi
   } finally {
     release.resolve();
     await Promise.allSettled([pending]);
+    wire.close();
+    await fixture.dispose();
+  }
+});
+
+await test("shutdown rechecks action custody in the same turn before disposal", { timeout: 20_000 }, async () => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers(), late = Promise.withResolvers();
+  let first, firstTurn = true;
+  const fixture = await runDynamicFixture({
+    async beforeIncrement() {
+      if (!firstTurn) return;
+      firstTurn = false;
+      entered.resolve();
+      await release.promise;
+    },
+    beforeDispose(locus) {
+      first = application_hosting(fixture.app).invokeOnDocument(locus.doc.must("counter"), "INCREMENT");
+    },
+  });
+  const wire = await client(fixture);
+  let stop, closing;
+  try {
+    await wire.visit("/shared");
+    const { locus } = fixture.created.at(-1);
+    const page = locus.doc.must("counter");
+    let armed = false;
+    stop = locus.activity.onChange(snapshot => {
+      if (!armed || snapshot.actionCount !== 0 || snapshot.state === "disposed") return;
+      armed = false;
+      queueMicrotask(() => queueMicrotask(() => late.resolve(
+        application_hosting(fixture.app).invokeOnDocument(page, "INCREMENT"))));
+    });
+    const lateRejected = assert.rejects(late.promise, /disposed Locus authority/i);
+    closing = fixture.registry.dispose();
+    await entered.promise;
+    armed = true;
+    release.resolve();
+    assert.equal((await first).state, "succeeded");
+    await lateRejected;
+    await closing;
+    assert.equal(locus.activity.snapshot().state, "disposed");
+    assert.equal(fixture.runs.length, 1);
+  } finally {
+    release.resolve();
+    stop?.();
+    await Promise.allSettled([first, closing]);
     wire.close();
     await fixture.dispose();
   }

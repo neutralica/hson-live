@@ -1,13 +1,10 @@
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 // @hson-live-external-test
 import assert from "node:assert/strict";
 import { create_test_event_emitter } from "./test-events.mjs";
-import { element, path, projected_element, raw_node, mount, registry_for_document_library } from "./helpers/mirror-unit6.mts";
+import { element, path, projected_element, registry_for_document_library } from "./helpers/mirror-unit6.mts";
 import { acquire_document_identity } from "./helpers/livemap-identity-internal.mts";
 import { set_livemap_document_quid_candidate_source_for_tests } from "../src/api/livemap/livemap.document.registration.ts";
 import { livemap_identity_epoch_accounting } from "../src/api/livemap/livemap.identity-epoch.ts";
-import { _create_livetree_runtime_test_handle, _reflect_document_for_runtime_test } from "../src/_tests/diagnostics-internal.ts";
-import { get_el_for_node } from "../src/api/livetree/utils/node-map-helpers.ts";
 
 
 const events = create_test_event_emitter("livemap.document-same-quid-replacement-continuity", undefined, import.meta.url);

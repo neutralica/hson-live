@@ -3,7 +3,6 @@ import type { PortableAggregateSnapshot } from "../src/api/livemap/livemap.hoste
 import { open_test_ordinary_receiver, publish_test_stage, publish_test_writes, capture_current_test_snapshot, project_test_transition } from "./helpers/authority-current.mts";
 import { HsonSchema as SchemaHandle } from "../src/api/schema/hson-schema.js";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { echo_map_internal } from "../src/internal/governor-maps.js";
 import { authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
@@ -12,7 +11,7 @@ import { client_projection_map } from "./helpers/client-projection.mts";
 import { test_public_projection } from "./helpers/hosted-catalog.mts";
 // @hson-live-external-test
 import assert from "node:assert/strict";
-import { Hson, hsonLiveMap, hsonMirror, type HsonSchema } from "../src/index.ts";
+import { Hson, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggregate-replica.ts";
 import { make_echo_document_authority } from "../src/api/echo/echo.document-authority.ts";
@@ -112,11 +111,10 @@ function live_progress(snapshot: PortableAggregateSnapshot, prevRev: number) {
     registryDigest: projected_registry_digest(effective_for(make_livemap_client_composition_from_portable_aggregate_internal(snapshot))) });
 }
 
-await check("progress advances only managed authority position and Mirror bookkeeping", () => {
+await check("progress advances the managed authority position without replacing the verified root", () => {
   const { map, replica, aggregate, state, page, snapshot } = fixture();
-  const mirror = hsonMirror(page);
-  const treeRoot = retained_subject(mirror.tree);
-  const mirrorWork = mirror.diagnostics().updatesApplied;
+  const treeRoot = aggregate.currentReceivingDocument("page")?.document.root;
+  assert.ok(treeRoot);
   const beforeRoots = capture_current_test_snapshot(aggregate).libraries;
   const issued = aggregate.identityEpoch().issued();
   const beforeValue = state.snap(["value"]);
@@ -141,11 +139,8 @@ await check("progress advances only managed authority position and Mirror bookke
   assert.equal(state.snap(["value"]), beforeValue);
   assert.deepEqual(capture_current_test_snapshot(aggregate).libraries, beforeRoots);
   assert.equal(aggregate.identityEpoch().issued(), issued);
-  assert.equal(mirror.sourceRevision, 0);
-  assert.equal(retained_subject(mirror.tree), treeRoot);
-  assert.equal(mirror.diagnostics().updatesApplied, mirrorWork);
-  assert.equal(mirror.status, "active");
-  mirror.dispose();
+  assert.equal(aggregate.currentReceivingDocument("page")?.document.root, treeRoot);
+  assert.equal(page.rev, 0);
   replica.dispose();
 });
 
@@ -257,7 +252,6 @@ await check("Echo processes commit, consecutive progress, commit as one contiguo
   const state = map.data.must("state");
   const page = map.doc.must("page");
   if (!("snap" in state) || !("document" in page)) throw new Error("Expected hosted test Libraries.");
-  const mirror = hsonMirror(page);
   const id = JSON.parse(pair.serverSent.find((raw) => JSON.parse(raw).type === "recovery-caught-up")!).id;
   const origin = fresh_test_authority(authority);
   let commits = 0;
@@ -281,9 +275,7 @@ await check("Echo processes commit, consecutive progress, commit as one contiguo
   assert.equal(client.lastAppliedRev, 13);
   assert.equal(state.snap(["value"]), 2);
   assert.equal(commits, 2);
-  assert.equal(mirror.sourceRevision, 2);
-  assert.equal(mirror.status, "active");
-  mirror.dispose();
+  assert.equal(page.rev, 2);
   client.dispose();
   server.dispose();
 });
@@ -395,7 +387,6 @@ await check("Echo rejects authority traffic stamped for another projection seque
 
 await check("completionRev waits through ordered progress while local identity stays independent", async () => {
   const { map, replica, aggregate, page, snapshot } = fixture();
-  const mirror = hsonMirror(page);
   const documentAuthority = make_echo_document_authority(
     async () => Object.freeze({ accepted: true, completionRev: 2 }),
     () => replica.clientProjection()!.revision,
@@ -422,7 +413,10 @@ await check("completionRev waits through ordered progress while local identity s
   assert.equal(documentAuthority.pendingRevisionWaits(), 1);
   assert.equal(settled, false);
   replica.advanceHostedProgress(progress(snapshot, 0));
-  const quid = mirror.tree.find.byTag("main")!.quid;
+  const binding = aggregate.libraryBindings().find(entry => entry.name === "page");
+  assert.ok(binding);
+  const quid = "000000124";
+  aggregate.acquireLocalDocumentIdentity(binding.identity, validate_document_path([0, 0, 1, 0, 0]), quid);
   assert.equal(page.document.byQuid(quid)?.$_tag, "main");
   assert.equal(replica.clientProjection()?.revision, 1);
   assert.equal(map.rev, 0);
@@ -436,7 +430,6 @@ await check("completionRev waits through ordered progress while local identity s
   assert.equal(replica.clientProjection()?.revision, 2);
   assert.equal(map.rev, 0);
   assert.equal(page.document.byQuid(quid)?.$_tag, "main");
-  mirror.dispose();
   documentAuthority.dispose();
   replica.dispose();
 });

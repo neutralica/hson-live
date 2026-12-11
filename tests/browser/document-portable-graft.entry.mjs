@@ -7,7 +7,6 @@ import { lookup_document_quad_internal as lookup } from "../../src/api/livemap/l
 import { attach_portable_document } from "../../src/api/livetree/attach-document.ts";
 import { hsonLiveTree } from "../../src/api/livetree/livetree.facade.ts";
 import { get_node_for_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
-import { set_document_adoption_fault_hook_for_tests as fault } from "../../src/api/continuation/continuation.adopt.ts";
 import { set_livemap_quid_candidate_source_for_tests as allocator } from "../../src/api/livemap/livemap.quid-allocation.ts";
 import { runtime_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 import { DOCUMENT_CSS_ANCHOR } from "../../src/internal/browser-realization/document-css-anchors.ts";
@@ -19,7 +18,7 @@ const equal = (a, b, message) => assert(JSON.stringify(a) === JSON.stringify(b),
 function rejects(run, message) { let threw = false; try { run(); } catch { threw = true; } assert(threw, message); }
 const marker = '[data-hson-managed-document-css]';
 function visual(doc) {
-  const computed = element => { const style = doc.defaultView.getComputedStyle(element); return [style.color, style.borderTopWidth, style.paddingLeft, style.backgroundColor]; };
+  const computed = element => { if (element === null) return null; const style = doc.defaultView.getComputedStyle(element); return [style.color, style.borderTopWidth, style.paddingLeft, style.backgroundColor]; };
   return [computed(doc.documentElement), ...["first", "second", "first-child", "second-child", "anonymous-one", "anonymous-two", "unrelated", "ordinary"].map(id => computed(doc.getElementById(id)))];
 }
 async function page(html, libs) {
@@ -103,7 +102,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     for (const entry of f.correspondence.associations) {
       assert(!sourceQuids.includes(entry.quid), 'foreign payload never grants runtime identity');
       assert(f.aggregate.documentOverlay(f.library).quidAtPath(entry.path) === entry.quid, 'owner path correspondence');
-      assert(runtime_for_tree(continued.tree).quidToNode.has(entry.quid), 'existing runtime registry linked');
+      assert(runtime_for_tree(continued.currentRoot()).quidToNode.has(entry.quid), 'existing runtime registry linked');
       if (entry.disposition === 'disposable') assert(lookup(f.selected, entry.name) === undefined, 'disposable never authored');
       else assert(lookup(f.selected, entry.name)?.quid === entry.quid, 'authored name remains authored');
     }
@@ -130,17 +129,19 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
       selected.css.stylesheet('.ordinary{color:rgb(21,22,23)}');
     });
     assert(!f.doc.getElementById('second') && !lookup(f.selected, 'second'), 'removal retires correspondence');
-    assert(continued.mirror.status === 'active', 'Mirror remains active through lifecycle');
+    assert(continued.realization.status === 'active', 'Attachment remains active through lifecycle');
     const other = await page(html, libs), otherContinuation = other.run();
     const otherStyles = [...other.doc.querySelectorAll(marker)], otherTexts = otherStyles.map(style => style.textContent), otherVisual = visual(other.doc);
-    continued.disposeAttachment(); assert(continued.mirror.status === 'disposed', 'Mirror disposed');
-    assert(f.doc.querySelectorAll(marker).length === 0 && styles.every(style => !style.isConnected), 'disposal removes every owned managed carrier');
+    const staticVisual = visual(f.doc);
+    continued.disposeAttachment(); assert(continued.realization.status === 'disposed', 'Attachment disposed');
+    assert(f.doc.querySelectorAll(marker).length === 0, 'disposal ends stylesheet ownership');
+    equal(visual(f.doc), staticVisual, 'qualified adopted styling remains static');
     assert(authoredStyle.isConnected && authoredStyle.parentElement === f.doc.head && f.doc.querySelector('head style') === authoredStyle, 'original authored style remains mounted');
     equal(authoredStyle.textContent, authoredText, 'authored style text unchanged');
-    assert(otherContinuation.mirror.status === 'active' && otherStyles.length > 0 && otherStyles.every((style, index) => other.doc.querySelectorAll(marker)[index] === style), 'unrelated stylesheet owner and carriers remain active');
+    assert(otherContinuation.realization.status === 'active' && otherStyles.length > 0 && otherStyles.every((style, index) => other.doc.querySelectorAll(marker)[index] === style), 'unrelated stylesheet owner and carriers remain active');
     equal([...other.doc.querySelectorAll(marker)].map(style => style.textContent), otherTexts, 'unrelated owned stylesheet texts unchanged');
     equal(visual(other.doc), otherVisual, 'unrelated owner styling unchanged');
-    otherContinuation.dispose(); other.frame.remove();
+    otherContinuation.disposeAttachment(); other.frame.remove();
     f.frame.remove();
   });
   for (const kind of ['missing', 'extra', 'duplicate', 'wrong-path', 'malformed', 'unexpected-quid', 'mixed']) {
@@ -167,7 +168,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     unchanged(f, before, elements);
     f.frame.remove(); other.frame.remove();
   });
-  for (const kind of ['metadata', 'wrong-metadata', 'style', 'silent-style', 'carrier-removal', 'silent-removal', 'adoption']) await check(`${kind} native failure rolls back and permits safe retry`, async () => {
+  for (const kind of ['metadata', 'wrong-metadata', 'style', 'silent-style', 'carrier-removal', 'silent-removal']) await check(`${kind} native failure rolls back and permits safe retry`, async () => {
     const f = await page(html, libs), before = snapshot(f.root), elements = [...f.root.querySelectorAll('*')], computed = visual(f.doc);
     const style = f.doc.querySelector(marker), element = f.doc.getElementById('second-child');
     let once = false;
@@ -178,13 +179,12 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     if (kind === 'silent-style') Object.defineProperty(style.firstChild, 'nodeValue', { configurable:true, get() {return text.get.call(this);}, set(_value) {} });
     if (kind === 'carrier-removal') element.removeAttribute = function(name) { remove.call(this, name); if (!once && name === 'hson:quad') { once = true; throw Error('carrier removal fault'); } };
     if (kind === 'style') Object.defineProperty(style.firstChild, 'nodeValue', { configurable:true, get() {return text.get.call(this);}, set(value) { text.set.call(this,value); if (!once) { once=true; throw Error('style realization fault'); } } });
-    if (kind === 'adoption') fault(point => { if (point === 'after-links') throw Error('adoption fault'); });
     try { rejects(f.run, 'injected fault must reject'); }
-    finally { delete element.setAttribute; delete element.removeAttribute; delete style.firstChild.nodeValue; fault(undefined); }
+    finally { delete element.setAttribute; delete element.removeAttribute; delete style.firstChild.nodeValue; }
     unchanged(f, before, elements); equal(visual(f.doc), computed, 'rollback preserves usable styling');
     equal(f.selected.css.snapshot(), f.handoff.receivingCss.join("\n\n"), 'accepted CSS authority retained');
     f.correspondence.assertCurrent();
-    f.handoff.assertCurrent(); const retry = f.run(); equal(visual(f.doc), computed, 'retry styles preserved'); retry.dispose(); f.frame.remove();
+    f.handoff.assertCurrent(); const retry = f.run(); equal(visual(f.doc), computed, 'retry styles preserved'); retry.disposeAttachment(); f.frame.remove();
   });
   await check('two independent browser receivers keep separate anonymous identities and styles', async () => {
     const one = await page(html, libs), two = await page(html, libs);
@@ -194,7 +194,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     equal(visual(one.doc), visual(two.doc), 'independent equal styles');
     const oneAnonymous = one.doc.getElementById('anonymous-one'), twoAnonymous = two.doc.getElementById('anonymous-one');
     assert(oneAnonymous !== twoAnonymous && oneAnonymous.getAttribute('hson:quid') !== twoAnonymous.getAttribute('hson:quid'), 'separate anonymous subjects');
-    first.dispose(); second.dispose(); one.frame.remove(); two.frame.remove();
+    first.disposeAttachment(); second.disposeAttachment(); one.frame.remove(); two.frame.remove();
   });
   await check('final-only styled Parts graft synchronously and recur after live edits', async () => {
     const f = await page(composed.html, composed.libs), sections = [...f.doc.querySelectorAll('section')];
@@ -251,7 +251,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     rejects(() => again.selected.q('slot0').delete(), 'flattened stylesheet contributions require explicit target cleanup');
     assert(again.doc.getElementById('instance0') && again.doc.getElementById('instance1'), 'flat retirement rejection preserves original elements');
 
-    regraft.dispose();again.frame.remove();continued.disposeAttachment();f.frame.remove();
+    regraft.disposeAttachment();again.frame.remove();continued.disposeAttachment();f.frame.remove();
   });
   await check('native continuation admits and retires current scoped Parts without historical flat metadata', async () => {
     const map=hsonLiveMap.create({page:{document:'<html <head/> <body <section id="kept-one"/> <section id="kept-two"/>/>/>'}});
@@ -261,24 +261,24 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     const priorElements=[root,...root.querySelectorAll('*')],parent=[0,0,1,0];
     addParts(map,'runtimeParts',{x:{document:'<section hson:part id="runtime-part" <button id="runtime-button" "Runtime"/>/>',css:{'& button':{color:'rgb(90,91,92)'}}}});
     const runtimeConnector=hsonTransform.fromHson('<hson-part lib="runtimeParts" at="x"/>').toNode().$_content[0];
-    const namespace=runtime_for_tree(continued.tree),foreignRuntimeId='23456789a';
+    const namespace=runtime_for_tree(continued.currentRoot()),foreignRuntimeId='23456789a';
     namespace.issuedQuids.add(foreignRuntimeId);
     const beforeInsertion=capture_semantic_state(owner(map)),beforeDom=root.outerHTML;
     allocator(owner(map).identityEpoch().owner,()=>foreignRuntimeId);
     try { rejects(()=>selected.document.content.insert({kind:'path',path:parent},2,runtimeConnector),'runtime namespace exhaustion rejects before canonical publication'); }
     finally { allocator(owner(map).identityEpoch().owner,undefined); }
     equal(capture_semantic_state(owner(map)),beforeInsertion,'runtime collision leaves canonical graph CSS and identity unchanged');
-    assert(root.outerHTML===beforeDom&&continued.mirror.status==='active','runtime collision leaves retained DOM and Mirror active');
+    assert(root.outerHTML===beforeDom&&continued.realization.status==='active','runtime collision leaves retained DOM and Mirror active');
     selected.document.content.insert({kind:'path',path:parent},2,runtimeConnector);
     const runtimeRoot=doc.getElementById('runtime-part');
-    assert(runtimeRoot,`runtime reflection: ${continued.mirror.status}: ${continued.mirror.failure?.message}; cause ${continued.mirror.failure?.cause?.message}; canonical ${JSON.stringify(selected.root())}`);
+    assert(runtimeRoot,`runtime reflection: ${continued.realization.status}: ${continued.realization.failure?.message}; cause ${continued.realization.failure?.cause?.message}; canonical ${JSON.stringify(selected.root())}`);
     const runtimeId=runtimeRoot.getAttribute('hson:quid');
     assert(runtimeId&&doc.defaultView.getComputedStyle(doc.getElementById('runtime-button')).color==='rgb(90, 91, 92)','runtime connector admission and CSS realization are synchronous');
     assert(!doc.querySelector('hson-part')&&!JSON.stringify(selected.root()).includes('hson-part'),'runtime connector never publishes unresolved markup');
     priorElements.forEach(element=>assert(element.isConnected&&root.contains(element),'runtime admission retains existing Elements'));
     selected.document.content.remove({kind:'path',path:parent},2);
     assert(!doc.getElementById('runtime-part')&&!selected.css.snapshot().includes(runtimeId),'runtime occurrence and owned CSS retire together');
-    assert(continued.mirror.status==='active'&&doc.querySelectorAll('section').length===2,'runtime removal preserves native continuation');
+    assert(continued.realization.status==='active'&&doc.querySelectorAll('section').length===2,'runtime removal preserves native continuation');
     continued.disposeAttachment();frame.remove();
   });
   await check('ordinary carrier-free SSR uses the unchanged exact continuation path', async () => {
@@ -330,7 +330,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
       let accepted;
       try { accepted = replace(); } finally { delete head.insertBefore; }
       const button = doc.getElementById('live'), quid = button.getAttribute('hson:quid');
-      assert(accepted.changed && map.rev === 1 && publications === 1 && continued.mirror.status === 'active', 'one accepted graph/CSS revision');
+      assert(accepted.changed && map.rev === 1 && publications === 1 && continued.realization.status === 'active', 'one accepted graph/CSS revision');
       assert(quid && synchronous?.carrier === quid, 'carrier exists synchronously when managed style is placed');
       equal(synchronous.style,['rgb(10, 20, 30)','13px'],'synchronous first managed CSS paint');
       const anchor = button.getAttribute(DOCUMENT_CSS_ANCHOR);
@@ -356,7 +356,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
       }));
       assert(button.getAttribute('hson:quid') === quid, 'independent subject CSS retains carrier');
       map.batch(draft => draft.doc.must('page').css.stylesheet('body{margin:0}'));
-      assert(button.getAttribute('hson:quid') === null && button.getAttribute(DOCUMENT_CSS_ANCHOR) === null && doc.querySelectorAll('[hson\\:quid]').length === 0, 'last CSS demand removes identity and anchor from surviving Element');
+      assert(button.getAttribute('hson:quid') === quid && button.getAttribute(DOCUMENT_CSS_ANCHOR) === null, 'last CSS demand removes the anchor without retiring the surviving occurrence identity');
       equal(read(doc,button),['rgb(0, 0, 0)','6px'],'teardown restores native default styles');
       map.batch(draft => draft.doc.must('page').css.clearAll()); assert(!doc.querySelector(marker),'empty managed CSS removes style');
       // Reintroduce demand at index zero, then remove the new Part through the
@@ -368,7 +368,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
       if (staged) map.batch(draft => draft.doc.must('page').graph({domain:'graph',op:'remove-content',target:parent,index:0}));
       else selected.document.content.remove(parent,0);
       assert(!fresh.isConnected && !doc.querySelector(marker) && !selected.css.snapshot().includes(freshQuid), 'removal retires owned CSS and its native carrier');
-      assert(continued.mirror.status === 'active', 'supported mutations preserve active continuation');
+      assert(continued.realization.status === 'active', 'supported mutations preserve active continuation');
       off(); continued.disposeAttachment(); frame.remove();
     }
   });

@@ -5,7 +5,6 @@ import { placement_nodes } from "./lifecycle/mutation-qualification.js";
 
 import {
   admit_livetree_quid_graph,
-  admit_livetree_quid_graph_preserving_absence,
   ensure_quid,
   get_quid,
   register_supplied_livetree_quid,
@@ -67,9 +66,6 @@ import {
   inherit_tree_historic_root,
   historic_root_for_tree,
   default_livetree_runtime,
-  linked_livetree_construction_requested,
-  mark_linked_projection_subjects,
-  is_linked_projection_subject,
   requested_runtime_for_construction,
   runtime_for_node,
   runtime_for_tree,
@@ -177,7 +173,7 @@ function makeRef(node: HsonNode, tree: LiveTree): NodeRef {
   return new LiveTreeNodeRef(
     node,
     runtime_for_tree(tree),
-    document_binding_for_node(node) !== undefined || linked_livetree_construction_requested(node) || is_linked_projection_subject(node),
+    document_binding_for_node(node) !== undefined,
   );
 }
 
@@ -310,12 +306,8 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
         ?? default_livetree_runtime();
     assert_livetree_node_active(inputNode, "create a LiveTree handle");
     if (!inputIsHandle) placement_nodes([inputNode], "create a LiveTree owner");
-    const linkedConstruction = linked_livetree_construction_requested(inputNode) || is_linked_projection_subject(inputNode);
     if (STAGED_NODE_CONSTRUCTION.has(inputNode)) {
       bind_graph_runtime(inputNode, runtime);
-    } else if (linkedConstruction) {
-      admit_livetree_quid_graph_preserving_absence(inputNode, runtime);
-      mark_linked_projection_subjects(inputNode);
     } else if (document_binding_for_node(inputNode) !== undefined) {
       register_supplied_livetree_quid(inputNode, runtime);
     } else {
@@ -575,10 +567,6 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
   public get css(): CssTreeHandle {
     this.assertActive("access CSS");
     if (!this.cssApiInternal) {
-      const subject = active_subject_for_tree(this);
-      if (is_linked_projection_subject(subject) && document_binding_for_node(subject) === undefined) {
-        throw new LiveTreeLinkedIdentityRequiredError("CSS access on a stale linked binding");
-      }
       this.cssApiInternal = guard_api_surface(
         css_for_tree(this),
         () => this.assertActive("access CSS"),

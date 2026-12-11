@@ -91,18 +91,6 @@ export function bind_attached_tree_subject(tree: object, node: HsonNode, source?
 const SUBJECT_FOR_TREE = new WeakMap<object, HsonNode>();
 const HISTORIC_ROOT_FOR_TREE = new WeakMap<object, HsonNode>();
 const REQUESTED_CONSTRUCTION_RUNTIME = new WeakMap<HsonNode, LiveTreeRuntime>();
-const REQUESTED_LINKED_CONSTRUCTION = new WeakSet<HsonNode>();
-const LINKED_PROJECTION_SUBJECTS = new WeakSet<HsonNode>();
-
-/** Persist the no-mint projection policy of an authorized linked owner. @internal */
-export function mark_linked_projection_subjects(root: HsonNode): void {
-  for (const node of collect_runtime_graph(root)) LINKED_PROJECTION_SUBJECTS.add(node);
-}
-
-/** Projection policy only: this does not confer identity or root authority. @internal */
-export function is_linked_projection_subject(node: HsonNode): boolean {
-  return LINKED_PROJECTION_SUBJECTS.has(node);
-}
 const RUNTIME_FOR_DOCUMENT = new WeakMap<Document, LiveTreeRuntime>();
 
 function collect_runtime_graph(root: HsonNode): readonly HsonNode[] {
@@ -427,11 +415,6 @@ export function requested_runtime_for_construction(node: HsonNode): LiveTreeRunt
   return REQUESTED_CONSTRUCTION_RUNTIME.get(node);
 }
 
-/** Whether an internal document projection requested authority-preserving construction. @internal */
-export function linked_livetree_construction_requested(node: HsonNode): boolean {
-  return REQUESTED_LINKED_CONSTRUCTION.has(node);
-}
-
 /** Synchronous construction seam used by internal factories and diagnostics. @internal */
 export function with_livetree_construction_runtime<T>(
   node: HsonNode,
@@ -445,20 +428,5 @@ export function with_livetree_construction_runtime<T>(
   } finally {
     if (prior === undefined) REQUESTED_CONSTRUCTION_RUNTIME.delete(node);
     else REQUESTED_CONSTRUCTION_RUNTIME.set(node, prior);
-  }
-}
-
-/** Construct one LiveMap-linked handle without granting standalone mint authority. @internal */
-export function with_linked_livetree_construction_runtime<T>(
-  node: HsonNode,
-  runtime: LiveTreeRuntime,
-  construct: () => T,
-): T {
-  const wasLinked = REQUESTED_LINKED_CONSTRUCTION.has(node);
-  REQUESTED_LINKED_CONSTRUCTION.add(node);
-  try {
-    return with_livetree_construction_runtime(node, runtime, construct);
-  } finally {
-    if (!wasLinked) REQUESTED_LINKED_CONSTRUCTION.delete(node);
   }
 }

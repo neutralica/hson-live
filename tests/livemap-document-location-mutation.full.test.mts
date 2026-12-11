@@ -1,12 +1,9 @@
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 // @hson-live-external-test
 import assert from "node:assert/strict";
 import { document_graph_operation } from "./helpers/document-library.mts";
 import { Hson, hsonLiveMap } from "../src/index.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
-import { element, projected_element, raw_node } from "./helpers/mirror-unit6.mts";
-import { _create_livetree_runtime_test_handle, _reflect_document_for_runtime_test } from "../src/_tests/diagnostics-internal.ts";
-
+import { element, projected_element } from "./helpers/mirror-unit6.mts";
 
 const events = create_test_event_emitter("livemap.document-location-mutation", undefined, import.meta.url);
 let checks = 0;
@@ -90,16 +87,6 @@ check("missing location and document root cannot be deleted", () => {
   assert.throws(() => map.at([1, 0, 99]).delete());
   assert.throws(() => map.at([]).delete());
   assert.deepEqual({ root: map.root(), rev: map.rev }, before);
-});
-
-check("Mirror consumes location replacement and deletion", () => {
-  const map = fixture();
-  const binding = _reflect_document_for_runtime_test(_create_livetree_runtime_test_handle(), map);
-  map.at([1, 0, 0]).replace(projected_element('<item id="new"/>'));
-  assert.equal(raw_node(retained_subject(binding.tree), [0, 0]).$_attrs?.id, "new");
-  map.at([1, 0, 0]).delete();
-  assert.equal(raw_node(retained_subject(binding.tree), [0, 0]).$_attrs?.id, "b");
-  binding.dispose();
 });
 
 check("proxy paths share selected library locations", () => {

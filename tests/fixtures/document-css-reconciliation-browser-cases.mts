@@ -235,7 +235,7 @@ export async function document_css_reentrancy_browser_cases(): Promise<{ name: s
       checks.push({ name: `attachment retries ${after ? 'post' : 'pre'}-removal disposal fault without acceptance`, pass: true });
     } finally { fault.restore(); f.tree.disposeAttachment(); f.frame.remove(); }
   }
-  for (const startup of [true, false]) {
+  for (const kind of ['startup', 'refusal', 'placement'] as const) {
     const locus = hsonLiveMap.locus.create({
       page: { document: '<button @:target class="target"/>', access: 'shared' },
       keep: { json: 'kept', access: 'shared' },
@@ -253,7 +253,7 @@ export async function document_css_reentrancy_browser_cases(): Promise<{ name: s
     const root = doc.documentElement, button = doc.querySelector('button')!;
     const retire = () => reconcile_client_projection_snapshot_internal(client, manager, reduced);
     try {
-      if (startup) {
+      if (kind === 'startup') {
         const set = button.setAttribute;
         let fired = false;
         button.setAttribute = function(name, value) {
@@ -266,18 +266,36 @@ export async function document_css_reentrancy_browser_cases(): Promise<{ name: s
         const tree = hsonLiveTree.attach(page, { adopt: root }), remove = root.removeChild;
         let fired = false;
         root.removeChild = function<T extends Node>(node: T): T {
-          if (node === doc.body && !fired) { fired = true; throw Error('Injected withdrawal refusal.'); }
-          return remove.call(this, node) as T;
+          if (kind === 'refusal' && node === doc.body && !fired) {
+            fired = true;
+            throw Error('Injected withdrawal refusal.');
+          }
+          const removed = remove.call(this, node) as T;
+          if (kind === 'placement' && !fired) {
+            fired = true;
+            doc.removeChild(root);
+          }
+          return removed;
         };
         try {
           retire();
-          assert(fired && button.isConnected && root.style.display === 'none', 'Partial withdrawal left granted material visible.');
+          if (kind === 'placement') {
+            assert(fired && root.parentNode === null && root.contains(button), 'A stale withdrawal removed a later child after root custody changed.');
+            doc.appendChild(root);
+          } else {
+            assert(fired && button.isConnected && root.style.display === 'none', 'Partial withdrawal left granted material visible.');
+          }
           tree.disposeAttachment();
           assert(!button.isConnected && tree.realization?.status === 'disposed', 'Known withdrawal could not complete on retry.');
         } finally { Reflect.deleteProperty(root, 'removeChild'); tree.disposeAttachment(); }
       }
       assert(client.data.must('keep').at([]).snap() === 'kept', 'Withdrawal changed an independent Library.');
-      checks.push({ name: startup ? 'withdrawal during local adoption prevents startup restoration' : 'local partial withdrawal is concealed until native release retries', pass: true });
+      const names = {
+        startup: 'withdrawal during local adoption prevents startup restoration',
+        refusal: 'local partial withdrawal is concealed until native release retries',
+        placement: 'withdrawal rechecks root custody between native removals',
+      };
+      checks.push({ name: names[kind], pass: true });
     } finally { authority.releaseManagement(manager); frame.remove(); locus.dispose(); }
   }
   return checks;

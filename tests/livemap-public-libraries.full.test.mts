@@ -1,9 +1,9 @@
 import { document_hson_value } from "./helpers/document-hson-value.mts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
-import { create_locus_fixture, authority_definitions_from_catalog_fixture, authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
+import { create_locus_fixture, authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { test_application_catalog } from "./helpers/hosted-catalog.mts";
 import assert from "node:assert/strict";
-import { Hson, hsonMirror, hsonLiveMap, type HsonSchema } from "../src/index.ts";
+import { Hson, hsonLiveMap, type HsonSchema } from "../src/index.ts";
 import { install_libraries_snapshot, validate_document_path, type LiveMapCommit } from "../src/api/livemap/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { livemap_identity_epoch_accounting } from "../src/api/livemap/livemap.identity-epoch.ts";
@@ -316,73 +316,6 @@ await check("named document locations keep relative content operations in their 
   assert.deepEqual([page.rev, page.root().$_tag], [1, "_hson_root"]);
 });
 
-await check("Mirror binds one selected document Library and advances through unrelated global revisions", () => {
-  const map = create_map();
-  const page = map.doc.must("page");
-  const binding = hsonMirror(page);
-  map.data.must("state").at(["count"]).set(2);
-  assert.equal(binding.status, "active");
-  assert.equal(binding.sourceRevision, 1);
-  assert.equal(binding.diagnostics().updatesApplied, 0);
-  assert.equal(binding.diagnostics().incrementalCorrespondenceUpdates, 0);
-  const commit = page.at([1, 0]).asElement()!.attrs.set("title", "reflected");
-  assert.equal(commit.rev, 2);
-  assert.equal(binding.sourceRevision, 2);
-  assert.equal(binding.tree.find.must.byTag("main").attrs.get("title"), "reflected");
-  assert.equal(binding.diagnostics().updatesApplied, 1);
-  binding.dispose();
-});
-
-await check("one aggregate page plus data commit advances Mirror once and applies only page structure", () => {
-  const map = create_map();
-  const page = map.doc.must("page");
-  const binding = hsonMirror(page);
-  const aggregate = internal_livemap_aggregate_authority(map);
-  const [state,, pageLibrary] = aggregate.libraries();
-  if (state === undefined || pageLibrary === undefined) throw new Error("Expected named library registry");
-  const commit = aggregate.commit([
-    { target: aggregate.target(state, ["count"]), kind: "set", value: 2 },
-    {
-      target: aggregate.target(pageLibrary, [0]),
-      kind: "graph",
-      operation: {
-        domain: "graph",
-        op: "set-attr",
-        target: { kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) },
-        name: "title",
-        value: "aggregate",
-      },
-    },
-  ]);
-  assert.deepEqual([commit.prevRev, commit.rev], [0, 1]);
-  assert.deepEqual(commit.operations.map((operation) => operation.target.library), [state, pageLibrary]);
-  assert.equal(binding.sourceRevision, 1);
-  assert.equal(binding.tree.find.must.byTag("main").attrs.get("title"), "aggregate");
-  assert.equal(map.data.must("state").snap(["count"]), 2);
-  binding.dispose();
-});
-
-await check("tree-originated selected-document mutation crosses the same Schema boundary", () => {
-  const map = create_map();
-  const page = map.doc.must("page");
-  const binding = hsonMirror(page);
-  const tree = binding.tree.find.must.byTag("main");
-  tree.attrs.set("title", "from-tree");
-  assert.equal(page.at([1, 0]).asElement()!.attrs.get("title"), "from-tree");
-  assert.equal(binding.sourceRevision, 1);
-  const quid = tree.quid;
-  assert.equal(page.document.byQuid(quid)?.$_tag, "main");
-  assert.equal(binding.sourceRevision, 1);
-  const beforeFailure = livemap_identity_epoch_accounting(page);
-  const before = page.root();
-  assert.throws(() => page.at([1, 0]).asElement()!.insert(0, "forbidden"), /schema/i);
-  assert.deepEqual(page.root(), before);
-  assert.equal(map.rev, 1);
-  assert.equal(binding.sourceRevision, 1);
-  assert.deepEqual(livemap_identity_epoch_accounting(page), beforeFailure);
-  binding.dispose();
-});
-
 await check("named document QUID lookup remains library-local while active QUIDs remain map-wide", () => {
   const Q1 = "000009001";
   const Q2 = "000009002";
@@ -402,24 +335,6 @@ await check("named document QUID lookup remains library-local while active QUIDs
     page: { document: parse_hson_exact_runtime(`<html <head/> <body <main @${Q1}/>/>/>`, { allowTopLevelDocumentText: true }), schema: PageSchema },
     modal: { document: parse_hson_exact_runtime(`<html <head/> <body <main @${Q1}/>/>/>`, { allowTopLevelDocumentText: true }), schema: PageSchema },
   }), /collision/i);
-});
-
-await check("one selected document binding is exclusive while separate named documents bind independently", () => {
-  const map = hsonLiveMap.create({
-    page: { document: "<main/>", schema: PageSchema },
-    modal: { document: "<main/>", schema: PageSchema },
-  });
-  const page = map.doc.must("page");
-  const modal = map.doc.must("modal");
-  const pageBinding = hsonMirror(page);
-  assert.throws(() => hsonMirror(map.doc.must("page")), /already has an active/i);
-  const modalBinding = hsonMirror(modal);
-  page.at([1, 0]).asElement()!.attrs.set("title", "page-only");
-  assert.equal(pageBinding.tree.find.must.byTag("main").attrs.get("title"), "page-only");
-  assert.equal(modalBinding.tree.find.must.byTag("main").attrs.get("title"), undefined);
-  assert.equal(modalBinding.sourceRevision, 1);
-  pageBinding.dispose();
-  modalBinding.dispose();
 });
 
 await check("aggregate document writes reject accidental cross-library QUID transfer", () => {

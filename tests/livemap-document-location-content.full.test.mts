@@ -3,12 +3,10 @@ import { document_hson_value } from "./helpers/document-hson-value.mts";
 import assert from "node:assert/strict";
 import { document_graph_operation } from "./helpers/document-library.mts";
 import { Hson, hsonLiveMap } from "../src/index.ts";
-import { _create_livetree_runtime_test_handle, _reflect_document_for_runtime_test } from "../src/_tests/diagnostics-internal.ts";
 import { LiveMapDocumentMutationError } from "../src/api/livemap/livemap.error.ts";
 import type { HsonNode, ReadonlyHsonNode } from "../src/core/types.ts";
 import type { LiveMapDocumentRequestTarget } from "../src/types/livemap.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
-
 
 const events = create_test_event_emitter("livemap.document-location-content", undefined, import.meta.url);
 let checks = 0;
@@ -110,14 +108,6 @@ check("location move restores without special cases", () => {
   source.doc.must("page").at([1, 0]).asElement()!.move(0, 1);
   receiver.restore(source.capture());
   assert.deepEqual(receiver.doc.must("page").root(), source.doc.must("page").root());
-});
-check("Mirror consumes selected document location commits", () => {
-  const map = registry('<main <item id="a"/>/>');
-  const page = map.doc.must("page");
-  const binding = _reflect_document_for_runtime_test(_create_livetree_runtime_test_handle(), page);
-  page.at([1, 0]).asElement()!.insert(1, item("b"));
-  assert.deepEqual(ids(binding.tree.node), ["a", "b"]);
-  binding.dispose();
 });
 check("acquiring content capabilities does not mint QUIDs", () => {
   const map = registry('<main <item id="a"/>/>');

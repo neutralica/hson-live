@@ -2,7 +2,7 @@ import { retained_historic_root } from "./helpers/retained-livetree-subject.mts"
 // @hson-live-external-test
 import assert from "node:assert/strict";
 import type { HsonNode } from "../src/core/types.ts";
-import { create_linked_livetree_in_runtime, create_livetree } from "../src/api/livetree/creation/create-livetree.ts";
+import { create_staged_livetree_in_runtime, create_livetree } from "../src/api/livetree/creation/create-livetree.ts";
 import { link_node_to_el } from "../src/api/livetree/utils/node-map-helpers.ts";
 import {
   disposables_drain_for_subjects,
@@ -99,7 +99,7 @@ function attach(node: HsonNode): RuntimeElement {
 
 await check("QUID-free standalone listeners work, dispose manually, and clean terminally", () => {
   const node: HsonNode = { $_tag: "button", $_content: [] };
-  const tree = create_linked_livetree_in_runtime(node, create_livetree_runtime());
+  const tree = create_staged_livetree_in_runtime(node, create_livetree_runtime());
   const target = attach(node);
   let calls = 0;
   const first = tree.listen.onClick(() => { calls += 1; });
@@ -178,7 +178,7 @@ await check("standalone empty retires all descendants without retiring an indepe
 await check("exact-subject terminal draining reaches a fixed point after isolated failure", () => {
   const node: HsonNode = { $_tag: "main", $_content: [] };
   const runtime = create_livetree_runtime();
-  const tree = create_linked_livetree_in_runtime(node, runtime);
+  const tree = create_staged_livetree_in_runtime(node, runtime);
   const calls = { initial: 0, reentrant: 0, throwing: 0, following: 0 };
   const warnings: unknown[][] = [];
   const priorWarn = console.warn;

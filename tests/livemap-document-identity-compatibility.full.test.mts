@@ -1,19 +1,11 @@
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { capture_internal_document } from "./helpers/document-capture.mts";
 // @hson-live-external-test
 import assert from "node:assert/strict";
 import { create_test_event_emitter } from "./test-events.mjs";
-import { element, mount, raw_node, registry_for_document_library } from "./helpers/mirror-unit6.mts";
+import { element, raw_node, registry_for_document_library } from "./helpers/mirror-unit6.mts";
 import { acquire_document_identity } from "./helpers/livemap-identity-internal.mts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { Hson, hsonLiveMap } from "../src/index.ts";
-import {
-  _create_livetree_runtime_test_handle,
-  _dispose_livetree_runtime_test_handle,
-  _livetree_runtime_test_claim_count,
-  _lookup_livetree_runtime_test_node,
-  _reflect_document_for_runtime_test,
-} from "../src/_tests/diagnostics-internal.ts";
 import {
   livemap_document_identity_overlay_for,
 } from "../src/api/livemap/livemap.document.identity.ts";
@@ -201,79 +193,6 @@ check("durable epoch replacement fences stale raw bytes from old handles", () =>
   registry_for_document_library(map).restore(registry_for_document_library(element(`<main @${Q1}/>`)).capture());
   assert.equal(map.document.byQuid(Q1), undefined);
   assert.equal(handle.active, false);
-});
-
-check("reflected construction remains QUID-free before explicit demand", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element(`<main/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  assert.equal(binding.tree.node.$_meta?.quid, undefined);
-  assert.equal(_livetree_runtime_test_claim_count(runtime), 0);
-  binding.dispose();
-  binding.tree.remove();
-  _dispose_livetree_runtime_test_handle(runtime);
-});
-
-check("internal acquisition coordinates with an active Reflection participant", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element(`<main/>`);
-  set_livemap_document_quid_candidate_source_for_tests(map.document, () => Q1);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  const handle = acquire_document_identity(map.document, target());
-  const projected = raw_node(retained_subject(binding.tree), []);
-  if (projected === undefined || projected === null || typeof projected !== "object") throw new Error("missing projected element");
-  assert.equal(handle.snap()?.$_meta?.quid, Q1);
-  assert.equal(projected.$_meta?.quid, Q1);
-  binding.dispose();
-  binding.tree.remove();
-  _dispose_livetree_runtime_test_handle(runtime);
-});
-
-check("reflected acquisition preserves the exact projected node and DOM", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element(`<main/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  const projected = raw_node(retained_subject(binding.tree), []);
-  if (projected === undefined || projected === null || typeof projected !== "object") throw new Error("missing projected element");
-  const dom = mount(projected);
-  const quid = acquire_document_identity(map.document, target()).snap()?.$_meta?.quid;
-  assert.equal(raw_node(retained_subject(binding.tree), []), projected);
-  assert.equal(mount(retained_subject(binding.tree)), dom);
-  assert.equal(dom.getAttribute("hson:quid"), quid);
-  binding.dispose();
-  binding.tree.remove();
-  _dispose_livetree_runtime_test_handle(runtime);
-});
-
-check("reflected acquisition installs one protected runtime claim", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element(`<main/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  const quid = acquire_document_identity(map.document, target()).snap()?.$_meta?.quid;
-  const projected = raw_node(retained_subject(binding.tree), []);
-  if (projected === undefined || projected === null || typeof projected !== "object") throw new Error("missing projected element");
-  assert.equal(_livetree_runtime_test_claim_count(runtime), 1);
-  assert.equal(_lookup_livetree_runtime_test_node(runtime, quid!), projected);
-  binding.dispose();
-  binding.tree.remove();
-  _dispose_livetree_runtime_test_handle(runtime);
-});
-
-check("existing reflected canonical identity is reused without a commit", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element(`<main @${Q1}/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  let events = 0;
-  map.commits.observe(() => events += 1);
-  const handle = acquire_document_identity(map.document, target());
-  const projected = raw_node(retained_subject(binding.tree), []);
-  if (projected === undefined || projected === null || typeof projected !== "object") throw new Error("missing projected element");
-  assert.equal(handle.snap()?.$_meta?.quid, Q1);
-  assert.equal(projected.$_meta?.quid, Q1);
-  assert.equal(events, 0);
-  binding.dispose();
-  binding.tree.remove();
-  _dispose_livetree_runtime_test_handle(runtime);
 });
 
 check("raw QUID strings remain diagnostic rather than application identity", () => {

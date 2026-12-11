@@ -1,14 +1,10 @@
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 // @hson-live-external-test
-import { body_root } from "./helpers/document-library.mts";
 import assert from "node:assert/strict";
 import { document_graph_operation } from "./helpers/document-library.mts";
 import { Hson, hsonLiveMap } from "../src/index.ts";
-import { _create_livetree_runtime_test_handle, _reflect_document_for_runtime_test } from "../src/_tests/diagnostics-internal.ts";
 import { LiveMapDocumentAttributeNotFoundError, LiveMapDocumentMutationError } from "../src/api/livemap/livemap.error.ts";
 import type { LiveMapDocumentLibrary, LiveMapDocumentRequestTarget } from "../src/types/livemap.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
-
 
 const testEvents = create_test_event_emitter("livemap.document-location-attrs", undefined, import.meta.url);
 let checks = 0;
@@ -71,7 +67,6 @@ check("every attrs write exactly equals the document API", () => {
 });
 check("proxy escape exposes the identical attrs capability", () => { const map = element(`<main <button/>/>`); assert.equal(map.proxy([1, 0, 0]).$_, map.at([1, 0, 0])); map.proxy([1, 0, 0]).$_.asElement()!.attrs.set("id", "submit"); assert.equal(map.at([1, 0, 0]).asElement()!.attrs.get("id"), "submit"); });
 check("attrs commits restore without special cases", () => { const source = registry(`<main/>`); const receiver = registry(`<main/>`); source.doc.must("page").at([1, 0]).asElement()!.attrs.replace({ class: "ready", title: "Hello" }); receiver.restore(source.capture()); assert.deepEqual(receiver.doc.must("page").root(), source.doc.must("page").root()); });
-check("Reflection consumes location attrs commits", () => { const map = element(`<main/>`); const binding = _reflect_document_for_runtime_test(_create_livetree_runtime_test_handle(), map); map.at([1, 0]).asElement()!.attrs.set("title", "Hello"); const main = body_root(retained_subject(binding.tree)); assert.equal(typeof main === "object" && main !== null ? main.$_attrs?.title : undefined, "Hello"); binding.dispose(); });
 check("attrs never extend the logical coordinate", () => { const map = element(`<main <button/>/>`); const location = map.at([1, 0, 0]); const before = location.path(); location.asElement()!.attrs.set("id", "submit"); assert.deepEqual(location.path(), before); assert.equal(location, map.at([1, 0, 0])); });
 check("attrs capability acquisition is frozen and non-minting", () => { const map = element(`<main/>`); const attrs = map.at([1, 0]).asElement()!.attrs; assert.equal(Object.isFrozen(attrs), true); assert.equal(JSON.stringify(map.root()).includes("quid"), false); assert.equal(map.rev, 0); });
 check("attrs vocabulary has no synonyms or structural traversal", () => { const attrs = element(`<main/>`).at([1, 0]).asElement()!.attrs; assert.deepEqual(Object.keys(attrs).sort(), ["clear", "drop", "dropMany", "get", "has", "keys", "must", "replace", "set", "setMany"].sort()); assert.equal("delete" in attrs, false); assert.equal("at" in attrs, false); });

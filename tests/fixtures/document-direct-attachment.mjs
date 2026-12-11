@@ -1,6 +1,8 @@
 import { hsonLiveMap, hsonLiveTree, LiveTree } from "../../src/index.ts";
 
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
+import { runtime_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
+import { get_node_for_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
@@ -18,6 +20,22 @@ export function exerciseDirectAttachment() {
   button.disposeAttachment();
   alias.disposeAttachment();
   assert(button.realization === undefined && alias.realization === undefined && detached.realization.status === "active", "An alias obtained disposal authority.");
+  const activeRuntime = runtime_for_tree(button), nativeSubject = button.dom.must.el();
+  const priorClaims = activeRuntime.issuedQuids.size;
+  let semanticPublications = 0;
+  const stopObserving = detachedPage.commits.observe(() => semanticPublications++);
+  let clicks = 0;
+  button.listen.onClick(() => clicks++);
+  assert(activeRuntime.issuedQuids.size === priorClaims && !nativeSubject.hasAttribute("hson:quid"),
+    "An observation or native listener minted a canonical identity.");
+  const quid = button.quid;
+  assert(button.quid === quid && activeRuntime.issuedQuids.size === priorClaims + 1 && semanticPublications === 0
+    && nativeSubject.getAttribute("hson:quid") === quid
+    && activeRuntime.quidToNode.get(quid) === get_node_for_el(nativeSubject),
+    "Sparse acquisition did not preserve exact native correspondence without a semantic publication.");
+  nativeSubject.click();
+  assert(clicks === 1, "Identity demand lost a listener on the same native subject.");
+  stopObserving();
   button.attrs.set("title", "Accepted");
   assert(detachedPage.hson().includes("Accepted") && button.dom.must.el().title === "Accepted", "Local linked edit did not publish.");
   const independent = button.cloneBranch();

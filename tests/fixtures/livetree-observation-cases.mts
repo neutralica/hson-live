@@ -4,7 +4,7 @@ import type { HsonNode, ReadonlyHsonNode } from "../../src/core/types.ts";
 import { observe_exact_hson_graph } from "../../src/internal/exact-node-qualification.ts";
 import { read_transform_error_details } from "../../src/core/errors.ts";
 import { serialize_hson } from "../../src/api/transform/serializers/serialize-hson.ts";
-import { create_linked_livetree_in_runtime } from "../../src/api/livetree/creation/create-livetree.ts";
+import { create_staged_livetree_in_runtime } from "../../src/api/livetree/creation/create-livetree.ts";
 import { create_livetree_runtime, runtime_for_tree, runtime_for_node, subject_for_tree, historic_root_for_tree, bind_tree_historic_root, inherit_tree_historic_root } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 
 import { is_livetree_node_disposed } from "../../src/api/livetree/livetree-state.ts";
@@ -132,9 +132,9 @@ export function observation_cases(check: (name: string, run: () => void) => void
     assert.equal(subject_for_tree(branch).$_tag, "span", "historical access survives retirement");
   });
   check("sparse linked observation neither acquires nor claims identity", () => {
-    const runtime = create_livetree_runtime(), source = n("span"), tree = create_linked_livetree_in_runtime(source, runtime);
+    const runtime = create_livetree_runtime(), source = n("span"), tree = create_staged_livetree_in_runtime(source, runtime);
     assert.equal(subject_for_tree(tree), source);
-    const alias = create_linked_livetree_in_runtime(source, runtime);
+    const alias = create_staged_livetree_in_runtime(source, runtime);
     assert.equal(subject_for_tree(alias), source); assert.equal(historic_root_for_tree(alias), source);
     for (const view of [tree.node, alias.node, tree.hostRootNode()]) {
       assert.equal(Object.hasOwn(view, "$_meta"), false); protectedCopy(source, view);
@@ -146,7 +146,7 @@ export function observation_cases(check: (name: string, run: () => void) => void
     const branch = parent.find.must.byTag("span"), root = historic_root_for_tree(branch);
     const runtime = runtime_for_tree(parent), old = parent.hostRootNode();
     const foreignRuntime = create_livetree_runtime();
-    const foreign = create_linked_livetree_in_runtime(n("aside"), foreignRuntime);
+    const foreign = create_staged_livetree_in_runtime(n("aside"), foreignRuntime);
     let semanticCalls = 0;
     const proxy = new Proxy(structuredClone(old), { get(target, key, receiver) {
       semanticCalls++; return Reflect.get(target, key, receiver);
@@ -191,14 +191,14 @@ export function observation_cases(check: (name: string, run: () => void) => void
   check("sparse linked structural ROOT handoffs prove ownership without QUID registration", () => {
     const runtime = create_livetree_runtime(), span = n("span");
     const source = n("_hson_root", n("_hson_elem", n("main", n("_hson_elem", span))));
-    const parent = create_linked_livetree_in_runtime(source, runtime);
-    const branch = create_linked_livetree_in_runtime(span, runtime);
+    const parent = create_staged_livetree_in_runtime(source, runtime);
+    const branch = create_staged_livetree_in_runtime(span, runtime);
     try {
       assert.equal(runtime_for_node(source), runtime); assert.equal(runtime_for_node(span), runtime);
       assert.equal(runtime.quidToNode.size, 0); assert.equal(runtime.issuedQuids.size, 0);
       assert.equal(branch.adoptRoots(source), branch);
       assert.equal(historic_root_for_tree(branch), source);
-      const alias = create_linked_livetree_in_runtime(span, runtime).adoptRoots(source);
+      const alias = create_staged_livetree_in_runtime(span, runtime).adoptRoots(source);
       assert.equal(subject_for_tree(alias), span); assert.equal(historic_root_for_tree(alias), source);
       assert.equal(branch.hostRootNode().$_tag, "_hson_root");
       assert.equal(source.$_meta, undefined); assert.equal(span.$_meta, undefined);
@@ -271,7 +271,7 @@ export function observation_cases(check: (name: string, run: () => void) => void
   });
   check("historic inheritance rejects forged, disposed and foreign handles atomically", () => {
     const tree = new LiveTree(n("p")), root = historic_root_for_tree(tree), runtime = runtime_for_tree(tree);
-    const foreign = create_linked_livetree_in_runtime(n("aside"), create_livetree_runtime());
+    const foreign = create_staged_livetree_in_runtime(n("aside"), create_livetree_runtime());
     const disposed = new LiveTree(n("span")); disposed.remove();
     let calls = 0;
     const forged = Object.create(LiveTree.prototype);
@@ -298,14 +298,14 @@ export function observation_cases(check: (name: string, run: () => void) => void
   check("sparse linked handles inherit retired structural ROOT without minting identity", () => {
     const runtime = create_livetree_runtime(), subject = n("span");
     const root = n("_hson_root", n("_hson_elem", n("main", n("_hson_elem", subject))));
-    const parent = create_linked_livetree_in_runtime(root, runtime);
-    const branch = create_linked_livetree_in_runtime(subject, runtime).adoptRoots(root);
-    const alias = create_linked_livetree_in_runtime(subject, runtime);
+    const parent = create_staged_livetree_in_runtime(root, runtime);
+    const branch = create_staged_livetree_in_runtime(subject, runtime).adoptRoots(root);
+    const alias = create_staged_livetree_in_runtime(subject, runtime);
     inherit_tree_historic_root(alias, branch);
     try {
       branch.detach(); parent.remove();
       assert.equal(runtime_for_node(root), undefined); assert.equal(runtime_for_node(subject), runtime);
-      const later = create_linked_livetree_in_runtime(subject, runtime);
+      const later = create_staged_livetree_in_runtime(subject, runtime);
       inherit_tree_historic_root(later, alias);
       assert.equal(subject_for_tree(later), subject); assert.equal(historic_root_for_tree(later), root);
       assert.equal(root.$_meta, undefined); assert.equal(subject.$_meta, undefined);
@@ -322,7 +322,7 @@ export function observation_cases(check: (name: string, run: () => void) => void
     const negative: HsonNode = { $_tag: "_hson_val", $_content: [-0] };
     const positive: HsonNode = { $_tag: "_hson_val", $_content: [0] };
     const source = n("_hson_root", n("_hson_arr", item("0", negative), item("1", n("_hson_arr", item("0", positive)))));
-    const runtime = create_livetree_runtime(), tree = create_linked_livetree_in_runtime(source, runtime);
+    const runtime = create_livetree_runtime(), tree = create_staged_livetree_in_runtime(source, runtime);
     try {
       const view = tree.node, array = child(view);
       assert.equal(view.$_tag, "_hson_root");

@@ -10,7 +10,7 @@ import { hsonLiveTree } from "../src/api/livetree/livetree.facade.ts";
 import { begin_livetree_materialization_profile } from "../src/api/livetree/debug/materialization-profile.ts";
 import { LiveTree } from "../src/api/livetree/livetree.ts";
 import { admit_public_livetree_branch } from "../src/api/livetree/livetree.node-admission.ts";
-import { create_livetree_in_runtime, create_linked_livetree_in_runtime } from "../src/api/livetree/creation/create-livetree.ts";
+import { create_livetree_in_runtime } from "../src/api/livetree/creation/create-livetree.ts";
 import { create_livetree_runtime, default_livetree_runtime, runtime_for_tree } from "../src/api/livetree/runtime/livetree-runtime.ts";
 import { get_node_by_quid } from "../src/api/livetree/quid/data-quid.ts";
 import { hsonTransform } from "../src/api/transform/transform.facade.ts";
@@ -230,14 +230,11 @@ check("known tag creation still mints distinct local identity", () => {
   assert.equal(runtime.quidToNode.get(second.quid), retained_subject(second));
   parent.remove();
 });
-check("internal owned and linked references retain their proven identity contracts", () => {
+check("internal standalone references retain their exact supplied identity", () => {
   const runtime = create_livetree_runtime();
   const owned = { ...n("p"), $_meta: { quid: "000000001" } };
   const tree = create_livetree_in_runtime(owned, runtime);
   assert.equal(retained_subject(tree), owned); assert.equal(tree.quid, "000000001");
-  const absent = n("span");
-  const linked = create_linked_livetree_in_runtime(absent, runtime);
-  assert.equal(retained_subject(linked), absent); assert.equal(absent.$_meta, undefined);
   assert.equal(runtime.quidToNode.size, 1);
   tree.remove();
 });

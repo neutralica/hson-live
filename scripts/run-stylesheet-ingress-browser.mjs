@@ -56,10 +56,8 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   import { hsonLiveTree } from "./src/api/livetree/index.ts";
   import { document_css_state_internal, restore_portable_document_receiver_internal } from "./src/api/livemap/livemap.libraries.ts";
   import { internal_livemap_aggregate_authority } from "./src/api/livemap/livemap.internal.ts";
-  import { continue_portable_document_internal } from "./src/api/continuation/continue-document.ts";
-  import { continue_document } from "./src/api/continuation/continue-document.ts";
+  import { attach_portable_document } from "./src/api/livetree/attach-document.ts";
   import { runtime_for_tree, create_livetree_runtime, subject_for_tree, dispose_livetree_runtime } from "./src/api/livetree/runtime/livetree-runtime.ts";
-  import { reflect_document_in_runtime } from "./src/api/mirror/mirror.document.ts";
   import { project_livetree } from "./src/api/livetree/creation/project-live-tree.ts";
   import { MANAGED_STYLESHEET_BROWSER_ORACLES } from "./tests/fixtures/managed-stylesheet-browser-oracles.mts";
   import { css_selector_browser_cases } from "./tests/fixtures/css-selector-browser-cases.mts";
@@ -130,30 +128,21 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   const continuation = [];
   const selectorChecks = await css_selector_browser_cases();
   const lazyFrame = document.createElement("iframe"); document.body.append(lazyFrame);
-  const lazyDoc = lazyFrame.contentDocument, lazyRuntime = create_livetree_runtime();
+  const lazyDoc = lazyFrame.contentDocument;
   const lazyMap = hsonLiveMap.create({page:{document:'<main <button class="lazy" "go"/>/>'}});
-  const lazyMirror = reflect_document_in_runtime(lazyMap.doc.must('page'), lazyRuntime);
-  lazyDoc.body.append(project_livetree(subject_for_tree(lazyMirror.tree), 'html', lazyRuntime, lazyDoc));
-  const lazyTree = lazyMirror.tree.find.must.byTag('button'), lazyElement = lazyTree.dom.el();
-  const lazyRev = lazyMap.rev, lazyRecord = JSON.stringify(lazyMap.capture());
-  let lazyCommits = 0, lazyClicks = 0; const stopLazy = lazyMap.commits.observe(()=>lazyCommits++);
-  lazyElement.addEventListener('click',()=>lazyClicks++);
+  const lazyPage = lazyMap.doc.must('page');
+  lazyDoc.open(); lazyDoc.write(lazyPage.render()); lazyDoc.close();
+  const lazyAttachment = hsonLiveTree.attach(lazyPage, { adopt: lazyDoc.documentElement });
+  const lazyTree = lazyAttachment.find.must.byTag('button'), lazyElement = lazyTree.dom.el();
+  const lazyRuntime = runtime_for_tree(lazyTree), lazyRev = lazyMap.rev;
   const lazyCss = lazyTree.css, lazyGlobal = lazyCss.global;
-  const noDemand = () => lazyTree.node.$_meta?.quid===undefined && lazyRuntime.issuedQuids.size===0 && lazyRuntime.quidToNode.size===0 && lazyMap.rev===lazyRev && lazyCommits===0 && JSON.stringify(lazyMap.capture())===lazyRecord;
-  continuation.push({name:'plain mounted Mirror passive CSS/global/snapshot stays QUID-free',pass:lazyTree.css===lazyCss && lazyCss.global===lazyGlobal && lazyCss.snapshot()==='' && noDemand()});
-  lazyGlobal.stylesheet('@unknown-native anything;');
-  continuation.push({name:'opaque runtime global CSS does not issue or publish identity',pass:noDemand()});
-  lazyGlobal.stylesheet('.lazy{color:red}'); lazyGlobal.stylesheet('.lazy{color:green}'); lazyRuntime.cssManager.syncNow();
-  const wrapper = lazyDoc.head.querySelector('hson-_style'), runtimeStyle = wrapper?.querySelector('style');
-  continuation.push({name:'plain Mirror runtime-global append computes correctly in retained wrapper',pass:noDemand() && lazyFrame.contentWindow.getComputedStyle(lazyElement).color==='rgb(0, 128, 0)' && lazyMap.doc.must('page').css.snapshot()==='' && wrapper?.parentNode===lazyDoc.head && runtimeStyle?.parentNode===wrapper});
-  lazyGlobal.sel('.lazy').set.opacity('.5'); await new Promise(resolve=>requestAnimationFrame(resolve)); lazyRuntime.cssManager.syncNow();
-  continuation.push({name:'runtime global update retains element/listener/style-host identity without QUID',pass:noDemand() && lazyTree.dom.el()===lazyElement && lazyDoc.head.querySelector('hson-_style')===wrapper && wrapper.querySelector('style')===runtimeStyle && lazyFrame.contentWindow.getComputedStyle(lazyElement).opacity==='0.5'});
-  lazyGlobal.clearAll(); await new Promise(resolve=>requestAnimationFrame(resolve)); lazyRuntime.cssManager.syncNow(); lazyElement.click();
-  continuation.push({name:'runtime global clear preserves sparse identity and listeners',pass:noDemand() && lazyClicks===1 && lazyCss.snapshot()===''});
-  lazyCss.set.color('blue'); lazyRuntime.cssManager.syncNow(); const demanded = lazyTree.node.$_meta?.quid;
-  lazyCss.set.opacity('.7'); lazyRuntime.cssManager.syncNow();
-  continuation.push({name:'subject CSS acquires and reuses genuine linked native identity',pass:typeof demanded==='string' && lazyTree.node.$_meta?.quid===demanded && lazyRuntime.issuedQuids.size===1 && lazyRuntime.quidToNode.get(demanded)===subject_for_tree(lazyTree) && lazyElement.getAttribute('hson:quid')===demanded && lazyFrame.contentWindow.getComputedStyle(lazyElement).color==='rgb(0, 0, 255)' && lazyFrame.contentWindow.getComputedStyle(lazyElement).opacity==='0.7' && lazyMap.rev===lazyRev && lazyCommits===0});
-  stopLazy(); lazyMirror.dispose(); lazyMirror.tree.remove(); dispose_livetree_runtime(lazyRuntime); lazyFrame.remove();
+  continuation.push({name:'passive attached CSS does not demand a runtime QUID',pass:lazyTree.css===lazyCss && lazyCss.global===lazyGlobal && lazyCss.snapshot()==='' && lazyRuntime.issuedQuids.size===0});
+  lazyGlobal.stylesheet('.lazy{color:green}');
+  const liveStyle = lazyDoc.head.querySelector('style[data-hson-managed-document-css]');
+  continuation.push({name:'attached global CSS is accepted without issuing identity',pass:lazyMap.rev===lazyRev+1 && lazyTree.dom.el()===lazyElement && lazyFrame.contentWindow.getComputedStyle(lazyElement).color==='rgb(0, 128, 0)' && lazyRuntime.issuedQuids.size===0 && !!liveStyle});
+  lazyGlobal.sel('.lazy').set.opacity('.5');
+  continuation.push({name:'attached CSS update keeps native styling and subject',pass:lazyTree.dom.el()===lazyElement && lazyDoc.head.contains(liveStyle) && lazyFrame.contentWindow.getComputedStyle(lazyElement).opacity==='0.5'});
+  lazyAttachment.disposeAttachment(); lazyFrame.remove();
   const framed = document.createElement("iframe"); document.body.append(framed);
   const continuedMap = hsonLiveMap.create({page:{document:'<html <head/> <body <button class="x" "go"/>/>/>'}});
   const page = continuedMap.doc.must("page");
@@ -161,16 +150,16 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   const doc = framed.contentDocument; doc.open(); doc.write(page.render()); doc.close();
   const style = doc.head.querySelector('style[data-hson-managed-document-css]'), button=doc.querySelector('button');
   let clicks=0; button.addEventListener('click',()=>clicks++);
-  const adopted=continue_document({map:continuedMap,document:page,root:doc.documentElement});
-  const runtime=runtime_for_tree(adopted.tree), issued=runtime.issuedQuids.size;
-  const continuedCss = adopted.tree.css, continuedGlobal = continuedCss.global;
-  continuation.push({name:'continued global/snapshot façade remains cached and QUID-free',pass:adopted.tree.css===continuedCss && adopted.tree.css.global===continuedGlobal && continuedCss.snapshot()===page.css.snapshot() && adopted.tree.node.$_meta?.quid===undefined && runtime.issuedQuids.size===issued});
-  continuation.push({name:'grouped continuation first paint and native adoption',pass:framed.contentWindow.getComputedStyle(button).color==='rgb(0, 0, 255)' && adopted.tree.dom.el()===doc.documentElement});
+  const adopted=hsonLiveTree.attach(page,{adopt:doc.documentElement});
+  const runtime=runtime_for_tree(adopted), issued=runtime.issuedQuids.size;
+  const continuedCss = adopted.css, continuedGlobal = continuedCss.global;
+  continuation.push({name:'continued global/snapshot façade remains cached and QUID-free',pass:adopted.css===continuedCss && adopted.css.global===continuedGlobal && continuedCss.snapshot()===page.css.snapshot() && adopted.node.$_meta?.quid===undefined && runtime.issuedQuids.size===issued});
+  continuation.push({name:'grouped continuation first paint and native adoption',pass:framed.contentWindow.getComputedStyle(button).color==='rgb(0, 0, 255)' && adopted.dom.el()===doc.documentElement});
   const replacement='@layer { .x { color: blue !important; } .x { color: green !important; } }';
-  adopted.tree.css.global.stylesheet(replacement);
-  continuation.push({name:'bound replacement preserves owned native style identity and grouping',pass:doc.head.querySelector('style[data-hson-managed-document-css]')===style && framed.contentWindow.getComputedStyle(button).color==='rgb(0, 128, 0)' && page.css.snapshot()===adopted.tree.css.snapshot()});
+  adopted.css.global.stylesheet(replacement);
+  continuation.push({name:'bound replacement preserves owned native style identity and grouping',pass:doc.head.querySelector('style[data-hson-managed-document-css]')===style && framed.contentWindow.getComputedStyle(button).color==='rgb(0, 128, 0)' && page.css.snapshot()===adopted.css.snapshot()});
   const rev=continuedMap.rev, native=style.textContent, record=JSON.stringify(continuedMap.capture());
-  let rejected=false;try{Reflect.apply(adopted.tree.css.global.stylesheet,undefined,[42]);}catch{rejected=true;}
+  let rejected=false;try{Reflect.apply(adopted.css.global.stylesheet,undefined,[42]);}catch{rejected=true;}
   continuation.push({name:'non-text continued stylesheet publishes nothing',pass:rejected&&continuedMap.rev===rev&&style.textContent===native&&JSON.stringify(continuedMap.capture())===record});
 
   let restoreInvocations=0;
@@ -181,10 +170,10 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
     let rejected=false;try{continuedMap.restore(malformed)}catch{rejected=true}
     continuation.push({name:'malformed ordered stylesheet restore has no native or identity effect',pass:rejected&&continuedMap.rev===rev&&style.textContent===native&&JSON.stringify(continuedMap.capture())===record&&doc.querySelector('button')===button&&runtime.issuedQuids.size===issued&&restoreInvocations===0});
   }
-  adopted.tree.css.global.stylesheet(replacement);
+  adopted.css.global.stylesheet(replacement);
   button.click();
   continuation.push({name:'managed no-op, listener and sparse identity continuity',pass:continuedMap.rev===rev&&clicks===1&&runtime.issuedQuids.size===issued&&doc.querySelector('button')===button});
-  adopted.dispose();framed.remove();
+  adopted.disposeAttachment();framed.remove();
   const mixedCut=${JSON.stringify(mixedCut)};
   const receiver=restore_portable_document_receiver_internal(mixedCut.libs), mixed=receiver.map;
   const ma=internal_livemap_aggregate_authority(mixed), handoff=ma.preparePortableDocumentHandoff(ma.libraries()[0],receiver.correspondence);
@@ -197,9 +186,9 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   const textDescriptor=Object.getOwnPropertyDescriptor(mf.contentWindow.Node.prototype,'nodeValue'), faultText=md.querySelectorAll('style[data-hson-managed-document-css]')[4].firstChild;
   let faulted=false,rejectedHandoff=false;
   Object.defineProperty(mf.contentWindow.Node.prototype,'nodeValue',{...textDescriptor,set(value){textDescriptor.set.call(this,value);if(this===faultText && value===handoff.receivingCss[4] && !faulted){faulted=true;throw Error('late carrier write fault');}}});
-  try {continue_portable_document_internal({map:mixed,document:mpage,root:md.documentElement},handoff);}catch{rejectedHandoff=true;}finally{Object.defineProperty(mf.contentWindow.Node.prototype,'nodeValue',textDescriptor);}
+  try {attach_portable_document(mpage,md.documentElement,handoff);}catch{rejectedHandoff=true;}finally{Object.defineProperty(mf.contentWindow.Node.prototype,'nodeValue',textDescriptor);}
   continuation.push({name:'late multi-carrier handoff failure restores every carrier and portable identity',pass:faulted && rejectedHandoff && JSON.stringify(texts())===JSON.stringify(firstTexts) && !Array.from(md.querySelectorAll('*')).some(el=>el.hasAttribute('hson:quid'))});
-  const mixedContinuation=continue_portable_document_internal({map:mixed,document:mpage,root:md.documentElement},handoff);
+  const mixedContinuation=attach_portable_document(mpage,md.documentElement,handoff);
   continuation.push({name:'mixed continuation exactly adopts every raw and structured carrier',pass:texts().length===firstTexts.length && texts()[1]===firstTexts[1] && targets().every(el=>color(el)==='rgb(0, 128, 0)')});
   const cleanupFirstFlatOccurrence = () => {
     const state=document_css_state_internal(mpage);
@@ -221,7 +210,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
   continuation.push({name:'malformed replacement cannot consume later structured carrier',pass:texts().length===2 && color(md.querySelector('#outside'))==='rgb(128, 0, 128)'});
   mpage.css.stylesheet('');
   continuation.push({name:'empty opaque carrier survives exact continuation and replacement',pass:texts().length===1 && texts()[0]===''});
-  mixedContinuation.dispose();mf.remove();
+  mixedContinuation.disposeAttachment();mf.remove();
   const runtimeFrame=document.createElement('iframe');document.body.append(runtimeFrame);const rd=runtimeFrame.contentDocument;
   const rt=hsonLiveTree.fromHson('<main class="standalone"/>',{isolated:true});rd.body.append(project_livetree(subject_for_tree(rt),"html",runtime_for_tree(rt),rd));
   rt.css.global.stylesheet('/* unclosed');rt.css.global.sel('.standalone').set.color('green');rt.css.global.stylesheet('.standalone { padding-left:13px; }');rt.css.global.rule('late','.standalone').set.opacity('.5');

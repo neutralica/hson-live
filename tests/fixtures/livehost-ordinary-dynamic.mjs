@@ -106,6 +106,7 @@ export async function runDynamicFixture(options = {}) {
     },
   }, { event: event => events.push(event), beforeDispose(locus) {
     disposals.push({ locus, value: value(locus), activity: locus.activity.snapshot(), receipts: locus.actionRequests.debug() });
+    options.beforeDispose?.(locus);
   } });
 
   function dynamic(path, key) {

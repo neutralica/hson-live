@@ -10,7 +10,6 @@ import {
   attached_subject_for_tree,
   runtime_for_tree,
   type LiveTreeRuntime,
-  with_linked_livetree_construction_runtime,
   with_livetree_construction_runtime,
   inherit_tree_historic_root,
 } from "../runtime/livetree-runtime.js";
@@ -29,16 +28,6 @@ export function create_livetree_in_runtime(
   assert_livetree_node_active(node, "create a LiveTree handle");
   return with_livetree_construction_runtime(node, runtime, () => construct_exact_runtime_livetree(node));
 }
-
-/** Construct a LiveMap-linked handle while preserving canonical QUID absence. @internal */
-export function create_linked_livetree_in_runtime(
-  node: HsonNode,
-  runtime: LiveTreeRuntime,
-): LiveTree {
-  assert_livetree_node_active(node, "create a linked LiveTree handle");
-  return with_linked_livetree_construction_runtime(node, runtime, () => construct_exact_runtime_livetree(node));
-}
-
 
 /**
  * Wrap a raw `HsonNode` in a new `LiveTree` that inherits the caller’s host root.

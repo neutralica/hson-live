@@ -1,33 +1,15 @@
 import { retained_subject, retained_historic_root } from "./helpers/retained-livetree-subject.mts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
-import { document_from_node, raw_node } from "./helpers/mirror-unit6.mts";
+import { document_from_node } from "./helpers/mirror-unit6.mts";
 import { construct_exact_runtime_livetree } from "../src/api/livetree/livetree.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 // @hson-live-external-test
 import assert from "node:assert/strict";
-import { is_Node } from "../src/core/node-guards.ts";
-import {
-  _reflect_document_for_runtime_test,
-  _append_livetree_branches_atomic,
-  _create_livetree_for_runtime_test,
-  _create_livetree_runtime_test_handle,
-  _dispose_livetree_runtime_test_handle,
-  _livetree_runtime_test_claim_count,
-  _livetree_runtime_test_css_manager,
-  _livetree_runtime_test_css_api,
-  _livetree_runtime_test_owns_document,
-  _livetree_runtime_test_resource_counts,
-  _livetree_runtime_test_same_runtime,
-  _lookup_livetree_runtime_test_node,
-  _own_livetree_runtime_test_disposable,
-  _project_livetree_for_runtime_test,
-  _register_livetree_runtime_test_document,
-} from "../src/_tests/diagnostics-internal.ts";
+import { _append_livetree_branches_atomic, _create_livetree_for_runtime_test, _create_livetree_runtime_test_handle, _dispose_livetree_runtime_test_handle, _livetree_runtime_test_claim_count, _livetree_runtime_test_css_manager, _livetree_runtime_test_css_api, _livetree_runtime_test_owns_document, _livetree_runtime_test_resource_counts, _livetree_runtime_test_same_runtime, _lookup_livetree_runtime_test_node, _own_livetree_runtime_test_disposable, _project_livetree_for_runtime_test, _register_livetree_runtime_test_document } from "../src/_tests/diagnostics-internal.ts";
 import { assign_hson_node_quid } from "../src/core/hson-node-quid.ts";
 import type { HsonNode } from "../src/core/types.ts";
 import type { LiveTree } from "../src/api/livetree/livetree.ts";
 import type { LiveMapDocumentLibrary } from "../src/types/livemap.types.ts";
-
 
 const testEvents = create_test_event_emitter("livetree.runtime-scope", undefined, import.meta.url);
 let checks = 0;
@@ -113,6 +95,17 @@ class StyleNode {
     namespace = "http://www.w3.org/1999/xhtml",
   ) {
     this.namespaceURI = namespace;
+  }
+
+  get nodeType() { return this.tagName === "#fragment" ? 11 : this.tagName === "#text" ? 3 : 1; }
+  get localName() { return this.tagName; }
+  get previousSibling(): StyleNode | null {
+    const siblings = this.parentNode?.children;
+    return siblings?.[(siblings.indexOf(this) ?? 0) - 1] ?? null;
+  }
+  get nextSibling(): StyleNode | null {
+    const siblings = this.parentNode?.children;
+    return siblings?.[(siblings.indexOf(this) ?? -1) + 1] ?? null;
   }
 
   setAttribute(name: string, value: string): void { this.attrs.set(name, value); }
@@ -397,27 +390,6 @@ check("cross-runtime append rejects without transferring either branch", () => {
   assert.throws(() => target.append(branch), /another runtime scope/);
   assert.equal(target.content.count(), 0);
   assert.equal(_lookup_livetree_runtime_test_node(right, branch.quid), retained_subject(branch));
-});
-
-check("rejected private creation unwinds its unpublished runtime claim", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const binding = _reflect_document_for_runtime_test(runtime, elementMap(`<main/>`));
-  const mainNode = retained_subject(binding.tree).$_content[0];
-  if (!is_Node(mainNode)) throw new Error("Expected one document element");
-  const boundRoot = runtimeTree(runtime, mainNode).adoptRoots(retained_historic_root(binding.tree));
-  const before = _livetree_runtime_test_claim_count(runtime);
-  assert.throws(() => boundRoot.create.div(), /unavailable while document-bound/);
-  assert.equal(_livetree_runtime_test_claim_count(runtime), before);
-  binding.dispose();
-  binding.tree.remove();
-
-  const parent = runtimeTree(runtime, node("main"));
-  const beforeSuccess = _livetree_runtime_test_claim_count(runtime);
-  const child = parent.create.div();
-  assert.equal(parent.content.count(), 1);
-  assert.equal(_livetree_runtime_test_claim_count(runtime), beforeSuccess + 1);
-  assert.equal(child.isDisposed, false);
-  parent.remove();
 });
 
 check("text overwrite terminally disposes displaced descendants and leaves its owner valid", () => {
@@ -709,107 +681,6 @@ check("creation, handles, append, batch, detach, reinsert, clone, restoration, a
 
   root.remove();
   assert.equal(rootElement.getAttribute("hson:quid"), null);
-});
-
-check("Mirror document synchronization preserves clean projection markup", () => {
-  const document = new StyleDocument();
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = elementMap("<main <span/>/>");
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  projectInto(runtime, binding.tree.find.must.byTag("main"), document);
-  const documentRoot = document.body.children[0];
-  if (documentRoot === undefined) throw new Error("Expected projected document element");
-  map.document.content.insert(
-    Object.freeze({ kind: "path", path: Object.freeze([0, 0, 1, 0, 0, 0]) }),
-    1,
-    node("span"),
-  );
-  assertCleanProjection(documentRoot);
-  assert.deepEqual(
-    documentRoot.walk().filter((item) => !item.tagName.startsWith("#")).map((item) => item.tagName),
-    ["span", "span"],
-  );
-  binding.dispose();
-  binding.tree.remove();
-});
-
-check("Mirror projects equal persisted QUIDs in separate runtimes", () => {
-  const left = _create_livetree_runtime_test_handle();
-  const right = _create_livetree_runtime_test_handle();
-  const leftMap = elementMap(`<main @${SAME_QUID}/>`);
-  const rightMap = elementMap(`<main @${SAME_QUID}/>`);
-  const leftBinding = _reflect_document_for_runtime_test(left, leftMap);
-  const rightBinding = _reflect_document_for_runtime_test(right, rightMap);
-  const leftElement = raw_node(retained_subject(leftBinding.tree), []);
-  const rightElement = raw_node(retained_subject(rightBinding.tree), []);
-  if (leftElement === undefined || rightElement === undefined) {
-    throw new Error("Expected reflected document elements");
-  }
-  assert.equal(_lookup_livetree_runtime_test_node(left, SAME_QUID), leftElement);
-  assert.equal(_lookup_livetree_runtime_test_node(right, SAME_QUID), rightElement);
-  leftBinding.dispose();
-  assert.equal(leftBinding.tree.isDisposed, false);
-  leftBinding.tree.remove();
-  assert.equal(_lookup_livetree_runtime_test_node(right, SAME_QUID), rightElement);
-  rightBinding.dispose();
-  rightBinding.tree.remove();
-});
-
-check("Mirror same-runtime duplicate projection still rejects", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const left = elementMap(`<main @${SAME_QUID}/>`);
-  const right = elementMap(`<main @${SAME_QUID}/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, left);
-  assert.throws(
-    () => _reflect_document_for_runtime_test(runtime, right),
-    /Initial LiveTree projection construction failed/,
-  );
-  binding.dispose();
-  binding.tree.remove();
-});
-
-check("failed initial Mirror publication terminally unwinds its private tree", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const source = elementMap(`<main @000000rt8/>`);
-  const failing = {
-    ...source,
-    commits: {
-      ...source.commits,
-      observe: (): never => { throw new Error("forced initial observer failure"); },
-    },
-  } as LiveMapDocumentLibrary;
-  const before = _livetree_runtime_test_claim_count(runtime);
-  assert.throws(
-    () => _reflect_document_for_runtime_test(runtime, failing),
-    /Document binding initialization failed/,
-  );
-  assert.equal(_livetree_runtime_test_claim_count(runtime), before);
-  assert.equal(_lookup_livetree_runtime_test_node(runtime, "000000rt8"), undefined);
-});
-
-check("binding disposal and later tree destruction are separate and idempotent", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const binding = _reflect_document_for_runtime_test(
-    runtime,
-    elementMap(`<main <span/>/>`),
-  );
-  binding.dispose();
-  binding.dispose();
-  assert.equal(binding.tree.isDisposed, false);
-  binding.tree.remove();
-  assert.equal(binding.tree.isDisposed, true);
-  binding.tree.remove();
-});
-
-check("borrowed tree destruction stops its bridge and later binding disposal is safe", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = elementMap(`<main @${SAME_QUID} <span/>/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  binding.tree.remove();
-  assert.equal(binding.status, "disposed");
-  assert.equal(map.at([]).snap(), "<html><head></head><body><main><span></span></main></body></html>");
-  binding.dispose();
-  assert.equal(_lookup_livetree_runtime_test_node(runtime, SAME_QUID), undefined);
 });
 
 check("internal exact LiveTree calls retain one compatibility runtime", () => {

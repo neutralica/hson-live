@@ -30,7 +30,7 @@ identity issuer, authored attribute vocabulary, or additional CSS owner is added
 
 ## Exact carrier admission
 
-The receiving sparse graph is captured by `capture_continuation_document_root`.
+The owning LiveMap supplies the current canonical graph and sparse identity overlay.
 Exact adoption derives a `plan_portable_document_subjects` plan using validated
 portable names and canonical paths. This adds expected `hson:quad` only to derived
 matching data. Canonical Hson nodes and authored attributes are unchanged.
@@ -70,8 +70,8 @@ The native transition uses existing mutation-publication protection:
 3. Remove portable carriers while receiving QUID selectors already work.
 4. Match the complete prepared receiving plan, including runtime identity
    attributes, and verify the original canonical/DOM mappings.
-5. Establish borrowed-root Mirror, interactions, and existing bound document CSS;
-   commit exact adoption and release publication protection.
+5. Establish exact native correspondence on the direct LiveTree attachment.
+   Qualify interactions and managed CSS before publication.
 
 There is no await, scheduled task, layout read, or Promise boundary inside this
 transition. Even synchronous native callbacks that force style flush see a
@@ -87,7 +87,7 @@ behavior. LiveTree private/runtime-wide CSS is neither captured nor imported.
 ## Failure, retry, and lifecycle
 
 Native failure does not undo accepted Library state. Construction cleanup disposes
-interactions/CSS binding/Mirror, restores portable carriers first, restores portable
+the attachment, interactions and CSS binding, restores portable carriers first, restores portable
 style text next, removes tentative runtime identity attributes, and aborts adoption
 links/runtime claims. Original Elements are retained. Publication protection lasts
 through rollback and abort. Ineffective writes are detected; rollback errors are

@@ -342,32 +342,6 @@ export function admit_livetree_quid_graph(
   return rootQuid;
 }
 
-/**
- * Admit only QUIDs supplied by an authority-owned graph.
- *
- * Unlike standalone admission, this path never mints and preserves an absent
- * root claim.
- */
-export function admit_livetree_quid_graph_preserving_absence(
-  root: HsonNode,
-  runtime: LiveTreeRuntime = runtime_for_operation(root),
-): string | undefined {
-  // A linked document authority may be the internal `_hson_root` container.
-  // Its absence of identity is intentional; supplied claims remain restricted
-  // to eligible ordinary descendants by `unique_incoming_claims`.
-  const claims = preflight_livetree_quid_graph(root, runtime);
-  for (const claim of claims) {
-    runtime.quidToNode.set(claim.quid, claim.node);
-    runtime.nodeToQuid.set(claim.node, claim.quid);
-    record_issued_quid(claim.quid, runtime);
-  }
-  bind_graph_runtime(root, runtime);
-  if (claims.length !== 0) {
-    record_livetree_materialization("quidRegistryWrites", 2 * claims.length);
-  }
-  return read_hson_node_quid(root);
-}
-
 /** Register one supplied canonical claim without minting an absent claim. @internal */
 export function register_supplied_livetree_quid(
   node: HsonNode,

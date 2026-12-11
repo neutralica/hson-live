@@ -11,11 +11,9 @@ import {
   _lookup_livetree_runtime_test_node,
   _own_livetree_runtime_test_disposable,
   _project_livetree_for_runtime_test,
-  _reflect_document_for_runtime_test,
 } from "../src/_tests/diagnostics-internal.ts";
 import { assign_hson_node_quid, PERSISTED_QUID_ALPHABET, PERSISTED_QUID_LENGTH } from "../src/core/hson-node-quid.ts";
 import type { HsonNode } from "../src/core/types.ts";
-import { set_livemap_document_quid_candidate_source_for_tests } from "../src/api/livemap/livemap.document.registration.ts";
 import type { LifecycleResourceKind } from "../src/api/livetree/managers/lifecycle-registry.ts";
 import { element } from "./helpers/mirror-unit6.mts";
 import { FakeElement } from "./helpers/fake-document.mts";
@@ -30,7 +28,6 @@ Reflect.set(globalThis.document, "documentElement", syntheticHead);
 Reflect.set(globalThis.document, "querySelector", () => undefined);
 Reflect.set(FakeElement.prototype, "querySelector", () => undefined);
 const projectionRuntime = _create_livetree_runtime_test_handle();
-
 
 const testEvents = create_test_event_emitter("livetree.quid-runtime-closure", undefined, import.meta.url);
 let checks = 0;
@@ -60,15 +57,6 @@ function node(tag = "main", quid?: string, children: HsonNode[] = []): HsonNode 
 function reuse(error: unknown): boolean {
   return typeof error === "object" && error !== null
     && Reflect.get(error, "code") === "LIVETREE_QUID_REUSE";
-}
-
-function reflectedSubject(
-  runtime: ReturnType<typeof _create_livetree_runtime_test_handle>,
-  binding: ReturnType<typeof _reflect_document_for_runtime_test>,
-) {
-  const subject = retained_subject(binding.tree).$_content[0];
-  if (subject === undefined || subject === null || typeof subject !== "object") throw new Error("Expected authored document root");
-  return _create_livetree_for_runtime_test(runtime, subject).adoptRoots(retained_historic_root(binding.tree));
 }
 
 check("projection writes active QUID metadata to DOM", () => {
@@ -147,53 +135,6 @@ check("failed re-admission creates no resource owner", () => {
   _create_livetree_for_runtime_test(runtime, node("main", Q1)).remove();
   assert.throws(() => _create_livetree_for_runtime_test(runtime, node("main", Q1)), reuse);
   assert.equal(_livetree_runtime_test_resource_counts(runtime, Q1).total, 0);
-});
-
-check("QUID-free linked projection retains Q=0 and I=0", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element("<main/>");
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  assert.equal(_livetree_runtime_test_claim_count(runtime), 0);
-  assert.equal(_livetree_runtime_test_issued_count(runtime), 0);
-  binding.dispose();
-  binding.tree.remove();
-});
-
-check("linked canonical acquisition enters the runtime issued ledger", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  const map = element("<main/>");
-  set_livemap_document_quid_candidate_source_for_tests(map.document, () => Q1);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  assert.equal(reflectedSubject(runtime, binding).quid, Q1);
-  assert.equal(_livetree_runtime_test_issued_count(runtime), 1);
-  binding.dispose();
-  binding.tree.remove();
-});
-
-check("linked allocator retries a retired runtime candidate", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  _create_livetree_for_runtime_test(runtime, node("old", Q1)).remove();
-  const map = element("<main/>");
-  let calls = 0;
-  set_livemap_document_quid_candidate_source_for_tests(map.document, () => ++calls === 1 ? Q1 : Q2);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  assert.equal(reflectedSubject(runtime, binding).quid, Q2);
-  assert.equal(calls, 2);
-  binding.dispose();
-  binding.tree.remove();
-});
-
-check("failed linked candidate leaves no pending reservation", () => {
-  const runtime = _create_livetree_runtime_test_handle();
-  _create_livetree_for_runtime_test(runtime, node("old", Q1)).remove();
-  const map = element("<main/>");
-  set_livemap_document_quid_candidate_source_for_tests(map.document, () => Q1);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  assert.throws(() => reflectedSubject(runtime, binding).quid, (error: unknown) => error instanceof Error && error.message.includes("32 secure attempts"));
-  assert.equal(_livetree_runtime_test_claim_count(runtime), 0);
-  assert.equal(_livetree_runtime_test_issued_count(runtime), 1);
-  binding.dispose();
-  binding.tree.remove();
 });
 
 check("clone never copies the source QUID lineage", () => {
