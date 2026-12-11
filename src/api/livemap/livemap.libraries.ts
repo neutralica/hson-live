@@ -1387,7 +1387,7 @@ function make_livemap_library_receiver(
       const removals = previousNames.flatMap(name => {
         const existing = named.get(name);
         return existing === undefined || nextByName.get(name) === existing.identity ? []
-          : [{ name, identity: existing.identity, facade: selectedFacades.get(name) }];
+          : [{ name, identity: existing.identity }];
       });
       const additions = projected.flatMap(entry => {
         if (named.get(entry.name)?.identity === entry.identity) return [];
@@ -1397,7 +1397,8 @@ function make_livemap_library_receiver(
       });
       return () => {
         const notifyRetirement: Array<() => void> = [];
-        for (const { name, identity, facade } of removals) {
+        for (const { name, identity } of removals) {
+          const facade = selectedFacades.get(name);
           named.delete(name);
           namesByIdentity.delete(identity);
           selectedFacades.delete(name);

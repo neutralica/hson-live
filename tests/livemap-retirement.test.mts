@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
+import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
 import type { LiveMap } from "../src/types/livemap.types.ts";
 import type { LiveMapAggregateWrite } from "../src/api/livemap/livemap.library.ts";
 import { observe_library_retirement_internal } from "../src/api/livemap/livemap.libraries.ts";
@@ -10,6 +11,45 @@ import { ordered_projected_value_at } from "../src/core/ordered-projected-value-
 import { locus_map_internal } from "../src/internal/governor-maps.ts";
 import { validate_interaction_state_internal } from "../src/api/interactions/interactions.projection.ts";
 import { deck } from "./fixtures/hson-queries-deck.mts";
+import { client_projection_map } from "./helpers/client-projection.mts";
+import { authority_projection_as_client_composition_internal } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+
+test("a facade selected during final cut acceptance observes that cut's retirement", async () => {
+  const locus = hsonLiveMap.locus.create({
+    page: { access: "shared", document: "<main/>" },
+    other: { access: "shared", json: [1, 2] },
+  }, { authorizeProjection: ({ requested }) => requested });
+  try {
+    const initial = (await locus.session.create({ libraries: ["page"] })).now().libs;
+    const reduced = (await locus.session.create({ libraries: ["other"] })).now().libs;
+    const map = client_projection_map({ authority: initial, local: {}, scoped: true });
+    const replica = create_echo_aggregate_replica_capability_internal(map);
+    const authority = internal_livemap_aggregate_authority(map);
+    const stop = authority.observeReceivingConsequences(borrow => { borrow.read(); });
+    let prepared = false;
+    let retired = 0;
+    let facade: object | undefined;
+    try {
+      replica.restoreHosted(authority_projection_as_client_composition_internal(reduced, true), () => {
+        if (!prepared || facade !== undefined) return;
+        facade = map.doc.must("page");
+        observe_library_retirement_internal(facade, () => { retired += 1; });
+      }, {
+        get before() {
+          prepared = true;
+          return { digest: initial.projectionDigest, sequence: 0 };
+        },
+        after: { digest: reduced.projectionDigest, sequence: 1 },
+        assertCurrent() {},
+      });
+      assert.ok(facade);
+      assert.equal(map.doc("page"), undefined);
+      assert.equal(retired, 1);
+      const old = facade;
+      assert.throws(() => observe_library_retirement_internal(old, () => {}), /binding has retired/);
+    } finally { stop(); replica.dispose(); }
+  } finally { locus.dispose(); }
+});
 
 const { deckData, deckState, components, presentation } = deck;
 const privateDeck = { deckState: { json: deckState.json }, presentation, page: { document: deck.page.document } };
