@@ -1,17 +1,18 @@
+import { install_fake_document } from "./helpers/fake-document.mts";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import assert from "node:assert/strict";
-import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, type LocusWebSocketLike } from "../src/index.ts";
+import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, type LocusWebSocketLike } from "../src/index.ts";
 import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggregate-replica.ts";
 import { client_library_source_internal } from "../src/api/livemap/livemap.libraries.ts";
 import { livemap_identity_epoch_accounting } from "../src/api/livemap/livemap.identity-epoch.ts";
 import { test } from "node:test";
 
 await test("Hosted runtime admission captures immutable inputs before queueing", async () => {
+  install_fake_document();
   function sockets() {
     const toServer = new Set<(raw: string) => void>();
     const toClient = new Set<(raw: string) => void>();
@@ -152,9 +153,9 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   assert.ok(interactionClientMap);
   const initialPage = interactionClientMap.doc.must("basePage");
   if (initialPage.mode !== "document") throw new Error("Expected initial document Library.");
-  const existingMirror = hsonMirror(initialPage);
-  const existingTree = retained_subject(existingMirror.tree);
-  const existingMirrorUpdates = existingMirror.diagnostics().updatesApplied;
+  const existingMirror = hsonLiveTree.attach(initialPage);
+  const existingTree = existingMirror.dom.el();
+  assert.ok(existingTree);
   await interactionLocus.admit({ "nextPage": { document: Hson.document`<main <button "Next"/>/>`, access: "shared" } });
   const listener = Object.freeze({ event: "click", target: "element" as const, capture: false, once: false,
     passive: false, missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false,
@@ -169,18 +170,17 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   await interactionLocus.session.get(interactionSessionId)!.update({ libraries: ["basePage", "nextPage"], systemFeatures: ["interactions"] });
   assert.equal(interactionEcho.map, interactionClientMap);
   assert.equal(interactionClientMap.doc.must("basePage"), initialPage);
-  assert.equal(retained_subject(existingMirror.tree), existingTree);
-  assert.equal(existingMirror.diagnostics().updatesApplied, existingMirrorUpdates);
+  assert.equal(existingMirror.dom.el(), existingTree);
   assert.equal(interactionClientMap.doc.must("nextPage").mode, "document");
   const nextPage = interactionClientMap.doc.must("nextPage");
   if (nextPage.mode !== "document") throw new Error("Expected runtime document Library.");
-  const nextMirror = hsonMirror(nextPage);
-  assert.ok(retained_subject(nextMirror.tree));
+  const nextMirror = hsonLiveTree.attach(nextPage);
+  assert.ok(nextMirror.dom.el());
   assert.ok(interactionWire.received.at(-1)?.includes("NEW_INTERACTION_SENTINEL"));
   assert.match(interactionLocus.session.get(interactionSessionId)!.now({ html: "nextPage" }).html, /Next/);
   interactionEcho.dispose();
-  nextMirror.dispose();
-  existingMirror.dispose();
+  nextMirror.disposeAttachment();
+  existingMirror.disposeAttachment();
   interactionLocus.dispose();
   process.stdout.write("ok - projected runtime document interaction\n");
 

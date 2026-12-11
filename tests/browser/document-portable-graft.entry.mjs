@@ -144,7 +144,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     otherContinuation.disposeAttachment(); other.frame.remove();
     f.frame.remove();
   });
-  for (const kind of ['missing', 'extra', 'duplicate', 'wrong-path', 'malformed', 'unexpected-quid', 'mixed']) {
+  for (const kind of ['missing', 'extra', 'duplicate', 'wrong-path', 'malformed', 'unexpected-quid', 'mixed', 'unexpected-text']) {
     await check(`${kind} carrier rejects before authority publication`, async () => {
       const f = await page(html, libs), first = f.doc.getElementById('first'), second = f.doc.getElementById('second');
       if (kind === 'missing') first.removeAttribute('hson:quad');
@@ -153,8 +153,9 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
       if (kind === 'wrong-path') { first.setAttribute('hson:quad', 'second'); second.setAttribute('hson:quad', 'first'); }
       if (kind === 'malformed') first.setAttribute('hson:quad', '@:first');
       if (kind === 'unexpected-quid' || kind === 'mixed') first.setAttribute('hson:quid', '012345678');
+      if (kind === 'unexpected-text') first.appendChild(f.doc.createTextNode('unexpected native text'));
       const before = snapshot(f.root), elements = [...f.root.querySelectorAll('*')], capture = JSON.stringify(f.map.capture());
-      rejects(f.run, 'carrier must reject'); unchanged(f, before, elements);
+      rejects(f.run, 'unqualified native material must reject'); unchanged(f, before, elements);
       equal(JSON.stringify(f.map.capture()), capture, 'no authoritative publication'); f.frame.remove();
     });
   }

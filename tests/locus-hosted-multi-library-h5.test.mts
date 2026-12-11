@@ -1,7 +1,6 @@
 import { capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import { body_root } from "./helpers/document-library.mts";
 import type { DocumentGraphReplaceContentOp } from "../src/api/livemap/livemap.document.lineage.ts";
-import { retained_subject, retained_historic_root } from "./helpers/retained-livetree-subject.mts";
 import { echo_map_internal } from "../src/internal/governor-maps.js";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
 import { invoke_fixture_action, create_locus_fixture, authority_definitions_from_map_fixture, authority_definition_from_fixture_options } from "./helpers/locus-definition-fixture.mts";
@@ -12,7 +11,7 @@ import { client_projection_map } from "./helpers/client-projection.mts";
 import { test_application_catalog, test_public_projection } from "./helpers/hosted-catalog.mts";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { Hson, hsonLiveMap, hsonMirror, type HsonSchema } from "../src/index.ts";
+import { Hson, hsonLiveMap, hsonLiveTree, type HsonSchema } from "../src/index.ts";
 import { validate_document_path } from "../src/api/livemap/index.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { create_livehost_locus_registry } from "../src/api/livehost/index.ts";
@@ -120,8 +119,8 @@ function make_client_map(server: ReturnType<typeof make_map>): ReturnType<typeof
   return client_projection_map({ authority: capture_selected_authority_projection_snapshot(server, effective), local: {} }) as ReturnType<typeof make_map>;
 }
 
-function reflected_document_element(reflection: ReturnType<typeof hsonMirror>) {
-  return reflection.tree.find.must.byTag("main");
+function reflected_document_element(reflection: ReturnType<typeof hsonLiveTree.attach>) {
+  return reflection.find.must.byTag("main");
 }
 
 function wait_for_aggregate_revision(map: ReturnType<typeof make_map>, revision: number): Promise<void> {
@@ -168,7 +167,7 @@ function page_item(map: ReturnType<typeof make_map>): import("../src/core/types.
   return typeof item === "object" && item !== null ? item : undefined;
 }
 
-await check("the public Locus and Echo paths bootstrap one typed aggregate mirror and receive atomic named-library Actions", async () => {
+await check("the public Locus and Echo paths bootstrap one typed aggregate recipient and receive atomic named-library Actions", async () => {
   install_fake_document();
   let serverMap = make_map();
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(serverMap), map: serverMap }),
@@ -243,7 +242,7 @@ draft.doc.must("page").graph(insert_item()); })();
   assert.deepEqual([serverMap.rev, clientMap.rev], [0, 0]);
   const page = client.doc.must("page");
   if (page.mode !== "document") throw new Error("Expected document Library.");
-  const reflection = hsonMirror(page);
+  const reflection = hsonLiveTree.attach(page);
   const stateValues: unknown[] = [];
   const colorsValues: unknown[] = [];
   const theme = (name: string) => {
@@ -268,8 +267,7 @@ draft.doc.must("page").graph(insert_item()); })();
   serverAuthority.acquireLocalDocumentIdentity(serverPage, validate_document_path([0, 0, 1, 0, 0, 0, 0]), QUID);
   assert.equal(serverMap.rev, 1);
   assert.equal(page_item(clientMap)?.$_tag, "item");
-  assert.equal(reflection.sourceRevision, 1);
-  assert.equal(reflection.diagnostics().updatesApplied, 1);
+  assert.equal(reflection.realization?.realizedRevision, 1);
   assert.deepEqual(stateValues.at(-1), ["dark", 1]);
   assert.deepEqual(colorsValues.at(-1), ["blue", 1]);
   const published = pair.serverSent
@@ -281,8 +279,7 @@ draft.doc.must("page").graph(insert_item()); })();
   const stateOnlyStarted = performance.now();
   await client.action("state.only");
   const stateOnlyMs = performance.now() - stateOnlyStarted;
-  assert.equal(reflection.sourceRevision, 2);
-  assert.equal(reflection.diagnostics().updatesApplied, 1);
+  assert.equal(reflection.realization?.realizedRevision, 2);
   assert.equal(client.sync.appliedRev, 2);
   const reflectedMain = reflected_document_element(reflection);
   const reflectedWrite = reflectedMain.async.attrs.set("title", "echoed");
@@ -291,7 +288,7 @@ draft.doc.must("page").graph(insert_item()); })();
   await reflectedWrite;
   assert.equal(serverMap.doc.must("page").document.attrs.get({ kind: "path", path: [0, 0, 1, 0, 0] }, "title"), "echoed");
   assert.equal(reflectedMain.attrs.get("title"), "echoed");
-  assert.equal(reflection.sourceRevision, 3);
+  assert.equal(reflection.realization?.realizedRevision, 3);
   const replacementRequest = JSON.parse(JSON.stringify({
     library: "page",
     target: { kind: "path", path: [0, 0, 1, 0, 0, 0] },
@@ -310,10 +307,10 @@ draft.doc.must("page").graph(insert_item()); })();
   assert.equal(serverMap.doc.must("page").document.byQuid(QUID), undefined);
   assert.equal(clientMap.doc.must("page").document.byQuid(QUID), undefined);
   assert.equal(page_item(clientMap)?.$_attrs?.title, "lineage");
-  assert.equal(reflection.sourceRevision, 4);
+  assert.equal(reflection.realization?.realizedRevision, 4);
   stopState();
   stopColors();
-  reflection.dispose();
+  reflection.disposeAttachment();
   process.stdout.write(`# telemetry ${JSON.stringify({ bootstrapMs, stateOnlyMs, stateColorsPageMs, aggregateCommitBytes: new TextEncoder().encode(JSON.stringify(published)).byteLength })}\n`);
   client.dispose();
   locus.dispose();
@@ -348,7 +345,7 @@ await check("named Document Echo authoring reflects an authorized write after a 
   echo.connect();
   await echo.session.create();
   await echo.completeRecovery();
-  const reflection = hsonMirror(clientMap.doc.must("page"));
+  const reflection = hsonLiveTree.attach(clientMap.doc.must("page"));
   try {
     const main = reflected_document_element(reflection);
     await main.async.attrs.set("id", "accepted");
@@ -357,16 +354,16 @@ await check("named Document Echo authoring reflects an authorized write after a 
     assert.equal(clientMap.rev, 1);
     assert.equal(main.attrs.get("title"), undefined);
     assert.equal(main.attrs.get("id"), "accepted");
-    assert.equal(reflection.status, "active");
+    assert.equal(reflection.realization?.status, "active");
   } finally {
-    reflection.dispose();
+    reflection.disposeAttachment();
     viewer.dispose();
     echo.dispose();
     locus.dispose();
   }
 });
 
-await check("named Mirror text replacement carries empty portable lineage through Echo and Locus", async () => {
+await check("named attached text replacement carries empty portable lineage through Echo and Locus", async () => {
   install_fake_document();
   const TextPageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "string">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const definitions = { page: { document: "<main <item \"old\"/>/>", schema: TextPageSchema } } as const;
@@ -390,7 +387,7 @@ await check("named Mirror text replacement carries empty portable lineage throug
   echo.connect();
   await echo.session.create();
   await echo.completeRecovery();
-  const reflection = hsonMirror(clientMap.doc.must("page"));
+  const reflection = hsonLiveTree.attach(clientMap.doc.must("page"));
   const lineages: unknown[] = [];
   const stop = serverMap.commits.observe((commit) => {
     for (const entry of commit.operations) {
@@ -400,14 +397,14 @@ await check("named Mirror text replacement carries empty portable lineage throug
       }
     }
   });
-  await reflection.tree.find.must.byTag("item").async.text.set("new");
+  await reflection.find.must.byTag("item").async.text.set("new");
   assert.deepEqual(lineages, [[]]);
   assert.equal(serverMap.rev, 1);
   assert.equal(clientMap.rev, 1);
-  assert.equal(reflection.sourceRevision, 1);
-  assert.equal(reflection.tree.find.must.byTag("item").text.get(), "new");
+  assert.equal(reflection.realization?.realizedRevision, 1);
+  assert.equal(reflection.find.must.byTag("item").text.get(), "new");
   assert.equal(clientMap.doc.must("page").document.byQuid(QUID), undefined);
-  stop(); reflection.dispose(); echo.dispose(); locus.dispose();
+  stop(); reflection.disposeAttachment(); echo.dispose(); locus.dispose();
 });
 
 await check("current replacements and live successors keep the observed authority Document binding", async () => {
@@ -416,9 +413,7 @@ await check("current replacements and live successors keep the observed authorit
   const staleMap = make_client_map(serverMap);
   const locus = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(serverMap), map: serverMap });
   const stateHandle = staleMap.data.must("state").at(["theme"]);
-  const reflection = hsonMirror(staleMap.doc.must("page"));
-  const staleMain = reflected_document_element(reflection);
-  const staleMainNode = retained_subject(staleMain);
+  assert.throws(() => hsonLiveTree.attach(staleMap.doc.must("page")), /no current realization authority/);
   await locus.stage((draft) => { const state = draft.data.must("state"); if (String(state.mode) !== "document") state.at(["theme"]).set("x".repeat(6_000)); });
   await locus.stage((draft) => {
     const state = draft.data.must("state");
@@ -436,10 +431,9 @@ await check("current replacements and live successors keep the observed authorit
   assert.equal(snapshotClient.sync.appliedRev, 2);
   assert.equal(stateHandle.snap(), "dark");
   assert.equal(page_item(staleMap)?.$_tag, "item");
-  assert.equal(reflection.sourceRevision, 1);
-  const restoredMain = reflected_document_element(reflection);
-  assert.equal(staleMain.isDisposed, true);
-  assert.notEqual(retained_subject(restoredMain), staleMainNode);
+  const reflection = hsonLiveTree.attach(staleMap.doc.must("page"));
+  assert.equal(reflection.realization?.realizedRevision, 1);
+  assert.equal(reflected_document_element(reflection).isDisposed, false);
   snapshotClient.dispose();
 
   await locus.stage((draft) => {
@@ -462,7 +456,7 @@ await check("current replacements and live successors keep the observed authorit
   assert.deepEqual(second.serverSent.map(raw => JSON.parse(raw).type), [
     "session-created", "recovery-plan", "recovery-snapshot", "recovery-caught-up",
   ]);
-  assert.deepEqual([staleMap.rev, stateHandle.snap(), reflection.sourceRevision], [2, "dark", 2]);
+  assert.deepEqual([staleMap.rev, stateHandle.snap(), reflection.realization?.realizedRevision], [2, "dark", 2]);
   assert.equal(page_item(staleMap)?.$_tag, "item");
   const beforeSuccessor = second.serverSent.length;
   const settled = wait_for_aggregate_revision(staleMap, 3);
@@ -471,7 +465,7 @@ await check("current replacements and live successors keep the observed authorit
   assert.equal(staleMap.data.must("state").snap(["count"]), 3);
   assert.deepEqual(second.serverSent.slice(beforeSuccessor).map(raw => JSON.parse(raw).type), ["commit"]);
   currentClient.dispose();
-  reflection.dispose();
+  reflection.disposeAttachment();
   locus.dispose();
 });
 

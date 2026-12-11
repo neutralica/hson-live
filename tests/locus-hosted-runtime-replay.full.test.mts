@@ -1,14 +1,14 @@
+import { install_fake_document } from "./helpers/fake-document.mts";
 import { observe_consequences } from "./helpers/receiving-consequence.mts";
 import { publish_test_topology, capture_current_test_snapshot, project_test_transition } from "./helpers/authority-current.mts";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { client_projection_map } from "./helpers/client-projection.mts";
 import assert from "node:assert/strict";
-import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, type LocusWebSocketLike } from "../src/index.ts";
+import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, type LocusWebSocketLike } from "../src/index.ts";
 import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggregate-replica.ts";
 import { local_initializers } from "./helpers/client-projection.mts";
 import { create_echo_aggregate_replica_capability_internal } from "../src/api/echo/echo.aggregate-replica.lifecycle.ts";
@@ -22,6 +22,7 @@ import { create_locus_hosted_aggregate_authority_internal } from "../src/api/loc
 import { test } from "node:test";
 
 await test("Hosted runtime replacement preserves ownership and fences revoked delivery", async () => {
+  install_fake_document();
   function pair() {
     const toServer = new Set<(raw: string) => void>();
     const toClient = new Set<(raw: string) => void>();
@@ -60,8 +61,9 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   const page = clientMap.doc.must("page");
   if (page.mode !== "document") throw new Error("Expected document Library.");
   const preferences = clientMap.data.must("preferences");
-  const mirror = hsonMirror(page);
-  const tree = retained_subject(mirror.tree);
+  const mirror = hsonLiveTree.attach(page);
+  const tree = mirror.dom.el();
+  assert.ok(tree);
   const startingClientRev = clientMap.rev;
   const sessionId = echo.session.sessionId;
   assert.ok(sessionId);
@@ -98,7 +100,7 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   assert.equal(clientMap.rev, startingClientRev + 1);
   assert.equal(clientMap.doc.must("page"), page);
   assert.equal(clientMap.data.must("preferences"), preferences);
-  assert.equal(retained_subject(mirror.tree), tree);
+  assert.equal(mirror.dom.el(), tree);
   const local = preferences;
   if (!("snap" in local)) throw new Error("Expected local data Library.");
   assert.equal(local.snap(["theme"]), "dark");
@@ -123,7 +125,7 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   assert.equal(types.some(type => type === "commit" || type === "progress"), false);
   echo.dispose();
   detach();
-  mirror.dispose();
+  mirror.disposeAttachment();
   locus.dispose();
   process.stdout.write("ok - reconnect installs current grant after hidden edits without rebuilding the client\n");
 
@@ -329,8 +331,9 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   assert.ok(interactionMap);
   const basePage = interactionMap.doc.must("basePage");
   if (basePage.mode !== "document") throw new Error("Expected document Library.");
-  const baseMirror = hsonMirror(basePage);
-  const baseTree = retained_subject(baseMirror.tree);
+  const baseMirror = hsonLiveTree.attach(basePage);
+  const baseTree = baseMirror.dom.el();
+  assert.ok(baseTree);
   const interactionSession = interactionEcho.session.sessionId;
   assert.ok(interactionSession);
   interactionEcho.disconnect();
@@ -348,18 +351,18 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   assert.equal((await interactionEcho.connect()).outcome, "reconcile");
   assert.equal(interactionEcho.map, interactionMap);
   assert.equal(interactionMap.doc.must("basePage"), basePage);
-  assert.equal(retained_subject(baseMirror.tree), baseTree);
+  assert.equal(baseMirror.dom.el(), baseTree);
   const nextPage = interactionMap.doc.must("nextPage");
   if (nextPage.mode !== "document") throw new Error("Expected recovered document Library.");
-  const nextMirror = hsonMirror(nextPage);
-  assert.ok(retained_subject(nextMirror.tree));
+  const nextMirror = hsonLiveTree.attach(nextPage);
+  assert.ok(nextMirror.dom.el());
   const interactionMessages = interactionWire.serverSent.slice(beforeInteractionReplay).map((raw) => JSON.parse(raw));
   assert.ok(interactionMessages.some(message => message.type === "recovery-snapshot"
     && JSON.stringify(message).includes("RECOVERED_INTERACTION_SENTINEL")));
   interactionEcho.dispose();
   detachInteraction();
-  nextMirror.dispose();
-  baseMirror.dispose();
+  nextMirror.disposeAttachment();
+  baseMirror.disposeAttachment();
   interactionServer.dispose();
   process.stdout.write("ok - recovered document topology precedes projected interaction realization\n");
 

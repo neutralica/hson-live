@@ -1,18 +1,19 @@
+import { install_fake_document } from "./helpers/fake-document.mts";
 import { observe_consequences } from "./helpers/receiving-consequence.mts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { create_locus_fixture } from "./helpers/locus-definition-fixture.mts";
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { authority_definitions_from_map_fixture } from "./helpers/locus-definition-fixture.mts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import assert from "node:assert/strict";
-import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, type LocusWebSocketLike } from "../src/index.ts";
+import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, type LocusWebSocketLike } from "../src/index.ts";
 import { create_echo_aggregate_client_internal } from "../src/api/echo/echo.aggregate-replica.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { local_initializers } from "./helpers/client-projection.mts";
 import { test } from "node:test";
 
 await test("Hosted runtime fallback reconciles large retained roots within snapshot bounds", async () => {
+  install_fake_document();
   function pair() {
     const toServer = new Set<(raw: string) => void>();
     const toClient = new Set<(raw: string) => void>();
@@ -46,8 +47,9 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   const page = map.doc.must("page");
   if (page.mode !== "document") throw new Error("Expected document Library.");
   const local = map.data.must("preferences");
-  const mirror = hsonMirror(page);
-  const tree = retained_subject(mirror.tree);
+  const mirror = hsonLiveTree.attach(page);
+  const tree = mirror.dom.el();
+  assert.ok(tree);
   const sessionId = echo.session.sessionId;
   assert.ok(sessionId);
   echo.disconnect();
@@ -74,7 +76,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.equal(echo.map, map);
   assert.equal(map.doc.must("page"), page);
   assert.equal(map.data.must("preferences"), local);
-  assert.equal(retained_subject(mirror.tree), tree);
+  assert.equal(mirror.dom.el(), tree);
   assert.equal(echo.lastAppliedRev, server.rev);
   const added = map.data.must("added");
   if (!("snap" in added) || !("snap" in local)) throw new Error("Expected data Libraries.");
@@ -125,7 +127,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.throws(() => oldAdded.snap(["value"]), /authority|map/i);
   assert.equal(map.doc.must("page"), page);
   assert.equal(map.data.must("preferences"), local);
-  assert.equal(retained_subject(mirror.tree), tree);
+  assert.equal(mirror.dom.el(), tree);
   process.stdout.write("ok - live contraction removes only projected authority state\n");
 
   consequences.inspect(value => {
@@ -158,13 +160,13 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.throws(() => map.data.must("batchVisible"), /Unknown/);
   assert.equal(map.data.must("preferences"), local);
   assert.equal(local.snap(["theme"]), "dark");
-  assert.equal(mirror.status, "failed");
+  assert.equal(mirror.realization?.status, "disposed");
   assert.throws(() => page.root(), /authority|map/i);
   process.stdout.write("ok - regrant does not revive stale handles and empty projection preserves local state\n");
 
   echo.dispose();
   detach();
-  mirror.dispose();
+  mirror.disposeAttachment();
   server.dispose();
 
   const configuration = { logicalMapId: "runtime-fallback-restart",
@@ -389,8 +391,9 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.ok(interactionMap);
   const keep = interactionMap.doc.must("keep"), revoke = interactionMap.doc.must("revoke");
   if (keep.mode !== "document" || revoke.mode !== "document") throw new Error("Expected document Libraries.");
-  const keepMirror = hsonMirror(keep), revokedMirror = hsonMirror(revoke);
-  const keepTree = retained_subject(keepMirror.tree);
+  const keepMirror = hsonLiveTree.attach(keep), revokedMirror = hsonLiveTree.attach(revoke);
+  const keepTree = keepMirror.dom.el();
+  assert.ok(keepTree);
   await interactionServer.stage((draft) => add_interaction(draft, {
     id: "revoked-listener", subject: { library: "revoke", path: [99] },
     listener: { event: "click", target: "element", capture: false, once: false, passive: false,
@@ -407,9 +410,9 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   detachInteraction = bind_locus_websocket(interactionServer, interactionWire.server);
   await interactionEcho.connect();
   assert.equal(interactionMap.doc.must("keep"), keep);
-  assert.equal(retained_subject(keepMirror.tree), keepTree);
-  assert.equal(keepMirror.status, "active");
-  assert.equal(revokedMirror.status, "failed");
+  assert.equal(keepMirror.dom.el(), keepTree);
+  assert.equal(keepMirror.realization?.status, "active");
+  assert.equal(revokedMirror.realization?.status, "disposed");
   assert.throws(() => interactionMap.doc.must("revoke"), /Unknown/);
   const contractionWire = interactionWire.serverSent.slice(interactionStart);
   assert.equal(contractionWire.some((raw) => raw.includes("REVOKED_INTERACTION_SENTINEL")), false);
@@ -425,10 +428,10 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.throws(() => interactionMap.doc.must("revoke"), /Unknown/);
   interactionEcho.dispose();
   detachInteraction();
-  revokedMirror.dispose();
-  keepMirror.dispose();
+  revokedMirror.disposeAttachment();
+  keepMirror.disposeAttachment();
   interactionServer.dispose();
-  process.stdout.write("ok - revoked document Mirror terminates and unrelated interaction resources survive\n");
+  process.stdout.write("ok - revoked Document attachment terminates and unrelated interaction resources survive\n");
 
   const replaceAuthority = hsonLiveMap.create({ A: { json: { value: 1 } },
     B: { json: { value: 2 } }, C: { json: { value: 3 } } });

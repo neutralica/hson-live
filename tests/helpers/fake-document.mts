@@ -1,11 +1,23 @@
+class FakeChildList extends Array<FakeNode> {
+  item(index: number): FakeNode | null { return this[index] ?? null; }
+}
+
 class FakeNode {
-  parentNode: FakeElement | FakeFragment | undefined;
+  parentNode: FakeElement | FakeFragment | null = null;
+  readonly childNodes = new FakeChildList();
   isConnected = false;
   get nextSibling(): FakeNode | null {
     const parent = this.parentNode;
     return parent?.childNodes[parent.childNodes.indexOf(this) + 1] ?? null;
   }
   readonly ownerDocument = fakeDocument;
+
+  contains(node: FakeNode | null): boolean {
+    for (let current = node; current; current = current.parentNode ?? null) {
+      if (current === this) return true;
+    }
+    return false;
+  }
 
   remove(): void {
     this.parentNode?.removeChild(this);
@@ -26,12 +38,7 @@ export class FakeComment extends FakeNode {
   set nodeValue(value: string) { this.data = value; }
 }
 
-class FakeChildList extends Array<FakeNode> {
-  item(index: number): FakeNode | null { return this[index] ?? null; }
-}
-
 class FakeFragment extends FakeNode {
-  readonly childNodes = new FakeChildList();
   appendChild(node: FakeNode): FakeNode { append_child(this, node); return node; }
   removeChild(node: FakeNode): FakeNode { remove_child(this, node); return node; }
   replaceChildren(...nodes: FakeNode[]): void {
@@ -50,7 +57,6 @@ export class FakeStyle {
 export class FakeElement extends FakeNode {
   get firstChild(): FakeNode | null { return this.childNodes[0] ?? null; }
   readonly nodeType: number = 1;
-  readonly childNodes = new FakeChildList();
   readonly attrs = new Map<string, string>();
   readonly style = new FakeStyle();
   readonly namespaceURI: string;
@@ -100,7 +106,7 @@ export class FakeElement extends FakeNode {
 
   replaceChild(node: FakeNode, old: FakeNode): FakeNode {
     const index = this.childNodes.indexOf(old);
-    if (index < 0 || node.parentNode !== undefined) throw new Error("Unexpected fake replacement.");
+    if (index < 0 || node.parentNode !== null) throw new Error("Unexpected fake replacement.");
     this.childNodes.splice(index, 1, node);
     node.parentNode = this;
     old.parentNode = undefined;
@@ -163,7 +169,7 @@ function append_child(parent: FakeElement | FakeFragment, node: FakeNode): void 
 function remove_child(parent: FakeElement | FakeFragment, node: FakeNode): void {
   const index = parent.childNodes.indexOf(node);
   if (index >= 0) parent.childNodes.splice(index, 1);
-  if (node.parentNode === parent) node.parentNode = undefined;
+  if (node.parentNode === parent) node.parentNode = null;
 }
 
 const fakeDocument = {

@@ -1,10 +1,9 @@
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 // @hson-live-external-test
 import assert from "node:assert/strict";
-import { Hson, hsonLiveMap } from "../src/index.ts";
+import { Hson, hsonLiveMap, hsonLiveTree } from "../src/index.ts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
 import { acquire_document_identity, acquire_projected_identity } from "./helpers/livemap-identity-internal.mts";
-import { element, mount, path, registry_for_document_library } from "./helpers/mirror-unit6.mts";
+import { element, path, registry_for_document_library } from "./helpers/mirror-unit6.mts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { livemap_document_identity_overlay_for } from "../src/api/livemap/livemap.document.identity.ts";
 import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
@@ -12,13 +11,7 @@ import { set_livemap_document_quid_candidate_source_for_tests } from "../src/api
 import { set_livemap_projected_quid_candidate_source_for_tests } from "../src/api/livemap/livemap.projected.identity-handle.ts";
 import { livemap_identity_epoch_accounting } from "../src/api/livemap/livemap.identity-epoch.ts";
 import { register_echo_document_authority, unregister_echo_document_authority } from "../src/api/echo/echo.document-authority-registry.ts";
-import {
-  _create_livetree_runtime_test_handle,
-  _reflect_document_for_runtime_test,
-} from "../src/_tests/diagnostics-internal.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
-import { get_el_for_node } from "../src/api/livetree/utils/node-map-helpers.ts";
-
 
 const events = create_test_event_emitter("livemap.runtime-local-identity", undefined, import.meta.url);
 let checks = 0;
@@ -183,27 +176,25 @@ check("graph transition before demand resolves the new current path", () => {
   assert.deepEqual(internal_livemap_aggregate_authority(registry).resolveQuid(Q2)?.path, ["moved"]);
 });
 
-check("local Mirror demand installs one QUID in map, LiveTree, and DOM", () => {
-  const runtime = _create_livetree_runtime_test_handle();
+check("direct attachment demand installs one QUID in map, LiveTree, and DOM", () => {
   const map = element(`<main <a/> <a/>/>`);
-  const binding = _reflect_document_for_runtime_test(runtime, map);
-  mount(retained_subject(binding.tree));
+  const treeOwner = hsonLiveTree.attach(map);
   let commits = 0;
   map.commits.observe((event) => { if (event.kind === "commit") commits += 1; });
-  const tree = binding.tree.find.byTag("a")!;
+  const tree = treeOwner.find.byTag("a")!;
   set_livemap_document_quid_candidate_source_for_tests(map.document, () => Q1);
   const quid = tree.quid;
   assert.equal(quid, Q1);
   assert.equal(map.rev, 0);
   assert.equal(commits, 0);
   assert.equal(map.document.byQuid(quid)?.$_tag, "a");
-  assert.equal(get_el_for_node(retained_subject(tree))?.getAttribute("hson:quid"), quid);
+  assert.equal(tree.dom.el()?.getAttribute("hson:quid"), quid);
   map.document.content.move(path(0), 0, 1);
   assert.equal(map.rev, 1);
-  assert.equal(binding.status, "active");
+  assert.equal(treeOwner.realization?.status, "active");
   assert.equal(tree.quid, quid);
   assert.deepEqual(livemap_document_identity_overlay_for(map.document).pathForQuid(quid), [0, 0, 1, 0, 0, 0, 1]);
-  binding.dispose();
+  treeOwner.disposeAttachment();
 });
 
 process.stdout.write(`1..${checks}\n`);

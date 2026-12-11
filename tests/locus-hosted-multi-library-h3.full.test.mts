@@ -7,7 +7,7 @@ import { client_projection_map } from "./helpers/client-projection.mts";
 import { test_application_catalog, test_public_projection } from "./helpers/hosted-catalog.mts";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { Hson, hsonLiveMap, hsonMirror, type HsonSchema } from "../src/index.ts";
+import { Hson, hsonLiveMap, hsonLiveTree, type HsonSchema } from "../src/index.ts";
 import { validate_document_path } from "../src/api/livemap/index.ts";
 import type { HsonNode } from "../src/core/types.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
@@ -301,14 +301,14 @@ await check("a stale map installs QUID-free current state without per-library cu
   server.dispose();
 });
 
-await check("aggregate reconcile restores a retained mirror in place and converges selected page Mirror once", async () => {
+await check("aggregate reconcile restores the retained LiveMap and qualifies the selected native Document", async () => {
   install_fake_document();
   const map = make_map();
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
   const stale = projected_client_map(map);
   const stateHandle = data_library(stale, "state").at(["theme"]);
   const pageHandle = page_library(stale).at([]);
-  const reflected = hsonMirror(page_library(stale));
+  assert.throws(() => hsonLiveTree.attach(page_library(stale)), /no current realization authority/);
   await server.stage((draft) => {
     data(draft, "state").at(["theme"]).set("dark");
     document(draft, "page").graph(insert_item());
@@ -320,13 +320,13 @@ await check("aggregate reconcile restores a retained mirror in place and converg
   assert.equal(page_library(stale).root().$_tag, "_hson_root");
   assert.equal(page_item(stale)?.$_tag, "item");
   assert.equal(page_library(stale).document.byQuid(QUID), undefined);
-  assert.equal(reflected.sourceRevision, 1);
-  assert.equal(reflected.diagnostics().updatesApplied, 1);
-  reflected.dispose();
+  const reflected = hsonLiveTree.attach(page_library(stale));
+  assert.equal(reflected.realization?.realizedRevision, 1);
+  reflected.disposeAttachment();
   server.dispose();
 });
 
-await check("a state-only aggregate snapshot preserves unchanged document identity and Mirror resources", async () => {
+await check("a state-only aggregate snapshot preserves unchanged document identity and native resources", async () => {
   install_fake_document();
   const map = make_map();
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
@@ -334,21 +334,21 @@ await check("a state-only aggregate snapshot preserves unchanged document identi
   set_livemap_document_quid_candidate_source_for_tests(page_library(stale).document, () => "000008299");
   const oldSubject = acquire_document_identity(page_library(stale).document, { kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) });
   const oldEpoch = livemap_identity_epoch_accounting(page_library(stale).document).epoch;
-  const reflected = hsonMirror(page_library(stale));
+  assert.throws(() => hsonLiveTree.attach(page_library(stale)), /no current realization authority/);
   await server.stage((draft) => data(draft, "state").at(["theme"]).set("dark"));
   const attached = await attach(server, { map: stale });
   assert.equal(attached.recovery.outcome, "reconcile");
-  assert.equal(reflected.sourceRevision, 1);
-  assert.equal(reflected.diagnostics().updatesApplied, 0);
+  const reflected = hsonLiveTree.attach(page_library(stale));
+  assert.equal(reflected.realization?.realizedRevision, 1);
   assert.equal(oldSubject.active, true);
   assert.equal(livemap_identity_epoch_accounting(page_library(stale).document).epoch, oldEpoch);
   assert.ok(page_library(stale).document.byQuid("000008299"));
-  assert.equal(reflected.status, "active");
-  reflected.dispose();
+  assert.equal(reflected.realization?.status, "active");
+  reflected.disposeAttachment();
   server.dispose();
 });
 
-await check("socket document action requires a named document library and updates the projected mirror", async () => {
+await check("socket document action requires a named document library and updates the receiving Document", async () => {
   const map = make_map();
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
   const attached = await attach(server);

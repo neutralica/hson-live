@@ -1,12 +1,11 @@
 import { document_authoring } from "../src/api/livemap/livemap.document.authoring.ts";
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { corrupt_tagged_payload } from "./helpers/tagged-codec-fixture.mts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
 import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { bind_locus_websocket } from "../src/api/locus/locus.websocket.ts";
 import { capture_internal_document } from "./helpers/document-capture.mts";
 import assert from "node:assert/strict";
-import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonMirror, type HsonSchema, type LiveMap } from "../src/index.ts";
+import { Hson, add_interaction, enable_interactions, hsonLiveMap, hsonLiveTree, type HsonSchema, type LiveMap } from "../src/index.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import type { AuthorityProjectionSnapshot } from "../src/types/locus.projection.types.ts";
 import type { LocusOrderedSynchronizationOutput } from "../src/api/locus/locus.transport.internal.ts";
@@ -624,16 +623,17 @@ await test("Projected bootstrap and current replacement recover the expected sta
     const page = sameMap?.doc.must("page");
     const panel = sameMap?.doc.must("panel");
     if (sameMap === undefined || page?.mode !== "document" || panel?.mode !== "document") throw new Error("Expected projected and local documents.");
-    const pageMirror = hsonMirror(page);
-    const panelMirror = hsonMirror(panel);
-    const localTree = retained_subject(panelMirror.tree);
+    const pageMirror = hsonLiveTree.attach(page);
+    const panelMirror = hsonLiveTree.attach(panel);
+    const localTree = panelMirror.dom.el();
+    assert.ok(localTree);
     const projectedHandle = acquire_livemap_document_identity(page.document, { kind: "path", path: [0,0,1,0,0] });
     const localHandle = acquire_livemap_document_identity(panel.document, { kind: "path", path: [0,0,1,0,0] });
     const projectedExact = capture_internal_document(sameMap, "page", { identity: "same-epoch" });
     const engine = internal_livemap_aggregate_authority(sameMap);
     const projectedId = engine.libraries()[0]!;
     const localEpoch = livemap_identity_epoch_accounting(panel).epoch;
-    const localQuid = panelMirror.tree.find.must.byTag("aside").quid;
+    const localQuid = panelMirror.find.must.byTag("aside").quid;
     client.disconnect();
     detach();
     const completion = make_echo_document_authority(
@@ -659,7 +659,6 @@ await test("Projected bootstrap and current replacement recover the expected sta
       const projected = draft.doc.must("page");
       if ("graph" in projected) projected.graph({ domain: "graph", op: "set-attr", target: { kind: "path", path: validate_document_path([0,0,1,0,0]) }, name: "title", value: "PROJECTED_DOCUMENT_FALLBACK" });
     });
-    const localUpdates = panelMirror.diagnostics().updatesApplied;
     detach = bind_locus_websocket(server, pair.server);
     const result = await client.connect();
     await pendingCompletion;
@@ -669,17 +668,17 @@ await test("Projected bootstrap and current replacement recover the expected sta
     assert.equal(client.lastAppliedRev, 1);
     assert.equal(panel.document.attrs.get({ kind: "path", path: [0,0,1,0,0] }, "title"), "LOCAL_DOCUMENT_DISCONNECTED");
     assert.equal(page.document.attrs.get({ kind: "path", path: [0,0,1,0,0] }, "title"), "PROJECTED_DOCUMENT_FALLBACK");
-    assert.equal(retained_subject(panelMirror.tree), localTree);
-    assert.equal(panelMirror.diagnostics().updatesApplied, localUpdates);
+    assert.equal(panelMirror.dom.el(), localTree);
     assert.equal(localHandle.active, true);
-    assert.equal(panelMirror.tree.find.must.byTag("aside").quid, localQuid);
+    assert.equal(panelMirror.find.must.byTag("aside").quid, localQuid);
     assert.equal(projectedHandle.active, false);
     assert.equal(livemap_identity_epoch_accounting(panel).epoch, localEpoch);
     assert.throws(() => validate_livemap_document_admission(engine.identityEpoch(), projectedExact, "same-epoch",
       () => engine.documentCaptureContinuity(projectedId)), /earlier recovery continuity/i);
-    assert.equal(pageMirror.tree.find.must.byTag("main").attrs.get("title"), "PROJECTED_DOCUMENT_FALLBACK");
-    pageMirror.dispose();
-    panelMirror.dispose();
+    assert.equal(pageMirror.isDisposed, true);
+    assert.equal(pageMirror.currentRoot()!.find.must.byTag("main").attrs.get("title"), "PROJECTED_DOCUMENT_FALLBACK");
+    pageMirror.disposeAttachment();
+    panelMirror.disposeAttachment();
     completion.dispose();
     client.dispose();
     detach();
@@ -707,10 +706,11 @@ await test("Projected bootstrap and current replacement recover the expected sta
     const page = client.map?.doc.must("page");
     const panel = client.map?.doc.must("panel");
     if (page?.mode !== "document" || panel?.mode !== "document") throw new Error("Expected two document Libraries.");
-    const projectedMirror = hsonMirror(page);
-    const localMirror = hsonMirror(panel);
-    const localTree = retained_subject(localMirror.tree);
-    const localQuid = localMirror.tree.find.must.byTag("aside").quid;
+    const projectedMirror = hsonLiveTree.attach(page);
+    const localMirror = hsonLiveTree.attach(panel);
+    const localTree = localMirror.dom.el();
+    assert.ok(localTree);
+    const localQuid = localMirror.find.must.byTag("aside").quid;
     client.disconnect(); detach();
     panel.document.attrs.set({ kind: "path", path: [0,0,1,0,0] }, "title", "LOCAL_DOCUMENT_REPLAY_SURVIVES");
     await server.stage((draft) => {
@@ -723,19 +723,17 @@ await test("Projected bootstrap and current replacement recover the expected sta
       if ("graph" in hidden) hidden.graph({ domain: "graph", op: "set-attr",
         target: { kind: "path", path: validate_document_path([0,0,1,0,0]) }, name: "title", value: "PRIVATE_DOCUMENT_REPLAY" });
     });
-    const localUpdates = localMirror.diagnostics().updatesApplied;
     detach = bind_locus_websocket(server, pair.server);
     assert.equal((await client.connect()).outcome, "reconcile");
     assert.equal(client.lastAppliedRev, 2);
-    assert.equal(projectedMirror.tree.find.must.byTag("main").attrs.get("title"), "PROJECTED_DOCUMENT_REPLAY");
-    assert.equal(localMirror.tree.find.must.byTag("aside").attrs.get("title"), "LOCAL_DOCUMENT_REPLAY_SURVIVES");
-    assert.equal(retained_subject(localMirror.tree), localTree);
-    assert.equal(localMirror.tree.find.must.byTag("aside").quid, localQuid);
-    assert.equal(localMirror.diagnostics().updatesApplied, localUpdates);
+    assert.equal(projectedMirror.currentRoot()!.find.must.byTag("main").attrs.get("title"), "PROJECTED_DOCUMENT_REPLAY");
+    assert.equal(localMirror.find.must.byTag("aside").attrs.get("title"), "LOCAL_DOCUMENT_REPLAY_SURVIVES");
+    assert.equal(localMirror.dom.el(), localTree);
+    assert.equal(localMirror.find.must.byTag("aside").quid, localQuid);
     const replacement = pair.serverSent.findLast((raw) => JSON.parse(raw).type === "recovery-snapshot");
     assert.ok(replacement?.includes("PROJECTED_DOCUMENT_REPLAY"));
     assert.equal(replacement?.includes("PRIVATE_DOCUMENT_REPLAY"), false);
-    projectedMirror.dispose(); localMirror.dispose(); client.dispose(); detach(); server.dispose();
+    projectedMirror.disposeAttachment(); localMirror.disposeAttachment(); client.dispose(); detach(); server.dispose();
   }
 
   {

@@ -256,7 +256,7 @@ export function cut8_copy_cases(check: (name: string, run: () => void) => void):
         assert_style_fidelity(subject_for_tree(main));
         assert.equal(subject_for_tree(main).$_meta, undefined, "continuation remains sparse");
       } finally {
-        continuation.disposeAttachment(); continuation.currentRoot()!.remove();
+        continuation.disposeAttachment();
         if (documentDescriptor === undefined) Reflect.deleteProperty(globalThis, "document");
         else Object.defineProperty(globalThis, "document", documentDescriptor);
         if (nodeDescriptor === undefined) Reflect.deleteProperty(globalThis, "Node");
