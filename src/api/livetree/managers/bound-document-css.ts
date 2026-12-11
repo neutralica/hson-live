@@ -17,7 +17,7 @@ import { MANAGED_DOCUMENT_CSS_MARKER, write_managed_document_css } from "../../.
 import { document_css_state_internal, observe_library_retirement_internal, observe_document_css_reconciliation_internal } from "../../livemap/livemap.libraries.js";
 import { report_livemap_observer_failure } from "../../livemap/livemap.observer-delivery.js";
 import { document_css_subject_identities } from "../../../internal/css/css-identity-translation.js";
-import { encode_portable_document_stylesheet, render_portable_document_stylesheet_carriers } from "../../../internal/css/portable-document-stylesheet.js";
+import { encode_portable_document_stylesheet, render_portable_document_stylesheet_carriers, type PortableDocumentStylesheet } from "../../../internal/css/portable-document-stylesheet.js";
 
 function afterAuthoredHeadContent(style: HTMLStyleElement): boolean {
   for (let following = style.nextSibling; following !== null; following = following.nextSibling) {
@@ -51,7 +51,8 @@ export function bind_document_css_tree(
   hosted: boolean,
   currentTree: () => LiveTree = () => tree,
   canProject: () => boolean = () => true,
-  captureQualification?: (qualify: (assertCurrent: () => void) => () => void, ownsCarrier: (node: Node) => boolean,
+  captureQualification?: (qualify: (assertCurrent: () => void, accepted?: PortableDocumentStylesheet) => () => void,
+    ownsCarrier: (node: Node) => boolean,
     verify: (assertCurrent: () => void) => void) => void,
 ): (preserve?: boolean) => void {
   const owner = document_binding_for_node(active_subject_for_tree(tree))?.owner;
@@ -93,6 +94,8 @@ export function bind_document_css_tree(
   let pendingFailure: unknown;
   let offRetry = () => {};
   let qualificationGuard: (() => void) | undefined;
+  let qualificationStylesheet: PortableDocumentStylesheet | undefined;
+  const currentStylesheet = () => qualificationStylesheet ?? document_css_state_internal(document);
   const carrierCss = (state: ReturnType<typeof document_css_state_internal> | undefined): readonly string[] =>
     state === undefined ? [] : render_portable_document_stylesheet_carriers(state,
       subject => "[" + DOCUMENT_CSS_ANCHOR.replace(":", "\\:") + '="' + anchorToken(subject.name) + '"]');
@@ -108,9 +111,9 @@ export function bind_document_css_tree(
           && style.namespaceURI === "http://www.w3.org/1999/xhtml"
           && (index !== next.length - 1 || afterAuthoredHeadContent(style))))
       : !style.parentNode);
-  const verifyCurrentCarriers = (assertCurrent: () => void): void => {
+  const verifyCurrentCarriers = (assertCurrent: () => void, accepted?: PortableDocumentStylesheet): void => {
     assertCurrent();
-    const state = document_css_state_internal(document);
+    const state = accepted ?? document_css_state_internal(document);
     const next = carrierCss(state);
     if (lifecycle !== "active" || state === undefined || next.length !== styles.length
       || !matchesCarriers(next, next.length === 0 ? undefined : selectHead(nativeRoot))) {
@@ -129,7 +132,7 @@ export function bind_document_css_tree(
   };
   const reconcilePass = (): void => {
     const phase = lifecycle;
-    const state = phase === "active" ? document_css_state_internal(document) : undefined;
+    const state = phase === "active" ? currentStylesheet() : undefined;
     const next = carrierCss(state);
     const demanded = new Set(state === undefined ? [] : document_css_subject_identities(encode_portable_document_stylesheet(state), "outbound"));
     const current = (): boolean => {
@@ -191,7 +194,7 @@ export function bind_document_css_tree(
     }
     // Identity removal invokes custom-element reactions too. Consult authority
     // and verify native state AFTER the final mutation, before clearing demand.
-    if (!current() || phase === "active" && state !== document_css_state_internal(document)) {
+    if (!current() || phase === "active" && state !== currentStylesheet()) {
       requested = true;
       return;
     }
@@ -303,11 +306,15 @@ export function bind_document_css_tree(
   const offRetirement = observe_library_retirement_internal(document, dispose);
   try {
     reconcile();
-    captureQualification?.(assertCurrent => {
+    captureQualification?.((assertCurrent, accepted) => {
       if (lifecycle !== "active" || running || !canProject()) throw new Error("Document CSS cannot qualify at this realization position.");
       qualificationGuard = assertCurrent;
-      try { retry(false); } finally { qualificationGuard = undefined; }
-      return () => verifyCurrentCarriers(assertCurrent);
+      qualificationStylesheet = accepted;
+      try { retry(false); } finally {
+        qualificationGuard = undefined;
+        qualificationStylesheet = undefined;
+      }
+      return () => verifyCurrentCarriers(assertCurrent, accepted);
     }, node => styles.some(style => style === node), verifyCurrentCarriers);
   }
   catch (cause) {

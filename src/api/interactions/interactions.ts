@@ -3,7 +3,8 @@ import type { DocumentListenerBinding } from "../livetree/managers/lifecycle-reg
 import type { LiveMapDocumentLibrary } from "../../types/livemap.types.js";
 import { is_Node } from "../../core/node-guards.js";
 import { ROOT_TAG } from "../../core/constants.js";
-import { validate_document_path, resolve_document_path } from "../livemap/livemap.document.path.js";
+import { document_path_equal, validate_document_path, resolve_document_path } from "../livemap/livemap.document.path.js";
+import { map_receiving_subject, type ReceivingDocumentConsequence } from "../livemap/livemap.receiving-consequence.js";
 import { wrap_in_tree } from "../livetree/creation/create-livetree.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { observe_library_retirement_internal } from "../livemap/livemap.libraries.js";
@@ -72,7 +73,7 @@ export type DocumentEventRealization = Readonly<{
   observeIntent: (events: Readonly<{
     before: readonly OrderedProjectedValue[];
     after: readonly OrderedProjectedValue[];
-  }>, release: (off: () => void) => void) => void;
+  }>, release: (off: () => void) => void, change?: ReceivingDocumentConsequence) => void;
 }>;
 
 type ActivationSnapshot = Readonly<{
@@ -310,8 +311,9 @@ function activate_with_tree_provider(
             const fingerprint = descriptor_fingerprint(descriptor);
             const plan = descriptor.eventArgs === undefined ? undefined
               : read_event_argument_plan(descriptor.listener.event, hson_data_value(descriptor.eventArgs));
-            const handler = (event: Event): void => {
-              if (!isCurrent() || canInvoke?.() === false) return;
+            const mayInvoke = () => !state.retired && isCurrent() && canInvoke?.() !== false;
+            const handler = (event: Event, consumeOnce: () => void): void => {
+              if (!mayInvoke()) return;
               if (currentTree !== undefined) {
                 // Resolve current canonical intent, including maintained paths after
                 // movement. A transition must never fall back to an obsolete handle.
@@ -332,10 +334,12 @@ function activate_with_tree_provider(
               let data;
               try { data = plan === undefined ? captured : extract_event_arguments(plan, event); }
               catch (cause) {
+                if (mayInvoke()) consumeOnce();
                 report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause, true);
                 return;
               }
-              if (state.retired || !isCurrent() || canInvoke?.() === false) return;
+              if (!mayInvoke()) return;
+              consumeOnce();
               if (invoke !== undefined) {
                 const source = is_document_listener_binding(subject)
                   ? { subjectKind: "document" as const, subject: activation.documentHandle, event }
@@ -358,7 +362,7 @@ function activate_with_tree_provider(
               owningListeners,
               isCurrent: () => !state.retired && isCurrent(),
               onNativeOnce: () => { state.consumed = true; },
-              ...(canInvoke === undefined ? {} : { canInvoke: () => !state.retired && canInvoke() }),
+              ...(canInvoke === undefined ? {} : { canInvoke: mayInvoke }),
             });
             let target: EventTarget | undefined;
             try {
@@ -434,16 +438,18 @@ function activate_with_tree_provider(
         try { reconcile(accepted); } finally { qualificationFailures = undefined; qualificationGuard = undefined; }
         if (failures.length) throw new AggregateError(failures, "Canonical Event realization did not qualify.");
       },
-      observeIntent({ before, after }, release) {
+      observeIntent({ before, after }, release, change) {
         if (!isCurrent() || before.length === 0 || records.size === 0) return;
-        const predecessors = new Set(descriptor_array(ordered_projected_array(before)).map(descriptor_id));
+        const predecessors = new Map(read_descriptors(before).map(entry => [entry.id, entry]));
         // A consequence can carry only the shared partition. Treat absence
         // as retirement only for intent observed in that exact predecessor.
-        const successors = new Map(read_descriptors(ordered_projected_array(after)).map(entry => [entry.id, entry]));
+        const successors = new Map(read_descriptors(after).map(entry => [entry.id, entry]));
         for (const [id, record] of records) {
-          if (record.state.retired || !predecessors.has(id)) continue;
+          const previous = predecessors.get(id);
+          if (record.state.retired || previous === undefined) continue;
           const next = successors.get(id);
-          if (next !== undefined && descriptor_fingerprint(next) === record.fingerprint) continue;
+          if (next !== undefined && descriptor_fingerprint(next) === record.fingerprint
+            && continues_registration_subject(previous.subject, next.subject, change)) continue;
           record.state.retired = true;
           release(() => {
             record.sub.off();
@@ -607,6 +613,17 @@ function require_listener_target(value: OrderedProjectedValue | undefined): Inte
 function require_missing_policy(value: OrderedProjectedValue | undefined): InteractionListener["missingTarget"] {
   if (value === "ignore" || value === "warn" || value === "throw") return value;
   throw new Error("Canonical interaction missing-target policy is malformed.");
+}
+
+function continues_registration_subject(before: InteractionSubject, after: InteractionSubject,
+  change: ReceivingDocumentConsequence | undefined): boolean {
+  if (before.library !== after.library) return false;
+  if (before.kind === "document" || after.kind === "document") return before.kind === after.kind;
+  const from = validate_document_path(before.path);
+  try {
+    const retained = change === undefined ? from : map_receiving_subject(change, from);
+    return retained !== undefined && document_path_equal(retained, validate_document_path(after.path));
+  } catch { return false; }
 }
 
 function descriptor_fingerprint(descriptor: RuntimeDescriptor): string {

@@ -55,7 +55,7 @@ for (const result of Object.values(observed)) {
 }
 
 const qualified = await runChromeProbe(`
-  import { add_interaction, hsonLiveMap, hsonLiveTree, remove_interaction } from "./src/index.ts";
+  import { add_interaction, hsonLiveMap, hsonLiveTree, remove_interaction, replace_interaction } from "./src/index.ts";
   import { internal_livemap_aggregate_authority } from "./src/api/livemap/livemap.internal.ts";
 
   function run(fault) {
@@ -146,31 +146,39 @@ const qualified = await runChromeProbe(`
   }
 
   function supersededGraph() {
-    const map = hsonLiveMap.create({ watch: { document: "<aside/>" }, panel: { document: '<main <button id="peer"/>/>' } });
+    const map = hsonLiveMap.create({ watch: { document: "<aside/>" },
+      panel: { document: '<main <button id="peer"/> <button id="destination"/>/>' } });
     const page = map.doc.must("panel");
     const documentRoot = new DOMParser().parseFromString(page.render(), "text/html");
     const authority = internal_livemap_aggregate_authority(map);
     const watcher = authority.libraryBindings().find(binding => binding.name === "watch");
-    let quid, invoked = 0, released = 0, releasedElement = 0, oldInvoked = 0, independent = 0;
+    let quid, invoked = 0, released = 0, releasedElement = 0, releasedRetarget = 0, oldInvoked = 0, independent = 0;
+    let retargeted = 0;
     map.actions.define("run", () => { invoked += 1; });
     map.actions.define("retired", () => { oldInvoked += 1; });
+    map.actions.define("retarget", () => { retargeted += 1; });
     const listener = event => ({ event, target: "document", capture: false, once: false, passive: false,
       missingTarget: "throw", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false });
     const subject = { kind: "document", library: "panel" };
     add_interaction(map, { id: "retired", subject, kind: "browser", key: "retired", listener: listener("retired") });
-    function buttonPath(node, path = []) {
-      if (node?.$_attrs?.id === "peer") return path;
+    function buttonPath(node, id, path = []) {
+      if (node?.$_attrs?.id === id) return path;
       for (const [index, child] of (node?.$_content ?? []).entries()) {
-        const match = buttonPath(child, [...path, index]);
+        const match = buttonPath(child, id, [...path, index]);
         if (match !== undefined) return match;
       }
     }
-    add_interaction(map, { id: "retired-element", subject: { library: "panel", path: buttonPath(page.root()) }, kind: "browser",
-      key: "retired", listener: { ...listener("retired-element"), target: "element" } });
+    const onButton = (id, key, button) => ({
+      id, subject: { library: "panel", path: buttonPath(page.root(), button) },
+      kind: "browser", key, listener: { ...listener(id), target: "element" },
+    });
+    add_interaction(map, onButton("retired-element", "retired", "peer"));
+    add_interaction(map, onButton("retarget", "retarget", "peer"));
     const button = documentRoot.querySelector("#peer");
     const detachElement = button.removeEventListener;
     button.removeEventListener = function(type, callback, options) {
       if (type === "retired-element") releasedElement += 1;
+      if (type === "retarget") releasedRetarget += 1;
       detachElement.call(this, type, callback, options);
     };
     documentRoot.addEventListener("retired", () => { independent += 1; });
@@ -188,9 +196,11 @@ const qualified = await runChromeProbe(`
     try {
       documentRoot.dispatchEvent(new Event("retired"));
       button.dispatchEvent(new Event("retired-element"));
+      button.dispatchEvent(new Event("retarget"));
       map.batch(writer => {
         remove_interaction(writer, "retired");
         remove_interaction(writer, "retired-element");
+        replace_interaction(writer, onButton("retarget", "retarget", "destination"));
         add_interaction(writer, { id: "run", subject, kind: "browser", key: "run", listener: listener("superseded") });
       });
       const emission = () => documentRoot.dispatchEvent(new Event("superseded"));
@@ -199,11 +209,13 @@ const qualified = await runChromeProbe(`
       button.dispatchEvent(new Event("retired-element"));
       const failed = { status: tree.realization.status, revision: tree.realization.realizedRevision,
         accepted: map.rev, failure: !!tree.realization.failure, invoked, acquired: !!quid,
-        released, releasedElement, oldInvoked, independent };
+        released, releasedElement, releasedRetarget, oldInvoked, independent, retargeted };
       map.restore(map.capture());
       emission();
+      documentRoot.querySelector("#peer").dispatchEvent(new Event("retarget"));
+      documentRoot.querySelector("#destination").dispatchEvent(new Event("retarget"));
       return { failed, status: tree.realization.status, revision: tree.realization.realizedRevision,
-        title: tree.currentRoot().dom.el().getAttribute("title"), invoked };
+        title: tree.currentRoot().dom.el().getAttribute("title"), invoked, retargeted };
     } finally { stop(); tree.disposeAttachment(); }
   }
 
@@ -260,10 +272,64 @@ const qualified = await runChromeProbe(`
     } finally { stop(); tree.disposeAttachment(); other.disposeAttachment(); }
   }
 
+  function qualifiedResources(fencedOnce) {
+    const map = hsonLiveMap.create({ watch: { document: "<aside/>" }, panel: { document: "<main/>" } });
+    const page = map.doc.must("panel"), watch = map.doc.must("watch");
+    const doc = new DOMParser().parseFromString(page.render(), "text/html");
+    const authority = internal_livemap_aggregate_authority(map);
+    const watcher = authority.libraryBindings().find(binding => binding.name === "watch");
+    const descriptor = (id, once = false) => ({
+      id, subject: { kind: "document", library: "panel" }, kind: "browser", key: id,
+      listener: { event: id, target: "document", capture: false, once, passive: false,
+        missingTarget: "throw", preventDefault: once, stopPropagation: false, stopImmediatePropagation: false },
+    });
+    const calls = [], styles = [];
+    const stylesheet = () => doc.querySelector("style[data-hson-managed-document-css]")?.textContent.trim();
+    for (const name of ["red", "blue", "armed", "later"]) map.actions.define(name, () => { calls.push(name); });
+    if (fencedOnce) add_interaction(map, descriptor("armed", true));
+    const addNative = doc.addEventListener;
+    doc.addEventListener = function(type, callback, options) {
+      if (type === "red" || type === "blue") styles.push([type, stylesheet()]);
+      addNative.call(this, type, callback, options);
+    };
+    let entered = false, beforeQualification, prevented;
+    const stop = authority.observeLocalDocument(watcher.identity, () => {
+      if (entered) return;
+      entered = true;
+      if (fencedOnce) {
+        const event = new Event("armed", { cancelable: true });
+        event.preventDefault = () => {
+          add_interaction(map, descriptor("later"));
+          Event.prototype.preventDefault.call(event);
+        };
+        doc.dispatchEvent(event);
+        beforeQualification = [...calls];
+        prevented = event.defaultPrevented;
+      } else {
+        for (const color of ["red", "blue"]) {
+          map.batch(writer => {
+            writer.doc.must("panel").css.sel("main").set.color(color);
+            add_interaction(writer, descriptor(color));
+          });
+        }
+      }
+    });
+    const tree = hsonLiveTree.attach(page, { adopt: doc.documentElement, interactions: {} });
+    try {
+      watch.at([]).asElement().attrs.set("title", "trigger");
+      for (const type of fencedOnce ? ["armed", "armed", "later"] : ["red", "blue"]) {
+        doc.dispatchEvent(new Event(type, { cancelable: true }));
+      }
+      return { status: tree.realization.status, revision: tree.realization.realizedRevision,
+        accepted: map.rev, calls, styles, css: stylesheet(), beforeQualification, prevented };
+    } finally { stop(); tree.disposeAttachment(); }
+  }
+
   try {
     document.querySelector("pre").textContent = JSON.stringify({
       ordered: run(false), recovered: run(true), superseded: supersededGraph(),
       graphThenEvent: graphThenEvent(false), graphThenFault: graphThenEvent(true),
+      css: qualifiedResources(false), fencedOnce: qualifiedResources(true),
     });
   } catch (error) {
     document.querySelector("pre").textContent = JSON.stringify({ error: error.stack ?? String(error) });
@@ -292,9 +358,9 @@ for (const result of [qualified.ordered, qualified.recovered]) {
 }
 
 assert.deepEqual(qualified.superseded, {
-  failed: { status: "failed", revision: 2, accepted: 4, failure: true, invoked: 0, acquired: true,
-    released: 1, releasedElement: 1, oldInvoked: 2, independent: 2 },
-  status: "active", revision: 4, title: "successor", invoked: 1,
+  failed: { status: "failed", revision: 3, accepted: 5, failure: true, invoked: 0, acquired: true,
+    released: 1, releasedElement: 1, releasedRetarget: 1, oldInvoked: 2, independent: 2, retargeted: 1 },
+  status: "active", revision: 5, title: "successor", invoked: 1, retargeted: 2,
 });
 
 assert.deepEqual(qualified.graphThenEvent, {
@@ -304,4 +370,15 @@ assert.deepEqual(qualified.graphThenEvent, {
 assert.deepEqual(qualified.graphThenFault, {
   status: "failed", revision: 5, accepted: 7, installed: [[5, true]], kept: 1, peerInvoked: 1, invoked: 0,
   peerStatus: "active", peerRevision: 7, peerTitle: "nested",
+});
+
+assert.equal(qualified.css.status, "active");
+assert.equal(qualified.css.revision, qualified.css.accepted);
+assert.equal(qualified.css.styles.length, 2);
+assert.deepEqual(qualified.css.styles.map(([name, style]) => [name, /color:\s*(red|blue)/.exec(style)?.[1]]),
+  [["red", "red"], ["blue", "blue"]]);
+assert.match(qualified.css.css, /color:\s*blue/);
+assert.deepEqual(qualified.css.calls, ["red", "blue"]);
+assert.deepEqual(qualified.fencedOnce, {
+  status: "active", revision: 3, accepted: 3, calls: ["armed", "later"], styles: [], beforeQualification: [], prevented: true,
 });

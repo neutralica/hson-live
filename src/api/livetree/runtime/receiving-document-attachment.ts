@@ -16,7 +16,7 @@ import type { InternalLiveMapAggregateAuthority, ReceivingDocumentHandoff } from
 import { append_document_path, find_document_node_path, resolve_document_path, validate_document_path } from "../../livemap/livemap.document.path.js";
 import {
   map_receiving_step_path, map_receiving_subject, type LocalDocumentConsequence, type ReceivingConsequenceBorrow, type ReceivingDocumentConsequence,
-  type ReceivingConsequence, type ReceivingPosition,
+  type ReceivingConsequence, type ReceivingDocumentVersion, type ReceivingPosition,
 } from "../../livemap/livemap.receiving-consequence.js";
 import { ensure_livemap_document_canonical_identity, register_livemap_receiving_native, type AttachDocumentCallback } from "../../livemap/livemap.document.registration.js";
 import { livemap_document_identity_quids, type LiveMapDocumentIdentityOverlay } from "../../livemap/livemap.document.identity.js";
@@ -87,9 +87,10 @@ type Options = Readonly<{
   local?: true;
   initialAdoption: () => boolean;
   ownsCssCarrier: (node: Node) => boolean;
-  observeEvents: (events: NonNullable<ReceivingConsequence["events"]>, release: (off: () => void) => void) => void;
+  observeEvents: (events: NonNullable<ReceivingConsequence["events"]>, release: (off: () => void) => void,
+    change?: ReceivingDocumentConsequence) => void;
   qualifyResources: (assertCurrent: () => void, reconcileEvents: boolean,
-    acceptedEvents?: NonNullable<ReceivingConsequence["events"]>["after"]) => (() => void) | undefined;
+    acceptedEvents?: LocalDocumentConsequence["descriptors"], acceptedCss?: ReceivingDocumentVersion["css"]) => (() => void) | undefined;
   failed: (cause: IncrementalNativeFailure) => void;
   reveal: () => void;
 }>;
@@ -651,7 +652,7 @@ export class ReceivingDocumentAttachment {
     if (change?.after !== undefined && change.after.binding.identity !== this.options.library) return;
     if (change !== undefined && change.after === undefined) return; // Selected Library withdrawal owns terminal release.
     if (accepted.events !== undefined) {
-      this.options.observeEvents(accepted.events, release => this.pendingReleases.add(release));
+      this.options.observeEvents(accepted.events, release => this.pendingReleases.add(release), change);
     }
     const freshCut = this.state === "failed" && accepted.kind === "cut" && change?.after !== undefined
       && (accepted.delivery !== undefined || this.options.local !== undefined);
@@ -762,7 +763,8 @@ export class ReceivingDocumentAttachment {
       this.releasePending();
       const reconcileEvents = accepted.events !== undefined || accepted.kind === "cut"
         || change?.graph.some(step => step.effect !== undefined) === true;
-      const checkCss = this.options.qualifyResources(assertCurrent, reconcileEvents, local?.descriptors);
+      const checkCss = this.options.qualifyResources(assertCurrent, reconcileEvents, local?.descriptors,
+        local === undefined ? undefined : change?.after?.css);
       assertCurrent();
       this.checkNative(after ?? layout(next, this.target), this.native, true);
       checkCss?.();
@@ -876,7 +878,8 @@ export class ReceivingDocumentAttachment {
       attemptedRelease = true;
       this.releasePending();
       if (styleHost?.isConnected === false && styleManager instanceof CssRuntimeManager) styleManager.syncNow(true);
-      const checkCss = this.options.qualifyResources(assertCurrent, true, descriptors);
+      const checkCss = this.options.qualifyResources(assertCurrent, true, descriptors,
+        this.options.local === true ? version.css : undefined);
       assertCurrent();
       this.options.reveal();
       const expectedStyle = html.attrs.find(attr => attr.name === "style")?.value ?? null;

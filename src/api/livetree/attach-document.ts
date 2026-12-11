@@ -18,6 +18,7 @@ import { capture_startup_dom, capture_static_presentation } from "../continuatio
 import { echo_document_authority_for } from "../echo/echo.document-authority-registry.js";
 import type { LiveTree } from "./livetree.js";
 import { bind_document_css_tree } from "./managers/bound-document-css.js";
+import type { PortableDocumentStylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import { continuation_runtime_for_document } from "./runtime/livetree-runtime.js";
 import { ReceivingDocumentAttachment } from "./runtime/receiving-document-attachment.js";
 import { get_node_for_dom } from "./utils/node-map-helpers.js";
@@ -90,7 +91,7 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
   let stopRetirement: (() => void) | undefined;
   let stopEvents: (() => void) | undefined;
   let stopCss: ((preserve: boolean) => void) | undefined;
-  let qualifyCss: ((assertCurrent: () => void) => () => void) | undefined;
+  let qualifyCss: ((assertCurrent: () => void, accepted?: PortableDocumentStylesheet) => () => void) | undefined;
   let verifyCss: ((assertCurrent: () => void) => void) | undefined;
   let events: DocumentEventRealization | undefined;
   let ownsCss: ((node: Node) => boolean) | undefined;
@@ -214,9 +215,9 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
       library: identity, ...(projected ? {} : { local: true }),
       canRealize: canRead, canRead, canInvoke, allowWrites: true, initialAdoption: () => false,
       ownsCssCarrier: node => ownsCss?.(node) === true,
-      observeEvents: (intent, release) => events?.observeIntent(intent, release),
-      qualifyResources: (assertPosition, reconcileEvents, acceptedEvents) => {
-        const verify = qualifyCss?.(assertPosition);
+      observeEvents: (intent, release, change) => events?.observeIntent(intent, release, change),
+      qualifyResources: (assertPosition, reconcileEvents, acceptedEvents, acceptedCss) => {
+        const verify = qualifyCss?.(assertPosition, acceptedCss);
         if (reconcileEvents) events?.qualify(assertPosition, acceptedEvents);
         return verify;
       },

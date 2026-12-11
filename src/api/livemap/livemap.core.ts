@@ -513,11 +513,12 @@ function make_livemap_registry_engine(
     const isCurrent = () => {
       const current = local_document_version(identity);
       if (current === undefined || expected === undefined || localIdentityTransactionActive
-        || current.root !== expected.root || current.css !== expected.css || current.scopes !== expected.scopes
+        || current.root !== expected.root || current.scopes !== expected.scopes
         || localDocumentObservers.get(identity) !== observer) return false;
       // Root and resource correspondence survive a local identity transaction.
       // Native realization reads the installed overlay and qualifies its carriers.
-      return typeof receive !== "function" || current.overlay === expected.overlay
+      if (typeof receive !== "function") return kind !== "progress" || current.css === expected.css;
+      return current.css === expected.css && current.overlay === expected.overlay
         && (mapRevision === revision || ordered_projected_value_equal(
           ordered_projected_array(expectedEvents), ordered_projected_array(local_document_events(expected.binding.name))));
     };

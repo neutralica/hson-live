@@ -34,6 +34,8 @@ function assert_listener_subject(subject: NativeListenerSubject): void {
   else assert_mutation_publication_available(active_subject_for_tree(subject));
 }
 
+type ListenerInvocation = (event: Event, consumeOnce: () => void) => void;
+
 type RegistrationConfig = Readonly<{
   opts: Readonly<ListenOpts>;
   missingPolicy: MissingPolicy;
@@ -157,7 +159,7 @@ class ListenerSubscription implements ListenerSub {
 function addWithOff(
   target: EventTarget,
   type: string,
-  handler: EventListener,
+  handler: ListenerInvocation,
   opts: AddEventListenerOptions,
   owner: LifecycleOwner,
   tree: NativeListenerSubject,
@@ -186,21 +188,30 @@ function addWithOff(
   let removing = false;
   let released = false;
   let consumed = false;
+  let dispatching = false;
+  const once = opts.once || gate?.once === true;
+  const consumeOnce = () => {
+    if (!once || consumed) return;
+    consumed = true;
+    // Native once has already removed the wrapper before invoking it.
+    if (opts.once) nativeRelease.detached = true;
+    onNativeOnce?.();
+  };
   const nativeHandler: EventListener = (event) => {
     const installing = installation !== "finished";
-    if (gate !== undefined && (installing || consumed || !gate.canInvoke())) return;
-    const once = opts.once || gate?.once;
-    if (once) consumed = true;
-    if (opts.once) {
-      // Native once removes the wrapper before invoking it.
-      nativeRelease.detached = true;
-    }
-    if (once) onNativeOnce?.();
-    if (nativeRelease.retired || (installing && actionOwner !== undefined)) return;
+    if (gate !== undefined && (installing || consumed || dispatching)) return;
+    dispatching = once;
     try {
-      handler(event);
+      if (gate?.canInvoke() === false) return;
+      // A gated canonical Action can cross an authority boundary while
+      // applying Event modifiers or extracting arguments. Reserve the turn,
+      // and let that Action consume once only after its final dispatch check.
+      if (gate === undefined || onNativeOnce === undefined) consumeOnce();
+      if (nativeRelease.retired || (installing && actionOwner !== undefined)) return;
+      handler(event, consumeOnce);
     } finally {
-      if (once && !installing) off();
+      dispatching = false;
+      if (consumed && !installing) off();
     }
   };
 
@@ -317,7 +328,7 @@ export function _listeners_debug_hard_reset(): void {
 
 /** Authored and canonical listeners use the same normalized native registration. @internal */
 export function install_livetree_listener(
-  tree: NativeListenerSubject, listener: InteractionListener, handler: EventListener,
+  tree: NativeListenerSubject, listener: InteractionListener, handler: ListenerInvocation,
   { actionOwner, owningListeners, onNativeOnce, isCurrent, canInvoke }: {
     actionOwner?: LifecycleOwner;
     owningListeners?: Set<() => void>;
@@ -342,14 +353,14 @@ export function install_livetree_listener(
 }
 
 function attachListener(
-  tree: NativeListenerSubject, type: string, handler: EventListener, config: RegistrationConfig, owningListeners?: Set<() => void>,
+  tree: NativeListenerSubject, type: string, handler: ListenerInvocation, config: RegistrationConfig, owningListeners?: Set<() => void>,
 ): ListenerSub {
-  const wrapped: EventListener = event => {
+  const wrapped: ListenerInvocation = (event, consumeOnce) => {
     if (config.isCurrent?.() === false) return;
     if (config.stopImmediatePropagation) event.stopImmediatePropagation();
     if (config.stopPropagation) event.stopPropagation();
     if (config.preventDefault) event.preventDefault();
-    handler(event);
+    handler(event, consumeOnce);
   };
 
   const targets = resolve_livetree_listener_targets_internal(tree, config.opts.target);
