@@ -335,6 +335,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           if (native.ownerDocument !== rootDocument || !owns(native)) {
             throw new Error("Withdrawn native material overlaps another realization.");
           }
+          assertRoot();
           if (native.parentNode === root || native.isConnected) native.parentNode?.removeChild(native);
         });
       }

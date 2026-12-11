@@ -37,17 +37,23 @@ export function create_ordinary_locus_registry(application: LiveHostApplication,
       };
       // Closing an ordinary issuer fences new Sessions. Held Actions and
       // mutations retain the authority until their accepted work settles.
-      while (hasWork()) {
-        await new Promise<void>(resolve => {
-          const stop = activity.onChange(() => {
-            if (hasWork()) return;
-            stop();
-            resolve();
+      const drain = async () => {
+        while (hasWork()) {
+          await new Promise<void>(resolve => {
+            const stop = activity.onChange(() => {
+              if (hasWork()) return;
+              stop();
+              resolve();
+            });
           });
-        });
-      }
+        }
+      };
+      if (hasWork()) await drain();
       try { observe.beforeDispose?.(locus); }
-      finally { locus.dispose(); }
+      finally {
+        if (hasWork()) await drain();
+        locus.dispose();
+      }
     },
   }, {
     retireOnRelease: true,
