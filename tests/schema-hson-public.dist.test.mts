@@ -7,7 +7,6 @@ import * as transform from "hson-live/transform";
 import { hsonLiveTree } from "hson-live/livetree";
 
 import { hsonLiveMap } from "hson-live/livemap";
-import { hsonMirror } from "hson-live/mirror";
 import { create_test_event_emitter } from "./test-events.mjs";
 
 
@@ -116,8 +115,8 @@ check("root facade exports preserve subsystem identities", () => {
   assert.equal(root.hsonLiveTree, hsonLiveTree);
   assert.equal(root.hsonLiveMap.locus, root.hson.liveMap.locus);
   assert.equal(root.hsonLiveMap.locus, hsonLiveMap.locus);
-  assert.equal(root.hsonMirror, root.hson.mirror);
-  assert.equal(root.hsonMirror, hsonMirror);
+  assert.equal("hsonMirror" in root, false);
+  assert.equal(typeof root.hson.liveTree.attach, "function");
 });
 
 testEvents.terminal("pass");

@@ -227,7 +227,8 @@ export class ReceivingDocumentAttachment {
   adopt(handoff: Pick<ReceivingDocumentHandoff, "revision" | "portableCss" | "receivingCss" | "quads">
     & Partial<Pick<ReceivingDocumentHandoff, "identities">>
     & { subjects: readonly Readonly<{ path: LiveMapDocumentPath }>[] },
-    assertCurrent: () => void, acceptCss?: () => void) {
+    assertCurrent: () => void, acceptCss?: () => void,
+    captureWithdrawal?: (assertRoot: () => void, withdraw: () => void) => void) {
     const current = this.currentDocument();
     if (current === undefined || current.position.revision !== handoff.revision) throw new Error("Receiving adoption has no current version.");
     const root = this.ownedRoot(current.document.root);
@@ -246,6 +247,10 @@ export class ReceivingDocumentAttachment {
       }
       const paths = indexed_paths(root);
       this.checkIdentities(paths, current.document.overlay, new Set());
+      if (captureWithdrawal !== undefined) {
+        this.setRootAttributeOwnership(get_browser_plan_root(layout(root, this.target)), current.document.overlay);
+        captureWithdrawal(this.captureRootCustody(), this.prepareWithdrawal(managedStyles, match.links.map(link => link.domNode)));
+      }
       acceptCss?.();
       assertCurrent();
       const adopted = this.currentDocument();
@@ -1013,10 +1018,10 @@ export class ReceivingDocumentAttachment {
     };
   }
 
-  prepareWithdrawal(): () => void {
+  prepareWithdrawal(initialStyles: readonly Node[] = [], initialNative: readonly Node[] = []): () => void {
     const target = this.target;
     const styles = Array.from(target.querySelectorAll("style")).filter(style => this.options.ownsCssCarrier(style));
-    const managed = [...this.native].filter(native => native !== target).concat(styles);
+    const managed = [...new Set([...this.native, ...styles, ...initialStyles, ...initialNative])].filter(native => native !== target);
     const attributes = [...this.rootAttrs];
     const assertRoot = this.captureRootCustody();
     const claims = new WeakMap<Node, WeakRef<HsonNode>>();
@@ -1042,6 +1047,7 @@ export class ReceivingDocumentAttachment {
         });
       }
       for (const name of attributes) attempt(() => {
+        if (name === "style" && failures.length) return;
         assertRoot();
         target.removeAttribute(name);
         if (target.hasAttribute(name)) throw new Error("Could not remove a withdrawn native attribute.");

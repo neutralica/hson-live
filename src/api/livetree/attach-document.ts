@@ -122,6 +122,20 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
     mount.removeChild(target);
     if (target.parentNode !== null) throw new Error("The mounted root was retained during disposal.");
   };
+  const retainWithdrawal = (assertRoot: () => void, withdraw: () => void): void => {
+    withdrawNative = () => {
+      assertRoot();
+      conceal();
+      try { withdraw(); }
+      catch (cause) {
+        assertRoot();
+        conceal();
+        throw cause;
+      }
+      assertRoot();
+      reveal();
+    };
+  };
   function dispose(): void {
     if (disposing) return;
     if (!closing && attachment?.status === "replacing") {
@@ -135,7 +149,7 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
         closing = true;
         const assertRoot = attachment!.captureRootCustody();
         originalCustody = assertRoot;
-        withdrawNative = attachment!.prepareWithdrawal();
+        retainWithdrawal(assertRoot, attachment!.prepareWithdrawal());
         let listenersReleased = false;
         let preserve: boolean | undefined;
         releases = [
@@ -184,6 +198,10 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
   }
 
   try {
+    stopRetirement = observe_library_retirement_internal(selected, () => {
+      withdrawn = true;
+      if (published) dispose();
+    });
     if (adopt !== undefined) restore = capture_startup_dom(target);
     if (mount !== undefined) {
       mount.appendChild(target);
@@ -207,7 +225,7 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
     const adoption = attachment.adopt({
       revision: installed.position.revision, portableCss, receivingCss: handoff?.receivingCss ?? portableCss,
       quads: handoff?.quads ?? presentation?.quads, subjects: handoff?.quads ?? presentation?.quads ?? [],
-    }, assertCurrent, handoff?.acceptCss);
+    }, assertCurrent, handoff?.acceptCss, retainWithdrawal);
     abort = adoption.abort;
     const currentTree = () => attachment!.tree;
     stopCss = bind_document_css_tree(attachment.tree, selected, adoption.managedStyles,
@@ -217,10 +235,6 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
       stopEvents = activate_document_interactions_internal({ ...interactions, map: map(), document: name, tree: attachment.tree },
         currentTree, undefined, canInvoke, qualify => { qualifyEvents = qualify; });
     }
-    stopRetirement = observe_library_retirement_internal(selected, () => {
-      withdrawn = true;
-      dispose();
-    });
     qualifyEvents?.(assertCurrent);
     verifyCss?.(assertCurrent);
     assertCurrent();
@@ -237,10 +251,12 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
     for (const release of [stopActivation, stopEvents, stopCss, abort, removeMount]) {
       try { release?.(false); } catch (failure) { cleanupFailures.push(failure); }
     }
-    try {
-      if (withdrawn) withdrawNative?.();
-      else restore?.();
-    } catch (failure) { cleanupFailures.push(failure); }
+    if (!withdrawn) {
+      try { restore?.(); } catch (failure) { cleanupFailures.push(failure); }
+    }
+    if (withdrawn && (mount === undefined || target.parentNode !== null)) {
+      try { withdrawNative?.(); } catch (failure) { cleanupFailures.push(failure); }
+    }
     stopRetirement?.();
     reserve();
     if (cleanupFailures.length) throw new AggregateError([cause, ...cleanupFailures], "Document attachment startup cleanup is incomplete.");

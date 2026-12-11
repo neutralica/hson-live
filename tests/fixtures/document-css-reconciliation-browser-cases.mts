@@ -3,7 +3,10 @@ import { hsonLiveMap } from '../../src/api/livemap/index.ts';
 import { hsonLiveTree } from '../../src/api/livetree/index.ts';
 import { add_interaction, enable_interactions } from '../../src/api/interactions/interactions.ts';
 import { lookup_document_quad_internal } from '../../src/api/livemap/livemap.document.quad.ts';
-import { document_css_state_internal } from '../../src/api/livemap/livemap.libraries.ts';
+import { document_css_state_internal, reconcile_client_projection_snapshot_internal } from '../../src/api/livemap/livemap.libraries.ts';
+import { internal_livemap_aggregate_authority } from '../../src/api/livemap/livemap.internal.ts';
+import { authority_projection_as_client_composition_internal } from '../../src/api/locus/locus.authority-projection-snapshot.ts';
+import { compose_client_projection_internal } from '../helpers/client-projection.mts';
 import { render_portable_document_stylesheet_carriers } from '../../src/internal/css/portable-document-stylesheet.ts';
 import { ruleFixture, structured_css_fixture } from '../helpers/structured-css-fixture.mts';
 import type { LiveMap } from '../../src/types/livemap.types.ts';
@@ -231,6 +234,51 @@ export async function document_css_reentrancy_browser_cases(): Promise<{ name: s
       } finally { removal.restore(); }
       checks.push({ name: `attachment retries ${after ? 'post' : 'pre'}-removal disposal fault without acceptance`, pass: true });
     } finally { fault.restore(); f.tree.disposeAttachment(); f.frame.remove(); }
+  }
+  for (const startup of [true, false]) {
+    const locus = hsonLiveMap.locus.create({
+      page: { document: '<button @:target class="target"/>', access: 'shared' },
+      keep: { json: 'kept', access: 'shared' },
+    }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+    const session = await locus.session.create({ libraries: ['page', 'keep'] });
+    const client = compose_client_projection_internal(session.now().libs, []);
+    await session.update({ libraries: ['keep'] });
+    const reduced = authority_projection_as_client_composition_internal(session.now().libs);
+    const authority = internal_livemap_aggregate_authority(client), manager = {};
+    authority.claimManagement(manager);
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const doc = frame.contentDocument!, page = client.doc.must('page');
+    doc.open(); doc.write(page.render()); doc.close();
+    const root = doc.documentElement, button = doc.querySelector('button')!;
+    const retire = () => reconcile_client_projection_snapshot_internal(client, manager, reduced);
+    try {
+      if (startup) {
+        const set = button.setAttribute;
+        let fired = false;
+        button.setAttribute = function(name, value) {
+          set.call(this, name, value);
+          if (name === 'hson:quid' && !fired) { fired = true; retire(); }
+        };
+        assert(rejects(() => hsonLiveTree.attach(page, { adopt: root })) && fired, 'Startup did not observe synchronous withdrawal.');
+        assert(!button.isConnected && root.querySelector('button') === null, 'Rollback restored withdrawn material.');
+      } else {
+        const tree = hsonLiveTree.attach(page, { adopt: root }), remove = root.removeChild;
+        let fired = false;
+        root.removeChild = function<T extends Node>(node: T): T {
+          if (node === doc.body && !fired) { fired = true; throw Error('Injected withdrawal refusal.'); }
+          return remove.call(this, node) as T;
+        };
+        try {
+          retire();
+          assert(fired && button.isConnected && root.style.display === 'none', 'Partial withdrawal left granted material visible.');
+          tree.disposeAttachment();
+          assert(!button.isConnected && tree.realization?.status === 'disposed', 'Known withdrawal could not complete on retry.');
+        } finally { Reflect.deleteProperty(root, 'removeChild'); tree.disposeAttachment(); }
+      }
+      assert(client.data.must('keep').at([]).snap() === 'kept', 'Withdrawal changed an independent Library.');
+      checks.push({ name: startup ? 'withdrawal during local adoption prevents startup restoration' : 'local partial withdrawal is concealed until native release retries', pass: true });
+    } finally { authority.releaseManagement(manager); frame.remove(); locus.dispose(); }
   }
   return checks;
 }
