@@ -214,11 +214,10 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
       library: identity, ...(projected ? {} : { local: true }),
       canRealize: canRead, canRead, canInvoke, allowWrites: true, initialAdoption: () => false,
       ownsCssCarrier: node => ownsCss?.(node) === true,
-      observeEvents: intent => events?.observeIntent(intent),
-      qualifyResources: (assertPosition, reconcileEvents) => {
+      observeEvents: (intent, release) => events?.observeIntent(intent, release),
+      qualifyResources: (assertPosition, reconcileEvents, acceptedEvents) => {
         const verify = qualifyCss?.(assertPosition);
-        if (reconcileEvents) events?.qualify(assertPosition);
-        verify?.();
+        if (reconcileEvents) events?.qualify(assertPosition, acceptedEvents);
         return verify;
       },
       failed: failure => { if (!failure.verifiedPrior) conceal(); }, reveal,

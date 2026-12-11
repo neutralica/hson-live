@@ -465,7 +465,7 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           canRealize, canInvoke: canDispatch, canRead: () => !prepared.grantInvalidated(),
           library: document_realization_source(resolved.selected).identity, allowWrites: browser === undefined, initialAdoption: () => !published,
           ownsCssCarrier: node => ownsCssCarrier?.(node) === true,
-          observeEvents: intent => events?.observeIntent(intent),
+          observeEvents: (intent, release) => events?.observeIntent(intent, release),
           qualifyResources, failed: onRealizationFailure, reveal,
         });
       adoption = direct.adopt(handoff, assertHandoff);

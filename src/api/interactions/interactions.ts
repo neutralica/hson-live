@@ -68,11 +68,11 @@ type DefaultFailureReporter = (failure: InteractionFailure, duringExtraction: bo
 type RuntimeDescriptor = ReturnType<typeof interaction_descriptor>;
 /** @internal */
 export type DocumentEventRealization = Readonly<{
-  qualify: (assertCurrent: () => void) => void;
+  qualify: (assertCurrent: () => void, accepted?: readonly OrderedProjectedValue[]) => void;
   observeIntent: (events: Readonly<{
     before: readonly OrderedProjectedValue[];
     after: readonly OrderedProjectedValue[];
-  }>) => void;
+  }>, release: (off: () => void) => void) => void;
 }>;
 
 type ActivationSnapshot = Readonly<{
@@ -189,14 +189,14 @@ function activate_with_tree_provider(
     } catch { /* observer isolation */ }
   };
 
-  const reconcile = (): void => {
+  const reconcile = (accepted?: readonly OrderedProjectedValue[]): void => {
     if (!isCurrent()) return;
     if (reconciling) { pending = true; return; }
     reconciling = true;
     try {
       do {
         pending = false;
-        const desired = read_descriptors(installed_descriptors(aggregate.systemRoot(system)));
+        const desired = read_descriptors(accepted ?? installed_descriptors(aggregate.systemRoot(system)));
         const desiredById = new Map(desired.map((descriptor) => [descriptor.id, descriptor] as const));
 
         for (const [id, record] of [...records]) {
@@ -335,7 +335,7 @@ function activate_with_tree_provider(
                 report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause, true);
                 return;
               }
-              if (!isCurrent()) return;
+              if (state.retired || !isCurrent() || canInvoke?.() === false) return;
               if (invoke !== undefined) {
                 const source = is_document_listener_binding(subject)
                   ? { subjectKind: "document" as const, subject: activation.documentHandle, event }
@@ -418,34 +418,37 @@ function activate_with_tree_provider(
   try {
     stopRetirement = observe_library_retirement_internal(activation.documentHandle, dispose);
     if (!consequenceDriven) {
-      stopCommit = aggregate.observe(reconcile, library.identity);
-      stopRestore = aggregate.observeRestore(reconcile, library.identity);
+      stopCommit = aggregate.observe(() => reconcile(), library.identity);
+      stopRestore = aggregate.observeRestore(() => reconcile(), library.identity);
       stopRealizations = observe_livetree_realizations_internal(activation.tree, reconcile);
     }
     activationInitializationHook?.();
     reconcile();
     initializing = false;
     captureRealization?.({
-      qualify(assertCurrent) {
+      qualify(assertCurrent, accepted) {
         if (!isCurrent() || reconciling) throw new Error("Canonical Event realization is unavailable for publication.");
         const failures: unknown[] = [];
         qualificationFailures = failures;
         qualificationGuard = assertCurrent;
-        try { reconcile(); } finally { qualificationFailures = undefined; qualificationGuard = undefined; }
+        try { reconcile(accepted); } finally { qualificationFailures = undefined; qualificationGuard = undefined; }
         if (failures.length) throw new AggregateError(failures, "Canonical Event realization did not qualify.");
       },
-      observeIntent({ before, after }) {
-        if (!isCurrent() || before.length === 0) return;
-        const documentRecords = [...records].filter(([, record]) => record.documentBinding !== undefined);
-        if (documentRecords.length === 0) return;
+      observeIntent({ before, after }, release) {
+        if (!isCurrent() || before.length === 0 || records.size === 0) return;
         const predecessors = new Set(descriptor_array(ordered_projected_array(before)).map(descriptor_id));
         // A consequence can carry only the shared partition. Treat absence
         // as retirement only for intent observed in that exact predecessor.
         const successors = new Map(read_descriptors(ordered_projected_array(after)).map(entry => [entry.id, entry]));
-        for (const [id, record] of documentRecords) {
-          if (!predecessors.has(id)) continue;
+        for (const [id, record] of records) {
+          if (record.state.retired || !predecessors.has(id)) continue;
           const next = successors.get(id);
-          if (next === undefined || descriptor_fingerprint(next) !== record.fingerprint) record.state.retired = true;
+          if (next !== undefined && descriptor_fingerprint(next) === record.fingerprint) continue;
+          record.state.retired = true;
+          release(() => {
+            record.sub.off();
+            if (records.get(id) === record) records.delete(id);
+          });
         }
       },
     });

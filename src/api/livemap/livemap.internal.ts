@@ -3,7 +3,7 @@ import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.
 import type { HsonDataValue } from "../data/hson-data.js";
 import type { AuthoredQueryMember, QueryChange, QueryRestoreEvidence } from "./livemap.queries.js";
 import type { HsonNode, JsonValue } from "../../core/types.js";
-import type { ReceivingConsequenceObserver, ReceivingDelivery, ReceivingTopologyToken } from "./livemap.receiving-consequence.js";
+import type { LocalDocumentRealizationObserver, ReceivingConsequenceObserver, ReceivingDelivery, ReceivingTopologyToken } from "./livemap.receiving-consequence.js";
 import type { HsonSchema } from "../transform/transform.types.js";
 import type { LiveMapGraphCommit, LiveMapGraphOp, LiveMapSnapshot, LivePath } from "../../types/livemap.types.js";
 import type { LiveMapIdentityEpochController } from "./livemap.identity-epoch.js";
@@ -308,9 +308,10 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   /** One synchronous borrow of the complete, current receiving transition. @internal */
   currentReceivingDocument: (name: string) => Readonly<{ position: import("./livemap.receiving-consequence.js").ReceivingPosition; document: import("./livemap.receiving-consequence.js").ReceivingDocumentVersion }> | undefined;
   observeReceivingConsequences: (observer: ReceivingConsequenceObserver) => () => void;
-  currentLocalDocument: (identity: LiveMapLibraryIdentity) => ReturnType<InternalLiveMapAggregateAuthority["currentReceivingDocument"]>;
-  observeLocalDocument: (identity: LiveMapLibraryIdentity, observer: ReceivingConsequenceObserver,
-    observeEvents?: (events: NonNullable<import("./livemap.receiving-consequence.js").ReceivingConsequence["events"]>) => void) => () => void;
+  currentLocalDocument: (identity: LiveMapLibraryIdentity) => (NonNullable<ReturnType<InternalLiveMapAggregateAuthority["currentReceivingDocument"]>>
+    & Readonly<{ dispatchRevision: number }>) | undefined;
+  observeLocalDocument: (identity: LiveMapLibraryIdentity,
+    observer: ReceivingConsequenceObserver | LocalDocumentRealizationObserver) => () => void;
   /**
    * Authority position, including commits, progress, and snapshot installation.
    * The internal installed phase is for lifetime guards only: coherent identity

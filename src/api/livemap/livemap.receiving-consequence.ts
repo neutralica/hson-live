@@ -87,6 +87,15 @@ export type ReceivingTopologyToken = Readonly<{ [RECEIVING_TOPOLOGY]?: never }>;
 export type ReceivingConsequenceBorrow = Readonly<{ read: () => ReceivingConsequence }>;
 export type ReceivingConsequenceObserver = (borrow: ReceivingConsequenceBorrow) => void;
 
+/** A native local attachment handles every accepted obligation. The accepted
+ * intent is available even if the Document endpoints can no longer be borrowed. */
+export type LocalDocumentConsequence = ReceivingConsequence & Readonly<{
+  descriptors: readonly OrderedProjectedValue[];
+}>;
+export type LocalDocumentRealizationObserver = Readonly<{
+  receive: (borrow: ReceivingConsequenceBorrow, accepted: LocalDocumentConsequence) => void;
+}>;
+
 export function deliver_receiving_consequence(observer: ReceivingConsequenceObserver,
   value: ReceivingConsequence, assertCurrent: () => void): void {
   const state: { active?: Readonly<{ value: ReceivingConsequence; assertCurrent: () => void }> } = {
