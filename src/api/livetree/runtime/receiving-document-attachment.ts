@@ -525,7 +525,7 @@ export class ReceivingDocumentAttachment {
   private publish(root: HsonNode, position: ReceivingPosition, paths: ReadonlyMap<HsonNode, LiveMapDocumentPath>,
     change?: ReceivingDocumentConsequence): void {
     const current = this.currentDocument();
-    if (current?.document.root !== root || this.options.local !== true && current.position.mapRevision !== position.mapRevision) {
+    if (current?.document.root !== root || this.options.local !== true && current.position.generation !== position.generation) {
       throw new Error("Receiving Document was superseded before correspondence publication.");
     }
     const html = rootElement(root);
