@@ -714,13 +714,12 @@ export class ReceivingDocumentAttachment {
       const structural = change?.graph.some(step => step.effect !== undefined) === true;
       const cssChanged = (change?.css.length ?? 0) !== 0
         || accepted.kind === "cut" && change?.before?.css !== change?.after?.css;
-      if (change !== undefined && (reset || prior !== next
-        || local === undefined && change.before?.overlay !== change.after?.overlay)) {
-        const overlay = () => local === undefined ? change.after!.overlay : this.currentDocument()!.document.overlay;
+      const graphChanged = reset || prior !== next || local === undefined && change?.before?.overlay !== change?.after?.overlay;
+      const oldOwners = new Map<HsonNode, BrowserRealizationElement>();
+      const oldSubjects = new Set<HsonNode>();
+      let hasEditedLeaves = false, hasDerivedWrappers = false;
+      if (change !== undefined && (graphChanged || cssChanged || change.graph.length !== 0 || accepted.kind === "cut")) {
         before = layout(prior, this.target);
-        const oldOwners = new Map<HsonNode, BrowserRealizationElement>();
-        const oldSubjects = new Set<HsonNode>();
-        let hasEditedLeaves = false, hasDerivedWrappers = false;
         this.checkNative(before, this.native, true, (plan, native) => {
           if (plan.canonicalNode !== undefined) oldSubjects.add(plan.canonicalNode);
           if (plan.kind === "wrapper") hasDerivedWrappers = true;
@@ -728,6 +727,11 @@ export class ReceivingDocumentAttachment {
           oldOwners.set(plan.canonicalNode, plan);
           if (locally_editable_leaf(plan) && native.hasChildNodes()) hasEditedLeaves = true;
         }, false);
+      }
+      // Even an attribute or stylesheet update in a wrapped Document retains
+      // the compound check for independent mappings inside editable leaves.
+      if (change !== undefined && before !== undefined && (graphChanged || hasDerivedWrappers)) {
+        const overlay = () => local === undefined ? change.after!.overlay : this.currentDocument()!.document.overlay;
         after = prior === next ? before : layout(next, this.target, oldOwners);
         const oldRoot = get_browser_plan_root(before), newRoot = get_browser_plan_root(after);
         this.checkIdentities(next, overlay(), this.native, change.before?.overlay);
@@ -740,7 +744,7 @@ export class ReceivingDocumentAttachment {
         const aliased = successor === newRoot ? after : { ...after, roots: [successor] };
         const owner = structural && !reset && !hasDerivedWrappers
           ? this.placementOwner(change, next, successor, alias) : undefined;
-        const pairs = structural || reset ? this.affectedOwners(owner ?? successor, oldOwners) : [];
+        const pairs = structural || reset || hasDerivedWrappers ? this.affectedOwners(owner ?? successor, oldOwners) : [];
         const moved = this.explicitlyMoved(change, prior);
         const pair = pairs.length === 1 ? pairs[0] : undefined;
         const precise = !hasEditedLeaves && moved.size === 0 && pair !== undefined
@@ -775,10 +779,7 @@ export class ReceivingDocumentAttachment {
         this.setRootAttributeOwnership(newRoot, overlay());
         this.publish(next, accepted.after, change);
       } else {
-        if (cssChanged || change !== undefined && accepted.kind === "cut") {
-          before = after = layout(next, this.target);
-          this.checkNative(before, this.native, true, undefined, false);
-        }
+        after = before;
         this.lastPosition = accepted.after;
       }
       endPublication();

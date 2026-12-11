@@ -60,6 +60,40 @@ export function compoundStagingDisplacement() {
   }
 }
 
+export function wrappedDocumentEditableOverlap() {
+  for (const edit of ["attrs", "css"]) {
+    const map = hsonLiveMap.create({ page: { document:
+      '<main <p id="target"/> <table <tr <td "peer"/>/>/> <div id="editor" contenteditable="true"/>/>' } });
+    const page = map.doc.must("page");
+    const frame = document.createElement("iframe");
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    doc.open(); doc.write(page.render()); doc.close();
+    const tree = hsonLiveTree.attach(page, { adopt: doc.documentElement });
+    const foreign = tree.find.must.byId("target").cloneBranch();
+    foreign.id.set("foreign");
+    const native = project_livetree(subject_for_tree(foreign), "html", runtime_for_tree(foreign), doc);
+    const editor = doc.getElementById("editor");
+    editor.appendChild(native);
+    try {
+      const initial = map.rev;
+      if (edit === "attrs") page.at([1, 0, 0]).asElement().attrs.set("title", "accepted");
+      else page.css.sel("#target").setProp("color", "blue");
+      const realized = tree.realization;
+      assert(map.rev === initial + 1, "Wrapped Document edit was accepted");
+      assert(realized.status === "failed" && realized.realizedRevision === initial,
+        "Wrapped Document edit qualified independently mapped editable content");
+      assert(doc.getElementById("target").title === "" && !doc.querySelector("style[data-hson-managed-document-css]"),
+        "Native attributes and managed styles remained at the preceding revision");
+      assert(foreign.dom.el() === native && native.parentNode === editor, "Independent branch retained exact ownership");
+    } finally {
+      foreign.remove();
+      try { tree.disposeAttachment(); } finally { frame.remove(); }
+    }
+  }
+  return true;
+}
+
 // This observes the receiving map behind the same SSR mount exercised below.
 // Retain borrow handles only to check expiration, and record scalar observations.
 export function observeReceivingPlacement() {

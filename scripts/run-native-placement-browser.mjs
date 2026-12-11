@@ -25,10 +25,10 @@ async function observingBootstrap() {
           const hook = ".catch(report_failure);";
           assert.equal(source.split(hook).length, 2);
           return { loader: "ts", contents:
-            'import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement, counterCorrespondence, compoundStagingDisplacement } from "../../../tests/browser/native-placement.mjs";\n'
+            'import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement, counterCorrespondence, compoundStagingDisplacement, wrappedDocumentEditableOverlap } from "../../../tests/browser/native-placement.mjs";\n'
             + 'import { exerciseDirectAttachment } from "../../../tests/fixtures/document-direct-attachment.mjs";\n'
             + 'import { retainedPlacement } from "../../../tests/browser/retained-placement.mjs";\n'
-            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement, retainedPlacement, exerciseDirectAttachment, counterCorrespondence, compoundStagingDisplacement })).catch(cause => { globalThis.nativePlacementFailure = cause; report_failure(cause); });") };
+            + source.replace(hook, ".then(mount => Object.assign(globalThis, { nativePlacementMount: mount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement, retainedPlacement, exerciseDirectAttachment, counterCorrespondence, compoundStagingDisplacement, wrappedDocumentEditableOverlap })).catch(cause => { globalThis.nativePlacementFailure = cause; report_failure(cause); });") };
         });
       },
     }, {
@@ -319,6 +319,8 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
     await using(true, async app => {
       assert.equal(await evaluate("compoundStagingDisplacement()"), true);
       completed.push("compound staging detects unrelated displacement before a connected write");
+      assert.equal(await evaluate("wrappedDocumentEditableOverlap()"), true);
+      completed.push("wrapped Document rejects independently mapped editable content");
       await observe();
       await evaluate("receiving.disconnectOnRead(); true");
       await app.locus.stage(writer => writer.data.must("tally").at([]).set(1));
@@ -629,7 +631,7 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       completed.push("fault " + fault);
     });
   });
-  assert.equal(completed.length, 31);
+  assert.equal(completed.length, 32);
   console.log(JSON.stringify({ witness: "precise native placement", ...chrome, completed }));
 });
 
