@@ -91,7 +91,7 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
   let stopRetirement: (() => void) | undefined;
   let stopEvents: (() => void) | undefined;
   let stopCss: ((preserve: boolean) => void) | undefined;
-  let qualifyCss: ((assertCurrent: () => void, accepted?: PortableDocumentStylesheet) => () => void) | undefined;
+  let qualifyCss: ((assertCurrent: () => void, accepted?: PortableDocumentStylesheet, changed?: boolean) => () => void) | undefined;
   let verifyCss: ((assertCurrent: () => void) => void) | undefined;
   let events: DocumentEventRealization | undefined;
   let ownsCss: ((node: Node) => boolean) | undefined;
@@ -216,9 +216,9 @@ function attach_selected_document(page: DocumentSelection, options: LiveTreeAtta
       canRealize: canRead, canRead, canInvoke, allowWrites: true, initialAdoption: () => false,
       ownsCssCarrier: node => ownsCss?.(node) === true,
       observeEvents: (intent, release, change) => events?.observeIntent(intent, release, change),
-      qualifyResources: (assertPosition, reconcileEvents, acceptedEvents, acceptedCss) => {
-        const verify = qualifyCss?.(assertPosition, acceptedCss);
-        if (reconcileEvents) events?.qualify(assertPosition, acceptedEvents);
+      qualifyResources: (assertPosition, accepted) => {
+        const verify = qualifyCss?.(assertPosition, accepted.css, accepted.reconcileCss);
+        if (accepted.reconcileEvents) events?.qualify(assertPosition, accepted.events);
         return verify;
       },
       failed: failure => { if (!failure.verifiedPrior) conceal(); }, reveal,

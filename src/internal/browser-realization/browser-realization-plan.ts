@@ -187,12 +187,15 @@ export function plan_browser_realization(
   options: Readonly<{
     parentNamespace?: BrowserNamespace;
     capability?: "dom" | "ssr";
+    /** Already qualified SSR plans from the exact sealed predecessor. */
+    priorElements?: ReadonlyMap<HsonNode, BrowserRealizationElement>;
   }> = {},
 ): BrowserRealizationPlan {
   const parentNamespace = options.parentNamespace ?? "html";
   const capability = options.capability ?? "ssr";
   const fingerprint = browser_realization_fingerprint(value, parentNamespace);
-  const roots = plan_atoms(flatten_value(value, "0"), parentNamespace, "ordinary", fingerprint, undefined, capability);
+  const roots = plan_atoms(flatten_value(value, "0"), parentNamespace, "ordinary", () => fingerprint, undefined, capability,
+    capability === "ssr" ? options.priorElements : undefined);
   const plan: BrowserRealizationPlan = Object.freeze({
     fingerprint,
     parentNamespace,
@@ -218,7 +221,7 @@ export function plan_browser_snapshot(
     host = names.localName;
     namespace = names.childNamespace;
   }
-  return Object.freeze(plan_atoms(flatten_value(value, "0"), namespace, context, "", host, "snapshot"));
+  return Object.freeze(plan_atoms(flatten_value(value, "0"), namespace, context, () => "", host, "snapshot"));
 }
 
 function snapshot_parser_context(namespace: BrowserNamespace, name: string): BrowserParserContext {
@@ -257,18 +260,19 @@ function plan_atoms(
   atoms: readonly Atom[],
   parentNamespace: BrowserNamespace,
   parserContext: BrowserParserContext,
-  fingerprint: string,
+  fingerprint: () => string,
   atomicHost?: string,
   capability: PlanningCapability = "ssr",
+  priorElements?: ReadonlyMap<HsonNode, BrowserRealizationElement>,
 ): BrowserRealizationNode[] {
-  if (parserContext !== "ordinary" && capability !== "snapshot") return plan_atomic(atoms, parserContext, atomicHost ?? "", fingerprint);
+  if (parserContext !== "ordinary" && capability !== "snapshot") return plan_atomic(atoms, parserContext, atomicHost ?? "");
   const result: BrowserRealizationNode[] = [];
   let previousWasText = false;
   let textOrdinal = 0;
   let boundaryOrdinal = 0;
   for (const atom of atoms) {
     if (atom.kind === "element-atom") {
-      result.push(plan_element(atom.node, atom.path, parentNamespace, capability));
+      result.push(plan_element(atom.node, atom.path, parentNamespace, capability, priorElements));
       previousWasText = false;
       continue;
     }
@@ -279,11 +283,11 @@ function plan_atoms(
     }
     assert_parser_transportable_string(atom.value, atom.path, "text");
     if (previousWasText) {
-      result.push(marker_node("boundary", fingerprint, atom.path, boundaryOrdinal));
+      result.push(marker_node("boundary", fingerprint(), atom.path, boundaryOrdinal));
       boundaryOrdinal += 1;
     }
     if (atom.value === "") {
-      result.push(marker_node("empty", fingerprint, atom.path, textOrdinal, atom.canonicalNode));
+      result.push(marker_node("empty", fingerprint(), atom.path, textOrdinal, atom.canonicalNode));
     } else {
       result.push(Object.freeze({
         kind: "text",
@@ -304,11 +308,14 @@ function plan_element(
   path: string,
   parentNamespace: BrowserNamespace,
   capability: PlanningCapability,
+  priorElements?: ReadonlyMap<HsonNode, BrowserRealizationElement>,
 ): BrowserRealizationElement {
   if (node.$_tag.startsWith(HSON_SYS_PREFIX)) {
     throw incompatible("a reserved virtual node reached native element planning", path);
   }
   const names = browser_element_namespace(parentNamespace, node.$_tag);
+  const prior = priorElements?.get(node);
+  if (prior?.path === path && prior.namespace === names.namespace) return prior;
   if (names.localName.toLowerCase() === AUTHORED_EVENT_TAG) {
     throw incompatible("hson:event is reserved for Part event declarations", path);
   }
@@ -338,14 +345,15 @@ function plan_element(
     : "ordinary";
   const atoms = flatten_content(node.$_content, `${path}.c`);
   if (capability !== "snapshot") validate_document_structure(names.namespace, names.localName, atoms, path);
-  const elementFingerprint = capability === "snapshot" ? "" : browser_realization_fingerprint(node, names.namespace);
-  let children = plan_atoms(atoms, names.childNamespace, parserContext, elementFingerprint, names.localName, capability);
+  let fingerprint: string | undefined;
+  const markerFingerprint = () => fingerprint ??= browser_realization_fingerprint(node, names.namespace);
+  let children = plan_atoms(atoms, names.childNamespace, parserContext, markerFingerprint, names.localName, capability, priorElements);
   if (capability !== "snapshot" && names.namespace === "html" && names.localName === "table") {
     children = derive_table_wrappers(children, path);
   }
   if (capability !== "snapshot" && names.namespace === "html" && names.localName === "pre"
     && children[0]?.kind === "text" && children[0].value.startsWith("\n")) {
-    children.unshift(marker_node("pre-leading-newline", elementFingerprint, `${path}.pre`, 0));
+    children.unshift(marker_node("pre-leading-newline", markerFingerprint(), `${path}.pre`, 0));
   }
   return Object.freeze({
     kind: "element",
@@ -366,7 +374,6 @@ function plan_atomic(
   atoms: readonly Atom[],
   parserContext: Exclude<BrowserParserContext, "ordinary">,
   host: string,
-  _fingerprint: string,
 ): BrowserRealizationNode[] {
   for (const atom of atoms) {
     if (atom.kind === "element-atom") {

@@ -181,7 +181,8 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
   let restoreDom: (() => void) | undefined;
   let stopActivation: (() => void) | undefined;
   let stopTerminal: (() => void) | undefined;
-  let qualifyCss: ((assertCurrent: () => void) => () => void) | undefined;
+  let qualifyCss: ((assertCurrent: () => void, accepted?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet,
+    changed?: boolean) => () => void) | undefined;
   let verifyCss: ((assertCurrent: () => void) => void) | undefined;
   let ownsCssCarrier: ((node: Node) => boolean) | undefined;
   let events: DocumentEventRealization | undefined;
@@ -450,14 +451,6 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
       assertStarting();
       handoffOwner.assert(handoff, handoff.libraryName);
     };
-    const qualifyResources = (assertCurrent: () => void, reconcileEvents = true): (() => void) | undefined => {
-      const checkCss = qualifyCss?.(assertCurrent);
-      assertCurrent();
-      if (reconcileEvents) events?.qualify(assertCurrent);
-      assertCurrent();
-      if (direct !== undefined) checkCss?.();
-      return checkCss;
-    };
     try {
       assertHandoff();
       direct = new ReceivingDocumentAttachment(internal_livemap_aggregate_authority(resolved.aggregate),
@@ -466,7 +459,15 @@ async function start_hosted_document(context: HostedStart): Promise<HostedDocume
           library: document_realization_source(resolved.selected).identity, allowWrites: browser === undefined, initialAdoption: () => !published,
           ownsCssCarrier: node => ownsCssCarrier?.(node) === true,
           observeEvents: (intent, release, change) => events?.observeIntent(intent, release, change),
-          qualifyResources, failed: onRealizationFailure, reveal,
+          qualifyResources: (assertCurrent, accepted) => {
+            const checkCss = qualifyCss?.(assertCurrent, accepted.css, accepted.reconcileCss);
+            assertCurrent();
+            if (accepted.reconcileEvents) events?.qualify(assertCurrent, accepted.events);
+            assertCurrent();
+            if (direct !== undefined) checkCss?.();
+            return checkCss;
+          },
+          failed: onRealizationFailure, reveal,
         });
       adoption = direct.adopt(handoff, assertHandoff);
       startupFaultHook?.("adopted", echo);

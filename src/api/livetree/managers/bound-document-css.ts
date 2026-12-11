@@ -51,7 +51,7 @@ export function bind_document_css_tree(
   hosted: boolean,
   currentTree: () => LiveTree = () => tree,
   canProject: () => boolean = () => true,
-  captureQualification?: (qualify: (assertCurrent: () => void, accepted?: PortableDocumentStylesheet) => () => void,
+  captureQualification?: (qualify: (assertCurrent: () => void, accepted?: PortableDocumentStylesheet, changed?: boolean) => () => void,
     ownsCarrier: (node: Node) => boolean,
     verify: (assertCurrent: () => void) => void) => void,
 ): (preserve?: boolean) => void {
@@ -111,22 +111,23 @@ export function bind_document_css_tree(
           && style.namespaceURI === "http://www.w3.org/1999/xhtml"
           && (index !== next.length - 1 || afterAuthoredHeadContent(style))))
       : !style.parentNode);
-  const verifyCurrentCarriers = (assertCurrent: () => void, accepted?: PortableDocumentStylesheet): void => {
-    assertCurrent();
-    const state = accepted ?? document_css_state_internal(document);
+  const matchesCurrentCarriers = (state: PortableDocumentStylesheet | undefined): boolean => {
     const next = carrierCss(state);
     if (lifecycle !== "active" || state === undefined || next.length !== styles.length
-      || !matchesCarriers(next, next.length === 0 ? undefined : selectHead(nativeRoot))) {
-      throw new Error("Document CSS carriers changed during Event qualification.");
-    }
+      || !matchesCarriers(next, next.length === 0 ? undefined : selectHead(nativeRoot))) return false;
     for (const quid of document_css_subject_identities(encode_portable_document_stylesheet(state), "outbound")) {
       const node = runtime.quidToNode.get(quid);
       const element = anchors.get(quid);
       if (node === undefined || element === undefined || get_el_for_node(node) !== element
         || element.getAttribute(DOCUMENT_CSS_ANCHOR) !== anchorToken(quid)
-        || element.getAttribute("hson:quid") !== quid) {
-        throw new Error("Document CSS anchor changed during Event qualification.");
-      }
+        || element.getAttribute("hson:quid") !== quid) return false;
+    }
+    return true;
+  };
+  const verifyCurrentCarriers = (assertCurrent: () => void, accepted?: PortableDocumentStylesheet): void => {
+    assertCurrent();
+    if (!matchesCurrentCarriers(accepted ?? document_css_state_internal(document))) {
+      throw new Error("Document CSS carriers or anchors changed during native qualification.");
     }
     assertCurrent();
   };
@@ -306,13 +307,17 @@ export function bind_document_css_tree(
   const offRetirement = observe_library_retirement_internal(document, dispose);
   try {
     reconcile();
-    captureQualification?.((assertCurrent, accepted) => {
+    captureQualification?.((assertCurrent, accepted, changed = true) => {
       if (lifecycle !== "active" || running || !canProject()) throw new Error("Document CSS cannot qualify at this realization position.");
-      qualificationGuard = assertCurrent;
-      qualificationStylesheet = accepted;
-      try { retry(false); } finally {
-        qualificationGuard = undefined;
-        qualificationStylesheet = undefined;
+      assertCurrent();
+      if (changed || pending || !matchesCurrentCarriers(accepted ?? document_css_state_internal(document))) {
+        assertCurrent();
+        qualificationGuard = assertCurrent;
+        qualificationStylesheet = accepted;
+        try { retry(false); } finally {
+          qualificationGuard = undefined;
+          qualificationStylesheet = undefined;
+        }
       }
       return () => verifyCurrentCarriers(assertCurrent, accepted);
     }, node => styles.some(style => style === node), verifyCurrentCarriers);

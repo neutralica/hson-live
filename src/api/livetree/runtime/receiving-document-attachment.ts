@@ -46,14 +46,10 @@ type NativeMatch = {
   native: ReadonlySet<Node>;
 };
 
-function indexed_paths(root: HsonNode): Map<HsonNode, LiveMapDocumentPath> {
-  const result = new Map<HsonNode, LiveMapDocumentPath>();
-  const visit = (node: HsonNode, path: LiveMapDocumentPath): void => {
-    result.set(node, path);
-    node.$_content.forEach((child, index) => { if (is_Node(child)) visit(child, append_document_path(path, index)); });
-  };
-  visit(rootElement(root), htmlPath);
-  return result;
+// Canonical-backed plans use the planner's structural coordinates. The
+// leading 0 names the input, and c marks an ordinary Element's content.
+function documentPath(plan: BrowserRealizationNode): LiveMapDocumentPath {
+  return validate_document_path(plan.path.split(".").slice(1).filter(part => part !== "c").map(Number));
 }
 
 // The runtime keeps issued QUIDs for its lifetime. A selected Library may
@@ -68,13 +64,8 @@ function record_document_identity(runtime: LiveTreeRuntime, quid: string, librar
   runtime.issuedQuids.add(quid);
 }
 
-function realized_identity_claims(paths: Iterable<LiveMapDocumentPath>, overlay: LiveMapDocumentIdentityOverlay) {
-  const claims: { path: LiveMapDocumentPath; quid: string }[] = [];
-  for (const path of paths) {
-    const quid = overlay.quidAtPath(path);
-    if (quid !== undefined) claims.push({ path, quid });
-  }
-  return claims;
+function* identityClaims(overlay: LiveMapDocumentIdentityOverlay) {
+  for (const quid of livemap_document_identity_quids(overlay)) yield { quid, path: overlay.pathForQuid(quid)! };
 }
 
 type Subject = AttachedTreeSubject & { path: LiveMapDocumentPath | undefined };
@@ -89,8 +80,12 @@ type Options = Readonly<{
   ownsCssCarrier: (node: Node) => boolean;
   observeEvents: (events: NonNullable<ReceivingConsequence["events"]>, release: (off: () => void) => void,
     change?: ReceivingDocumentConsequence) => void;
-  qualifyResources: (assertCurrent: () => void, reconcileEvents: boolean,
-    acceptedEvents?: LocalDocumentConsequence["descriptors"], acceptedCss?: ReceivingDocumentVersion["css"]) => (() => void) | undefined;
+  qualifyResources: (assertCurrent: () => void, accepted: Readonly<{
+    reconcileEvents: boolean;
+    reconcileCss: boolean;
+    events: LocalDocumentConsequence["descriptors"] | undefined;
+    css: ReceivingDocumentVersion["css"] | undefined;
+  }>) => (() => void) | undefined;
   failed: (cause: IncrementalNativeFailure) => void;
   reveal: () => void;
 }>;
@@ -106,8 +101,10 @@ function rootElement(root: HsonNode): HsonNode {
   return node;
 }
 
-function layout(root: HsonNode, target: Element) {
-  return plan_browser_realization(root, { parentNamespace: browser_parent_namespace_for_target(target, rootElement(root).$_tag) });
+function layout(root: HsonNode, target: Element, priorElements?: ReadonlyMap<HsonNode, BrowserRealizationElement>) {
+  return plan_browser_realization(root, {
+    parentNamespace: browser_parent_namespace_for_target(target, rootElement(root).$_tag), priorElements,
+  });
 }
 
 function nodeAt(root: HsonNode, path: LiveMapDocumentPath): HsonNode {
@@ -116,19 +113,25 @@ function nodeAt(root: HsonNode, path: LiveMapDocumentPath): HsonNode {
   return node;
 }
 
-function walk(plan: BrowserRealizationNode, fn: (node: BrowserRealizationNode) => void): void {
+function walk(plan: BrowserRealizationNode, fn: (node: BrowserRealizationNode) => void,
+  reused?: ReadonlyMap<HsonNode, BrowserRealizationElement>): void {
+  if (plan.kind === "element" && reused?.get(plan.canonicalNode) === plan) return;
   fn(plan);
   if (plan.kind === "element" || plan.kind === "wrapper") {
-    for (const child of plan.children) walk(child, fn);
+    for (const child of plan.children) walk(child, fn, reused);
   }
 }
 
-function remap(plan: BrowserRealizationNode, keys: ReadonlyMap<HsonNode, HsonNode>): BrowserRealizationNode {
-  if (plan.kind === "wrapper") return { ...plan, children: plan.children.map(child => remap(child, keys)) };
-  if (plan.kind === "element") return { ...plan, canonicalNode: keys.get(plan.canonicalNode) ?? plan.canonicalNode,
-    children: plan.children.map(child => remap(child, keys)) };
-  if (plan.canonicalNode === undefined) return plan;
-  return { ...plan, canonicalNode: keys.get(plan.canonicalNode) ?? plan.canonicalNode };
+function remap(plan: BrowserRealizationNode, keys: ReadonlyMap<HsonNode, HsonNode>,
+  reused?: ReadonlyMap<HsonNode, BrowserRealizationElement>): BrowserRealizationNode {
+  if (plan.kind === "element" && reused?.get(plan.canonicalNode) === plan) return plan;
+  const canonicalNode = plan.canonicalNode === undefined ? undefined : keys.get(plan.canonicalNode);
+  if (plan.kind === "element" || plan.kind === "wrapper") {
+    const children = plan.children.map(child => remap(child, keys, reused));
+    if (canonicalNode === undefined && children.every((child, index) => child === plan.children[index])) return plan;
+    return plan.kind === "wrapper" ? { ...plan, children } : { ...plan, canonicalNode: canonicalNode ?? plan.canonicalNode, children };
+  }
+  return canonicalNode === undefined ? plan : { ...plan, canonicalNode };
 }
 
 export class ReceivingDocumentAttachment {
@@ -206,7 +209,7 @@ export class ReceivingDocumentAttachment {
     if (this.state !== "active" || !this.ownsRoot()) return false;
     const root = this.positionRoot();
     if (root === undefined) return false;
-    try { this.checkNative(layout(root, this.target), this.native, true); return true; }
+    try { this.checkNative(layout(root, this.target), this.native, true, undefined, false); return true; }
     catch { return false; }
   }
 
@@ -241,7 +244,8 @@ export class ReceivingDocumentAttachment {
     if (current === undefined || current.position.revision !== handoff.revision) throw new Error("Receiving adoption has no current version.");
     const root = this.ownedRoot(current.document.root);
     const managedStyles = exact_managed_styles(this.target, handoff.portableCss);
-    const browser = plan_portable_document_subjects(layout(root, this.target), root, handoff.quads);
+    const installedPlan = layout(root, this.target);
+    const browser = plan_portable_document_subjects(installedPlan, root, handoff.quads);
     const match = match_browser_realization_root(plan_managed_document_css(browser, handoff.portableCss), this.target);
     const effects = new NativeEffects();
     const claim = claim_runtime_document_silently(this.runtime, this.document);
@@ -253,10 +257,9 @@ export class ReceivingDocumentAttachment {
           throw new Error("Receiving adoption conflicts with an active native owner.");
         }
       }
-      const paths = indexed_paths(root);
-      this.checkIdentities(paths, current.document.overlay, new Set());
+      this.checkIdentities(root, current.document.overlay);
       if (captureWithdrawal !== undefined) {
-        this.setRootAttributeOwnership(get_browser_plan_root(layout(root, this.target)), current.document.overlay);
+        this.setRootAttributeOwnership(get_browser_plan_root(installedPlan), current.document.overlay);
         captureWithdrawal(this.captureRootCustody(), this.prepareWithdrawal(managedStyles, match.links.map(link => link.domNode)));
       }
       acceptCss?.();
@@ -269,9 +272,9 @@ export class ReceivingDocumentAttachment {
         link(canonicalNode, domNode);
         this.native.add(domNode);
       }
-      this.publish(root, adopted.position, paths);
+      this.publish(root, adopted.position);
       const owns = () => this.ownsRoot();
-      for (const { path, quid } of handoff.identities ?? realized_identity_claims(paths.values(), current.document.overlay)) {
+      for (const { path, quid } of handoff.identities ?? identityClaims(current.document.overlay)) {
         const native = get_dom_for_node(nodeAt(root, path));
         if (native?.nodeType !== 1) throw new Error("Receiving identity has no exact Element.");
         write_native_attribute(effects, native as Element, "hson:quid", quid, owns);
@@ -293,7 +296,6 @@ export class ReceivingDocumentAttachment {
         assertCurrent();
       }
       managedStyles.forEach(mark_runtime_infrastructure);
-      const installedPlan = layout(root, this.target);
       const placed = this.checkNative(installedPlan);
       this.setRootAttributeOwnership(get_browser_plan_root(installedPlan), current.document.overlay);
       for (const native of placed.native) this.native.add(native);
@@ -455,22 +457,19 @@ export class ReceivingDocumentAttachment {
     };
   };
 
-  private checkIdentities(paths: ReadonlyMap<HsonNode, LiveMapDocumentPath>, overlay: LiveMapDocumentIdentityOverlay,
-    replaceable: ReadonlySet<HsonNode>, acceptedPredecessor?: LiveMapDocumentIdentityOverlay): void {
-    let seen = 0;
-    for (const [node, path] of paths) {
-      const quid = overlay.quidAtPath(path);
-      if (quid === undefined) continue;
+  private checkIdentities(root: HsonNode, overlay: LiveMapDocumentIdentityOverlay,
+    replaceable?: ReadonlySet<Node>, acceptedPredecessor?: LiveMapDocumentIdentityOverlay): void {
+    for (const { quid, path } of identityClaims(overlay)) {
+      const node = nodeAt(root, path);
       const registered = this.runtime.quidToNode.get(quid);
+      const native = registered === undefined ? undefined : get_dom_for_node(registered);
       const previousOwner = DOCUMENT_IDENTITY_OWNERS.get(this.runtime)?.get(quid)?.library.deref();
       const priorClaim = previousOwner === this.options.library || acceptedPredecessor?.pathForQuid(quid) !== undefined;
-      if (registered !== node && !(registered !== undefined && replaceable.has(registered))
+      if (registered !== node && !(native !== undefined && replaceable?.has(native))
         && (registered !== undefined || this.runtime.pendingQuidClaims.has(quid) || (this.runtime.issuedQuids.has(quid) && !priorClaim))) {
         throw new Error("Receiving subject collides with an independently owned native identity.");
       }
-      seen++;
     }
-    if (seen !== overlay.size) throw new Error("Receiving identity overlay has an unavailable subject.");
   }
 
   private registrationFor = (node: HsonNode): DocumentBindingNodeRegistration => {
@@ -567,24 +566,21 @@ export class ReceivingDocumentAttachment {
     if (failures.length !== 0) throw new AggregateError(failures, "Attached LiveTree release did not finish.");
   }
 
-  private publish(root: HsonNode, position: ReceivingPosition, paths: ReadonlyMap<HsonNode, LiveMapDocumentPath>,
-    change?: ReceivingDocumentConsequence): void {
+  private publish(root: HsonNode, position: ReceivingPosition, change?: ReceivingDocumentConsequence): void {
     const current = this.currentDocument();
     if (current?.document.root !== root || this.options.local !== true && current.position.generation !== position.generation) {
       throw new Error("Receiving Document was superseded before correspondence publication.");
     }
     const html = rootElement(root);
-    const nodes = [...paths.keys()];
+    const nodes = collect_subtree_nodes(html);
     bind_graph_runtime(html, this.runtime);
     route_attached_nodes(nodes, this.subjectFor);
     route_receiving_document_binding(nodes, this.registrationFor);
-    for (const [node, path] of paths) {
-      const quid = current.document.overlay.quidAtPath(path);
-      if (quid !== undefined) {
-        this.runtime.quidToNode.set(quid, node);
-        this.runtime.nodeToQuid.set(node, quid);
-        record_document_identity(this.runtime, quid, this.options.library, this.owner);
-      }
+    for (const { quid, path } of identityClaims(current.document.overlay)) {
+      const node = nodeAt(root, path);
+      this.runtime.quidToNode.set(quid, node);
+      this.runtime.nodeToQuid.set(node, quid);
+      record_document_identity(this.runtime, quid, this.options.library, this.owner);
     }
     this.lastRoot = new WeakRef(root);
     this.lastPosition = position;
@@ -622,14 +618,19 @@ export class ReceivingDocumentAttachment {
     release_nodes_runtime(nodes, this.runtime);
   }
 
-  private checkNative(plan: BrowserRealizationPlan, owned?: ReadonlySet<Node>, checkQuids = false): NativeMatch {
+  private checkNative(plan: BrowserRealizationPlan, owned?: ReadonlySet<Node>, checkQuids = false,
+    observe?: (planned: BrowserRealizationNode, actual: Node) => void, capture = true): NativeMatch {
     if (!this.ownsRoot()) throw new Error("Receiving native root lost its exact placement.");
     const native = new Set<Node>();
     const match = match_browser_realization_root(plan, this.target, {
       allowRuntimeInfrastructure: true, allowPriorMarkers: true, retainLocalEditable: true,
-      observe: (_planned, actual) => {
+      observe: (planned, actual) => {
         if (owned !== undefined && !owned.has(actual)) throw new Error("Receiving native realization contains an unowned occurrence.");
-        native.add(actual);
+        if (planned.canonicalNode === undefined && get_node_for_dom(actual) !== undefined) {
+          throw new Error("Receiving parser-derived placement overlaps another native subject.");
+        }
+        if (capture) native.add(actual);
+        observe?.(planned, actual);
       },
     });
     for (const { canonicalNode, domNode } of match.links) {
@@ -697,38 +698,43 @@ export class ReceivingDocumentAttachment {
         throw new Error("Receiving realization has no qualified predecessor.");
       }
       next = this.ownedRoot(change?.after?.root ?? prior);
-      if (change !== undefined && (local === undefined || prior !== next
-        || change.reset || change.graph.length !== 0 || change.css.length !== 0)) {
+      const reset = change?.reset === true || change?.graph.some(step => step.effect?.kind === "replace-root") === true;
+      const structural = change?.graph.some(step => step.effect !== undefined) === true;
+      const cssChanged = (change?.css.length ?? 0) !== 0 || change?.before?.css !== change?.after?.css;
+      if (change !== undefined && (reset || prior !== next
+        || local === undefined && change.before?.overlay !== change.after?.overlay)) {
         const overlay = () => local === undefined ? change.after!.overlay : this.currentDocument()!.document.overlay;
         before = layout(prior, this.target);
-        after = layout(next, this.target);
-        this.checkNative(before, this.native, true);
+        const oldOwners = new Map<HsonNode, BrowserRealizationElement>();
+        const oldSubjects = new Set<HsonNode>();
+        let hasEditedLeaves = false;
+        this.checkNative(before, this.native, true, (plan, native) => {
+          if (plan.canonicalNode !== undefined) oldSubjects.add(plan.canonicalNode);
+          if (plan.kind !== "element") return;
+          oldOwners.set(plan.canonicalNode, plan);
+          if (locally_editable_leaf(plan) && native.hasChildNodes()) hasEditedLeaves = true;
+        }, false);
+        after = prior === next ? before : layout(next, this.target, oldOwners);
         const oldRoot = get_browser_plan_root(before), newRoot = get_browser_plan_root(after);
-        const oldPaths = indexed_paths(prior), newPaths = indexed_paths(next);
-        const replaceable = new Set(oldPaths.keys());
-        this.checkIdentities(newPaths, overlay(), replaceable, change.before?.overlay);
-        const alias = this.prepareNativeAliases(change, prior, oldRoot, newRoot, oldPaths, newPaths);
-        const successor = remap(newRoot, alias);
+        this.checkIdentities(next, overlay(), this.native, change.before?.overlay);
+        const alias = this.prepareNativeAliases(change, prior, oldRoot, newRoot, oldOwners, oldSubjects, reset, structural);
+        const successor = alias.size === 0 ? newRoot : remap(newRoot, alias, reset ? undefined : oldOwners);
         if (successor.kind !== "element" || successor.canonicalNode !== oldRoot.canonicalNode
           || successor.localName !== oldRoot.localName || successor.namespace !== oldRoot.namespace) {
           throw new Error("Receiving ordinary root is incompatible with the reserved native root.");
         }
-        const aliased = { ...after, roots: [successor] };
-        const oldOwners = new Map<HsonNode, BrowserRealizationElement>();
-        let hasEditedLeaves = false;
-        walk(oldRoot, plan => {
-          if (plan.kind !== "element") return;
-          oldOwners.set(plan.canonicalNode, plan);
-          if (locally_editable_leaf(plan) && get_dom_for_node(plan.canonicalNode)?.hasChildNodes()) hasEditedLeaves = true;
-        });
-        const owns = () => this.ownsRoot() && get_node_for_dom(this.target) === oldRoot.canonicalNode;
-        const pairs = this.affectedOwners(successor, oldOwners);
-        let precise = !hasEditedLeaves && pairs.length === 1 ? pairs.map(({ before, after }) =>
-          prepare_precise_browser_children(before, after, this.ownerPlacement(before.canonicalNode), this.runtime))[0] : undefined;
+        const aliased = successor === newRoot ? after : { ...after, roots: [successor] };
+        const region = structural && !reset ? this.placementOwner(change, next, successor, oldOwners, alias) : undefined;
+        const beforeOwner = region?.before ?? oldRoot, afterOwner = region?.after ?? successor;
+        const owns = this.ownerPlacement(beforeOwner.canonicalNode);
+        const pairs = structural || reset ? this.affectedOwners(afterOwner, oldOwners) : [];
         const moved = this.explicitlyMoved(change, prior);
-        if (moved.size !== 0) precise = undefined;
+        const pair = pairs.length === 1 ? pairs[0] : undefined;
+        const precise = !hasEditedLeaves && moved.size === 0 && pair !== undefined
+          ? prepare_precise_browser_children(pair.before, pair.after, this.ownerPlacement(pair.before.canonicalNode), this.runtime)
+          : undefined;
         const compound = pairs.length > 0 && precise === undefined
-          ? prepare_compound_browser_children([{ before: oldRoot, after: successor, owns }], this.runtime,
+          ? prepare_compound_browser_children([{ before: beforeOwner, after: afterOwner, owns }], this.runtime,
             () => this.ownsRoot(), moved, undefined, undefined, true)
           : undefined;
         fresh = compound?.introducedNative;
@@ -738,10 +744,11 @@ export class ReceivingDocumentAttachment {
         bind_graph_runtime(newRoot.canonicalNode, this.runtime);
         placement?.apply(effects, assertCurrent);
         placement?.verify();
-        this.writeAttrs(effects, newRoot, alias, oldOwners, newPaths, overlay, assertCurrent);
+        this.writeAttrs(effects, next, newRoot, alias, oldOwners, overlay, assertCurrent, false,
+          !reset && change.before?.overlay === overlay());
         const qualified = this.checkNative(aliased);
         assertCurrent();
-        this.checkIdentities(newPaths, overlay(), replaceable, change.before?.overlay);
+        this.checkIdentities(next, overlay(), this.native, change.before?.overlay);
         correspondenceChanged = true;
         this.forget(prior);
         for (const { canonicalNode } of qualified.links) unlinkNode(canonicalNode);
@@ -750,8 +757,12 @@ export class ReceivingDocumentAttachment {
         this.native.clear();
         for (const native of qualified.native) this.native.add(native);
         this.setRootAttributeOwnership(newRoot, overlay());
-        this.publish(next, accepted.after, newPaths, change);
+        this.publish(next, accepted.after, change);
       } else {
+        if (cssChanged || change !== undefined && accepted.kind === "cut") {
+          before = after = layout(next, this.target);
+          this.checkNative(before, this.native, true, undefined, false);
+        }
         this.lastPosition = accepted.after;
       }
       endPublication();
@@ -761,12 +772,13 @@ export class ReceivingDocumentAttachment {
       if (change?.reset || change?.graph.some(step => step.effect?.kind === "replace-root")) this.retireDocumentListeners();
       attemptedRelease = true;
       this.releasePending();
-      const reconcileEvents = accepted.events !== undefined || accepted.kind === "cut"
-        || change?.graph.some(step => step.effect !== undefined) === true;
-      const checkCss = this.options.qualifyResources(assertCurrent, reconcileEvents, local?.descriptors,
-        local === undefined ? undefined : change?.after?.css);
+      const reconcileEvents = accepted.events !== undefined || accepted.kind === "cut" || structural;
+      const checkCss = this.options.qualifyResources(assertCurrent, {
+        reconcileEvents, reconcileCss: reset || cssChanged,
+        events: local?.descriptors ?? accepted.events?.after, css: change?.after?.css,
+      });
       assertCurrent();
-      this.checkNative(after ?? layout(next, this.target), this.native, true);
+      this.checkNative(after ?? layout(next, this.target), this.native, true, undefined, false);
       checkCss?.();
       assertCurrent();
       this.revision = accepted.after.mapRevision;
@@ -852,8 +864,7 @@ export class ReceivingDocumentAttachment {
         throw new Error("Fresh cut cannot replace unqualified native material.");
       }
       this.assertFreshFootprint();
-      const paths = indexed_paths(root);
-      this.checkIdentities(paths, overlay(), new Set(), change.before?.overlay);
+      this.checkIdentities(root, overlay(), undefined, change.before?.overlay);
       bind_graph_runtime(html.canonicalNode, this.runtime);
       const children = materialize_browser_realization({ ...plan, roots: html.children }, this.runtime, this.document, "linked");
       const fresh = children.nodeType === 11 ? Array.from(children.childNodes) : [children];
@@ -871,15 +882,16 @@ export class ReceivingDocumentAttachment {
       // Keep an existing concealment until native structure and companions qualify.
       attrs.delete("style");
       for (const name of attrs) write_native_attribute(effects, this.target, name, null, () => hasLayout(fresh));
-      this.writeAttrs(effects, html, new Map(), new Map(), paths, overlay, assertCurrent, true);
-      this.checkIdentities(paths, overlay(), new Set(), change.before?.overlay);
-      this.publish(root, accepted.after, paths, { ...change, reset: true });
+      this.writeAttrs(effects, root, html, new Map(), new Map(), overlay, assertCurrent, true);
+      this.checkIdentities(root, overlay(), undefined, change.before?.overlay);
+      this.publish(root, accepted.after, { ...change, reset: true });
       this.retireDocumentListeners();
       attemptedRelease = true;
       this.releasePending();
       if (styleHost?.isConnected === false && styleManager instanceof CssRuntimeManager) styleManager.syncNow(true);
-      const checkCss = this.options.qualifyResources(assertCurrent, true, descriptors,
-        this.options.local === true ? version.css : undefined);
+      const checkCss = this.options.qualifyResources(assertCurrent, {
+        reconcileEvents: true, reconcileCss: true, events: descriptors ?? accepted.events?.after, css: version.css,
+      });
       assertCurrent();
       this.options.reveal();
       const expectedStyle = html.attrs.find(attr => attr.name === "style")?.value ?? null;
@@ -935,20 +947,19 @@ export class ReceivingDocumentAttachment {
   }
 
   private prepareNativeAliases(change: ReceivingDocumentConsequence, prior: HsonNode, before: BrowserRealizationElement,
-    after: BrowserRealizationElement, oldPaths: ReadonlyMap<HsonNode, LiveMapDocumentPath>,
-    newPaths: ReadonlyMap<HsonNode, LiveMapDocumentPath>): Map<HsonNode, HsonNode> {
+    after: BrowserRealizationElement, priorPlans: ReadonlyMap<HsonNode, BrowserRealizationElement>,
+    oldSubjects: ReadonlySet<HsonNode>, reset: boolean, structural: boolean): Map<HsonNode, HsonNode> {
     const result = new Map<HsonNode, HsonNode>();
-    const priorPlans = new Map<HsonNode, BrowserRealizationElement>();
-    walk(before, plan => { if (plan.kind === "element") priorPlans.set(plan.canonicalNode, plan); });
-    walk(after, plan => {
-      if (plan.canonicalNode === undefined) return;
-      const path = newPaths.get(plan.canonicalNode);
-      if (path === undefined) throw new Error("Successor native plan has an unknown occurrence.");
-      const previous = map_receiving_subject(change, path, true);
-      if (previous !== undefined) result.set(plan.canonicalNode, nodeAt(prior, previous));
-    });
+    if (!reset) walk(after, plan => {
+      const subject = plan.canonicalNode;
+      // Sealed objects shared by the prepared endpoints continue. Admission
+      // copies a replacement operand, including its explicit lineage endpoints.
+      if (subject === undefined || oldSubjects.has(subject)) return;
+      const previous = map_receiving_subject(change, documentPath(plan), true);
+      if (previous !== undefined) result.set(subject, nodeAt(prior, previous));
+    }, priorPlans);
     // The reserved HTML Element can host a fresh cut without transferring its semantic lifetime.
-    if (change.reset || change.graph.some(step => step.effect?.kind === "replace-root")) {
+    if (reset) {
       result.set(after.canonicalNode, before.canonicalNode);
       // Re-admit exact SSR descendants while first synchronization is still
       // unpublished, including their browser-owned drafts. Later cuts borrow
@@ -964,6 +975,7 @@ export class ReceivingDocumentAttachment {
       }
       return result;
     }
+    if (!structural) return result;
     // A retired Text carrier can yield its native slot under a continuing
     // receiver. Qualify the unchanged neighboring slots and keep the semantic
     // retirement independent of this physical reuse.
@@ -975,17 +987,17 @@ export class ReceivingDocumentAttachment {
         const other = old.children[index]!;
         if (child.kind === other.kind && (child.canonicalNode === undefined
           ? other.canonicalNode === undefined
-          : result.get(child.canonicalNode) === other.canonicalNode)) return [];
+          : (result.get(child.canonicalNode) ?? child.canonicalNode) === other.canonicalNode)) return [];
         return [{ from: other, to: child }];
       });
       const slot = changed.length === 1 ? changed[0] : undefined;
       if (slot?.from.kind !== "text" || slot.to.kind !== "text") return;
       const source = slot.from.canonicalNode, destination = slot.to.canonicalNode;
-      if (source !== undefined && destination !== undefined && !result.has(destination)
-        && map_receiving_subject(change, oldPaths.get(source)!) === undefined) {
+      if (source !== undefined && destination !== undefined && !result.has(destination) && !oldSubjects.has(destination)
+        && map_receiving_subject(change, documentPath(slot.from)) === undefined) {
         result.set(destination, source);
       }
-    });
+    }, priorPlans);
     return result;
   }
 
@@ -1025,6 +1037,32 @@ export class ReceivingDocumentAttachment {
     return moved;
   }
 
+  private placementOwner(change: ReceivingDocumentConsequence, next: HsonNode, successor: BrowserRealizationElement,
+    old: ReadonlyMap<HsonNode, BrowserRealizationElement>, alias: ReadonlyMap<HsonNode, HsonNode>) {
+    const structural = change.graph.filter(step => step.effect !== undefined);
+    if (structural.length !== 1) return;
+    // A single edit and its replacement lineage stay within the changed
+    // ordinary owner, even when virtual carriers flatten multiple slots.
+    for (const { after } of structural[0]!.owners ?? []) {
+      const subject = nodeAt(next, after.path);
+      if (!is_ordinary_element_node(subject)) continue;
+      const predecessor = alias.get(subject) ?? subject;
+      const before = old.get(predecessor);
+      const native = get_dom_for_node(predecessor);
+      if (before === undefined || native === undefined || !this.target.contains(native)) return;
+      const find = (plan: BrowserRealizationNode): BrowserRealizationElement | undefined => {
+        if (plan.kind === "element" && plan.canonicalNode === predecessor) return plan;
+        if (plan.kind === "element" || plan.kind === "wrapper") for (const child of plan.children) {
+          const match = find(child);
+          if (match !== undefined) return match;
+        }
+      };
+      const plan = find(successor);
+      if (plan !== undefined) return { before, after: plan };
+      return;
+    }
+  }
+
   private affectedOwners(after: BrowserRealizationElement, old: ReadonlyMap<HsonNode, BrowserRealizationElement>) {
     const pairs: { before: BrowserRealizationElement; after: BrowserRealizationElement }[] = [];
     walk(after, next => {
@@ -1043,15 +1081,31 @@ export class ReceivingDocumentAttachment {
   private ownerPlacement(subject: HsonNode): () => boolean {
     const native = get_dom_for_node(subject);
     const parent = native?.parentNode, previous = native?.previousSibling, anchor = native?.nextSibling, document = native?.ownerDocument;
+    const withinRoot = native !== undefined && this.target.contains(native);
     return () => native !== undefined && this.ownsRoot() && native.parentNode === parent
       && native.previousSibling === previous && native.nextSibling === anchor
-      && native.ownerDocument === document && get_node_for_dom(native) === subject;
+      && native.ownerDocument === document && get_node_for_dom(native) === subject
+      && (!withinRoot || this.target.contains(native));
   }
 
-  private writeAttrs(effects: NativeEffects, after: BrowserRealizationElement, alias: ReadonlyMap<HsonNode, HsonNode>,
-    oldOwners: ReadonlyMap<HsonNode, BrowserRealizationElement>, paths: ReadonlyMap<HsonNode, LiveMapDocumentPath>,
-    currentOverlay: () => LiveMapDocumentIdentityOverlay, assertCurrent: () => void, keepRootConcealed = false): void {
-    const owners = this.qualifyAttributeOwners(after, alias);
+  private writeAttrs(effects: NativeEffects, root: HsonNode, after: BrowserRealizationElement, alias: ReadonlyMap<HsonNode, HsonNode>,
+    oldOwners: ReadonlyMap<HsonNode, BrowserRealizationElement>,
+    currentOverlay: () => LiveMapDocumentIdentityOverlay, assertCurrent: () => void,
+    keepRootConcealed = false, reuseUnchangedOwners = false): void {
+    const quids = new Map<HsonNode, string>();
+    for (const { quid, path } of identityClaims(currentOverlay())) quids.set(nodeAt(root, path), quid);
+    const changed = new Set<HsonNode>();
+    walk(after, plan => {
+      if (plan.kind !== "element") return;
+      const subject = alias.get(plan.canonicalNode) ?? plan.canonicalNode;
+      const prior = oldOwners.get(subject);
+      if (quids.get(plan.canonicalNode) !== this.runtime.nodeToQuid.get(subject)
+        || prior !== undefined && (prior.attrs.length !== plan.attrs.length || prior.attrs.some(({ name, value }, index) =>
+          plan.attrs[index]?.name !== name || plan.attrs[index].value !== value))) changed.add(plan.canonicalNode);
+    }, reuseUnchangedOwners ? oldOwners : undefined);
+    if (keepRootConcealed) changed.add(after.canonicalNode);
+    if (changed.size === 0) return;
+    const owners = this.qualifyAttributeOwners(after, alias, changed);
     for (const { plan, native, subject, owns } of owners) {
       const previous = oldOwners.get(subject);
       const attrs = new Map(plan.attrs.map(({ name, value }) => [name, value]));
@@ -1064,13 +1118,13 @@ export class ReceivingDocumentAttachment {
         write_native_attribute(effects, native as Element, name, value, owns);
         assertCurrent();
       }
-      const quid = currentOverlay().quidAtPath(paths.get(plan.canonicalNode)!);
+      const quid = currentOverlay().quidAtPath(documentPath(plan));
       write_native_attribute(effects, native as Element, "hson:quid", quid ?? null, owns);
       assertCurrent();
     }
   }
 
-  private qualifyAttributeOwners(root: BrowserRealizationElement, alias: ReadonlyMap<HsonNode, HsonNode>) {
+  private qualifyAttributeOwners(root: BrowserRealizationElement, alias: ReadonlyMap<HsonNode, HsonNode>, changed: ReadonlySet<HsonNode>) {
     const owners: { plan: BrowserRealizationElement; native: Element; subject: HsonNode; owns: () => boolean }[] = [];
     const realm = this.document.defaultView?.Node;
     const visit = (plan: BrowserRealizationNode, node: Node, document: Document, ownsParent: () => boolean): void => {
@@ -1086,7 +1140,7 @@ export class ReceivingDocumentAttachment {
         && node.nextSibling === next && node.ownerDocument === document && get_node_for_dom(node) === subject;
       if (plan.kind === "text" || plan.kind === "marker") return;
       const native = node as Element;
-      if (plan.kind === "element") owners.push({ plan, native, subject: subject!, owns });
+      if (plan.kind === "element" && changed.has(plan.canonicalNode)) owners.push({ plan, native, subject: subject!, owns });
       if (locally_editable_leaf(plan)) return;
       const target = child_target(native, plan), children = direct_children(target);
       if (children.length !== plan.children.length) throw new Error("Attribute preparation found a changed native receiver.");
