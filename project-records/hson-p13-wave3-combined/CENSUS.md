@@ -81,3 +81,63 @@ node scripts/p13-census.mjs \
   bb366b0854fe3364767e7f98677de89e123926a0 \
   HEAD
 ```
+
+
+## M4 checkpoint
+
+This appendix measures the internal approval checkpoint at `2d54a1c63b7c5c291c5f91c8bb902912acb10542`, tree `55c0f7d539134bf18b84e961ac97bd91c42c2abf`. Its production content is identical to `4416e6860f3ed349842c9f0abca7a44942ca69af`. The integrated Wave 3 endpoint is `e7560b97b06487ba38b24b80b9a1121b3e0540e0`, tree `7ab9248e63da7ab2bba4774abc6e0386375355ef`. The Pre-P13 → Wave 3 deltas are in the original table above. [Capability and approval record](../hson-p13-m4/CHECKPOINT.md)
+
+The endpoint cells are physical LOC / files. Delta cells show additions / deletions / net LOC and net files. The report uses the same Git classification, Myers diff and reconciliation as the original census.
+
+| Category | Pre-P13 | Integrated Wave 3 | M4 checkpoint | Pre-P13 → checkpoint | Wave 3 → checkpoint |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Production | 104,665 / 547 | 108,347 / 552 | 108,327 / 553 | +4,256 / −594 / +3,662 (+6 files) | +76 / −96 / −20 (+1 files) |
+| LiveMap | 23,466 / 82 | 24,055 / 83 | 24,055 / 83 | +704 / −115 / +589 (+1 files) | +0 / −0 / +0 (+0 files) |
+| LiveTree | 13,822 / 66 | 15,061 / 67 | 15,061 / 67 | +1,412 / −173 / +1,239 (+1 files) | +0 / −0 / +0 (+0 files) |
+| Mirror | 2,950 / 6 | 3,229 / 6 | 3,229 / 6 | +356 / −77 / +279 (+0 files) | +0 / −0 / +0 (+0 files) |
+| Echo | 4,990 / 26 | 5,025 / 26 | 5,025 / 26 | +71 / −36 / +35 (+0 files) | +0 / −0 / +0 (+0 files) |
+| Locus | 7,484 / 36 | 7,712 / 36 | 7,712 / 36 | +284 / −56 / +228 (+0 files) | +0 / −0 / +0 (+0 files) |
+| LiveHost | 2,777 / 11 | 2,814 / 11 | 2,814 / 11 | +65 / −28 / +37 (+0 files) | +0 / −0 / +0 (+0 files) |
+| Hosted continuation | 1,531 / 11 | 1,762 / 11 | 1,742 / 12 | +286 / −75 / +211 (+1 files) | +76 / −96 / −20 (+1 files) |
+| Shared native realization | 1,280 / 6 | 2,236 / 8 | 2,236 / 8 | +970 / −14 / +956 (+2 files) | +0 / −0 / +0 (+0 files) |
+| Other shared production | 46,365 / 303 | 46,453 / 304 | 46,453 / 304 | +108 / −20 / +88 (+1 files) | +0 / −0 / +0 (+0 files) |
+| Tests | 154,492 / 751 | 157,193 / 760 | 157,200 / 760 | +2,758 / −50 / +2,708 (+9 files) | +11 / −4 / +7 (+0 files) |
+| Tooling | 6,874 / 50 | 7,767 / 53 | 7,771 / 53 | +897 / −0 / +897 (+3 files) | +4 / −0 / +4 (+0 files) |
+
+- **Eliminated.** The ordinary shipped module no longer includes the historical projected planners or the explicit projected adoption module. The ordinary lifecycle no longer retains duplicated projected withdrawal or failure branches. A build assertion rejects the old planner entering the shipped asset.
+- **Relocated.** The still-public explicit hosted transport entry point supplies its existing exact projected adoption and linked-editing implementation through its lazy private composition module. The LiveMap semantic verification, shared native placement and LiveTree resource managers stay with their existing owners.
+- **Continuing checks.** The same ordinary direct implementation qualifies current LiveMap occurrence resolution and native custody. The six production Mirror files still contain 3,229 lines for the remaining explicit callers. The ordinary bundle keeps the shared failure class at this checkpoint.
+
+### Matched hosted transfer and runtime
+
+Both the counter and Deck used the retained P13-C route fixtures and Chrome 159.0.8154.58 with Node 22.20.0 and npm 11.7.0. A cold cache-disabled visit fetched one identity-encoded module. The served bytes matched each unmodified build by SHA-256. A separate instrumented load counted named sites and sampled V8 objects without changing the measured transfer asset.
+
+| Measure for each fixture | Integrated Wave 3 | M4 checkpoint | Delta |
+| --- | ---: | ---: | ---: |
+| Hosted module body bytes | 1,125,214 | 1,064,859 | −60,355 |
+| Resource Timing transfer bytes | 1,125,514 | 1,065,159 | −60,355 |
+| CDP network bytes | 1,125,491 | 1,065,136 | −60,355 |
+
+The build hashes were `d339475c2cdaed2b38dd0f52891f0752ce2772189f13be87d13fdf6d10296575` and `fb0cc40a48812d3726e129e4b2a9bdf15e58d519a89cabe30de2fece118bdf8b`, respectively. The body reduction was 5.36%.
+
+| Settled position | Canonical nodes / projected nodes | Exact native peers | Sparse identities |
+| --- | ---: | ---: | ---: |
+| Counter initial | 18 / 0 | 10 | 1 |
+| Counter increment | 18 / 0 | 10 | 1 |
+| Deck initial | 41 / 0 | 24 | 8 |
+| Deck slide replacement | 47 / 0 | 28 | 10 |
+| Deck retained move | 47 / 0 | 28 | 10 |
+
+| Work measured at each endpoint | Counter increment | Deck slide replacement | Deck retained move |
+| --- | ---: | ---: | ---: |
+| `clone_live_root` calls | 3 | 5 | 5 |
+| `clone_node` calls | 16 | 68 | 42 |
+| `clone_hson_node` calls | 97 | 1,267 | 1,269 |
+| Browser plan calls | 7 | 7 | 4 |
+| Browser plan Element visits | 49 | 118 | 72 |
+| Profiled LiveTree subtree visits | 34 | 86 | 92 |
+| Projected shadow applications | 0 | 0 | 0 |
+
+The graph, clone and traversal counts match at both endpoints. The sampled retaining path reaches the accepted Library-state `root` through the attachment's aggregate. In each settled successor sample the previous root collected. Both fixtures accepted repeated disposal and retained their native body after release. After dropping diagnostic roots and forcing collection, no tracked initial or final graph, attachment, native correspondence, occurrence token or resource release object remained alive. The Deck startup sample recorded five weak occurrence tokens on Wave 3 and six on the checkpoint, with six at slide replacement and seven at retained move on both. Counts of live weak references can vary with collection timing. The raw file includes object and unshared backing byte samples for the selected groups. [Matched detailed measurements](../hson-p13-m4/MEASUREMENTS.json)
+
+Use the existing [P13-C fixture and instrumented measurement record](../hson-p13-m3/QUALIFICATION.md#matched-counter-and-deck-measurements) for the workload and method. The checkpoint instrumentation inspects the current attachment's installed Document, native set, weak occurrence indexes and runtime-owned release callbacks. It counts the same named clone, browser plan and traversal sites. Each instrumented trial takes a V8 heap snapshot after installation, each Action or move, and after repeated disposal. The original asset is measured separately against the selected loopback route, with browser cache disabled.
