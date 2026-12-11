@@ -412,9 +412,9 @@ function make_livemap_registry_engine(
   // Document roots are replaced on installation. Keep each root and its sparse
   // overlay together until its own notification is delivered.
   type ObservedDocuments = Map<LiveMapLibraryIdentity, NonNullable<ReturnType<LiveMapAggregateRestore["documentState"]>>>;
-  const capture_observed_documents = (): ObservedDocuments => {
+  const capture_observed_documents = (states = libraryRegistry.all()): ObservedDocuments => {
     const documents: ObservedDocuments = new Map();
-    for (const { identity, root, documentOverlay } of libraryRegistry.all()) {
+    for (const { identity, root, documentOverlay } of states) {
       if (documentOverlay !== undefined) documents.set(identity, Object.freeze({ root, overlay: documentOverlay }));
     }
     return documents;
@@ -482,57 +482,85 @@ function make_livemap_registry_engine(
       ? receiving_document_version(binding) : undefined;
   }
 
-  function local_document_events(name: string): readonly import("../../core/ordered-projected-value.js").OrderedProjectedValue[] {
-    return systemState === undefined ? [] : partition_interaction_descriptors(interaction_descriptors_from_graph(systemState.root),
-      selected => selected === name ? "local" : undefined).local;
+  function document_event_partition(binding: LiveMapLibraryBinding | undefined): "shared" | "local" | undefined {
+    if (binding?.mode !== "document") return undefined;
+    return clientComposition?.projected.has(binding.identity) ? "shared" : "local";
   }
 
-  function publish_local_document(identity: LiveMapLibraryIdentity, document: ReceivingDocumentConsequence,
+  function select_document_events(descriptors: readonly OrderedProjectedValue[], name: string): readonly OrderedProjectedValue[] {
+    return Object.freeze(descriptors.filter(descriptor => ordered_projected_value_at(descriptor, ["subject", "library"]) === name));
+  }
+
+  function local_document_events(name: string): readonly OrderedProjectedValue[] {
+    if (systemState === undefined) return [];
+    const { local } = partition_interaction_descriptors(interaction_descriptors_from_graph(systemState.root),
+      library => document_event_partition(libraryRegistry.namedBinding(library)));
+    return select_document_events(local, name);
+  }
+
+  function prepare_local_document_publication(identity: LiveMapLibraryIdentity, document: ReceivingDocumentConsequence,
     before: ReceivingPosition, revision: number, kind: "update" | "cut", events: ReceivingConsequence["events"],
-    expectedEvents: readonly import("../../core/ordered-projected-value.js").OrderedProjectedValue[]): void {
-    const observer = localDocumentObservers.get(identity);
-    if (observer === undefined) return;
-    const after = local_document_position(identity, revision);
+    expectedEvents: readonly OrderedProjectedValue[], observer: ReceivingConsequenceObserver): () => void {
+    const value: ReceivingConsequence = { owner: aggregateAuthority, kind, before,
+      after: local_document_position(identity, revision), documents: [document], events };
     const expected = document.after;
-    const assertCurrent = () => {
+    const isCurrent = () => {
       const current = local_document_version(identity);
-      if (current?.root !== expected?.root || current?.overlay !== expected?.overlay
-        || current?.css !== expected?.css || localDocumentObservers.get(identity) !== observer
-        || (mapRevision !== revision && expected !== undefined && !ordered_projected_value_equal(
-          ordered_projected_array(expectedEvents), ordered_projected_array(local_document_events(expected.binding.name))))) {
-        throw new Error("Accepted local Document realization was superseded.");
-      }
+      return current?.root === expected?.root && current?.overlay === expected?.overlay && current?.css === expected?.css
+        && localDocumentObservers.get(identity) === observer
+        && (mapRevision === revision || expected === undefined || ordered_projected_value_equal(
+          ordered_projected_array(expectedEvents), ordered_projected_array(local_document_events(expected.binding.name))));
     };
-    deliver_receiving_consequence(observer, { owner: aggregateAuthority, kind, before, after, documents: [document], events }, assertCurrent);
+    const assertCurrent = () => {
+      if (!isCurrent()) throw new Error("Accepted local Document realization was superseded.");
+    };
+    return () => {
+      // An earlier observer can supersede this Document before its own turn.
+      if (isCurrent()) deliver_receiving_consequence(observer, value, assertCurrent);
+    };
   }
 
-  function receiving_position(composition: NonNullable<typeof clientComposition>): ReceivingPosition & { authority: HostedAuthorityFence; registryDigest: string } {
+  function receiving_position(composition: NonNullable<typeof clientComposition>, revision = mapRevision): ReceivingPosition & { authority: HostedAuthorityFence; registryDigest: string } {
     return Object.freeze({ generation: composition, authority: composition.authority, revision: composition.revision,
-      mapRevision, registryDigest: composition.registry.digest });
+      mapRevision: revision, registryDigest: composition.registry.digest });
   }
 
-  function receiving_document_version(binding: HostedRegistryBinding): ReceivingDocumentVersion {
-    const identity = binding.identity as LiveMapLibraryIdentity;
-    const state = require_library(identity);
+  function receiving_document_version(binding: HostedRegistryBinding,
+    state = require_library(binding.identity as LiveMapLibraryIdentity)): ReceivingDocumentVersion {
+    if (state.mode !== "document" || state.stylesheet === undefined) {
+      throw new Error("Document stylesheet requires a document Library.");
+    }
     return Object.freeze({ binding, root: state.root, overlay: require_document_overlay(state.documentOverlay),
-      css: stylesheet(identity), scopes: state.documentScopes });
+      css: state.stylesheet, scopes: state.documentScopes });
   }
 
   function seal_receiving_publication(
     kind: ReceivingConsequence["kind"], before: ReceivingPosition, documents: readonly ReceivingDocumentConsequence[],
     events: ReceivingConsequence["events"], checkGrant: () => void, delivery?: ReceivingDelivery,
-    generation = transitionController.generation,
+    successor?: Readonly<{ composition: NonNullable<typeof clientComposition>; mapRevision: number }>,
   ): () => void {
-    const composition = clientComposition!;
-    const checkPosition = capture_fence();
+    const composition = successor?.composition ?? clientComposition!;
+    const revision = successor?.mapRevision ?? mapRevision;
+    const generation = transitionController.generation;
+    const installedAuthority = authorityInstallation, installedIdentity = identityGeneration;
+    const checkPosition = successor === undefined ? capture_fence() : undefined;
     const value: ReceivingConsequence = Object.freeze({ owner: aggregateAuthority, kind, before,
-      after: receiving_position(composition), documents: Object.freeze(documents), events,
+      after: receiving_position(composition, revision), documents: Object.freeze(documents), events,
       delivery: delivery === undefined ? undefined : Object.freeze({ before: delivery.before, after: delivery.after }) });
     const assertCurrent = () => {
       checkGrant();
       delivery?.assertCurrent();
-      checkPosition();
-      if (composition !== clientComposition || generation !== transitionController.generation) {
+      checkPosition?.();
+      // Local work can advance map revisions or issue QUIDs without replacing
+      // the projection. Its borrowed Document endpoints must still be exact.
+      if (composition !== clientComposition || localIdentityTransactionActive || installedAuthority !== authorityInstallation
+        || successor === undefined && generation !== transitionController.generation
+        || successor !== undefined && (mapRevision !== revision || identityGeneration !== installedIdentity) && documents.some(({ after }) => {
+          if (after === undefined) return false;
+          const state = libraryRegistry.get(after.binding.identity as LiveMapLibraryIdentity);
+          return state?.root !== after.root || state.documentOverlay !== after.overlay
+            || state.stylesheet !== after.css || state.documentScopes !== after.scopes;
+        })) {
         throw new Error("Receiving consequence has been superseded.");
       }
     };
@@ -1974,19 +2002,16 @@ function make_livemap_registry_engine(
           catch (cause) { with_livemap_replay_operation_index(candidate_source(target, ["descriptors", index]), () => { throw cause; }); }
         }
         if (descriptors === undefined) throw new Error("Canonical interaction descriptors are unavailable.");
-        if (observingLocal) localEvents = {
-          before: interaction_descriptors_from_graph(systemCandidate.system.root),
-          after: interaction_descriptors_from_graph(systemCandidate.root),
-        };
-        if (clientComposition !== undefined) {
-          const classify = (name: string): "shared" | "local" | undefined => {
-            const binding = libraryRegistry.namedBinding(name);
-            if (binding?.mode !== "document") return undefined;
-            return clientComposition?.bindings.has(name) ? "shared" : "local";
-          };
-          const before = partition_interaction_descriptors(
-            ordered_projected_array(interaction_descriptors_from_graph(systemCandidate.system.root)), classify);
-          const after = partition_interaction_descriptors(descriptors, classify);
+        const partitions = observingLocal || clientComposition !== undefined ? {
+          before: partition_interaction_descriptors(interaction_descriptors_from_graph(systemCandidate.system.root),
+            name => document_event_partition(libraryRegistry.namedBinding(name))),
+          after: partition_interaction_descriptors(descriptors, name => document_event_partition(lookupBinding(name))),
+        } : undefined;
+        if (observingLocal && partitions !== undefined) {
+          localEvents = { before: partitions.before.local, after: partitions.after.local };
+        }
+        if (clientComposition !== undefined && partitions !== undefined) {
+          const { before, after } = partitions;
           const managed = transitionController.managedExecutionOwner() !== undefined;
           if (!ordered_projected_value_equal(ordered_projected_array(before.shared), ordered_projected_array(after.shared)) && !managed) {
             throw new Error("Shared canonical interactions require Locus library mutation authority.");
@@ -2032,6 +2057,7 @@ function make_livemap_registry_engine(
         ...(candidate === undefined ? {} : is_aggregate_document_candidate(candidate)
           ? { root: candidate.root, documentOverlay: candidate.overlay,
             documentQuads: retain_document_quad_bindings(library.documentQuads, candidate.overlay),
+            documentScopes: scopedCandidates?.get(library.identity)?.scopes ?? library.documentScopes,
             projectedOverlay: undefined }
           : { root: candidate.root, documentOverlay: undefined, projectedOverlay: candidate.overlay }),
         ...(cssCandidates?.has(library.identity) ? { stylesheet: cssCandidates?.get(library.identity)!.after } : {}),
@@ -2189,15 +2215,51 @@ function make_livemap_registry_engine(
         assertManagementCurrent?.();
         assertPreparationCurrent();
         const previous = observingReceiving ? receiving_position(receivingComposition!) : undefined;
-        const beforeDocuments = previous === undefined ? [] : [...receivingComposition!.bindings.values()]
-          .filter(binding => binding.mode === "document" && (candidates.has(binding.identity as LiveMapLibraryIdentity)
-            || cssCandidates?.has(binding.identity as LiveMapLibraryIdentity)))
-          .map(receiving_document_version);
-        const localBefore = [...localDocumentObservers.keys()].flatMap(identity => {
+        const successorStates = previous === undefined && localDocumentObservers.size === 0 ? undefined
+          : new Map(afterStates.map(state => [state.identity, state] as const));
+        const documents: ReceivingDocumentConsequence[] = [];
+        if (previous !== undefined) for (const binding of receivingComposition!.bindings.values()) {
+          const identity = binding.identity as LiveMapLibraryIdentity;
+          if (binding.mode !== "document" || !candidates.has(identity) && !cssCandidates?.has(identity)) continue;
+          const state = successorStates?.get(identity);
+          if (state === undefined) throw new Error("Receiving Document successor is unavailable.");
+          documents.push(Object.freeze({
+            before: receiving_document_version(binding),
+            after: receiving_document_version(binding, state),
+            graph: Object.freeze(receivingGraph?.get(identity) ?? []),
+            css: Object.freeze(receivingCss?.get(identity) ?? []),
+          }));
+        }
+        // Consequences borrow the predecessor and the prepared successor.
+        // Selecting Events or qualifying a Document version may still fail.
+        const localPublications = [...localDocumentObservers].flatMap(([identity, observer]) => {
           if (!candidates.has(identity) && !cssCandidates?.has(identity) && localEvents === undefined) return [];
-          const version = local_document_version(identity);
-          return version === undefined ? [] : [{ identity, version }];
+          const before = local_document_version(identity);
+          const state = successorStates?.get(identity);
+          if (before === undefined || state === undefined) return [];
+          const after = receiving_document_version(before.binding, state);
+          const nextEvents = localEvents === undefined ? local_document_events(after.binding.name)
+            : select_document_events(localEvents.after, after.binding.name);
+          const events = localEvents === undefined ? undefined
+            : { before: select_document_events(localEvents.before, after.binding.name), after: nextEvents };
+          const change: ReceivingDocumentConsequence = {
+            before, after, graph: [...receivingGraph?.get(identity) ?? []], css: [...receivingCss?.get(identity) ?? []],
+            ...(resetsIdentityEpoch ? { reset: true as const } : {}),
+          };
+          return [prepare_local_document_publication(identity, change, local_document_position(identity, commit.prevRev),
+            commit.rev, "update", events, nextEvents, observer)];
         });
+        if (localPublications.length !== 0) {
+          publishLocal = () => deliver_livemap_observers(localPublications, publish => publish(), "commit");
+        }
+        const nextComposition = receivingRevision === undefined || clientComposition === undefined ? clientComposition
+          : Object.freeze({ ...clientComposition, revision: receivingRevision });
+        if (previous !== undefined && receiving !== undefined && nextComposition !== undefined) {
+          publishReceiving = seal_receiving_publication("update", previous, documents, receivingEvents,
+            receiving.checkGrant, receiving.delivery, { composition: nextComposition, mapRevision: commit.rev });
+        }
+        const observedDocuments = capture_observed_documents(afterStates);
+
         if (resetsIdentityEpoch) mapIdentityEpoch.replace(afterActive.keys());
         else mapIdentityEpoch.install(nextLedger!);
         for (const candidate of candidates.values()) {
@@ -2237,38 +2299,8 @@ function make_livemap_registry_engine(
           publishRetirement = installRetirement?.(retiredLibraries!);
         }
         mapRevision = commit.rev;
-        if (receivingRevision !== undefined && clientComposition !== undefined) {
-          clientComposition = Object.freeze({ ...clientComposition, revision: receivingRevision });
-        }
-        documentStateByAggregate.set(commit, capture_observed_documents());
-        const localChanges = localBefore.flatMap(({ identity, version }) => {
-          const after = local_document_version(identity);
-          if (after === undefined) return [];
-          const change: ReceivingDocumentConsequence = {
-            before: version, after, graph: [...receivingGraph?.get(identity) ?? []], css: [...receivingCss?.get(identity) ?? []],
-            ...(resetsIdentityEpoch ? { reset: true as const } : {}),
-          };
-          return [{ identity, change, events: local_document_events(after.binding.name) }];
-        });
-        if (localChanges.length !== 0) publishLocal = () => {
-          for (const { identity, change, events } of localChanges) {
-            try {
-              publish_local_document(identity, change, local_document_position(identity, commit.prevRev),
-                commit.rev, "update", localEvents, events);
-            } catch (cause) { report_livemap_observer_failure("commit", cause); }
-          }
-        };
-        if (previous !== undefined && receiving !== undefined) {
-          const documents = beforeDocuments.map(before => {
-            const identity = before.binding.identity as LiveMapLibraryIdentity;
-            return Object.freeze({ before, after: receiving_document_version(before.binding),
-              graph: Object.freeze(receivingGraph?.get(identity) ?? []),
-              css: Object.freeze(receivingCss?.get(identity) ?? []) });
-          });
-          // The controller advances its installation generation before running observers.
-          publishReceiving = seal_receiving_publication("update", previous, documents, receivingEvents,
-            receiving.checkGrant, receiving.delivery, transitionController.generation + 1);
-        }
+        if (receivingRevision !== undefined) clientComposition = nextComposition;
+        documentStateByAggregate.set(commit, observedDocuments);
       },
       observeInstalled: publishInstalledPosition,
       notify: (acceptedCommit) => {
@@ -4310,9 +4342,9 @@ function make_livemap_registry_engine(
         if (!event.libraries.includes(identity) || mapRevision !== event.revision) return;
         const after = local_document_version(identity);
         if (after === undefined) return;
-        publish_local_document(identity, { after, reset: true, graph: [], css: [] },
+        prepare_local_document_publication(identity, { after, reset: true, graph: [], css: [] },
           local_document_position(identity, event.previousRevision), event.revision, "cut", undefined,
-          local_document_events(after.binding.name));
+          local_document_events(after.binding.name), observer)();
       };
       const offRestore = subscribe(aggregateRestoreObservers, restore, identity);
       return () => {
