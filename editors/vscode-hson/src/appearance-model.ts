@@ -102,10 +102,16 @@ export function deletePalette(state: AppearanceState, id: string): void {
   state.palettes = state.palettes.filter(p=>p.id!==id);
 }
 export type ResolvedStyle = { style: Style; sources: Partial<Record<StyleProperty,string>>; background?: string; rawForeground?: string };
-export function resolveStyle(state: AppearanceState, family: Family, role: string, mode: Mode): ResolvedStyle {
+/** Read the previous blend only while old settings remain in use. */
+export function legacyForeground(state: AppearanceState, family: Family, role: string, mode: Mode): string | undefined {
+  return resolveStyle(state, family, role, mode, ['foreground', 'intensity']).style.foreground;
+}
+
+export function resolveStyle(state: AppearanceState, family: Family, role: string, mode: Mode,
+  properties: readonly StyleProperty[] = styleProperties): ResolvedStyle {
   const selected = state.assignments[family] ?? state.assignments.all, palette = paletteById(state,selected);
   const sources: ResolvedStyle['sources'] = {}, style: Style = {};
-  for (const property of styleProperties) {
+  for (const property of properties) {
     const follow = (roles: Record<string,RoleStyle>, id: string, seen = new Set<string>()): {value:unknown;role:string}|undefined => {
       if (seen.has(id)) return undefined; seen.add(id);
       const entry = roles[id], field = entry?.[mode]?.[property];

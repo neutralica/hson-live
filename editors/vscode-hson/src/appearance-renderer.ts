@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { IGrammar } from 'vscode-textmate';
 import { AppearanceSpanCache } from './appearance-spans.js';
-import { initialAppearance, resolveStyle, roleCatalog, type AppearanceState, type Family } from './appearance-model.js';
+import { initialAppearance, legacyForeground, roleCatalog, type AppearanceState, type Family } from './appearance-model.js';
 import { constructs, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
 import { initialPaletteState, paletteById, resolveConstruct, type Mode, type PaletteState } from './construct-palette.js';
 import type { ScratchpadContext } from './scratchpads.js';
@@ -103,7 +103,7 @@ export class AppearanceRenderer implements vscode.Disposable {
         const predecessor = selected ? { ...initialAppearance(), palettes: state.palettes, assignments: {all: selected} } : state;
         for (const span of this.cache.get(grammar, description, family)) {
           if (nativeBrackets && roleCatalog[span.role]?.nativeBrackets) continue;
-          add(span.range, renderColor(resolveStyle(predecessor, span.family, span.role, mode).style.foreground));
+          add(span.range, renderColor(legacyForeground(predecessor, span.family, span.role, mode)));
         }
       }
       for (const [key, style] of styles) if (!this.decorations.has(key)) this.decorations.set(key, vscode.window.createTextEditorDecorationType(style));

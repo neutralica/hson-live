@@ -1,6 +1,6 @@
 import { allowsOverride, constructIds, constructs, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
 import { legacyDisposition, legacyOrigins } from './appearance-legacy-origins.js';
-import { housePalette, readAppearance, resolveStyle, type AppearanceState, type Family, type RoleStyle } from './appearance-model.js';
+import { housePalette, readAppearance, legacyForeground, type AppearanceState, type Family, type RoleStyle } from './appearance-model.js';
 import { factoryHouse, initialPaletteState, modes, normalizeHex, paletteById,
   readPaletteState, readPreviousPaletteState, resolveConstruct, validateForegrounds, type Mode, type Palette, type PaletteState, type Recipe } from './construct-palette.js';
 
@@ -48,7 +48,7 @@ function candidates(state: AppearanceState, id: Construct, context: Context, mod
     const family = originContext(id, context, role);
     return {
       origin: role + ' · ' + family,
-      recipe: {color: normalizeHex(resolveStyle(state, family, role, mode).style.foreground) ?? 'theme'},
+      recipe: {color: normalizeHex(legacyForeground(state, family, role, mode)) ?? 'theme'},
       customized: customStyle(state, family, role, mode),
     };
   });
@@ -150,9 +150,9 @@ function preservePaletteLinks(source: AppearanceState, roles: Record<string, Rol
         if (preserves) continue;
         setRecipe(palette, id, context, mode, prior);
       }
-      const previous = resolveStyle(source, originContext(id, context, old), old, mode);
+      const previous = legacyForeground(source, originContext(id, context, old), old, mode);
       disclosures.push(palette.name + ' · ' + constructs[id].label + ' · ' + mode + ': saved link to ' + role.inherits
-        + (active ? ' becomes ' + (previous.style.foreground ?? 'theme delegation') : ' was masked by a local setting.'));
+        + (active ? ' becomes ' + (previous ?? 'theme delegation') : ' was masked by a local setting.'));
     }
   }
 }
