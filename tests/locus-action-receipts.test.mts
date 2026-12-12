@@ -189,6 +189,60 @@ test("count and aggregate byte pressure expire oldest completions, and displaced
   }
 });
 
+for (const cancellation of ["normal", "throwing", "reentrant"] as const) {
+  test(`multi-receipt eviction establishes its bounds before ${cancellation} cancellation`, async () => {
+    const maxTerminalBytes = 650;
+    const cancelled: number[] = [];
+    const observed: [number, number, number][] = [];
+    const timers: (() => void)[] = [];
+    let onCancel = (_timer: number) => {};
+    const fixture = await receipts({
+      maxTerminalBytes, maxExpiredTombstones: 2, now: () => 0,
+      schedule(_delay, callback) {
+        const timer = timers.push(callback) - 1;
+        return () => { cancelled.push(timer); onCancel(timer); };
+      },
+    });
+    const { client, locus } = fixture;
+    try {
+      for (const [index, request] of ["one", "two", "six"].entries()) {
+        expectSuccess(await client.submit(request), "executed", index + 1);
+      }
+      const seeded = locus.actionRequests.debug();
+      assert.equal(seeded.retainedTerminalCount, 3);
+      onCancel = timer => {
+        if (cancellation === "reentrant") {
+          if (timer === 0) timers[1]!();
+          const state = locus.actionRequests.debug();
+          observed.push([state.retainedTerminalCount, state.retainedTerminalBytes, state.expiredTombstoneCount]);
+        }
+        if (cancellation === "throwing" && timer === 0) throw new Error("first cancellation failed");
+      };
+      const seedCharge = seeded.retainedTerminalBytes / 3;
+      const padding = Math.floor(maxTerminalBytes - 1.5 * seedCharge);
+      const payload = Hson.data.from({ padding: "x".repeat(padding) });
+      expectSuccess(await client.submit("new", payload), "executed", 4);
+      const retained = locus.actionRequests.debug();
+      assert.ok(retained.retainedTerminalBytes <= maxTerminalBytes);
+      assert.ok(retained.retainedTerminalBytes + seedCharge > maxTerminalBytes);
+      assert.equal(retained.retainedTerminalCount, 1);
+      if (cancellation === "reentrant") {
+        assert.deepEqual(observed, Array.from({ length: 3 }, () => [1, retained.retainedTerminalBytes, 2]));
+      }
+      assert.deepEqual(cancelled, [0, 1, 2]);
+      assert.equal(timers.length, 4);
+      await expectState(client, "one", "unknown");
+      expectRejected(await client.submit("one", undefined, true), "LOCUS_ACTION_REQUEST_UNKNOWN");
+      for (const request of ["two", "six"]) {
+        await expectState(client, request, "expired");
+        expectRejected(await client.submit(request, undefined, true), "LOCUS_ACTION_REQUEST_EXPIRED");
+      }
+      expectSuccess(await client.submit("new", payload, true), "cached", 4);
+      assert.equal(fixture.runs(), 4);
+    } finally { await fixture.dispose(); }
+  });
+}
+
 test("terminal age starts at completion and ends at the deadline even if timer delivery is delayed", async () => {
   let now = 10;
   const timers = new Map<() => void, number>();

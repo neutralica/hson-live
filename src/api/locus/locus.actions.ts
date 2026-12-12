@@ -226,14 +226,19 @@ export function make_locus_action_dedupe_store(
     }
   }
 
-  function remove_terminal(record: TerminalRecord): void {
+  function unlink_terminal(record: TerminalRecord): LocusDisposer | undefined {
     if (records.get(record.key) !== record) return;
     records.delete(record.key);
     terminalBytes -= record.charge;
     const index = terminalOrder.indexOf(record.key);
     if (index >= 0) terminalOrder.splice(index, 1);
     record_expiration(record);
-    cancel_expiry(record.stopExpiry);
+    return record.stopExpiry;
+  }
+
+  function remove_terminal(record: TerminalRecord): void {
+    const stop = unlink_terminal(record);
+    if (stop !== undefined) cancel_expiry(stop);
   }
 
   function cancel_expiry(stop: LocusDisposer): void {
@@ -303,6 +308,7 @@ export function make_locus_action_dedupe_store(
   }
 
   function trim_terminals(): void {
+    const cancellations: LocusDisposer[] = [];
     while (terminalOrder.length > maxTerminalRecords || terminalBytes > maxTerminalBytes) {
       const key = terminalOrder[0];
       const record = key ? records.get(key) : undefined;
@@ -310,8 +316,11 @@ export function make_locus_action_dedupe_store(
         terminalOrder.shift();
         continue;
       }
-      remove_terminal(record);
+      const stop = unlink_terminal(record);
+      if (stop !== undefined) cancellations.push(stop);
     }
+    // A disposer can reenter the store. Complete the eviction before invoking it.
+    for (const stop of cancellations) cancel_expiry(stop);
   }
 
   function infrastructure_outcome(): LocusActionTerminalOutcome {
