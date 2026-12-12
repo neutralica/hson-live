@@ -54,14 +54,12 @@ function closed_hosted_profile(pins) {
 export async function build_hosted_bootstrap(profile = "public", pins = []) {
   const ordinary = profile === "ordinary";
   const closed = profile === "closed";
-  const compatibility = profile === "compatibility";
   const asset = await build({ bundle: true, format: "esm", platform: "browser", target: "es2022",
     plugins: ordinary ? [ordinary_hosted_profile()] : closed ? [closed_hosted_profile(pins)] : [],
     minify: true, write: false, metafile: true, legalComments: "none",
-    entryPoints: [compatibility ? "dist/api/continuation/closed/compatibility-decoder.js"
-      : closed ? "dist/api/continuation/closed/browser-canonical.js"
+    entryPoints: [closed ? "dist/api/continuation/closed/browser-canonical.js"
       : ordinary ? "dist/api/continuation/hosted-bootstrap.ordinary.js" : "dist/api/continuation/hosted-bootstrap.js"],
-    outfile: compatibility ? "dist/hosted-document-compatibility.js" : closed ? "dist/hosted-document-closed.js" : ordinary ? "dist/hosted-document-ordinary.js" : "dist/hosted-document.js" });
+    outfile: closed ? "dist/hosted-document-closed.js" : ordinary ? "dist/hosted-document-ordinary.js" : "dist/hosted-document.js" });
   const [output] = Object.values(asset.metafile.outputs);
   if (asset.outputFiles.length !== 1 || output.imports.length || Object.values(asset.metafile.outputs).length !== 1) {
     throw new Error("Hosted bootstrap must be a self-contained browser module.");

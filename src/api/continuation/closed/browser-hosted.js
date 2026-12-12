@@ -1,3 +1,4 @@
+import { decodeCompatibilityValue } from "./compatibility-decoder.js";
 import { DEFAULT_HOSTED_HTTP_REQUEST_MS } from "../../livemap/livemap.hosted-limits.internal.js";
 import { nativeOwner } from "../../livetree/closed/browser-native.js";
 import { eventOwner } from "../../livetree/closed/browser-events.js";
@@ -27,7 +28,7 @@ export function bootstrap(mode, moduleUrl, admit) {
   const settling = new Set();
   let cfg, transport, endpoint, owner, grant, position, cutSessionBinding, openingController, subscription, retry, timer, recoveryDeadline;
   let generation = 0, attempts = 0, failedNative = false, suspended = false, disposed = false, attached = false;
-  let installing = false, deferredRelease, compatibility;
+  let installing = false, deferredRelease;
   let nativeRecoveryAttempted = false, reattachedDuringFailure = false;
   let grantInvalidated = false;
 
@@ -195,18 +196,6 @@ export function bootstrap(mode, moduleUrl, admit) {
     status.phase = "incompatible";
   }
 
-  async function loadCompatibility(turn) {
-    let timer;
-    try {
-      const deadline = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Compatibility loading exceeded the recovery window")), DEFAULT_HOSTED_HTTP_REQUEST_MS);
-      });
-      const decoder = await Promise.race([compatibility, deadline]);
-      assertCurrent(turn);
-      return decoder;
-    } finally { clearTimeout(timer); }
-  }
-
   async function connect() {
     if (disposed || suspended) return;
     closeFeed();
@@ -274,10 +263,7 @@ export function bootstrap(mode, moduleUrl, admit) {
           if (msg.type === "cut") {
             let receipt;
             try {
-              if (msg.profile === "exact") {
-                compatibility ??= import(new URL(cfg.compatibility, moduleUrl).href);
-              }
-              const decodeValue = msg.profile === "exact" ? (await loadCompatibility(turn)).decodeCompatibilityValue : undefined;
+              const decodeValue = msg.profile === "exact" ? decodeCompatibilityValue : undefined;
               assertCurrent(turn);
               receipt = measured("semanticMs", () => owner.installCut(msg.cut, msg.grant, msg.opening, m,
                 { profile: msg.profile, decodeValue }));
@@ -346,6 +332,7 @@ export function bootstrap(mode, moduleUrl, admit) {
     cfg = closedIgnition(JSON.parse(source));
     check(JSON.stringify(cfg) === source && cfg.mode === mode && cfg.asset === carrier.getAttribute("src") && localPath(cfg.endpoint)
       && typeof cfg.credential === "string" && /^[\x21-\x7e]{16,512}$/.test(cfg.credential), "Invalid ignition fields");
+    // Keep the original closed ignition shape and URL validation.
     const directory = cfg.asset.slice(0, cfg.asset.lastIndexOf("/") + 1);
     check(localPath(cfg.compatibility) && cfg.compatibility.startsWith(directory)
       && /^bootstrap-[0-9a-f]{64}\.js$/u.test(cfg.compatibility.slice(directory.length)), "Invalid compatibility asset");

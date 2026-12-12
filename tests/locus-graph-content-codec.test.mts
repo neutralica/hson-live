@@ -4,9 +4,11 @@ import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-cod
 import { detach_hson_root_value } from "../src/api/transform/utils/node-utils/detach-hson-root-value.ts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
 import { is_Node } from "../src/core/node-guards.ts";
+import { decodeCompatibilityValue } from "../src/api/continuation/closed/compatibility-decoder.ts";
+import { ViewStateSnapshotCodecError } from "../src/api/livemap/livemap.document.view-state-codec.error.ts";
 import type { HsonNode } from "../src/core/types.ts";
 import { exact_tagged_payload, invalid_tagged_graphs } from "./helpers/tagged-codec-fixture.mts";
-import { decode_exact_hson_value, encode_exact_hson_value } from "../src/api/livemap/livemap.document.view-state-codec.ts";
+import { decode_closed_exact_hson_value, decode_exact_hson_value, encode_closed_exact_hson_value, encode_exact_hson_value } from "../src/api/livemap/livemap.document.view-state-codec.ts";
 import {
   decode_locus_graph_content,
   decode_locus_portable_graph_content,
@@ -172,6 +174,113 @@ check("duplicate runtime QUIDs and structurally invalid canonical nodes are reje
     (cause) => cause instanceof LocusGraphContentCodecError
       && cause.code === "LOCUS_GRAPH_CONTENT_GRAPH_INVALID",
   );
+});
+
+check("closed exact text preserves canonical numbers, escapes, and graph attribute storage", () => {
+  for (const value of [null, true, false, -0, 1e-7, Number.MIN_VALUE, Number.MAX_VALUE,
+    "", '"\\<«>»\n\r\t\u0000\u2028\uFEFF😀\ud800\udfff']) {
+    const payload = encode_exact_hson_value(value);
+    assert.equal(encode_closed_exact_hson_value(value), payload);
+    assert.equal(payload, exact_tagged_payload(value === null ? { type: "null" } : { type: typeof value, value }));
+    assert(Object.is(decode_exact_hson_value(payload), value));
+    assert(Object.is(decodeCompatibilityValue(payload), value));
+  }
+  const graph = detach_hson_root_value(parse_hson_exact_runtime('<main <input checked="false"/>/>'));
+  const main = graph.$_content[0];
+  assert(is_Node(main));
+  main.$_attrs = { style: { width: { value: -0, unit: undefined } } };
+  const payload = encode_exact_hson_value(graph);
+  assert.equal(encode_closed_exact_hson_value(graph), payload);
+  const decoded = decodeCompatibilityValue(payload);
+  assert(is_Node(decoded));
+  assert(canonical_hson_graph_equal(decoded, graph));
+  const node = decoded.$_content[0];
+  assert(is_Node(node));
+  const style = node.$_attrs?.style;
+  assert(style && typeof style === "object");
+  const width = style.width;
+  assert(width && typeof width === "object" && "value" in width);
+  assert(Object.is(width.value, -0));
+  assert(Object.hasOwn(width, "unit"));
+  assert.equal(width.unit, undefined);
+});
+
+check("closed exact text refuses noncanonical spellings, invalid tagged graphs, and portable QUIDs", () => {
+  const payload = encode_exact_hson_value(0);
+  for (const invalid of [
+    payload + " ",
+    payload.replace("value 0", "value 0.0"),
+    payload.replace("value 0", "value 1e9999"),
+    payload.replace("value 0", "value 0 value 0"),
+    payload.replace('type "number"', 'type "boolean"'),
+    payload.replace("value 0", 'value "bad\\q"'),
+    payload.slice(0, -1),
+    ...invalid_tagged_graphs.map(graph => exact_tagged_payload(graph.value)),
+  ]) {
+    assert.throws(() => decode_exact_hson_value(invalid), invalid);
+    assert.throws(() => decodeCompatibilityValue(invalid), invalid);
+  }
+
+  const claim = encode_exact_hson_value(detach_hson_root_value(parse_hson_exact_runtime("<main @000000001/>")));
+  const closed = decode_closed_exact_hson_value(claim);
+  const legacy = decode_exact_hson_value(claim);
+  assert(is_Node(closed) && is_Node(legacy));
+  assert(canonical_hson_graph_equal(closed, legacy));
+  assert.throws(() => decodeCompatibilityValue(claim), error =>
+    error instanceof Error && "code" in error && error.code === "PORTABLE_RUNTIME_QUID_FORBIDDEN");
+});
+
+check("closed exact ingress shares byte, node, and graph depth gates", () => {
+  const graph = detach_hson_root_value(parse_hson_exact_runtime('<main <p "界𝄞"/>/>'));
+  const payload = encode_exact_hson_value(graph);
+  const maxPayloadBytes = Buffer.byteLength(payload);
+  const failures = [
+    [{ maxPayloadBytes: maxPayloadBytes - 1 }, "VIEW_STATE_SNAPSHOT_PAYLOAD_TOO_LARGE"],
+    [{ maxNodes: 1 }, "VIEW_STATE_SNAPSHOT_NODE_LIMIT"],
+    [{ maxDepth: 1 }, "VIEW_STATE_SNAPSHOT_DEPTH_LIMIT"],
+  ] as const;
+  for (const parse of [decode_exact_hson_value, decode_closed_exact_hson_value]) {
+    const decoded = parse(payload, { maxPayloadBytes });
+    assert(is_Node(decoded));
+    assert(canonical_hson_graph_equal(decoded, graph));
+    for (const [limits, code] of failures) {
+      assert.throws(() => parse(payload, limits), error =>
+        error instanceof ViewStateSnapshotCodecError && error.code === code);
+    }
+  }
+
+  // This boundary belongs to the expanded machine representation, separately
+  // from the graph depth of the authored operand.
+  let accepted = 0, refused = 0;
+  for (const levels of [61, 62, 63, 64]) {
+    const source = '<div '.repeat(levels).concat('"leaf"', '/>'.repeat(levels));
+    const graph = detach_hson_root_value(parse_hson_exact_runtime(source));
+    let payload: string;
+    try {
+      payload = encode_exact_hson_value(graph);
+    } catch (error) {
+      assert(error instanceof ViewStateSnapshotCodecError && error.code === "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID");
+      assert.throws(() => encode_closed_exact_hson_value(graph), cause =>
+        cause instanceof ViewStateSnapshotCodecError && cause.code === error.code);
+      refused++;
+      continue;
+    }
+    assert.equal(encode_closed_exact_hson_value(graph), payload);
+    const closed = decode_closed_exact_hson_value(payload);
+    const legacy = decode_exact_hson_value(payload);
+    assert(is_Node(closed) && is_Node(legacy));
+    assert(canonical_hson_graph_equal(closed, legacy));
+    accepted++;
+  }
+  assert(accepted > 0 && refused > 0);
+});
+
+check("public exact graph encoding retains structural JSON rejection", () => {
+  class Content extends Array<unknown> {}
+  const graph = parse_hson_exact_runtime('<span "x"/>');
+  Object.setPrototypeOf(graph.$_content, Content.prototype);
+  assert.throws(() => encode_locus_graph_content(graph), error =>
+    error instanceof LocusGraphContentCodecError && error.code === "LOCUS_GRAPH_CONTENT_PAYLOAD_INVALID");
 });
 
 process.stdout.write(`# ${checks} Locus graph-content codec checks passed\n`);

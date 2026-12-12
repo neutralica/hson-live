@@ -1,4 +1,4 @@
-import { serialize_canonical_hson_data } from "../../core/hson-data-canonical-codec.js";
+import { parse_exact_value_text, write_exact_value_text } from "./livemap.document.exact-text.js";
 import { assert_complete_document } from "../../internal/complete-document-validation.js";
 import type { LiveMapDocumentCapture } from "./livemap.document.capture.js";
 import { assert_invariants } from "../../core/assert-invariants.js";
@@ -10,6 +10,7 @@ import {
 } from "../../core/hson-metadata.js";
 import { parse_hson } from "../transform/parsers/parse-hson.js";
 import { admit_native_json_value, parse_json } from "../transform/parsers/parse-json.js";
+import { serialize_canonical_hson_data } from "../../core/hson-data-canonical-codec.js";
 import { json_value_from_node } from "../transform/serializers/serialize-json.js";
 import { serialize_hson } from "../transform/serializers/serialize-hson.js";
 import { detach_hson_root_value } from "../transform/utils/node-utils/detach-hson-root-value.js";
@@ -199,18 +200,40 @@ export function encode_exact_hson_value(
 ): string {
   const limits = codec_limits(options);
   if (is_Node(value)) validate_exact_graph_content(value, "encode_exact_hson_value");
-  return encode_exact_hson_value_representation(value, limits);
+  return encode_exact_hson_value_representation(value, limits, serialize_exact_representation);
+}
+
+/** Write a closed receiver's graph using the private, qualified storage copy. */
+export function encode_closed_exact_hson_value(
+  value: HsonNode | Primitive,
+  options?: ViewStateSnapshotCodecOptions,
+): string {
+  const limits = codec_limits(options);
+  const owned = is_Node(value) ? validate_exact_graph_content(value, "encode_exact_hson_value") : value;
+  return encode_exact_hson_value_representation(owned, limits, write_exact_value_text);
 }
 
 /** Current-wire fingerprint of an already qualified LiveMap Document. Apply
  * its portable field projection within the bounded exact representation walk. */
 export function encode_qualified_document_fingerprint_graph(root: HsonNode): string {
-  return encode_exact_hson_value_representation(root, codec_limits(), true);
+  return encode_exact_hson_value_representation(root, codec_limits(), serialize_exact_representation, true);
+}
+
+/** Same current-wire fingerprint for a closed, already qualified Document. */
+export function encode_closed_document_fingerprint_graph(root: HsonNode): string {
+  return encode_exact_hson_value_representation(root, codec_limits(), write_exact_value_text, true);
+}
+
+type ExactValueWriter = (value: ExactValuePayload) => string;
+
+function serialize_exact_representation(value: ExactValuePayload): string {
+  return serialize_canonical_hson_data(admit_native_json_value(value), { noBreak: true });
 }
 
 function encode_exact_hson_value_representation(
   value: HsonNode | Primitive,
   limits: CodecLimits,
+  write: ExactValueWriter,
   portableDocument = false,
 ): string {
   const payloadValue: ExactValuePayload = {
@@ -219,7 +242,7 @@ function encode_exact_hson_value_representation(
   };
   let payload: string;
   try {
-    payload = serialize_canonical_hson_data(admit_native_json_value(payloadValue), { noBreak: true });
+    payload = write(payloadValue);
   } catch (cause) {
     throw codec_error(
       "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID",
@@ -248,14 +271,40 @@ export function decode_exact_hson_value(
       cause,
     );
   }
-  const representation = json_value_from_node(parsedNode);
+  return decode_exact_value_representation(json_value_from_node(parsedNode), payload, limits, serialize_exact_representation);
+}
+
+/** Internal exact ingress for the closed hosted asset. Only the machine text
+ * parser differs; tagged admission and deterministic re-encoding are shared. */
+export function decode_closed_exact_hson_value(
+  payload: string,
+  options?: ViewStateSnapshotCodecOptions,
+): HsonNode | Primitive {
+  const limits = codec_limits(options);
+  assert_payload_size(payload, limits);
+  let representation: JsonValue;
+  try {
+    representation = parse_exact_value_text(payload);
+  } catch (cause) {
+    throw codec_error(
+      "VIEW_STATE_SNAPSHOT_SYNTAX_INVALID",
+      "Exact Hson value payload is not valid Hson.",
+      cause,
+    );
+  }
+  return decode_exact_value_representation(representation, payload, limits, write_exact_value_text);
+}
+
+function decode_exact_value_representation(
+  representation: JsonValue, payload: string, limits: CodecLimits, write: ExactValueWriter,
+): HsonNode | Primitive {
   const record = exact_record(representation, ["valueKind", "value"]);
   if (record.valueKind !== "canonical-graph-content") {
     throw invalid_representation();
   }
   const value = decode_value(record.value, 1, { nodes: 0 }, limits);
   if (!is_Node(value) && !is_primitive(value)) throw invalid_representation();
-  const deterministicInput = encode_exact_hson_value_representation(value, limits);
+  const deterministicInput = encode_exact_hson_value_representation(value, limits, write);
   if (deterministicInput !== payload) {
     throw codec_error(
       "VIEW_STATE_SNAPSHOT_ROUND_TRIP_MISMATCH",
@@ -267,11 +316,12 @@ export function decode_exact_hson_value(
   return value;
 }
 
-function validate_exact_graph_content(value: HsonNode, operation: string): void {
+function validate_exact_graph_content(value: HsonNode, operation: string): HsonNode {
   try {
     const captured = capture_exact_hson_graph(value, operation, false);
     assert_invariants(captured, operation);
     qualify_exact_hson_graph_content(captured, operation);
+    return captured;
   } catch (cause) {
     throw codec_error(
       "VIEW_STATE_SNAPSHOT_GRAPH_INVALID",

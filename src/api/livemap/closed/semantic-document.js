@@ -27,11 +27,11 @@ import { apply_portable_document_css_op, assert_subject_free_portable_css_operat
 import { empty_portable_document_stylesheet, render_portable_document_stylesheet_carriers } from "../../../internal/css/portable-document-stylesheet.js";
 import { merge_part_stylesheets, retire_part_styles_by_owner } from "../../../internal/css/part-stylesheet.js";
 
-import { encode_exact_hson_value } from "../livemap.document.view-state-codec.js";
+import { encode_closed_exact_hson_value } from "../livemap.document.view-state-codec.js";
 const key=JSON.stringify;
 const byteLength=text=>new TextEncoder().encode(text).length;
 function rootBudget(root,metrics,maxPayloadBytes){
-  const encoded=encode_exact_hson_value(root,{maxPayloadBytes});
+  const encoded=encode_closed_exact_hson_value(root,{maxPayloadBytes});
   const length=byteLength(encoded);metrics.exactRootBytes=(metrics.exactRootBytes??0)+length;return length;
 }
 

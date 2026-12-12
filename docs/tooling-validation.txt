@@ -109,6 +109,25 @@ using the configured hook path. --no-verify, an unavailable hook in the
 configured directory and pushes from other clones can bypass it. This is
 a local policy without remote enforcement.
 
+Opt-in closed hosted Schema provisioning
+
+For a trusted deployment using the closed hosted profile, run the existing
+opt-in build and point HSON_P14_SCHEMA_DEFINITIONS at an ESM module whose
+default export is the deployment's keyed Locus Library definitions:
+
+    HSON_P14_M7_CANDIDATE=1 HSON_P14_SCHEMA_DEFINITIONS=./deployment/definitions.mjs npm run build
+
+The module runs as build code. Use the same installed HSON instance for its
+Schema handles and for the build. The build admits those Library definitions
+through Locus, derives pins for the custom Document Schemas, and emits the
+existing asset-bound pin manifest. Built-in Document rules already have a
+qualified association. A deployment that supplies HSON_P14_SCHEMA_PINS may
+continue to use that manifest input. Select one input.
+
+Delivery still requires the explicit host opt-in and checks each active
+Document binding, authored definition and governing rule digest. Existing
+ordinary delivery covers contracts outside the qualified deployment.
+
 Separate qualification responsibilities
 
 Native graphical VS Code qualification remains a relevant-change and

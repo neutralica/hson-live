@@ -11,7 +11,7 @@ import { decodeEvent, decodeEventEdits, encodeEventEdits } from "./event-terms.j
 import { admitEventCut, prepareEventDelta, relocateEvents, eventCarrier } from "./events-core.js";
 import { ordered_projected_object, ordered_projected_array } from "../../../core/ordered-projected-value.js";
 import { projected_value_to_hson_root } from "../../../core/projected-value-graph.js";
-import { encode_exact_hson_value } from "../livemap.document.view-state-codec.js";
+import { encode_closed_exact_hson_value } from "../livemap.document.view-state-codec.js";
 import { byteLength, check, tuple, parseFrame, position, readResources, resources,
   commitment, digest, safeOrdinal } from "./interchange.js";
 
@@ -20,7 +20,7 @@ const commitLimit = 4 * 1024 * 1024;
 function verifyEvents(events, cut, work) {
   const value = ordered_projected_object([["descriptors", ordered_projected_array(events.records.map(eventCarrier))]]);
   admitRules(1, INTERACTION_DEFINITION).validateData(value);
-  const text = encode_exact_hson_value(projected_value_to_hson_root(value), cut ? { maxPayloadBytes: cutLimit } : undefined);
+  const text = encode_closed_exact_hson_value(projected_value_to_hson_root(value), cut ? { maxPayloadBytes: cutLimit } : undefined);
   work.legacyEventBudgetBytes = byteLength(text);
   return work.legacyEventBudgetBytes;
 }
@@ -38,7 +38,7 @@ function admitCut(text, external, opening, metrics, continuing, options) {
     }
     return unpackTerm(value, work, limits);
   } : undefined;
-  const encodeRoot = profile === "exact" ? root => encode_exact_hson_value(root, { maxPayloadBytes: cutLimit }) : undefined;
+  const encodeRoot = profile === "exact" ? root => encode_closed_exact_hson_value(root, { maxPayloadBytes: cutLimit }) : undefined;
   const binding = position(grant, opening, profile);
   const [kind, tag, rev, qualification, term, owned, eventTerms, expected] = tuple(parseFrame(text, cutLimit), 8);
   check(kind === 0 && binding === tag && safeOrdinal(rev) && rev === grant.revision, "cut position");

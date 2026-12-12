@@ -10,7 +10,7 @@ import { HOSTED_IGNITION_ATTRIBUTE } from "../../internal/hosted-ignition-attrib
 /** Deliver this Session's authorized HTML capture with its matched hosted bootstrap module.
  * The response contains a credential and is private and non-cacheable. */
 export function deliver_hosted_document(
-  session: LocusSession, now: LocusSessionHtmlNow, paths: Readonly<{ endpoint: string; module: string; closed?: Readonly<{ module: string; compatibility: string; pins: readonly ClosedRulePin[]; liveRecordLimit: number }> }>,
+  session: LocusSession, now: LocusSessionHtmlNow, paths: Readonly<{ endpoint: string; module: string; closed?: Readonly<{ module: string; pins: readonly ClosedRulePin[]; liveRecordLimit: number }> }>,
 ): Response {
   const owner = hosted_delivery_session(session, now);
   assert_hosted_data_initializers_internal(now.local);
@@ -37,9 +37,9 @@ export function deliver_hosted_document(
     let closed = false;
     if (candidate !== undefined && deployment !== undefined) {
       const asset = ignition_path(deployment.module);
-      const compatibility = ignition_path(deployment.compatibility);
       const { grant, opening, cut } = candidate.cut;
-      const packed = Buffer.from(JSON.stringify({ mode: "canonical", asset, compatibility, endpoint, credential: token,
+      // Preserve the existing ignition field and byte charge. Both profiles now share this asset.
+      const packed = Buffer.from(JSON.stringify({ mode: "canonical", asset, compatibility: asset, endpoint, credential: token,
         grant, opening, cut, sessionBinding: now.sessionBinding, initializerDigest: now.initializerDigest, liveRecordLimit: deployment.liveRecordLimit })).toString("base64url");
       if (packed.length <= MAX_IGNITION_BYTES) {
         module = asset;
