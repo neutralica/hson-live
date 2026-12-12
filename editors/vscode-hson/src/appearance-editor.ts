@@ -113,7 +113,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
   private updateEffective(): void {
     const values = configured();
     try {
-      this.effective = readSaved(values.workspace ?? values.user);
+      this.effective = readSaved(values.workspace === undefined ? values.user : values.workspace);
     } catch { /* Retain the last valid window configuration for rendering. */ }
     void this.renderer.refresh();
   }

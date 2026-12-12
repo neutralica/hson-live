@@ -110,5 +110,10 @@ test("mixed Scratchpad classifies bounded regions, without reclassifying dual-va
   assert.deepEqual(scratchpadCompletions(partial, partial.length).map(item => item.candidate.label), [
     "hson:event", "hson:query", "hson:schema:data", "hson:schema:document",
   ]);
+  assert.deepEqual(scratchpadCompletions("<hson:qu>", 8).map(item => item.candidate.label), ["hson:query"]);
+  assert.deepEqual(rawRegions("<x ]>\n" + event).map(region => region.kind), ["common", "event"]);
+  const escape = produce_document_diagnostics({text: escaped, fileName: "/scratch.hson", languageId: "hson", mixedScratchpad: true})[0]!;
+  assert.equal(escaped.slice(escape.range.start, escape.range.end), "\\q");
+  assert.equal(escape.precision, "exact");
   assert.equal(scratchpadCompletions('"ref <hson:"', 10).length, 0);
 });

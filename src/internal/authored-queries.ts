@@ -20,7 +20,7 @@ export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<Autho
 
 export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "clause" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read"; start: number; end: number }>;
 
-export function observe_authored_query(source: string): readonly AuthoredQuerySpan[] {
+export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring"): readonly AuthoredQuerySpan[] {
   if (source.length > 128_000) return [];
   const head = recognize_hson_declaration(source);
   if ((head.kind !== "recognized" || head.domain !== QUERY_DECLARATION)
@@ -30,7 +30,12 @@ export function observe_authored_query(source: string): readonly AuthoredQuerySp
     try { parse_body(source, span => spans.push(span)); }
     catch { /* Literal prefixes remain available in an incomplete Query. */ }
   }
-  return spans.sort((left, right) => left.start - right.start);
+  if (detail === "construct") return spans.sort((left, right) => left.start - right.start);
+  return spans.flatMap((span): AuthoredQuerySpan[] => {
+    if (span.role === "read") return [{ ...span, role: "local" }];
+    if (span.role === "clause" && source.slice(span.start, span.end) === "pick") return [{ ...span, role: "operator" }];
+    return span.role === "head" || span.role === "operator" || span.role === "local" || span.role === "reference" ? [span] : [];
+  });
 }
 
 export function parse_authored_query(source: string): AuthoredQuery {

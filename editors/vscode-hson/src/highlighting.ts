@@ -263,7 +263,7 @@ const queryRoles = {
 
 function query_highlights(body: string, prefixLength: number): readonly HsonHighlight[] {
   const { raw, boundaries } = raw_hson_template_literal(body, { start: 0, end: prefixLength });
-  return observe_authored_query(raw).flatMap(({ role, start, end }) => {
+  return observe_authored_query(raw, "construct").flatMap(({ role, start, end }) => {
     if (role === "reference") return [];
     if (role === "head") return declarationPieces(raw, boundaries, start, end, "hsonKeyword", "hsonKeyword", "query.head");
     const a = boundaries[start], b = boundaries[end];
