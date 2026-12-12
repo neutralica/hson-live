@@ -33,7 +33,7 @@ export function registerScratchpadAssistance(context: vscode.ExtensionContext, s
   };
 
   context.subscriptions.push(checks,
-    vscode.commands.registerCommand("hson.openScratchpad", () => scratchpads.openMixed()),
+    vscode.commands.registerCommand("hson.openScratchpad", () => scratchpads.openMixed(false)),
     vscode.commands.registerCommand("hson.checkScratchpadSelectionAsData", () => checkSelection("data")),
     vscode.commands.registerCommand("hson.checkScratchpadSelectionAsDocument", () => checkSelection("document")),
     vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length) checks.delete(event.document.uri); }),

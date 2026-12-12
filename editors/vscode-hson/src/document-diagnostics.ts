@@ -253,7 +253,7 @@ function staticTransformDiagnostic(
   });
 }
 
-function validateRegion(text: string, kind: RegionalKind, closed: boolean): readonly DocumentDiagnosticSpec[] {
+function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiagnosticSpec[] {
   if (kind === "document" || kind === "part") return validateStandalone(text, "document");
   if (kind === "data") return validateStandalone(text, "data");
   if (kind === "schema") {
@@ -275,7 +275,7 @@ function validateRegion(text: string, kind: RegionalKind, closed: boolean): read
       throw error;
     }
   }
-  if (!closed || text.startsWith("<") || text.startsWith('"') || text.startsWith("[") || text.startsWith("«")) {
+  {
     const document = validateStandalone(text, "document");
     const data = validateStandalone(text, "data");
     if (!document.length || !data.length) return [];
@@ -285,11 +285,10 @@ function validateRegion(text: string, kind: RegionalKind, closed: boolean): read
       ?? candidates.sort((left, right) => right.range.start - left.range.start)[0];
     return best ? [best] : [];
   }
-  return [];
 }
 
 function validateScratchpad(text: string): readonly DocumentDiagnosticSpec[] {
-  return cachedRawRegions(text).flatMap(region => validateRegion(text.slice(region.start, region.end), region.kind, region.closed)
+  return cachedRawRegions(text).flatMap(region => validateRegion(text.slice(region.start, region.end), region.kind)
     .map(issue => move_diagnostic(issue, region.start)));
 }
 

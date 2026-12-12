@@ -30,7 +30,7 @@ export function observe_authored_query(source: string): readonly AuthoredQuerySp
     try { parse_body(source, span => spans.push(span)); }
     catch { /* Literal prefixes remain available in an incomplete Query. */ }
   }
-  return spans;
+  return spans.sort((left, right) => left.start - right.start);
 }
 
 export function parse_authored_query(source: string): AuthoredQuery {

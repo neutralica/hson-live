@@ -1,4 +1,4 @@
-import { hson_lexical_cursor } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { hson_lexical_cursor, tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { admit_canonical_hson_data_value } from "../../../src/api/data/hson-data-hson.js";
 import { qualify_authored_document_source } from "../../../src/api/document/hson-authored.js";
 import { recognize_hson_declaration, QUERY_DECLARATION } from "../../../src/internal/hson-declarative.js";
@@ -10,12 +10,16 @@ import type { HostSourceRange } from "../../../src/internal/embedded-hson/embedd
 export type RegionalKind = "common" | "data" | "document" | "part" | "event" | "query" | "schema";
 export type RawRegion = Readonly<HostSourceRange & { kind: RegionalKind; closed: boolean }>;
 
-function admits(source: string, family: "document" | "data"): boolean {
-  try {
-    if (family === "document") qualify_authored_document_source(source, new Map());
-    else admit_canonical_hson_data_value(source);
-    return true;
-  } catch (error) {
+function documentRoot(source: string) {
+  try { return qualify_authored_document_source(source, new Map()); }
+  catch (error) {
+    if (!is_transform_error(error) && !(error instanceof TypeError || error instanceof SyntaxError)) throw error;
+  }
+}
+
+function admitsData(source: string): boolean {
+  try { admit_canonical_hson_data_value(source); return true; }
+  catch (error) {
     if (is_transform_error(error) || error instanceof TypeError || error instanceof SyntaxError) return false;
     throw error;
   }
@@ -28,15 +32,29 @@ function classify(source: string, closed: boolean): RegionalKind {
     if (head.domain === QUERY_DECLARATION) return "query";
     return "schema";
   }
-  if (!closed || source[0] === '"') return "common";
+  if (!closed) {
+    if (!source.includes("hson:part")) return "common";
+    let marker = false;
+    try {
+      tokenize_hson(source, 0, {
+        recordToken() {}, recordAttribute() {},
+        elementHeader(_tag, range, attributes) {
+          if (range.start === 0 && attributes.some(attribute => attribute.name === "hson:part" && !attribute.value)) marker = true;
+        },
+      }, [], undefined, [], "document");
+    } catch (error) {
+      if (!is_transform_error(error)) throw error;
+    }
+    return marker ? "part" : "common";
+  }
+  if (source[0] === '"') return "common";
   // Bracket framing only bounds the candidate. The existing admission rules
   // decide its family. A fragment accepted by both remains common.
-  const data = admits(source, "data");
-  const document = source[0] === "<" && admits(source, "document");
+  const data = admitsData(source);
+  const document = source[0] === "<" ? documentRoot(source) : undefined;
   if (data && !document) return "data";
   if (!data && document) {
-    const root = qualify_authored_document_source(source, new Map());
-    return root.$_content.some(node => is_ordinary_element_node(node) && Object.hasOwn(node.$_attrs ?? {}, "hson:part")) ? "part" : "document";
+    return document.$_content.some(node => is_ordinary_element_node(node) && Object.hasOwn(node.$_attrs ?? {}, "hson:part")) ? "part" : "document";
   }
   return "common";
 }
@@ -57,8 +75,18 @@ export function rawRegions(text: string): readonly RawRegion[] {
       let closed = true;
       do {
         const ch = cursor.peek();
-        if (ch === '"') cursor.headerText("Scratchpad");
-        else if (ch === "'") cursor.quotedName();
+        if (ch === '"' || ch === "'") {
+          // Framing treats escaped units as opaque. Readers diagnose bad escapes
+          // inside the bounded candidate without obscuring the next sibling.
+          cursor.consume(ch);
+          while (cursor.peek() !== "" && cursor.peek() !== ch) {
+            const escaped = cursor.peek() === "\\";
+            cursor.consume(cursor.peek());
+            if (escaped && cursor.peek() !== "") cursor.consume(cursor.peek());
+          }
+          if (cursor.peek() === ch) cursor.consume(ch);
+          else closed = false;
+        }
         else if (cursor.triviaAhead()) cursor.skipTrivia();
         else {
           const expected = ch === "<" ? ">" : ch === "[" ? "]" : ch === "«" ? "»" : ch === "{" ? "}" : undefined;

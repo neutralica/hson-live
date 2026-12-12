@@ -40,6 +40,7 @@ export class AppearanceScratchpads implements vscode.Disposable {
   // records always contains accepted authored source, including intentional ''.
   private readonly changes = new Map<vscode.TextDocument, Checkpoint>();
   private readonly initializing = new Set<string>();
+  private readonly opening = new Map<string, Promise<vscode.TextEditor>>();
   constructor(private readonly storage: vscode.Memento) {
     const stored: unknown = storage.get(storageKey);
     // Never mutate Memento's cached value before an acknowledged update.
@@ -72,14 +73,16 @@ export class AppearanceScratchpads implements vscode.Disposable {
   isMixed(document: vscode.TextDocument): boolean {
     return this.context(document)?.example === 'Mixed';
   }
-  openMixed(): Promise<vscode.TextEditor> {
-    return this.open('Mixed', 'mixed', 'dark', '');
+  openMixed(preserveFocus = true): Promise<vscode.TextEditor> {
+    return this.open('Mixed', 'mixed', 'dark', '', preserveFocus);
   }
   async openRetained(): Promise<vscode.TextEditor | undefined> {
     const options = this.records.filter(record => record.example !== 'Mixed').map(record => ({
       label: scratchpadExamples[record.example].label,
       description: record.target + ' · ' + record.mode,
-      detail: record.text === '' ? 'Empty buffer' : undefined,
+      detail: record.example === 'Interpolation'
+        ? 'An untitled TypeScript buffer may have different module resolution. Use a project TypeScript file for project-dependent checks.'
+        : record.text === '' ? 'Empty buffer' : undefined,
       record,
     }));
     if (options.length === 0) {
@@ -221,7 +224,18 @@ export class AppearanceScratchpads implements vscode.Disposable {
       throw error;
     }
   }
-  async open(example: ScratchpadExample, target: string, mode: Mode, label: string): Promise<vscode.TextEditor> {
+  open(example: ScratchpadExample, target: string, mode: Mode, label: string, preserveFocus = true): Promise<vscode.TextEditor> {
+    const key = JSON.stringify([example, target, mode]);
+    const inFlight = this.opening.get(key);
+    if (inFlight) {
+      return preserveFocus ? inFlight : inFlight.then(editor =>
+        vscode.window.showTextDocument(editor.document, { viewColumn: vscode.ViewColumn.Two, preview: false }));
+    }
+    const pending = this.openBuffer(example, target, mode, label, preserveFocus).finally(() => this.opening.delete(key));
+    this.opening.set(key, pending);
+    return pending;
+  }
+  private async openBuffer(example: ScratchpadExample, target: string, mode: Mode, label: string, preserveFocus: boolean): Promise<vscode.TextEditor> {
     const definition = scratchpadExamples[example];
     let record = this.records.find(record => record.example === example && record.target === target && record.mode === mode);
     if (!record) {
@@ -253,7 +267,7 @@ export class AppearanceScratchpads implements vscode.Disposable {
       } finally { this.initializing.delete(record.uri); }
       this.observe(document);
     }
-    return vscode.window.showTextDocument(document, {viewColumn:vscode.ViewColumn.Two,preview:false,preserveFocus:true});
+    return vscode.window.showTextDocument(document, {viewColumn:vscode.ViewColumn.Two,preview:false,preserveFocus});
   }
   async restoreExample(example: ScratchpadExample, target: string, mode: Mode, label: string): Promise<void> {
     const editor = await this.open(example, target, mode, label);

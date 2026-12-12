@@ -34,6 +34,8 @@ function convertRecipe(style: ReturnType<typeof resolveStyle>['style']): Recipe 
 
 function originContext(id: Construct, context: Context, legacyRole: string): Family {
   if (legacyRole.startsWith('event.')) return 'all';
+  if (legacyRole.startsWith('schema.declaration')) return 'data';
+  if (id === 'declaration.prefix' && legacyRole.startsWith('part.declaration')) return 'document';
   const origin: { preferred: string; family?: Context } = legacyOrigins[id];
   const definition: ConstructDefinition = constructs[id];
   const resolved = origin.family ?? definition.family ?? context;
@@ -110,7 +112,8 @@ export function proposeConversion(input: unknown): AppearanceConversion {
   if (composed) {
     let id = 'converted-active', suffix = 2;
     while (paletteById(state, id)) id = 'converted-active-' + suffix++;
-    convert(id, 'Converted active appearance', legacy);
+    const composite = convert(id, 'Converted active appearance', legacy);
+    preservePaletteLinks(legacy, legacy.overrides.all ?? {}, composite, conflicts, disclosures);
     state.active = id;
     disclosures.push('The active look becomes one new palette. Later edits to the previous family palettes and shared overrides no longer propagate to it.');
   } else state.active = legacy.assignments.all;

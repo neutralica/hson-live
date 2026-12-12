@@ -7,6 +7,7 @@ import { build } from "esbuild";
 import { resolveCliArgsFromVSCodeExecutablePath } from "@vscode/test-electron";
 import { compareInstalledPayload, EXTENSION_ID, sha256, validateVsix } from "../../scripts/vscode-local-lib.mjs";
 import { monitor_appearance_ui } from "./appearance-driver.mjs";
+import { monitor_binding_colors } from "./binding-colors.mjs";
 import { vscodeCliIsolationArgs, vscodeIsolationArgs } from "../../../../scripts/validation-host-flags.mjs";
 import { runChild } from "../../../../scripts/validation-job.mjs";
 
@@ -77,6 +78,7 @@ if (mode === "--inspect") {
         await mkdir(directory, { recursive: true });
       }
       await writeFile(join(user, "User/settings.json"), JSON.stringify({
+        "workbench.colorTheme": "Hson House Dark", "editor.wordWrap": "off",
         "workbench.startupEditor": "none", "chat.disableAIFeatures": true, "update.mode": "none",
         "security.workspace.trust.startupPrompt": "never", "editor.suggestOnTriggerCharacters": false,
         "editor.wordBasedSuggestions": "off",
@@ -104,6 +106,7 @@ if (mode === "--inspect") {
       const { port } = listener.address();
       await new Promise(done => listener.close(done));
       const monitor = restricted ? undefined : monitor_appearance_ui(workspace, port);
+      const colors = restricted ? undefined : monitor_binding_colors(workspace, port);
       try {
         const workbenchPid = await launch(profile + " workbench", executable, [
           ...vscodeIsolationArgs, ...args, workspace, "--skip-welcome", "--skip-release-notes", "--disable-updates",
@@ -113,9 +116,13 @@ if (mode === "--inspect") {
           HSON_PILOT_RESTRICTED: restricted ? "1" : "0", HSON_PILOT_INSTALLED: installedPath, HSON_PILOT_VERSION: manifest.version });
         const evidence = JSON.parse(await readFile(receipt, "utf8"));
         assert.deepEqual(evidence, { workspace, restricted, path: installedPath, version: manifest.version,
-          diagnostic: join(workspace, "authoring.ts"), ...(restricted ? { blocked: true } : { corrected: true, accepted: true, undo: true }) });
+          diagnostic: join(workspace, "authoring.ts"), mixedScratchpad: true, ...(restricted ? { blocked: true } : { corrected: true, accepted: true, undo: true }) });
         result.profiles.push({ profile, installerPid, workbenchPid, evidence });
-      } finally { monitor?.stop(); await monitor?.done; }
+        if (colors) result.profiles.at(-1).paints = JSON.parse(await readFile(join(workspace, "binding-color-report.json"), "utf8"));
+      } finally {
+        monitor?.stop(); colors?.stop();
+        await Promise.all([monitor?.done, colors?.done]);
+      }
     }
     assert.equal(sha256(await readFile(archive)), vsixSha256, "VSIX changed during qualification");
   } finally {

@@ -101,8 +101,8 @@ export async function checkNativeDurability(workspace: string, storage: vscode.M
     const reopened = await pads.open('Document', 'palette:house', 'dark', 'House');
     assert.equal(reopened.document.getText(), after, 'failed write does not erase same-runtime recovery');
     let status='';
-    for(let attempt=0;attempt<50&&status!=='Scratchpad save failed';attempt++) status=(await ui<{status:string}>(workspace,{action:'inspect'})).status;
-    assert.equal(status,'Scratchpad save failed');
+    for(let attempt=0;attempt<50&&!status;attempt++) status=(await ui<{scratchpadError:string}>(workspace,{action:'inspect'})).scratchpadError;
+    assert.match(status,/injected pending/);
     await ui(workspace, {action: 'key-activate', control: 'retry-scratchpads'});
     await recoveryStarted.promise; await pads.flush();
     assert.equal(storage.get<any[]>(key)![0]!.text, after); controller.dispose();

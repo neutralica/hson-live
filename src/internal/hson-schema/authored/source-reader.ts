@@ -31,7 +31,7 @@ export type ReadSchemaSource = Readonly<{
   dataSourceOf(operand: DataOperand): HsonSchemaDefinitionSource | undefined;
 }>;
 
-export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "reference" | "modifier" | "constraint" | "operand";
+export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "reference" | "modifier" | "constraint" | "operand" | "bodyOperand";
 export type SchemaSourceObserver = Readonly<{
   span(role: SchemaAuthoringRole, range: HsonSourceRange): void;
   complete?(site: "operation" | "header" | "reference", range: HsonSourceRange, owner?: string, used?: readonly string[]): void;
@@ -169,6 +169,8 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       const end = cursor.offset();
       observe?.span("reference", { start, end });
       observe?.complete?.("reference", { start: start + 1, end: end - 1 });
+    } else if (role === "exact" && typeof operand.value !== "object") {
+      observe?.span("bodyOperand", { start, end: cursor.offset() });
     }
     return operand;
   }
@@ -204,6 +206,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       // In a content position these are Data primitives, including after flags.
       if (word === "null" || word === "true" || word === "false") {
         body = located(value(parse_canonical_hson_data(word)), itemStart);
+        if (role === "operation" && name === "exact") observe?.span("bodyOperand", { start: itemStart, end: wordEnd });
         break;
       }
       separated = cursor.skipTrivia();

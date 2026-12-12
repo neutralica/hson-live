@@ -179,3 +179,22 @@ export function validateForegrounds(palette: Palette): void {
     for (const id of constructIds) resolveForeground(palette, id, context, mode);
   }
 }
+
+
+export function linkChoices(palette: Palette | undefined, id: Construct, context: Context, mode: Mode) {
+  if (!palette) return [];
+  return constructIds.filter(source => source !== id).map(source => {
+    const row = palette.constructs[id] ?? {};
+    const candidate: Palette = { ...palette, constructs: { ...palette.constructs,
+      [id]: { ...row, [context]: { ...row[context],
+        [mode]: { ...localRecipe(palette, id, context, mode), color: { follow: source } },
+      } },
+    } };
+    try {
+      for (const occurrence of ['base', 'document', 'data'] as const) resolveForeground(candidate, id, occurrence, mode);
+      return { id: source };
+    } catch (error) {
+      return { id: source, unavailable: error instanceof Error ? error.message : String(error) };
+    }
+  });
+}

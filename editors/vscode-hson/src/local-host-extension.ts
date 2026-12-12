@@ -115,6 +115,7 @@ export class LocalHostExtensionManager implements vscode.Disposable {
     this.#output.appendLine(`Loopback port  ${settings.port === 0 ? "assigned at launch" : settings.port}`);
     this.#output.appendLine(`Build command  ${configuration.get<string>("buildCommand", "").trim() || "none"}`);
     this.#output.appendLine(`Restart on manual save  ${configuration.get<boolean>("restartOnSave", false) ? "on" : "off"}`);
+    this.#output.appendLine(`Manual-save source folder  ${configuration.get<string>("sourceDirectory", "src").trim() || "unset"}`);
     if (blocker) this.#output.appendLine(blocker);
     this.#output.appendLine(snapshot.state === "running" ? `Serving ${snapshot.httpUrl}` : `Process state  ${snapshot.state}`);
     if (work?.failed) this.#output.appendLine(snapshot.state === "running"

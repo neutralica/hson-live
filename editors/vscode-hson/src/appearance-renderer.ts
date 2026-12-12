@@ -38,7 +38,7 @@ export class AppearanceRenderer implements vscode.Disposable {
   private readonly decorations = new Map<string, vscode.TextEditorDecorationType>();
   private readonly applied = new WeakMap<vscode.TextEditor, ReadonlySet<string>>();
   private readonly subscriptions: vscode.Disposable[];
-  private preview?: { state: PaletteState; palette: string; mode: Mode };
+  private preview?: { state: SavedAppearance; palette: string; mode: Mode };
   private disposed = false;
 
   constructor(private readonly grammar: Promise<IGrammar>, private readonly cache: AppearanceSpanCache,
@@ -115,7 +115,8 @@ export class AppearanceRenderer implements vscode.Disposable {
           }
         }
       } else {
-        const predecessor = pinned ? { ...initialAppearance(), palettes: state.palettes, assignments: {all: pinned} } : state;
+        const selected = preview?.palette || pinned;
+        const predecessor = selected ? { ...initialAppearance(), palettes: state.palettes, assignments: {all: selected} } : state;
         for (const span of this.cache.get(grammar, description, family)) {
           if (nativeBrackets && roleCatalog[span.role]?.nativeBrackets) continue;
           add(span.range, renderStyle(legacyStyle(resolveStyle(predecessor, span.family, span.role, mode).style)));

@@ -3,6 +3,7 @@ import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import * as vscode from "vscode";
+import { checkInstalledAppearance } from "./ed01-native.js";
 
 async function wait<T>(read: () => T | Promise<T>, label: string): Promise<NonNullable<T>> {
   for (let i = 0; i < 150; i++) {
@@ -37,11 +38,15 @@ export async function run() {
 
   if (restricted) {
     assert.ok((await vscode.commands.getCommands(true)).includes("hson.startLocalHost"));
-    await vscode.commands.executeCommand("hson.startLocalHost", folder.uri);
+    for (const command of ["hson.showLocalAppLaunch", "hson.startLocalHost", "hson.restartLocalHost", "hson.runAndOpenLocalApp",
+      "hson.checkSchemas", "hson.generateSchemaTypes", "hson.startSchemaWatch", "hson.runAll"]) {
+      await vscode.commands.executeCommand(command, folder.uri);
+    }
+    await doc.save();
     await delay(500);
     await assert.rejects(access(marker), { code: "ENOENT" });
   } else {
-    await vscode.commands.executeCommand("hson.startLocalHost", folder.uri);
+    assert.equal(await vscode.commands.executeCommand("hson.startLocalHost", folder.uri), true);
     await wait(() => readFile(marker, "utf8").catch(() => ""), "Trusted workspace command did not execute the same marker");
     await vscode.commands.executeCommand("hson.stopLocalHost", folder.uri);
 
@@ -75,9 +80,21 @@ export async function run() {
     assert.ok(editor.selection.active.isEqual(after), "native suggestion caret");
     await vscode.commands.executeCommand("undo");
     assert.equal(doc.getText(), source, "one undo restored the pre-suggestion text");
+    await checkInstalledAppearance(workspace);
   }
+  const pad = await vscode.commands.executeCommand<vscode.TextEditor>("hson.openScratchpad");
+  assert.ok(pad?.document.isUntitled && pad.document.languageId === "hson");
+  const padText = pad.document.getText();
+  assert.match(padText, /<hson:query/);
+  assert.ok(!padText.includes("import "));
+  const offset = padText.lastIndexOf("<hson:");
+  assert.ok(offset >= 0);
+  const candidates = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider",
+    pad.document.uri, pad.document.positionAt(offset + 5));
+  assert.ok(candidates?.items.length, "Local Scratchpad declaration completion is available");
+  if (restricted) await assert.rejects(access(marker), { code: "ENOENT" });
   await writeFile(process.env.HSON_PILOT_RESULT!, JSON.stringify({
     workspace, restricted, path: extension.extensionPath, version: extension.packageJSON.version,
-    diagnostic: doc.fileName, ...(restricted ? { blocked: true } : { corrected: true, accepted: true, undo: true }),
+    diagnostic: doc.fileName, mixedScratchpad: true, ...(restricted ? { blocked: true } : { corrected: true, accepted: true, undo: true }),
   }));
 }

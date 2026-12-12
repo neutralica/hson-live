@@ -3,7 +3,8 @@ import * as vscode from "vscode";
 import type { IGrammar } from "vscode-textmate";
 import { createHash, randomUUID } from "node:crypto";
 import { embedded_binding_highlights, hson_literal_highlights } from "./highlighting.js";
-import { HsonBindingCache, binding_highlights } from "./binding-intelligence.js";
+import { regionalTokens } from "./appearance-spans.js";
+import { HsonBindingCache, binding_highlights, overlay_binding_highlights } from "./binding-intelligence.js";
 import { nativeTokenTypes, nativeTokenModifiers, read_native_tokens, NATIVE_SEMANTIC_COMMAND,
   isRecord, valid_part_event_starts, NATIVE_SEMANTIC_PROTOCOL, SEMANTIC_DOCUMENT_LIMIT } from "./native-semantic-tokens.js";
 
@@ -18,7 +19,7 @@ const defaultBindingCache = new HsonBindingCache();
  * Unavailable/invalid snapshots yield to VS Code's native range highlighting. */
 export async function document_semantic_tokens(
   document: vscode.TextDocument, cancellation: vscode.CancellationToken, grammar: Promise<IGrammar>,
-  bindings: HsonBindingCache = defaultBindingCache, refresh?: NativeSemanticRefresh, appearanceChanged?: () => void,
+  bindings: HsonBindingCache = defaultBindingCache, refresh?: NativeSemanticRefresh, appearanceChanged?: () => void, mixedScratchpad = false,
 ): Promise<vscode.SemanticTokens | undefined> {
   const version = document.version, text = document.getText();
   const stale = () => cancellation.isCancellationRequested || document.isClosed || document.version !== version;
@@ -33,6 +34,13 @@ export async function document_semantic_tokens(
     // also correct keyword-shaped Data keys without replacing that grammar.
     if (document.languageId === "hson" || document.languageId === "markdown") {
       const builder = new vscode.SemanticTokensBuilder(hsonSemanticLegend);
+      if (mixedScratchpad) {
+        for (const token of overlay_binding_highlights(regionalTokens(loaded, text, "all"), binding_highlights(snapshot))) {
+          builder.push(new vscode.Range(document.positionAt(token.range.start), document.positionAt(token.range.end)),
+            token.type, [...token.modifiers]);
+        }
+        return stale() ? undefined : builder.build();
+      }
       const regions = document.languageId === 'hson' ? [{bodyRange:{start:0,end:text.length}}] : markdown_hson_fence_regions(text);
       for (const {bodyRange} of regions) for (const token of hson_literal_highlights(loaded,text.slice(bodyRange.start,bodyRange.end))) {
         if (token.scannerName) builder.push(new vscode.Range(document.positionAt(bodyRange.start+token.range.start),document.positionAt(bodyRange.start+token.range.end)),token.type,[]);

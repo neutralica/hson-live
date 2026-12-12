@@ -135,7 +135,7 @@ function constructFor(token: HsonHighlight, text: string): Construct | undefined
   const value = text.slice(start, end);
   const role = roleFor(token);
   const scoped = (scope: string) => token.scopes.includes(scope);
-  if (context === "data" && scoped("string.quoted.double.hson") && role !== "escape.character" && role !== "invalid.character") {
+  if ((context === "data" || token.uncertainText) && scoped("string.quoted.double.hson") && role !== "escape.character" && role !== "invalid.character") {
     return token.type === "hsonQuote" ? "string.quotes" : "value.string";
   }
   if (token.construct !== undefined) return token.construct;
@@ -151,25 +151,27 @@ function constructFor(token: HsonHighlight, text: string): Construct | undefined
     if (value === "@" && text[end] === ":" || value === ":" && text[start - 1] === "@") return "identity.prefix";
     return;
   }
-  if (scoped("keyword.other.directive.hson") && context === "document") return "part.directive";
-  if (scoped("keyword.control.iteration.hson") && context === "document") return value === "for" || value === "per" ? "iteration.keyword"
-    : value === ":" ? "punctuation.qualifier" : "iteration.name";
-  if (scoped("entity.other.attribute-name.sending.hson") && context === "document") {
+  if (context === "document" && (scoped("keyword.other.directive.hson") || scoped("keyword.control.iteration.hson")
+    || scoped("entity.other.attribute-name.sending.hson") || scoped("entity.other.attribute-name.receiving.hson"))) {
     if (value === ":") return "punctuation.qualifier";
-    return scoped("meta.attribute.local-name.hson") ? "binding.kind" : "part.sendingArgument";
+    return scoped("meta.attribute.qualifier.hson") ? "attribute.qualifier" : "attribute.name";
   }
   if (token.type === "hsonReference" && value === "?") return "reference.optional";
   return formerOwners[role ?? ""] ?? (isConstruct(role) ? role : undefined);
 }
 
-function regionalTokens(grammar: IGrammar, text: string, family: Family): readonly HsonHighlight[] {
+export function regionalTokens(grammar: IGrammar, text: string, family: Family): readonly HsonHighlight[] {
   const baseline: Context = family === "all" ? "base" : family;
   const regions = cachedRawRegions(text);
   const tokens: HsonHighlight[] = [];
   let end = 0;
   const append = (start: number, stop: number, kind: Parameters<typeof raw_regional_highlights>[2], context: Context) => {
-    for (const token of raw_regional_highlights(grammar, text.slice(start, stop), kind)) {
-      tokens.push({ ...token, context: token.context ?? context, range: {start: start + token.range.start, end: start + token.range.end} });
+    for (const sourceToken of raw_regional_highlights(grammar, text.slice(start, stop), kind)) {
+      const inertString = (context === "data" || kind === "common" && context === "base")
+        && sourceToken.scopes.includes("string.quoted.double.hson")
+        && sourceToken.type !== "hsonEscape" && sourceToken.type !== "hsonInvalid" && sourceToken.type !== "hsonQuote";
+      const token: HsonHighlight = inertString ? { ...sourceToken, type: "hsonString", modifiers: ["hsonContent"] } : sourceToken;
+      tokens.push({ ...token, ...(kind === "common" && context === "base" ? {uncertainText: true as const} : {}), context: token.context ?? context, range: {start: start + token.range.start, end: start + token.range.end} });
     }
   };
   for (const region of regions) {

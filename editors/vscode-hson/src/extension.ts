@@ -632,7 +632,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(semanticRefresh,
     vscode.languages.registerDocumentSemanticTokensProvider(
       ["hson", "markdown"], {
-        provideDocumentSemanticTokens: (document, cancellation) => document_semantic_tokens(document, cancellation, grammar, bindingCache),
+        provideDocumentSemanticTokens: (document, cancellation) => document_semantic_tokens(document, cancellation, grammar, bindingCache, undefined, undefined, scratchpads.isMixed(document)),
       }, hsonSemanticLegend),
     vscode.languages.registerDocumentSemanticTokensProvider(
       ["typescript", "typescriptreact"], {

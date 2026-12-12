@@ -95,7 +95,7 @@ export function isConstruct(value: unknown): value is Construct {
 
 export function constructContext(id: Construct, context: Context): Context {
   const definition: ConstructDefinition = constructs[id];
-  return definition.family ?? context;
+  return definition.family ?? (definition.overrides.length ? context : 'base');
 }
 
 export function allowsOverride(id: Construct, context: Context): boolean {

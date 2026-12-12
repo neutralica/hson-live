@@ -1,7 +1,7 @@
-import { scan_part_reference } from "../../../src/internal/part-placeholder.js";
+import { scan_part_reference, part_argument_name, part_iterator_declaration, part_root_binding } from "../../../src/internal/part-placeholder.js";
 import type { Construct, Context } from "./appearance-constructs.js";
 import { structural_maintained_references } from "./structural-editing.js";
-import { tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { tokenize_hson, tokenize_authored_document_library } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { observe_authored_query } from "../../../src/internal/authored-queries.js";
 import { authored_event_completion_checkpoint } from "../../../src/internal/hson-declarative.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
@@ -21,7 +21,7 @@ import { event_token_type, schema_token_classification, hsonTypeForScope, hsonMo
 import { binding_highlights, overlay_binding_highlights, type BindingSnapshot } from "./binding-intelligence.js";
 
 export { hsonTokenScopes } from "./appearance-internals.js";
-export type HsonHighlight = Readonly<{ range: HostSourceRange; type: HsonTokenType; scannerName?: true; construct?: Construct; context?: Context; scopes: readonly string[]; modifiers: readonly string[] }>;
+export type HsonHighlight = Readonly<{ range: HostSourceRange; type: HsonTokenType; scannerName?: true; uncertainText?: true; construct?: Construct; context?: Context; scopes: readonly string[]; modifiers: readonly string[] }>;
 
 let wasm: Promise<void> | undefined;
 export async function load_hson_grammar(extensionRoot: string): Promise<IGrammar> {
@@ -83,6 +83,67 @@ export function hson_literal_highlights(grammar: IGrammar, text: string, refineC
     ? {...token, type:'hsonType', scannerName:true, scopes:['source.hson','entity.name.type.hson'], modifiers:[]} : token);
 }
 
+/** Extend, without replacing, the existing native token classification.
+ * An ordinary attribute can have exactly the same spelling as Part syntax. */
+function documentOwnership(tokens: readonly HsonHighlight[], source: string): readonly HsonHighlight[] {
+  if (!source.includes(":")) return tokens;
+  const owners = new Map<number, {end: number; construct: Construct}>();
+  const assign = (start: number, end: number, construct: Construct) => { if (start < end) owners.set(start, {end, construct}); };
+  let governed = false, depth = 0;
+  try {
+    tokenize_authored_document_library(source, {
+      recordToken(token) {
+        if (token.kind === "OPEN") depth++;
+        else if (token.kind === "CLOSE" && --depth <= 0) { depth = 0; governed = false; }
+      },
+      recordAttribute() {},
+      elementHeader(tag, _range, attributes, complete) {
+        const connector = tag.toLowerCase() === "hson-part";
+        const definition = depth === 0 && attributes.some(attr => attr.name === "hson:part" && attr.value === undefined);
+        if (definition) governed = true;
+        if (!complete) return;
+        for (const attr of attributes) {
+          const { name, value, start: { index: start } } = attr;
+          if (governed && name === "part:optional" && !value) {
+            assign(start, start + name.length, "part.directive");
+            continue;
+          }
+          const colon = name.indexOf(":");
+          if (colon < 0 || !value) continue;
+          const split = start + colon;
+          if (connector && part_argument_name(name)) {
+            assign(start, split, "part.sendingArgument");
+            assign(split, split + 1, "punctuation.qualifier");
+            assign(split + 1, start + name.length, "binding.kind");
+          } else if (governed && (name.startsWith("for:") || name.startsWith("per:"))) {
+            try { part_iterator_declaration(name, value.text); } catch { continue; }
+            assign(start, split, "iteration.keyword");
+            let at = split;
+            for (const segment of name.slice(colon + 1).split(":")) {
+              assign(at, ++at, "punctuation.qualifier");
+              assign(at, at + segment.length, "iteration.name");
+              at += segment.length;
+            }
+          } else if (definition) {
+            try { part_root_binding(name, value.text, !value.quoted); } catch { continue; }
+            assign(start, split, "binding.kind");
+            assign(split, split + 1, "punctuation.qualifier");
+            assign(split + 1, start + name.length, "part.receivingArgument");
+          }
+        }
+      },
+    });
+  } catch { /* Preserve exact observations from completed headers. */ }
+  const ranges = [...owners].sort(([left], [right]) => left - right);
+  let index = 0;
+  return tokens.map(token => {
+    while (index < ranges.length && ranges[index]![1].end <= token.range.start) index++;
+    const owner = ranges[index];
+    return owner && owner[0] <= token.range.start && token.range.end <= owner[1].end
+      ? { ...token, construct: owner[1].construct } : token;
+  });
+}
+
 const embeddedHighlights = new WeakMap<BindingSnapshot, { grammar: IGrammar; tokens: readonly HsonHighlight[] }>();
 
 export function embedded_binding_highlights(grammar: IGrammar, snapshot: BindingSnapshot): readonly HsonHighlight[] {
@@ -126,7 +187,7 @@ export function event_highlights(grammar: IGrammar, body: string, prefixLength =
     if (role === "localSigil" || role === "incomingSigil") root = role === "localSigil" ? "reference.local.content" : "reference.incoming.content";
     while ((observed?.dataRanges[dataAt]?.end ?? Infinity) <= start) dataAt++;
     const data = observed?.dataRanges[dataAt];
-    const context: Context = data && data.start < start && end <= data.end ? "data" : "base";
+    const context: Context = data && data.start < start && (end < data.end || prefix.raw[data.end - 1] !== "}" && end === data.end) ? "data" : "base";
     const tokenText = prefix.raw.slice(start, end);
     const construct: Construct | undefined = role === "referenceRoot" ? root
       : role === "referencePunctuation" && (tokenText === "(" || tokenText === ")") ? "event.operation"
@@ -135,12 +196,21 @@ export function event_highlights(grammar: IGrammar, body: string, prefixLength =
       : role === "quote" && context === "data" ? "string.quotes" : undefined;
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, construct, context, scopes: [], modifiers: [] }));
   });
-  const lexical = hson_literal_highlights(grammar, body, false).map(token => {
-    const inside = observed?.dataRanges.some(range => prefix.boundaries[range.start]! < token.range.start
-      && token.range.end <= prefix.boundaries[range.end]!);
-    return { ...token, context: inside ? "data" as const : "base" as const };
+  const lexical = hson_literal_highlights(grammar, body, false).map(token => ({ ...token, context: "base" as const }));
+  // The outer Event attribute grammar does not own the contents of a proven
+  // Data operand. Apply the ordinary lexical adapter on the actual inner value.
+  const inner = (observed?.dataRanges ?? []).flatMap(({start, end}) => {
+    const from = prefix.boundaries[start + 1];
+    const to = prefix.boundaries[prefix.raw[end - 1] === "}" ? end - 1 : end];
+    if (from === undefined || to === undefined || from >= to) return [];
+    return hson_literal_highlights(grammar, body.slice(from, to)).map(token => ({
+      ...token, context: "data" as const, range: {start: from + token.range.start, end: from + token.range.end},
+    }));
   });
-  return overlay_binding_highlights(lexical, overlay);
+  const tokens = overlay_binding_highlights(overlay_binding_highlights(lexical, inner), overlay);
+  return overlay_binding_highlights(tokens, [...lexical, ...inner].filter(token => token.type === "hsonInvalid")
+    .sort((a, b) => a.range.start - b.range.start).filter((token, index, tokens) => index === 0
+      || token.range.start >= tokens[index - 1]!.range.end));
 }
 
 export function contextual_event_highlights(grammar: IGrammar, snapshot: BindingSnapshot, starts: readonly number[]): readonly HsonHighlight[] {
@@ -161,7 +231,10 @@ export function contextual_event_highlights(grammar: IGrammar, snapshot: Binding
 
 export function schema_highlights(grammar: IGrammar, body: string, prefixLength = body.length): readonly HsonHighlight[] {
   const prefix = raw_hson_template_literal(body, { start: 0, end: prefixLength });
-  const overlay: HsonHighlight[] = observe_hson_schema_source(prefix.raw).spans.flatMap(({ role, start, end }) => {
+  const observed = observe_hson_schema_source(prefix.raw).spans;
+  const literalOperands = observed.filter(span => span.role === "bodyOperand");
+  const overlay: HsonHighlight[] = observed.flatMap(({ role, start, end }) => {
+    if (role === "bodyOperand") return [];
     const token = schema_token_classification(role);
     if (token === undefined) return [];
     if (role === "head") return declarationPieces(prefix.raw, prefix.boundaries, start, end, token.type, "hsonSchemaDeclarationColon", "schema.declaration");
@@ -171,7 +244,12 @@ export function schema_highlights(grammar: IGrammar, body: string, prefixLength 
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, ...token, construct, scopes: [] }));
   });
   // Retain recognized escapes inside operands, member names and references.
-  const lexical = hson_literal_highlights(grammar, body, false);
+  const lexical = hson_literal_highlights(grammar, body, false).map((token): HsonHighlight => {
+    if (token.type === "hsonEscape" || token.type === "hsonInvalid") return token;
+    const operand = literalOperands.some(range => prefix.boundaries[range.start]! <= token.range.start
+      && token.range.end <= prefix.boundaries[range.end]!);
+    return operand ? { ...token, construct: "schema.operand" } : token;
+  });
   const refined = overlay_binding_highlights(overlay, lexical.filter(token =>
     token.type === "hsonEscape" || token.type === "hsonInvalid"));
   return overlay_binding_highlights(lexical, refined);
@@ -243,7 +321,7 @@ export function raw_regional_highlights(grammar: IGrammar, body: string, kind: i
   const tokens = hson_literal_highlights(grammar, body, kind !== "query");
   if (kind === "query") return overlay_binding_highlights(overlay_binding_highlights(tokens, query_highlights(body, body.length)),
     maintained_highlights(body, "query", []));
-  if (kind === "document" || kind === "part") return overlay_binding_highlights(tokens, maintained_highlights(body, "document", []));
+  if (kind === "document" || kind === "part") return overlay_binding_highlights(documentOwnership(tokens, body), maintained_highlights(body, "document", []));
   return tokens;
 }
 
@@ -302,6 +380,7 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
         hole.start - source.bodyRange.start, hole.end - source.bodyRange.start,
       ]), body]), () => event_highlights(grammar, body, prefixLength));
     if (kind === "query") tokens = overlay_binding_highlights(tokens, query_highlights(body, prefixLength));
+    if (kind === "document") tokens = documentOwnership(tokens, body);
     if (kind === "query" || kind === "document") tokens = overlay_binding_highlights(tokens, maintained_highlights(body, kind,
       holes.map(hole => ({ start: hole.start - source.bodyRange.start, end: hole.end - source.bodyRange.start }))));
     const context: Context = kind === "document" ? "document" : kind === "data" ? "data" : "base";

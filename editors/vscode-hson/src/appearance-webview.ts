@@ -34,6 +34,7 @@ tbody th {font-weight:normal}
 td button {max-width:100%;text-align:left}
 td.selected button:first-child {border-color:var(--vscode-focusBorder)}
 .remove {margin-left:3px}
+.context-toggle {display:none}
 .swatch {display:inline-block;width:.7em;height:.7em;border:1px solid var(--vscode-panel-border);margin-right:.35em;border-radius:50%}
 .native {padding:.25em .5em;border:1px solid var(--vscode-panel-border)}
 .settings-menu .bar {padding:3px 0}
@@ -45,6 +46,10 @@ td.selected button:first-child {border-color:var(--vscode-focusBorder)}
   th,td {padding:2px}
   .swatch {display:none}
   td button {border-width:0 0 1px}
+  .context-toggle {display:block;margin-top:4px}
+  thead th:nth-child(n+3), tr:not(.contexts-expanded) .context-cell {display:none}
+  tbody tr.contexts-expanded {display:table-row}
+  tbody tr.contexts-expanded td.context-cell::before {content:attr(data-context);display:block;color:var(--vscode-descriptionForeground)}
 }
 </style>
 </head>
@@ -131,7 +136,7 @@ const families = ['base', 'document', 'data'];
 const flags = ['bold', 'italic', 'underline', 'strikethrough'];
 const title = text => text[0].toUpperCase() + text.slice(1);
 const rows = new Map();
-let state, currentKey, sourceChoice, pending = false;
+let state, currentKey, sourceChoice, pending = false, choosingLink = false;
 
 function node(tag, text) {
   const item = document.createElement(tag);
@@ -184,7 +189,7 @@ function filter() {
   }
 }
 function paintRows() {
-  const readOnly = !!state.conversion || !!state.configurationError || state.saving;
+  const readOnly = !!state.configurationError;
   for (const construct of state.rows) {
     let entry = rows.get(construct.id);
     if (!entry) {
@@ -192,10 +197,21 @@ function paintRows() {
       row.dataset.construct = construct.id;
       const label = node('th', construct.label);
       label.scope = 'row';
+      if (construct.cells.length > 1) {
+        const toggle = node('button', 'Context overrides');
+        toggle.className = 'context-toggle';
+        toggle.ariaExpanded = 'false';
+        toggle.ariaLabel = 'Context overrides for ' + construct.label;
+        toggle.addEventListener('click', () => {
+          toggle.ariaExpanded = String(row.classList.toggle('contexts-expanded'));
+        });
+        label.append(toggle);
+      }
       row.append(label);
       const cells = new Map();
       for (const context of families) {
         const cell = node('td');
+        if (context !== 'base') { cell.className = 'context-cell'; cell.dataset.context = title(context); }
         row.append(cell);
         if (!construct.cells.some(item => item.context === context)) continue;
         const button = node('button');
@@ -255,15 +271,23 @@ function paintDetail() {
   el('copy-link').hidden = !sourceRow;
   el('jump').onclick = sourceRow ? () => send('select-cell', undefined, selection(sourceRow.id, 'base')) : null;
   if (key !== currentKey || !state.draftError) {
-    sourceChoice = source ? 'link' : recipe.color === 'theme' || !recipe.color && !cell.resolved.color ? 'theme' : 'color';
+    sourceChoice = choosingLink && key === currentKey ? 'link' : source ? 'link' : recipe.color === 'theme' || !recipe.color && !cell.resolved.color ? 'theme' : 'color';
     el('source').value = sourceChoice;
-    if (document.activeElement !== el('hex') || key !== currentKey || !state.draftError) el('hex').value = cell.resolved.color ?? '';
+    if (document.activeElement !== el('hex') || key !== currentKey) el('hex').value = cell.resolved.color ?? '';
     el('picker').value = (cell.resolved.color ?? '#000000').slice(0, 7);
   }
   currentKey = key;
   showForegroundControls();
+  const available = new Map((state.linkChoices ?? []).map(item => [item.id, item.unavailable]));
   selectOptions('links', [['', 'Select a construct'], ...state.rows.filter(row => row.id !== construct.id)
-    .map(row => [row.id, row.label + (row.family ? ' · ' + title(row.family) + ' only' : '')])], source);
+    .map(row => [row.id, row.label + (row.family ? ' · ' + title(row.family) + ' only' : '')
+      + (available.get(row.id) ? ' · Foreground unavailable' : '')])], source);
+  for (const option of el('links').options) {
+    const reason = available.get(option.value);
+    option.disabled = !!reason;
+    option.title = reason ?? '';
+  }
+  if (state.linkChoices && choosingLink) choosingLink = false;
   for (const flag of flags) {
     const value = recipe[flag];
     el(flag).value = value === undefined ? '' : String(value);
@@ -284,7 +308,7 @@ function paintConversion() {
       const select = node('select');
       select.dataset.key = conflict.key;
       select.append(option('', 'Choose a previous recipe'), ...conflict.options.map((item, index) => option(index,
-        item.origin + ' · ' + (item.recipe.color ?? 'VS Code Theme') + ' · ' + flags.filter(flag => item.recipe[flag] === true).join(', '))));
+        item.origin + ' · ' + (item.recipe.color ?? 'VS Code Theme') + ' · ' + flags.map(flag => flag + ' ' + (item.recipe[flag] === 'theme' ? 'theme' : item.recipe[flag] ? 'on' : 'off')).join(', '))));
       select.addEventListener('change', () => { if (select.value !== '') send('choice', Number(select.value), {key: conflict.key}); });
       label.append(select);
       return node('p').appendChild(label).parentNode;
@@ -310,7 +334,7 @@ el('source').addEventListener('change', () => {
   sourceChoice = el('source').value;
   showForegroundControls();
   if (sourceChoice === 'theme') schedule('edit', 'theme', {...selection(), property:'color'});
-  else if (sourceChoice === 'link') el('links').focus();
+  else if (sourceChoice === 'link') { choosingLink = true; send('link-options'); el('links').focus(); }
   else {
     if (/^#(?:[a-f\\d]{3,4}|[a-f\\d]{6}|[a-f\\d]{8})$/i.test(el('hex').value)) schedule('edit', el('hex').value, {...selection(), property:'color'});
     el('hex').focus();
@@ -318,13 +342,24 @@ el('source').addEventListener('change', () => {
 });
 for (const id of ['hex', 'picker']) el(id).addEventListener('change', () => schedule('edit', el(id).value.trim(), {...selection(), property:'color'}));
 el('links').addEventListener('change', () => {
-  if (el('links').value) schedule('edit', {follow: el('links').value}, {...selection(), property:'color'});
+  if (el('links').value) { choosingLink = false; schedule('edit', {follow: el('links').value}, {...selection(), property:'color'}); }
 });
 el('reset-color').onclick = () => schedule('edit', null, {...selection(), property:'color'});
 for (const type of ['restore-recipe', 'copy-link']) el(type).onclick = () => schedule(type, undefined, selection());
 for (const id of ['scope','mode','comparison','sample','palette']) {
   el(id).addEventListener('change', () => send(id === 'palette' ? 'select-palette' : id, el(id).value));
 }
+el('hex').addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); el('hex').blur(); }
+});
+window.addEventListener('keydown', event => {
+  const target = event.target;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z'
+    && !(target instanceof HTMLInputElement && (target.type === 'text' || target.type === 'search'))) {
+    event.preventDefault();
+    send(event.shiftKey ? 'redo' : 'undo');
+  }
+});
 el('search').addEventListener('input', filter);
 el('filter').addEventListener('change', filter);
 el('insert-example').onclick = () => send('insert-example', el('examples').value);

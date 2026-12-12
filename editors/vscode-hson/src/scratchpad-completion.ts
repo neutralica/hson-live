@@ -33,15 +33,17 @@ export function scratchpadCompletions(text: string, offset: number): readonly Ho
     const item = query_header_checkpoint(source, cursor);
     return item ? [offer(item.name, item.range, "Hson Query")] : [];
   }
-  if (region.kind === "data") {
+  const emptyHead = /^<\s*>?$/.test(source);
+  if (region.kind === "data" && !emptyHead) {
     const result = query_hson_editor_context({ mode: "data", source, cursor });
     const range = result.checkpoint?.range;
     return range ? result.candidates.map(candidate => ({ candidate, range: move(range) })) : [];
   }
-  if (region.kind !== "common" || !source.startsWith("<")) return [];
+  if (region.kind !== "common" && !emptyHead || !source.startsWith("<")) return [];
   const head = recognize_hson_declaration(source);
   if (head.kind !== "incomplete" && head.kind !== "ordinary" && head.kind !== "malformed") return [];
-  const range = head.nameRange ?? {start: 1, end: 1};
+  const at = /^<\s*/.exec(source)?.[0].length ?? 1;
+  const range = head.nameRange ?? {start: at, end: at};
   if (cursor < range.start || cursor > range.end) return [];
   const prefix = source.slice(range.start, cursor);
   return heads.filter(name => name.startsWith(prefix)).map((name, index) => offer(name, range, "Hson declaration", index));
