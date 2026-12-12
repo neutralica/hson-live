@@ -1,4 +1,4 @@
-import { encode_downstream_message } from "./locus.semantic-codec.internal.js";
+import { prepare_closed_graph_record } from "./locus.semantic-codec.internal.js";
 import { closed_delivery, uses_closed_delivery } from "./locus.closed-delivery.js";
 import type { ClosedCut, ClosedPosition, ClosedTransition } from "./closed/closed-publication.types.js";
 import {closedPublicationGraphs} from "../livemap/livemap.closed-publication.js";
@@ -545,8 +545,9 @@ export function create_locus_hosted_aggregate_authority_internal<
             prior,commit,beforeSystem:roots.before,afterSystem:roots.after,graphSteps:roots.graphSteps});
           output = Object.freeze({ type: "closed-update", id: subscription.recoveryId, projectionSequence,
             projectionDigest: effective.digest, frame: canonical.frame });
-          bytes = complete_record_bytes(output);
-          if (bytes > maxWireBytes) { recoverClosed(); continue; }
+          const preparedBytes = prepare_closed_graph_record(output, maxWireBytes);
+          if (preparedBytes === undefined) { recoverClosed(); continue; }
+          bytes = preparedBytes;
           subscription.closedPosition = canonical.next;
         } else {
           const event = project_prepared_locus_live_transition(commit, representation, effective, roots.before, roots.after,
@@ -1058,15 +1059,18 @@ export function create_locus_hosted_aggregate_authority_internal<
     }
     let closedCut: ClosedCut | undefined;
     let closedBody: LocusOrderedSynchronizationOutput | undefined;
+    let closedBytes: number | undefined;
     let profile = closed?.profile;
     if (scope !== undefined && closed !== undefined && document_binding_current(scope.document, scope.documentBinding)) {
       const makeCut = (candidate: NonNullable<typeof profile>) => {
         const cut = publishClosedCut(aggregate, effective, ordinary_events(sessionId), digest, request.id, sequence,
           closed.pin, candidate);
         const output = Object.freeze({ type: "closed-cut" as const, id: request.id, cut: cut.cut, grant: cut.grant });
-        if (complete_record_bytes(output) > HOSTED_MAX_SNAPSHOT_BYTES) throw new Error("Closed cut exceeds the recovery ceiling.");
+        const bytes = prepare_closed_graph_record(output, HOSTED_MAX_SNAPSHOT_BYTES);
+        if (bytes === undefined) throw new Error("Closed cut exceeds the recovery ceiling.");
         closedCut = cut;
         closedBody = output;
+        closedBytes = bytes;
       };
       const preferred = closed.promotionRequested ? "exact" : closed.profile;
       try { makeCut(preferred); profile = preferred; }
@@ -1153,7 +1157,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     if (!recovery_delivery_current(connection, activeRecovery)) return;
     enqueue_sync(connection, plan);
     if (!recovery_delivery_current(connection, activeRecovery)) return;
-    if (body !== undefined) enqueue_sync(connection, body);
+    if (body !== undefined) enqueue_sync(connection, body, closedBytes);
     if (!recovery_delivery_current(connection, activeRecovery)) return;
     await internal?.beforeRecoveryCaughtUp?.();
     if (!recovery_delivery_current(connection, activeRecovery)) return;
@@ -2173,10 +2177,6 @@ function bounded(value: number | undefined, fallback: number, label: string, cei
   const result = value ?? fallback;
   if (!Number.isSafeInteger(result) || result <= 0 || result > ceiling) throw new Error(`Hosted aggregate ${label} bound is invalid.`);
   return result;
-}
-
-function complete_record_bytes(output: LocusOrderedSynchronizationOutput): number {
-  return utf8_bytes(encode_downstream_message(output, Number.MAX_SAFE_INTEGER));
 }
 
 function encoded_bytes(value: unknown): number {

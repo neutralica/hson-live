@@ -133,5 +133,6 @@ export async function host(kind,mode,assetDir="dist",options={}){
  const wire=()=>{let request=closedRead,response=closedWritten;for(const s of sockets){request+=s.bytesRead;response+=s.bytesWritten;}return {request,response};};
  server.listen(0,"127.0.0.1");await once(server,"listening");
  return {locus,file,log,bridges,records,publications,calls,posts,fault,errors,wire,outcomes,phase:v=>{phase=v;},session:()=>locus.session.get(lastSession),url:"http://127.0.0.1:"+server.address().port+"/witness",
+ upstreamUrl:upstream.httpUrl+"/witness",
  async close(){for(const c of listeners)c.abort();server.closeAllConnections();await new Promise(r=>server.close(r));sessions.clear();await upstream.dispose();await app.dispose();locus.dispose();}};
 }

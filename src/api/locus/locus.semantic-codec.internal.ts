@@ -3,13 +3,31 @@ import { encode_hson_data_internal } from "../data/hson-data-state.js";
 import { decode_locus_message } from "./locus.protocol.js";
 import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "./locus.aggregate.protocol.js";
 import type { LocusFiniteOperationRequest } from "./locus.transport.internal.js";
-import type { LocusHostedAggregateSynchronizationRequest } from "./locus.aggregate.transport.internal.js";
+import type { LocusClosedSynchronizationOutput, LocusHostedAggregateSynchronizationRequest } from "./locus.aggregate.transport.internal.js";
 
 type HostedRequest = LocusFiniteOperationRequest | LocusHostedAggregateSynchronizationRequest;
 const MAX_RECOVERY_REQUEST_ID_BYTES = 1_024;
+type ClosedGraphOutput = Extract<LocusClosedSynchronizationOutput, { type: "closed-update" | "closed-cut" }>;
+const preparedClosedRecords = new WeakMap<object, Readonly<{ raw: string; bytes: number }>>();
 
 export function encode_downstream_message(message: unknown, limit: number): string {
   const semantic = exact_record(message, "Hosted aggregate semantic output");
+  const prepared = preparedClosedRecords.get(semantic);
+  const raw = prepared?.raw ?? serialize_downstream_message(semantic);
+  if ((prepared?.bytes ?? utf8_bytes(raw)) > limit) throw new Error("Hosted aggregate socket message exceeds its configured byte limit.");
+  return raw;
+}
+
+/** Charge a closed graph record once and retain its exact framing until egress. */
+export function prepare_closed_graph_record(message: ClosedGraphOutput, limit: number): number | undefined {
+  const raw = serialize_downstream_message(message);
+  const bytes = utf8_bytes(raw);
+  if (bytes > limit) return undefined;
+  preparedClosedRecords.set(message, { raw, bytes });
+  return bytes;
+}
+
+function serialize_downstream_message(semantic: Readonly<Record<string, unknown>>): string {
   let framed: Readonly<Record<string, unknown>>;
   if (semantic.type === "synchronization-failure" && is_record(semantic.error)) {
     framed = Object.freeze({
@@ -40,9 +58,7 @@ export function encode_downstream_message(message: unknown, limit: number): stri
   } else {
     framed = Object.freeze({ ...semantic, format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT });
   }
-  const raw = JSON.stringify(framed);
-  if (utf8_bytes(raw) > limit) throw new Error("Hosted aggregate socket message exceeds its configured byte limit.");
-  return raw;
+  return JSON.stringify(framed);
 }
 
 function is_record(value: unknown): value is Readonly<Record<string, unknown>> {

@@ -51,9 +51,9 @@ function capture(aggregate,effective,ordinary,registryDigest,system) {
   const css=source.css??encode_portable_document_stylesheet(aggregate.stylesheet(identity));
   const doc=source.scopes?{root:source.root,scopes:source.scopes,css}
     :{root:source.root,...canonical_flat_correspondence(source.root,css,source.quads)};
-  const grant={...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
+  const grant=Object.freeze({...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
     registryDigest,projectionDigest:effective.digest,disclose:disclosure,
-    ...(ordinary.eventActions===undefined?{}:{allowed:ordinary.eventActions})};
+    ...(ordinary.eventActions===undefined?{}:{allowed:ordinary.eventActions})});
   const specs=events(system??captured.system,grant,ordinary);
   return {grant,identity,doc,specs,schema:()=>aggregate.librarySchema(identity)};
 }

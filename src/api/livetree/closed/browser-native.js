@@ -29,10 +29,11 @@ function nativeChildren(node) {
 function getSubjects(doc){return doc.scopes?.subjects??doc.subjects??[];}
 // Placement is temporary to this native transaction. Reentrant DOM hooks can
 // invalidate an ancestor without changing the accepted semantic generation.
-function custody(mount,entries,checkSemantic) {
-  const topology=new Map(),parents=new Map(),attributes=new Map(),characters=new Map(),tables=new Map();
+function custody(mount,entries,checkSemantic,ownsMount) {
+  const topology=new Map(),parents=new Map(),documents=new Map(),attributes=new Map(),characters=new Map(),tables=new Map(),plans=new Map();
   const childrenOf=n=>Array.from(n.childNodes);
   for(const {peer,plan} of entries){
+    plans.set(peer,plan);
     if(peer.nodeType===1){
       const t=target(peer,plan);
       topology.set(t,childrenOf(t));
@@ -40,8 +41,9 @@ function custody(mount,entries,checkSemantic) {
       attributes.set(peer,new Map(peer.getAttributeNames().map(k=>[k,peer.getAttribute(k)])));
     }else characters.set(peer,peer.data);
     parents.set(peer,peer.parentNode);
+    documents.set(peer,peer.ownerDocument);
   }
-  const assertMount = () => check(mount.ownerDocument.documentElement === mount && mount.isConnected, "Document custody lost");
+  const assertMount = () => check(ownsMount(), "Document custody lost");
   // The captured ancestor chain is independent of later writes in this journal.
   // Undo reverses those writes before it tests this chain.
   function claim(n) {
@@ -58,7 +60,9 @@ function custody(mount,entries,checkSemantic) {
       check(parents.has(node), "Unowned transaction peer");
       const peer = node, parent = parents.get(node);
       const position = topology.get(parent)?.indexOf(peer);
-      chain.push(() => peer.parentNode === parent && (!parent || (position >= 0 && parent.childNodes[position] === peer)));
+      const document=parent?.ownerDocument ?? documents.get(peer);
+      chain.push(() => get_node_for_dom(peer) === undefined && peer.parentNode === parent
+        && peer.ownerDocument === document && (!parent || (position >= 0 && parent.childNodes[position] === peer)));
       if (!parent) break;
       node = parent;
     }
@@ -70,9 +74,12 @@ function custody(mount,entries,checkSemantic) {
     const nodes=topology.get(t);
     check(nodes && t.childNodes.length===nodes.length && nodes.every((n,i)=>t.childNodes[i]===n),"native hook changed child sequence");
   }
-  const rollback = createNativeRollback(
-    () => mount.ownerDocument.documentElement === mount && mount.isConnected,
-    checkSemantic, claim);
+  function ownsBranch(node, browserEdits=false) {
+    const plan=plans.get(node);
+    return get_node_for_dom(node) === undefined && (browserEdits || plan !== undefined)
+      && [...nativeChildren(node)].every(child=>ownsBranch(child,browserEdits || !!plan && localEditable(plan)));
+  }
+  const rollback = createNativeRollback(ownsMount,checkSemantic,claim,ownsBranch);
   return {
     compensate:rollback.compensate,
     attr(peer,name,value){
@@ -100,6 +107,7 @@ function custody(mount,entries,checkSemantic) {
       guard(child);checkChildren(t);
       rollback.place(t,child,null,true);
       const list=topology.get(t);list.splice(list.indexOf(child),1);parents.set(child,null);
+      documents.set(child,child.ownerDocument);
       checkChildren(t);guard(child);
     },
   };
@@ -107,9 +115,10 @@ function custody(mount,entries,checkSemantic) {
 
 export function nativeOwner(dom,m) {
   const mount=dom.documentElement;
-  let model,pending,qualifying,labelsIssued=0,masked=false;
+  let model,pending,qualifying,labelsIssued=0,masked=false,withdrawalMask;
   const unresolved = new Map();
-  function ownsMount(){return dom.documentElement===mount && mount.isConnected && mount.parentNode===dom;}
+  function ownsMount(){return dom.documentElement===mount && mount.isConnected && mount.parentNode===dom
+    && get_node_for_dom(mount)===undefined;}
   function make(state,old,steps,adopting,staticReuse=false) {
     check(ownsMount() && dom.doctype?.name==="html","displaced Document mount or doctype");
     const plan=plan_browser_realization(state.doc.root);
@@ -203,6 +212,7 @@ export function nativeOwner(dom,m) {
   }
   function qualify(next,initial=false) {
     check(ownsMount() && next.root.peer===mount,"native mount custody");
+    const independent = node => get_node_for_dom(node) === undefined && [...nativeChildren(node)].every(independent);
     function visit(e) {
       const {plan:p,peer:n}=e;m.nativeQualifications++;
       const expectedDocument = e.parent === null ? dom : target(e.parent.peer, e.parent.plan).ownerDocument;
@@ -210,7 +220,10 @@ export function nativeOwner(dom,m) {
       if(!p.children){check(n.data===p.value,"native data at "+p.path);return;}
       const attrs=n===mount && masked ? maskedAttrs(p) : p.attrs;
       check(n.attributes.length===attrs.length && attrs.every(a=>n.getAttribute(a.name)===a.value),"native attributes at "+p.path);
-      if(!initial && localEditable(p))return;
+      if(!initial && localEditable(p)){
+        check([...nativeChildren(n)].every(independent),"foreign custody inside editable peer");
+        return;
+      }
       const content=target(n,p);
       check(content.childNodes.length===e.children.length,"native child count at "+p.path);
       for(let i=0;i<e.children.length;i++){
@@ -240,7 +253,7 @@ export function nativeOwner(dom,m) {
     if(!recover)qualify(prior);
     masked=recover;
     const previousPeers=new Map([...prior.peers,...(previousPending?.peers??[]),...unresolved]);
-    const writes=custody(mount,[...previousPeers.values(),...next.peers.values()],fence);
+    const writes=custody(mount,[...previousPeers.values(),...next.peers.values()],fence,ownsMount);
     const removals=[];
     function safeRemoval(n) {
       if(!previousPeers.has(n) || get_node_for_dom(n) !== undefined)return false;
@@ -296,6 +309,11 @@ export function nativeOwner(dom,m) {
   }
   return {
     install,
+    conceal(conceal){
+      check(ownsMount(),"Lost Document custody before concealment");
+      conceal();
+      check(ownsMount(),"Lost Document custody during concealment");
+    },
     verify(){check(model,"uninstalled native state");qualify(model);},
     reveal(release,fence){
       if(!masked)return;
@@ -324,20 +342,30 @@ export function nativeOwner(dom,m) {
       const safe = node => owned.has(node) && get_node_for_dom(node) === undefined && [...nativeChildren(node)].every(safe);
       const failures = [];
       const attempt = operation => { try { operation(); } catch (cause) { failures.push(cause); } };
+      const templateHosts=new Map();
+      for(const peer of owned) if(peer.nodeType===1) {
+        const target=browser_realization_content_target(peer);
+        if(target!==peer)templateHosts.set(target,peer);
+      }
+      const connectedHere = peer => {
+        if (peer.isConnected && peer.ownerDocument === dom) return true;
+        const host=templateHosts.get(dom.defaultView.Node.prototype.getRootNode.call(peer));
+        return host!==undefined && connectedHere(host);
+      };
       for (const peer of owned) {
-        if (!peer.isConnected || !safe(peer)) continue;
+        if (!connectedHere(peer) || !safe(peer)) continue;
         attempt(() => {
-          check(ownsMount() && safe(peer), "Lost withdrawal custody");
+          check(ownsMount() && connectedHere(peer) && safe(peer), "Lost withdrawal custody");
           const parent = peer.parentNode;
           try { parent?.removeChild(peer); }
           catch (cause) {
-            if (peer.parentNode === parent && ownsMount() && safe(peer)) {
+            if (peer.parentNode === parent && ownsMount() && connectedHere(peer) && safe(peer)) {
               dom.defaultView.Node.prototype.removeChild.call(parent, peer);
-            } else if (peer.isConnected) {
+            } else if (connectedHere(peer)) {
               throw cause;
             }
           }
-          check(!peer.isConnected, "An owned peer remained connected after withdrawal");
+          check(!connectedHere(peer), "An owned peer remained connected after withdrawal");
         });
       }
       for (const version of [model, pending]) for (const attr of version?.root.plan.attrs ?? []) {
@@ -348,17 +376,31 @@ export function nativeOwner(dom,m) {
           check(!mount.hasAttribute(attr.name), "Withdrawn root attribute remained installed");
         });
       }
-      if ([...owned].some(peer => peer.isConnected)) failures.push(new Error("Withdrawn peers overlap unowned native content."));
+      // Retire an authored root style independently of an overlapping branch.
+      // Compare the qualified masked form before CSSOM reveal normalizes it.
+      const style = mount.getAttribute("style");
+      const maskedStyle = plan => maskedAttrs(plan).find(attr => attr.name === "style").value;
+      if ([model, pending].some(version => version?.root.plan.attrs.some(attr => attr.name === "style")
+        && style === maskedStyle(version.root.plan))) {
+        attempt(() => {
+          check(ownsMount() && mount.getAttribute("style") === style, "Lost root style withdrawal custody");
+          const mask = maskedStyle({attrs:[]});
+          withdrawalMask = mask;
+          mount.setAttribute("style", mask);
+          check(ownsMount() && mount.getAttribute("style") === mask, "Cannot isolate the Document concealment style");
+        });
+      }
+      if ([...owned].some(connectedHere)) failures.push(new Error("Withdrawn peers overlap unowned native content."));
       if (failures.length) throw new AggregateError(failures, "Document withdrawal did not finish.");
       check(ownsMount(), "Lost withdrawal custody before reveal");
-      reveal();
+      if (withdrawalMask !== undefined) {
+        if (mount.getAttribute("style") === withdrawalMask) {
+          mount.removeAttribute("style");
+          check(ownsMount() && !mount.hasAttribute("style"), "Withdrawn presentation style remained installed");
+        }
+        reveal(false);
+      } else reveal();
       check(ownsMount(), "Lost withdrawal custody during reveal");
-      const style = mount.getAttribute("style");
-      if (style !== null && [model, pending].some(version =>
-        version?.root.plan.attrs.some(attr => attr.name === "style" && attr.value === style))) {
-        mount.removeAttribute("style");
-        check(ownsMount() && !mount.hasAttribute("style"), "Withdrawn presentation style remained installed");
-      }
     },
     release(){model=undefined;pending=undefined;unresolved.clear();},
   };

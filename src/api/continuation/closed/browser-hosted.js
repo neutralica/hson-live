@@ -91,7 +91,7 @@ export function bootstrap(mode, moduleUrl, admit) {
       try { operation(); } catch (cause) { failed = true; report(cause); }
     };
     if (phase === "withdrawn") {
-      attempt(visibility.conceal);
+      attempt(() => native.conceal(visibility.conceal));
       attempt(() => native.withdraw(visibility.reveal));
       status.realizedRev = null;
     }
@@ -157,7 +157,8 @@ export function bootstrap(mode, moduleUrl, admit) {
     } catch (cause) {
       if (!disposed) {
         failedNative = true;
-        visibility.conceal();
+        try { native.conceal(visibility.conceal); }
+        catch (concealment) { report(concealment); }
       }
       throw cause;
     } finally {

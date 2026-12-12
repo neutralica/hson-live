@@ -4,7 +4,7 @@ import { NativeEffects, write_native_attribute } from "../../../internal/browser
 
 const identical=(a,b)=>a.length===b.length&&a.every((node,index)=>node===b[index]);
 const children=node=>Array.from(node.childNodes);
-export function createNativeRollback(ownsMount, current, claim) {
+export function createNativeRollback(ownsMount, current, claim, ownsBranch) {
   const effects=new NativeEffects();
   function ownsTopology(peers, expected, claims) {
     try { return ownsMount() && peers.every((parent,index)=>claims[index]() && identical(children(parent),expected[index])); }
@@ -28,9 +28,10 @@ export function createNativeRollback(ownsMount, current, claim) {
     const reinsert=proto?.insertBefore ?? parent.insertBefore;
     const detach=proto?.removeChild ?? parent.removeChild;
     const target=remove?null:parent;
+    const originDocument=child.ownerDocument, targetDocument=target?.ownerDocument ?? originDocument;
     effects.write(
-      ()=>child.parentNode===old&&ownsTopology(involved,before,claims),
-      ()=>child.parentNode===target&&ownsTopology(involved,after,claims),
+      ()=>child.parentNode===old&&child.ownerDocument===originDocument&&ownsBranch(child)&&ownsTopology(involved,before,claims),
+      ()=>child.parentNode===target&&child.ownerDocument===targetDocument&&ownsBranch(child)&&ownsTopology(involved,after,claims),
       ()=>{
         current();
         if(remove)parent.removeChild(child);

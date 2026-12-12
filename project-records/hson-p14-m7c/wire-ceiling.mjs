@@ -54,7 +54,8 @@ try {
     assert(lastBytes * 4 > liveCeiling);
     assert(slashes * 8 > cutCeiling);
     const stage = async (index, size, suffix = "") => {
-      const node = hsonTransform.fromHtml("<span>" + String.fromCharCode(92).repeat(size) + suffix + "</span>").toNode().$_content[0];
+      const source = '<span ' + JSON.stringify(String.fromCharCode(92).repeat(size) + suffix) + '/>';
+      const node = hsonTransform.fromHson(source).toNode().$_content[0];
       await app.locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().insert(index + 1, node));
     };
     for (let i = 0; i < preliminaries; i++) {
