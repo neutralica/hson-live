@@ -63,7 +63,7 @@ check("root object set is a shallow patch and publishes one final state", () => 
   assert.equal(map.rev, 1);
   assert.equal(publications.length, 1);
   assert.equal(feeds.length, 1);
-  assert.deepEqual(feeds[0]?.value, expected);
+  assert.deepEqual(feeds[0]?.ops, commit.operations.map(entry => entry.operation));
   assert.deepEqual(publications[0], commit);
   assert.deepEqual(feeds[0]?.commit, commit);
 });
@@ -281,7 +281,7 @@ check("multi-library root assignments preserve other values, identity, and the i
     assert.deepEqual(other.snap(), { keep: { value: 1 } });
     assert.equal(publications.length, 1);
     assert.equal(feeds.length, 1);
-    assert.deepEqual(feeds[0]?.value, next);
+    assert.deepEqual(feeds[0]?.ops, commit.operations.map(entry => entry.operation));
     assert.equal(otherFeeds, 0);
 
     const reacquired = Array.isArray(next) ? acquire_projected_identity(state, []) : undefined;
@@ -315,7 +315,7 @@ check("multi-library root assignments preserve other values, identity, and the i
     assert.equal(publications.length, 2);
     assert.equal(feeds.length, 2);
     assert.equal(otherFeeds, 0);
-    assert.deepEqual(feeds[1]?.value, proposal);
+    assert.deepEqual(feeds[1]?.ops, update.operations.map(entry => entry.operation));
   }
 });
 

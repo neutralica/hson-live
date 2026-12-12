@@ -56,7 +56,6 @@ export type {
   LiveTreeCanvas,
 } from "./managers/canvas/canvas.types.js";
 export type { FindMany, FindManyMust, FindQuery, FindQueryMany } from "./methods/find.js";
-export type { LiveTreeBindApi } from "./methods/livetree.bind.js";
 export type { AppendableLiveBranch, CanvasLiveTree, LiveFormApi } from "../../types/livetree-internals.types.js";
 export type { GraftConstructor } from "../../types/constructor.types.js";
 export type * from "../../types/at-property.types.js";

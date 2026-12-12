@@ -1,4 +1,4 @@
-import { Hson, hsonLiveMap, type HsonDataValue, type JsonFromSchema, type LiveTree, type LocusActionContext } from "hson-live";
+import { Hson, hsonLiveMap, type HsonDataValue, type JsonFromSchema, type LocusActionContext } from "hson-live";
 import type { LiveMapWriteValue } from "hson-live/livemap";
 import { SameShapeOneSchema, SameShapeTwoSchema, TreeSchema, UserSchema } from "./producer.js";
 
@@ -151,11 +151,9 @@ void checkLocusActionReads;
 const locus = hsonLiveMap.locus.create({ slides: { json: { slides: [] }, schema: DeckSchema, access: "shared" } });
 const locusSlide = locus.data.must("slides").at(["slides", 0]).snap();
 type LocusRead = Assert<Equal<typeof locusSlide, Slide | undefined>>;
-declare const treeView: LiveTree;
-treeView.bind.path(lib.at(["slides", 0]), (_target, current, previous) => {
+lib.at(["slides", 0]).watch(current => {
   const exact: Assert<Equal<typeof current, Slide | undefined>> = true;
-  const before: Slide | undefined = previous;
-  void [exact, before];
+  void exact;
 });
 lib.at([]).object.getKey("slides");
 const helper = lib.at([]).object.pick(["slides"]);

@@ -63,6 +63,7 @@ import type {
   LiveMapLibrarySchemaUseOperation,
   LiveMapLibraryPathHandle,
   LiveMapDataOp,
+  LiveMapDisposer,
   LiveMapLibraryFeedEvent,
   LiveMapCommitObservation,
   LiveMapDocumentApi,
@@ -80,7 +81,7 @@ import type {
   LivePath,
 } from "../../types/livemap.types.js";
 import { nominal_hson_schema, ANY_DATA, ANY_DOCUMENT, hson_schema_digest, hson_schema_source_digest, HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
-import { ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { optional_ordered_projected_value_equal, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { admit_data_input, hson_data_value, hson_data_from_value, type HsonDataInput } from "../data/hson-data.js";
@@ -1482,6 +1483,37 @@ export function restore_portable_document_receiver_internal(snapshot: LiveMapSna
   return Object.freeze({ map, correspondence });
 }
 
+/** Register all change sources before invoking caller code for the first time. */
+function watch_current<TState, TValue>(
+  subscribe: (sample: (restored?: boolean) => void) => LiveMapDisposer,
+  readState: () => TState,
+  readValue: (state: TState) => TValue,
+  equal: (left: TState, right: TState) => boolean,
+  listener: (value: TValue) => void,
+): LiveMapDisposer {
+  if (typeof listener !== "function") throw new TypeError("LiveMap watch listener must be callable.");
+  let last: { state: TState } | undefined;
+  let active = true;
+  const sample = (restored = false) => {
+    if (!active) return;
+    const state = readState();
+    if (!restored && last !== undefined && equal(last.state, state)) return;
+    const value = readValue(state);
+    last = { state };
+    listener(value);
+  };
+  const stop = subscribe(sample);
+  const dispose = () => {
+    if (!active) return;
+    active = false;
+    last = undefined;
+    stop();
+  };
+  try { sample(); }
+  catch (cause) { dispose(); throw cause; }
+  return dispose;
+}
+
 function make_data_library(
   library: NamedLibrary,
   aggregate: ReturnType<typeof internal_livemap_aggregate_authority>,
@@ -1578,22 +1610,23 @@ function make_data_library(
       hson,
       must: required_reads(() => read() as TValue, hson),
       at: ((child: LivePath) => handle([...stablePath, ...must_live_path(child)], refinements)) as unknown as LiveMapLibraryPathHandle<TValue>["at"],
-      watch: (listener: (next: TValue) => void) => {
-        const stopWatch = aggregate.watch(library.identity, stablePath, (next) => listener((refinements.length === 0 ? next : read()) as TValue));
+      watch: (listener: (next: TValue) => void) => watch_current(sample => {
+        const stopWatch = aggregate.watch(library.identity, stablePath, () => sample());
         const stopRestore = aggregate.observeRestore(event => {
-          if (event.libraries.includes(library.identity)) listener(read() as TValue);
+          if (event.libraries.includes(library.identity)) sample(true);
         }, library.identity);
         return () => { stopWatch(); stopRestore(); };
-      },
+      }, () => check() ? aggregate.projectData(library.identity, stablePath) : undefined,
+      () => read() as TValue, optional_ordered_projected_value_equal, listener),
       feed: (listener: (event: LiveMapLibraryFeedEvent) => void) => aggregate.feed(
         library.identity, stablePath, (event) => {
           const ops = event.operations.map((entry) => entry.operation).filter(
             (operation): operation is LiveMapDataOp => !("domain" in operation),
           );
           if (ops.length === 0) return;
-          const commit = public_data_commit(event.commit);
+          const commit = public_commit(event.commit);
           listener(Object.freeze({ op: ops[0]!, ops: Object.freeze(ops),
-            path: clone_live_path(stablePath), value: event.value, commit }));
+            path: clone_live_path(stablePath), commit }));
         },
       ),
       set: (value: LiveMapSetValue<TValue>) => write("set", value),
@@ -1852,7 +1885,7 @@ function make_document_library(
       }, library.identity);
       const stopRestore = aggregate.observeRestore(event => {
         if (!event.libraries.includes(library.identity)) return;
-        listener(read_livemap_document_logical_location(root(), "document", path));
+        listener(read_livemap_document_logical_location(root(), "document", path), true);
       }, library.identity);
       return () => {
         stopCommit();
@@ -1920,7 +1953,7 @@ function make_document_library(
       get rev() { return raw.rev; },
       path: () => raw.path(),
       snap, hson, must: required_reads(snap, hson),
-      watch: (listener: (next: string | undefined) => void) => raw.watch(() => listener(snap())),
+      watch: (listener: (next: string | undefined) => void) => watch_current(sample => raw.watch((_value, restored) => sample(restored)), snap, v => v, Object.is, listener),
       at: (path: readonly number[]) => wrap_location(raw.at(path), check, undefined, refinements),
       id: (value: string) => {
         const found = raw.id(value);
@@ -2117,7 +2150,7 @@ function make_document_library(
     get listen() { return listenAt(undefined); },
     mode: "document" as const,
     snap, hson, must: required_reads(snap, hson),
-    watch: listener => raw_at([]).watch(() => listener(snap())),
+    watch: listener => watch_current(sample => raw_at([]).watch((_value, restored) => sample(restored)), snap, v => v, Object.is, listener),
     get rev() { aggregate.librarySchema(library.identity); return aggregate.revision(); },
     css: make_livemap_document_css(
       () => { reconcile_document_css(facade); return aggregate.stylesheet(library.identity); },

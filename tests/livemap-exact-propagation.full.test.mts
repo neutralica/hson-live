@@ -26,10 +26,10 @@ const record = (entries: readonly (readonly [string, JsonValue])[]): Record<stri
 };
 const exact = (value: ReturnType<typeof registry>) => JSON.stringify(encode_exact_hson_value(value.data.must("state").root()));
 
-check("feed publishes an accepted value at the selected library path", () => {
+check("feed publishes the accepted operation at the selected library path", () => {
   const map = registry({ a: 1 });
   let observed: unknown;
-  map.data.must("state").at(["value"]).feed((event) => { observed = event.value; });
+  map.data.must("state").at(["value"]).feed((event) => { observed = "next" in event.op ? event.op.next : undefined; });
   map.data.must("state").at(["value"]).replace({ a: 2 });
   assert.deepEqual(observed, { a: 2 });
 });
@@ -37,17 +37,17 @@ check("feed publishes an accepted value at the selected library path", () => {
 check("feed publication preserves negative zero", () => {
   const map = registry(0);
   let observed: unknown;
-  map.data.must("state").at(["value"]).feed((event) => { observed = event.value; });
+  map.data.must("state").at(["value"]).feed((event) => { observed = "next" in event.op ? event.op.next : undefined; });
   map.data.must("state").at(["value"]).set(-0);
   assert.equal(Object.is(observed, -0), true);
   assert.equal(Object.is(map.data.must("state").snap(["value"]), -0), true);
 });
 
-check("each feed listener receives detached public material", () => {
+check("each watch listener receives detached public material", () => {
   const map = registry({ a: 1 });
   let second: unknown;
-  map.data.must("state").at(["value"]).feed((event) => { (event.value as { a: number }).a = 99; });
-  map.data.must("state").at(["value"]).feed((event) => { second = (event.value as { a: number }).a; });
+  map.data.must("state").at(["value"]).watch((value) => { (value as { a: number }).a = 99; });
+  map.data.must("state").at(["value"]).watch((value) => { second = (value as { a: number }).a; });
   map.data.must("state").at(["value"]).replace({ a: 2 });
   assert.equal(second, 2);
   assert.deepEqual(map.data.must("state").snap(["value"]), { a: 2 });

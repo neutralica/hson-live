@@ -287,7 +287,6 @@ import {
   type GraftConstructor,
   type IdApi,
   type ListenerBuilder,
-  type LiveTreeBindApi,
   type LiveTreeLifecycleResult,
   type PropertyManager,
   type KeyframesManager,
@@ -680,9 +679,8 @@ type ProjectedPathTruth = Readonly<{
 }>;
 
 declare const projectedPathMap: LiveMapDataLibrary<ProjectedPathTruth>;
-declare const bindingTree: LiveTree;
+declare const observationTree: LiveTree;
 
-declare const mixedBindingMap: LiveMapDataLibrary<Readonly<{ count: number }>>;
 declare const dynamicPath: LivePath;
 declare const dynamicObjectKey: string;
 declare const dynamicTupleIndex: number;
@@ -759,59 +757,21 @@ type RelativeRequiredLeaf = Expect<Equal<typeof relativeRequiredLeaf, string>>;
 
 // @ts-expect-error The one-way propagation convenience has been retired.
 projectedPathMap.at(["required", "leaf"]).linkTo;
-bindingTree.bind.path(projectedPathMap.at(["required", "leaf"]), (_tree, value, previous) => {
-  type RequiredBindingValue = Expect<Equal<typeof value, string>>;
-  type RequiredBindingPrevious = Expect<Equal<typeof previous, string | undefined>>;
-  return undefined;
+// @ts-expect-error LiveTree binding was retired.
+observationTree.bind;
+projectedPathMap.at(["required", "leaf"]).feed(event => {
+  void event.ops;
+  // @ts-expect-error Accepted transition evidence has no delivery-time state field.
+  void event.value;
 });
-bindingTree.bind.text(projectedPathMap.at(["optional", "name"]), (value, previous) => {
-  type OptionalBindingValue = Expect<Equal<typeof value, string | undefined>>;
-  type OptionalBindingPrevious = Expect<Equal<typeof previous, string | undefined>>;
-  return String(value ?? previous ?? "");
+quadLibrary.data.must("state").at([]).feed(event => {
+  for (const entry of event.commit.operations) {
+    if (!("library" in entry)) continue;
+    // @ts-expect-error The commit can include operations from other Libraries.
+    const selectedLibrary: "state" = entry.library;
+    void selectedLibrary;
+  }
 });
-bindingTree.bind.attrs(projectedPathMap.at(["nullable"]), (value) => {
-  type NullableBindingValue = Expect<Equal<typeof value, Readonly<{ name: string }> | null>>;
-  return { "data-null": value === null };
-});
-bindingTree.bind.attr(projectedPathMap.at(["literal"]), "data-state", (value) => {
-  type LiteralBindingValue = Expect<Equal<typeof value, "ready">>;
-  return value;
-});
-bindingTree.bind.path(projectedPathMap.at(["array", 0]), (_tree, value) => {
-  type ArrayBindingValue = Expect<Equal<typeof value, Readonly<{ name?: string }> | undefined>>;
-  return undefined;
-});
-bindingTree.bind.path(projectedPathMap.at(["tuple", 1]), (_tree, value) => {
-  type TupleBindingValue = Expect<Equal<typeof value, number | undefined>>;
-  return undefined;
-});
-bindingTree.bind.path(projectedPathMap.at(["readonlyTuple"]), (_tree, value) => {
-  type ReadonlyTupleBindingValue = Expect<Equal<
-    typeof value,
-    readonly [Readonly<{ code: "fixed" }>, 2]
-  >>;
-  return undefined;
-});
-bindingTree.bind.paths([
-  projectedPathMap.at(["required", "leaf"]),
-  projectedPathMap.at(["optional", "name"]),
-  projectedPathMap.at(["nullable"]),
-  mixedBindingMap.at(["count"]),
-], (_tree, values, previous) => {
-  type MultiBindingValues = Expect<Equal<
-    typeof values,
-    readonly [string, string | undefined, Readonly<{ name: string }> | null, number]
-  >>;
-  type MultiBindingPrevious = Expect<Equal<
-    typeof previous,
-    readonly [string, string | undefined, Readonly<{ name: string }> | null, number] | undefined
-  >>;
-  return undefined;
-});
-// @ts-expect-error LiveTree.bind hard-replaced the old map-plus-path source form.
-bindingTree.bind.text(projectedPathMap, ["required", "leaf"]);
-// @ts-expect-error Multi-source binding no longer accepts one map plus path arrays.
-bindingTree.bind.paths(projectedPathMap, [["required", "leaf"]], () => undefined);
 
 // @ts-expect-error Exact object keys outside every branch are statically impossible.
 projectedPathMap.at(["required", "missing"]);
@@ -846,7 +806,6 @@ type PublicLiveTreeClosure =
   | GraftConstructor
   | IdApi<LiveTree>
   | ListenerBuilder
-  | LiveTreeBindApi<LiveTree>
   | PropertyManager
   | KeyframesManager
   | PropertyRegistration
@@ -1082,53 +1041,11 @@ const publicDocumentMap = mapSubpath.create({ page: { document: `<html <head/> <
   // @ts-expect-error Document LiveMaps expose no public live canonical-node debug escape.
   publicDocumentMap.debug.node([]);
   const documentAcquisitionIsPublic: "ensureIdentity" extends keyof typeof publicDocumentMap.document ? true : false = false;
-  bindingTree.bind.path(publicDocumentMap.at([]), (_tree, value, previous) => {
-    type DocumentBindingValue = Expect<Equal<typeof value, string | undefined>>;
-    type DocumentBindingPrevious = Expect<typeof previous extends string | undefined ? true : false>;
-    return undefined;
+  publicDocumentMap.at([]).watch(value => {
+    type DocumentWatchValue = Expect<Equal<typeof value, string | undefined>>;
   });
-  bindingTree.bind.paths([publicDocumentMap.at([]), projectedPathMap.at(["required", "leaf"])], (_tree, values) => {
-    type DocumentProjectedTuple = Expect<Equal<
-      typeof values,
-      readonly [string | undefined, string]
-    >>;
-    return undefined;
-  });
-  bindingTree.bind.paths([projectedPathMap.at(["literal"]), publicDocumentMap.at([])], (_tree, values) => {
-    type ProjectedDocumentTuple = Expect<Equal<
-      typeof values,
-      readonly ["ready", string | undefined]
-    >>;
-    return undefined;
-  });
-  bindingTree.bind.text(publicDocumentMap.at([]), (value) => String(value ?? ""));
-  bindingTree.bind.textPaths([publicDocumentMap.at([])], (values) => String(values[0] ?? ""));
-  bindingTree.bind.attr(publicDocumentMap.at([]), "data-document", (value) => String(value ?? ""));
-  bindingTree.bind.attrs(publicDocumentMap.at([]), (value) => ({ "data-document": value !== undefined }));
-  bindingTree.bind.attrsPaths([publicDocumentMap.at([])], (values) => ({ "data-document": values[0] !== undefined }));
-  bindingTree.bind.css(publicDocumentMap.at([]), (value) => ({ opacity: value === undefined ? 0 : 1 }));
-  bindingTree.bind.cssPaths([publicDocumentMap.at([])], (values) => ({ opacity: values[0] === undefined ? 0 : 1 }));
-  bindingTree.bind.text(publicDocumentMap.at([]));
-  bindingTree.bind.attr(publicDocumentMap.at([]), "data-document");
   void documentAcquisitionIsPublic;
 }
-
-const projectedHsonLookalike = mapSubpath.create({ state: { json: { value: { $_tag: "projected", $_content: [] } }, schema: Hson.schema`<hson:schema:data <object <'value' <any>>>>` } }).data.must("state");
-bindingTree.bind.text(projectedHsonLookalike.at(["value"]));
-bindingTree.bind.attr(projectedHsonLookalike.at(["value"]), "data-projected");
-
-type PublicDocumentLocation = ReturnType<LiveMapDocumentLibrary["at"]>;
-type PrimitiveDocumentLocation = Omit<PublicDocumentLocation, "snap" | "watch"> & Readonly<{
-  snap: () => string | undefined;
-  watch: (listener: (next: string | undefined) => void) => () => void;
-}>;
-declare const futurePrimitiveDocumentLocation: PrimitiveDocumentLocation;
-bindingTree.bind.text(futurePrimitiveDocumentLocation);
-bindingTree.bind.attr(futurePrimitiveDocumentLocation, "data-future");
-
-declare const structurallyFabricatedProjectedLocation: Pick<LiveMapLibraryPathHandle<string>, "snap" | "watch" | "feed">;
-// TypeScript remains structural here; runtime authenticity rejects this unsupported fabrication.
-bindingTree.bind.path(structurallyFabricatedProjectedLocation, () => undefined);
 
 // Uppercase authoring is the only callable facade; /hson is a narrow boundary.
 // @ts-expect-error Retired lowercase tag has no compatibility call signature.

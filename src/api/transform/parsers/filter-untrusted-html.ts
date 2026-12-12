@@ -20,15 +20,20 @@ export const SAFE_HTML_ATTRIBUTES = [
 const TAGS = new Set(SAFE_HTML_TAGS);
 const ATTRIBUTES = new Set(SAFE_HTML_ATTRIBUTES);
 export const SAFE_HTML_URI = /^(?:https?:|mailto:|tel:|data:image\/)/i;
+const HTML_SPACE = /[\t\n\f\r ]+/;
+// URL parsing ignores leading C0 controls and space, not Unicode whitespace.
+const URL_LEADING_SPACE = /^[\u0000-\u0020]+/;
 
 function safe_attribute(attribute: MarkupAttribute): boolean {
   const name = attribute.name.toLowerCase();
   if (attribute.namespaceURI) return false;
   if (name.startsWith(HSON_META_TRANSIT_PREFIX)) return true;
   if (!ATTRIBUTES.has(name) && !name.startsWith("data-")) return false;
-  if (name === "href" || name === "src") return SAFE_HTML_URI.test(attribute.value);
+  if (name === "href" || name === "src") {
+    return SAFE_HTML_URI.test(attribute.value.replace(URL_LEADING_SPACE, ""));
+  }
   if (name === "srcset") {
-    return attribute.value.split(",").every(candidate => SAFE_HTML_URI.test(candidate.trim().split(/\s+/)[0]));
+    return attribute.value.split(",").every(candidate => SAFE_HTML_URI.test(candidate.split(HTML_SPACE).find(Boolean) ?? ""));
   }
   return true;
 }
@@ -46,21 +51,22 @@ export function filter_untrusted_html(children: ArrayLike<MarkupNode>): MarkupNo
     if (child.namespaceURI !== HTML_NS || !TAGS.has(tagName)) continue;
     const attributes = Array.from(child.attributes).filter(safe_attribute);
     if (tagName === "a") {
-      const target = attributes.find(attr => attr.name.toLowerCase() === "target")?.value.trim().toLowerCase();
+      const target = attributes.find(attr => attr.name.toLowerCase() === "target")?.value.toLowerCase();
       const externalContext = target && target !== "_self" && target !== "_parent" && target !== "_top";
       const index = attributes.findIndex(attr => attr.name.toLowerCase() === "rel");
-      const rel = new Set(attributes[index]?.value.split(/\s+/).filter(Boolean));
-      for (const token of rel) {
-        if (token.toLowerCase() === "opener") rel.delete(token);
-      }
+      const original = attributes[index]?.value.split(HTML_SPACE).filter(Boolean) ?? [];
+      const rel = original.filter(token => token.toLowerCase() !== "opener");
       if (externalContext) {
-        rel.add("noopener");
-        rel.add("noreferrer");
+        const keywords = new Set(rel.map(token => token.toLowerCase()));
+        if (!keywords.has("noopener")) rel.push("noopener");
+        if (!keywords.has("noreferrer")) rel.push("noreferrer");
       }
-      const attribute = { name: "rel", value: [...rel].join(" ") };
-      if (index >= 0 && rel.size) attributes[index] = attribute;
-      else if (index >= 0) attributes.splice(index, 1);
-      else if (rel.size) attributes.push(attribute);
+      if (rel.length !== original.length || rel.some((token, position) => token !== original[position])) {
+        const attribute = { name: "rel", value: [...new Set(rel)].join(" ") };
+        if (index >= 0 && rel.length) attributes[index] = attribute;
+        else if (index >= 0) attributes.splice(index, 1);
+        else attributes.push(attribute);
+      }
     }
     const element = {
       nodeType: 1,

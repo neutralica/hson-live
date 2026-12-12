@@ -167,7 +167,7 @@ The first facade contains attrs `set`, `setMany`, `drop`, `dropMany`, `clear`,
 and `replace`; flags `set`/`clear`; id `set`/`clear`; classlist `set`, `add`,
 `remove`, `toggle`, and `clear`; text `set`, `add`, and `insert`; form
 `setValue`/`setChecked`; exact `empty()`; and non-root terminal `remove()`.
-There are no reads or DOM/runtime/listener/binding/creation APIs on this facade.
+There are no reads or DOM/runtime/listener/creation APIs on this facade.
 
 Standalone settlement follows the completed local LiveTree operation. Local
 Document attachment settles after the synchronous canonical LiveMap commit.
@@ -213,7 +213,6 @@ tree.detach()
 tree.remove()
 tree.isDisposed
 tree.cloneBranch()
-tree.bind
 ```
 
 ### Lifecycle
@@ -225,7 +224,7 @@ tree.bind
   identity or runtime state. It returns `DetachedLiveContent`, whose
   `appendTo(target)` transfers that content once to a new active owner.
 - `detach()` unlinks and unmounts this branch while retaining its Hson graph,
-  QUIDs, metadata, mappings, listeners, CSS, disposables, and current bindings.
+  QUIDs, metadata, mappings, listeners, CSS, and disposables.
   It returns `1` for a transition and `0` when already detached.
 - `remove()` requests terminal removal and returns `void`. Standalone and local
   Document attachment complete synchronously. Hosted removal through
@@ -778,72 +777,6 @@ tree.css.anim.setPlayState(state)
 tree.css.anim.pause()
 tree.css.anim.resume()
 ```
-
----
-
-## LiveMap Binding
-
-Bindings read the current data or document LiveMap passive location
-immediately, subscribe to later changes, and return a disposer function.
-`library.at(path)` is the source endpoint after family selection:
-
-```ts
-const dispose = tree.bind.text(map.data.must("state").at(["profile", "name"]));
-dispose();
-```
-
-Initial synchronization is a synchronous location `snap()`. The binding then
-registers `watch(...)`, which has no initial callback of its own. Because watch
-is snapshot-aware, data bindings converge after `restore()`; a successful
-equal-value restore also reapplies the destination once.
-
-Complete surface:
-
-```ts
-tree.bind.path(location, (tree, value, previous) => {})
-tree.bind.paths(locations, (tree, values, previous) => {})
-
-tree.bind.text(location, (value, previous) => text)
-tree.bind.textPaths(locations, (values, previous) => text)
-
-tree.bind.attr(location, name, (value, previous) => attrValue)
-tree.bind.attrs(location, (value, previous) => attrs)
-tree.bind.attrsPaths(locations, (values, previous) => attrs)
-
-tree.bind.css(location, (value, previous) => cssMap)
-tree.bind.cssPaths(locations, (values, previous) => cssMap)
-```
-
-Each source is a genuine passive location returned by data or document
-`library.at(path)` (including the identical location returned through a proxy
-`$_` escape). Multi-source methods preserve heterogeneous tuple positions and
-may combine locations from different maps. Raw callbacks receive the source's
-exact detached value domain. Document locations therefore yield
-`HsonNode | Primitive | undefined`; they retain their existing fixed-coordinate
-semantics and restore convergence supplied by `watch(...)`.
-
-The mapper is optional for data `text` and `attr`, preserving their
-historical conversion behavior. A broad document location can contain an Hson
-node, so document `text` and `attr` require an explicit formatter. No Hson or
-JSON serialization is implicit. Explicit mappers on `text`, `textPaths`,
-`attr`, `attrs`, `attrsPaths`, `css`, and `cssPaths` may inspect, extract, or
-deliberately serialize document values. When a document source is truthfully
-primitive-only, default text conversion is `String(value ?? "")`; default
-attribute conversion uses the existing boolean/drop policy. A structured
-document value that reaches either primitive destination without a formatter
-throws before destination mutation.
-
-Attribute bindings route mapped values of `false`, `null`, or `undefined`
-through `attrs.drop()` before canonical `attrs.set()` is called. CSS mapper
-entries with `null` or `undefined` remove the corresponding QUID-scoped
-declaration.
-
-Each callback receives the previous value(s), initially `undefined`. A
-multi-source binding subscribes to every listed location; its disposer removes all
-subscriptions. When one location publishes, the binding snapshots every source
-again and applies one current complete tuple for that watcher callback. Multiple
-affected locations can therefore produce multiple complete-tuple applications
-for one same-map commit.
 
 ---
 

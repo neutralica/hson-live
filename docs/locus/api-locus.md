@@ -106,6 +106,8 @@ Use `ctx.stage` for writes during the occupied authority turn. That turn include
 
 Remote custom Actions require affirmative Application authorization at admission and again in the authority turn before execution. Locus verifies the Session, principal and bound authority. Revocation prevents queued work from starting, while eligible disconnected and reattached sessions can retain admitted work. A projected Event descriptor supplies the Action name and argument plan. Its disclosure grants no permission to execute. Built-in Document operations require a writable-Document grant both at admission and at execution.
 
+An admitted Action's original caller and any callers joined to the execution receive its completed outcome. If timing cannot qualify a receipt for retention, the receipt expires under the existing bounded tombstone policy. While the tombstone is retained, status reports expiration and retry returns an expired-request error. After that lineage is forgotten, status and retry use their existing unknown-request behavior. A retry does not execute the Action again.
+
 Each Application supplies executable definitions and policies when it starts. Application disposal closes admission, drains admitted work, releases bindings and disposes its own resources. The caller retains responsibility for independently disposing the Loci.
 
 ## Application saves and restoration

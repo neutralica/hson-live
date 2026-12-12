@@ -95,8 +95,8 @@ check("same structural paths have independent roots, resolution, handles, watche
   const colorFeed: unknown[] = [];
   aggregate.watch(data, ["value"], (value) => dataWatch.push(value));
   aggregate.watch(colors, ["value"], (value) => colorWatch.push(value));
-  aggregate.feed(data, ["value"], (event) => dataFeed.push(event.value));
-  aggregate.feed(colors, ["value"], (event) => colorFeed.push(event.value));
+  aggregate.feed(data, ["value"], (event) => dataFeed.push(event.operations.map(entry => entry.operation)));
+  aggregate.feed(colors, ["value"], (event) => colorFeed.push(event.operations.map(entry => entry.operation)));
 
   assert.notEqual(dataHandle, colorHandle);
   assert.equal(dataHandle.at([]), dataHandle);
@@ -106,7 +106,8 @@ check("same structural paths have independent roots, resolution, handles, watche
   aggregate.commit([{ target: aggregate.target(data, ["value"]), kind: "set", value: 2 }]);
   assert.deepEqual(dataWatch, [2]);
   assert.deepEqual(colorWatch, []);
-  assert.deepEqual(dataFeed, [2]);
+  assert.equal(dataFeed.length, 1);
+  assert.equal((dataFeed[0] as { kind: string }[])[0]!.kind, "set");
   assert.deepEqual(colorFeed, []);
   assert.equal(colorHandle.snap(), "blue");
 });

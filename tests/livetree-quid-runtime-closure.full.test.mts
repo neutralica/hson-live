@@ -114,7 +114,6 @@ function assertResourceDrain(kind: LifecycleResourceKind): void {
   assert.equal(_livetree_runtime_test_resource_counts(runtime, Q1).total, 0);
 }
 
-check("binding resources drain before identity retirement", () => assertResourceDrain("binding"));
 check("listener resources drain before identity retirement", () => assertResourceDrain("listener"));
 check("tree-event resources drain before identity retirement", () => assertResourceDrain("tree-event"));
 check("resize-observer resources drain before identity retirement", () => assertResourceDrain("resize-observer"));
@@ -123,11 +122,11 @@ check("other resources drain before identity retirement", () => assertResourceDr
 check("all resource kinds are accounted before destruction", () => {
   const runtime = _create_livetree_runtime_test_handle();
   _create_livetree_for_runtime_test(runtime, node("main", Q1));
-  const kinds: readonly LifecycleResourceKind[] = ["binding", "listener", "tree-event", "resize-observer", "other"];
+  const kinds: readonly LifecycleResourceKind[] = ["listener", "tree-event", "resize-observer", "other"];
   for (const kind of kinds) _own_livetree_runtime_test_disposable(runtime, Q1, () => undefined, kind);
   const counts = _livetree_runtime_test_resource_counts(runtime, Q1);
-  assert.equal(counts.total, 5);
-  assert.deepEqual([counts.binding, counts.listener, counts.treeEvent, counts.resizeObserver, counts.other], [1, 1, 1, 1, 1]);
+  assert.equal(counts.total, 4);
+  assert.deepEqual([counts.listener, counts.treeEvent, counts.resizeObserver, counts.other], [1, 1, 1, 1]);
 });
 
 check("failed re-admission creates no resource owner", () => {

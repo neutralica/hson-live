@@ -47,7 +47,7 @@ export async function parts_member_cases() {
 
   const watched: unknown[] = [], fed: unknown[] = [];
   const unwatch = member.watch(value => watched.push(value));
-  const unfeed = member.feed(event => fed.push(event.value));
+  const unfeed = member.feed(event => fed.push("next" in event.op ? event.op.next : undefined));
   for (const attempt of [() => member.delete(), () => member.replace(heading),
     () => parts.at([]).object.setKey("heading", replacement),
     () => member.at(["document"]).set(replacement.document)]) {
@@ -56,7 +56,7 @@ export async function parts_member_cases() {
     assert.deepEqual(map.capture(), before);
     assert.deepEqual(enumerate_livemap_issued_quids(aggregate.identityEpoch().issued()), issued);
   }
-  assert.deepEqual(watched, []); assert.deepEqual(fed, []); assert.equal(commits, 0);
+  assert.deepEqual(watched, [heading]); assert.deepEqual(fed, []); assert.equal(commits, 0);
   unwatch(); unfeed(); stopCommits();
 
   const replaySource = hsonLiveMap.create(definitions);
@@ -233,7 +233,7 @@ export async function parts_member_echo_cases() {
     await assert.rejects(locus.parts.components.at([]).object.setKey("heading", replacement), /Immutable Part/);
     await locus.parts.components.at([]).object.setKey("expanded", replacement);
     await until(() => parts.at(["expanded"]).snap() !== undefined);
-    assert.deepEqual(changes, []); stop();
+    assert.deepEqual(changes, [heading]); stop();
     assert.deepEqual(projectedMust.snap(), heading); assert.deepEqual(localMust.snap(), heading);
     assert.equal(projectedWrite(), Hson.document`<hson-part lib="components" at="heading"/>`);
     await session.update({ libraries: ["widgets"] });

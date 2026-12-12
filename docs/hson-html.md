@@ -146,10 +146,10 @@ The parser canonicalizes them:
 - Registered `hson:index` is routed to `$_meta`, not `$_attrs`, and is legal only on `_hson_ii`. Ordinary Transform input rejects `hson:quid`; local LiveTree realization handles runtime identity separately. Unknown `hson:*` names reject.
 - Private transit names are rejected at public ingress and never enter the canonical graph.
 - Every `data-*` attribute is routed to `$_attrs` as application data, including the literal name `data--attrmap`.
-- other attribute whitespace is normalized.
-- empty values and values equal to the attribute name are treated as presence attributes and stored canonically.
+- Quoted attribute strings preserve decoded whitespace and empty values. Literal CR and CRLF use the HTML input newline rule. Character references can encode exact tabs, LF and CR.
+- A bare ordinary attribute is stored as its canonical attribute name. Existing DOM Elements retain the empty-value presence interpretation because the source spelling is unavailable.
 
-As a result, attribute presence is preserved more reliably than exact source value spelling. Attribute order is not semantically significant after parsing.
+Untrusted ingress may remove disallowed attributes and amend link relationships for safety. Attribute order is not semantically significant after parsing.
 
 Raw HTML-string duplicates are resolved while their original names are still visible. Names compare case-insensitively. Ordinary attributes use last-wins values and retain the position and spelling of their first occurrence. Repeated `class` declarations merge tokens in encounter order and remove repeated tokens. Duplicate registered or candidate `hson:*` metadata, namespace declarations, XML-context attributes and expanded names reject. An existing `Element` has already lost raw duplicate tokens and therefore begins at the post-token semantic boundary.
 

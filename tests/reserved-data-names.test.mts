@@ -133,7 +133,7 @@ await check("Library addition and mutation publish no partial state or identity"
   }
   assert.deepEqual(capture_semantic_state(owner), before);
   assert.equal(owner.identityEpoch().issued(), issued);
-  assert.equal(map.rev, 0); assert.equal(publications, 0); assert.equal(watches, 0);
+  assert.equal(map.rev, 0); assert.equal(publications, 0); assert.equal(watches, 1);
 });
 
 await check("D2 direct Part Data rejects before writing; source validation stays at composition", () => {

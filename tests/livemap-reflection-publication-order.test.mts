@@ -31,21 +31,22 @@ function check(name: string, run: () => void): void {
   process.stdout.write(`ok ${checks} - ${name}\n`);
 }
 
-check("a watch added during watch dispatch starts with the next commit", () => {
+check("a watch added during dispatch reads once immediately and observes later commits", () => {
   const map = element(`<main/>`);
   const seen: string[] = [];
   let added = false;
   map.at([]).watch(() => {
     seen.push("first");
-    if (!added) {
+    if (map.rev > 0 && !added) {
       added = true;
       map.at([]).watch(() => seen.push("late"));
     }
   });
-  map.document.attrs.set(path(), "one", true);
   assert.deepEqual(seen, ["first"]);
-  map.document.attrs.set(path(), "two", true);
+  map.document.attrs.set(path(), "one", true);
   assert.deepEqual(seen, ["first", "first", "late"]);
+  map.document.attrs.set(path(), "two", true);
+  assert.deepEqual(seen, ["first", "first", "late", "first", "late"]);
 });
 
 check("an observer added during observer dispatch starts with the next commit", () => {
@@ -68,8 +69,8 @@ check("an observer added during observer dispatch starts with the next commit", 
 check("multiple throwing watches all execute without escaping acceptance", () => {
   const map = element(`<main/>`);
   const order: string[] = [];
-  map.at([]).watch(() => { order.push("watch-1"); throw new Error("first watch"); });
-  map.at([]).watch(() => { order.push("watch-2"); throw new Error("second watch"); });
+  map.at([]).watch(() => { if (map.rev) { order.push("watch-1"); throw new Error("first watch"); } });
+  map.at([]).watch(() => { if (map.rev) { order.push("watch-2"); throw new Error("second watch"); } });
   map.commits.observe(() => order.push("observer"));
   assert.equal(map.document.attrs.set(path(), "title", "next").changed, true);
   assert.deepEqual(order, ["watch-1", "watch-2", "observer"]);
@@ -87,7 +88,7 @@ check("multiple ordinary observer failures are isolated from the caller", () => 
 
 check("watch and observer failures remain isolated after acceptance", () => {
   const map = element(`<main/>`);
-  map.at([]).watch(() => { throw new Error("watch failure"); });
+  map.at([]).watch(() => { if (map.rev) throw new Error("watch failure"); });
   map.commits.observe(() => { throw new Error("observer failure"); });
   assert.equal(map.document.attrs.set(path(), "title", "next").changed, true);
   assert.equal(map.rev, 1);
@@ -100,7 +101,7 @@ check("data maps deliver watches before ordinary commit observers", () => {
   state.at(["value"]).watch((value) => order.push(`watch:${String(value)}:${map.rev}`));
   map.commits.observe(() => order.push(`observer:${map.rev}`));
   state.at(["value"]).set(1);
-  assert.deepEqual(order, ["watch:1:1", "observer:1"]);
+  assert.deepEqual(order, ["watch:0:0", "watch:1:1", "observer:1"]);
 });
 
 assert.equal(checks, 6);

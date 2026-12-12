@@ -128,7 +128,7 @@ check("map restore refreshes existing document locations and watchers", () => {
   assert.equal((document_hson_value(location.hson()) as HsonNode).$_attrs?.id, "after");
   map.restore(snapshot);
   assert.equal((document_hson_value(location.hson()) as HsonNode).$_attrs?.id, "before");
-  assert.deepEqual(seen, ['<item id="after"></item>', '<item id="before"></item>']);
+  assert.deepEqual(seen, ['<item id="before"></item>', '<item id="after"></item>', '<item id="before"></item>']);
 });
 
 check("local identity acquisition does not publish document watch events", () => {
@@ -137,7 +137,7 @@ check("local identity acquisition does not publish document watch events", () =>
   let events = 0;
   page.at([1, 0, 0]).watch(() => { events += 1; });
   acquire_document_identity(page.document, { kind: "path", path: [0, 0, 1, 0, 0, 0, 0] });
-  assert.equal(events, 0);
+  assert.equal(events, 1);
 });
 
 check("malformed logical paths reject and coordinate inspection is frozen", () => {

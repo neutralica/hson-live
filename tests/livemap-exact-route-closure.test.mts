@@ -113,12 +113,12 @@ check("null-prototype input remains exact", () => {
   const source = registry(input); const target = registry('{}');
   target.restore(source.capture()); same(source, target);
 });
-check("feed values are detached while canonical order remains exact", () => {
+check("watch values are detached while canonical order remains exact", () => {
   const map = registry('{"value":{}}');
   let observed: unknown;
-  map.data.must("state").at(["value"]).feed((event) => {
-    observed = event.value;
-    (event.value as Record<string, unknown>).tail = 99;
+  map.data.must("state").at(["value"]).watch((value) => {
+    observed = value;
+    (value as Record<string, unknown>).tail = 99;
   });
   map.data.must("state").at(["value"]).replace({ "10": 10, "2": 2, "1": 1, tail: -0 });
   assert.deepEqual(Object.keys(observed as object), ["1", "2", "10", "tail"]);

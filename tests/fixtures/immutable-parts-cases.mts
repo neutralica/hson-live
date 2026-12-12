@@ -42,7 +42,7 @@ function rejection(map: ReturnType<typeof fixture> | ReturnType<typeof snapshotF
   assert.equal(authority.telemetry().acceptedTransitions, stats.acceptedTransitions);
   assert.equal(authority.telemetry().aggregatePublications, stats.aggregatePublications);
   assert.deepEqual(map.doc.page.root(), occurrence); assert.equal(map.doc.page.css.snapshot(), css);
-  assert.equal(publications, 0);
+  assert.equal(publications, 1);
 }
 
 export async function immutable_part_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {

@@ -416,16 +416,16 @@ check("realization-owned resource kinds are isolated across equal-valued claims"
   const leftTree = runtimeTree(left, node("main", SAME_QUID));
   const rightTree = runtimeTree(right, node("main", SAME_QUID));
   const calls = { left: 0, right: 0 };
-  for (const kind of ["listener", "binding", "tree-event", "resize-observer", "other"] as const) {
+  for (const kind of ["listener", "tree-event", "resize-observer", "other"] as const) {
     _own_livetree_runtime_test_disposable(left, SAME_QUID, () => { calls.left += 1; }, kind);
     _own_livetree_runtime_test_disposable(right, SAME_QUID, () => { calls.right += 1; }, kind);
   }
-  assert.equal(_livetree_runtime_test_resource_counts(left, SAME_QUID).total, 5);
+  assert.equal(_livetree_runtime_test_resource_counts(left, SAME_QUID).total, 4);
   leftTree.remove();
-  assert.deepEqual(calls, { left: 5, right: 0 });
-  assert.equal(_livetree_runtime_test_resource_counts(right, SAME_QUID).total, 5);
+  assert.deepEqual(calls, { left: 4, right: 0 });
+  assert.equal(_livetree_runtime_test_resource_counts(right, SAME_QUID).total, 4);
   rightTree.remove();
-  assert.deepEqual(calls, { left: 5, right: 5 });
+  assert.deepEqual(calls, { left: 4, right: 4 });
 });
 
 check("one runtime supports many LiveTrees and ordinary QUID selectors in one Document", () => {

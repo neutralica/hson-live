@@ -36,12 +36,6 @@ function namespace_scope(attributes: Record<string, string>, inherited: XmlScope
   return { defaultUri, prefixes };
 }
 
-function ordinary_html_attr(name: string, scope: XmlScope): boolean {
-  if (name.toLowerCase() === "style" || name === "xmlns" || name.startsWith("xmlns:")) return false;
-  const colon = name.indexOf(":");
-  return colon < 0 || !scope.prefixes.has(name.slice(0, colon));
-}
-
 /** Extract canonical RAWTEXT string leaves without merging their boundaries. */
 function raw_text_values(nodes: readonly (HsonNode | Primitive)[]): string[] {
   const content = nodes.length === 1 && is_Node(nodes[0]) && nodes[0].$_tag === ELEM_TAG
@@ -81,7 +75,8 @@ export function escape_attr(v: string): string {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll(`"`, "&quot;")
-    .replaceAll("'", "&apos;");
+    .replaceAll("'", "&apos;")
+    .replaceAll("\t", "&#9;").replaceAll("\n", "&#10;").replaceAll("\r", "&#13;");
 }
 
 /**
@@ -251,22 +246,11 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
   const declaredUri = colon < 0 ? attrs.xmlns : scope.prefixes.get(tag.slice(0, colon));
   const svg = !member && (inheritedSvg || tag.toLowerCase() === "svg" || declaredUri === SVG_NS);
   const childSvg = svg && tag.toLowerCase() !== "foreignobject";
-  const xmlNames = svg || colon >= 0
-    || (scope.defaultUri !== "" && scope.defaultUri !== HTML_NS && scope.defaultUri !== SVG_NS);
   for (const k of Object.keys(attrs).sort()) {
     const value = attrs[k];
-    if (!svg && k.toLowerCase() !== "style" && value === k) {
+    if (!svg && k === k.toLowerCase() && k !== "style" && value === k) {
       openAttrs += ` ${k}`;
       continue;
-    }
-    if (!xmlNames && ordinary_html_attr(k, scope)) {
-      if (value === "") {
-        // Explicit empty HTML attributes denote presence on ingress. A space
-        // goes through ordinary value normalization to the exact empty string.
-        // Its reference spelling also survives the lexical class token pass.
-        openAttrs += ` ${k}="&#32;"`;
-        continue;
-      }
     }
     openAttrs += ` ${k}="${escape_attr(value)}"`;
   }

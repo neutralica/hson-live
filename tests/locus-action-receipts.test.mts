@@ -256,7 +256,7 @@ test("disposing from an expiry cancellation leaves no terminal or bytes behind",
     expectSuccess(await client.submit("first"), "executed", 1);
     onCancel = () => locus.actionRequests.dispose();
     now = 100;
-    expectRejected(await client.submit("later"), "LOCUS_ACTION_DEDUPE_STORE_UNAVAILABLE");
+    expectSuccess(await client.submit("later"), "executed", 2);
     await expectState(client, "later", "unknown");
     const result = locus.actionRequests.debug();
     assert.equal(result.disposed, true);

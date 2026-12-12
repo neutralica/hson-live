@@ -459,7 +459,7 @@ async function checkAcceptance() {
     let commits = 0, watches = 0;
     const off = map.commits.observe(() => commits++), unwatch = map.parts.components.x.watch(() => watches++);
     const authored = map.parts.components.x.write();
-    assert.equal(commits, 0); assert.equal(watches, 0);
+    assert.equal(commits, 0); assert.equal(watches, 1);
     assert.deepEqual(capture_semantic_state(owner), before);
     assert.deepEqual(enumerate_livemap_issued_quids(owner.identityEpoch().issued()), issued);
     const bad = map.parts.components.x.write({ content: '<i @000000001/>' });
@@ -468,7 +468,7 @@ async function checkAcceptance() {
     assert.deepEqual(enumerate_livemap_issued_quids(owner.identityEpoch().issued()), issued);
     assert.throws(() => map.admit({ absent: { document: authored } }), /exactly one/);
     assert.deepEqual(capture_semantic_state(owner), before);
-    assert.equal(commits, 0); assert.equal(watches, 0);
+    assert.equal(commits, 0); assert.equal(watches, 1);
     assert.deepEqual(enumerate_livemap_issued_quids(owner.identityEpoch().issued()), issued);
     map.admit({ present: { document: map.parts.components.x.write({ content: '<b @:inside "Body"/>' }) } });
     assert.match(map.doc.must('present').hson(), /"Body"/);

@@ -41,7 +41,6 @@ import { AppendableLiveBranch, LiveFormApi, LiveTreeApi } from "../../types/live
 import { make_canvas_api } from "./managers/canvas/make-canvas-api.js";
 import { CanvasApi } from "./managers/canvas/canvas.types.js";
 import { create_async_livetree_internal, type AsyncLiveTree } from "./async-livetree.js";
-import { LiveTreeBindApi, make_livetree_bind_api } from "./methods/livetree.bind.js";
 import { assert_livetree_node_active, is_livetree_node_disposed } from "./livetree-state.js";
 import { index_subtree_ownership } from "./lifecycle/graph-ownership.js";
 import {
@@ -223,7 +222,6 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
   /* canvas-specific namespace */
   declare private canvasApi?: CanvasApi<this>;
   /* liveMap binding handle */
-  declare private bindApiInternal?: LiveTreeBindApi<this>;
   declare private asyncApiInternal?: AsyncLiveTree<this>;
   declare private findApiInternal?: FindWithById;
   declare private findAllApiInternal?: FindMany;
@@ -618,15 +616,6 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
     );
   }
 
-
-  public get bind(): LiveTreeBindApi<this> {
-    this.assertActive("bind");
-    return this.bindApiInternal ??= guard_api_surface(
-      make_livetree_bind_api(this),
-      () => this.assertActive("bind"),
-      this,
-    );
-  }
 
   /** Enter explicit Promise-settled exact document authoring. */
   public get async(): AsyncLiveTree<this> {

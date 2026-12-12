@@ -242,7 +242,7 @@ export async function livemap_setter_exact_order_cases(check: Check): Promise<vo
       assert.deepEqual(capture_semantic_state(owner), before);
       assert.equal(owner.identityEpoch().current(), epoch); assert.equal(owner.identityEpoch().issued(), issued);
       assert.equal(dataIdentity.active, true); assert.equal(documentIdentity.active, true);
-      assert.equal(map.rev, 0); assert.equal(commits, 0); assert.equal(watches, 0);
+      assert.equal(map.rev, 0); assert.equal(commits, 0); assert.equal(watches, 1);
     }
     assert.equal(hooks, 0);
   });

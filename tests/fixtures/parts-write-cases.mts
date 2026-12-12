@@ -117,7 +117,7 @@ export async function parts_write_cases() {
   assert.equal(parts.heading.write(recursive), parts.heading.write({ content: "outer" }));
   assert.deepEqual(capture_semantic_state(authority), before);
   assert.deepEqual(enumerate_livemap_issued_quids(authority.identityEpoch().issued()), issued);
-  assert.equal(commits, 0); assert.equal(watches, 0); off(); unwatch();
+  assert.equal(commits, 0); assert.equal(watches, 1); off(); unwatch();
 
   for (const location of [parts, parts.at([]), parts.heading.at(["document"]),
     map.data.ordinary, map.data.ordinary.at(["heading"])]) {

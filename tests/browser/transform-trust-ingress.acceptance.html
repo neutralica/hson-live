@@ -42,7 +42,7 @@ try {
     // Native HTML parsing supplies a third, already-decoded attribute oracle.
     const template = document.createElement('template');
     template.innerHTML = fixture.source;
-    if (template.content.children.length === 1) same(hson.fromTrustedHtml(template.content.firstElementChild).toNode(), fixture.graph, `native ${fixture.id}`);
+    if (template.content.children.length === 1) same(hson.fromTrustedHtml(template.content.firstElementChild).toNode(), fixture.nativeGraph ?? fixture.graph, `native ${fixture.id}`);
   }
   for (const input of invalidHtmlQuotingFixtures) {
     rejects(() => hson.fromTrustedHtml(input), `invalid HTML value: ${input}`);

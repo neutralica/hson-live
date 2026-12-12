@@ -71,7 +71,7 @@ await check("Data observer attempts cannot change later observers, returned comm
   map.commits.observe(commit => { publications.push(commit); });
   const returned = state.at(["items"]).set(accepted);
   assert.equal(publications.length, 1);
-  assert.equal(watches, 1);
+  assert.equal(watches, 2);
   assert.equal(map.rev, 1);
   assert.equal(returned.prevRev, 0);
   assert.equal(returned.rev, 1);
@@ -194,7 +194,7 @@ for (const route of ["insert", "replace", "attrs"] as const) await check(`Docume
     assert.equal(map.rev, 1);
     assert.equal(publications, 1);
     assert.equal(documentPublications, 1);
-    assert.equal(watches, 1);
+    assert.equal(watches, 2);
     const canonical = page.root(), hson = page.hson(), retained = structuredClone(returned);
     assert.match(page.snap(), /admitted/);
     assert.doesNotMatch(page.snap(), /corrupted/);

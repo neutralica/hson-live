@@ -28,9 +28,13 @@ function sanitizer_for_window(target: Window): DOMPurify {
   const existing = SANITIZERS.get(target);
   if (existing) return existing;
   const sanitizer = createDOMPurify(target as unknown as WindowLike);
-  sanitizer.addHook("uponSanitizeAttribute", (_element, event) => {
+  sanitizer.addHook("uponSanitizeAttribute", (element, event) => {
     // Source admission has already validated these internal attributes.
     if (event.attrName.startsWith(HSON_META_TRANSIT_PREFIX)) event.forceKeepAttr = true;
+    // Validate the actual string. DOMPurify otherwise trims before this hook.
+    // The normal unsafe-value, attribute-name and URI checks still run.
+    const original = element.getAttribute(event.attrName);
+    if (original !== null) event.attrValue = original;
   });
   SANITIZERS.set(target, sanitizer);
   return sanitizer;

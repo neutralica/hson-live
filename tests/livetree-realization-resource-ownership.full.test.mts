@@ -185,7 +185,7 @@ await check("exact-subject terminal draining reaches a fixed point after isolate
 
   own_disposable_for_subject(node, () => {
     calls.initial += 1;
-    own_disposable_for_subject(node, () => { calls.reentrant += 1; }, "binding", runtime);
+    own_disposable_for_subject(node, () => { calls.reentrant += 1; }, "resize-observer", runtime);
   }, "listener", runtime);
   own_disposable_for_subject(node, () => {
     calls.throwing += 1;
@@ -206,7 +206,6 @@ await check("exact-subject terminal draining reaches a fixed point after isolate
   assert.equal(warnings.length, 1);
   assert.deepEqual(lifecycle_resource_counts_for_subject(node, runtime), {
     total: 0,
-    binding: 0,
     listener: 0,
     treeEvent: 0,
     resizeObserver: 0,

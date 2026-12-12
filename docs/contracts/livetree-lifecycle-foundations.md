@@ -44,10 +44,6 @@ artifact, identity generation, or second identifier is introduced.
 Patch 3 makes the lifecycle registry the canonical owner of continuing runtime
 resources created for an exact LiveTree realization subject:
 
-- LiveMap bindings are registered as one logical owned resource. Manual
-  unsubscribe unregisters that ownership and is idempotent. Detach keeps the
-  subscription active; terminal removal unsubscribes before identity is
-  destroyed.
 - Element, document, and window listeners are registered individually. Native
   removal, manual `off()`, `once`, target cleanup, and terminal cleanup all use
   the same exact disposer and unregister the same ownership record.
@@ -65,8 +61,7 @@ Resource audit decisions:
   stylesheet flush. It does not retain or call a LiveTree. QUID cleanup removes
   the disposed tree's rules before that flush runs, and manager reset/sync paths
   cancel pending work.
-- LiveMap feeds, links, stores, and Locus transport subscriptions that are
-  not created on behalf of a LiveTree remain explicitly manual and are owned by
-  their map, link, store, or host session.
+- LiveMap feeds and watches have explicit subscription lifetimes. Each
+  registration returns its own disposer.
 - No LiveTree-owned intervals, timeouts, AbortControllers, WebSockets, or
   library-owned animation controllers are currently created.

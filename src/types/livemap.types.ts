@@ -1427,13 +1427,12 @@ export type LiveMapLibraryPathHandle<
   TProposal
 >;
 
-/** A library-local data change carried by the ordinary map commit stream. */
+/** Matched Data operations and their full accepted map commit. */
 export type LiveMapLibraryFeedEvent<TLibrary extends string = string> = Readonly<{
   op: LiveMapDataOp;
   ops: readonly LiveMapDataOp[];
   path: LivePath;
-  value: DataValueRead | undefined;
-  commit: LiveMapCommit<TLibrary, LiveMapDataOp>;
+  commit: LiveMapCommit<TLibrary>;
 }>;
 
 type LiveMapLibraryPathHandleBase<
@@ -1453,7 +1452,8 @@ type LiveMapLibraryPathHandleBase<
   replace: LiveMapProposalCommand<LiveMapWriteValue<TProposal>, LiveMapCommit<TLibrary, LiveMapDataOp>>;
   delete: () => LiveMapCommit<TLibrary, LiveMapDataOp>;
   update: LiveMapProposalUpdate<TRead, LiveMapSetValue<TProposal>, LiveMapCommit<TLibrary, LiveMapDataOp>>;
-  feed: (listener: (event: LiveMapLibraryFeedEvent<TLibrary>) => void) => LiveMapDisposer;
+  /** Observe matching accepted edits from this coordinate. Subscription starts silent. */
+  feed: (listener: (event: LiveMapLibraryFeedEvent) => void) => LiveMapDisposer;
   watch: (listener: (next: TRead) => void) => LiveMapDisposer;
   /** Observe the current runtime endpoint category. This is not permanent proof. */
   kind: () => LiveMapPathKind;
@@ -2293,13 +2293,11 @@ export type LiveMapCommitObserverApi<TOp extends LiveMapObservedOp = LiveMapObse
  * Event delivered to a feed listener.
  *
  * `op` is the first matching op for compatibility. `ops` contains all matching
- * ops from the commit. `path` is the subscriber's path. `value` is the current
- * data value at the subscriber's path after the commit has been applied.
+ * ops from the commit. `path` is the subscriber's path.
  */
 export type LiveMapFeedEvent = Readonly<{
   op: LiveMapDataOp;
   path: LivePath;
-  value: JsonValue | undefined;
   ops: readonly LiveMapDataOp[];
   commit: LiveMapCoreCommit<LiveMapDataOp>;
 }>;
@@ -2307,7 +2305,7 @@ export type LiveMapFeedEvent = Readonly<{
 /** Listener called when a feed receives an overlapping operation. */
 export type LiveMapFeedListener = (event: LiveMapFeedEvent) => void;
 
-/** Idempotent cleanup function returned by subscriptions and future bindings. */
+/** Idempotent cleanup function returned by subscriptions. */
 export type LiveMapDisposer = () => void;
 
 export type LiveMapStoreEqual<TValue> = (next: TValue, prev: TValue) => boolean;

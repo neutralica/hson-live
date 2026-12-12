@@ -11,7 +11,6 @@ import {
 } from "../../../../core/hson-metadata.js";
 import { HsonAttrs, HsonMeta } from "../../../../core/types.js";
 import { define_materialized_property } from "../../../../core/projected-value-materialization.js";
-import { normalize_attr_ws } from "../attrs-utils/normalize_attrs_ws.js";
 import {
   decode_ordinary_attr_transit_name,
   is_ordinary_attr_transit_name,
@@ -24,10 +23,6 @@ import { _throw_transform_err } from "../sys-utils/throw-transform-err.utils.js"
 import { is_valid_hson_attribute_name } from "../../../../core/hson-name.js";
 
 import { SVG_NS, type MarkupElement } from "../../parsers/html-markup.js";
-
-const isPresenceAttr = (key: string, name: string, value: string): boolean => {
-  return value === "" || value === name || value === key;
-};
 
 /**
  * Extract Hson-facing attributes from a live DOM `Element`.
@@ -48,11 +43,8 @@ const isPresenceAttr = (key: string, name: string, value: string): boolean => {
  * - Lowercases HTML attribute names for stable HTML/Hson behavior.
  * - For SVG, maps `xlink:href` → `href` only if `href` is not already present,
  *   so downstream code can treat links uniformly.
- * - Canonicalizes boolean/presence flags so `disabled`, `disabled=""`, and
- *   `disabled="disabled"` become `disabled="disabled"` in `attrs`; SVG presence
- *   attributes preserve the SVG key spelling.
- * - Normalizes other attribute values with `normalize_attr_ws` to collapse
- *   whitespace (but does not apply this to `style`, which is parsed separately).
+ * - Interprets empty ordinary attributes on existing HTML Elements as presence.
+ * - Preserves decoded string values from HTML source, including explicit empty values.
  *
  * @param el - The DOM element to read attributes from.
  * @returns Parsed ordinary attributes plus optional structural metadata and a
@@ -77,6 +69,7 @@ export function parse_html_attrs(
   let meta: HsonMeta | undefined;
   let quid: string | undefined;
   const svg = options.svg === true;
+  const fromSource = options.allowOrdinaryTransit === true;
   const admittedKeys = new Set<string>();
 
   // walk all DOM attributes verbatim
@@ -214,7 +207,7 @@ export function parse_html_attrs(
     }
     admittedKeys.add(key);
 
-    define_materialized_property(attrs, key, options.xmlNames || namespaceAttribute || a.namespaceURI ? v : isPresenceAttr(key, name, v) ? key : normalize_attr_ws(v));
+    define_materialized_property(attrs, key, !fromSource && !options.xmlNames && !namespaceAttribute && !a.namespaceURI && v === "" ? key : v);
   }
 
   return {

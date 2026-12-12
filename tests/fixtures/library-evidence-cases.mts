@@ -198,7 +198,7 @@ async function retained_data_write_cases() {
       assert.throws(write, /another map authority/i);
       assert.deepEqual(retiredMap.capture(), before);
       assert.equal(commits, 0);
-      assert.equal(notifications, 0);
+      assert.equal(notifications, 1);
     }
   } finally { stopWatch(); stopCommits(); }
 }
@@ -216,7 +216,7 @@ async function reentrant_collection_planning_cases() {
   type Scenario = Readonly<{
     name: string; seed: JsonValue; collection: "array" | "object"; inner: Operation;
     outer: Operation; capture: object; final: JsonValue; changes: number;
-    reject?: RegExp; path?: "numbers";
+    reject?: RegExp; path?: "numbers"; netEqual?: true;
   }>;
   const scenarios: readonly Scenario[] = [
     { name: "removeAll keeps the reentrant append", seed: [one], collection: "array", inner: ["push", two],
@@ -232,13 +232,13 @@ async function reentrant_collection_planning_cases() {
     { name: "negative replace addresses the new last item", seed: [one], collection: "array", inner: ["push", two],
       outer: ["replace", -1], capture: three, final: [one, three], changes: 2 },
     { name: "removeValue matches a freshly added item", seed: [one], collection: "array", inner: ["push", two],
-      outer: ["removeValue"], capture: two, final: [one], changes: 2 },
+      outer: ["removeValue"], capture: two, final: [one], changes: 2, netEqual: true },
     { name: "removeAll with no matching item stays a no-op", seed: [one], collection: "array", inner: ["push", two],
       outer: ["removeAll"], capture: three, final: [one, two], changes: 1 },
     { name: "push appends after the inner append", seed: [one], collection: "array", inner: ["push", two],
       outer: ["push"], capture: three, final: [one, two, three], changes: 2 },
     { name: "deleteMany removes a key added during key-list capture", seed: { a: 1 }, collection: "object", inner: ["setKey", "b", 2],
-      outer: ["deleteMany"], capture: ["b"], final: { a: 1 }, changes: 2 },
+      outer: ["deleteMany"], capture: ["b"], final: { a: 1 }, changes: 2, netEqual: true },
     { name: "setMany keeps the inner member and exact order", seed: { a: 1 }, collection: "object", inner: ["setKey", "middle", 2],
       outer: ["setMany"], capture: { tail: -0 }, final: { a: 1, middle: 2, tail: -0 }, changes: 2 },
     { name: "setKey rejects after an incompatible replacement", seed: { a: 1 }, collection: "object", inner: ["replace", [two]],
@@ -287,7 +287,8 @@ async function reentrant_collection_planning_cases() {
           const expectedTransitions = staged ? Number(reject === undefined) : changes;
           assert.equal(authority.rev, before.rev + expectedTransitions, name);
           assert.equal(operations.length, expectedTransitions, name);
-          assert.equal(watched.length, expectedTransitions, name);
+          const expectedStateChanges = staged && scenario.netEqual ? 0 : expectedTransitions;
+          assert.equal(watched.length, expectedStateChanges + 1, name);
           assert.equal(feeds, expectedTransitions, name);
           if (expectedTransitions === 0) assert.deepEqual(map.capture(), before.graph, name);
           else assert.deepEqual(watched.at(-1), final, name);
@@ -477,7 +478,7 @@ export async function library_evidence_cases() {
   value.delete();
   assert.equal(array.snap(), undefined);
   assert.equal(array.present(), undefined);
-  assert.deepEqual(watched, [undefined, undefined]);
+  assert.deepEqual(watched, [[1], undefined]);
   assert.deepEqual(descendants, watched);
   state.at([]).object.setKey("value", [3]);
   assert.deepEqual(array.snap(), [3]);
@@ -507,7 +508,7 @@ export async function library_evidence_cases() {
   assert.equal(parent.snap(), undefined);
   assert.equal(object.snap(), undefined);
   assert.equal(parent.at(["value"]).snap(), undefined);
-  assert.deepEqual(objectValues, [undefined, undefined]);
+  assert.deepEqual(objectValues, [{ count: 1 }, undefined]);
   stopObject();
 
   const roots = map.data.must("array").at([]);
@@ -575,7 +576,7 @@ export async function library_evidence_cases() {
     await locus.data.must("state").at([]).asObject()!.object.setKey("value", [2]);
     assert.deepEqual(checked.snap(), [2]);
     assert.deepEqual(retainedRead!.snap(), [2]);
-    assert.deepEqual(watched, [undefined, undefined, [2]]);
+    assert.deepEqual(watched, [[1], undefined, [2]]);
     stop();
     let expired: (() => void) | undefined;
     await locus.stage(writer => { const path = writer.data.must("state").at(["value"]).asArray(); expired = () => path.array.clear(); });
@@ -609,7 +610,7 @@ export async function echo_refinement_cases() {
     await locus.data.must("state").at(["value"]).delete();
     await until(() => state.at(["value"]).kind() === "missing");
     assert.equal(array.snap(), undefined);
-    assert.deepEqual(watched, [undefined, undefined]);
+    assert.deepEqual(watched, [[1], undefined]);
     stop();
     const local = ui.at(["value"]), object = local.asObject()!;
     local.replace([1]);
@@ -625,13 +626,13 @@ export async function echo_refinement_cases() {
         assert.throws(write, /object|refinement/);
         assert.deepEqual({ rev: ui.rev, hson: ui.hson(), state: ui.snap() }, before);
         assert.equal(commits, 0);
-        assert.equal(notifications, 0);
+        assert.equal(notifications, 1);
       }
       local.replace({ n: 3 });
       object.set({ n: 4 });
       assert.deepEqual(local.snap(), { n: 4 });
       assert.equal(commits, 2);
-      assert.equal(notifications, 2);
+      assert.equal(notifications, 3);
 
       local.replace([{ n: 1 }]);
       const localArray = local.asArray()!;
@@ -643,7 +644,7 @@ export async function echo_refinement_cases() {
       assert.equal(captures, 1);
       assert.deepEqual(local.snap(), [{ n: 2 }]);
       assert.equal(commits, 5);
-      assert.equal(notifications, 5);
+      assert.equal(notifications, 6);
     } finally { stopFeed(); stopWatch(); }
   } finally { echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); }
 }

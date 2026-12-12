@@ -13,7 +13,7 @@ export const arr = (...content: HsonNode[]): HsonNode => ({
 
 type SourceFixture = Readonly<{ id: string; source: string; graph: HsonNode }>;
 
-type HtmlQuotingFixture = SourceFixture & Readonly<{ quoted: string; untrusted: boolean }>;
+type HtmlQuotingFixture = SourceFixture & Readonly<{ quoted: string; untrusted: boolean; nativeGraph?: HsonNode }>;
 const attributed = (tag: string, attrs: HsonAttrs, ...content: HsonNode[]): HsonNode => ({
   ...named(tag, ...content), $_attrs: attrs,
 });
@@ -37,18 +37,20 @@ export const htmlQuotingFixtures: readonly HtmlQuotingFixture[] = [
   { id: "character references decode once", source: '<a href=https://example.test/a?x&#61;1&amp;y&#61;2 data-value=&amp;lt;&#x1F642;&#34;&#39;&#60;&#62; title=caf&eacute;></a>',
     quoted: '<a href="https://example.test/a?x&#61;1&amp;y&#61;2" data-value="&amp;lt;&#x1F642;&#34;&#39;&#60;&#62;" title="caf&eacute;"></a>',
     graph: root(elem(attributed('a', { href: 'https://example.test/a?x=1&y=2', 'data-value': '&lt;🙂"\'<>', title: 'café' }))), untrusted: true },
-  { id: "class normalization preserves character references", source: '<div class=caf&eacute;-&copy;-&#x96EA;-&amp;lt;></div>',
+  { id: "class character references decode once", source: '<div class=caf&eacute;-&copy;-&#x96EA;-&amp;lt;></div>',
     quoted: '<div class="caf&eacute;-&copy;-&#x96EA;-&amp;lt;"></div>',
     graph: root(elem(attributed('div', { class: 'café-©-雪-&lt;' }))), untrusted: true },
   { id: "bare ampersands and literal escape characters", source: String.raw`<div title=a&b data-value=literal\n></div>`,
     quoted: String.raw`<div title="a&b" data-value="literal\n"></div>`,
     graph: root(elem(attributed('div', { title: 'a&b', 'data-value': String.raw`literal\n` }))), untrusted: true },
-  { id: "valueless, empty and absent attributes keep the existing contract", source: `<div data-flag data-empty="" data-single='' data-value=ready></div>`,
+  { id: "valueless, empty and absent attributes remain distinct", source: `<div data-flag data-empty="" data-single='' data-value=ready></div>`,
     quoted: `<div data-flag data-empty="" data-single='' data-value="ready"></div>`,
-    graph: root(elem(attributed('div', { 'data-flag': 'data-flag', 'data-empty': 'data-empty', 'data-single': 'data-single', 'data-value': 'ready' }))), untrusted: true },
-  { id: "quoted whitespace keeps trusted ingress semantics", source: '<div data-space=" " data-value=ready></div>',
+    graph: root(elem(attributed('div', { 'data-flag': 'data-flag', 'data-empty': '', 'data-single': '', 'data-value': 'ready' }))),
+    nativeGraph: root(elem(attributed('div', { 'data-flag': 'data-flag', 'data-empty': 'data-empty', 'data-single': 'data-single', 'data-value': 'ready' }))),
+    untrusted: true },
+  { id: "quoted whitespace remains exact", source: '<div data-space=" " data-value=ready></div>',
     quoted: '<div data-space=" " data-value="ready"></div>',
-    graph: root(elem(attributed('div', { 'data-space': '', 'data-value': 'ready' }))), untrusted: false },
+    graph: root(elem(attributed('div', { 'data-space': ' ', 'data-value': 'ready' }))), untrusted: true },
   { id: "boolean attributes and a separated self-closing delimiter", source: '<input disabled data-value=ready />', quoted: '<input disabled data-value="ready" />',
     graph: root(elem(attributed('input', { disabled: 'disabled', 'data-value': 'ready' }))), untrusted: false },
   { id: "void elements and adjacent value slash", source: '<img alt=雪 src=pic.svg/><br class=break>', quoted: '<img alt="雪" src="pic.svg/"/><br class="break">',

@@ -101,11 +101,11 @@ for (const [name, write] of routes) {
       assert.deepEqual(map.capture(), before);
       assert.equal(map.rev, 0);
       assert.equal(publications, 0);
-      assert.equal(watches, 0);
+      assert.equal(watches, 1);
       state.at(["other"]).set(1);
       assert.equal(map.rev, 1);
       assert.equal(publications, 1);
-      assert.equal(watches, 1);
+      assert.equal(watches, 2);
       assert.equal(reads, 0);
     }
   });
@@ -148,7 +148,7 @@ await check("frozen Proxy arrays detach, publish the captured value and survive 
   if (operation.kind !== "set") throw new Error("Expected set operation.");
   assert.deepEqual(operation.prev, [[]]);
   assert.deepEqual(operation.next, [-0, 1]);
-  assert.deepEqual(watches, [[-0, 1]]);
+  assert.deepEqual(watches, [[[]], [-0, 1]]);
   assert.deepEqual(publications[0]!.operations, commit.operations);
   assert.deepEqual(state.snap(["items"]), operation.next);
   const capturedReflections = reflections;
@@ -157,7 +157,7 @@ await check("frozen Proxy arrays detach, publish the captured value and survive 
   state.at(["other"]).set(1);
   assert.deepEqual(state.snap(["items"]), [-0, 1]);
   assert.equal(map.rev, 2);
-  assert.equal(watches.length, 1);
+  assert.equal(watches.length, 2);
   assert.equal(gets, 0);
   assert.equal(reflections, capturedReflections);
 });
@@ -181,7 +181,7 @@ await check("changing valid Proxy descriptors are captured once for graph, schem
   if (operation.kind !== "set") throw new Error("Expected set operation.");
   assert.deepEqual(operation.next, [1]);
   assert.deepEqual(canonical(state), { items: [1], other: 0 });
-  assert.deepEqual(watches, [[1]]);
+  assert.deepEqual(watches, [[], [1]]);
   assert.equal(reads, 1);
   state.at(["other"]).set(1);
   assert.deepEqual(canonical(state), { items: [1], other: 1 });
@@ -254,7 +254,7 @@ await check("aggregate commands capture at enqueue time and late failures remain
   assert.deepEqual(map.capture(), before);
   assert.equal(map.rev, 1);
   assert.equal(publications, 0);
-  assert.equal(watches, 0);
+  assert.equal(watches, 1);
   state.at(["other"]).set(2);
   assert.deepEqual(state.snap(["items"]), [{ value: 1 }]);
   assert.equal(map.rev, 2);

@@ -175,16 +175,16 @@ check("ordinary duplicates are last-wins and case-equivalent in HTML", () => {
   }), true);
 });
 
-check("trusted HTML strings preserve special own attributes through parsing and normalization", () => {
+check("trusted HTML strings preserve exact values in special own attributes", () => {
   const root = trusted(
     '<main __proto__="  first   value  " constructor="ctor"><a __PROTO__="first" __proto__="" title="next"/></main>',
   );
   assert.deepEqual({ ...must_tag(root, "main").$_attrs }, {
-    ["__proto__"]: "first value",
+    ["__proto__"]: "  first   value  ",
     constructor: "ctor",
   });
   assert.deepEqual({ ...must_tag(root, "a").$_attrs }, {
-    ["__proto__"]: "__proto__",
+    ["__proto__"]: "",
     title: "next",
   });
   const sibling = trusted('<main><i __proto__="literal"/><b title="neighbor"/></main>');

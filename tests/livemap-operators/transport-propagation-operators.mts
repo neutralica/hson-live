@@ -101,12 +101,12 @@ export const transport_propagation_operators: readonly DeterministicLiveMapOpera
     map.data.must("state").at(["items"]).asArray()!.array.move(0, 1); assert.equal(kind, "move");
     return result("change", before, "move 0→1", witness(map), map.rev, 1, ["kind=move"]);
   }),
-  lifecycle_operator("propagation/detached-feed", "detach feed payload", "Listener mutation cannot alter canonical state.", "Feed receives an object value.", "change", () => {
+  lifecycle_operator("propagation/detached-watch", "detach watch value", "Listener mutation cannot alter canonical state.", "Watch receives an object value.", "change", () => {
     const map = registry(INITIAL); const before = witness(map);
-    map.data.must("state").at(["value"]).feed((event) => { (event.value as Record<string, JsonValue>)["10"] = 99; });
+    map.data.must("state").at(["value"]).watch((value) => { (value as Record<string, JsonValue>)["10"] = 99; });
     map.data.must("state").at(["value"]).replace(ORDERED);
     assert.equal((map.data.must("state").snap(["value"]) as Record<string, JsonValue>)["10"], 10);
-    return result("change", before, "detached feed", witness(map), map.rev, 1);
+    return result("change", before, "detached watch", witness(map), map.rev, 1);
   }),
   lifecycle_operator("transport/restore-silence", "restore without mutation commit", "Snapshot installation does not invent a mutation commit.", "Complete snapshot matches registry.", "change", () => {
     const source = changed(); const target = registry(INITIAL); const before = witness(target); let commits = 0;

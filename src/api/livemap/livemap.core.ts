@@ -392,7 +392,6 @@ function make_livemap_registry_engine(
       commit: LiveMapAggregateCommit;
       path: LivePath;
       operations: readonly LiveMapAggregateOperation[];
-      value: JsonValue | undefined;
     }>) => void;
   }>;
 
@@ -2331,7 +2330,6 @@ function make_livemap_registry_engine(
                   commit: acceptedCommit,
                   path: feed.path,
                   operations: Object.freeze(operations),
-                  value: aggregate_snap(feed.library, feed.path),
                 }));
               }, "feed");
               deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");

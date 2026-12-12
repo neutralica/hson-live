@@ -32,7 +32,6 @@ Lifecycle-managed resources may include:
 * LiveMap subscriptions;
 * feed listeners;
 * selected subscriptions;
-* LiveTree bindings;
 * DOM event listeners;
 * mutation or resize observers;
 * Canvas watchers;

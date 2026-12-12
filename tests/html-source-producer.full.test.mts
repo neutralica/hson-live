@@ -82,16 +82,20 @@ await check("the shared HTML/XML contract admits exact resource, context and lex
   }
 });
 
-await check("empty attribute strings and presence survive serializer-owned HTML", () => {
+await check("exact attribute strings and presence survive serializer-owned HTML", () => {
   for (const [format, input, expected] of htmlAttributeRoundTrips) {
     const source = format === "hson" ? hsonTransform.fromHson(input) : hsonTransform.fromTrustedHtml(input);
     same(source.toNode(), format === "hson" ? expected : root(expected), input);
     same(hsonTransform.fromTrustedHtml(source.toHtml().serialize()).toNode(), root(expected), input);
     if (format === "hson") {
+      same(hsonTransform.fromHson(source.toHson().serialize()).toNode(), expected, input);
       same(hsonTransform.fromJson(source.toJson().serialize()).toNode(), root(expected), input);
       same(hsonTransform.fromBinary(source.toBinary().serialize()).toNode(), expected, input);
     }
   }
+  const mixedCase = hsonTransform.fromHson('<button TITLE="TITLE" a:B="a:B"/>');
+  same(hsonTransform.fromTrustedHtml(mixedCase.toHtml().serialize()).toNode(),
+    root(elem({ ...named("button"), $_attrs: { title: "TITLE", "a:b": "a:B" } })));
 });
 
 await check("dangling HTML values and unsupported carriers still reject; Hson literals stay quoted", () => {
@@ -179,7 +183,7 @@ await check("HTML and RCDATA text boundaries and UTF-16 survive actual producer 
     same(hsonTransform.fromTrustedHtml(source).toNode(), root(completeValue), tag);
   }
   const markup = '<p title="  kept  " style="color:red">x</p>';
-  const expected = root(elem({ ...named("p", elem(str("x"))), $_attrs: { title: "kept", style: "color:red" } }));
+  const expected = root(elem({ ...named("p", elem(str("x"))), $_attrs: { title: "  kept  ", style: "color:red" } }));
   same(hsonTransform.fromTrustedHtml(markup).toNode(), expected);
 });
 

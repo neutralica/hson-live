@@ -284,7 +284,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
                 else assert.throws(() => hsonLiveMap.create(invalid as never), message);
                 assert.ok(injected > 0, "The late caller-controlled capture boundary must run.");
                 assert.deepEqual(map.capture(), before); assert.equal(map.rev, revision);
-                assert.equal(commits, 0); assert.equal(watches, 0);
+                assert.equal(commits, 0); assert.equal(watches, 1);
                 for (const name of ["earlier", "parts", "page"]) assert.throws(() => map.data.must(name));
                 const admitted = dynamic ? (map.admit(legitimate), map) : hsonLiveMap.create(legitimate);
                 const parts = admitted.parts.must("parts");
@@ -292,7 +292,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
                 assert.deepEqual(parts.snap(), { para: deckParts.para });
                 assert.equal(admitted.data.must("earlier").schema.get(), ANY_DATA);
                 assert.equal(admitted.doc.must("page").schema.get(), ANY_DOCUMENT);
-                assert.equal(commits, dynamic ? 1 : 0); assert.equal(watches, 0);
+                assert.equal(commits, dynamic ? 1 : 0); assert.equal(watches, 1);
               } finally { stop(); unwatch(); }
             } else {
               const ownership = route === "private Locus" ? "private" : "shared";
@@ -309,7 +309,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
                 else assert.throws(() => hsonLiveMap.locus.create(invalid as never), message);
                 assert.ok(injected > 0, "The late caller-controlled capture boundary must run.");
                 assert.deepEqual(locus.cut().libs, before); assert.equal(locus.rev, revision);
-                assert.equal(commits, 0); assert.equal(watches, 0);
+                assert.equal(commits, 0); assert.equal(watches, 1);
                 for (const name of ["earlier", "parts", "page"]) assert.throws(() => locus.data.must(name));
                 const valid = Object.fromEntries(Object.entries(legitimate).map(([name, definition]) => [name, { ...definition, access: ownership as "private" | "shared" }]));
                 const admitted = dynamic ? (await locus.admit(valid), locus) : hsonLiveMap.locus.create(valid);
@@ -319,7 +319,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
                   assert.deepEqual(parts.snap(), { para: deckParts.para });
                   assert.equal(admitted.data.must("earlier").schema.get(), ANY_DATA);
                   assert.equal(admitted.doc.must("page").schema.get(), ANY_DOCUMENT);
-                  assert.equal(commits, dynamic ? 1 : 0); assert.equal(watches, 0);
+                  assert.equal(commits, dynamic ? 1 : 0); assert.equal(watches, 1);
                 } finally { if (!dynamic) admitted.dispose(); }
               } finally { stop(); unwatch(); locus.dispose(); }
             }

@@ -8,7 +8,6 @@ import {
 import type { HsonNode } from "../../../core/types.js";
 
 export type LifecycleResourceKind =
-  | "binding"
   | "listener"
   | "tree-event"
   | "resize-observer"
@@ -16,7 +15,6 @@ export type LifecycleResourceKind =
 
 export type LifecycleResourceCounts = Readonly<{
   total: number;
-  binding: number;
   listener: number;
   treeEvent: number;
   resizeObserver: number;
@@ -86,7 +84,6 @@ export function lifecycle_resource_counts_for_subject(
 
   return Object.freeze({
     total: disposables_count_for_subject(owner, runtime),
-    binding: count("binding"),
     listener: count("listener"),
     treeEvent: count("tree-event"),
     resizeObserver: count("resize-observer"),
@@ -97,7 +94,6 @@ export function lifecycle_resource_counts_for_subject(
 function empty_resource_counts(): LifecycleResourceCounts {
   return Object.freeze({
     total: 0,
-    binding: 0,
     listener: 0,
     treeEvent: 0,
     resizeObserver: 0,

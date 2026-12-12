@@ -215,7 +215,7 @@ Parses trusted raw HTML. Use only for developer-authored or otherwise trusted ma
 - A supplied `Element` is the source root, not an `innerHTML` snapshot.
 - SVG markup is allowed on this path.
 
-Normalization is lossy: duplicate attributes may be collapsed, HTML casing normalized, and original quote symbols, whitespace, and lexical spelling cannot be recovered. Trusted Elements are parsed directly. String and Element inputs that represent the same element normalize to canonically equal graphs.
+HTML string ingress preserves decoded quoted attribute values, including empty strings and whitespace. Literal carriage returns and CRLF pairs in source become line feeds. Character references can represent exact tabs, line feeds, and carriage returns. Original quote characters, syntactic spacing, name casing, and duplicate declarations can be lost. Existing Elements are read directly. An empty ordinary attribute on an existing HTML Element is interpreted as presence because its original spelling is unavailable.
 
 For raw HTML strings, ordinary attribute names compare case-insensitively for duplicate detection; the last ordinary value wins. Duplicate `hson:*` metadata declarations reject.
 

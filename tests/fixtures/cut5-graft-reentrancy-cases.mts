@@ -9,8 +9,6 @@ import { collect_subtree_nodes } from '../../src/api/livetree/utils/subtree-trav
 import { set_livetree_quid_candidate_source_for_tests } from '../../src/api/livetree/quid/data-quid.ts';
 import { own_disposable_for_subject } from '../../src/api/livetree/managers/lifecycle-registry.ts';
 import { append_branches_atomic } from '../../src/api/livetree/methods/appends.ts';
-import { hsonLiveMap } from '../../src/api/livemap/livemap.facade.ts';
-import { Hson } from '../../src/index.ts';
 import type { HsonNode } from '../../src/core/types.ts';
 
 function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
@@ -29,7 +27,7 @@ function sameState(tree: LiveTree, before: ReturnType<typeof state>, history = b
 }
 let sequence = 0;
 
-const mutationKinds = ['append', 'atomic', 'factory', 'empty', 'detachContents', 'detach', 'remove', 'text', 'attrs', 'form', 'style', 'css', 'listener', 'binding', 'adoptRoots', 'descendant', 'ancestor', 'incoming', 'capability'] as const;
+const mutationKinds = ['append', 'atomic', 'factory', 'empty', 'detachContents', 'detach', 'remove', 'text', 'attrs', 'form', 'style', 'css', 'listener', 'adoptRoots', 'descendant', 'ancestor', 'incoming', 'capability'] as const;
 
 /** Also exercised in actual custom-element reactions below. */
 function mutationFamilyCase(kind: typeof mutationKinds[number], native: boolean): void {
@@ -38,7 +36,6 @@ function mutationFamilyCase(kind: typeof mutationKinds[number], native: boolean)
   const target = host.find.must.byTag('main'), independent = host.find.must.byTag('nav'), alias = new LiveTree(target);
   const existing = target.find.must.byTag('p'), inner = new LiveTree(node('aside')), other = new LiveTree(node('footer'));
   const source = new LiveTree(node('section', node('_hson_elem', node('b')))), cap = source.detachContents();
-  const bindingSource = hsonLiveMap.create({state: {json: {value: 1}, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>`}}).data.must('state').at(['value']);
   const factory = target.create, cachedAttrs = alias.attrs, cachedText = alias.text, cachedStyle = alias.style, cachedCss = alias.css;
   const runtime = runtime_for_tree(target), receiverNode = subject_for_tree(target), root = subject_for_tree(inner);
   const oldContent = receiverNode.$_content, oldDom = [...target.dom.el()!.childNodes];
@@ -54,7 +51,6 @@ function mutationFamilyCase(kind: typeof mutationKinds[number], native: boolean)
       empty: () => alias.empty(), detachContents: () => alias.detachContents(), detach: () => alias.detach(), remove: () => alias.remove(),
       text: () => cachedText.set('nested'), attrs: () => cachedAttrs.set('title', 'nested'), form: () => alias.form.setValue('nested'),
       style: () => cachedStyle.setMany({color: 'red'}), css: () => cachedCss.setMany({color: 'red'}), listener: () => alias.listen.onClick(() => {}),
-      binding: () => alias.bind.path(bindingSource, () => {}),
       adoptRoots: () => alias.adoptRoots(subject_for_tree(host)), descendant: () => existing.remove(), ancestor: () => host.empty(),
       incoming: () => outer.text.set('nested'), capability: () => cap.appendTo(alias),
     };

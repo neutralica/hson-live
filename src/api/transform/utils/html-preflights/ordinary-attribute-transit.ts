@@ -73,7 +73,7 @@ const XMLNS_NS = "http://www.w3.org/2000/xmlns/";
 const INITIAL_BINDINGS = new Map([["xml", XML_NS]]);
 const XML_ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
-type Attribute = { name: string; value: string };
+type Attribute = { name: string; value: string; bare?: boolean };
 type Context = { name: string; svg: boolean; html: boolean; bindings: ReadonlyMap<string, string> };
 
 function invalid(message: string): never {
@@ -95,7 +95,8 @@ function escape_text(value: string): string {
 }
 
 function escape_attribute(value: string, literalUnknown: boolean): string {
-  const escaped = escape_text(value).replace(/"/g, "&quot;");
+  const escaped = escape_text(value.replace(/\r\n?/g, "\n")).replace(/"/g, "&quot;")
+    .replace(/\t/g, "&#9;").replace(/\n/g, "&#10;").replace(/\r/g, "&#13;");
   return literalUnknown
     ? escaped.replace(/&(?!(?:#(?:\d+|x[0-9a-fA-F]+)|amp|lt|gt|quot|apos);)/g, "&amp;")
     : escaped;
@@ -155,7 +156,7 @@ function read_opening(source: string, start: number) {
     const afterKey = index;
     while (SPACE.test(source[index] ?? "")) index++;
     if (source[index] !== "=") {
-      attributes.push({ name: key, value: key });
+      attributes.push({ name: key, value: key, bare: true });
       index = afterKey;
       continue;
     }
@@ -183,6 +184,7 @@ function read_opening(source: string, start: number) {
 
 function normalize_attributes(attributes: Attribute[], svg: boolean, exactRuntimeIdentity: boolean) {
   const kept = new Map<string, Attribute>();
+  let classCount = 0;
   const classes = new Set<string>();
   for (const attribute of attributes) {
     const lower = attribute.name.toLowerCase();
@@ -197,11 +199,12 @@ function normalize_attributes(attributes: Attribute[], svg: boolean, exactRuntim
     if (metadata && existing) invalid(`duplicate Hson metadata attribute "${attribute.name}"`);
     if ((namespace || svg) && existing) invalid(`duplicate XML attribute "${attribute.name}"`);
     if (!svg && key === "class") {
+      classCount++;
       for (const token of attribute.value.split(/\s+/)) {
         if (token) classes.add(token);
       }
     }
-    kept.set(key, { name: metadata ? lower : (existing?.name ?? attribute.name), value: attribute.value });
+    kept.set(key, { name: metadata ? lower : (existing?.name ?? attribute.name), value: attribute.value, ...(attribute.bare ? { bare: true } : {}) });
   }
   if (!exactRuntimeIdentity && kept.has("hson:quid")) {
     _throw_transform_err(
@@ -210,7 +213,10 @@ function normalize_attributes(attributes: Attribute[], svg: boolean, exactRuntim
     );
   }
   const classAttr = kept.get("class");
-  if (!svg && classAttr) classAttr.value = [...classes].join(" ");
+  if (classCount > 1 && classAttr) {
+    classAttr.value = [...classes].join(" ");
+    delete classAttr.bare;
+  }
   return kept.values();
 }
 
@@ -275,7 +281,7 @@ export function normalize_html_source_attributes(source: string, exactRuntimeIde
       require_xml_name(current.name, bindings);
       const expandedAttributes = new Set<string>();
       const header = [`<${current.name}`];
-      for (const { name, value } of attributes) {
+      for (const { name, value, bare } of attributes) {
         const colon = name.indexOf(":");
         const uri = colon < 0 ? undefined : bindings.get(name.slice(0, colon));
         const metadata = name.startsWith(HSON_META_MARKUP_PREFIX);
@@ -294,7 +300,8 @@ export function normalize_html_source_attributes(source: string, exactRuntimeIde
             expandedAttributes.add(expandedName);
           }
         }
-        header.push(` ${parserName}="${escape_attribute(value, !metadata && !namespace && (html || transit))}"`);
+        const decodedValue = bare && html && !namespace && !metadata && uri === undefined ? name.toLowerCase() : value;
+        header.push(` ${parserName}="${escape_attribute(decodedValue, !metadata && !namespace && (html || transit))}"`);
       }
       const empty = current.empty || (!member && html && is_html_void_element(lower));
       header.push(empty ? "/>" : ">");

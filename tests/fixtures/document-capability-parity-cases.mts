@@ -102,7 +102,7 @@ export async function document_capability_parity_cases() {
       assert.equal(final.flags.has("disabled"), false);
       assert.match(page.css.snapshot(), /color:red/);
       assert.match(page.css.snapshot(), /background-color:blue/);
-      assert.equal(commits, 1); assert.equal(watches, 1);
+      assert.equal(commits, 1); assert.equal(watches, 2);
       const before = { html: page.root(), css: page.css.snapshot(), rev: selected.rev, commits, watches };
       const reject = async (run: (writer: Writer) => void) => {
         await assert.rejects(stage(run));
@@ -265,7 +265,7 @@ export async function document_echo_submission_cases() {
     await selected.attrs.clear();
     assert.deepEqual(selected.attrs.keys(), []);
     assert.equal(selected.flags.has("disabled"), false);
-    assert.equal(observations, 5, "Document watches include stylesheet commits");
+    assert.equal(observations, 4, "Initial markup and three attribute changes are observed. Stylesheet edits leave markup equal.");
     off();
     await selected.flags.set("checked"); assert.equal(selected.flags.has("checked"), true);
     await page.css.atProperty.register({ name: "--tone", syn: "<color>", init: "red" });

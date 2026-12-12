@@ -419,7 +419,6 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
       commit: LiveMapAggregateCommit;
       path: LivePath;
       operations: readonly import("./livemap.library.js").LiveMapAggregateOperation[];
-      value: JsonValue | undefined;
     }>) => void,
   ) => () => void;
   /** Detached application-registry evidence. Local document/data captures remain separate facade concerns. */

@@ -245,37 +245,61 @@ export function make_locus_action_dedupe_store(
     expiredRecordCount += 1;
   }
 
-  function expire_if_due(record: TerminalRecord, at: number): boolean {
-    if (at < record.expiresAt) return false;
+  function read_time(clock: () => number): number | undefined {
+    try {
+      const at = clock();
+      return Number.isFinite(at) ? at : undefined;
+    } catch { return undefined; }
+  }
+
+  function expire_if_due(record: TerminalRecord, at: number | undefined): boolean {
+    if (at !== undefined && at < record.expiresAt) return false;
     remove_terminal(record);
     return true;
   }
 
   function lookup(key: string): ActionRecord | undefined {
     const record = records.get(key);
-    if (record !== undefined && record.state !== "pending" && expire_if_due(record, retentionClock())) return records.get(key);
-    return record;
+    if (record === undefined || record.state === "pending") return record;
+    expire_if_due(record, read_time(retentionClock));
+    return records.get(key);
   }
 
-  function expire_due(at: number): void {
+  function expire_due(at: number | undefined): void {
     for (const key of [...terminalOrder]) {
       const record = records.get(key);
       if (record !== undefined && record.state !== "pending") expire_if_due(record, at);
     }
   }
 
-  function schedule_expiry(record: TerminalRecord): void {
-    const at = retentionClock();
-    if (expire_if_due(record, at)) return;
+  function arm_expiry(record: TerminalRecord, owner: ActionRecord): LocusDisposer | undefined {
+    const at = read_time(retentionClock);
+    if (at === undefined || at >= record.expiresAt || records.get(record.key) !== owner) return;
+    const delay = record.expiresAt - at;
+    if (!Number.isFinite(delay)) return;
+    let registering = true;
+    let calledDuringRegistration = false;
     try {
-      const stop = schedule(record.expiresAt - at, () => {
+      const stop = schedule(delay, () => {
+        if (registering) {
+          calledDuringRegistration = true;
+          return;
+        }
         if (records.get(record.key) === record) schedule_expiry(record);
       });
-      if (records.get(record.key) === record) record.stopExpiry = stop;
-      else cancel_expiry(stop);
-    } catch {
-      remove_terminal(record);
-    }
+      if (calledDuringRegistration || records.get(record.key) !== owner) {
+        cancel_expiry(stop);
+        return;
+      }
+      return stop;
+    } catch { return undefined; }
+    finally { registering = false; }
+  }
+
+  function schedule_expiry(record: TerminalRecord): void {
+    const stop = arm_expiry(record, record);
+    if (stop === undefined) remove_terminal(record);
+    else record.stopExpiry = stop;
   }
 
   function trim_terminals(): void {
@@ -304,46 +328,60 @@ export function make_locus_action_dedupe_store(
 
   function settle(pending: PendingRecord, candidate: LocusActionTerminalOutcome): void {
     if (records.get(pending.key) !== pending) return;
-    const completedAt = now();
-    const retentionStartedAt = configuredClock === undefined ? retentionClock() : completedAt;
     let outcome: LocusActionTerminalOutcome;
-    let charge: number;
-    try {
-      outcome = clone_outcome(candidate);
-      charge = receipt_charge(pending, outcome);
-    } catch {
-      outcome = infrastructure_outcome();
-      charge = receipt_charge(pending, outcome);
-    }
+    try { outcome = clone_outcome(candidate); }
+    catch { outcome = infrastructure_outcome(); }
     if (outcome.state === "failed" && outcome.error.code === "LOCUS_ACTION_OUTCOME_NORMALIZATION_FAILED") {
       outcomeNormalizationFailureCount += 1;
     }
     if (outcome.state === "succeeded") executionsSucceeded += 1;
     else executionsFailed += 1;
-    if (maxTerminalRecords === 0 || charge > maxTerminalBytes || terminalRetentionMs === 0) {
+    pending.resolve(outcome);
+    retain_outcome(pending, outcome);
+  }
+
+  function retain_outcome(pending: PendingRecord, outcome: LocusActionTerminalOutcome): void {
+    const expirePending = () => {
+      if (records.get(pending.key) !== pending) return;
       records.delete(pending.key);
       record_expiration(pending);
-    } else {
-      expire_due(retentionStartedAt);
-      if (records.get(pending.key) !== pending) return;
-      const terminal: TerminalRecord = {
-        state: outcome.state,
-        key: pending.key,
-        ownerPrincipalId: pending.ownerPrincipalId,
-        fingerprint: pending.fingerprint,
-        outcome,
-        charge,
-        completedAt,
-        expiresAt: retentionStartedAt + terminalRetentionMs,
-        stopExpiry: () => {},
-      };
-      records.set(pending.key, terminal);
-      terminalOrder.push(pending.key);
-      terminalBytes += terminal.charge;
-      schedule_expiry(terminal);
-      trim_terminals();
+    };
+    let charge: number;
+    try { charge = receipt_charge(pending, outcome); }
+    catch { expirePending(); return; }
+    if (maxTerminalRecords === 0 || charge > maxTerminalBytes || terminalRetentionMs === 0) {
+      expirePending();
+      return;
     }
-    pending.resolve(outcome);
+
+    const completedAt = read_time(now);
+    const retentionStartedAt = configuredClock === undefined ? read_time(retentionClock) : completedAt;
+    if (completedAt === undefined || retentionStartedAt === undefined) {
+      expirePending();
+      return;
+    }
+    const expiresAt = retentionStartedAt + terminalRetentionMs;
+    if (!Number.isFinite(expiresAt)) { expirePending(); return; }
+    expire_due(retentionStartedAt);
+    if (records.get(pending.key) !== pending) return;
+    const terminal: TerminalRecord = {
+      state: outcome.state,
+      key: pending.key,
+      ownerPrincipalId: pending.ownerPrincipalId,
+      fingerprint: pending.fingerprint,
+      outcome,
+      charge,
+      completedAt,
+      expiresAt,
+      stopExpiry: () => {},
+    };
+    const stop = arm_expiry(terminal, pending);
+    if (stop === undefined) { expirePending(); return; }
+    terminal.stopExpiry = stop;
+    records.set(pending.key, terminal);
+    terminalOrder.push(pending.key);
+    terminalBytes += terminal.charge;
+    trim_terminals();
   }
 
   async function execute(request: LocusActionExecuteRequest): Promise<LocusActionExecuteResult> {
@@ -408,9 +446,10 @@ export function make_locus_action_dedupe_store(
     const releaseExecutionActivity = request.acquireExecutionActivity?.();
     void (async () => {
       try {
-        settle(pending, await request.run());
-      } catch {
-        settle(pending, infrastructure_outcome());
+        let outcome: LocusActionTerminalOutcome;
+        try { outcome = await request.run(); }
+        catch { outcome = infrastructure_outcome(); }
+        settle(pending, outcome);
       } finally {
         releaseExecutionActivity?.();
       }
@@ -444,7 +483,7 @@ export function make_locus_action_dedupe_store(
   }
 
   function debug(): LocusActionDedupeDiagnostics {
-    expire_due(retentionClock());
+    expire_due(read_time(retentionClock));
     const pending = [...records.values()].filter((record): record is PendingRecord => record.state === "pending");
     const terminals = terminalOrder.map((key) => records.get(key)).filter((record): record is TerminalRecord => record !== undefined && record.state !== "pending");
     const oldest = terminals[0];

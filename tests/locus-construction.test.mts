@@ -173,7 +173,7 @@ await test("Flat Locus construction, local initializers, CSS and interactions", 
       assert.deepEqual(state(), afterPreceding);
 
       assert.deepEqual(publications.map(({ revision }) => revision), [1, 2, 3, 4, 5]);
-      assert.equal(watches, 5);
+      assert.equal(watches, 6);
       saved = authority.cut();
     } finally {
       stopWatch();

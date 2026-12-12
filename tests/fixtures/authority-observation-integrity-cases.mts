@@ -168,19 +168,20 @@ export async function data_watch_preparation_cases() {
         try {
           if (withdrawal === "unrelated-listener") stops.push(local.watch(value => {
             order.push(`earlier:${value}`);
-            if (!revoked) revoke();
+            if (value === 1 && !revoked) revoke();
           }));
           if (affected) stops.push(read_data_location(retained).watch(value => {
+            if (value === 0) return;
             assert.equal(value, 1);
             assert.equal(retained.snap(), 1, "the mutation was accepted before withdrawal");
             revoke();
             if (withdrawal === "affected-regrant-listener") reconcile(capture_current_test_snapshot(sourceAuthority));
           }));
           stops.push(read_data_location(retained).watch(value => retiredValues.push(value)));
-          stops.push(retained.feed(event => retiredFeeds.push(event.value)));
+          stops.push(retained.feed(event => retiredFeeds.push(("next" in event.op ? event.op.next : undefined))));
           stops.push(local.watch(value => { localValues.push(value); order.push(`watch:${value}`); }));
           stops.push(local.feed(event => {
-            localFeeds.push(event.value); order.push(`feed:${event.value}`);
+            localFeeds.push(("next" in event.op ? event.op.next : undefined)); order.push(`feed:${("next" in event.op ? event.op.next : undefined)}`);
             assert.deepEqual(event.path, ["n"]);
             assert.equal(event.ops.length, 1);
             assert.equal(event.op, event.ops[0]);
@@ -191,8 +192,8 @@ export async function data_watch_preparation_cases() {
           order.length = 0;
           local.set(1); local.set(2);
           assert.equal(revoked, true);
-          assert.deepEqual(retiredValues, []); assert.deepEqual(retiredFeeds, []);
-          assert.deepEqual(localValues, [1, 2]); assert.deepEqual(localFeeds, [1, 2]);
+          assert.deepEqual(retiredValues, [0]); assert.deepEqual(retiredFeeds, []);
+          assert.deepEqual(localValues, [0, 1, 2]); assert.deepEqual(localFeeds, [1, 2]);
           assert.deepEqual(order, [1, 2].flatMap(value => [
             ...(withdrawal === "unrelated-listener" ? [`earlier:${value}`] : []),
             `watch:${value}`, `feed:${value}`, "commit",
@@ -204,11 +205,11 @@ export async function data_watch_preparation_cases() {
           assert.throws(() => retained.watch(() => {}), /another map authority/);
           const fresh = client.data.must("data").at(["n"]), freshValues: unknown[] = [], freshFeeds: unknown[] = [];
           stops.push(read_data_location(fresh).watch(value => freshValues.push(value)));
-          stops.push(fresh.feed(event => freshFeeds.push(event.value)));
+          stops.push(fresh.feed(event => freshFeeds.push(("next" in event.op ? event.op.next : undefined))));
           replay(2);
-          assert.deepEqual(freshValues, [2]); assert.deepEqual(freshFeeds, [2]);
-          assert.deepEqual(retiredValues, []); assert.deepEqual(retiredFeeds, []);
-          assert.deepEqual(localValues, [1, 2]); assert.deepEqual(localFeeds, [1, 2]);
+          assert.deepEqual(freshValues, [affected ? 1 : 0, 2]); assert.deepEqual(freshFeeds, [2]);
+          assert.deepEqual(retiredValues, [0]); assert.deepEqual(retiredFeeds, []);
+          assert.deepEqual(localValues, [0, 1, 2]); assert.deepEqual(localFeeds, [1, 2]);
           assert.equal(fresh.snap(), 2); assert.equal(local.snap(), 2);
           assert.deepEqual(client.doc.must("page").root(), page);
           assert.deepEqual(enumerate_livemap_issued_quids(authority.identityEpoch().issued()), issued);
@@ -246,6 +247,7 @@ export async function data_watch_preparation_cases() {
         let saved: LiveMapCut | undefined;
         const stops = [watch(value => {
           values.push(value);
+          if (value === 0) return;
           saved = loc.cut({ data: ["data"] });
           loc.dispose();
         }), watch(value => values.push(value)),
@@ -253,7 +255,7 @@ export async function data_watch_preparation_cases() {
           map.commits.observe(commit => publications.push(commit.rev))];
         try {
           await loc.data.data.at(["n"]).set(1);
-          assert.deepEqual(values, [1]); assert.deepEqual(unaffected, [1]);
+          assert.deepEqual(values, [0, 0, 1]); assert.deepEqual(unaffected, [0, 1]);
           assert.deepEqual(publications, [revision + 1]); assert.equal(map.rev, revision + 1);
           assert.equal(map.data.must("data").at(["n"]).snap(), 1);
           assert.deepEqual(enumerate_livemap_issued_quids(authority.identityEpoch().issued()), issued);
@@ -274,11 +276,11 @@ export async function data_watch_preparation_cases() {
         const authority = internal_livemap_aggregate_authority(map), before = authority.telemetry();
         const location = map.data.must("data").at(["n"]), values: unknown[] = [];
         const watchError = new Error("watch callback"), feedError = new Error("feed callback");
-        const stops = [read_data_location(location).watch(() => { throw watchError; }),
+        const stops = [read_data_location(location).watch(value => { if (value === 1) throw watchError; }),
           location.watch(value => values.push(value)), location.feed(() => { throw feedError; })];
         try {
           location.set(1);
-          assert.deepEqual(values, [1]); assert.equal(location.snap(), 1); assert.equal(map.rev, 1);
+          assert.deepEqual(values, [0, 1]); assert.equal(location.snap(), 1); assert.equal(map.rev, 1);
           assert.equal(reports.length, 2);
           for (const [index, cause] of [watchError, feedError].entries()) {
             const report = reports[index]; assert.ok(report instanceof Error); assert.equal(report.cause, cause);
@@ -400,13 +402,17 @@ export async function quad_subscription_lifetime_cases() {
     const revision = map.rev, issued = authority.identityEpoch().issued();
     let publications = 0;
     const off = map.commits.observe(() => publications++);
-    cleanup.push(register(value => { delivered.push(value); owner.dispose(); }));
+    let accepting = false;
+    cleanup.push(register(value => { delivered.push(value); if (accepting) owner.dispose(); }));
     cleanup.push(register(value => delivered.push(value)));
+    const initialCount = kind === 'data' || kind === 'document' || kind === 'location' ? 2 : 0;
+    assert.equal(delivered.length, initialCount);
+    accepting = true;
     if (kind === 'data' || kind === 'aggregate') await owner.data.data.at(['n']).set(1);
     else await owner.doc.page.at([1, 0]).asElement()!.attrs.set('title', 'new');
-    assert.equal(delivered.length, 1, `${action}/${kind}`);
-    if (kind === 'data') assert.deepEqual(delivered, [1]);
-    if (kind === 'document') assert.match(String(delivered[0]), /title="new"/);
+    assert.equal(delivered.length, initialCount + 1, `${action}/${kind}`);
+    if (kind === 'data') assert.deepEqual(delivered, [0, 0, 1]);
+    if (kind === 'document') assert.match(String(delivered.at(-1)), /title="new"/);
     assert.equal(map.rev, revision + 1); assert.equal(publications, 1);
     assert.deepEqual(enumerate_livemap_issued_quids(authority.identityEpoch().issued()), enumerate_livemap_issued_quids(issued));
     if (kind === 'data' || kind === 'aggregate') assert.equal(map.data.must('data').at(['n']).snap(), 1);
@@ -424,10 +430,12 @@ export async function quad_subscription_lifetime_cases() {
       const errors = hsonLiveMap.locus.create({ data: { json: { n: 0 } }, page: { document: '<main/>' } });
       const cause = new Error('listener identity'), delivered: unknown[] = [];
       const subscribe = kind === 'data' ? errors.data.data.at(['n']).watch : kind === 'document' ? errors.doc.page.watch : errors.doc.page.commits.observe;
-      const stops = [subscribe(() => { throw cause; }), subscribe(value => delivered.push(value))];
+      let accepting = false;
+      const stops = [subscribe(() => { if (accepting) throw cause; }), subscribe(value => delivered.push(value))];
+      accepting = true;
       if (kind === 'data') await errors.data.data.at(['n']).set(1);
       else await errors.doc.page.at([1, 0]).asElement()!.attrs.set('title', 'new');
-      assert.equal(delivered.length, 1);
+      assert.equal(delivered.length, kind === 'commits' ? 1 : 2);
       const report = reports.pop(); assert.ok(report instanceof Error); assert.equal(report.cause, cause);
       for (const stop of stops) stop(); errors.dispose();
     }
@@ -446,16 +454,20 @@ export async function quad_subscription_lifetime_cases() {
         : live_subscription(page.commits.observe, () => { void page.rev; });
       const delivered: unknown[] = [];
       authority.claimManagement(manager);
+      let reconciling = false;
       const stops = [subscribe(value => {
         delivered.push(value);
-        reconcile_client_projection_snapshot_internal(client, manager, withdrawn);
-        reconcile_client_projection_snapshot_internal(client, manager, snapshot);
+        if (reconciling) {
+          reconcile_client_projection_snapshot_internal(client, manager, withdrawn);
+          reconcile_client_projection_snapshot_internal(client, manager, snapshot);
+        }
       }), subscribe(value => delivered.push(value))];
+      reconciling = true;
       source.data.must('data').at(['n']).set(1);
       source.doc.must('page').at([1, 0]).asElement()!.attrs.set('title', 'changed');
       reconcile_client_projection_snapshot_internal(client, manager,
         capture_current_test_snapshot(internal_livemap_aggregate_authority(source)));
-      assert.equal(delivered.length, 1, kind);
+      assert.equal(delivered.length, kind === 'commits' ? 1 : 3, kind);
       for (const q of [quad, child]) {
         assert.equal(q.active, false);
         for (const read of [() => q.path(), () => q.rev, () => q.attrs.get('title'), () => q.at([])]) assert.throws(read);
@@ -476,6 +488,6 @@ export async function quad_subscription_lifetime_cases() {
   const stopFirst = n.watch(value => { if (value === 1) pending.push(n.set(2)); });
   const stopSecond = n.watch(value => values.push(value));
   await n.set(1); await Promise.all(pending);
-  assert.deepEqual(values, [1, 2]);
+  assert.deepEqual(values, [0, 1, 2]);
   stopFirst(); stopSecond(); nested.dispose();
 }

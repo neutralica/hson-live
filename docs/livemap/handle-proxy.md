@@ -40,7 +40,7 @@ settings.snap();
 settings.at(["theme"]).set("dark");
 settings.object.setKey("density", "compact");
 const stop = settings.feed((event) => {
-  console.log(event.value);
+  console.log(event.commit.rev, event.ops);
 });
 const dispose = settings.watch((next) => {
   console.log(next);
@@ -71,8 +71,9 @@ locations refine with `asElement()` or `asText()`.
 ## Watching current values
 
 Data path handles and passive logical document locations expose
-`watch(listener)`. Registration captures the current coordinate as its internal
-comparison baseline but does not call the listener immediately:
+`watch(listener)`. Registration installs the subscription and synchronously delivers the current
+value, including `undefined` for an absent coordinate. If initial delivery
+throws, the subscription is released and the error propagates.
 
 ```ts
 const location = map.data.must("state").at(["profile", "name"]);
@@ -92,8 +93,8 @@ missing. The returned disposer is synchronous and idempotent.
 
 `feed` and `watch` serve different purposes:
 
-- `feed` reports overlapping accepted operation evidence and does not report
-  restore;
+- `feed` starts silent, reports overlapping accepted operations and does not
+  report restore;
 - `watch` reports meaningful current-value changes and explicit snapshot
   synchronization.
 

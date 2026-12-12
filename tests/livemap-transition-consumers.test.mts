@@ -15,7 +15,6 @@ test("a reentrant Data watch preserves delivery-time reads and commit-positioned
   });
   const state = map.data.must("state");
   const aggregate = internal_livemap_aggregate_authority(map);
-  const id = aggregate.libraryBindings().find(entry => entry.name === "state")!.identity;
   const docId = aggregate.libraryBindings().find(entry => entry.name === "page")!.identity;
   const seen: unknown[] = [], feeds: unknown[] = [], commits: Parameters<Parameters<typeof aggregate.observe>[0]>[0][] = [];
   const write = (count: number, title: string) => map.batch(stage => {
@@ -23,7 +22,9 @@ test("a reentrant Data watch preserves delivery-time reads and commit-positioned
     stage.doc.must("page").at([]).asElement().attrs.set("title", title);
   });
   const stopWatch = state.at(["count"]).watch(value => { if (value === 1) write(2, "inner"); });
-  const stopFeed = aggregate.feed(id, ["count"], event => feeds.push([event.commit.rev, event.value]));
+  const stopFeed = state.at(["count"]).feed(event => {
+    feeds.push([event.commit.rev, "next" in event.op ? event.op.next : undefined]);
+  });
   const stopDocument = aggregate.observeLocalDocument(docId, borrow => {
     const accepted = borrow.read();
     const html = accepted.documents[0]?.after?.root.$_content[0];
@@ -36,7 +37,7 @@ test("a reentrant Data watch preserves delivery-time reads and commit-positioned
     stopWatch(); stopFeed(); stopDocument(); stopCommits();
   }
   assert.equal(map.rev, 2);
-  assert.deepEqual(feeds, [[1, 2], [2, 2]]);
+  assert.deepEqual(feeds, [[1, 1], [2, 2]]);
   assert.deepEqual(seen, [[1, "outer"], [2, "inner"]]);
   assert.deepEqual(commits.map(commit => commit.operations[0]?.submittedIndex), [0, 0]);
   assert.equal(aggregate.documentStateFor(docId, commits[0]!), undefined);

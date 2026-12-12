@@ -78,8 +78,8 @@ export async function representation_required_cases() {
   page.css.sel("b").set.color("red");
   page.css.sel("b").set.color("blue");
   map.restore(map.capture());
-  assert.deepEqual(notifications, ["<b>before</b>", "<b>before</b>", "<b>before</b>"]);
-  assert.equal(whole.length, 3); assert.ok(whole.every(value => value === "<html><head></head><body><main><b>before</b></main></body></html>"));
+  assert.deepEqual(notifications, ["<b>before</b>", "<b>before</b>"]);
+  assert.equal(whole.length, 2); assert.ok(whole.every(value => value === "<html><head></head><body><main><b>before</b></main></body></html>"));
   stop(); stopWhole();
   const saved = map.capture();
   let reentered = false;

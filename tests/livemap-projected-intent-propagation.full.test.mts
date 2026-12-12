@@ -94,7 +94,7 @@ check("path watch sees one changed rename and no no-op move", () => {
   state(map).at([]).watch(() => { calls += 1; });
   state(map).at(["items"]).asArray()!.array.move(0, 0);
   state(map).at([]).asObject()!.object.renameKey("source", "destination");
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
 });
 check("same-position move publishes neither a commit nor feed", () => {
   const map = registry({ items: [1, 2] });

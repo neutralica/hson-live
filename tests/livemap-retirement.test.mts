@@ -155,7 +155,7 @@ test("standalone Deck retires a Document, then independently retires its Query",
   map.restore(compatible);
   assert.deepEqual(map.capture(), compatible);
   assert.equal(nav.active, false);
-  assert.deepEqual([docCommits, docWatches, terminal], [0, 0, 1]);
+  assert.deepEqual([docCommits, docWatches, terminal], [0, 1, 1]);
   assert.deepEqual(detachedQuery.materialize(), deckData.json.slides[0]);
   assert.deepEqual(detachedData, deckState.json);
   assert.deepEqual(material, materialCopy);
@@ -217,7 +217,7 @@ test("retire Document, private Data and Query atomically, then readmit equal nam
   assert.equal(newFeed, 1);
   assert.equal(map.queries.read(active, ["id"])?.scalar(), "intro");
   assert.equal(map.queries.read(other, ["id"])?.scalar(), "title");
-  assert.deepEqual([watched, fed, documentPositions], [0, 0, 0]);
+  assert.deepEqual([watched, fed, documentPositions], [1, 0, 0]);
   staged.close(); closeWatch(); closeFeed(); closeDoc(); closeNew();
 });
 

@@ -21,13 +21,6 @@ import { hson_data_text_from_value } from "../data/hson-data-hson.js";
 
 type LiveMapPathHandleCore = Pick<LiveMapCore<JsonValue | undefined>, "snap" | "at" | "set" | "replace" | "setMany" | "delete" | "feed" | "splice" | "rev">;
 
-const projectedLocations = new WeakSet<object>();
-
-/** Exact-object evidence for a data location created by LiveMap. @internal */
-export function is_livemap_projected_location(value: unknown): boolean {
-  return typeof value === "object" && value !== null && projectedLocations.has(value);
-}
-
 /**
  * Create a small ergonomic handle for one projected LiveMap path.
  *
@@ -117,7 +110,6 @@ export function make_livemap_path_handle<TValue = JsonValue | undefined>(
     ...(currentKind() === "array" ? { array: Object.freeze(arrayCapabilities) } : {}),
   } as LiveMapPathHandle<TValue>;
 
-  projectedLocations.add(handle);
   return handle;
 }
 

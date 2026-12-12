@@ -48,7 +48,7 @@ test("public Data construction and editing need neither hosted randomness nor th
     assert.deepEqual(state.snap(["rows"]), [{ n: 3 }, { z: 1, a: -0 }]);
     assert.deepEqual(retained.path(), ["rows", 1]);
     assert.deepEqual(revisions, [1]);
-    assert.deepEqual(observed, [0]);
+    assert.deepEqual(observed, [-0, 0]);
 
     assert.throws(() => map.batch(stage => {
       const candidate = stage.data.must("state");
@@ -59,7 +59,7 @@ test("public Data construction and editing need neither hosted randomness nor th
     assert.deepEqual(retained.path(), ["rows", 1]);
     assert.equal(map.rev, 1);
     assert.deepEqual(revisions, [1]);
-    assert.deepEqual(observed, [0]);
+    assert.deepEqual(observed, [-0, 0]);
 
     state.at(["rows"]).asArray()!.array.remove(1);
     assert.equal(retained.active, false);
@@ -221,7 +221,7 @@ test("a native LiveMap admits authored Libraries into its existing owner", () =>
     writer.data.must("state").at(["count"]).set(1);
   });
   assert.match(admitted.libraries.page.snap()!, /title="current"/);
-  assert.deepEqual(counts, [1]);
+  assert.deepEqual(counts, [-0, 1]);
   assert.deepEqual(commits, [1, 2, 3]);
 });
 

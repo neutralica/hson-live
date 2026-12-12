@@ -61,7 +61,7 @@ type DocumentLocationMutations = Readonly<{
 
 type DocumentLocationWatch = (
   path: readonly number[],
-  listener: (next: HsonNode | Primitive | undefined) => void,
+  listener: (next: HsonNode | Primitive | undefined, restored?: boolean) => void,
 ) => LiveMapDisposer;
 
 type LocationAttrs = Readonly<{
@@ -87,7 +87,7 @@ type DocumentLocation = Readonly<{
   readonly rev: number;
   path: () => readonly number[];
   snap: () => HsonNode | Primitive | undefined;
-  watch: (listener: (next: HsonNode | Primitive | undefined) => void) => LiveMapDisposer;
+  watch: (listener: (next: HsonNode | Primitive | undefined, restored?: boolean) => void) => LiveMapDisposer;
   at: (path: readonly number[]) => DocumentLocation;
   id: (value: string) => DocumentLocation | undefined;
   replace: (value: LiveMapDocumentContent) => LiveMapGraphCommit<LiveMapGraphReplaceContentOp | LiveMapGraphRemoveContentOp>;
@@ -98,8 +98,6 @@ type DocumentLocation = Readonly<{
   attrs: LocationAttrs;
   flags: LocationFlags;
 }>;
-
-const documentLocations = new WeakSet<object>();
 
 /** Adapt an existing identity to ordinary locations, resolving before every operation. @internal */
 export function make_livemap_document_quad_location(
@@ -175,11 +173,6 @@ export function make_livemap_document_quad_location(
   return relative(Object.freeze([]));
 }
 
-/** Exact-object evidence for a document location created by LiveMap. @internal */
-export function is_livemap_document_location(value: unknown): boolean {
-  return typeof value === "object" && value !== null && documentLocations.has(value);
-}
-
 /** Build passive, fixed-coordinate locations over logical document content. */
 export function make_livemap_document_location_factory(
   owner: DocumentLocationOwner,
@@ -219,7 +212,6 @@ export function make_livemap_document_location_factory(
       attrs,
       flags,
     });
-    documentLocations.add(location);
     locations.set(key, location);
     return location;
   };

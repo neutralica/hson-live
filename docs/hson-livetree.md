@@ -1,15 +1,13 @@
 #### hson-live / hson.terminalgothic.com
 
 <!-- 
-LiveTree is the browser projection and interaction layer of hson-live. It provides a mutable, identity-bearing handle over an Hson node graph, allowing the same graph node to participate in traversal, mutation, DOM projection, styling, event handling, SVG/canvas access, and LiveMap binding.
+LiveTree is the browser projection and interaction layer of hson-live. It provides a mutable, identity-bearing handle over an Hson node graph, allowing the same graph node to participate in traversal, mutation, DOM projection, styling, event handling, and SVG/canvas access.
 
 A LiveTree is not a second tree model. It is a live handle to an Hson node within a host graph. Mutations update the backing graph first, and when the node is mounted, DOM-aware managers mirror those changes into the rendered document. Detached branches remain useful without DOM attachment: they can still be traversed, mutated, serialized, styled, cloned, and later grafted or projected.
 
 LiveTree preserves node identity through QUIDs. A QUID associates an Hson node with its managed DOM element and graph-scoped CSS state, allowing targeted projection, styling, lookup, cleanup, and controlled cloning. This identity model supports graph-backed rendering without requiring the DOM itself to be the source of truth.
 
 LiveTree exposes practical authoring surfaces for content, text, attributes, flags, data attributes, IDs, class lists, inline style, managed CSS, forms, DOM reads, event listeners, SVG, and canvas. These APIs allow developers to work with document behavior through graph-aware operations rather than scattered DOM queries, string-based style manipulation, and unrelated event/state systems.
-
-LiveTree also binds presentation to LiveMap state. A tree can subscribe to LiveMap paths and project values into text, attributes, inline styles, or custom callbacks. This allows LiveMap’s validated, revisioned graph state to drive live DOM presentation while keeping state management, transport, and rendering concerns separated.
 
 In the broader architecture, LiveTree is the view/projection layer: Hson defines the graph representation, LiveMap defines validated mutation and revisioned state, Locus governs a fixed hosted library registry and synchronization, applications own meaning and topology, LiveHost hosts applications, and LiveTree turns graph state into interactive browser presentation.
  -->
@@ -21,7 +19,7 @@ LiveTree is the mutable, identity-bearing view of an Hson node graph. It joins t
 
 - the canonical `HsonNode` graph;
 - an optional DOM projection of that graph; and
-- node-scoped services such as traversal, mutation, binding, styling, events,
+- node-scoped services such as traversal, mutation, styling, events,
   SVG, and canvas access.
 
 This document explains the model and its boundaries. The complete callable surface is in the [LiveTree API](livetree/api-livetree.md); transform construction is in the [Transform API](transform/api-transform.md); stylesheet behavior is in the [CSS API](livetree/api-css-manager.md).
@@ -194,21 +192,6 @@ Manager namespaces specialize common mutations:
 - `css` edits QUID-scoped managed stylesheet state.
 
 LiveTree `attrs` retains the complete canonical attr bag: `false`, `null`, zero, the empty string, and flag-form same-name strings are stored and remain present. `undefined` is rejected by `attrs.set`; explicit removal uses `attrs.drop`, `attrs.dropMany`, or `attrs.clear`. The `flags` helper is a semantic view over that same bag: a member is a flag exactly when its value equals its canonical name. Consequently, `attrs.set("selected", "selected")` makes `flags.has("selected")` true.
-
----
-
-## LiveMap bindings
-
-`tree.bind` connects LiveTree presentation state to LiveMap values. Bindings subscribe to a LiveMap path, apply the current value immediately, and continue to apply later watch notifications, including explicit snapshot restoration until disposed.
-
-The binding groups are:
-
-- `bind.path` / `bind.paths` for custom callbacks;
-- `bind.text` / `bind.textPaths` for text projection;
-- `bind.attr` / `bind.attrs` / `bind.attrsPaths` for attributes; and
-- `bind.css` / `bind.cssPaths` for QUID-scoped stylesheet projection.
-
-Every binding call returns a disposer function. Multi-path bindings subscribe to each listed path and the returned disposer removes all of those subscriptions. See `api-livetree.md` for signatures and path/value rules.
 
 ---
 
