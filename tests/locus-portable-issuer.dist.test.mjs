@@ -84,45 +84,24 @@ test("Node portable issuer capture and ordinary receiving", async () => {
   assert.deepEqual(await exercise({ locus, echo, bind_locus_http }, "Node"), { host: "Node", revision: 1 });
 });
 
-test("issued Node HTML keeps ordinary default, explicit opt-in, and ineligible-cut fallback", async () => {
-  const paths = {
-    endpoint: "/session",
-    module: "/ordinary.js",
-    closed: { module: "/closed.js", pins: [], liveRecordLimit: 1_048_576 },
-  };
-  const previous = process.env.HSON_P14_M7_CANDIDATE;
+test("portable issuer stays ordinary with or without legacy paths", async () => {
+  const paths = { endpoint: "/session", module: "/ordinary.js" };
+  const authority = locus.create({ page: { document: "<main/>", access: "shared" } },
+    { authorizeProjection: ({ requested }) => requested });
   try {
-    for (const control of [
-      { label: "default", enabled: false, stale: false, asset: "ordinary.js" },
-      { label: "opt-in", enabled: true, stale: false, asset: "closed.js" },
-      { label: "stale capture fallback", enabled: true, stale: true, asset: "ordinary.js" },
-    ]) {
-      if (control.enabled) process.env.HSON_P14_M7_CANDIDATE = "1";
-      else delete process.env.HSON_P14_M7_CANDIDATE;
-      const authority = locus.create({ page: { document: "<main/>", access: "shared" } },
-        { authorizeProjection: ({ requested }) => requested });
-      let owned;
+    for (const input of [paths, { ...paths, closed: { module: "/closed.js", pins: [], liveRecordLimit: 1048576 } }]) {
+      const owned = await ordinary_hosted_locus(authority).create({
+        selected: select_delivery_document(authority.doc.must("page")), requested: { libraries: ["page"] },
+        deliveryScope: {}, applicationIdentity: {}, signal: new AbortController().signal,
+      });
       try {
-        owned = await ordinary_hosted_locus(authority).create({
-          selected: select_delivery_document(authority.doc.must("page")), requested: { libraries: ["page"] },
-          deliveryScope: {}, applicationIdentity: {}, signal: new AbortController().signal,
-        });
         const now = owned.session.now({ html: "page" });
-        if (control.stale) {
-          await authority.stage(writer => writer.doc.must("page").at([]).asElement().attrs.set("lang", "pt"));
-        }
-        const body = await deliver_hosted_document(owned.session, now, paths).text();
-        const selected = /<script type="module" src="\/([^"]+)" /.exec(body)?.[1];
-        assert.equal(selected, control.asset, control.label);
-      } finally {
-        owned?.release();
-        authority.dispose();
-      }
+        await authority.stage(writer => writer.doc.must("page").at([]).asElement().attrs.set("lang", "pt"));
+        const body = await deliver_hosted_document(owned.session, now, input).text();
+        assert.match(body, /<script type="module" src="\/ordinary\.js" data-hson-ignition=/);
+      } finally { owned.release(); }
     }
-  } finally {
-    if (previous === undefined) delete process.env.HSON_P14_M7_CANDIDATE;
-    else process.env.HSON_P14_M7_CANDIDATE = previous;
-  }
+  } finally { authority.dispose(); }
 });
 
 async function browser_bundle(host) {

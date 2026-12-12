@@ -1,7 +1,7 @@
 import { locus_publication_byte_limit_internal } from "../../locus/locus.transport.internal.js";
-import { qualify_closed_deployment_pins } from "../../locus/closed/deployment-pins.js";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { hosted_digest, type InstalledHostedGeneration } from "./livehost.node-hosted-generation.js";
+import type { HostedRouteApproval } from "./livehost.node-hosted-approval.js";
+import { hosted_economical_delivery } from "../../../internal/hosted-deployment.js";
 import { application_hosting } from "../../../internal/application-admission.js";
 import type { LiveHostApplication, LiveHostApplicationContext, LiveHostPrincipal, LiveHostRequestRoute } from "../../../types/livehost.types.js";
 import type { Locus, LocusSession } from "../../../types/locus.types.js";
@@ -14,14 +14,6 @@ import { bind_locus_http_internal, bind_selected_locus_http_internal } from "../
 import { direct_ordinary_authority, ordinary_document_route, ordinary_route_access } from "../livehost.facade.js";
 import { ordinary_connection, ordinary_credential_context, type OrdinaryDocumentMount } from "../livehost.document-delivery.js";
 
-const hash = (value: string | Uint8Array): string => createHash("sha256").update(value).digest("hex");
-
-function installed_bootstrap(profile = "ordinary") {
-  const publicBootstrap = new URL(import.meta.resolve("hson-live/hosted-document/bootstrap"));
-  const bytes = readFileSync(new URL("./hosted-document-" + profile + ".js", publicBootstrap));
-  return { bytes, filename: "bootstrap-" + hash(bytes) + ".js" };
-}
-
 type AuthorizePage = (url: URL, route: LiveHostRequestRoute, refresh: boolean) => Promise<boolean>;
 type InternalRoute = Readonly<{
   method: string;
@@ -32,6 +24,7 @@ type InternalRoute = Readonly<{
 type HostedLocus = Pick<Locus, "session">;
 
 export function create_node_document_host(application: LiveHostApplication, authored: readonly LiveHostRequestRoute[],
+  installed: InstalledHostedGeneration, approvals: readonly HostedRouteApproval[], generation: string | undefined,
   diagnose?: (route: string, code: string, message: string) => void) {
   const lifetime = new AbortController();
   const ownership = application_hosting(application);
@@ -44,23 +37,6 @@ export function create_node_document_host(application: LiveHostApplication, auth
   let sessions: Set<LocusSession> | undefined;
   let releaseAfterDrain: (() => void) | undefined;
   let fixed: HostedLocus | undefined = ownership?.soleLocus();
-  let asset: ReturnType<typeof installed_bootstrap> | undefined;
-  let closedAsset: ReturnType<typeof installed_bootstrap> | undefined;
-  let closedPins: ReturnType<typeof qualify_closed_deployment_pins> | undefined;
-
-  function closedDeployment(prefix: string, locus: HostedLocus) {
-    if (process.env.HSON_P14_M7_CANDIDATE !== "1") return undefined;
-    closedAsset ??= installed_bootstrap("closed");
-    if (closedPins === undefined) {
-      const bootstrap = new URL(import.meta.resolve("hson-live/hosted-document/bootstrap"));
-      const manifest = JSON.parse(readFileSync(new URL("./hosted-document-closed-pins.json", bootstrap), "utf8"));
-      if (manifest?.asset !== hash(closedAsset.bytes)) throw new Error("Closed deployment manifest and asset differ.");
-      closedPins = qualify_closed_deployment_pins(manifest.pins);
-    }
-    return { module: prefix + closedAsset.filename, pins: closedPins,
-      liveRecordLimit: locus_publication_byte_limit_internal(locus) };
-  }
-
   function qualify(locus: HostedLocus): void {
     signal.throwIfAborted();
     if (fixed !== undefined && fixed !== locus) throw new Error("Document belongs to another Application authority.");
@@ -75,7 +51,10 @@ export function create_node_document_host(application: LiveHostApplication, auth
       fixed = direct;
     }
     const routeLabel = page.method.toUpperCase() + " " + page.path;
-    const namespace = "_hson/" + hash(JSON.stringify([application.name, page.method.toUpperCase(), page.path])) + "/";
+    const namespace = "_hson/" + hosted_digest(JSON.stringify(
+      generation === undefined ? [application.name, page.method.toUpperCase(), page.path]
+        : [application.name, page.method.toUpperCase(), page.path, generation],
+    )) + "/";
     // Ignition accepts a bounded, unambiguous same-origin path. Retain every
     // representable directory in the mount, including on otherwise unusual page URLs.
     let directory = "/";
@@ -96,6 +75,17 @@ export function create_node_document_host(application: LiveHostApplication, auth
       JSON.stringify([principal.id, ordinary_credential_context(url, principal)]);
     const access = ordinary_route_access(page);
     if (select !== undefined && access === undefined) throw new TypeError("Dynamic Document delivery requires an ordinary access policy.");
+    const approval = access === undefined && select === undefined && page.method.toUpperCase() === "GET"
+      ? approvals.find(entry => entry.path === page.path) : undefined;
+    const economical = approval === undefined || approval.evidence === null ? undefined : installed.economical;
+    const assets = economical === undefined ? [installed.ordinary] : [installed.ordinary, economical];
+    const deliveryDiagnostics = new Set<string>();
+    function reportSelection(reason: string): void {
+      if (diagnose === undefined || deliveryDiagnostics.has(reason)) return;
+      deliveryDiagnostics.add(reason);
+      queueMicrotask(() => diagnose(routeLabel, "LIVEHOST_DELIVERY_" + reason,
+        "Hosted delivery generation " + (generation ?? installed.id)));
+    }
     let binding: ReturnType<typeof bind_locus_http_internal> | undefined;
     reserved.add(prefix);
     function prepare(locus: HostedLocus, issuerCurrent?: () => boolean) {
@@ -104,15 +94,11 @@ export function create_node_document_host(application: LiveHostApplication, auth
         else if (signal.aborted || issuerCurrent?.() !== true) throw new LocusProjectionUnavailableError();
       }
       assertIssuer();
-      return {
+      const paths = {
         endpoint, deliveryScope,
         ...(issuer === undefined ? {} : { issueCredential: (url: URL, principal: LiveHostPrincipal) =>
           issuer.issue(credentialScope(url, principal)) }),
-        get module() {
-          asset ??= installed_bootstrap();
-          return prefix + asset.filename;
-        },
-        get closed() { return closedDeployment(prefix, locus); },
+        module: prefix + installed.ordinary.filename,
         register(session: LocusSession, onTermination: (cleanup: () => void) => void, url: string, principal: LiveHostPrincipal) {
           assertIssuer();
           const credential = session.credential;
@@ -141,6 +127,15 @@ export function create_node_document_host(application: LiveHostApplication, auth
           issued.set(credential, { locus, current: issuerCurrent, url, principal });
         },
       };
+      if (approval !== undefined && economical !== undefined) {
+        hosted_economical_delivery.set(paths, {
+          module: prefix + economical.filename, document: approval.document, events: approval.events,
+          liveRecordLimit: locus_publication_byte_limit_internal(locus),
+          selected: () => reportSelection("ECONOMICAL"),
+          ordinary: reason => reportSelection("ORDINARY_" + reason),
+        });
+      }
+      return paths;
     }
     let reported: Set<string> | undefined;
     function onLocalActionOmitted(document: string, action: string): void {
@@ -164,11 +159,12 @@ export function create_node_document_host(application: LiveHostApplication, auth
         "Ordinary delivery omitted an eligible Event. Check recipient Event disclosure and the operand-free Event contract."));
     }
     mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare, select,
-      access, onLocalActionOmitted, onEventOmitted });
+      access, withholdEventsFor: approval?.events === "withheld" ? approval.document : undefined,
+      onLocalActionOmitted, onEventOmitted });
     routes.push({
-      page, method:"GET",matches:path=>[asset, closedAsset].some(candidate=>candidate!==undefined&&path===prefix+candidate.filename),
+      page, method: "GET", matches: path => assets.some(asset => path === prefix + asset.filename),
       async handle(request) {
-        const matched=[asset, closedAsset].find(candidate=>candidate!==undefined&&new URL(request.url).pathname===prefix+candidate.filename);
+        const matched = assets.find(asset => new URL(request.url).pathname === prefix + asset.filename);
         if(signal.aborted||matched===undefined)return new Response(null,{status:404});
         return new Response(matched.bytes,{headers:{
           "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable",
@@ -214,9 +210,6 @@ export function create_node_document_host(application: LiveHostApplication, auth
       sessions = undefined;
     }
     for (const release of releaseBindings.splice(0)) releaseSafely(release);
-    asset = undefined;
-    closedAsset = undefined;
-    closedPins = undefined;
     fixed = undefined;
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "Hosted Document cleanup failed.");

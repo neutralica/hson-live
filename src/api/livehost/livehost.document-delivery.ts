@@ -10,6 +10,7 @@ import { LocusProjectionUnavailableError } from "../locus/locus.projection.js";
 export type OrdinaryDocumentMount = Readonly<{
   applicationIdentity: object;
   access?: OrdinaryAccess;
+  withholdEventsFor?: string;
   onLocalActionOmitted?: (document: string, action: string) => void;
   onEventOmitted?: () => void;
   signal: AbortSignal;
@@ -72,9 +73,11 @@ export async function deliver_livehost_document(selected: SelectedDeliveryDocume
     const paths = mount.prepare(locus, issuerCurrent);
     const url = new URL(request.url);
     const issue = paths.issueCredential;
+    const withholdEvents = mount.withholdEventsFor === selected.name;
     const owned = await ordinary_hosted_locus(locus).create({ selected, connection, access: mount.access, issuerCurrent,
       issueCredential: issue === undefined ? undefined : () => issue(url, context.principal),
-      requested: { libraries: [selected.name], systemFeatures: mount.access?.eventActions.length === 0 ? [] : ["interactions"] },
+      withholdEvents,
+      requested: { libraries: [selected.name], systemFeatures: withholdEvents || mount.access?.eventActions.length === 0 ? [] : ["interactions"] },
       deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity,
       credentialContext: ordinary_credential_context(url, context.principal), signal,
       onLocalActionOmitted: mount.onLocalActionOmitted, onEventOmitted: mount.onEventOmitted });

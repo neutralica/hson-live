@@ -1,3 +1,4 @@
+import { HOSTED_IGNITION_ATTRIBUTE } from "../../../internal/hosted-ignition-attribute.js";
 import { decodeCompatibilityValue } from "./compatibility-decoder.js";
 import { DEFAULT_HOSTED_HTTP_REQUEST_MS } from "../../livemap/livemap.hosted-limits.internal.js";
 import { nativeOwner } from "../../livetree/closed/browser-native.js";
@@ -316,12 +317,12 @@ export function bootstrap(mode, moduleUrl, admit) {
   }
 
   try {
-    const carriers = document.querySelectorAll("[data-p14-ignition]");
+    const carriers = document.querySelectorAll("[" + HOSTED_IGNITION_ATTRIBUTE + "]");
     const carrier = carriers[0];
     check(carriers.length === 1 && carrier.localName === "script" && carrier.parentNode === document.body
       && carrier.attributes.length === 3 && carrier.type === "module" && !carrier.childNodes.length
       && localPath(carrier.getAttribute("src")) && carrier.src === moduleUrl, "Unmatched delivery asset");
-    const raw = carrier.getAttribute("data-p14-ignition");
+    const raw = carrier.getAttribute(HOSTED_IGNITION_ATTRIBUTE);
     check(raw.length <= 3_000_000 && /^[a-zA-Z0-9_-]+$/.test(raw), "Ignition envelope");
     const base64 = raw.replace(/-/g, "+").replace(/_/g, "/");
     const binary = atob(base64);

@@ -1,6 +1,8 @@
 import { DEFAULT_HOSTED_HTTP_REQUEST_MS } from "../../livemap/livemap.hosted-limits.internal.js";
 import { addAbortListener } from "node:events";
 import { create_node_document_host } from "./livehost.node-hosted-document.js";
+import { load_installed_hosted_generation } from "./livehost.node-hosted-generation.js";
+import { hosted_release_approval } from "./livehost.node-hosted-approval.js";
 import { createServer, type IncomingMessage } from "node:http";
 import { createSecureServer, Http2ServerRequest, Http2ServerResponse, type ServerHttp2Session } from "node:http2";
 import type { Socket } from "node:net";
@@ -209,7 +211,8 @@ function register_applications(
   deployment: NodeHostDeployment,
   security: ReadonlyMap<string, NodeApplicationSecurity>,
   log: (event: NodeHostOperationalEvent) => void,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  release: ReturnType<typeof hosted_release_approval.get>,
 ): Readonly<{
   names: readonly string[];
   applicationNames: ReadonlyMap<LiveHostApplication, string>;
@@ -226,6 +229,7 @@ function register_applications(
   const connections: RegisteredConnectionRoute[] = [];
   const resources: RegisteredRequestRoute[] = [];
   const documentHosts: DocumentHost[] = [];
+  let installed = release?.installed;
   for (const application of applications) {
     signal?.throwIfAborted();
     const name = application.name;
@@ -243,9 +247,11 @@ function register_applications(
     applicationNames.set(application, name);
     const owner = application_hosting(application);
     const authored = (owner === undefined ? application.requests : owner.requests()) ?? [];
-    const host = authored.some(ordinary_document_route) ? create_node_document_host(application, authored, (route, code, message) => {
-      log({ type: "hosted-document-diagnostic", code, application: name, route, message });
-    }) : undefined;
+    const host = authored.some(ordinary_document_route) ? create_node_document_host(
+      application, authored, installed ??= load_installed_hosted_generation(),
+      release?.approvals.get(application) ?? [], release?.id, (route, code, message) => {
+        log({ type: "hosted-document-diagnostic", code, application: name, route, message });
+      }) : undefined;
     if (host !== undefined) {
       documentHosts.push(host);
       resources.push(...host.routes.map(resource => ({ application, route: resource.page, resource })));
@@ -721,7 +727,7 @@ export async function start_node_application_host(
     signal?.throwIfAborted();
     let routes: ReturnType<typeof register_applications>;
     try {
-      routes = register_applications(applications, deployment, security, log, signal);
+      routes = register_applications(applications, deployment, security, log, signal, hosted_release_approval.get(options));
     } catch (error) {
       log({ type: "startup-failure", host: bindHost, port: bindPort, code: "NODE_HOST_REGISTRATION_FAILED",
         error: "Node application registration failed." });

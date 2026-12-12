@@ -66,9 +66,13 @@ export function ordinary_document_route(route: LiveHostRequestRoute): boolean {
   return documentRoutes.has(route);
 }
 
-export function direct_ordinary_authority(route: LiveHostRequestRoute): HostedDocumentLocus | undefined {
+export function direct_ordinary_document(route: LiveHostRequestRoute): SelectedDeliveryDocument | undefined {
   const direct = documentRoutes.get(route);
-  return direct === true || direct === undefined ? undefined : select_delivery_document(direct).authority?.();
+  return direct === true || direct === undefined ? undefined : select_delivery_document(direct);
+}
+
+export function direct_ordinary_authority(route: LiveHostRequestRoute): HostedDocumentLocus | undefined {
+  return direct_ordinary_document(route)?.authority?.();
 }
 
 export function is_fixed_ordinary_issuer(route: LiveHostRequestRoute, locus: HostedDocumentLocus): boolean {

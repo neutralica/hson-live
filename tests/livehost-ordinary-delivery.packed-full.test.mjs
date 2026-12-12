@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { appendFile, copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -42,6 +43,12 @@ await test("Independent installed Application serves ordinary Documents over HTT
     // Simulate another build of the same installed version in this disposable package only.
     await appendFile(join(dir, "node_modules/hson-live/dist/hosted-document-ordinary.js"),
       '\nif (typeof document === "undefined") throw new Error("Browser asset executed server-side");\n');
+    await assert.rejects(run(), /Installed hosted receiver digest differs/);
+    const dist = join(dir, "node_modules/hson-live/dist");
+    const recordPath = join(dist, "hosted-document-generation.json");
+    const record = JSON.parse(await readFile(recordPath, "utf8"));
+    record.ordinary = createHash("sha256").update(await readFile(join(dist, "hosted-document-ordinary.js"))).digest("hex");
+    await writeFile(recordPath, JSON.stringify(record) + "\n");
     const replacement = await run();
     assert.notEqual(replacement.stdout.match(/Matched module (\S+)/)[1], asset);
     console.log(stdout.trim());

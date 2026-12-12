@@ -648,7 +648,9 @@ export function create_locus_hosted_aggregate_authority_internal<
 
   function eligible_projection(sessionId: LocusSessionId, effective: LocusEffectiveProjection): LocusEffectiveProjection {
     const ordinary = sessions().ordinary_scope(sessionId);
-    if (ordinary !== undefined && ordinary_action_qualification(sessionId, ordinary) === undefined) {
+    const selectedDelivery = closed_delivery(ordinary);
+    if ((ordinary !== undefined && ordinary_action_qualification(sessionId, ordinary) === undefined)
+      || (selectedDelivery?.discloseEvents === false && effective.hasSystemFeature("interactions"))) {
       // An ended ordinary relationship can receive an empty recovery cut but cannot rejoin.
       const empty = normalize_locus_effective_projection(projectionPolicy, { libraries: [] });
       if (empty instanceof Promise) throw new Error("Empty graph grant cannot require application authorization.");
@@ -678,7 +680,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     const scope: OrdinaryDocumentScope | undefined = ordinary === undefined ? undefined : Object.freeze({
       document: ordinary.selected.name, documentBinding: ordinary.selected.binding,
       deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity, issuerCurrent: ordinary.issuerCurrent,
-      credentialContext: ordinary.credentialContext, access: ordinary.access,
+      credentialContext: ordinary.credentialContext, access: ordinary.access, withholdEvents: ordinary.withholdEvents,
       onLocalActionOmitted: ordinary.onLocalActionOmitted, onEventOmitted: ordinary.onEventOmitted,
     });
     return locus.run_exclusive(async () => {
@@ -723,7 +725,8 @@ export function create_locus_hosted_aggregate_authority_internal<
       requested = snapshot_locus_requested_projection(request);
       const ordinary = sessions().ordinary_scope(sessionId);
       if (ordinary !== undefined) requested = Object.freeze({ ...requested,
-        libraries: Object.freeze(requested.libraries.filter(name => name === ordinary.document)) });
+        libraries: Object.freeze(requested.libraries.filter(name => name === ordinary.document)),
+        ...(ordinary.withholdEvents ? { systemFeatures: Object.freeze([]) } : {}) });
     } catch { return Promise.reject(new LocusProjectionUnavailableError()); }
     const requestedCurrent = capture_requested_bindings(requested);
     return locus.run_exclusive(async () => {

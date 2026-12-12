@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
 // This linker runs after compilation. Keep emitted files outside the source
@@ -11,7 +10,7 @@ const [
   { COMPILER_REVISION },
   { builtinTerms },
   { admitRules, DOCUMENT_DEFINITION, INTERACTION_DEFINITION },
-  { checkProgramBudget, encodeProgram, SchemaTermLimit },
+  { encodeProgram },
   { is_ordered_projected_object, is_ordered_projected_value },
 ] = await Promise.all([
   import(new URL("api/livemap/closed/canonical-profile.js", compiled).href),
@@ -78,23 +77,15 @@ function specializeEvaluator(source, nodeKinds, refinementKinds) {
   return source;
 }
 
-// Trusted offers are derived from locally admitted Locus Library definitions.
-export function closedSchemaImageProfile(pins, offers) {
-  const programs = new Map();
-  function include(wire, definition, pin) {
-    const { rules, graph } = admitRules(wire, definition, pin);
-    const term = typeof wire === "number" ? builtinTerms[wire] : wire;
+// Shared receivers only contain the audited built-in images.
+export function closedSchemaImageProfile() {
+  function image(wire, definition) {
+    const { rules, graph } = admitRules(wire, definition);
+    const term = builtinTerms[wire];
     assert.deepEqual(encodeProgram(graph), term, "Closed Schema image must round-trip its canonical program");
-    programs.set(JSON.stringify([definition, rules]), [definition, rules, graph, programBounds(term)]);
+    return [definition, rules, graph, programBounds(term)];
   }
-  include(0, DOCUMENT_DEFINITION);
-  include(1, INTERACTION_DEFINITION);
-
-  assert.deepEqual(offers.map(({ document, pin }) => ({ document, ...pin })), pins, "Mismatched closed Schema deployment");
-  for (const { wire, pin } of offers) {
-    if (!programs.has(JSON.stringify([pin.definition, pin.rules]))) include(wire, pin.definition, pin);
-  }
-  const images = [...programs.values()];
+  const images = [image(0, DOCUMENT_DEFINITION), image(1, INTERACTION_DEFINITION)];
   const nodeKinds = new Set(), refinementKinds = new Set();
   for (const [, , graph] of images) for (const node of graph.nodes) {
     nodeKinds.add(node.kind);
@@ -135,34 +126,4 @@ export function closedSchemaImageProfile(pins, offers) {
       });
     },
   };
-}
-
-export async function offersFromDefinitions(path, { forImages = false } = {}) {
-  // This is an explicit deployment build input. Import only a trusted module
-  // shared with the application. The live grant and its pins are checked again
-  // by the issuer and recipient.
-  const { default: definitions } = await import(pathToFileURL(resolve(path)).href);
-  const { hsonLiveMap } = await import(new URL("index.js", compiled).href);
-  const { schemaOffer } = await import(new URL("api/locus/closed/schema-authority.js", compiled).href);
-  const locus = hsonLiveMap.locus.create(definitions);
-  try {
-    return Object.getOwnPropertyNames(definitions).flatMap(document => {
-      const library = locus.doc(document);
-      if (library === undefined) return [];
-      const { wire, pin } = schemaOffer(library.schema.get());
-      if (wire === 0) return [];
-      if (forImages && typeof wire !== "number") {
-        try { checkProgramBudget(wire); }
-        catch (error) {
-          // The ordinary receiver still serves authored contracts that exceed
-          // the closed program envelope.
-          if (error instanceof SchemaTermLimit) return [];
-          throw error;
-        }
-      }
-      return [{ document, wire, pin }];
-    });
-  } finally {
-    locus.dispose();
-  }
 }

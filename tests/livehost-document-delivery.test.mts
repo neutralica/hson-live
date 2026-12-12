@@ -10,6 +10,7 @@ import type { LiveHostApplicationContext } from "../src/types/livehost.types.js"
 import type { LocusSession } from "../src/types/locus.types.js";
 import { ordinary_hosted_locus, register_ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.js";
 import { create_node_document_host } from "../src/api/livehost/node/livehost.node-hosted-document.js";
+import { load_installed_hosted_generation } from "../src/api/livehost/node/livehost.node-hosted-generation.js";
 import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.js";
 import { projected_value_from_hson_node } from "../src/core/projected-value-graph.js";
 import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.js";
@@ -133,7 +134,7 @@ await test("a failed first dynamic selection leaves its Application available to
     { authorizeProjection: () => ({ libraries: ["home"] }) });
   const valid = hsonLiveMap.locus.create(definitions, { authorizeProjection: () => ({ libraries: ["home"] }) });
   const route = app.GET("/", () => valid.doc.must("home"));
-  const host = create_node_document_host(app, [route]);
+  const host = create_node_document_host(app, [route], load_installed_hosted_generation(), [], undefined);
   try {
     const mount = host.mounts.get(route)!;
     assert.equal((await deliver_livehost_document(select_delivery_document(denied.doc.must("home")), request, context, mount)).status, 403);
@@ -156,7 +157,7 @@ await test("closing an ordinary host releases all owned Sessions and feeds when 
   });
   const app = hsonLiveHost.create({ name: "closing-site" });
   const route = app.GET("/view", locus.doc.home);
-  const host = create_node_document_host(app, [route]);
+  const host = create_node_document_host(app, [route], load_installed_hosted_generation(), [], undefined);
   const mount = host.mounts.get(route)!;
   const { endpoint } = mount.prepare(locus);
   const resource = host.routes.find(resource => resource.matches(endpoint))!;
@@ -198,7 +199,7 @@ await test("a mounted page uses its longest representable directory for ignition
   const locus = hsonLiveMap.locus.create(definitions, { authorizeProjection: () => ({ libraries: ["home"] }) });
   const app = hsonLiveHost.create({ name: "books" });
   const route = app.GET("/library/~reader/books", locus.doc.home);
-  const host = create_node_document_host(app, [route]);
+  const host = create_node_document_host(app, [route], load_installed_hosted_generation(), [], undefined);
   try {
     const mount = host.mounts.get(route)!;
     const webRequest = new Request(new URL(route.path, request.url));
@@ -263,7 +264,7 @@ await test("hosted attach reports definitive loss only within the original route
   const locus = hsonLiveMap.locus.create(definitions, { authorizeProjection: () => ({ libraries: ["home"] }) });
   const app = hsonLiveHost.create({ name: "site" });
   const route = app.GET("/view", () => locus.doc.home);
-  const host = create_node_document_host(app, [route]);
+  const host = create_node_document_host(app, [route], load_installed_hosted_generation(), [], undefined);
   const mount = host.mounts.get(route)!;
   const deliver = async () => {
     const response = await deliver_livehost_document(select_delivery_document(locus.doc.home), request, context, mount);

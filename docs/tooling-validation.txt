@@ -109,42 +109,67 @@ using the configured hook path. --no-verify, an unavailable hook in the
 configured directory and pushes from other clones can bypass it. This is
 a local policy without remote enforcement.
 
-Opt-in closed hosted Schema provisioning
+Hosted Document release qualification
 
-For a trusted deployment using the closed hosted profile, run the existing
-opt-in build and point HSON_P14_SCHEMA_DEFINITIONS at an ESM module whose
-default export is the deployment's keyed Locus Library definitions:
+The library build emits the ordinary receiver, public bootstrap and an
+economical receiver containing the audited built-in Schema images. The
+generation record binds the Node runtime, compiler token, image inventory
+and both served receivers. Node verifies these inputs before listening for
+hosted Documents. Stale or damaged files prevent startup. Build into a fresh
+directory and install the complete directory as an immutable unit.
 
-    HSON_P14_M7_CANDIDATE=1 HSON_P14_SCHEMA_DEFINITIONS=./deployment/definitions.mjs npm run build
+The standard Node host keeps intentional ordinary service for applications
+without a deployment qualification. The private deployment launcher lives
+at dist/api/livehost/node/livehost.node-hosted-release.js in that directory.
+It exports encode_hosted_release to normalize a reviewed deployment plan and
+start_node_hosted_release(path, reviewedDigest, hostOptions) to start it.
+This is a deployment build and launch procedure. Applications continue
+using their existing LiveHost routes and authorization callbacks.
 
-When the deployment's rule programs are public release material, opt in to
-embedding the qualified Schema images:
+Give the encoder the SHA-256 of hosted-document-generation.json and an array
+of reviewed application records. Each identifies a sibling self-contained
+ES module by entry, digest and application name. The file exports application
+and security. Bundle application dependencies and configuration into it.
+The launcher allows static imports of the installed HSON entrypoints and
+Node built-ins. Review any runtime dependency or environment use as part of
+deployment acceptance. The application, trust configuration, HSON dependency
+lock and immutable package are part of the deployment unit. Pass the reviewed
+release digest to the launcher from trusted deployment metadata.
 
-    HSON_P14_M7_CANDIDATE=1 HSON_P14_SCHEMA_IMAGES=1 HSON_P14_SCHEMA_DEFINITIONS=./deployment/definitions.mjs npm run build
+Each application record has a routes array. Each record binds one direct
+GET path and original Document name, the Event policy (withheld or
+authorized), and the SHA-256 of a sibling evidence JSON file named by that
+digest. The evidence records format 1, receiver, application (entry digest),
+path, document, events, ordinaryCpuMsPerSecond, economicalCpuMsPerSecond and
+cpuBudgetMsPerSecond. The launcher verifies identity and rejects rates that
+exceed either the ordinary rate or the approved budget. Record the workload,
+peak mix, CPU headroom and release review alongside those figures. Admission
+trusts reviewed measurements. Verify aggregate reserve when sharing a host.
 
-The module runs as build code. Use the same installed HSON instance for its
-Schema handles and for the build. The build admits those Library definitions
-through Locus and derives the custom Document pins. For an image build, it
-fully qualifies the built-in and custom rule programs before embedding
-their immutable graphs. The existing asset-bound manifest binds authored
-definitions and program digests to their Libraries. The served module
-checks offered terms within limits derived from the installed programs and
-evaluates incoming Document and Event values with the existing limits.
-The image build removes evaluator cases excluded by its installed graphs.
+An approved route automatically receives the economical receiver when the
+current authorized capture fits its built-in contract and transfer envelope.
+Custom Schemas and policy-bearing or dynamic routes continue to use ordinary
+delivery. The shared image linker has no custom Schema input. Any future
+custom provisioning requires separate positive approval for the complete
+distributable representation and audience. The withheld Event policy is a
+projection ceiling. It applies to ordinary fallback and reauthorization.
+The authorized policy depends on the release review and still requires the
+application's projection and Action admission independently.
 
-Treat every enrolled rule program, including its literals and metadata, as
-public release material. Every recipient of the immutable asset gets the
-same programs across Libraries. Use the pins manifest for deployments that
-keep custom rule programs out of the shared asset. Definitions that exceed
-the closed program envelope continue to use ordinary delivery.
+For ordinary-only rollback, run the generation writer with --ordinary-only
+after compiling in a clean release directory. Review a new release against
+that generation. Use an empty approved route set or retain withheld policies
+with evidence set to null. Route resources in reviewed releases include a
+generation namespace. Deployment routing must keep old generations and
+Session endpoints reachable during a drain. After a hard replacement,
+require a fresh authorized visit. The new issuer cannot resume the old
+Session or settle its uncertain Actions. Retain verified old artifacts as
+needed for a drain, subject to the original audience policy.
 
-An image build without definitions embeds only the built-in programs.
-The definitions-to-pins build and HSON_P14_SCHEMA_PINS input continue to
-qualify the offered program at admission. Select one input and combine
-images only with definitions. Delivery still requires the explicit host
-opt-in and checks the compiler, active Document binding, authored definition
-and governing rule digest. Existing ordinary delivery covers contracts
-outside the qualified deployment.
+No P14 activation environment variables are read. Explicit portable SSR,
+static routes and application-authored native HTTP workflows retain their
+existing behavior. Browser verification errors do not request a different
+receiver.
 
 Separate qualification responsibilities
 

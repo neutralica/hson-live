@@ -27,18 +27,12 @@ function ordinary_hosted_profile() {
   };
 }
 
-function closed_hosted_profile(pins) {
+function closed_hosted_profile() {
   // Exact wire Data uses the same carrier. Only the private receiving asset
   // omits its source-facing conversion module.
   return {
     name: "closed-hosted-profile",
     setup(builder) {
-      builder.onLoad({ filter: /\/closed\/canonical-profile\.js$/ }, async ({ path }) => {
-        const source = await readFile(path, "utf8");
-        const selector = "const deployedPins = [];";
-        if (source.split(selector).length !== 2) throw new Error("Missing closed deployment pin table.");
-        return { contents: source.replace(selector, "const deployedPins = " + JSON.stringify(pins) + ";"), loader: "js" };
-      });
       builder.onLoad({ filter: /\/api\/data\/hson-data-hson\.js$/ }, () => ({
         contents: `
           function sourceUnavailable() { throw new TypeError("Hson source conversion requires the authoring entry."); }
@@ -51,14 +45,13 @@ function closed_hosted_profile(pins) {
 }
 
 /** Build a self-contained matched hosted Document module. */
-export async function build_hosted_bootstrap(profile = "public", pins = [], offers) {
+export async function build_hosted_bootstrap(profile = "public") {
   const ordinary = profile === "ordinary";
   const closed = profile === "closed";
-  const plugins = ordinary ? [ordinary_hosted_profile()] : closed ? [closed_hosted_profile(pins)] : [];
-  const hasImages = closed && offers !== undefined;
-  if (hasImages) {
+  const plugins = ordinary ? [ordinary_hosted_profile()] : closed ? [closed_hosted_profile()] : [];
+  if (closed) {
     const { closedSchemaImageProfile } = await import("./closed-schema-images.mjs");
-    plugins.push(closedSchemaImageProfile(pins, offers));
+    plugins.push(closedSchemaImageProfile());
   }
   const asset = await build({ bundle: true, format: "esm", platform: "browser", target: "es2022",
     plugins,
@@ -99,7 +92,7 @@ export async function build_hosted_bootstrap(profile = "public", pins = [], offe
     && /\/(?:tokenize-hson|assemble-hson-tokens)\.js$/.test(path))) {
     throw new Error("Source parsing entered the closed receiving asset.");
   }
-  if (hasImages && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
+  if (closed && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
     && /\/(?:schema-terms|canonical-schema\/verify)\.js$/.test(path))) {
     throw new Error("Generic Schema program qualification entered the deployment image asset.");
   }

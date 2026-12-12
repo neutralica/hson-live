@@ -19,17 +19,7 @@ import { schemaOffer } from "./schema-authority.js";
 import { admitRules } from "../../livemap/closed/schema-rules.js";
 import { COMPILER_REVISION } from "../../livemap/closed/canonical-profile.js";
 
-export const publications=[];
 export function exceedsCompactDocumentProfile(error) { return error instanceof CompactDocumentLimit; }
-function timed(name,fn) {
-  const start=process.cpuUsage();
-  try{return fn();}
-  finally {
-    const cpu=process.cpuUsage(start);
-    if (publications.length === 64) publications.shift();
-    publications.push({name,cpuMs:(cpu.user+cpu.system)/1000});
-  }
-}
 
 function events(root,grant,ordinary) {
   if(!grant.disclose)return [];
@@ -39,7 +29,7 @@ function events(root,grant,ordinary) {
 }
 
 function capture(aggregate,effective,ordinary,registryDigest,system) {
-  check(ordinary&&effective.libraries.length===1&&effective.libraries[0].name===ordinary.document
+  check(ordinary && ordinary.eventActions === undefined && effective.libraries.length===1&&effective.libraries[0].name===ordinary.document
     && effective.libraries[0].mode==="document" && !effective.writableDocuments.length && !effective.local.length,
   "Selected closed receiving profile");
   const entry=effective.libraries[0], disclosure=effective.hasSystemFeature("interactions");
@@ -52,8 +42,7 @@ function capture(aggregate,effective,ordinary,registryDigest,system) {
   const doc=source.scopes?{root:source.root,scopes:source.scopes,css}
     :{root:source.root,...canonical_flat_correspondence(source.root,css,source.quads)};
   const grant=Object.freeze({...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
-    registryDigest,projectionDigest:effective.digest,disclose:disclosure,
-    ...(ordinary.eventActions===undefined?{}:{allowed:ordinary.eventActions})});
+    registryDigest,projectionDigest:effective.digest,disclose:disclosure});
   const specs=events(system??captured.system,grant,ordinary);
   return {grant,identity,doc,specs,schema:()=>aggregate.librarySchema(identity)};
 }
@@ -71,17 +60,15 @@ function capture(aggregate,effective,ordinary,registryDigest,system) {
  * @returns {import("./closed-publication.types.js").ClosedCut}
  */
 export function publishClosedCut(aggregate,effective,ordinary,registryDigest,id,sequence,pin,profile="compact") {
-  return timed("direct authorized cut",()=>{
-    const {grant,doc,specs,schema}=capture(aggregate,effective,ordinary,registryDigest);
-    const opening={id,sequence}, offer=schemaOffer(schema());
-    check(offer.pin.definition===grant.schemaDigest,"Unqualified rule association");
-    check(pin === undefined || pin.document === grant.document, "Unqualified rule Library binding");
-    admitRules(offer.wire,grant.schemaDigest,pin);
-    const packed = packState(doc, specs, grant.document, undefined, encoder(profile, true));
-    const seal = packedStateSeal(packed);
-    return {grant,opening,seal,scoped:!!doc.scopes,profile,cut:JSON.stringify([0,position(grant,opening,profile),grant.revision,
-      [COMPILER_REVISION,offer.wire],...packed,seal])};
-  });
+  const {grant,doc,specs,schema}=capture(aggregate,effective,ordinary,registryDigest);
+  const opening={id,sequence}, offer=schemaOffer(schema());
+  check(offer.pin.definition===grant.schemaDigest,"Unqualified rule association");
+  check(pin === undefined || pin.document === grant.document, "Unqualified rule Library binding");
+  admitRules(offer.wire,grant.schemaDigest,pin);
+  const packed = packState(doc, specs, grant.document, undefined, encoder(profile, true));
+  const seal = packedStateSeal(packed);
+  return {grant,opening,seal,scoped:!!doc.scopes,profile,cut:JSON.stringify([0,position(grant,opening,profile),grant.revision,
+    [COMPILER_REVISION,offer.wire],...packed,seal])};
 }
 
 function encoder(profile, cut = false) {
@@ -119,42 +106,40 @@ function packedScoped(operation,effect,encodeValue) {
  * @returns {{frame: string, next: import("./closed-publication.types.js").ClosedPosition}}
  */
 export function publishClosedTransition({aggregate,effective,ordinary,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
-  return timed("direct authorized transition",()=>{
-    const {grant,doc,specs,identity}=capture(aggregate,effective,ordinary,registryDigest,afterSystem);
-    check(prior.grant.projectionDigest===grant.projectionDigest && prior.opening.id===id
-      && prior.opening.sequence===sequence && prior.grant.revision===commit.prevRev && grant.revision===commit.rev,
-      "Prepared authority position changed");
-    const beforeEvents=events(beforeSystem,grant,ordinary);
-    const steps=graphSteps?.get(identity)??[];
-    const oldRoot=steps[0]?.before??doc.root;
-    const automatic=relocateEvents(admitEventCut(beforeEvents,grant,oldRoot,{}).records,steps.map(step=>{
-      const effect=document_path_effect_for_graph_operation(step.operation);
-      return {operation:step.operation,root:step.after,mapPath:path=>map_document_operation_path(path,effect,step.operation.lineage)};
-    }));
-    const encodeValue = encoder(prior.profile);
-    const edits=encodeEventEdits(automatic,specs,grant.document), scoped=[], operations=[];
-    const evidence=commit.operations.flatMap((entry,index)=>entry.library!==grant.document
-      || entry.operation.op==="ensure-quid"?[]:[{operation:entry.operation,witness:commit.replay.operations[index]}]);
-    const flat=evidence.find(({witness})=>witness.flat)?.witness.flat;
-    if(flat) {
-      operations.push(["f",evidence.filter(({operation})=>operation.domain==="graph").map(({operation})=>packOperation(operation,undefined,encodeValue)),flat.css,flat.subjects]);
-    } else for (const {operation,witness} of evidence) {
-      check(operation.domain==="graph"||operation.domain==="css","Invalid authority Document operation");
-      if(witness.scoped){scoped.push(witness.scoped);operations.push(packedScoped(operation,witness.scoped,encodeValue));}
-      else operations.push(["p",packOperation(operation,undefined,encodeValue)]);
-    }
-    const opening=prior.opening, tag=position(grant,opening,prior.profile);
-    const seal=commitment(doc,{records:specs.map(spec=>({spec}))},grant.document,undefined,encoder(prior.profile,true));
-    let body;
-    if(!operations.length&&!edits.length){
-      check(seal===prior.seal,"Hidden revision changed selected state");
-      body=[2,tag,commit.prevRev,seal];
-    } else {
-      body=[1,tag,commit.prevRev,prior.seal,operations,edits,seal];
-      const prefixes=scoped.slice(0,-1).map(effect=>effect.after);
-      if(!prior.scoped&&scoped.length)prefixes.unshift(scoped[0].before);
-      if(prefixes.length)body.push(digest(["P14D/scoped-prefixes/1",...prefixes]));
-    }
-    return {frame:JSON.stringify(body), next:{grant,opening,seal,scoped:!!doc.scopes,profile:prior.profile}};
-  });
+  const {grant,doc,specs,identity}=capture(aggregate,effective,ordinary,registryDigest,afterSystem);
+  check(prior.grant.projectionDigest===grant.projectionDigest && prior.opening.id===id
+    && prior.opening.sequence===sequence && prior.grant.revision===commit.prevRev && grant.revision===commit.rev,
+    "Prepared authority position changed");
+  const beforeEvents=events(beforeSystem,grant,ordinary);
+  const steps=graphSteps?.get(identity)??[];
+  const oldRoot=steps[0]?.before??doc.root;
+  const automatic=relocateEvents(admitEventCut(beforeEvents,grant,oldRoot,{}).records,steps.map(step=>{
+    const effect=document_path_effect_for_graph_operation(step.operation);
+    return {operation:step.operation,root:step.after,mapPath:path=>map_document_operation_path(path,effect,step.operation.lineage)};
+  }));
+  const encodeValue = encoder(prior.profile);
+  const edits=encodeEventEdits(automatic,specs,grant.document), scoped=[], operations=[];
+  const evidence=commit.operations.flatMap((entry,index)=>entry.library!==grant.document
+    || entry.operation.op==="ensure-quid"?[]:[{operation:entry.operation,witness:commit.replay.operations[index]}]);
+  const flat=evidence.find(({witness})=>witness.flat)?.witness.flat;
+  if(flat) {
+    operations.push(["f",evidence.filter(({operation})=>operation.domain==="graph").map(({operation})=>packOperation(operation,undefined,encodeValue)),flat.css,flat.subjects]);
+  } else for (const {operation,witness} of evidence) {
+    check(operation.domain==="graph"||operation.domain==="css","Invalid authority Document operation");
+    if(witness.scoped){scoped.push(witness.scoped);operations.push(packedScoped(operation,witness.scoped,encodeValue));}
+    else operations.push(["p",packOperation(operation,undefined,encodeValue)]);
+  }
+  const opening=prior.opening, tag=position(grant,opening,prior.profile);
+  const seal=commitment(doc,{records:specs.map(spec=>({spec}))},grant.document,undefined,encoder(prior.profile,true));
+  let body;
+  if(!operations.length&&!edits.length){
+    check(seal===prior.seal,"Hidden revision changed selected state");
+    body=[2,tag,commit.prevRev,seal];
+  } else {
+    body=[1,tag,commit.prevRev,prior.seal,operations,edits,seal];
+    const prefixes=scoped.slice(0,-1).map(effect=>effect.after);
+    if(!prior.scoped&&scoped.length)prefixes.unshift(scoped[0].before);
+    if(prefixes.length)body.push(digest(["P14D/scoped-prefixes/1",...prefixes]));
+  }
+  return {frame:JSON.stringify(body), next:{grant,opening,seal,scoped:!!doc.scopes,profile:prior.profile}};
 }

@@ -1,6 +1,6 @@
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
 import ts from "typescript";
 
 const sourcePath = resolve("scripts/hson-schema.mts");
@@ -17,33 +17,25 @@ const result = ts.transpileModule(readFileSync(sourcePath, "utf8"), {
 writeFileSync(outputPath, result.outputText);
 chmodSync(outputPath, 0o755);
 
-// Publish the standard browser entry through the existing distribution writer.
+// In an immutable release directory, write the generation last.
+const args = process.argv.slice(2);
+if (args.length > 1 || args.length === 1 && args[0] !== "--ordinary-only") throw new Error("Invalid hosted build argument.");
+const ordinaryOnly = args[0] === "--ordinary-only";
 const { build_hosted_bootstrap } = await import("./hosted-bootstrap-build.mjs");
-for (const profile of ["public", "ordinary"]) {
+const { COMPILER_REVISION } = await import(new URL("../dist/api/livemap/closed/canonical-profile.js", import.meta.url).href);
+const { hosted_builtin_inventory, hosted_runtime_digest } = await import(new URL("../dist/api/livehost/node/livehost.node-hosted-generation.js", import.meta.url).href);
+const generation = {
+  format: 1, compiler: COMPILER_REVISION, runtime: hosted_runtime_digest(new URL("../dist/", import.meta.url)),
+  builtins: ordinaryOnly ? [] : hosted_builtin_inventory(),
+  ordinary: null, economical: null,
+};
+for (const profile of ordinaryOnly ? ["public", "ordinary"] : ["public", "ordinary", "closed"]) {
   const { outputFiles: [bootstrap] } = await build_hosted_bootstrap(profile);
-  writeFileSync(bootstrap.path, bootstrap.text);
+  writeFileSync(bootstrap.path, bootstrap.contents);
+  const digest = createHash("sha256").update(bootstrap.contents).digest("hex");
+  if (profile === "ordinary") generation.ordinary = digest;
+  if (profile === "closed") generation.economical = digest;
 }
-if (process.env.HSON_P14_M7_CANDIDATE === "1") {
-  const { qualify_closed_deployment_pins } = await import(pathToFileURL(resolve("dist/api/locus/closed/deployment-pins.js")).href);
-  const { createHash } = await import("node:crypto");
-  const pinPath = process.env.HSON_P14_SCHEMA_PINS;
-  const definitionsPath = process.env.HSON_P14_SCHEMA_DEFINITIONS;
-  const imageBuild = process.env.HSON_P14_SCHEMA_IMAGES === "1";
-  if (pinPath !== undefined && definitionsPath !== undefined) {
-    throw new Error("Select either a closed Schema pin manifest or trusted Locus definitions.");
-  }
-  if (imageBuild && pinPath !== undefined) {
-    throw new Error("Closed Schema images require trusted Locus definitions for custom programs.");
-  }
-  const offers = definitionsPath !== undefined
-    ? await (await import("./closed-schema-images.mjs")).offersFromDefinitions(definitionsPath, { forImages: imageBuild })
-    : [];
-  const pins = qualify_closed_deployment_pins(pinPath === undefined
-    ? offers.map(({ document, pin }) => ({ document, ...pin }))
-    : JSON.parse(readFileSync(pinPath, "utf8")));
-  const { outputFiles: [closed] } = await build_hosted_bootstrap("closed", pins, imageBuild ? offers : undefined);
-  writeFileSync(closed.path, closed.contents);
-  writeFileSync("dist/hosted-document-closed-pins.json", JSON.stringify({
-    asset: createHash("sha256").update(closed.contents).digest("hex"), pins,
-  }));
-}
+if (ordinaryOnly) rmSync("dist/hosted-document-closed.js", { force: true });
+rmSync("dist/hosted-document-closed-pins.json", { force: true });
+writeFileSync("dist/hosted-document-generation.json", JSON.stringify(generation) + "\n");

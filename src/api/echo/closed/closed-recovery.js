@@ -6,7 +6,7 @@ import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../../locus/locus.aggregat
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 const binding = value => typeof value === "string" && /^[a-f0-9]{32}$/u.test(value);
 const count = value => Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
-const text = value => typeof value === "string" && value.length > 0 && value.length <= 2048;
+export const isClosedGrantText = value => typeof value === "string" && value.length > 0 && value.length <= 2048;
 function check(ok, reason) { if (!ok) throw new TypeError(reason); }
 
 function record(value, fields) {
@@ -18,10 +18,10 @@ const grantFields = ["logicalMapId", "incarnationId", "document", "revision", "s
 
 function admitGrant(value) {
   record(value, [...grantFields, ...(Object.hasOwn(value, "allowed") ? ["allowed"] : [])]);
-  check(text(value.logicalMapId) && text(value.incarnationId) && text(value.document) && count(value.revision)
+  check(isClosedGrantText(value.logicalMapId) && isClosedGrantText(value.incarnationId) && isClosedGrantText(value.document) && count(value.revision)
     && digest(value.schemaDigest) && digest(value.registryDigest) && digest(value.projectionDigest)
     && typeof value.disclose === "boolean"
-    && (value.allowed === undefined || Array.isArray(value.allowed) && value.allowed.every(text)
+    && (value.allowed === undefined || Array.isArray(value.allowed) && value.allowed.every(isClosedGrantText)
       && new Set(value.allowed).size === value.allowed.length), "Invalid selected grant");
 }
 
@@ -29,7 +29,7 @@ export function closedIgnition(config) {
   record(config, ["mode", "asset", "compatibility", "endpoint", "credential", "grant", "opening", "cut", "sessionBinding", "initializerDigest", "liveRecordLimit"]);
   admitGrant(config.grant);
   record(config.opening, ["id", "sequence"]);
-  check(text(config.opening.id) && config.opening.sequence === 0 && typeof config.cut === "string"
+  check(isClosedGrantText(config.opening.id) && config.opening.sequence === 0 && typeof config.cut === "string"
     && binding(config.sessionBinding) && digest(config.initializerDigest)
     && count(config.liveRecordLimit) && config.liveRecordLimit > 0
     && config.liveRecordLimit <= DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES, "Invalid ignition position");
@@ -41,7 +41,7 @@ export function decodeClosedRecord(raw, liveRecordLimit = DEFAULT_LOCUS_HOSTED_A
   // Locus emits the discriminator first. Only a cut can claim the larger budget.
   const cut = raw.startsWith('{"type":"closed-cut",');
   const value = parseFrame(raw, cut ? HOSTED_MAX_SNAPSHOT_BYTES : liveRecordLimit);
-  check(value?.format === LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT && text(value.id)
+  check(value?.format === LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT && isClosedGrantText(value.id)
     && cut === (value.type === "closed-cut"), "Malformed closed synchronization record");
   return value;
 }
@@ -105,7 +105,7 @@ export function createClosedRecovery({ id, authority, cursor, assertCurrent, liv
         return { type: "update", frame: msg.frame };
       case "error":
         keys("code", "message");
-        check(text(msg.message) && text(msg.code), "Malformed closed synchronization failure");
+        check(isClosedGrantText(msg.message) && isClosedGrantText(msg.code), "Malformed closed synchronization failure");
         return { type: "error", code: msg.code, message: msg.message };
       default:
         throw new TypeError("Unknown closed synchronization record");

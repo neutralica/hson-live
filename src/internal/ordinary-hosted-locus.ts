@@ -27,6 +27,7 @@ export type OrdinaryDocumentScope = Readonly<{
   /** The HTTP origin and anonymity of the authorized establishment. */
   credentialContext?: string;
   access?: OrdinaryAccess;
+  withholdEvents?: boolean;
   onLocalActionOmitted?: (document: string, action: string) => void;
   onEventOmitted?: () => void;
 }>;

@@ -1,5 +1,8 @@
 import type { ClosedRulePin } from "../locus/closed/closed-publication.types.js";
-import {closedDelivery} from "../locus/locus.closed-delivery.js";
+import { closedDelivery } from "../locus/locus.closed-delivery.js";
+import { hosted_economical_delivery } from "../../internal/hosted-deployment.js";
+import { closedIgnition } from "../echo/closed/closed-recovery.js";
+import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "../locus/locus.aggregate.protocol.js";
 import type { LocusSession, LocusSessionHtmlNow } from "../../types/locus.core.types.js";
 import { assert_hosted_projection_without_parts } from "../locus/locus.authority-projection-snapshot.js";
 import { assert_hosted_data_initializers_internal } from "../locus/locus.local-initializer.js";
@@ -17,9 +20,12 @@ export function deliver_hosted_document(
   assert_hosted_projection_without_parts(now.libs.libraries);
   let claimed = false;
   try {
+    const deployment = hosted_economical_delivery.get(paths);
     const capture = closedDelivery.get(now);
-    const deployment = capture === undefined ? undefined : paths.closed;
-    const candidate = deployment === undefined ? undefined : capture?.(deployment.pins);
+    const candidate = deployment === undefined ? undefined
+      : deployment.document !== now.document || capture === undefined ? "SCOPE"
+      : deployment.liveRecordLimit > DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES ? "ENVELOPE"
+      : capture(deployment.events === "authorized");
     owner.begin(() => { claimed = true; });
     if (!owner.baseVerified) {
       throw new Error("Hosted delivery cannot verify an absolute or foreign HTML base; use a relative base href.");
@@ -34,27 +40,31 @@ export function deliver_hosted_document(
     let module: string | undefined;
     // Keep the existing ignition acceptance limit during this qualification.
     let payload = encode_ignition(now, now.document, token, endpoint);
-    let closed = false;
-    if (candidate !== undefined && deployment !== undefined) {
+    let selected = false;
+    if (typeof candidate === "object" && deployment !== undefined) {
       const asset = ignition_path(deployment.module);
       const { grant, opening, cut } = candidate.cut;
       // Preserve the existing ignition field and byte charge. Both profiles now share this asset.
-      const packed = Buffer.from(JSON.stringify({ mode: "canonical", asset, compatibility: asset, endpoint, credential: token,
-        grant, opening, cut, sessionBinding: now.sessionBinding, initializerDigest: now.initializerDigest, liveRecordLimit: deployment.liveRecordLimit })).toString("base64url");
+      const envelope = closedIgnition({ mode: "canonical", asset, compatibility: asset, endpoint, credential: token,
+        grant, opening, cut, sessionBinding: now.sessionBinding, initializerDigest: now.initializerDigest, liveRecordLimit: deployment.liveRecordLimit });
+      const packed = Buffer.from(JSON.stringify(envelope)).toString("base64url");
       if (packed.length <= MAX_IGNITION_BYTES) {
         module = asset;
         payload = packed;
-        closed = true;
+        selected = true;
       }
     }
     module ??= ignition_path(paths.module);
     const html = now.html.slice(0, -14)
-      + `<script type="module" src="${module}" ${!closed ? HOSTED_IGNITION_ATTRIBUTE : "data-p14-ignition"}="${payload}"></script></body></html>`;
+      + `<script type="module" src="${module}" ${HOSTED_IGNITION_ATTRIBUTE}="${payload}"></script></body></html>`;
     const response = new Response(html, { headers: {
       "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "referrer-policy": "no-referrer",
     } });
     owner.assertCurrent();
-    if (closed) candidate?.select();
+    if (selected && typeof candidate === "object") {
+      candidate.select();
+      deployment?.selected();
+    } else if (deployment !== undefined) deployment.ordinary(typeof candidate === "string" ? candidate : "SIZE");
     return response;
   } catch (cause) {
     try { if (claimed) owner.release(); } catch { /* Keep the delivery failure primary. */ }

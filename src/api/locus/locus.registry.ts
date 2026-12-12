@@ -1,5 +1,7 @@
 import { resolve_livemap_library_internal } from "../livemap/livemap.libraries.js";
-import { matchedPin } from "../livemap/closed/canonical-profile.js";
+import { DOCUMENT_DEFINITION } from "../livemap/closed/schema-program.js";
+import { isClosedGrantText } from "../echo/closed/closed-recovery.js";
+import { exceedsCompactDocumentProfile } from "./closed/authority-publication.js";
 import {closedDelivery, select_closed_delivery} from "./locus.closed-delivery.js";
 import {internal_livemap_aggregate_authority} from "../livemap/livemap.internal.js";
 import {projected_registry_digest} from "./locus.live-projection.js";
@@ -168,24 +170,29 @@ export function create_registry_locus_internal<
         if (html === undefined) return base;
         const { capture, baseVerified, hasIgnition } = cut_hosted_projection(snapshot, html);
         const captured = Object.freeze({ ...base, ...capture });
-        const trialScope = authority.ordinary_scope(sessionId);
+        const deliveryScope = authority.ordinary_scope(sessionId);
         const selected = effective.libraries.length===1 ? effective.libraries[0] : undefined;
-        if (trialScope !== undefined && selected?.mode === "document"
-          && typeof process !== "undefined" && process.env.HSON_P14_M7_CANDIDATE === "1") {
-          closedDelivery.set(captured,pins=>{
-            if(authority.sessions.key(sessionId)!==key || authority.sessions.projection(sessionId)!==effective) {
+        if (deliveryScope !== undefined && selected?.mode === "document") {
+          closedDelivery.set(captured, discloseEvents => {
+            if (authority.sessions.key(sessionId) !== key || authority.sessions.projection(sessionId) !== effective
+              || resolve_livemap_library_internal(map, selected.name)?.handle !== deliveryScope.documentBinding) {
               throw new LocusProjectionUnavailableError();
             }
-            const aggregate=internal_livemap_aggregate_authority(map);
-            if (resolve_livemap_library_internal(map, selected.name)?.handle !== trialScope.documentBinding) return undefined;
-            const pin = matchedPin(selected.schemaDigest, selected.name, pins);
+            if (deliveryScope.access !== undefined || effective.local.length !== 0 || effective.writableDocuments.length !== 0
+              || (!discloseEvents && effective.hasSystemFeature("interactions"))) return "SCOPE";
+            if (selected.schemaDigest !== DOCUMENT_DEFINITION) return "SCHEMA";
+            if (![effective.authority.logicalMapId, effective.authority.incarnationId, selected.name].every(isClosedGrantText)) {
+              return "ENVELOPE";
+            }
+            const aggregate = internal_livemap_aggregate_authority(map);
             try {
-              const cut=publishClosedCut(aggregate,effective,ordinary_event_projection(trialScope),
-                projected_registry_digest(effective),crypto.randomUUID(),0,pin);
-              if (cut.grant.revision !== snapshot.revision) return undefined;
-              return { cut, select: () => select_closed_delivery(trialScope,pin) };
-            } catch {
-              return undefined;
+              const cut = publishClosedCut(aggregate, effective, ordinary_event_projection(deliveryScope),
+                projected_registry_digest(effective), crypto.randomUUID(), 0);
+              if (cut.grant.revision !== snapshot.revision) return "REVISION";
+              return { cut, select: () => select_closed_delivery(deliveryScope, discloseEvents) };
+            } catch (cause) {
+              if (exceedsCompactDocumentProfile(cause)) return "REPRESENTATION";
+              throw cause;
             }
           });
         }

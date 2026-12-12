@@ -7,6 +7,8 @@ import { normalize_document_root } from "../../dist/api/livemap/livemap.document
 import { hsonLiveMap } from "hson-live/livemap";
 import { hsonLiveHost } from "hson-live/livehost";
 import { start_node_application_host } from "hson-live/livehost/node";
+import { hosted_release_approval } from "../../dist/api/livehost/node/livehost.node-hosted-approval.js";
+import { load_installed_hosted_generation } from "../../dist/api/livehost/node/livehost.node-hosted-generation.js";
 import { withChrome } from "../../scripts/pilot/chrome.mjs";
 
 const cssMarker = "[data-hson-managed-document-css]";
@@ -32,9 +34,6 @@ async function untilAuthority(predicate, description) {
 }
 
 async function run(closed, operation) {
-  const originalFlag = process.env.HSON_P14_M7_CANDIDATE;
-  if (closed) process.env.HSON_P14_M7_CANDIDATE = "1";
-  else delete process.env.HSON_P14_M7_CANDIDATE;
   const input = operation === "input-control";
   const rich = operation === "ancestor";
   const field = input ? '<input id="draft"/>' : `<div id="draft" contenteditable="${rich ? "true" : "plaintext-only"}"/>`;
@@ -51,12 +50,18 @@ async function run(closed, operation) {
   try {
     app.bind(locus);
     app.GET("/custody", page);
-    host = await start_node_application_host({ applications: [app], host: "127.0.0.1", port: 0 });
+    const options = { applications: [app], host: "127.0.0.1", port: 0 };
+    if (closed) {
+      const installed = load_installed_hosted_generation();
+      hosted_release_approval.set(options, { installed, id: installed.id, approvals: new Map([[app,
+        [{ path: "/custody", document: "page", events: "authorized", evidence: installed.id }]]]) });
+    }
+    host = await start_node_application_host(options);
     let observed;
     const chrome = await withChrome(async ({ command, evaluate, until }) => {
       await command("Page.enable");
       await command("Page.navigate", { url: host.httpUrl + "/custody" });
-      await until("document.querySelector('#draft') && !document.querySelector('[data-hson-ignition],[data-p14-ignition]')",
+      await until("document.querySelector('#draft') && !document.querySelector('[data-hson-ignition]')",
         "initial Document continuation");
       if (closed) await until("globalThis.__p14?.phase === 'ready'", "closed receipt readiness");
       else assert.equal(await evaluate("typeof globalThis.__p14"), "undefined");
@@ -194,8 +199,6 @@ async function run(closed, operation) {
       try { await app.dispose(); }
       finally {
         locus.dispose();
-        if (originalFlag === undefined) delete process.env.HSON_P14_M7_CANDIDATE;
-        else process.env.HSON_P14_M7_CANDIDATE = originalFlag;
       }
     }
   }

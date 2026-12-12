@@ -38,6 +38,8 @@ export function schema_tooling_fingerprint(root = packageRoot, typescriptVersion
   };
   visit(resolve(root, "scripts/hson-schema.mts"));
   visit(resolve(root, "scripts/build-hson-schema-cli.mjs"));
+  // The writer imports this module after dist is compiled.
+  visit(resolve(root, "src/api/livehost/node/livehost.node-hosted-generation.ts"));
   visit(resolve(root, "tsconfig.json"));
   return createHash("sha256").update(JSON.stringify({ typescript: typescriptVersion,
     inputs: [...inputs].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0),

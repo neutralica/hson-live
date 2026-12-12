@@ -67,9 +67,6 @@ try {
   const env = { ...process.env };
   delete env.NODE_PATH;
   delete env.NODE_OPTIONS;
-  // This installed witness runs the ordinary delivery profile.
-  delete env.HSON_P14_M7_CANDIDATE;
-  delete env.HSON_P14_SCHEMA_IMAGES;
   delete env.npm_config_local_prefix;
   env.npm_config_userconfig = join(directory, "user.npmrc");
   env.npm_config_globalconfig = join(directory, "global.npmrc");
