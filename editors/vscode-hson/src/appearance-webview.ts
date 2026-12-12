@@ -112,6 +112,7 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
     <button id="redo" title="Redo" aria-label="Redo">↷</button>
     <button id="save" class="primary">Save</button>
     <input type="search" id="search" aria-label="Find a construct" placeholder="Find construct">
+    <div class="bar">
     <button id="open-scratchpad">Open Scratchpad</button>
     <details id="more"><summary aria-label="More Appearance actions" title="More actions">•••</summary>
       <div class="menu bar">
@@ -125,6 +126,7 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
         <label>Scratchpad <select id="comparison"><option value="working">Working Colors</option><option value="saved">Saved Colors</option></select></label>
       </div>
     </details>
+    </div>
   </div>
   <div class="notice bar" id="conversion" hidden>
     <span>Use your converted colors or start with House defaults. Both export your original settings first.</span>
@@ -375,7 +377,20 @@ document.addEventListener('keydown', event => {
     send(event.shiftKey ? 'redo' : 'undo');
   }
 });
-new ResizeObserver(() => document.documentElement.style.setProperty('--toolbar-height', el('toolbar').offsetHeight + 'px')).observe(el('toolbar'));
+function placeMenu() {
+  const more = el('more');
+  if (!more.open) return;
+  const menu = more.querySelector('.menu');
+  const anchor = more.getBoundingClientRect();
+  const left = Math.max(6, Math.min(innerWidth - menu.offsetWidth - 6, anchor.right - menu.offsetWidth));
+  menu.style.left = (left - anchor.left) + 'px';
+  menu.style.right = 'auto';
+}
+el('more').addEventListener('toggle',placeMenu);
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--toolbar-height', el('toolbar').offsetHeight + 'px');
+  placeMenu();
+}).observe(el('toolbar'));
 window.addEventListener('message', ({data}) => {
   if (data.type === 'links' && state && expanded === data.selection.construct && context === data.selection.context
       && data.selection.palette === state.palette && data.selection.mode === state.mode && data.scope === state.scope && linkMenu) {
