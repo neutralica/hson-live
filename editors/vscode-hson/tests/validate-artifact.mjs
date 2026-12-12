@@ -102,6 +102,8 @@ await test("Built VS Code extension and manifest", async () => {
   assert.deepEqual(languageConfiguration.colorizedBracketPairs, [["[", "]"], ["«", "»"], ["<", ">"]]);
   assert.equal(coreGrammar.repository["structural-punctuation"].patterns[1].captures[1].name, "punctuation.definition.tag.self-closing.hson");
   assert.deepEqual(manifest.contributes.commands.map(command => command.command), [
+    "hson.showLocalAppLaunch", "hson.openScratchpad",
+    "hson.checkScratchpadSelectionAsData", "hson.checkScratchpadSelectionAsDocument",
     "hson.openAppearance",
     "hson.openSettings",
     "hson.formatDocument", "hson.formatSelection",
@@ -143,6 +145,11 @@ await test("Built VS Code extension and manifest", async () => {
     scope: configuration[`hson.appearance.${key}`].scope,
   })), Object.entries(appearanceDefaults).map(([key, value]) => ({ key: `hson.appearance.${key}`, default: value, scope: "window" })));
   assert.equal(configuration["hson.appearance.orange"], undefined);
+  assert.equal(configuration["hson.appearance.state"].scope, "window");
+  assert.deepEqual(configuration["hson.appearance.state"].default, { version: 2, active: "native", palettes: [] });
+  for (const command of ["hson.showLocalAppLaunch", "hson.openScratchpad", "hson.checkScratchpadSelectionAsData", "hson.checkScratchpadSelectionAsDocument"]) {
+    assert.ok(extensionBundle.includes(command));
+  }
   assert.deepEqual({
     enabled: configuration["hson.appearance.colorLibraryMarker"].default,
     separator: configuration["hson.appearance.librarySeparatorColor"].default,
