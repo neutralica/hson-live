@@ -58,13 +58,14 @@ export function decode_request(raw: string, maxWireBytes: number): HostedRequest
       || Object.hasOwn(value, "projectionDigest") || Object.hasOwn(value, "projectionSequence")
       || Object.hasOwn(value, "lastAppliedRev") || Object.hasOwn(value, "initialStateFingerprint")
       || Object.hasOwn(value, "initialInitializerDigest") || Object.hasOwn(value, "initialSessionBinding")
-      || Object.hasOwn(value, "cutSessionBinding");
+      || Object.hasOwn(value, "cutSessionBinding") || Object.hasOwn(value, "closedProfile");
     exact_keys(value, hasCursor
       ? ["type", "id", "logicalMapId", "incarnationId", "registryDigest", "projectionDigest", "projectionSequence", "lastAppliedRev",
         ...(Object.hasOwn(value, "initialStateFingerprint") ? ["initialStateFingerprint"] : []),
         ...(Object.hasOwn(value, "initialInitializerDigest") ? ["initialInitializerDigest"] : []),
         ...(Object.hasOwn(value, "initialSessionBinding") ? ["initialSessionBinding"] : []),
-        ...(Object.hasOwn(value, "cutSessionBinding") ? ["cutSessionBinding"] : [])]
+        ...(Object.hasOwn(value, "cutSessionBinding") ? ["cutSessionBinding"] : []),
+        ...(Object.hasOwn(value, "closedProfile") ? ["closedProfile"] : [])]
       : ["type", "id", "logicalMapId"], "Hosted recovery request");
     const id = required_string(value.id);
     const logicalMapId = required_string(value.logicalMapId);
@@ -84,6 +85,10 @@ export function decode_request(raw: string, maxWireBytes: number): HostedRequest
       ? required_string(value.initialSessionBinding) : undefined;
     const cutSessionBinding = Object.hasOwn(value, "cutSessionBinding")
       ? required_string(value.cutSessionBinding) : undefined;
+    const closedProfile = value.closedProfile;
+    if (Object.hasOwn(value, "closedProfile") && closedProfile !== "compact" && closedProfile !== "exact") {
+      throw new Error("Invalid closed recovery profile.");
+    }
     if (incarnationId === undefined || registryDigest === undefined || projectionDigest === undefined
       || projectionSequence === undefined || lastAppliedRev === undefined
       || (Object.hasOwn(value, "initialStateFingerprint") && initialStateFingerprint === undefined)
@@ -97,7 +102,8 @@ export function decode_request(raw: string, maxWireBytes: number): HostedRequest
         ...(initialStateFingerprint === undefined ? {} : { initialStateFingerprint }),
         ...(initialInitializerDigest === undefined ? {} : { initialInitializerDigest }),
         ...(initialSessionBinding === undefined ? {} : { initialSessionBinding }),
-        ...(cutSessionBinding === undefined ? {} : { cutSessionBinding }) }) });
+        ...(cutSessionBinding === undefined ? {} : { cutSessionBinding }),
+        ...(closedProfile === "compact" || closedProfile === "exact" ? { closedProfile } : {}) }) });
   }
   if (value.type === "session-create" || value.type === "session-goodbye" || value.type === "session-detach") {
     const decoded = decode_locus_message(raw);

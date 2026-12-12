@@ -1,0 +1,30 @@
+Pinned baseline 69f26bd508a4f66d21f72a1bbff4271aa2b2b59f
+Node v22.20.0. Frozen root and editor lockfiles installed offline.
+npm run check exited 0 in the managed worktree. The selected groups completed.
+Construction, interchange and downstream TypeScript
+Local state, authority and recovery
+Real headless Chrome, hosted continuation, Window and Worker
+Stock tsserver and Restricted Mode adapter
+git diff --check exited 0. Candidate bootstrap asset build exited 0.
+4b570beb3dbc5aec49e1af6bb3a59e0444747b20241612eab2debe0278b58a54  dist/hosted-document-ordinary.js
+9013945ad6c3db18262d805c2bea6a8899ed636de2c22c87385feb98930c2efe  dist/hosted-document-closed.js
+
+Independent node probes completed in pinned M4A and M7.
+
+echo-init, echo-http-binder-lifecycle, locus-bootstrap-recovery-6d, locus-session-reentrancy, echo-transport-capabilities
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2415.652792
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2410.418708

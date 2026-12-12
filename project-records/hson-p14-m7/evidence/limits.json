@@ -1,0 +1,115 @@
+{
+  "comparisons": [
+    {
+      "levels": 48,
+      "legacy": {
+        "accepted": true,
+        "bytes": 10232
+      },
+      "compact": {
+        "accepted": true,
+        "bytes": 3463
+      }
+    },
+    {
+      "levels": 120,
+      "legacy": {
+        "accepted": false,
+        "code": "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID"
+      },
+      "compact": {
+        "accepted": true,
+        "bytes": 8287
+      }
+    },
+    {
+      "levels": 124,
+      "legacy": {
+        "accepted": false,
+        "code": "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID"
+      },
+      "compact": {
+        "accepted": true,
+        "bytes": 8555
+      }
+    },
+    {
+      "levels": 125,
+      "legacy": {
+        "accepted": false,
+        "code": "VIEW_STATE_SNAPSHOT_DEPTH_LIMIT"
+      },
+      "compact": {
+        "accepted": true,
+        "bytes": 8622
+      }
+    },
+    {
+      "levels": 126,
+      "legacy": {
+        "accepted": false,
+        "code": "VIEW_STATE_SNAPSHOT_DEPTH_LIMIT"
+      },
+      "compact": {
+        "accepted": false,
+        "code": "Document term resource limit"
+      }
+    },
+    {
+      "levels": 127,
+      "legacy": {
+        "accepted": false,
+        "code": "VIEW_STATE_SNAPSHOT_DEPTH_LIMIT"
+      },
+      "compact": {
+        "accepted": false,
+        "code": "Document term resource limit"
+      }
+    },
+    {
+      "levels": 128,
+      "legacy": {
+        "accepted": false,
+        "code": "VIEW_STATE_SNAPSHOT_DEPTH_LIMIT"
+      },
+      "compact": {
+        "accepted": false,
+        "code": "Document term resource limit"
+      }
+    },
+    {
+      "length": 1000,
+      "legacy": {
+        "accepted": true,
+        "bytes": 1970
+      },
+      "compactEnvelope": {
+        "accepted": true,
+        "bytes": 1050
+      }
+    },
+    {
+      "length": 2200000,
+      "legacy": {
+        "accepted": true,
+        "bytes": 2200970
+      },
+      "compactEnvelope": {
+        "accepted": true,
+        "bytes": 2200050
+      }
+    },
+    {
+      "length": 4194304,
+      "legacy": {
+        "accepted": false,
+        "code": "VIEW_STATE_SNAPSHOT_PAYLOAD_TOO_LARGE"
+      },
+      "compactEnvelope": {
+        "accepted": true,
+        "bytes": 4194354
+      }
+    }
+  ],
+  "utf8Edge": 8
+}

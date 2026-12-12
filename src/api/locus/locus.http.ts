@@ -346,7 +346,7 @@ function make_http_binding(issuer: Issuer, endpoint: string, deliveryScope?: obj
               if (stopped || entries.get(entry.token) !== entry || !entry.attachment.binding.attached) { stop(); return; }
               if (access !== undefined && !await access()) { stop(); return; }
               if (stopped || entries.get(entry.token) !== entry || !entry.attachment.binding.attached) return;
-              const bound = output.type === "recovery-snapshot" || (output.type === "projection-change" && output.reconciliation !== undefined)
+              const bound = output.type === "recovery-snapshot" || output.type === "closed-cut" || (output.type === "projection-change" && output.reconciliation !== undefined)
                 ? HOSTED_MAX_SNAPSHOT_BYTES : limit;
               push(encode_downstream_message(output, bound));
             }, (cause) => cause instanceof LocusSynchronizationInvalidation ? invalidate(cause) : stop(), context);

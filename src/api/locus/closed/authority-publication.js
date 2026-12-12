@@ -1,0 +1,160 @@
+// Compact publication for the retained ordinary Document profile.
+import { projected_value_from_hson_node } from "../../../core/projected-value-graph.js";
+import { portable_document_scoped_effect } from "../../livemap/livemap.document.scoped-effects.js";
+import { canonical_flat_correspondence } from "../../livemap/livemap.document.flat-effects.js";
+import { document_path_effect_for_graph_operation,map_document_operation_path } from "../../livemap/livemap.document.path.js";
+import { encode_portable_document_stylesheet } from "../../../internal/css/portable-document-stylesheet.js";
+import { scoped_disposable_subject_label } from "../../livemap/livemap.document.scoped-quad-codec.js";
+import { map_scoped_css_operation } from "../../livemap/livemap.document.scoped-css.js";
+import { remap_portable_document_css_identities } from "../../../internal/css/css-identity-translation.js";
+import { project_authority_interaction_state_internal } from "../../interactions/interactions.projection.js";
+import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
+import { admitEventCut, fromEventCarrier, relocateEvents } from "../../livemap/closed/events-core.js";
+import { encode_exact_hson_value } from "../../livemap/livemap.document.view-state-codec.js";
+import { HOSTED_MAX_SNAPSHOT_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
+import { CompactDocumentLimit, packOperation, packTerm } from "../../livemap/closed/document-term.js";
+import { commitment, packState, packedStateSeal, position, digest, check } from "../../livemap/closed/interchange.js";
+import { encodeEventEdits } from "../../livemap/closed/event-terms.js";
+import { schemaOffer } from "./schema-authority.js";
+import { admitRules } from "../../livemap/closed/schema-rules.js";
+import { COMPILER_REVISION } from "../../livemap/closed/canonical-profile.js";
+
+export const publications=[];
+export function exceedsCompactDocumentProfile(error) { return error instanceof CompactDocumentLimit; }
+function timed(name,fn) {
+  const start=process.cpuUsage();
+  try{return fn();}
+  finally {
+    const cpu=process.cpuUsage(start);
+    if (publications.length === 64) publications.shift();
+    publications.push({name,cpuMs:(cpu.user+cpu.system)/1000});
+  }
+}
+
+function events(root,grant,ordinary) {
+  if(!grant.disclose)return [];
+  check(root,"Missing authorized Event state");
+  const selected=project_authority_interaction_state_internal(root,new Set([grant.document]),ordinary);
+  return interaction_descriptors_from_root(projected_value_from_hson_node(selected)).map(fromEventCarrier);
+}
+
+function capture(aggregate,effective,ordinary,registryDigest,system) {
+  check(ordinary&&effective.libraries.length===1&&effective.libraries[0].name===ordinary.document
+    && effective.libraries[0].mode==="document" && !effective.writableDocuments.length && !effective.local.length,
+  "Selected closed receiving profile");
+  const entry=effective.libraries[0], disclosure=effective.hasSystemFeature("interactions");
+  const captured=aggregate.captureSelectedLibraries([entry.name],system===undefined&&disclosure,true);
+  const source=captured.libraries[0];
+  check(source?.name===entry.name,"Selected Document unavailable");
+  const identity=aggregate.libraryBindings().find(binding=>binding.name===entry.name)?.identity;
+  check(identity,"Selected Document binding");
+  const css=source.css??encode_portable_document_stylesheet(aggregate.stylesheet(identity));
+  const doc=source.scopes?{root:source.root,scopes:source.scopes,css}
+    :{root:source.root,...canonical_flat_correspondence(source.root,css,source.quads)};
+  const grant={...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
+    registryDigest,projectionDigest:effective.digest,disclose:disclosure,
+    ...(ordinary.eventActions===undefined?{}:{allowed:ordinary.eventActions})};
+  const specs=events(system??captured.system,grant,ordinary);
+  return {grant,identity,doc,specs,schema:()=>aggregate.librarySchema(identity)};
+}
+
+/**
+ * @internal
+ * @param {import("../../livemap/livemap.internal.js").InternalLiveMapAggregateAuthority} aggregate
+ * @param {import("../locus.projection.js").LocusEffectiveProjection} effective
+ * @param {import("../../../internal/ordinary-hosted-locus.js").OrdinaryEventProjection | undefined} ordinary
+ * @param {string} registryDigest
+ * @param {string} id
+ * @param {number} sequence
+ * @param {import("./closed-publication.types.js").ClosedRulePin} [pin]
+ * @param {import("./closed-publication.types.js").ClosedProfile} [profile]
+ * @returns {import("./closed-publication.types.js").ClosedCut}
+ */
+export function publishClosedCut(aggregate,effective,ordinary,registryDigest,id,sequence,pin,profile="compact") {
+  return timed("direct authorized cut",()=>{
+    const {grant,doc,specs,schema}=capture(aggregate,effective,ordinary,registryDigest);
+    const opening={id,sequence}, offer=schemaOffer(schema());
+    check(offer.pin.definition===grant.schemaDigest,"Unqualified rule association");
+    check(pin === undefined || pin.document === grant.document, "Unqualified rule Library binding");
+    admitRules(offer.wire,grant.schemaDigest,pin);
+    const packed = packState(doc, specs, grant.document, undefined, encoder(profile, true));
+    const seal = packedStateSeal(packed);
+    return {grant,opening,seal,scoped:!!doc.scopes,profile,cut:JSON.stringify([0,position(grant,opening,profile),grant.revision,
+      [COMPILER_REVISION,offer.wire],...packed,seal])};
+  });
+}
+
+function encoder(profile, cut = false) {
+  if (profile !== "exact") return undefined;
+  if (cut) return value => encode_exact_hson_value(value, { maxPayloadBytes: HOSTED_MAX_SNAPSHOT_BYTES });
+  // The broader profile can still carry compact operands under its live limit.
+  return value => {
+    try { return packTerm(value); }
+    catch (cause) {
+      if (!(cause instanceof CompactDocumentLimit)) throw cause;
+      return { exact: encode_exact_hson_value(value) };
+    }
+  };
+}
+
+function packedScoped(operation,effect,encodeValue) {
+  const portable=portable_document_scoped_effect(effect);
+  const styles=portable.styles.map(({css,subjects})=>{
+    const rename=new Map(subjects.map((s,i)=>[s.name,scoped_disposable_subject_label(i)]));
+    return {css:remap_portable_document_css_identities(css,rename),paths:subjects.map(s=>s.path)};
+  });
+  if(operation.domain==="css"){
+    let index=0;
+    operation=map_scoped_css_operation(operation,()=>styles[index++].css);
+    check(index===styles.length,"Authority stylesheet contribution count");
+  }
+  const packed=packOperation(operation,undefined,encodeValue);
+  if(!portable.created.length&&!portable.added.length&&!styles.length)return [packed];
+  return [packed,portable.created,portable.added,styles.map(row=>operation.domain==="css"?row.paths:[row.css,row.paths])];
+}
+
+/**
+ * @internal
+ * @param {import("./closed-publication.types.js").ClosedTransition} transition
+ * @returns {{frame: string, next: import("./closed-publication.types.js").ClosedPosition}}
+ */
+export function publishClosedTransition({aggregate,effective,ordinary,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
+  return timed("direct authorized transition",()=>{
+    const {grant,doc,specs,identity}=capture(aggregate,effective,ordinary,registryDigest,afterSystem);
+    check(prior.grant.projectionDigest===grant.projectionDigest && prior.opening.id===id
+      && prior.opening.sequence===sequence && prior.grant.revision===commit.prevRev && grant.revision===commit.rev,
+      "Prepared authority position changed");
+    const beforeEvents=events(beforeSystem,grant,ordinary);
+    const steps=graphSteps?.get(identity)??[];
+    const oldRoot=steps[0]?.before??doc.root;
+    const automatic=relocateEvents(admitEventCut(beforeEvents,grant,oldRoot,{}).records,steps.map(step=>{
+      const effect=document_path_effect_for_graph_operation(step.operation);
+      return {operation:step.operation,root:step.after,mapPath:path=>map_document_operation_path(path,effect,step.operation.lineage)};
+    }));
+    const encodeValue = encoder(prior.profile);
+    const edits=encodeEventEdits(automatic,specs,grant.document), scoped=[], operations=[];
+    const evidence=commit.operations.flatMap((entry,index)=>entry.library!==grant.document
+      || entry.operation.op==="ensure-quid"?[]:[{operation:entry.operation,witness:commit.replay.operations[index]}]);
+    const flat=evidence.find(({witness})=>witness.flat)?.witness.flat;
+    if(flat) {
+      operations.push(["f",evidence.filter(({operation})=>operation.domain==="graph").map(({operation})=>packOperation(operation,undefined,encodeValue)),flat.css,flat.subjects]);
+    } else for (const {operation,witness} of evidence) {
+      check(operation.domain==="graph"||operation.domain==="css","Invalid authority Document operation");
+      if(witness.scoped){scoped.push(witness.scoped);operations.push(packedScoped(operation,witness.scoped,encodeValue));}
+      else operations.push(["p",packOperation(operation,undefined,encodeValue)]);
+    }
+    const opening=prior.opening, tag=position(grant,opening,prior.profile);
+    const seal=commitment(doc,{records:specs.map(spec=>({spec}))},grant.document,undefined,encoder(prior.profile,true));
+    let body;
+    if(!operations.length&&!edits.length){
+      check(seal===prior.seal,"Hidden revision changed selected state");
+      body=[2,tag,commit.prevRev,seal];
+    } else {
+      body=[1,tag,commit.prevRev,prior.seal,operations,edits,seal];
+      const prefixes=scoped.slice(0,-1).map(effect=>effect.after);
+      if(!prior.scoped&&scoped.length)prefixes.unshift(scoped[0].before);
+      if(prefixes.length)body.push(digest(["P14D/scoped-prefixes/1",...prefixes]));
+    }
+    return {frame:JSON.stringify(body), next:{grant,opening,seal,scoped:!!doc.scopes,profile:prior.profile}};
+  });
+}

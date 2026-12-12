@@ -21,8 +21,8 @@ export function document_concealment(root: Element) {
       throw new Error("Could not conceal Document output.");
     }
   };
-  const reveal = (): void => {
-    releaseConcealment?.();
+  const reveal = (restore = true): void => {
+    if (restore) releaseConcealment?.();
     releaseConcealment = undefined;
   };
   return { conceal, reveal };

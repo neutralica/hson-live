@@ -1,3 +1,9 @@
+import { resolve_livemap_library_internal } from "../livemap/livemap.libraries.js";
+import { matchedPin } from "../livemap/closed/canonical-profile.js";
+import {closedDelivery, select_closed_delivery} from "./locus.closed-delivery.js";
+import {internal_livemap_aggregate_authority} from "../livemap/livemap.internal.js";
+import {projected_registry_digest} from "./locus.live-projection.js";
+import {publishClosedCut} from "./closed/authority-publication.js";
 import { register_hosted_delivery_capture } from "../../internal/hosted-delivery-session.js";
 import { await_hosted_authorization, ordinary_event_projection, register_ordinary_hosted_locus,
   type OrdinaryDocumentAcquisition } from "../../internal/ordinary-hosted-locus.js";
@@ -67,6 +73,7 @@ export function create_registry_locus_internal<
   options: LocusRegistryOptions<TMap>,
   internal: Readonly<{
     scopedDocuments?: true | "auto";
+    maxWireBytes?: number;
     afterRecoveryCut?: () => void | Promise<void>;
   }> = {},
 ): Readonly<{
@@ -74,7 +81,7 @@ export function create_registry_locus_internal<
   run_exclusive: <TResult>(operation: () => TResult | Promise<TResult>) => Promise<TResult>;
 }> {
   const { map, libraries, logicalMapId, defaultProjection, authorizeProjection, sessionId, sessions, actionDedupe } = options;
-  const { scopedDocuments, afterRecoveryCut } = internal;
+  const { scopedDocuments, afterRecoveryCut, maxWireBytes } = internal;
   const observeCommits = map.commits.observe;
   let authorityForCleanup: Readonly<{ dispose: () => void }> | undefined;
   let activityForCleanup: Readonly<{ dispose: () => void }> | undefined;
@@ -84,7 +91,7 @@ export function create_registry_locus_internal<
   let disposed = false;
   const assertReadable = () => { if (disposed) throw new Error("Disposed Locus authority."); };
   const authority = create_locus_hosted_aggregate_authority_internal({
-    map, libraries, logicalMapId, defaultProjection, authorizeProjection, sessionId, sessions, actionDedupe, scopedDocuments,
+    map, libraries, logicalMapId, defaultProjection, authorizeProjection, sessionId, sessions, actionDedupe, scopedDocuments, maxWireBytes,
     internal: Object.freeze({
       afterRecoveryCut,
       acquireSessionActivity: () => activity.acquire("session"),
@@ -161,6 +168,26 @@ export function create_registry_locus_internal<
         if (html === undefined) return base;
         const { capture, baseVerified, hasIgnition } = cut_hosted_projection(snapshot, html);
         const captured = Object.freeze({ ...base, ...capture });
+        const trialScope = authority.ordinary_scope(sessionId);
+        const selected = effective.libraries.length===1 ? effective.libraries[0] : undefined;
+        if (process.env.HSON_P14_M7_CANDIDATE==="1" && trialScope!==undefined && selected?.mode==="document") {
+          closedDelivery.set(captured,pins=>{
+            if(authority.sessions.key(sessionId)!==key || authority.sessions.projection(sessionId)!==effective) {
+              throw new LocusProjectionUnavailableError();
+            }
+            const aggregate=internal_livemap_aggregate_authority(map);
+            if (resolve_livemap_library_internal(map, selected.name)?.handle !== trialScope.documentBinding) return undefined;
+            const pin = matchedPin(selected.schemaDigest, selected.name, pins);
+            try {
+              const cut=publishClosedCut(aggregate,effective,ordinary_event_projection(trialScope),
+                projected_registry_digest(effective),crypto.randomUUID(),0,pin);
+              if (cut.grant.revision !== snapshot.revision) return undefined;
+              return { cut, select: () => select_closed_delivery(trialScope,pin) };
+            } catch {
+              return undefined;
+            }
+          });
+        }
         register_hosted_delivery_capture(captured, { session, begin: beginDelivery, release: () => authority.revoke_initial(sessionId, key),
           baseVerified, hasIgnition, assertCurrent() {
           const current = authority.sessions.projection(sessionId);

@@ -1,0 +1,89 @@
+{
+  "same": {
+    "state": {
+      "peers": 10,
+      "accepted": 0,
+      "realized": 0,
+      "visible": true,
+      "count": "0",
+      "phase": "incompatible"
+    },
+    "plans": [
+      {
+        "outcome": "current",
+        "digest": "c648ce0598ad71a5f91fd4889e01e4275f0394365a659e3e7f385c3e01564d40",
+        "revision": 0
+      },
+      {
+        "outcome": "reconcile",
+        "digest": "c648ce0598ad71a5f91fd4889e01e4275f0394365a659e3e7f385c3e01564d40",
+        "revision": 1
+      }
+    ],
+    "actionCalls": [],
+    "browser": "Chrome/159.0.8154.58"
+  },
+  "changed": {
+    "state": {
+      "peers": 0,
+      "accepted": 0,
+      "realized": null,
+      "visible": false,
+      "count": null,
+      "phase": "withdrawn"
+    },
+    "plans": [
+      {
+        "outcome": "current",
+        "digest": "82115f6f9aab9b4fb16e855fadc981cb72d05b61507b72bfc71bf81ef455d58d",
+        "revision": 0
+      },
+      {
+        "outcome": "reconcile",
+        "digest": "c881c44d7c9de479302bdcb14a36ea510a570e784f7c22b4af7fadbe3eeb275e",
+        "revision": 0
+      }
+    ],
+    "actionCalls": [],
+    "browser": "Chrome/159.0.8154.58"
+  },
+  "fallback": {
+    "requiredAssets": 1,
+    "sha256": "4b570beb3dbc5aec49e1af6bb3a59e0444747b20241612eab2debe0278b58a54",
+    "raw": 695686,
+    "gzip": 206194,
+    "brotli": 172813,
+    "actionCalls": [
+      1
+    ],
+    "browser": "Chrome/159.0.8154.58"
+  },
+  "agreement": {
+    "compilerRefused": true,
+    "mismatchedBuiltInRefused": true,
+    "malformedRulesRefused": true,
+    "intermediateDisagreementRefused": true,
+    "recovered": true,
+    "browser": "Chrome/159.0.8154.58"
+  },
+  "placement": {
+    "predecessorRestored": true,
+    "recovered": true,
+    "browser": "Chrome/159.0.8154.58"
+  },
+  "identity": {
+    "collisionExhaustionRefused": true,
+    "issuedBefore": 8,
+    "issuedAfter": 16
+  },
+  "routing": {
+    "narrowed": 1,
+    "expanded": 2,
+    "sameNativePeer": true,
+    "oneAsset": true,
+    "authorityCalls": [
+      1
+    ],
+    "browser": "Chrome/159.0.8154.58"
+  }
+}

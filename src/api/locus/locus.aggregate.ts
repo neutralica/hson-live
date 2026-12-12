@@ -1,3 +1,4 @@
+import { register_closed_publication_graphs } from "../livemap/livemap.closed-publication.js";
 import { require_interaction_system_internal } from "../../internal/interaction-storage.js";
 import { assert_locus_interaction_binding } from "./locus.projection.js";
 import { is_Node } from "../../core/node-guards.js";
@@ -38,6 +39,8 @@ export type LocusHostedAggregateOptions = Readonly<{
   initialAuthority?: HostedAuthorityFence;
   /** Public delivery selects scoped preparation only when the transaction needs it. @internal */
   scopedDocuments?: true | "auto";
+  /** Request prepared path and occurrence endpoints for the closed subscription. @internal */
+  closedGraphNeeded?: () => boolean;
   /** Prepare and release the system-state witness used by connected publication. @internal */
   beforeInstall?: (transition: PreparedLiveMapAuthorityTransition, commit: HostedAggregateCommit) => (() => void) | void;
   /** Notification that this authority can no longer serve safely. @internal */
@@ -257,6 +260,7 @@ export function create_locus_hosted_aggregate_internal(
     },
   });
   aggregate.claimManagement(owner);
+  if (options.closedGraphNeeded !== undefined) register_closed_publication_graphs(owner, options.closedGraphNeeded);
   try {
     if (authority !== previousAuthority) aggregate.setInitialHostedAuthority(authority, owner);
   } catch (cause) {

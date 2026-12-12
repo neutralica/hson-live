@@ -1,0 +1,207 @@
+[
+  {
+    "mode": "canonical",
+    "requests": [
+      "ONCE",
+      "FIRST",
+      "SECOND",
+      "PLAN",
+      "FIRST",
+      "SECOND",
+      "FIRST",
+      "SECOND",
+      "SECOND",
+      "FIRST",
+      "PENDING",
+      "AFTER",
+      "SECOND",
+      "FIRST",
+      "SECOND",
+      "FIRST",
+      "FIRST"
+    ],
+    "authorityAuthorizations": 34,
+    "authorityCalls": [
+      [
+        "ONCE",
+        "{\n  \"order\": -0,\n  \"value\": \"real\"\n}"
+      ],
+      [
+        "FIRST",
+        null
+      ],
+      [
+        "SECOND",
+        null
+      ],
+      [
+        "PLAN",
+        "{\n  \"code\": \"KeyQ\",\n  \"version\": -0\n}"
+      ],
+      [
+        "FIRST",
+        null
+      ],
+      [
+        "SECOND",
+        null
+      ],
+      [
+        "FIRST",
+        null
+      ],
+      [
+        "SECOND",
+        null
+      ],
+      [
+        "SECOND",
+        null
+      ],
+      [
+        "FIRST",
+        null
+      ],
+      [
+        "PENDING",
+        null
+      ],
+      [
+        "AFTER",
+        "{\n  \"order\": -0,\n  \"value\": \"real\"\n}"
+      ],
+      [
+        "SECOND",
+        null
+      ],
+      [
+        "FIRST",
+        null
+      ],
+      [
+        "SECOND",
+        null
+      ],
+      [
+        "FIRST",
+        null
+      ],
+      [
+        "FIRST",
+        null
+      ]
+    ],
+    "actualExtractedPayload": "{\n  \"code\": \"KeyQ\",\n  \"version\": -0\n}",
+    "preservedMovedButton": true,
+    "state": "ready",
+    "rev": 8,
+    "errors": [],
+    "settlements": [
+      {
+        "name": "ONCE",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 4
+      },
+      {
+        "name": "FIRST",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 4
+      },
+      {
+        "name": "SECOND",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 4
+      },
+      {
+        "name": "PLAN",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 4
+      },
+      {
+        "name": "FIRST",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 5
+      },
+      {
+        "name": "SECOND",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 5
+      },
+      {
+        "name": "FIRST",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 5
+      },
+      {
+        "name": "SECOND",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 5
+      },
+      {
+        "name": "SECOND",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 6
+      },
+      {
+        "name": "FIRST",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 6
+      },
+      {
+        "name": "PENDING",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 6
+      },
+      {
+        "name": "AFTER",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 7
+      },
+      {
+        "name": "SECOND",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 7
+      },
+      {
+        "name": "FIRST",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 7
+      },
+      {
+        "name": "SECOND",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 7
+      },
+      {
+        "name": "FIRST",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 7
+      },
+      {
+        "name": "FIRST",
+        "state": "succeeded",
+        "via": "reply",
+        "completionRev": 8
+      }
+    ],
+    "gestures": 8,
+    "resources": 3,
+    "chrome": "Chrome/159.0.8154.58"
+  }
+]

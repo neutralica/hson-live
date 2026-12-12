@@ -1,0 +1,63 @@
+[
+  {
+    "mode": "control",
+    "form": [
+      "draft=base"
+    ],
+    "navigations": [
+      "GET /witness",
+      "POST /confirm",
+      "GET /print",
+      "GET /witness",
+      "GET /print"
+    ],
+    "noJsLiveRequests": 0,
+    "delayedAuthorityChange": true,
+    "draft": {
+      "same": true,
+      "value": "local draft",
+      "authored": "base",
+      "selection": [
+        2,
+        6,
+        "backward"
+      ],
+      "focused": true
+    },
+    "withdrawn": {
+      "bodyRemoved": true,
+      "styleReleased": true
+    }
+  },
+  {
+    "mode": "canonical",
+    "form": [
+      "draft=base"
+    ],
+    "navigations": [
+      "GET /witness",
+      "POST /confirm",
+      "GET /print",
+      "GET /witness",
+      "GET /print"
+    ],
+    "noJsLiveRequests": 0,
+    "delayedAuthorityChange": true,
+    "draft": {
+      "same": true,
+      "value": "local draft",
+      "authored": "base",
+      "selection": [
+        2,
+        6,
+        "backward"
+      ],
+      "focused": true
+    },
+    "withdrawn": {
+      "bodyRemoved": true,
+      "styleReleased": true,
+      "phase": "withdrawn"
+    }
+  }
+]

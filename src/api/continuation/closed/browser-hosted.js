@@ -1,0 +1,385 @@
+import { DEFAULT_HOSTED_HTTP_REQUEST_MS } from "../../livemap/livemap.hosted-limits.internal.js";
+import { nativeOwner } from "../../livetree/closed/browser-native.js";
+import { eventOwner } from "../../livetree/closed/browser-events.js";
+import { createDocumentMetrics } from "../../livemap/closed/semantic-document.js";
+import { document_concealment } from "../../../internal/browser-realization/document-concealment.js";
+import { create_echo_http_transport_internal } from "../../echo/echo.http.internal.js";
+import { create_echo_endpoint_internal } from "../../echo/echo.endpoint.js";
+import { suspend_echo_transport_internal } from "../../echo/echo.transport-owner.internal.js";
+import { decode_hson_data_internal } from "../../data/hson-data.js";
+import { createClosedRecovery, closedIgnition, decodeClosedRecord } from "../../echo/closed/closed-recovery.js";
+
+function check(ok, reason) { if (!ok) throw new Error(reason); }
+function localPath(value) {
+  return typeof value === "string" && value.length <= 2048
+    && /^\/(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\/)*[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/.test(value);
+}
+
+export function bootstrap(mode, moduleUrl, admit) {
+  const m = { ...createDocumentMetrics(), nativeQualifications: 0, nativePlacements: 0, nativeAllocations: 0,
+    nativeAttributeWrites: 0, nativeCharacterWrites: 0, listenerAdds: 0, listenerRemoves: 0, cuts: 0, updates: 0,
+    nativeMs: 0, semanticMs: 0, admittedPeers: 0, registeredEvents: 0, scopeIds: 0, ledgerIds: 0 };
+  // Only the opt-in qualification asset exposes the instrumentation.
+  const status = globalThis.__p14 = { phase: "starting", acceptedRev: null, realizedRev: null, settlements: [], errors: [], metrics: m };
+  const report = cause => { status.errors.push(String(cause?.cause?.message ?? cause?.message ?? cause)); if (status.errors.length > 12) status.errors.shift(); };
+  const native = nativeOwner(document, m);
+  const visibility = document_concealment(document.documentElement);
+  const settling = new Set();
+  let cfg, transport, endpoint, owner, grant, position, cutSessionBinding, openingController, subscription, retry, timer, recoveryDeadline;
+  let generation = 0, attempts = 0, failedNative = false, suspended = false, disposed = false, attached = false;
+  let installing = false, deferredRelease, compatibility;
+  let nativeRecoveryAttempted = false, reattachedDuringFailure = false;
+  let grantInvalidated = false;
+
+  const mayInvoke = () => !disposed && !suspended && status.phase === "ready" && !installing
+    && owner?.read()?.revision === status.realizedRev;
+  const events = eventOwner(native, mayInvoke, (name, payload) => { void action(name, payload); }, m, report);
+
+  function measured(key, fn) {
+    const start = performance.now();
+    try { return fn(); } finally { m[key] += performance.now() - start; }
+  }
+  function gauge() {
+    m.admittedPeers = native.size;
+    m.registeredEvents = events.size;
+    m.scopeIds = owner?.read()?.doc.ids.size ?? 0;
+    m.ledgerIds = owner?.read()?.doc.ledger.size ?? 0;
+  }
+  function assertCurrent(turn) {
+    check(turn === generation && !disposed && !suspended, "Obsolete delivery invocation");
+  }
+  function record(entry, state, details) {
+    if (!settling.delete(entry) || disposed) return;
+    status.settlements.push({ name: entry.name, state, ...details });
+    if (status.settlements.length > 32) status.settlements.shift();
+  }
+  async function lookup(entry) {
+    if (entry.checking || disposed || suspended || !attached) return;
+    entry.checking = true;
+    try {
+      const result = await endpoint.actionStatus(entry.id);
+      if (result.state !== "pending") record(entry, result.state, { via: "status", completionRev: result.outcome?.completionRev ?? null });
+    } catch { /* Query again during the retained Session lifetime. */ }
+    finally { entry.checking = false; }
+  }
+  async function action(name, payload) {
+    if (!mayInvoke()) return;
+    const result = endpoint.action(name, ...(payload === undefined ? [] : [decode_hson_data_internal(payload)]));
+    const entry = { name, id: result.request.requestId, checking: false, uncertain: false };
+    settling.add(entry);
+    try {
+      const reply = await result;
+      record(entry, "succeeded", { via: "reply", completionRev: reply.completionRev ?? null });
+    } catch {
+      entry.uncertain = true;
+      await lookup(entry);
+    }
+  }
+
+  function closeFeed() {
+    generation += 1;
+    clearTimeout(retry);
+    clearTimeout(recoveryDeadline);
+    openingController?.abort();
+    openingController = undefined;
+    subscription?.cancel();
+    subscription = undefined;
+  }
+  function release(phase, retry = true) {
+    let failed = false;
+    const attempt = operation => {
+      try { operation(); } catch (cause) { failed = true; report(cause); }
+    };
+    if (phase === "withdrawn") {
+      attempt(visibility.conceal);
+      attempt(() => native.withdraw(visibility.reveal));
+      status.realizedRev = null;
+    }
+    attempt(events.release);
+    if (failed && retry) {
+      queueMicrotask(() => release(phase, false));
+      return;
+    }
+    owner?.withdraw();
+    owner = undefined;
+    native.release();
+    gauge();
+  }
+  function stop(phase) {
+    if (disposed) return;
+    if (phase === "failed" && grantInvalidated) phase = "withdrawn";
+    disposed = true;
+    status.phase = phase;
+    closeFeed();
+    clearInterval(timer);
+    window.removeEventListener("pagehide", hide);
+    window.removeEventListener("pageshow", show);
+    if (installing) deferredRelease = phase;
+    else release(phase);
+    if (attached) void endpoint.session.goodbye().catch(() => {}).finally(disposeTransport);
+    else disposeTransport();
+    settling.clear();
+  }
+  function disposeTransport() {
+    endpoint?.dispose();
+    transport?.dispose();
+  }
+  function hide(event) {
+    if (!event.persisted) { stop("disposed"); return; }
+    suspended = true;
+    status.phase = "suspended";
+    closeFeed();
+    if (attached) void endpoint.detachSession().catch(() => {});
+    attached = false;
+    endpoint.disconnect();
+    suspend_echo_transport_internal(transport);
+  }
+  function show(event) {
+    if (!event.persisted || !suspended || disposed) return;
+    suspended = false;
+    void connect();
+  }
+
+  function present(state, steps, turn, checkState, staticReuse = false) {
+    const fence = () => {
+      assertCurrent(turn);
+      checkState();
+    };
+    installing = true;
+    try {
+      measured("nativeMs", () => {
+        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence));
+        fence();
+        if (failedNative) native.reveal(visibility.reveal, fence);
+      });
+      status.realizedRev = state.revision;
+      failedNative = false;
+    } catch (cause) {
+      if (!disposed) {
+        failedNative = true;
+        visibility.conceal();
+      }
+      throw cause;
+    } finally {
+      installing = false;
+      if (deferredRelease !== undefined) {
+        const phase = deferredRelease;
+        deferredRelease = undefined;
+        release(phase);
+      }
+      gauge();
+    }
+  }
+
+  function retryFeed(turn, cause, grantChanged = false) {
+    if (generation !== turn || disposed || suspended || status.phase === "incompatible" && !grantChanged) return;
+    if (failedNative && nativeRecoveryAttempted && (attached || reattachedDuringFailure)) {
+      if (cause !== undefined) report(cause);
+      stop("failed");
+      return;
+    }
+    closeFeed();
+    status.phase = failedNative ? "failed" : "recovering";
+    if (cause !== undefined) report(cause);
+    retry = setTimeout(() => { void connect(); }, Math.min(1000, 40 * (1 + attempts++)));
+  }
+
+  function refuse(digest, sequence) {
+    if (grantInvalidated || digest !== grant.projectionDigest || sequence !== position.sequence) {
+      stop("withdrawn");
+      return;
+    }
+    // Keep the qualified semantic and native predecessor under its retained
+    // control observation. No callback can invoke an Action in this phase.
+    status.phase = "incompatible";
+  }
+
+  async function loadCompatibility(turn) {
+    let timer;
+    try {
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Compatibility loading exceeded the recovery window")), DEFAULT_HOSTED_HTTP_REQUEST_MS);
+      });
+      const decoder = await Promise.race([compatibility, deadline]);
+      assertCurrent(turn);
+      return decoder;
+    } finally { clearTimeout(timer); }
+  }
+
+  async function connect() {
+    if (disposed || suspended) return;
+    closeFeed();
+    if (failedNative) {
+      nativeRecoveryAttempted = true;
+      recoveryDeadline = setTimeout(() => {
+        report("Hosted native recovery exceeded its request window");
+        stop("failed");
+      }, DEFAULT_HOSTED_HTTP_REQUEST_MS);
+    }
+    const turn = generation, ctrl = openingController = new AbortController();
+    status.phase = cutSessionBinding === undefined ? "starting" : "recovering";
+    try {
+      endpoint.connect();
+      if (!attached) {
+        if (failedNative) reattachedDuringFailure = true;
+        try { await endpoint.session.reattach(); }
+        catch (cause) {
+          if (cause?.code === "LOCUS_SESSION_ALREADY_GONE" || endpoint.session.status === "rejected") stop("withdrawn");
+          throw cause;
+        }
+        assertCurrent(turn);
+        check(endpoint.session.logicalMapId === grant.logicalMapId && endpoint.session.incarnationId === grant.incarnationId,
+          "Attachment authority differs from the delivered Document");
+        attached = true;
+      }
+      const id = crypto.randomUUID();
+      const state = owner.read();
+      const cursor = {
+        incarnationId: grant.incarnationId, registryDigest: grant.registryDigest, projectionDigest: grant.projectionDigest,
+        projectionSequence: position.sequence, lastAppliedRev: state.revision, closedProfile: owner.profile,
+        ...(cutSessionBinding === undefined ? {
+          initialSessionBinding: cfg.sessionBinding, initialInitializerDigest: cfg.initializerDigest, initialStateFingerprint: state.seal,
+        } : { cutSessionBinding }),
+      };
+      const receive = createClosedRecovery({ id, authority: cfg.grant, cursor, liveRecordLimit: cfg.liveRecordLimit, assertCurrent: () => assertCurrent(turn) });
+      const opened = await transport.synchronization.open({ type: "recover", id, logicalMapId: grant.logicalMapId, ...cursor }, {
+        async onOutput(output) {
+          if (status.phase === "incompatible" && output.type !== "error") return;
+          const msg = receive(output);
+          if (msg.type === "error") {
+            if (msg.code === "LOCUS_PROJECTION_UNAVAILABLE") stop("withdrawn");
+            else {
+              const changed = msg.code === "LOCUS_SYNC_GRANT_CHANGED";
+              if (changed) grantInvalidated = true;
+              retryFeed(turn, msg.code, changed);
+            }
+            return;
+          }
+          if (msg.type === "plan" && (msg.plan.projectionDigest !== grant.projectionDigest
+            || msg.plan.sequence !== position.sequence)) grantInvalidated = true;
+          if (msg.type === "incompatible") {
+            refuse(msg.plan.projectionDigest, msg.plan.sequence);
+            return;
+          }
+          if (msg.type === "plan" && msg.plan.outcome === "current") {
+            const prior = owner;
+            position = { id, sequence: msg.plan.sequence };
+            prior.confirm(position);
+            cutSessionBinding = msg.plan.cutSessionBinding;
+            present(state, failedNative ? undefined : [], turn, () => check(owner === prior, "Displaced confirmed cut"));
+            status.acceptedRev = state.revision;
+            return;
+          }
+          if (msg.type === "cut") {
+            let receipt;
+            try {
+              if (msg.profile === "exact") {
+                compatibility ??= import(new URL(cfg.compatibility, moduleUrl).href);
+              }
+              const decodeValue = msg.profile === "exact" ? (await loadCompatibility(turn)).decodeCompatibilityValue : undefined;
+              assertCurrent(turn);
+              receipt = measured("semanticMs", () => owner.installCut(msg.cut, msg.grant, msg.opening, m,
+                { profile: msg.profile, decodeValue }));
+            } catch (cause) {
+              if (turn !== generation || disposed || suspended) return;
+              report(cause);
+              refuse(msg.grant.projectionDigest, msg.opening.sequence);
+              return;
+            }
+            const first = cutSessionBinding === undefined;
+            const sameGrant = grant.projectionDigest === msg.grant.projectionDigest
+              && grant.registryDigest === msg.grant.registryDigest;
+            grant = msg.grant;
+            position = msg.opening;
+            cutSessionBinding = cfg.sessionBinding;
+            m.cuts++;
+            status.acceptedRev = receipt.successor.revision;
+            present(receipt.successor, receipt.continuesPresentation && !failedNative ? [] : undefined,
+              turn, receipt.assertCurrent, first && sameGrant);
+            return;
+          }
+          if (msg.type === "ready") {
+            check(status.realizedRev === msg.revision && owner.read().revision === msg.revision, "Unrealized recovery completion");
+            clearTimeout(recoveryDeadline);
+            grantInvalidated = false;
+            nativeRecoveryAttempted = false;
+            reattachedDuringFailure = false;
+            status.phase = "ready";
+            status.readyMs = performance.now();
+            attempts = 0;
+            return;
+          }
+          if (msg.type === "plan") return;
+          const receipt = measured("semanticMs", () => owner.prepare(msg.frame, m).install());
+          status.acceptedRev = receipt.successor.revision;
+          m.updates++;
+          present(receipt.successor, receipt.steps, turn, receipt.assertCurrent);
+        },
+        onEnd(end) {
+          if (turn !== generation || disposed || suspended || end.kind === "cancelled") return;
+          if (grantInvalidated && end.kind === "invalid") {
+            report(end.cause);
+            stop("withdrawn");
+          } else retryFeed(turn, end.cause);
+        },
+      }, { signal: ctrl.signal });
+      if (turn === generation && !disposed && !suspended) subscription = opened;
+      else opened.cancel();
+    } catch (cause) { retryFeed(turn, cause); }
+  }
+
+  try {
+    const carriers = document.querySelectorAll("[data-p14-ignition]");
+    const carrier = carriers[0];
+    check(carriers.length === 1 && carrier.localName === "script" && carrier.parentNode === document.body
+      && carrier.attributes.length === 3 && carrier.type === "module" && !carrier.childNodes.length
+      && localPath(carrier.getAttribute("src")) && carrier.src === moduleUrl, "Unmatched delivery asset");
+    const raw = carrier.getAttribute("data-p14-ignition");
+    check(raw.length <= 3_000_000 && /^[a-zA-Z0-9_-]+$/.test(raw), "Ignition envelope");
+    const base64 = raw.replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(base64);
+    check(btoa(binary).replace(/=+$/u, "") === base64, "Noncanonical ignition encoding");
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    check(!(bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191), "Noncanonical ignition UTF-8");
+    const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    cfg = closedIgnition(JSON.parse(source));
+    check(JSON.stringify(cfg) === source && cfg.mode === mode && cfg.asset === carrier.getAttribute("src") && localPath(cfg.endpoint)
+      && typeof cfg.credential === "string" && /^[\x21-\x7e]{16,512}$/.test(cfg.credential), "Invalid ignition fields");
+    const directory = cfg.asset.slice(0, cfg.asset.lastIndexOf("/") + 1);
+    check(localPath(cfg.compatibility) && cfg.compatibility.startsWith(directory)
+      && /^bootstrap-[0-9a-f]{64}\.js$/u.test(cfg.compatibility.slice(directory.length)), "Invalid compatibility asset");
+    carrier.remove();
+    check(!carrier.isConnected, "Ignition removal");
+    grant = cfg.grant;
+    position = cfg.opening;
+    owner = measured("semanticMs", () => admit(cfg.cut, grant, position, m));
+    delete cfg.cut;
+    m.cuts++;
+    const first = owner.read();
+    measured("nativeMs", () => native.install(first, undefined, () => check(!disposed, "Obsolete SSR mount")));
+    status.realizedRev = first.revision;
+    status.presentationMs = performance.now();
+    gauge();
+    transport = create_echo_http_transport_internal({ endpoint: cfg.endpoint }, async () => ({
+      encode: JSON.stringify,
+      decode: raw => decodeClosedRecord(raw, cfg.liveRecordLimit),
+      isGraphRecord: raw => /^\{"type":"(?:closed-cut|closed-update|closed-incompatible|recovery-plan|recovery-caught-up)",/u.test(raw),
+    }));
+    endpoint = create_echo_endpoint_internal({
+      operations: transport.operations, attachment: transport.attachment, sessionRequired: true, credential: cfg.credential,
+      additionalReady: mayInvoke,
+      onAttachmentLost(reason, cause) {
+        attached = false;
+        if (reason === "ended" || reason === "fenced") stop("withdrawn");
+        else if (!suspended) retryFeed(generation, cause);
+      },
+    });
+    timer = setInterval(() => { for (const entry of settling) if (entry.uncertain) void lookup(entry); }, 1000);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    void connect();
+  } catch (cause) {
+    report(cause);
+    stop("failed");
+  }
+}

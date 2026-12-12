@@ -1,3 +1,8 @@
+import { encode_downstream_message } from "./locus.semantic-codec.internal.js";
+import { closed_delivery, uses_closed_delivery } from "./locus.closed-delivery.js";
+import type { ClosedCut, ClosedPosition, ClosedTransition } from "./closed/closed-publication.types.js";
+import {closedPublicationGraphs} from "../livemap/livemap.closed-publication.js";
+import {exceedsCompactDocumentProfile,publishClosedCut,publishClosedTransition} from "./closed/authority-publication.js";
 import { assert_shareable_authored_part_source, assert_shareable_part_collection, assert_shareable_part_definition, PART_COLLECTION_VALIDATION } from "../livemap/livemap.parts.js";
 import { materialize_projected_hson_node } from "../../core/projected-value-graph.js";
 import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
@@ -135,6 +140,7 @@ type HostedRecoveryAttachment = Readonly<{
 type HostedSynchronizationSubscription = {
   recoveryId: string | undefined;
   recovering: boolean;
+  closedPosition?: ClosedPosition;
   live: boolean;
   cutRevision?: number;
   readonly pendingLive: QueuedSuccessor[];
@@ -355,7 +361,7 @@ export function create_locus_hosted_aggregate_authority_internal<
   let disposed = false;
   const connections = new Set<HostedAttachment>();
   let recipients: Set<HostedAttachment> | undefined;
-  let preparedSystemRoots: Readonly<{ commit: object; before: HsonNode; after: HsonNode }> | undefined;
+  let preparedSystemRoots: Readonly<{ commit: object; before: HsonNode; after: HsonNode; graphSteps?: ClosedTransition["graphSteps"] }> | undefined;
   let stopWire: (() => void) | undefined;
   let releaseOnConstructionFailure: (() => void) | undefined;
   try {
@@ -364,6 +370,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     qualifiedRegistry: registry,
     ...(authority === startingPosition.authority ? {} : { initialAuthority: authority }),
     scopedDocuments,
+    closedGraphNeeded: () => recipients !== undefined && [...recipients].some(connection => connection.subscription.closedPosition !== undefined),
     beforeInstall(transition, commit) {
       for (const { library, operation } of commit.operations) {
         if (projectionPolicy.ownership.get(library) !== "shared" || !("path" in operation) || !("next" in operation)
@@ -378,8 +385,8 @@ export function create_locus_hosted_aggregate_authority_internal<
       // Both qualified Event versions remain coherent throughout publication.
       const before = aggregate.systemRoot(require_interaction_system_internal(aggregate));
       const after = aggregate.preparedSystemRoot(transition);
-      preparedSystemRoots = Object.freeze({ commit, before, after });
-      return () => { preparedSystemRoots = undefined; };
+      preparedSystemRoots = Object.freeze({ commit, before, after, graphSteps: closedPublicationGraphs.get(transition) });
+      return () => { preparedSystemRoots = undefined; closedPublicationGraphs.delete(transition); };
     },
     onFault: () => dispose_authority(new Error("Locus authority faulted.")),
   });
@@ -521,12 +528,33 @@ export function create_locus_hosted_aggregate_authority_internal<
         close_failed_publication(connection, subscription);
         continue;
       }
+      const prior = subscription.closedPosition;
+      const closed = closed_delivery(sessions().ordinary_scope(connection.sessionId));
+      const recoverClosed = () => {
+        if (closed === undefined || prior === undefined || connection.subscription !== subscription) return;
+        if (closed.profile === "compact") closed.promotionRequested = true;
+        invalidate_feed(connection, "LOCUS_SYNC_PROFILE_REQUIRED");
+      };
       try {
-        const event = project_prepared_locus_live_transition(commit, representation, effective, roots.before, roots.after,
-          ordinary_events(connection.sessionId));
-        const output = projected_live_output(connection, event, effective);
-        const bytes = encoded_bytes(output);
-        if (bytes + MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES > maxWireBytes
+        let output: LocusOrderedSynchronizationOutput;
+        let bytes: number;
+        if (prior !== undefined) {
+          const projectionSequence=sessions().projection_sequence(connection.sessionId) ?? 0;
+          const canonical = publishClosedTransition({aggregate,effective,ordinary:ordinary_events(connection.sessionId),
+            registryDigest:projected_registry_digest(effective),id:subscription.recoveryId,sequence:projectionSequence,
+            prior,commit,beforeSystem:roots.before,afterSystem:roots.after,graphSteps:roots.graphSteps});
+          output = Object.freeze({ type: "closed-update", id: subscription.recoveryId, projectionSequence,
+            projectionDigest: effective.digest, frame: canonical.frame });
+          bytes = complete_record_bytes(output);
+          if (bytes > maxWireBytes) { recoverClosed(); continue; }
+          subscription.closedPosition = canonical.next;
+        } else {
+          const event = project_prepared_locus_live_transition(commit, representation, effective, roots.before, roots.after,
+            ordinary_events(connection.sessionId));
+          output = projected_live_output(connection, event, effective);
+          bytes = encoded_bytes(output);
+        }
+        if ((prior === undefined && bytes + MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES > maxWireBytes)
           || (subscription.recovering && subscription.pendingLiveBytes + bytes > MAX_PENDING_SUCCESSOR_BYTES)) {
           invalidate_feed(connection, "LOCUS_SYNC_FEED_OVERFLOW");
           continue;
@@ -535,7 +563,10 @@ export function create_locus_hosted_aggregate_authority_internal<
           subscription.pendingLiveBytes += bytes;
           subscription.pendingLive.push(Object.freeze({ output, bytes }));
         } else enqueue_sync(connection, output, bytes);
-      } catch { close_failed_publication(connection, subscription); }
+      } catch (cause) {
+        if (prior?.profile === "compact" && exceedsCompactDocumentProfile(cause)) recoverClosed();
+        else close_failed_publication(connection, subscription);
+      }
     }
   }
 
@@ -761,7 +792,8 @@ export function create_locus_hosted_aggregate_authority_internal<
         return Object.freeze({ changed: false, sequence: currentSequence,
           digest: previous.digest, authorityRev: locus.rev });
       }
-      if (disconnected || serverOwned || connection === undefined || !connection.subscription.live || contraction) {
+      if (disconnected || serverOwned || connection === undefined || !connection.subscription.live || contraction
+        || uses_closed_delivery(sessions().ordinary_scope(sessionId))) {
         const sequence = sessions().update_projection(sessionId, previous, next, requested);
         if (connection !== undefined) {
           const hasFeed = connection.subscription.recoveryId !== undefined;
@@ -1018,8 +1050,40 @@ export function create_locus_hosted_aggregate_authority_internal<
     else if (cursor.registryDigest !== digest) reason = "registry_mismatch";
     else if (!sameSession || cursor.lastAppliedRev !== head) reason = "no_usable_revision";
 
+    const scope = sessions().ordinary_scope(sessionId);
+    const closed = closed_delivery(scope);
+    if (closed === undefined && cursor?.closedProfile !== undefined) {
+      reject(connection, "LOCUS_SYNC_INVALID_TARGET", "The retained Session was not delivered a closed profile.", request.id);
+      return;
+    }
+    let closedCut: ClosedCut | undefined;
+    let closedBody: LocusOrderedSynchronizationOutput | undefined;
+    let profile = closed?.profile;
+    if (scope !== undefined && closed !== undefined && document_binding_current(scope.document, scope.documentBinding)) {
+      const makeCut = (candidate: NonNullable<typeof profile>) => {
+        const cut = publishClosedCut(aggregate, effective, ordinary_events(sessionId), digest, request.id, sequence,
+          closed.pin, candidate);
+        const output = Object.freeze({ type: "closed-cut" as const, id: request.id, cut: cut.cut, grant: cut.grant });
+        if (complete_record_bytes(output) > HOSTED_MAX_SNAPSHOT_BYTES) throw new Error("Closed cut exceeds the recovery ceiling.");
+        closedCut = cut;
+        closedBody = output;
+      };
+      const preferred = closed.promotionRequested ? "exact" : closed.profile;
+      try { makeCut(preferred); profile = preferred; }
+      catch (cause) {
+        const alternate = preferred === "exact" && closed.profile === "compact" ? "compact"
+          : preferred === "compact" && exceedsCompactDocumentProfile(cause) ? "exact" : undefined;
+        if (alternate !== undefined) {
+          try { makeCut(alternate); profile = alternate; } catch { /* Qualify the incompatibility below. */ }
+        }
+      }
+    }
+    if (closed !== undefined && (closedCut === undefined || profile !== (cursor?.closedProfile ?? "compact")
+      || (cursor?.initialSessionBinding !== undefined && cursor.initialStateFingerprint !== closedCut.seal))) {
+      reason ??= "no_usable_revision";
+    }
     let snapshot: AuthorityProjectionSnapshot | undefined;
-    if (reason !== undefined || cursor?.initialSessionBinding !== undefined || cursor?.initialStateFingerprint !== undefined) {
+    if (closed === undefined && (reason !== undefined || cursor?.initialSessionBinding !== undefined || cursor?.initialStateFingerprint !== undefined)) {
       try {
         snapshot = capture_selected_authority_projection_snapshot(map, effective, true, ordinary_events(sessionId));
       } catch {
@@ -1042,15 +1106,28 @@ export function create_locus_hosted_aggregate_authority_internal<
       projectionDigest: effective.digest,
       cutSessionBinding,
       initializerDigest: effective.initializerDigest,
+      ...(profile === undefined ? {} : { closedProfile: profile, liveRecordLimit: maxWireBytes }),
       ...(sequence === 0 ? {} : { projectionSequence: sequence }),
       headRev: head,
       ...(reason === undefined ? { outcome: "current" as const } : { outcome: "reconcile" as const, reason }),
     });
-    const body = reason === undefined || snapshot === undefined ? undefined
-      : Object.freeze({ type: "recovery-snapshot" as const, id: request.id, snapshot, local: effective.local });
-    if (body !== undefined && encoded_bytes(body) + MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES > HOSTED_MAX_SNAPSHOT_BYTES) {
-      reject(connection, "LOCUS_SYNC_CUT_TOO_LARGE", "Current authorized state exceeds the transfer limit.", request.id);
-      return;
+    let body: LocusOrderedSynchronizationOutput | undefined;
+    if (closed !== undefined && reason !== undefined) {
+      body = closedBody;
+      if (body === undefined) {
+        enqueue_sync(connection, plan);
+        if (connection.subscription === subscription && attachment_current(connection, sessionId, epoch)
+          && sessions().projection(sessionId) === effective) {
+          enqueue_sync(connection, Object.freeze({ type: "closed-incompatible", id: request.id }));
+        }
+        return;
+      }
+    } else if (reason !== undefined && snapshot !== undefined) {
+      body = Object.freeze({ type: "recovery-snapshot", id: request.id, snapshot, local: effective.local });
+      if (encoded_bytes(body) + MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES > HOSTED_MAX_SNAPSHOT_BYTES) {
+        reject(connection, "LOCUS_SYNC_CUT_TOO_LARGE", "Current authorized state exceeds the transfer limit.", request.id);
+        return;
+      }
     }
     if (connection.subscription !== subscription || !attachment_current(connection, sessionId, epoch)
       || sessions().projection(sessionId) !== effective) return;
@@ -1058,6 +1135,11 @@ export function create_locus_hosted_aggregate_authority_internal<
     // No await separates the installed cut from eligibility for its successors.
     const activeRecovery = Object.freeze({ id: request.id, sessionId, epoch, projection: effective, subscription });
     subscription.cutRevision = head;
+    if (closedCut !== undefined) {
+      const { grant, opening, seal, scoped, profile } = closedCut;
+      if (closed !== undefined) { closed.profile = profile; delete closed.promotionRequested; }
+      subscription.closedPosition = { grant, opening, seal, scoped, profile };
+    }
     subscription.recovering = true;
     (recipients ??= new Set()).add(connection);
     stopWire ??= locus.on_commit(publish);
@@ -2091,6 +2173,10 @@ function bounded(value: number | undefined, fallback: number, label: string, cei
   const result = value ?? fallback;
   if (!Number.isSafeInteger(result) || result <= 0 || result > ceiling) throw new Error(`Hosted aggregate ${label} bound is invalid.`);
   return result;
+}
+
+function complete_record_bytes(output: LocusOrderedSynchronizationOutput): number {
+  return utf8_bytes(encode_downstream_message(output, Number.MAX_SAFE_INTEGER));
 }
 
 function encoded_bytes(value: unknown): number {

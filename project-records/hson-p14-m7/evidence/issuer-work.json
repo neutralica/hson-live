@@ -1,0 +1,372 @@
+{
+  "sampleCount": 12,
+  "rows": [
+    {
+      "mode": "control",
+      "cpuMs": [
+        96.859,
+        56.151,
+        127.485,
+        48.861,
+        60.969,
+        28.922,
+        47.846,
+        32.346,
+        43.2,
+        35.416,
+        33.523,
+        40.144
+      ],
+      "recordBytes": [
+        16135,
+        14987,
+        16135,
+        14987,
+        16135,
+        14987,
+        16135,
+        14987,
+        16135,
+        14988,
+        16137,
+        14989
+      ],
+      "functions": [
+        {
+          "samples": 4,
+          "fn": "append",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "sha256_bytes_sync",
+          "module": "core/sha256-sync.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "put",
+          "module": "internal/exact-node-qualification.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "put",
+          "module": "internal/exact-node-qualification.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "enumerable_own_data_array_items",
+          "module": "core/node-storage.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "enumerable_own_data_array_items",
+          "module": "core/node-storage.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "append",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "freeze_owned_commit_description",
+          "module": "api/livemap/livemap.commit-description.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "assertNewShapeQuick",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "assertNewShapeQuick",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "append",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "__name",
+          "module": "internal/exact-node-qualification.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "",
+          "module": "internal/exact-node-qualification.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "ordered_projected_object",
+          "module": "core/ordered-projected-value.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "",
+          "module": "core/projected-value-admission.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "ordered_projected_object",
+          "module": "core/ordered-projected-value.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "ordered_projected_object",
+          "module": "core/ordered-projected-value.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "enumerable_own_data_array_items",
+          "module": "core/node-storage.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "isUnsupportedWhitespace",
+          "module": "api/transform/parsers/tokenize-hson.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "isUnsupportedWhitespace",
+          "module": "api/transform/parsers/tokenize-hson.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "append",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "assertNewShapeQuick",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "enumerable_own_data_array_items",
+          "module": "core/node-storage.ts"
+        },
+        {
+          "samples": 1,
+          "fn": "",
+          "module": "api/livemap/livemap.core.ts"
+        },
+        {
+          "samples": 1,
+          "fn": "expand_document_composition",
+          "module": "api/livemap/livemap.document.composition.ts"
+        }
+      ],
+      "publisher": []
+    },
+    {
+      "mode": "canonical",
+      "cpuMs": [
+        44.789,
+        41.694,
+        42.949,
+        37.595,
+        39.954,
+        33.663,
+        48.495,
+        31.467,
+        36.861,
+        41.054,
+        42.616,
+        39.434
+      ],
+      "recordBytes": [
+        3147,
+        2309,
+        3147,
+        2309,
+        3147,
+        2309,
+        3147,
+        2309,
+        3147,
+        2309,
+        3148,
+        2310
+      ],
+      "functions": [
+        {
+          "samples": 5,
+          "fn": "enumerable_own_data_array_items",
+          "module": "core/node-storage.ts"
+        },
+        {
+          "samples": 4,
+          "fn": "enumerable_own_data_array_items",
+          "module": "core/node-storage.ts"
+        },
+        {
+          "samples": 4,
+          "fn": "enumerable_own_data_array_items",
+          "module": "core/node-storage.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "",
+          "module": "api/livemap/livemap.document.composition.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "put",
+          "module": "internal/exact-node-qualification.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "",
+          "module": "core/projected-value-graph.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "append",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "enumerable_own_data_array_items",
+          "module": "core/node-storage.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "append",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "append",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "freeze_owned_commit_description",
+          "module": "api/livemap/livemap.commit-description.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "append",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 3,
+          "fn": "enumerable_own_data_array_items",
+          "module": "core/node-storage.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "ordered_projected_object",
+          "module": "core/ordered-projected-value.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "capture_graph",
+          "module": "internal/exact-node-qualification.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "assertNewShapeQuick",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "assertNewShapeQuick",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "append",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "ordered_projected_object",
+          "module": "core/ordered-projected-value.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "assertNewShapeQuick",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "assertNewShapeQuick",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "freeze_owned_commit_description",
+          "module": "api/livemap/livemap.commit-description.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "assertNewShapeQuick",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "assertNewShapeQuick",
+          "module": "core/assert-invariants.ts"
+        },
+        {
+          "samples": 2,
+          "fn": "put",
+          "module": "internal/exact-node-qualification.ts"
+        }
+      ],
+      "publisher": [
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 6.815
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 4.484
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 5.341
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 12.101
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 5.894
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 4.462
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 5.413
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 5.045
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 5.791
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 4.799
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 5.857
+        },
+        {
+          "name": "direct authorized transition",
+          "cpuMs": 4.221
+        }
+      ]
+    }
+  ]
+}

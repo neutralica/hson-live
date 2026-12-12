@@ -1,4 +1,5 @@
 import type {
+  LocusClosedSynchronizationOutput,
   LocusHostedAggregateCanonicalPublication,
   LocusHostedAggregateSynchronizationOutput,
   LocusHostedAggregateSynchronizationRequest,
@@ -54,14 +55,15 @@ export type LocusSynchronizationOutput = LocusHostedAggregateSynchronizationOutp
 export type LocusCanonicalPublication = LocusHostedAggregateCanonicalPublication;
 export type LocusTransientEventOutput = Extract<LocusServerMessage, { type: "event" }>;
 export type LocusAttachmentNotice = Extract<LocusServerMessage, { type: "session-fenced" | "session-ended" }>;
-export type LocusOrderedSynchronizationOutput = LocusSynchronizationOutput | LocusCanonicalPublication;
+export type LocusOrderedSynchronizationOutput = LocusSynchronizationOutput | LocusCanonicalPublication | LocusClosedSynchronizationOutput;
 export type LocusOrderedSynchronizationSink = (output: LocusOrderedSynchronizationOutput) => void | Promise<void>;
 
 /** An active synchronization feed ended while its finite attachment can still be used. */
 export class LocusSynchronizationInvalidation extends Error {
-  constructor(readonly code: "LOCUS_SYNC_FEED_OVERFLOW" | "LOCUS_SYNC_GRANT_CHANGED") {
+  constructor(readonly code: "LOCUS_SYNC_FEED_OVERFLOW" | "LOCUS_SYNC_GRANT_CHANGED" | "LOCUS_SYNC_PROFILE_REQUIRED") {
     super(code === "LOCUS_SYNC_FEED_OVERFLOW"
       ? "The graph feed exceeded its delivery capacity."
+      : code === "LOCUS_SYNC_PROFILE_REQUIRED" ? "The next authorized graph requires recovery in a broader profile."
       : "The authorized graph grant changed.");
   }
 }

@@ -1,0 +1,456 @@
+{
+  "browser": "Chrome/159.0.8154.58",
+  "results": [
+    {
+      "mode": "canonical",
+      "fault": "ssr-mismatch",
+      "observed": {
+        "phase": "failed",
+        "accepted": null,
+        "realized": null,
+        "visible": true,
+        "value": "0",
+        "events": 0,
+        "peers": 0,
+        "errors": [
+          "native attributes at 0.0.c.0.1.c.0.0.c.0.0"
+        ],
+        "settlements": [],
+        "writes": 0,
+        "reentered": 0,
+        "pre": []
+      }
+    },
+    {
+      "mode": "canonical",
+      "fault": "interrupt",
+      "stopped": {
+        "phase": "recovering",
+        "accepted": 0,
+        "realized": 0,
+        "visible": true,
+        "value": "0",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "network error"
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 0,
+        "reentered": 0,
+        "pre": []
+      },
+      "after": {
+        "phase": "ready",
+        "accepted": 1,
+        "realized": 1,
+        "visible": true,
+        "value": "1",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "network error"
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 0,
+        "reentered": 0,
+        "pre": []
+      },
+      "calls": [
+        1
+      ]
+    },
+    {
+      "mode": "canonical",
+      "fault": "malformed",
+      "stopped": {
+        "phase": "recovering",
+        "accepted": 0,
+        "realized": 0,
+        "visible": true,
+        "value": "0",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "unexpected tuple"
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 0,
+        "reentered": 0,
+        "pre": []
+      },
+      "after": {
+        "phase": "ready",
+        "accepted": 1,
+        "realized": 1,
+        "visible": true,
+        "value": "1",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "unexpected tuple"
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 0,
+        "reentered": 0,
+        "pre": []
+      },
+      "calls": [
+        1
+      ]
+    },
+    {
+      "mode": "canonical",
+      "fault": "lost-settlement",
+      "observed": {
+        "phase": "ready",
+        "accepted": 1,
+        "realized": 1,
+        "visible": true,
+        "value": "1",
+        "events": 1,
+        "peers": 10,
+        "errors": [],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "status",
+            "completionRev": 1
+          }
+        ],
+        "writes": 0,
+        "reentered": 0,
+        "pre": []
+      },
+      "calls": [
+        1
+      ]
+    },
+    {
+      "mode": "canonical",
+      "fault": "displacement",
+      "stopped": {
+        "phase": "recovering",
+        "accepted": 1,
+        "realized": 0,
+        "visible": false,
+        "value": "0",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "native peer displaced at 0.0.c.0.1.c.0.0.c.0.0.c.0.0"
+        ],
+        "settlements": [],
+        "writes": 0,
+        "reentered": 0,
+        "pre": []
+      },
+      "after": {
+        "phase": "failed",
+        "accepted": 1,
+        "realized": 0,
+        "visible": false,
+        "value": "0",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "native peer displaced at 0.0.c.0.1.c.0.0.c.0.0.c.0.0",
+          "unowned native removal"
+        ],
+        "settlements": [],
+        "writes": 0,
+        "reentered": 0,
+        "pre": []
+      },
+      "calls": []
+    },
+    {
+      "mode": "canonical",
+      "fault": "refusal",
+      "stopped": {
+        "phase": "recovering",
+        "accepted": 1,
+        "realized": 0,
+        "visible": false,
+        "value": "0",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "Native write did not establish its qualified successor."
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 1,
+        "reentered": 0,
+        "pre": [
+          {
+            "accepted": 1,
+            "realized": 0,
+            "was": "0"
+          }
+        ]
+      },
+      "after": {
+        "phase": "ready",
+        "accepted": 1,
+        "realized": 1,
+        "visible": true,
+        "value": "1",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "Native write did not establish its qualified successor."
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 1,
+        "reentered": 0,
+        "pre": [
+          {
+            "accepted": 1,
+            "realized": 0,
+            "was": "0"
+          }
+        ]
+      },
+      "calls": [
+        1
+      ]
+    },
+    {
+      "mode": "canonical",
+      "fault": "reentry",
+      "stopped": {
+        "phase": "recovering",
+        "accepted": 1,
+        "realized": 0,
+        "visible": false,
+        "value": "changed in hook",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "Native realization failed and native restoration failed."
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 1,
+        "reentered": 1,
+        "pre": [
+          {
+            "accepted": 1,
+            "realized": 0,
+            "was": "0"
+          }
+        ]
+      },
+      "after": {
+        "phase": "failed",
+        "accepted": 1,
+        "realized": 0,
+        "visible": false,
+        "value": "changed in hook",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "Native realization failed and native restoration failed.",
+          "unowned native removal"
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 1,
+        "reentered": 1,
+        "pre": [
+          {
+            "accepted": 1,
+            "realized": 0,
+            "was": "0"
+          }
+        ]
+      },
+      "calls": [
+        1
+      ]
+    },
+    {
+      "mode": "canonical",
+      "fault": "compensation",
+      "stopped": {
+        "phase": "recovering",
+        "accepted": 1,
+        "realized": 0,
+        "visible": false,
+        "value": "0",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "injected failure after native write"
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 1,
+        "reentered": 0,
+        "pre": [
+          {
+            "accepted": 1,
+            "realized": 0,
+            "was": "0"
+          }
+        ]
+      },
+      "after": {
+        "phase": "ready",
+        "accepted": 1,
+        "realized": 1,
+        "visible": true,
+        "value": "1",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "injected failure after native write"
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 1,
+        "reentered": 0,
+        "pre": [
+          {
+            "accepted": 1,
+            "realized": 0,
+            "was": "0"
+          }
+        ]
+      },
+      "calls": [
+        1
+      ]
+    },
+    {
+      "mode": "canonical",
+      "fault": "failed-withdrawal",
+      "stopped": {
+        "phase": "recovering",
+        "accepted": 1,
+        "realized": 0,
+        "visible": false,
+        "value": "0",
+        "events": 1,
+        "peers": 10,
+        "errors": [
+          "Native write did not establish its qualified successor."
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 1,
+        "reentered": 0,
+        "pre": [
+          {
+            "accepted": 1,
+            "realized": 0,
+            "was": "0"
+          }
+        ]
+      },
+      "after": {
+        "phase": "withdrawn",
+        "accepted": 1,
+        "realized": null,
+        "visible": false,
+        "value": null,
+        "events": 0,
+        "peers": 0,
+        "errors": [
+          "Native write did not establish its qualified successor.",
+          "The HTTP Echo attachment is unavailable. Reattach the session to establish current authorization."
+        ],
+        "settlements": [
+          {
+            "name": "INCREMENT",
+            "state": "succeeded",
+            "via": "reply",
+            "completionRev": 1
+          }
+        ],
+        "writes": 1,
+        "reentered": 0,
+        "pre": [
+          {
+            "accepted": 1,
+            "realized": 0,
+            "was": "0"
+          }
+        ]
+      }
+    }
+  ]
+}

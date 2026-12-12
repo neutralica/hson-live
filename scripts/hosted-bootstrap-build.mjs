@@ -27,14 +27,41 @@ function ordinary_hosted_profile() {
   };
 }
 
+function closed_hosted_profile(pins) {
+  // Exact wire Data uses the same carrier. Only the private receiving asset
+  // omits its source-facing conversion module.
+  return {
+    name: "closed-hosted-profile",
+    setup(builder) {
+      builder.onLoad({ filter: /\/closed\/canonical-profile\.js$/ }, async ({ path }) => {
+        const source = await readFile(path, "utf8");
+        const selector = "const deployedPins = [];";
+        if (source.split(selector).length !== 2) throw new Error("Missing closed deployment pin table.");
+        return { contents: source.replace(selector, "const deployedPins = " + JSON.stringify(pins) + ";"), loader: "js" };
+      });
+      builder.onLoad({ filter: /\/api\/data\/hson-data-hson\.js$/ }, () => ({
+        contents: `
+          function sourceUnavailable() { throw new TypeError("Hson source conversion requires the authoring entry."); }
+          export { sourceUnavailable as admit_hson_data_source, sourceUnavailable as hson_data_value_to_hson };
+        `,
+        loader: "js",
+      }));
+    },
+  };
+}
+
 /** Build a self-contained matched hosted Document module. */
-export async function build_hosted_bootstrap(profile = "public") {
+export async function build_hosted_bootstrap(profile = "public", pins = []) {
   const ordinary = profile === "ordinary";
+  const closed = profile === "closed";
+  const compatibility = profile === "compatibility";
   const asset = await build({ bundle: true, format: "esm", platform: "browser", target: "es2022",
-    plugins: ordinary ? [ordinary_hosted_profile()] : [],
+    plugins: ordinary ? [ordinary_hosted_profile()] : closed ? [closed_hosted_profile(pins)] : [],
     minify: true, write: false, metafile: true, legalComments: "none",
-    entryPoints: [ordinary ? "dist/api/continuation/hosted-bootstrap.ordinary.js" : "dist/api/continuation/hosted-bootstrap.js"],
-    outfile: ordinary ? "dist/hosted-document-ordinary.js" : "dist/hosted-document.js" });
+    entryPoints: [compatibility ? "dist/api/continuation/closed/compatibility-decoder.js"
+      : closed ? "dist/api/continuation/closed/browser-canonical.js"
+      : ordinary ? "dist/api/continuation/hosted-bootstrap.ordinary.js" : "dist/api/continuation/hosted-bootstrap.js"],
+    outfile: compatibility ? "dist/hosted-document-compatibility.js" : closed ? "dist/hosted-document-closed.js" : ordinary ? "dist/hosted-document-ordinary.js" : "dist/hosted-document.js" });
   const [output] = Object.values(asset.metafile.outputs);
   if (asset.outputFiles.length !== 1 || output.imports.length || Object.values(asset.metafile.outputs).length !== 1) {
     throw new Error("Hosted bootstrap must be a self-contained browser module.");
@@ -56,13 +83,17 @@ export async function build_hosted_bootstrap(profile = "public") {
     && /\/api\/mirror\//.test(path))) {
     throw new Error("Projected Document realization entered the hosted receiving asset.");
   }
-  if (ordinary && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
+  if ((ordinary || closed) && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
     && /\/(?:livetree\/livetree|livetree\/lifecycle\/document-bound-edits|echo\/echo\.governed|livemap\/livemap\.collection-command)\.js$/.test(path))) {
     throw new Error("An editable public facade entered the ordinary hosted receiving asset.");
   }
-  if (ordinary && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
+  if ((ordinary || closed) && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
     && /\/(?:schema\/hson-schema|livemap\/livemap\.queries)\.js$/.test(path))) {
     throw new Error("Nominal Schema or maintained Query authoring entered the ordinary hosted receiving asset.");
+  }
+  if (closed && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
+    && /\/(?:tokenize-hson|assemble-hson-tokens)\.js$/.test(path))) {
+    throw new Error("Source parsing entered the closed receiving asset.");
   }
   return asset;
 }

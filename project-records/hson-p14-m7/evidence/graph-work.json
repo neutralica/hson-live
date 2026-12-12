@@ -1,0 +1,36 @@
+{
+  "nodesAcrossMain": 600,
+  "repetitions": 20,
+  "work": [
+    {
+      "detachedPlan": 9.472012500000002,
+      "sealedPlan": 3.5339645500000016,
+      "exactFingerprint": 23.246872900000007,
+      "qualifiedFingerprint": 15.148470799999995
+    },
+    {
+      "qualifiedFingerprint": 16.910000000000004,
+      "exactFingerprint": 29.969156250000005,
+      "sealedPlan": 4.226854200000003,
+      "detachedPlan": 10.023408299999982
+    },
+    {
+      "detachedPlan": 10.00244170000001,
+      "sealedPlan": 3.6411604000000124,
+      "exactFingerprint": 29.834795800000006,
+      "qualifiedFingerprint": 16.36225414999999
+    },
+    {
+      "qualifiedFingerprint": 20.148724999999992,
+      "exactFingerprint": 27.41356249999999,
+      "sealedPlan": 3.489868750000005,
+      "detachedPlan": 9.21353124999996
+    },
+    {
+      "detachedPlan": 9.129729199999975,
+      "sealedPlan": 3.417593749999969,
+      "exactFingerprint": 22.488943749999997,
+      "qualifiedFingerprint": 15.500012500000002
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import {closedPublicationGraphs, needs_closed_publication_graphs, type ClosedGraphStep} from "./livemap.closed-publication.js";
 import { attach_maintained_document_regions, prepare_maintained_region_operation, track_maintained_document_regions,
   verify_restored_part_scopes, MAX_MAINTAINED_REGIONS, type MaintainedDocumentRegion, attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
 import type { DocumentComposition, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
@@ -1060,12 +1061,19 @@ function make_livemap_registry_engine(
     const observingLocal = localDocumentObservers.size !== 0;
     const receivingGraph = observingReceiving || observingLocal ? new Map<LiveMapLibraryIdentity, ReceivingGraphStep[]>() : undefined;
     const receivingCss = observingReceiving || observingLocal ? new Map<LiveMapLibraryIdentity, ReceivingCssStep[]>() : undefined;
+    const closedGraph = capturePublication && needs_closed_publication_graphs(managementOwner)
+      ? new Map<LiveMapLibraryIdentity, ClosedGraphStep[]>() : undefined;
     let receivingEvents: ReceivingConsequence["events"];
     let localEvents: ReceivingConsequence["events"];
     let publishLocal: (() => void) | undefined;
     let publishReceiving: (() => void) | undefined;
     const recordReceivingGraph = (identity: LiveMapLibraryIdentity, operation: import("./livemap.document.lineage.js").DocumentGraphOp,
       before: HsonNode, after: HsonNode): void => {
+      if (closedGraph !== undefined) {
+        const steps = closedGraph.get(identity) ?? [];
+        if (!closedGraph.has(identity)) closedGraph.set(identity, steps);
+        steps.push({ operation, before, after });
+      }
       if (receivingGraph === undefined || !observingReceiving && !localDocumentObservers.has(identity)) return;
       const steps = receivingGraph.get(identity) ?? [];
       if (!receivingGraph.has(identity)) receivingGraph.set(identity, steps);
@@ -2242,6 +2250,7 @@ function make_livemap_registry_engine(
         });
       },
     });
+    if (closedGraph !== undefined) closedPublicationGraphs.set(prepared, closedGraph);
     if (nextSystemRoot !== undefined) preparedSystemRoots.set(prepared, nextSystemRoot);
     if (!ordinaryHostedBuild && capturePublication) {
       let hosted: HostedAggregateCommit | undefined;

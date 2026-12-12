@@ -1,3 +1,5 @@
+import { locus_publication_byte_limit_internal } from "../../locus/locus.transport.internal.js";
+import { qualify_closed_deployment_pins } from "../../locus/closed/deployment-pins.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { application_hosting } from "../../../internal/application-admission.js";
@@ -14,9 +16,9 @@ import { ordinary_connection, ordinary_credential_context, type OrdinaryDocument
 
 const hash = (value: string | Uint8Array): string => createHash("sha256").update(value).digest("hex");
 
-function installed_bootstrap() {
+function installed_bootstrap(profile = "ordinary") {
   const publicBootstrap = new URL(import.meta.resolve("hson-live/hosted-document/bootstrap"));
-  const bytes = readFileSync(new URL("./hosted-document-ordinary.js", publicBootstrap));
+  const bytes = readFileSync(new URL("./hosted-document-" + profile + ".js", publicBootstrap));
   return { bytes, filename: "bootstrap-" + hash(bytes) + ".js" };
 }
 
@@ -43,6 +45,23 @@ export function create_node_document_host(application: LiveHostApplication, auth
   let releaseAfterDrain: (() => void) | undefined;
   let fixed: HostedLocus | undefined = ownership?.soleLocus();
   let asset: ReturnType<typeof installed_bootstrap> | undefined;
+  let closedAsset: ReturnType<typeof installed_bootstrap> | undefined;
+  let compatibilityAsset: ReturnType<typeof installed_bootstrap> | undefined;
+  let closedPins: ReturnType<typeof qualify_closed_deployment_pins> | undefined;
+
+  function closedDeployment(prefix: string, locus: HostedLocus) {
+    if (process.env.HSON_P14_M7_CANDIDATE !== "1") return undefined;
+    closedAsset ??= installed_bootstrap("closed");
+    compatibilityAsset ??= installed_bootstrap("compatibility");
+    if (closedPins === undefined) {
+      const bootstrap = new URL(import.meta.resolve("hson-live/hosted-document/bootstrap"));
+      const manifest = JSON.parse(readFileSync(new URL("./hosted-document-closed-pins.json", bootstrap), "utf8"));
+      if (manifest?.asset !== hash(closedAsset.bytes)) throw new Error("Closed deployment manifest and asset differ.");
+      closedPins = qualify_closed_deployment_pins(manifest.pins);
+    }
+    return { module: prefix + closedAsset.filename, compatibility: prefix + compatibilityAsset.filename, pins: closedPins,
+      liveRecordLimit: locus_publication_byte_limit_internal(locus) };
+  }
 
   function qualify(locus: HostedLocus): void {
     signal.throwIfAborted();
@@ -95,6 +114,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
           asset ??= installed_bootstrap();
           return prefix + asset.filename;
         },
+        get closed() { return closedDeployment(prefix, locus); },
         register(session: LocusSession, onTermination: (cleanup: () => void) => void, url: string, principal: LiveHostPrincipal) {
           assertIssuer();
           const credential = session.credential;
@@ -148,10 +168,11 @@ export function create_node_document_host(application: LiveHostApplication, auth
     mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare, select,
       access, onLocalActionOmitted, onEventOmitted });
     routes.push({
-      page, method: "GET", matches: path => asset !== undefined && path === prefix + asset.filename,
-      async handle() {
-        if (signal.aborted || asset === undefined) return new Response(null, { status: 404 });
-        return new Response(asset.bytes, { headers: {
+      page, method:"GET",matches:path=>[asset, closedAsset, compatibilityAsset].some(candidate=>candidate!==undefined&&path===prefix+candidate.filename),
+      async handle(request) {
+        const matched=[asset, closedAsset, compatibilityAsset].find(candidate=>candidate!==undefined&&new URL(request.url).pathname===prefix+candidate.filename);
+        if(signal.aborted||matched===undefined)return new Response(null,{status:404});
+        return new Response(matched.bytes,{headers:{
           "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable",
           "x-content-type-options": "nosniff",
         } });
@@ -196,6 +217,9 @@ export function create_node_document_host(application: LiveHostApplication, auth
     }
     for (const release of releaseBindings.splice(0)) releaseSafely(release);
     asset = undefined;
+    closedAsset = undefined;
+    compatibilityAsset = undefined;
+    closedPins = undefined;
     fixed = undefined;
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "Hosted Document cleanup failed.");

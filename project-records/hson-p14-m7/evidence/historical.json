@@ -1,0 +1,410 @@
+[
+  {
+    "name": "reproduce-event-after-reentrant-quid",
+    "sameObservations": true,
+    "observations": [
+      {
+        "serial": {
+          "before": {
+            "mapRevision": 0,
+            "realizedRevision": 0
+          },
+          "mapRevision": 1,
+          "realizedRevision": 1,
+          "status": "active",
+          "invoked": 1,
+          "failures": [],
+          "exactQuid": true
+        },
+        "reentrant": {
+          "before": {
+            "mapRevision": 0,
+            "realizedRevision": 0
+          },
+          "mapRevision": 1,
+          "realizedRevision": 1,
+          "status": "active",
+          "invoked": 1,
+          "failures": [],
+          "exactQuid": true
+        }
+      },
+      {
+        "ordered": {
+          "start": 2,
+          "qualifiedAt": [
+            2,
+            4
+          ],
+          "identity": [
+            [
+              "before",
+              true,
+              3
+            ],
+            [
+              "prepare",
+              true,
+              3
+            ],
+            [
+              "repeat",
+              true,
+              9
+            ],
+            [
+              "after",
+              true,
+              9
+            ]
+          ],
+          "outcome": {
+            "status": "active",
+            "revision": 9,
+            "failure": false,
+            "accepted": 9,
+            "calls": [
+              "once"
+            ],
+            "remaining": [
+              "keep",
+              "prepare",
+              "once"
+            ],
+            "removed": 3
+          },
+          "final": {
+            "status": "active",
+            "revision": 9,
+            "accepted": 9,
+            "calls": [
+              "once",
+              "once",
+              "keep",
+              "prepare"
+            ],
+            "failures": []
+          },
+          "liveAfterDispose": 0,
+          "retired": 6
+        },
+        "recovered": {
+          "start": 2,
+          "qualifiedAt": [
+            2
+          ],
+          "identity": [
+            [
+              "before",
+              true,
+              3
+            ],
+            [
+              "prepare",
+              true,
+              3
+            ],
+            [
+              "after",
+              true,
+              9
+            ]
+          ],
+          "outcome": {
+            "status": "failed",
+            "revision": 2,
+            "failure": true,
+            "accepted": 9,
+            "calls": [
+              "once"
+            ],
+            "remaining": [
+              "keep"
+            ],
+            "removed": 2,
+            "fencedAfterFailure": true
+          },
+          "final": {
+            "status": "active",
+            "revision": 9,
+            "accepted": 9,
+            "calls": [
+              "once",
+              "once",
+              "keep",
+              "prepare"
+            ],
+            "failures": [
+              "listener-installation: injected failure after adding native callback"
+            ]
+          },
+          "liveAfterDispose": 0,
+          "retired": 6
+        },
+        "superseded": {
+          "failed": {
+            "status": "failed",
+            "revision": 3,
+            "accepted": 5,
+            "failure": true,
+            "invoked": 0,
+            "acquired": true,
+            "released": 1,
+            "releasedElement": 1,
+            "releasedRetarget": 1,
+            "oldInvoked": 2,
+            "independent": 2,
+            "retargeted": 1
+          },
+          "status": "active",
+          "revision": 5,
+          "title": "successor",
+          "invoked": 1,
+          "retargeted": 2
+        },
+        "graphThenEvent": {
+          "status": "active",
+          "revision": 6,
+          "accepted": 7,
+          "installed": [
+            [
+              5,
+              true
+            ]
+          ],
+          "kept": 1,
+          "peerInvoked": 1,
+          "invoked": 1,
+          "peerStatus": "active",
+          "peerRevision": 7,
+          "peerTitle": "nested"
+        },
+        "graphThenFault": {
+          "status": "failed",
+          "revision": 5,
+          "accepted": 7,
+          "installed": [
+            [
+              5,
+              true
+            ]
+          ],
+          "kept": 1,
+          "peerInvoked": 1,
+          "invoked": 0,
+          "peerStatus": "active",
+          "peerRevision": 7,
+          "peerTitle": "nested"
+        },
+        "css": {
+          "status": "active",
+          "revision": 3,
+          "accepted": 3,
+          "calls": [
+            "red",
+            "blue"
+          ],
+          "styles": [
+            [
+              "red",
+              "main{color:red;}"
+            ],
+            [
+              "blue",
+              "main{color:blue;}"
+            ]
+          ],
+          "css": "main{color:blue;}"
+        },
+        "fencedOnce": {
+          "status": "active",
+          "revision": 3,
+          "accepted": 3,
+          "calls": [
+            "armed",
+            "later"
+          ],
+          "styles": [],
+          "beforeQualification": [],
+          "prevented": true
+        },
+        "stagedQuad": {
+          "status": "active",
+          "revision": 3,
+          "accepted": 3,
+          "sameGraph": true,
+          "sameButton": true,
+          "invoked": 1,
+          "css": "[hson\\:style=\"<runtime-identity>\"]{color:red;}"
+        },
+        "stagedScopedQuad": {
+          "status": "active",
+          "revision": 3,
+          "accepted": 3,
+          "sameGraph": true,
+          "sameButton": true,
+          "invoked": 1,
+          "css": "[hson\\:style=\"<runtime-identity>\"]{color:red;}"
+        },
+        "rotatedOnce": {
+          "status": "active",
+          "revision": 2,
+          "accepted": 2,
+          "article": true,
+          "during": 0,
+          "invoked": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "reproduce-mixed-native-reentry",
+    "sameObservations": true,
+    "observations": [
+      {
+        "calls": [
+          "once",
+          "persistent",
+          "persistent",
+          "peer",
+          "persistent",
+          "peer",
+          "peer",
+          "persistent"
+        ],
+        "sharedCalls": [
+          "shared-first",
+          "shared-first",
+          "shared-second"
+        ],
+        "failures": [],
+        "positions": [
+          {
+            "accepted": 3,
+            "projected": 2,
+            "realized": 3,
+            "status": "active",
+            "retired": true,
+            "title": ""
+          },
+          {
+            "accepted": 5,
+            "projected": 3,
+            "realized": 5,
+            "status": "active",
+            "retired": true,
+            "title": "ordered"
+          }
+        ],
+        "firstMapRevision": 3,
+        "hostedStart": 1,
+        "borrowCurrent": true,
+        "peerQuidContinues": true,
+        "panelContinues": true,
+        "projectedContinues": true,
+        "cssInstalled": true,
+        "cssRetired": true,
+        "managedContinues": true
+      }
+    ]
+  },
+  {
+    "name": "reproduce-once-readmission-during-reentry",
+    "sameObservations": true,
+    "observations": [
+      {
+        "serial": {
+          "before": {
+            "once": 1,
+            "persistent": 1
+          },
+          "after": {
+            "once": 2,
+            "persistent": 2
+          },
+          "repeated": {
+            "once": 2,
+            "persistent": 3
+          },
+          "accepted": [
+            3,
+            4
+          ],
+          "failures": [],
+          "observedErrors": [],
+          "mapRevision": 4,
+          "status": "active",
+          "realizedRevision": 4
+        },
+        "reentrant": {
+          "before": {
+            "once": 1,
+            "persistent": 1
+          },
+          "after": {
+            "once": 2,
+            "persistent": 2
+          },
+          "repeated": {
+            "once": 2,
+            "persistent": 3
+          },
+          "accepted": [
+            4,
+            5
+          ],
+          "failures": [],
+          "observedErrors": [],
+          "mapRevision": 5,
+          "status": "active",
+          "realizedRevision": 5
+        }
+      },
+      {
+        "before": {
+          "actions": 1,
+          "ownedCallback": 1,
+          "independent": 2,
+          "disposed": "disposed"
+        },
+        "actions": 2,
+        "ownedCallback": 1,
+        "independent": 3,
+        "newBinding": true,
+        "sameMaterial": true,
+        "revision": 5,
+        "accepted": 5
+      }
+    ]
+  },
+  {
+    "name": "reproduce-document-once",
+    "sameObservations": true,
+    "observations": [
+      {
+        "first": {
+          "once": 1,
+          "persistent": 1,
+          "revision": 2
+        },
+        "second": {
+          "once": 1,
+          "persistent": 2
+        },
+        "preDispatch": {
+          "acceptedRevision": 3,
+          "realizedRevision": 3,
+          "status": "active",
+          "sameRoot": true,
+          "sameDocument": true,
+          "sameDescriptors": true,
+          "article": true
+        },
+        "after": {
+          "once": 1,
+          "persistent": 3
+        }
+      }
+    ]
+  }
+]

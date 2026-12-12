@@ -17,6 +17,7 @@ export type LocusHostedAggregateRecoveryCursor = Readonly<{
   lastAppliedRev: number;
   /** Non-bearer runtime/session binding of a previously installed cut. */
   cutSessionBinding?: string;
+  closedProfile?: import("./closed/closed-publication.types.js").ClosedProfile;
   /** Present only until a transferred initial cut has been verified by recovery. */
   initialStateFingerprint?: string;
   /** Establishment-only identity of the transferred authorized local initializer set. */
@@ -85,3 +86,10 @@ export type LocusHostedAggregateSemanticAttachment<
 export type LocusHostedAggregateFiniteOperationRequest<
   TActions extends LocusActionPayloads = LocusActionPayloads,
 > = LocusFiniteOperationRequest<TActions>;
+
+
+/** Private HTTP records for a Session that was delivered the closed receiving asset. */
+export type LocusClosedSynchronizationOutput =
+  | Readonly<{ type: "closed-cut"; id: string; grant: import("./closed/closed-publication.types.js").ClosedGrant; cut: string }>
+  | Readonly<{ type: "closed-update"; id: string; projectionSequence: number; projectionDigest: string; frame: string }>
+  | Readonly<{ type: "closed-incompatible"; id: string }>;
