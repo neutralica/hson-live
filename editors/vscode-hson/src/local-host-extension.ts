@@ -39,6 +39,7 @@ export class LocalHostExtensionManager implements vscode.Disposable {
       vscode.commands.registerCommand("hson.runAndOpenLocalApp", (uri?: vscode.Uri) => this.runAndOpen(uri)),
       vscode.commands.registerCommand("hson.copyLocalAppUrl", (uri?: vscode.Uri) => this.copyUrl(uri)),
       vscode.commands.registerCommand("hson.showLocalHostOutput", () => this.#output.show(true)),
+      vscode.commands.registerCommand("hson.showLocalAppLaunch", (uri?: vscode.Uri) => this.showLaunch(uri)),
       vscode.window.onDidChangeActiveTextEditor(() => this.#updatePresentation()),
       vscode.workspace.onDidChangeConfiguration(event => {
         if (event.affectsConfiguration("hson.localHost")) this.#updatePresentation();
@@ -95,6 +96,30 @@ export class LocalHostExtensionManager implements vscode.Disposable {
     while (followSaves && work.active !== undefined && this.#current(work, work.revision) && work.cancelledRevision < revision);
     return work.cancelledRevision < revision && this.#current(work, followSaves ? work.revision : revision)
       && !work.failed && work.processed === work.revision && controller.snapshot.state === "running";
+  }
+
+  async showLaunch(requested?: vscode.Uri): Promise<void> {
+    if (this.#disposed) return;
+    const folder = await this.#selectFolder(requested, "start");
+    if (!folder || this.#disposed) return;
+    const settings = this.#settings(folder);
+    const configuration = vscode.workspace.getConfiguration("hson.localHost", folder.uri);
+    const blocker = local_host_start_blocker(vscode.workspace.isTrusted, vscode.env.remoteName);
+    const snapshot = this.#snapshot(folder);
+    const work = this.#builds.get(folder.uri.toString());
+    this.#finishApplicationOutput();
+    this.#output.appendLine(`Hson Local App · ${folder.name}`);
+    this.#output.appendLine(`Working folder  ${folder.uri.fsPath}`);
+    this.#output.appendLine(`Entry  ${settings.entry ? resolve(folder.uri.fsPath, settings.entry) : "unset"} · export ${settings.applicationExport}`);
+    this.#output.appendLine(`Configured Node  ${settings.nodeExecutable.trim() || "node"}`);
+    this.#output.appendLine(`Loopback port  ${settings.port === 0 ? "assigned at launch" : settings.port}`);
+    this.#output.appendLine(`Build command  ${configuration.get<string>("buildCommand", "").trim() || "none"}`);
+    this.#output.appendLine(`Restart on manual save  ${configuration.get<boolean>("restartOnSave", false) ? "on" : "off"}`);
+    if (blocker) this.#output.appendLine(blocker);
+    this.#output.appendLine(snapshot.state === "running" ? `Serving ${snapshot.httpUrl}` : `Process state  ${snapshot.state}`);
+    if (work?.failed) this.#output.appendLine(snapshot.state === "running"
+      ? "The last launch attempt failed. The previously started app is still serving." : "The last launch attempt failed.");
+    this.#output.show(true);
   }
 
   async open(requested?: vscode.Uri): Promise<void> {
@@ -195,6 +220,9 @@ export class LocalHostExtensionManager implements vscode.Disposable {
         const controller = this.#managed(folder).controller;
         await controller.stop();
         if (!this.#current(work, revision)) continue;
+        this.#finishApplicationOutput();
+        this.#output.appendLine(`[${folder.name}:launch] ${project.entry} · export ${project.applicationExport}`);
+        this.#output.appendLine(`Node ${project.nodeExecutable} · hson-live ${project.hsonLiveVersion} · ${project.hsonLiveNodeEntry}`);
         await controller.start(project);
         if (!this.#current(work, revision)) continue;
         work.failed = false;
@@ -481,7 +509,8 @@ export class LocalHostExtensionManager implements vscode.Disposable {
     this.#work(folder).failed = true;
     this.#updatePresentation();
     const summary = local_host_error_summary(evidence);
-    void vscode.window.showErrorMessage(`Hson Local App (${folder.name}): ${summary} See Local App Output for details.`, "Show Hson Local App Output").then(action => {
+    const serving = this.#snapshot(folder).state === "running" ? " The previously started app is still serving." : "";
+    void vscode.window.showErrorMessage(`Hson Local App (${folder.name}): ${summary}${serving} See Local App Output for details.`, "Show Hson Local App Output").then(action => {
       if (!this.#disposed && action === "Show Hson Local App Output") this.#output.show(true);
     });
   }

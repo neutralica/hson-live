@@ -24,6 +24,8 @@ import {
   type WorkspaceSourceChange,
 } from "./workspace-diagnostics.js";
 import { load_hson_grammar } from "./highlighting.js";
+import { registerScratchpadAssistance } from "./scratchpad-assistance.js";
+import { cachedRawRegions } from "./raw-regions.js";
 import { HsonAppearanceEditor } from "./appearance-editor.js";
 import { AppearanceScratchpads } from './scratchpads.js';
 import { standaloneAuthoringMode, type StandaloneAuthoringMode } from './authoring-mode.js';
@@ -61,7 +63,7 @@ import { mixedHostInput, structuralInputSnippet, StructuralInputOwnership } from
 let localHostManager: LocalHostExtensionManager | undefined;
 let appearanceScratchpads: AppearanceScratchpads | undefined;
 
-function diagnosticDocument(document: vscode.TextDocument, authoringMode?: StandaloneAuthoringMode): DiagnosticDocument {
+function diagnosticDocument(document: vscode.TextDocument, authoringMode?: StandaloneAuthoringMode, mixedScratchpad = false): DiagnosticDocument {
   return Object.freeze({
     uri: document.uri.toString(),
     version: document.version,
@@ -69,19 +71,21 @@ function diagnosticDocument(document: vscode.TextDocument, authoringMode?: Stand
     fileName: document.fileName,
     text: document.getText(),
     authoringMode,
+    ...(mixedScratchpad ? { mixedScratchpad: true as const } : {}),
   });
 }
 
 export function activate(context: vscode.ExtensionContext): void {
   const scratchpads = appearanceScratchpads = new AppearanceScratchpads(context.workspaceState);
   context.subscriptions.push(scratchpads);
+  registerScratchpadAssistance(context, scratchpads);
   const authoringMode = (document: vscode.TextDocument): StandaloneAuthoringMode => {
     const family = scratchpads.context(document)?.family;
     return family === 'document' || family === 'data' ? family
       : standaloneAuthoringMode(vscode.workspace.getConfiguration('hson.authoring',document.uri).get('mode'));
   };
   const adaptDocument = (document: vscode.TextDocument) => diagnosticDocument(document,
-    document.languageId === 'hson' ? authoringMode(document) : undefined);
+    document.languageId === 'hson' ? authoringMode(document) : undefined, scratchpads.isMixed(document));
   const bindingCache = new HsonBindingCache();
   context.subscriptions.push({ dispose: () => bindingCache.clear() },
     vscode.workspace.onDidCloseTextDocument(document => bindingCache.forget(document.uri.toString())),
@@ -101,7 +105,7 @@ export function activate(context: vscode.ExtensionContext): void {
     document.fileName,
     language,
     document.getText(),
-    language === "hson" ? authoringMode(document) : undefined,
+    language === "hson" ? scratchpads.isMixed(document) ? "mixed" : authoringMode(document) : undefined,
   );
   context.subscriptions.push({ dispose: () => structuralEvidence.clear() });
   const structuralLanguage = (document: vscode.TextDocument): StructuralLanguage | undefined => {
@@ -326,6 +330,17 @@ export function activate(context: vscode.ExtensionContext): void {
   ): vscode.TextEdit[] => {
     const language = formattingLanguage(document);
     if (language === undefined) return [];
+    if (scratchpads.isMixed(document)) {
+      if (!range) return [];
+      const text = document.getText();
+      const start = document.offsetAt(range.start), end = document.offsetAt(range.end);
+      const region = cachedRawRegions(text).find(item => item.start <= start && end <= item.end && item.closed);
+      const family = region?.kind === "part" || region?.kind === "document" ? "document" : region?.kind === "data" ? "data" : undefined;
+      if (!region || !family) return [];
+      return structural_formatting_edits(document.fileName, "hson", text.slice(region.start, region.end), options,
+        { start: start - region.start, end: end - region.start }, family).map(edit => vscode.TextEdit.replace(
+        new vscode.Range(document.positionAt(region.start + edit.start), document.positionAt(region.start + edit.end)), edit.text));
+    }
     return structural_formatting_edits(
       document.fileName,
       language,

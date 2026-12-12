@@ -3,22 +3,23 @@ import { randomUUID } from 'node:crypto';
 import type { Family, Mode } from './appearance-model.js';
 
 export const scratchpadExamples = {
+  Mixed: { family: 'all', language: 'hson', label: 'Hson Scratchpad', content: "// Edit or paste Hson examples here.\n<section title=\"Introduction\" \"Hello\"/>\n<catalog <title \"Example\" enabled true count 2>>\n<hson:event on:click local:save>\n<hson:query ?{catalog«title»}>\n<hson:schema:data <string>>\n<article hson:part data:row=%{row} <h1 \"Title\"/>/>\n" },
   Document: { family: 'document', language: 'hson', label: 'Hson Document', content: '// Editable Document scratchpad — paste your own Hson here.\n<section hson:part data:message=%{message} title="Attribute text" class="example"\n  <h1 @:title "Content text"/>\n  <p title=^{message} "Hello"/>\n/>\n' },
   Data: { family: 'data', language: 'hson', label: 'Hson Data', content: '// Editable Data scratchpad — paste your own Hson here.\n<catalog <\n  title "Data content"\n  tags ["alpha", "beta"]\n  count 42\n  enabled true\n>>\n' },
   Interpolation: { family: 'all', language: 'typescript', label: 'Hson Declarative', content: 'import { Hson } from "hson-live/hson";\nconst hostValue = "Native TypeScript";\nconst document = Hson.document`\n<section title="Attribute text"\n  <p "Content text ${hostValue.toUpperCase()}"/>\n/>`;\nconst data = Hson.data`\n<catalog <\n  true "Data text"\n  false 1\n  null null\n>>`;\nconst schema = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\nconst event = Hson.event`<hson:event on:pointer:down local:save x:num=^{pointer.clientX}>`;\n' },
 } satisfies Record<string, {family: Family; language: string; label: string; content: string}>;
 export type ScratchpadExample = keyof typeof scratchpadExamples;
-export type ScratchpadContext = Readonly<{ target: string; mode: Mode; family: Family }>;
+export type ScratchpadContext = Readonly<{ example: ScratchpadExample; target: string; mode: Mode; family: Family }>;
 type Scratchpad = {target:string;mode:Mode;family:Family} & { example: ScratchpadExample; uri: string; text: string };
 type Checkpoint = {accepted: number; history: {before: string; after: string; reset: boolean; version: number}[]; error?: string};
 const storageKey = 'hson.appearance.scratchpads.v1';
 
 function isScratchpad(value: unknown): value is Scratchpad {
   if (!value || typeof value !== 'object') return false;
-  return 'example' in value && (value.example === 'Document' || value.example === 'Data' || value.example === 'Interpolation')
+  return 'example' in value && (value.example === 'Document' || value.example === 'Data' || value.example === 'Interpolation' || value.example === 'Mixed')
     && 'family' in value && value.family === scratchpadExamples[value.example].family
     && 'mode' in value && (value.mode === 'dark' || value.mode === 'light')
-    && 'target' in value && typeof value.target === 'string' && /^(palette:[\w-]+|override:(all|data|document))$/.test(value.target)
+    && 'target' in value && typeof value.target === 'string' && (value.example === 'Mixed' ? value.target === 'mixed' && value.mode === 'dark' : /^(palette:[\w-]+|override:(all|data|document))$/.test(value.target))
     && 'uri' in value && typeof value.uri === 'string' && value.uri.startsWith('untitled:')
     && 'text' in value && typeof value.text === 'string';
 }
@@ -67,6 +68,26 @@ export class AppearanceScratchpads implements vscode.Disposable {
   }
   context(document: vscode.TextDocument): ScratchpadContext | undefined {
     return this.records.find(record => record.uri === document.uri.toString());
+  }
+  isMixed(document: vscode.TextDocument): boolean {
+    return this.context(document)?.example === 'Mixed';
+  }
+  openMixed(): Promise<vscode.TextEditor> {
+    return this.open('Mixed', 'mixed', 'dark', '');
+  }
+  async openRetained(): Promise<vscode.TextEditor | undefined> {
+    const options = this.records.filter(record => record.example !== 'Mixed').map(record => ({
+      label: scratchpadExamples[record.example].label,
+      description: record.target + ' · ' + record.mode,
+      detail: record.text === '' ? 'Empty buffer' : undefined,
+      record,
+    }));
+    if (options.length === 0) {
+      void vscode.window.showInformationMessage('There are no retained Hson Scratchpads from the previous Appearance format.');
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(options, { title: 'Open Retained Scratchpad', matchOnDescription: true });
+    if (picked) return this.open(picked.record.example, picked.record.target, picked.record.mode, picked.label);
   }
   has(example: ScratchpadExample, target: string, mode: Mode): boolean {
     return this.records.some(record => record.example === example && record.target === target && record.mode === mode);
@@ -206,8 +227,9 @@ export class AppearanceScratchpads implements vscode.Disposable {
     if (!record) {
       if (this.move && [this.move.target, this.move.destination].includes(target)) throw new Error('Finish scratchpad ownership recovery before creating another buffer.');
       const suffix = definition.language === 'typescript' ? 'ts' : 'hson';
+      const title = example === 'Mixed' ? definition.label : `${definition.label} ${mode === 'dark' ? 'Dark' : 'Light'} - ${label}`;
       record = {example, target, mode, family: definition.family, text: definition.content,
-        uri: vscode.Uri.from({scheme:'untitled',path:`${definition.label} ${mode === 'dark' ? 'Dark' : 'Light'} - ${label} - ${randomUUID().slice(0,8)}.${suffix}`}).toString()};
+        uri: vscode.Uri.from({scheme:'untitled',path:`${title} - ${randomUUID().slice(0,8)}.${suffix}`}).toString()};
       this.records.push(record);
       await this.persist();
     }

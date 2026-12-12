@@ -1,4 +1,8 @@
 import type ts from "typescript";
+import { cachedRawRegions, type RegionalKind } from "./raw-regions.js";
+import { parse_authored_query } from "../../../src/internal/authored-queries.js";
+import { parse_authored_event } from "../../../src/internal/authored-events.js";
+import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import * as messages from "./diagnostic-messages.js";
 import { is_workspace_typescript_source } from "./typescript-project-discovery.js";
 import { hson } from "../../../src/hson.js";
@@ -36,6 +40,7 @@ export type DocumentDiagnosticInput = Readonly<{
   fileName: string;
   text: string;
   authoringMode?: StandaloneAuthoringMode;
+  mixedScratchpad?: true;
   sourceProgram?: ts.Program;
 }>;
 
@@ -144,7 +149,7 @@ export function transform_error_to_standalone_diagnostic(
   });
 }
 
-function validateStandalone(text: string, mode: StandaloneAuthoringMode = 'canonical'): readonly DocumentDiagnosticSpec[] {
+export function validateStandalone(text: string, mode: StandaloneAuthoringMode = 'canonical'): readonly DocumentDiagnosticSpec[] {
   try {
     if (mode === 'document') {
       // Same admission and declaration checks as Hson.document. This never
@@ -248,12 +253,52 @@ function staticTransformDiagnostic(
   });
 }
 
+function validateRegion(text: string, kind: RegionalKind, closed: boolean): readonly DocumentDiagnosticSpec[] {
+  if (kind === "document" || kind === "part") return validateStandalone(text, "document");
+  if (kind === "data") return validateStandalone(text, "data");
+  if (kind === "schema") {
+    const checked = compile_hson_schema_declaration(text);
+    return checked.ok ? [] : checked.issues.map(issue => ({
+      source: "Hson Schema", code: issue.sourceCode ?? issue.code, message: issue.message,
+      range: issue.range ? {start: issue.range.start, end: issue.range.end} : fallbackRange(text),
+      precision: issue.range?.accuracy === "exact" ? "exact" : "anchor", related: [],
+    }));
+  }
+  if (kind === "event" || kind === "query") {
+    try {
+      if (kind === "query") parse_authored_query(text);
+      else parse_authored_event(text, "Hson.event");
+      return [];
+    } catch (error) {
+      const diagnostic = transform_error_to_standalone_diagnostic(error, text);
+      if (diagnostic) return [diagnostic];
+      throw error;
+    }
+  }
+  if (!closed || text.startsWith("<") || text.startsWith('"') || text.startsWith("[") || text.startsWith("«")) {
+    const document = validateStandalone(text, "document");
+    const data = validateStandalone(text, "data");
+    if (!document.length || !data.length) return [];
+    const candidates = [...document, ...data];
+    const best = candidates.find(item => item.code?.includes("ESCAPE"))
+      ?? candidates.find(item => item.precision === "eof")
+      ?? candidates.sort((left, right) => right.range.start - left.range.start)[0];
+    return best ? [best] : [];
+  }
+  return [];
+}
+
+function validateScratchpad(text: string): readonly DocumentDiagnosticSpec[] {
+  return cachedRawRegions(text).flatMap(region => validateRegion(text.slice(region.start, region.end), region.kind, region.closed)
+    .map(issue => move_diagnostic(issue, region.start)));
+}
+
 export function produce_document_diagnostics(
   input: DocumentDiagnosticInput, eventBodies?: EventBodyCache<readonly DocumentDiagnosticSpec[]>,
 ): readonly DocumentDiagnosticSpec[] {
   if (!is_supported_document(input)) return Object.freeze([]);
   const ignoreDiagnostics = hasDiagnosticsIgnoreFileDirective(input);
-  if (input.languageId === "hson") return ignoreDiagnostics ? [] : validateStandalone(input.text, input.authoringMode);
+  if (input.languageId === "hson") return ignoreDiagnostics ? [] : input.mixedScratchpad ? validateScratchpad(input.text) : validateStandalone(input.text, input.authoringMode);
   const validate = (reuse?: ReuseEventBody<readonly DocumentDiagnosticSpec[]>) =>
     ignoreDiagnostics && !input.text.includes(HSON_EXPECT_ERROR_MARKER) ? [] : validateEmbedded(input, ignoreDiagnostics, reuse);
   return eventBodies === undefined ? validate() : eventBodies.scan(validate);

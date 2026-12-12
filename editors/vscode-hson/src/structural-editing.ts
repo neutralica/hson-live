@@ -16,6 +16,8 @@ import { discover_hson_tagged_templates, type HsonAuthoringKind } from "../../..
 import { compile_hson_schema_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 import type { StandaloneAuthoringMode } from './authoring-mode.js';
+import { cachedRawRegions } from './raw-regions.js';
+type StructuralAuthoringMode = StandaloneAuthoringMode | 'mixed';
 
 export type StructuralHostLanguage = "typescript" | "typescriptreact" | "markdown";
 export type StructuralLanguage = StructuralHostLanguage | "hson" | "javascript" | "javascriptreact";
@@ -84,9 +86,28 @@ function discoverStructuralRegions(
   fileName: string,
   languageId: StructuralLanguage,
   text: string,
-  authoringMode?: StandaloneAuthoringMode,
+  authoringMode?: StructuralAuthoringMode,
   purpose: "complete" | "editing" | "formatting" = "complete",
 ): readonly StructuralRegion[] {
+  if (languageId === "hson" && authoringMode === "mixed") {
+    const regions: StructuralRegion[] = [];
+    let previous = 0;
+    const push = (start: number, end: number, kind?: StructuralRegion["authoringKind"] | "event") => {
+      const bodyRange = { start, end };
+      const indentation = leadingWhitespaceAt(text, start);
+      regions.push({ kind: "standalone", bodyRange, protectedRanges: [], baseIndentation: indentation,
+        bodyStartsAtLineStart: start === lineStart(text, start),
+        ...(kind === "event" ? { event: { rootStart: eventRootStart(text, bodyRange), hostIndentation: indentation } }
+          : kind ? { authoringKind: kind, authoredDocument: kind === "document" } : {}) });
+    };
+    for (const region of cachedRawRegions(text)) {
+      if (previous < region.start) push(previous, region.start);
+      push(region.start, region.end, region.kind === "part" ? "document" : region.kind === "common" ? undefined : region.kind);
+      previous = region.end;
+    }
+    if (!regions.length || previous < text.length) push(previous, text.length);
+    return regions;
+  }
   if (languageId === "hson") return Object.freeze([Object.freeze({
     kind: "standalone",
     ...(authoringMode === 'document' || authoringMode === 'data'
@@ -152,7 +173,7 @@ export function structural_document_evidence(
   fileName: string,
   languageId: StructuralLanguage,
   text: string,
-  authoringMode?: StandaloneAuthoringMode,
+  authoringMode?: StructuralAuthoringMode,
 ): StructuralDocumentEvidence {
   return Object.freeze({
     fileName,
@@ -167,7 +188,7 @@ export function structural_editing_evidence(
   fileName: string,
   languageId: StructuralLanguage,
   text: string,
-  authoringMode?: StandaloneAuthoringMode,
+  authoringMode?: StructuralAuthoringMode,
 ): StructuralDocumentEvidence {
   return { fileName, languageId, text, regions: discoverStructuralRegions(fileName, languageId, text, authoringMode, "editing") };
 }
@@ -176,7 +197,7 @@ type StructuralEvidenceAnalyzer = (
   fileName: string,
   languageId: StructuralLanguage,
   text: string,
-  authoringMode?: StandaloneAuthoringMode,
+  authoringMode?: StructuralAuthoringMode,
 ) => StructuralDocumentEvidence;
 
 /** Small LRU for open-document binding evidence; versions are the invalidation authority. */
@@ -194,7 +215,7 @@ export class StructuralDocumentEvidenceCache {
     fileName: string,
     languageId: StructuralLanguage,
     text: string,
-    authoringMode?: StandaloneAuthoringMode,
+    authoringMode?: StructuralAuthoringMode,
   ): StructuralDocumentEvidence {
     const cached = this.entries.get(key);
     if (cached !== undefined && cached.version === version) {
@@ -221,7 +242,7 @@ export function structural_regions(
   fileName: string,
   languageId: StructuralLanguage,
   text: string,
-  authoringMode?: StandaloneAuthoringMode,
+  authoringMode?: StructuralAuthoringMode,
 ): readonly StructuralRegion[] {
   return structural_document_evidence(fileName, languageId, text, authoringMode).regions;
 }
@@ -1106,7 +1127,7 @@ export function structural_formatting_edits(
   text: string,
   options: StructuralIndentation,
   requestedRange?: StructuralRange,
-  authoringMode?: StandaloneAuthoringMode,
+  authoringMode?: StructuralAuthoringMode,
 ): readonly StructuralEdit[] {
   const edits: StructuralEdit[] = [];
   if (requestedRange !== undefined && requestedRange.start >= requestedRange.end) return [];

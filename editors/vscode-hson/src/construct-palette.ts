@@ -1,0 +1,181 @@
+import { allowsOverride, constructContext, constructIds, constructs, isConstruct, type Construct, type Context } from './appearance-constructs.js';
+import { houseRecipes } from './appearance-house.js';
+
+export type Mode = 'light' | 'dark';
+export const modes = ['light', 'dark'] as const;
+export const typography = ['bold', 'italic', 'underline', 'strikethrough'] as const;
+export type Typography = typeof typography[number];
+export type Foreground = string | { follow: Construct };
+export type Recipe = Partial<Record<Typography, boolean | 'theme'>> & { color?: Foreground };
+export type ConstructRecipes = Partial<Record<Context, Partial<Record<Mode, Recipe>>>>;
+export type Palette = { id: string; name: string; constructs: Partial<Record<Construct, ConstructRecipes>> };
+export type PaletteState = { version: 2; active: string; palettes: Palette[] };
+export const factoryHouse: Palette = { id: 'house', name: 'House', constructs: {} };
+export function initialPaletteState(): PaletteState { return { version: 2, active: 'native', palettes: [] }; }
+
+export function paletteById(state: PaletteState, id: string): Palette | undefined {
+  return state.palettes.find(palette => palette.id === id) ?? (id === 'house' ? factoryHouse : undefined);
+}
+
+export function palettes(state: PaletteState): readonly Palette[] {
+  return state.palettes.some(palette => palette.id === 'house') ? state.palettes : [factoryHouse, ...state.palettes];
+}
+
+export function editablePalette(state: PaletteState, id: string): Palette {
+  const palette = state.palettes.find(palette => palette.id === id);
+  if (palette) return palette;
+  if (id !== 'house') throw new Error('Unknown palette.');
+  const house = structuredClone(factoryHouse);
+  state.palettes.push(house);
+  return house;
+}
+
+export function duplicatePalette(state: PaletteState, source: Palette, id: string, name: string): void {
+  if (paletteById(state, id)) throw new Error('Palette ID already exists.');
+  const copy: Palette = { id, name, constructs: structuredClone(source.constructs) };
+  // A named copy of House is self-contained. Future factory edits belong to House.
+  if (source.id === 'house') for (const construct of constructIds) {
+    const recipes = copy.constructs[construct] ??= {};
+    recipes.base = {
+      light: { ...houseRecipes[construct].light, ...recipes.base?.light },
+      dark: { ...houseRecipes[construct].dark, ...recipes.base?.dark },
+    };
+  }
+  state.palettes.push(copy);
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function keys(record: Record<string, unknown>, allowed: readonly string[]): void {
+  for (const key of Object.keys(record)) {
+    if (!allowed.includes(key)) throw new Error('Unknown appearance property ' + key + '.');
+  }
+}
+
+export function normalizeHex(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) return;
+  return (value.length < 6 ? '#' + [...value.slice(1)].map(digit => digit + digit).join('') : value).toUpperCase();
+}
+
+export function readForeground(value: unknown): Foreground {
+  if (value === 'theme') return value;
+  const hex = normalizeHex(value);
+  if (hex) return hex;
+  if (isRecord(value) && isConstruct(value.follow)) {
+    keys(value, ['follow']);
+    return { follow: value.follow };
+  }
+  throw new Error('Enter a hexadecimal color or choose a construct with a concrete foreground.');
+}
+
+function readRecipe(value: unknown): Recipe {
+  if (!isRecord(value)) throw new Error('Expected a color and typography recipe.');
+  keys(value, ['color', ...typography]);
+  const recipe: Recipe = {};
+  if (Object.hasOwn(value, 'color')) recipe.color = readForeground(value.color);
+  for (const flag of typography) {
+    if (!Object.hasOwn(value, flag)) continue;
+    const setting = value[flag];
+    if (typeof setting !== 'boolean' && setting !== 'theme') throw new Error('Invalid typography setting ' + flag + '.');
+    recipe[flag] = setting;
+  }
+  return recipe;
+}
+
+export function readPalette(value: unknown): Palette {
+  if (!isRecord(value)) throw new Error('Expected a palette.');
+  keys(value, ['id', 'name', 'constructs']);
+  const { id, name } = value;
+  if (typeof id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id) || id === 'native') throw new Error('Invalid palette ID.');
+  if (typeof name !== 'string' || !name.trim()) throw new Error('Enter a palette name.');
+  if (!isRecord(value.constructs)) throw new Error('Expected construct recipes.');
+  const palette: Palette = { id, name, constructs: {} };
+  for (const [construct, entry] of Object.entries(value.constructs)) {
+    if (!isConstruct(construct) || !isRecord(entry)) throw new Error('Unknown construct ' + construct + '.');
+    keys(entry, ['base', 'document', 'data']);
+    const recipes: ConstructRecipes = {};
+    for (const context of ['base', 'document', 'data'] as const) {
+      if (!Object.hasOwn(entry, context)) continue;
+      if (context !== 'base' && !allowsOverride(construct, context)) {
+        throw new Error(constructs[construct].label + ' has no ' + context + ' override.');
+      }
+      const values = entry[context];
+      if (!isRecord(values)) throw new Error('Expected Light and Dark recipes.');
+      keys(values, modes);
+      recipes[context] = {};
+      for (const mode of modes) {
+        if (!Object.hasOwn(values, mode)) continue;
+        const recipe = readRecipe(values[mode]);
+        if (Object.keys(recipe).length) recipes[context][mode] = recipe;
+      }
+      if (!Object.keys(recipes[context]).length) delete recipes[context];
+    }
+    if (Object.keys(recipes).length) palette.constructs[construct] = recipes;
+  }
+  return palette;
+}
+
+export function readPaletteState(value: unknown): PaletteState {
+  if (value === undefined) return initialPaletteState();
+  if (!isRecord(value)) throw new Error('Expected Appearance settings.');
+  keys(value, ['version', 'active', 'palettes']);
+  if (value.version !== 2 || typeof value.active !== 'string' || !Array.isArray(value.palettes)) throw new Error('Invalid Appearance settings format.');
+  const state: PaletteState = { version: 2, active: value.active, palettes: [] };
+  const ids = new Set<string>();
+  for (const entry of value.palettes) {
+    const palette = readPalette(entry);
+    if (ids.has(palette.id)) throw new Error('Duplicate palette ID ' + palette.id + '.');
+    ids.add(palette.id);
+    validateForegrounds(palette);
+    state.palettes.push(palette);
+  }
+  if (state.active !== 'native' && !paletteById(state, state.active)) throw new Error('Unknown active palette ' + state.active + '.');
+  return state;
+}
+
+export function localRecipe(palette: Palette | undefined, id: Construct, context: Context, mode: Mode): Recipe {
+  return palette?.constructs[id]?.[context]?.[mode] ?? {};
+}
+
+function effectiveRecipe(palette: Palette | undefined, id: Construct, context: Context, mode: Mode): Recipe {
+  return {
+    ...(palette?.id === 'house' ? houseRecipes[id][mode] : undefined),
+    ...localRecipe(palette, id, 'base', mode),
+    ...(allowsOverride(id, context) ? localRecipe(palette, id, context, mode) : undefined),
+  };
+}
+
+export type ForegroundResolution = Readonly<{ color?: string; source: Construct; context: Context }>;
+
+function resolveForeground(palette: Palette | undefined, id: Construct, context: Context, mode: Mode,
+  path: readonly { id: Construct; context: Context }[] = []): ForegroundResolution {
+  context = constructContext(id, context);
+  const index = path.findIndex(step => step.id === id && step.context === context);
+  if (index !== -1) {
+    const cycle = [...path.slice(index), { id, context }].map(step => constructs[step.id].label + ' (' + step.context + ')');
+    throw new Error(mode + ' foreground cycle: ' + cycle.join(' → '));
+  }
+  const selected = effectiveRecipe(palette, id, context, mode).color;
+  if (!selected || selected === 'theme') return { source: id, context };
+  if (typeof selected === 'string') return { color: normalizeHex(selected), source: id, context };
+  const resolved = resolveForeground(palette, selected.follow, context, mode, [...path, {id, context}]);
+  if (resolved.color === undefined) {
+    throw new Error(constructs[id].label + ' follows ' + constructs[selected.follow].label
+      + ' in ' + mode + ' (' + context + '). The source delegates its color to VS Code.');
+  }
+  return resolved;
+}
+
+export function resolveConstruct(palette: Palette | undefined, id: Construct, context: Context, mode: Mode) {
+  const effectiveContext = constructContext(id, context);
+  const { color: _color, ...emphasis } = effectiveRecipe(palette, id, effectiveContext, mode);
+  return { ...resolveForeground(palette, id, effectiveContext, mode), emphasis };
+}
+
+export function validateForegrounds(palette: Palette): void {
+  for (const mode of modes) for (const context of ['base', 'document', 'data'] as const) {
+    for (const id of constructIds) resolveForeground(palette, id, context, mode);
+  }
+}

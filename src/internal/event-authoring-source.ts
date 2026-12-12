@@ -45,6 +45,7 @@ export type EventAuthoringObservation = Readonly<{
   flags: readonly Header[];
   arguments: readonly Header[];
   family?: NativeEventFamily;
+  dataRanges: readonly EventRange[];
 }>;
 
 export function event_destination_domain(raw: string): "host" | "local" | undefined {
@@ -173,7 +174,8 @@ export class EventAuthoringObserver {
         slot = { kind: "operand", range: operand, operand, reference };
       }
     }
-    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, arguments: arguments_, family, slot };
+    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, arguments: arguments_, family, slot,
+      dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }
 
   private observeReferenceOperand(operand: Operand, family: NativeEventFamily | undefined): ReferenceSlot | undefined {

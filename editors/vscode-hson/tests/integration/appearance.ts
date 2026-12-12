@@ -430,10 +430,11 @@ async function runAssertions(scratchpadStorage?: vscode.Memento): Promise<void> 
     { needle: "%{input}", offset: 2, length: 5 },
   ];
   const before = await rendered(workspace, document, "native before", native);
-  const renderer = new AppearanceRenderer(grammar);
-  await renderer.attach(document);
+  let predecessor = initialAppearance();
+  const renderer = new AppearanceRenderer(grammar, new AppearanceSpanCache(), () => predecessor);
   const preview=initialAppearance();preview.overrides.all=Object.fromEntries(appearanceRoles.map((role,i)=>[role,{dark:{foreground:["#ff0000","#00ff00","#0000ff","#ff00ff"][i]}}]));
-  await renderer.setAppearance(preview);
+  predecessor = preview;
+  await renderer.refresh(document);
   await rendered(workspace, document, "four independent rendered roles", [
     { needle: "attribute text", expected: "rgb(255, 0, 0)" },
     { needle: "content text", expected: "rgb(0, 255, 0)" },
@@ -450,7 +451,8 @@ async function runAssertions(scratchpadStorage?: vscode.Memento): Promise<void> 
     ['authored strikethrough', 'native', true, true, false, '#554447'],
     ['both authored', true, true, false, false, '#774447'],
   ] as const) {
-    await renderer.setAppearance(undefined);
+    predecessor = initialAppearance();
+    await renderer.refresh(document);
     await editorSettings.update('semanticTokenColorCustomizations', { rules: {
       hsonString: { foreground: '#223344', underline: nativeUnderline, strikethrough: nativeStrike }, hsonQuote: '#334455',
     } }, vscode.ConfigurationTarget.Workspace);
@@ -461,7 +463,8 @@ async function runAssertions(scratchpadStorage?: vscode.Memento): Promise<void> 
     }
     assert.equal(baselineLine, nativeLine, label + ' native baseline');
     preview.overrides.all!['value.string'] = {dark:{underline,strikethrough,foreground}};
-    await renderer.setAppearance(preview);
+    predecessor = preview;
+  await renderer.refresh(document);
     await rendered(workspace,document,label + ' with native styling',[
       {needle:'content text',expected:rgb(foreground)},
     ]);
@@ -479,7 +482,8 @@ async function runAssertions(scratchpadStorage?: vscode.Memento): Promise<void> 
     console.log('VS Code limitation: an authored text-decoration line replaces the Native line in mixed cases');
   }
   preview.overrides.all!['value.string'] = {dark:{foreground:'#00ff00'}};
-  await renderer.setAppearance(preview);
+  predecessor = preview;
+  await renderer.refresh(document);
   assert.equal(editor.document, document);
   await vscode.workspace.getConfiguration("editor").update("semanticHighlighting.enabled", false, vscode.ConfigurationTarget.Workspace);
   await rendered(workspace, document, "appearance also overrides TextMate with semantic tokens disabled", [

@@ -1,6 +1,8 @@
 import type { IGrammar } from "vscode-textmate";
-import { embedded_binding_highlights, hson_literal_highlights, type HsonHighlight } from "./highlighting.js";
+import { embedded_binding_highlights, hson_literal_highlights, raw_regional_highlights, type HsonHighlight } from "./highlighting.js";
 import { HsonBindingCache, binding_highlights, overlay_binding_highlights, type BindingDocument, type BindingSnapshot } from "./binding-intelligence.js";
+import { cachedRawRegions } from "./raw-regions.js";
+import { isConstruct, type Construct, type Context } from "./appearance-constructs.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 
 import { roleCatalog, type Family } from "./appearance-model.js";
@@ -21,10 +23,11 @@ function roleFor(token: HsonHighlight): string | undefined {
 
 /** The shared binding snapshot is scoped to the current document text. */
 export class AppearanceSpanCache {
+  private readonly constructs = new Map<string, { snapshot: BindingSnapshot; family: Family; spans: readonly ConstructSpan[] }>();
   private readonly entries = new Map<string, { snapshot: BindingSnapshot; family: Family; spans: readonly AppearanceSpan[] }>();
   constructor(private readonly bindings = new HsonBindingCache()) {}
-  clear(): void { this.entries.clear(); }
-  forget(uri: string): void { this.entries.delete(uri); }
+  clear(): void { this.entries.clear(); this.constructs.clear(); }
+  forget(uri: string): void { this.entries.delete(uri); this.constructs.delete(uri); }
   get(grammar: IGrammar, document: BindingDocument, family: Family = 'all'): readonly AppearanceSpan[] {
     const snapshot = this.bindings.get(document);
     const previous = this.entries.get(document.uri);
@@ -50,4 +53,132 @@ export class AppearanceSpanCache {
     if (this.entries.size > 8) this.entries.delete(this.entries.keys().next().value!);
     return spans;
   }
+
+  getConstructs(grammar: IGrammar, document: BindingDocument, family: Family = "all"): readonly ConstructSpan[] {
+    const snapshot = this.bindings.get(document);
+    const cached = this.constructs.get(document.uri);
+    if (cached?.snapshot === snapshot && cached.family === family) return cached.spans;
+    const { text, languageId } = document;
+    const tokens = languageId === "typescript" || languageId === "typescriptreact" ? embedded_binding_highlights(grammar, snapshot)
+      : overlay_binding_highlights(languageId === "hson" ? regionalTokens(grammar, text, family)
+        : languageId === "markdown" ? markdown_hson_fence_regions(text).flatMap(({bodyRange}) =>
+          regionalTokens(grammar, text.slice(bodyRange.start, bodyRange.end), family).map(token => ({...token,
+            range: {start: token.range.start + bodyRange.start, end: token.range.end + bodyRange.start}}))) : [],
+      binding_highlights(snapshot));
+    const spans: ConstructSpan[] = [];
+    for (const token of tokens) {
+      const construct = constructFor(token, text);
+      if (!construct) continue;
+      const context = token.context ?? "base";
+      const previous = spans.at(-1);
+      if (previous?.construct === construct && previous.context === context && previous.range.end === token.range.start) {
+        spans[spans.length - 1] = { construct, context, range: { start: previous.range.start, end: token.range.end } };
+      } else spans.push({ construct, context, range: token.range });
+    }
+    this.constructs.set(document.uri, { snapshot, family, spans });
+    if (this.constructs.size > 8) this.constructs.delete(this.constructs.keys().next().value!);
+    return spans;
+  }
+
+}
+
+
+export type ConstructSpan = Readonly<{
+  construct: Construct;
+  context: Context;
+  range: { start: number; end: number };
+}>;
+
+const formerOwners: Readonly<Record<string, Construct>> = {
+  "part.receivingKind": "binding.kind",
+  "reference.selectorOpen": "reference.selector",
+  "reference.selectorClose": "reference.selector",
+  "identity.punctuation.marker": "identity.prefix",
+  "identity.punctuation.colon": "identity.prefix",
+  "punctuation.colon": "punctuation.qualifier",
+  "punctuation.tagOpen": "structure.angle",
+  "punctuation.tagClose": "structure.angle",
+  "punctuation.selfClosingSlash": "structure.elementEnd",
+  "punctuation.arrayOpen": "structure.array",
+  "punctuation.arrayClose": "structure.array",
+  "punctuation.sequenceSeparator": "structure.separator",
+  "punctuation.referenceOpen": "reference.braces",
+  "punctuation.referenceClose": "reference.braces",
+  "punctuation.quoteOpen": "string.quotes",
+  "punctuation.quoteClose": "string.quotes",
+  "punctuation.attributeQuotes": "attribute.quotes",
+  "event.structural": "structure.angle",
+  "event.declarationClose": "structure.angle",
+  "event.qualifier": "binding.kind",
+  "event.assignment": "punctuation.assignment",
+  "event.separator": "punctuation.qualifier",
+  "event.localSigil": "reference.local.marker",
+  "event.incomingSigil": "reference.incoming.marker",
+  "event.referencePath": "reference.member",
+  "event.referencePunctuation": "reference.braces",
+  "event.referenceSeparator": "reference.separator",
+  "event.referenceBracket": "reference.selector",
+  "event.referenceOptional": "reference.optional",
+  "event.string": "value.string",
+  "event.quote": "string.quotes",
+  "event.escape": "escape.character",
+  "event.number": "value.number",
+  "event.boolean": "value.boolean",
+  "event.comment": "comment.line",
+  "event.dataMember": "data.member",
+  "event.dataValue": "value.null",
+};
+
+function constructFor(token: HsonHighlight, text: string): Construct | undefined {
+  const context = token.context;
+  const { start, end } = token.range;
+  const value = text.slice(start, end);
+  const role = roleFor(token);
+  const scoped = (scope: string) => token.scopes.includes(scope);
+  if (context === "data" && scoped("string.quoted.double.hson") && role !== "escape.character" && role !== "invalid.character") {
+    return token.type === "hsonQuote" ? "string.quotes" : "value.string";
+  }
+  if (token.construct !== undefined) return token.construct;
+  if (scoped("keyword.declaration.part.hson") && context !== "data") return value === "part" ? "part.declaration" : "declaration.prefix";
+  if (role === "element.name") return context === "data" ? "data.member"
+    : context === "document" && value.replace(/^'|'$/g, "").toLowerCase() === "hson-part" ? "part.invocation" : "element.name";
+  if (role === "value.primitive") {
+    if (value === "true" || value === "false") return "value.boolean";
+    if (value === "null") return "value.null";
+    return;
+  }
+  if (role === "identity.punctuation.marker" || role === "identity.punctuation.colon") {
+    if (value === "@" && text[end] === ":" || value === ":" && text[start - 1] === "@") return "identity.prefix";
+    return;
+  }
+  if (scoped("keyword.other.directive.hson") && context === "document") return "part.directive";
+  if (scoped("keyword.control.iteration.hson") && context === "document") return value === "for" || value === "per" ? "iteration.keyword"
+    : value === ":" ? "punctuation.qualifier" : "iteration.name";
+  if (scoped("entity.other.attribute-name.sending.hson") && context === "document") {
+    if (value === ":") return "punctuation.qualifier";
+    return scoped("meta.attribute.local-name.hson") ? "binding.kind" : "part.sendingArgument";
+  }
+  if (token.type === "hsonReference" && value === "?") return "reference.optional";
+  return formerOwners[role ?? ""] ?? (isConstruct(role) ? role : undefined);
+}
+
+function regionalTokens(grammar: IGrammar, text: string, family: Family): readonly HsonHighlight[] {
+  const baseline: Context = family === "all" ? "base" : family;
+  const regions = cachedRawRegions(text);
+  const tokens: HsonHighlight[] = [];
+  let end = 0;
+  const append = (start: number, stop: number, kind: Parameters<typeof raw_regional_highlights>[2], context: Context) => {
+    for (const token of raw_regional_highlights(grammar, text.slice(start, stop), kind)) {
+      tokens.push({ ...token, context: token.context ?? context, range: {start: start + token.range.start, end: start + token.range.end} });
+    }
+  };
+  for (const region of regions) {
+    if (end < region.start) append(end, region.start, "common", baseline);
+    const context = region.kind === "part" || region.kind === "document" ? "document"
+      : region.kind === "data" ? "data" : region.kind === "common" ? baseline : "base";
+    append(region.start, region.end, region.kind, context);
+    end = region.end;
+  }
+  if (end < text.length) append(end, text.length, "common", baseline);
+  return tokens;
 }

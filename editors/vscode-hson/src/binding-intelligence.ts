@@ -132,11 +132,12 @@ export function binding_definition_at(snapshot: BindingSnapshot, offset: number)
   return undefined;
 }
 
-function binding_token(binding: PartBindingDeclaration, range: PartSourceLocation): HsonHighlight {
+function binding_token(binding: PartBindingDeclaration, range: PartSourceLocation, read = false): HsonHighlight {
   // Match each declaration's existing modifier too, so explicit user rules and
   // active-theme fallbacks apply identically to its local reference roots.
   const receiving = binding.origin === "receiving";
   return { range, type: receiving ? "hsonReceiving" : "hsonIteration", scopes: [],
+    construct: read ? "reference.local.content" : receiving ? "part.receivingArgument" : "iteration.name", context: "document",
     modifiers: ["hsonLocalName"] };
 }
 export function binding_highlights(snapshot: BindingSnapshot): readonly HsonHighlight[] {
@@ -144,7 +145,7 @@ export function binding_highlights(snapshot: BindingSnapshot): readonly HsonHigh
   for (const source of snapshot.sources) {
     for (const declaration of source.declarations) result.push(binding_token(declaration, declaration.location));
     for (const reference of source.references) if (reference.resolution === "resolved" && reference.declaration !== undefined) {
-      result.push(binding_token(reference.declaration, reference.root));
+      result.push(binding_token(reference.declaration, reference.root, true));
     }
   }
   return result.sort((a, b) => a.range.start - b.range.start);

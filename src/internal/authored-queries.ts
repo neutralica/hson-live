@@ -18,7 +18,7 @@ export type QueryResult<T> = Readonly<
 >;
 export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<AuthoredQueryOperand>[]; result: QueryResult<AuthoredQueryOperand> }>;
 
-export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator"; start: number; end: number }>;
+export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "clause" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read"; start: number; end: number }>;
 
 export function observe_authored_query(source: string): readonly AuthoredQuerySpan[] {
   if (source.length > 128_000) return [];
@@ -80,7 +80,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void)
     const local = scan_part_reference(source, at);
     if (local?.namespace === "local" && !local.optional && declared.has(local.name)) {
       advance(local.end);
-      observe?.({ role: "local", start: at, end: local.end });
+      observe?.({ role: "read", start: at, end: local.end });
       return { kind: "local", name: local.name, path: local.path };
     }
     return fail("Expected a maintained reference or a previously bound local.");
@@ -90,7 +90,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void)
     cursor.skipTrivia();
     const pickStart = cursor.offset();
     if (name() !== "pick") fail("Expected pick followed by an array iterator.");
-    observe?.({ role: "operator", start: pickStart, end: cursor.offset() });
+    observe?.({ role: "clause", start: pickStart, end: cursor.offset() });
     if (!cursor.skipTrivia()) fail("Expected a separator after pick.");
     const iteratorPosition = cursor.position();
     const attribute = name();
@@ -102,9 +102,24 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void)
       try { return part_iterator_declaration(attribute, source.slice(at, cursor.offset())); }
       catch (error) { return fail(error instanceof Error ? error.message : "Invalid Query iterator.", iteratorPosition); }
     })();
-    if (!cursor.skipTrivia() || name() !== "where") fail("Expected where after the pick array iterator.");
+    if (observe !== undefined) {
+      const start = iteratorPosition.index;
+      let offset = start + 3;
+      observe({ role: "iterator", start, end: offset });
+      for (const part of attribute.slice(4).split(":")) {
+        observe({ role: "qualifier", start: offset, end: ++offset });
+        if (part) observe({ role: "iterationName", start: offset, end: offset + part.length });
+        offset += part.length;
+      }
+    }
+    const separated = cursor.skipTrivia();
+    const where = cursor.offset();
+    if (!separated || name() !== "where") fail("Expected where after the pick array iterator.");
+    observe?.({ role: "clause", start: where, end: cursor.offset() });
     assigned();
+    const open = cursor.offset();
     consume("{");
+    observe?.({ role: "predicate", start: open, end: open + 1 });
     cursor.skipTrivia();
     const predicate_name = () => {
       const position = cursor.position();
@@ -123,7 +138,9 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void)
     if (!cursor.skipTrivia()) fail("Expected the right Query predicate operand.");
     const right = predicate_name();
     cursor.skipTrivia();
+    const close = cursor.offset();
     consume("}");
+    observe?.({ role: "predicate", start: close, end: close + 1 });
     cursor.skipTrivia();
     consume(">");
     return { kind: "pick", source: binding, left, right,
@@ -139,6 +156,10 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void)
       return fail("Query locals require data:name, num:name or str:name.", position);
     }
     if (locals.length >= 64 || declared.has(local)) fail("Query local is duplicated or exceeds the local limit.", position);
+    const kindEnd = position.index + type.length;
+    observe?.({ role: "kind", start: position.index, end: kindEnd });
+    observe?.({ role: "qualifier", start: kindEnd, end: kindEnd + 1 });
+    observe?.({ role: "binding", start: kindEnd + 1, end: cursor.offset() });
     assigned();
     locals.push({ type, name: local, operand: operand() });
     declared.add(local);

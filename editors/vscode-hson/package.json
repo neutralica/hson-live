@@ -2,7 +2,7 @@
   "name": "hson-language",
   "displayName": "Hson Language",
   "description": "Syntax highlighting and authoritative diagnostics for Hson files and supported embedded Hson regions.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "terminal-gothic",
   "repository": {
     "type": "git",
@@ -180,60 +180,57 @@
             "type": "object",
             "scope": "window",
             "default": {
-              "palettes": [],
-              "assignments": {
-                "all": "native"
-              },
-              "overrides": {}
+              "version": 2,
+              "active": "native",
+              "palettes": []
             },
-            "description": "Named Hson syntax palettes, family assignments and sparse style overrides. Edit with Hson: Open Appearance, or edit this object directly.",
-            "additionalProperties": false,
-            "required": [
-              "palettes",
-              "assignments",
-              "overrides"
-            ],
-            "properties": {
-              "palettes": {
-                "type": "array",
-                "items": {
-                  "type": "object"
-                }
-              },
-              "assignments": {
-                "type": "object",
+            "description": "One active Hson appearance palette with construct colors, independent typography and applicable Document and Data overrides. Use Hson: Open Appearance to edit or review settings from an earlier version.",
+            "oneOf": [
+              {
                 "required": [
-                  "all"
+                  "version",
+                  "active",
+                  "palettes"
                 ],
                 "additionalProperties": false,
                 "properties": {
-                  "all": {
+                  "version": {
+                    "const": 2
+                  },
+                  "active": {
                     "type": "string"
                   },
-                  "data": {
-                    "type": "string"
-                  },
-                  "document": {
-                    "type": "string"
+                  "palettes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
                   }
                 }
               },
-              "overrides": {
-                "type": "object",
+              {
+                "required": [
+                  "assignments",
+                  "overrides",
+                  "palettes"
+                ],
                 "additionalProperties": false,
                 "properties": {
-                  "all": {
+                  "assignments": {
                     "type": "object"
                   },
-                  "data": {
+                  "overrides": {
                     "type": "object"
                   },
-                  "document": {
-                    "type": "object"
+                  "palettes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
                   }
                 }
               }
-            }
+            ]
           }
         }
       },
@@ -333,6 +330,24 @@
       }
     ],
     "commands": [
+      {
+        "command": "hson.showLocalAppLaunch",
+        "title": "Hson: Show Local App Launch Settings"
+      },
+      {
+        "command": "hson.openScratchpad",
+        "title": "Hson: Open Scratchpad"
+      },
+      {
+        "command": "hson.checkScratchpadSelectionAsData",
+        "title": "Hson: Check Scratchpad Selection as Data",
+        "enablement": "resourceScheme == untitled && editorLangId == hson"
+      },
+      {
+        "command": "hson.checkScratchpadSelectionAsDocument",
+        "title": "Hson: Check Scratchpad Selection as Document",
+        "enablement": "resourceScheme == untitled && editorLangId == hson"
+      },
       {
         "command": "hson.openAppearance",
         "title": "Open Appearance",
