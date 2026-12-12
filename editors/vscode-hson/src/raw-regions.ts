@@ -92,7 +92,7 @@ export function rawRegions(text: string): readonly RawRegion[] {
           const expected = ch === "<" ? ">" : ch === "[" ? "]" : ch === "«" ? "»" : ch === "{" ? "}" : undefined;
           if (expected !== undefined) ends.push(expected);
           else if (ch === ends.at(-1)) ends.pop();
-          else if (ends.length && " >]»}".trim().includes(ch)) closed = false;
+          else if (ends.includes(ch)) closed = false;
           cursor.consume(ch);
         }
         if (!closed) break;

@@ -335,9 +335,13 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     else if (type === 'new' || type === 'duplicate' || type === 'rename') await this.namePalette(type);
     else if (type === 'export') await this.exportValue(paletteById(this.draft, this.palette), 'hson-palette.json');
     else if (type === 'import') await this.importPalette();
-    else if (type === 'restore-house' && await vscode.window.showWarningMessage('Restore the original House palette in this draft?',
-      {modal: true, detail: 'Save applies the change to ' + scopeLabel[this.scope] + ' settings.'}, 'Restore House') === 'Restore House') {
-      this.edit(next => { next.palettes = next.palettes.filter(palette => palette.id !== 'house'); }, 'house');
+    else if (type === 'restore-house') {
+      const unchanged = this.confirmationGuard();
+      if (await vscode.window.showWarningMessage('Restore the original House palette in this draft?',
+        {modal: true, detail: 'Save applies the change to ' + scopeLabel[this.scope] + ' settings.'}, 'Restore House') === 'Restore House') {
+        unchanged();
+        this.edit(next => { next.palettes = next.palettes.filter(palette => palette.id !== 'house'); }, 'house');
+      }
     } else if (type === 'delete') {
       if (this.palette === 'house' || this.draft.active === this.palette)
         throw new Error('Select another active palette before removing this named palette.');
@@ -366,6 +370,14 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         modal: true, detail: 'This removes the Workspace Appearance collection. Export it first if you want to use it again.',
       }, 'Use User Settings') === 'Use User Settings') {
         unchanged();
+        const user = readSaved(configured().user);
+        for (const target of this.scratchpads.targets()) {
+          if (!target.startsWith('palette:')) continue;
+          const id = target.slice(8);
+          if (paletteById(this.saved, id) && id !== 'house' && !user.palettes.some(palette => palette.id === id)) {
+            throw new Error('Move Scratchpads pinned to ' + (paletteById(this.saved, id)?.name ?? id) + ' before removing the Workspace collection.');
+          }
+        }
         await this.write(undefined);
       }
     }

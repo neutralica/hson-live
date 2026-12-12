@@ -41,7 +41,7 @@ export function scratchpadCompletions(text: string, offset: number): readonly Ho
   }
   if (region.kind !== "common" && !emptyHead || !source.startsWith("<")) return [];
   const head = recognize_hson_declaration(source);
-  if (head.kind !== "incomplete" && head.kind !== "ordinary" && head.kind !== "malformed") return [];
+  if (head.kind !== "incomplete" && head.kind !== "ordinary" && head.kind !== "malformed" && head.kind !== "unsupported") return [];
   const at = /^<\s*/.exec(source)?.[0].length ?? 1;
   const range = head.nameRange ?? {start: at, end: at};
   if (cursor < range.start || cursor > range.end) return [];

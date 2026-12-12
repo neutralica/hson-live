@@ -2,6 +2,7 @@ import type ts from "typescript";
 import { cachedRawRegions, type RegionalKind } from "./raw-regions.js";
 import { parse_authored_query } from "../../../src/internal/authored-queries.js";
 import { parse_authored_event } from "../../../src/internal/authored-events.js";
+import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import * as messages from "./diagnostic-messages.js";
 import { is_workspace_typescript_source } from "./typescript-project-discovery.js";
@@ -254,8 +255,8 @@ function staticTransformDiagnostic(
 }
 
 function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiagnosticSpec[] {
-  if (kind === "document" || kind === "part") return validateStandalone(text, "document");
-  if (kind === "data") return validateStandalone(text, "data");
+  if (kind === "document" || kind === "part") return validateStandalone(text, "document").map(issue => scratchpadIssue(text, issue));
+  if (kind === "data") return validateStandalone(text, "data").map(issue => scratchpadIssue(text, issue));
   if (kind === "schema") {
     const checked = compile_hson_schema_declaration(text);
     return checked.ok ? [] : checked.issues.map(issue => ({
@@ -271,9 +272,13 @@ function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiag
       return [];
     } catch (error) {
       const diagnostic = transform_error_to_standalone_diagnostic(error, text);
-      if (diagnostic) return [diagnostic];
+      if (diagnostic) return [scratchpadIssue(text, diagnostic)];
       throw error;
     }
+  }
+  const head = recognize_hson_declaration(text);
+  if ((head.kind === "incomplete" || head.kind === "unsupported") && head.name.startsWith("hson:")) {
+    return [{ source: DIAGNOSTIC_SOURCE, message: "Complete the Hson declaration name.", range: head.nameRange, precision: "exact", related: [] }];
   }
   {
     const document = validateStandalone(text, "document");
@@ -283,8 +288,16 @@ function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiag
     const best = candidates.find(item => item.code?.includes("ESCAPE"))
       ?? candidates.find(item => item.precision === "eof")
       ?? candidates.sort((left, right) => right.range.start - left.range.start)[0];
-    return best ? [best] : [];
+    return best ? [scratchpadIssue(text, best)] : [];
   }
+}
+
+function scratchpadIssue(text: string, issue: DocumentDiagnosticSpec): DocumentDiagnosticSpec {
+  if (issue.code !== "invalid-json-escape" || text[issue.range.start] !== "\\" || text[issue.range.end] === "u") return issue;
+  const next = source_point_range_at(text, issue.range.end);
+  return !next || /[\"\r\n]/.test(text.slice(next.start, next.end)) ? issue : {
+    ...issue, range: { start: issue.range.start, end: next.end }, precision: "exact",
+  };
 }
 
 function validateScratchpad(text: string): readonly DocumentDiagnosticSpec[] {

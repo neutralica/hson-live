@@ -52,7 +52,7 @@ function customStyle(state: AppearanceState, family: Family, role: string, mode:
 
 function candidates(state: AppearanceState, id: Construct, context: Context, mode: Mode): ConflictOption[] {
   const { preferred, alternates } = legacyOrigins[id];
-  return [preferred, ...alternates].map(role => {
+  return [preferred, ...alternates].filter(role => context === 'base' || !role.startsWith('event.')).map(role => {
     const family = originContext(id, context, role);
     return {
       origin: role + ' · ' + family,
@@ -114,6 +114,7 @@ export function proposeConversion(input: unknown): AppearanceConversion {
     while (paletteById(state, id)) id = 'converted-active-' + suffix++;
     const composite = convert(id, 'Converted active appearance', legacy);
     preservePaletteLinks(legacy, legacy.overrides.all ?? {}, composite, conflicts, disclosures);
+    for (const context of ['document', 'data'] as const) preservePaletteLinks(legacy, legacy.overrides[context] ?? {}, composite, conflicts, disclosures, context);
     state.active = id;
     disclosures.push('The active look becomes one new palette. Later edits to the previous family palettes and shared overrides no longer propagate to it.');
   } else state.active = legacy.assignments.all;
@@ -133,8 +134,9 @@ function sparsifyHouse(palette: Palette, conflicts: readonly ConversionConflict[
 }
 
 function preservePaletteLinks(source: AppearanceState, roles: Record<string, RoleStyle>, palette: Palette,
-  conflicts: readonly ConversionConflict[], disclosures: string[]): void {
+  conflicts: readonly ConversionConflict[], disclosures: string[], context: Context = 'base'): void {
   for (const id of constructIds) {
+    if (context !== 'base' && !allowsOverride(id, context)) continue;
     const old = legacyOrigins[id].preferred;
     if (!old) continue;
     const role = roles[old];
@@ -142,24 +144,23 @@ function preservePaletteLinks(source: AppearanceState, roles: Record<string, Rol
     const targets: readonly Construct[] = Object.entries(legacyDisposition).find(([name]) => name === role.inherits)?.[1] ?? [];
     const target = targets.length === 1 ? targets[0] : undefined;
     for (const mode of modes) {
-      const base = palette.constructs[id]?.base?.[mode];
       const active = role[mode]?.foreground === undefined && role[mode]?.intensity === undefined;
-      if (base && target && active && typeof base.color === 'string' && base.color !== 'theme'
+      const prior = palette.constructs[id]?.[context]?.[mode] ?? {};
+      if (target && active && resolveConstruct(palette, id, context, mode).color
         && !conflicts.some(item => item.key.startsWith(palette.id + '/' + id + '/') && item.mode === mode)) {
-        const expected = contexts.map(context => resolveConstruct(palette, id, context, mode).color);
-        const before = base.color;
-        base.color = { follow: target };
+        const expected = contexts.map(occurrence => resolveConstruct(palette, id, occurrence, mode).color);
+        setRecipe(palette, id, context, mode, { ...prior, color: { follow: target } });
         let preserves = false;
         try {
           validateForegrounds(palette);
           preserves = contexts.every((context, index) => resolveConstruct(palette, id, context, mode).color === expected[index]);
         } catch { /* Present the previously known color as a literal. */ }
         if (preserves) continue;
-        base.color = before;
+        setRecipe(palette, id, context, mode, prior);
       }
-      const prior = resolveStyle(source, originContext(id, 'base', old), old, mode);
+      const previous = resolveStyle(source, originContext(id, context, old), old, mode);
       disclosures.push(palette.name + ' · ' + constructs[id].label + ' · ' + mode + ': saved link to ' + role.inherits
-        + (active ? ' becomes ' + (prior.style.foreground ?? 'theme delegation') : ' was masked by a local setting.'));
+        + (active ? ' becomes ' + (previous.style.foreground ?? 'theme delegation') : ' was masked by a local setting.'));
     }
   }
 }

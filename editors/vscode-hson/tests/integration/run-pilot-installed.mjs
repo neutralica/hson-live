@@ -7,7 +7,7 @@ import { build } from "esbuild";
 import { resolveCliArgsFromVSCodeExecutablePath } from "@vscode/test-electron";
 import { compareInstalledPayload, EXTENSION_ID, sha256, validateVsix } from "../../scripts/vscode-local-lib.mjs";
 import { monitor_appearance_ui } from "./appearance-driver.mjs";
-import { monitor_binding_colors } from "./binding-colors.mjs";
+import { binding_color_port, monitor_binding_colors } from "./binding-colors.mjs";
 import { vscodeCliIsolationArgs, vscodeIsolationArgs } from "../../../../scripts/validation-host-flags.mjs";
 import { runChild } from "../../../../scripts/validation-job.mjs";
 
@@ -96,10 +96,26 @@ if (mode === "--inspect") {
       await writeFile(join(workspace, "tsconfig.json"), '{"compilerOptions":{"strict":true,"module":"NodeNext"},"include":["authoring.ts"]}');
       await writeFile(join(workspace, "authoring.ts"), 'import { hsonTransform } from "hson-live/transform";\nhsonTransform.fromHson("\\x2b1").toNode();\n');
       await writeFile(join(workspace, "marker.mjs"), 'import { writeFileSync } from "node:fs"; writeFileSync("workspace-executed", "ran");');
-      await writeFile(join(workspace, "app.mjs"), 'export const application = { name: "m07-vsix", requests: [], dispose() {} };');
+      const appPort = await binding_color_port();
+      await writeFile(join(workspace, "node-wrapper"), `#!/bin/sh\nprintf used > node-executed\nexec '${process.execPath}' "$@"\n`, {mode: 0o700});
+      await writeFile(join(workspace, "app.mjs"), `
+        import { writeFileSync } from "node:fs";
+        import { hsonLiveHost, hsonLiveMap } from "hson-live";
+        writeFileSync("application-imported", "yes");
+        export const application = () => {
+          writeFileSync("factory-executed", "yes");
+          const locus = hsonLiveMap.locus.create({ page: {
+            document: '<html <head/> <body <h1 "ED01 hosted page"/>/>/>', access: "shared",
+          } }, { authorizeProjection: ({requested}) => requested });
+          const app = hsonLiveHost.create({name: "ed01-vsix"});
+          app.bind(locus);
+          app.GET("/", locus.doc.must("page"));
+          return app;
+        };
+      `);
       await writeFile(join(workspace, ".vscode/settings.json"), JSON.stringify({
-        "hson.localHost.entry": "app.mjs", "hson.localHost.nodeExecutable": process.execPath,
-        "hson.localHost.port": 0, "hson.localHost.buildCommand": `"${process.execPath}" marker.mjs`,
+        "hson.localHost.entry": "app.mjs", "hson.localHost.nodeExecutable": join(workspace, "node-wrapper"),
+        "hson.localHost.port": appPort, "hson.localHost.buildCommand": `"${process.execPath}" marker.mjs`,
       }));
       const listener = createServer();
       await new Promise((accept, reject) => { listener.once("error", reject); listener.listen(0, "127.0.0.1", accept); });
@@ -113,10 +129,10 @@ if (mode === "--inspect") {
           `--extensionDevelopmentPath=${driver}`, `--extensionTestsPath=${runner}`,
           ...(restricted ? [] : ["--disable-workspace-trust", `--remote-debugging-port=${port}`]),
         ], { ...process.env, HSON_PILOT_RESULT: receipt, HSON_PILOT_WORKSPACE: workspace,
-          HSON_PILOT_RESTRICTED: restricted ? "1" : "0", HSON_PILOT_INSTALLED: installedPath, HSON_PILOT_VERSION: manifest.version });
+          HSON_PILOT_RESTRICTED: restricted ? "1" : "0", HSON_PILOT_INSTALLED: installedPath, HSON_PILOT_VERSION: manifest.version, HSON_PILOT_APP_PORT: String(appPort) });
         const evidence = JSON.parse(await readFile(receipt, "utf8"));
         assert.deepEqual(evidence, { workspace, restricted, path: installedPath, version: manifest.version,
-          diagnostic: join(workspace, "authoring.ts"), mixedScratchpad: true, ...(restricted ? { blocked: true } : { corrected: true, accepted: true, undo: true }) });
+          diagnostic: join(workspace, "authoring.ts"), mixedScratchpad: true, ...(restricted ? { blocked: true, processWitnesses: "absent" } : { corrected: true, accepted: true, undo: true, hostedRequest: true, lastGoodAfterFailedBuild: true }) });
         result.profiles.push({ profile, installerPid, workbenchPid, evidence });
         if (colors) result.profiles.at(-1).paints = JSON.parse(await readFile(join(workspace, "binding-color-report.json"), "utf8"));
       } finally {

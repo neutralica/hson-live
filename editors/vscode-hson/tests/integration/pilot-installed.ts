@@ -34,7 +34,14 @@ export async function run() {
   const observed = await wait(() => diagnostics().find(d => doc.getText(d.range) === "\\x2b"), "Missing HSON static syntax range");
   assert.match(observed.message, /number|plus|unexpected/i);
   const marker = join(workspace, "workspace-executed");
-  await assert.rejects(access(marker), { code: "ENOENT" });
+  const processMarkers = [marker, ...["node-executed", "application-imported", "factory-executed"].map(name => join(workspace, name))];
+  const url = "http://127.0.0.1:" + process.env.HSON_PILOT_APP_PORT;
+  const noWorkspaceProcesses = async () => {
+    for (const witness of processMarkers) await assert.rejects(access(witness), { code: "ENOENT" });
+    await assert.rejects(access(join(workspace, ".hson")), { code: "ENOENT" });
+    await assert.rejects(fetch(url, { signal: AbortSignal.timeout(1_000) }));
+  };
+  await noWorkspaceProcesses();
 
   if (restricted) {
     assert.ok((await vscode.commands.getCommands(true)).includes("hson.startLocalHost"));
@@ -44,11 +51,27 @@ export async function run() {
     }
     await doc.save();
     await delay(500);
-    await assert.rejects(access(marker), { code: "ENOENT" });
+    await noWorkspaceProcesses();
   } else {
     assert.equal(await vscode.commands.executeCommand("hson.startLocalHost", folder.uri), true);
     await wait(() => readFile(marker, "utf8").catch(() => ""), "Trusted workspace command did not execute the same marker");
+    for (const witness of processMarkers) assert.ok(await readFile(witness, "utf8"));
+    const getHosted = async () => {
+      const response = await fetch(url);
+      assert.equal(response.status, 200);
+      assert.match(await response.text(), /ED01 hosted page/);
+    };
+    await getHosted();
+    const buildScript = join(workspace, "marker.mjs");
+    const buildSource = await readFile(buildScript, "utf8");
+    await writeFile(buildScript, "process.exitCode = 12;\n");
+    await vscode.commands.executeCommand("hson.restartLocalHost", folder.uri);
+    await getHosted();
+    await writeFile(buildScript, buildSource);
+    await vscode.commands.executeCommand("hson.restartLocalHost", folder.uri);
+    await getHosted();
     await vscode.commands.executeCommand("hson.stopLocalHost", folder.uri);
+    await assert.rejects(fetch(url, { signal: AbortSignal.timeout(1_000) }));
 
     const source = 'import { Hson, type HsonFromSchema } from "hson-live";\n'
       + 'const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\n'
@@ -92,9 +115,9 @@ export async function run() {
   const candidates = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider",
     pad.document.uri, pad.document.positionAt(offset + 5));
   assert.ok(candidates?.items.length, "Local Scratchpad declaration completion is available");
-  if (restricted) await assert.rejects(access(marker), { code: "ENOENT" });
+  if (restricted) await noWorkspaceProcesses();
   await writeFile(process.env.HSON_PILOT_RESULT!, JSON.stringify({
     workspace, restricted, path: extension.extensionPath, version: extension.packageJSON.version,
-    diagnostic: doc.fileName, mixedScratchpad: true, ...(restricted ? { blocked: true } : { corrected: true, accepted: true, undo: true }),
+    diagnostic: doc.fileName, mixedScratchpad: true, ...(restricted ? { blocked: true, processWitnesses: "absent" } : { corrected: true, accepted: true, undo: true, hostedRequest: true, lastGoodAfterFailedBuild: true }),
   }));
 }

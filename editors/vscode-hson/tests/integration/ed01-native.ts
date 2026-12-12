@@ -60,6 +60,11 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   await input("links", "value.string");
   await paint("declaration.prefix", "#995511");
   await paint("event.head", "#006655");
+  await input("mode", "light");
+  await paint("event.head", "#AA5511");
+  await input("mode", "dark");
+  await wait(150);
+  assert.match((await inspect()).foreground, /#006655/);
   await cell("event.head");
   await ui(workspace, {action:"type-field", control:"hex", value:"#not-a-color"});
   await wait(150);
@@ -70,6 +75,9 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   await click("save");
   for (let i = 0; i < 40 && active().active !== "house"; i++) await wait(100);
   assert.equal(active().active, "house", JSON.stringify(await inspect()));
+  assert.deepEqual(paletteById(active(), "house")?.constructs["event.head"]?.base, {
+    light: { color: "#AA5511" }, dark: { color: "#006655" },
+  });
   assert.equal(paletteById(active(), "house")?.constructs["value.attributeString"]?.base?.dark?.color instanceof Object, true);
   await vscode.window.showTextDocument(document, vscode.ViewColumn.Two);
   await checkColors("saved distinct construct foregrounds and effective links");
