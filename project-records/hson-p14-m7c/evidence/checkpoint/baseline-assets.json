@@ -1,0 +1,20 @@
+{
+  "control": {
+    "raw": 695735,
+    "gzip": 206226,
+    "brotli": 172821,
+    "sha256": "ff6f3c6642330740d02c0b650c338abdc77e5300d7fca06a8ab93933947f66ad"
+  },
+  "canonical": {
+    "raw": 267129,
+    "gzip": 85403,
+    "brotli": 73295,
+    "sha256": "c47523b3e23de6cbe08dbe433577d75f4fa9c5d8c638bb312a64b0e48c7c958a"
+  },
+  "compatibility": {
+    "raw": 128774,
+    "gzip": 37422,
+    "brotli": 32317,
+    "sha256": "b935d4dc0333f45cf51add8eac08a612da4688510b220d33b1422850db1d1701"
+  }
+}

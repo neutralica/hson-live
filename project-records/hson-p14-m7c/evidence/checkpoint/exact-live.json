@@ -1,0 +1,83 @@
+{
+  "promotionWallMs": 76,
+  "preserved": {
+    "button": true,
+    "draft": true,
+    "value": "dirty",
+    "selection": [
+      1,
+      3
+    ]
+  },
+  "exactOperand": {
+    "representation": "exact",
+    "bytes": 419,
+    "originalSuccessorSeal": "317e102a974844734c7690ba09e5cd92eb8d5d17007592cefd61c0dbfb800801",
+    "ingress": "re-encoded the authorized operand on the relay"
+  },
+  "followup": {
+    "graphOperand": "exact",
+    "operation": "insert-content applied",
+    "additionalRecoveryPlans": 0
+  },
+  "scripts": [
+    {
+      "raw": 267129,
+      "gzip": 85403,
+      "brotli": 73295,
+      "sha256": "c47523b3e23de6cbe08dbe433577d75f4fa9c5d8c638bb312a64b0e48c7c958a"
+    },
+    {
+      "raw": 128774,
+      "gzip": 37422,
+      "brotli": 32317,
+      "sha256": "b935d4dc0333f45cf51add8eac08a612da4688510b220d33b1422850db1d1701"
+    }
+  ],
+  "plans": [
+    {
+      "type": "recovery-plan",
+      "id": "067069cb-d01f-47fa-96c0-b8b4304f929c",
+      "outcome": "current",
+      "profile": "compact",
+      "digest": "18c1a7d1a67e884ac29bec12841b7d980b273000a0eff882dc2a0e5c846af62d",
+      "revision": 2,
+      "bytes": 633
+    },
+    {
+      "type": "recovery-plan",
+      "id": "741a259c-fd4b-4196-8e0c-6ea18e66788e",
+      "outcome": "reconcile",
+      "profile": "exact",
+      "digest": "18c1a7d1a67e884ac29bec12841b7d980b273000a0eff882dc2a0e5c846af62d",
+      "revision": 3,
+      "bytes": 663
+    }
+  ],
+  "settlements": [
+    {
+      "name": "ONCE",
+      "state": "succeeded",
+      "via": "reply",
+      "completionRev": 2
+    },
+    {
+      "name": "INCREMENT",
+      "state": "succeeded",
+      "via": "status",
+      "completionRev": 3
+    },
+    {
+      "name": "INCREMENT",
+      "state": "succeeded",
+      "via": "reply",
+      "completionRev": 4
+    }
+  ],
+  "authorityCalls": [
+    1,
+    2
+  ],
+  "onceCalls": 1,
+  "browser": "Chrome/159.0.8154.58"
+}

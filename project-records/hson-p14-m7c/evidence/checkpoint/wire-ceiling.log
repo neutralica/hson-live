@@ -1,0 +1,12 @@
+Chrome main pid 7156
+file:///Users/philliphanson/.codex/worktrees/hson-p14-m7/hson-live/project-records/hson-p14-m7c/wire-ceiling.mjs:57
+      const node = hsonTransform.fromHtml("<span>" + String.fromCharCode(92).repeat(size) + suffix + "</span>").toNode().$_content[0];
+                                 ^
+
+TypeError: hsonTransform.fromHtml is not a function
+    at stage (file:///Users/philliphanson/.codex/worktrees/hson-p14-m7/hson-live/project-records/hson-p14-m7c/wire-ceiling.mjs:57:34)
+    at file:///Users/philliphanson/.codex/worktrees/hson-p14-m7/hson-live/project-records/hson-p14-m7c/wire-ceiling.mjs:61:13
+    at async withChrome (file:///Users/philliphanson/.codex/worktrees/hson-p14-m7/hson-live/scripts/pilot/chrome.mjs:70:5)
+    at async file:///Users/philliphanson/.codex/worktrees/hson-p14-m7/hson-live/project-records/hson-p14-m7c/wire-ceiling.mjs:33:19
+
+Node.js v22.20.0
