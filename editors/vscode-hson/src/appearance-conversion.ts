@@ -78,7 +78,7 @@ function convertPalette(state: AppearanceState, palette: Palette, conflicts: Con
 export function proposeConversion(input: unknown): AppearanceConversion {
   if (input && typeof input === 'object' && 'version' in input && input.version === 2) {
     return {state: readPreviousPaletteState(input), conflicts: [],
-      disclosures: ['Former font settings are retained in the original settings export. VS Code supplies typography.']};
+      disclosures: ['Former font settings are retained in the original settings backup. VS Code supplies typography.']};
   }
   const legacy = readAppearance(input);
   const state = initialPaletteState(), conflicts: ConversionConflict[] = [], disclosures: string[] = [];
@@ -105,14 +105,14 @@ export function proposeConversion(input: unknown): AppearanceConversion {
   if (composed) {
     let id = 'converted-active', suffix = 2;
     while (paletteById(state, id)) id = 'converted-active-' + suffix++;
-    const composite = convert(id, 'Converted Colors', legacy);
+    const composite = convert(id, 'Current Colors', legacy);
     preservePaletteLinks(legacy, legacy.overrides.all ?? {}, composite, conflicts, disclosures);
     for (const context of ['document', 'data'] as const) preservePaletteLinks(legacy, legacy.overrides[context] ?? {}, composite, conflicts, disclosures, context);
     state.active = id;
     disclosures.push('The active look becomes one new palette. Later edits to the previous family palettes and shared overrides no longer propagate to it.');
   } else state.active = legacy.assignments.all;
   for (const [family, roles] of Object.entries(legacy.overrides)) recordLegacyPreferences(roles, family + ' overrides', disclosures);
-  disclosures.push('Existing values equal to shipped House defaults cannot be distinguished from deliberate pins. Save the original settings for downgrade or to recover these choices.');
+  disclosures.push('Existing values equal to shipped House defaults cannot be distinguished from deliberate pins. These values remain in the original settings backup.');
   return { state: readPaletteState(state), conflicts, disclosures: [...new Set(disclosures)] };
 }
 
@@ -180,7 +180,7 @@ function recordLegacyPreferences(roles: Record<string, RoleStyle>, origin: strin
       const old = recipe[mode], shipped = baseline[id]?.[mode];
       if ((['fontStyle', 'bold', 'italic', 'underline', 'strikethrough'] as const).some(key =>
         old && Object.hasOwn(old, key) && !same(old[key], shipped?.[key]))) {
-        disclosures.push(origin + ' · ' + id + ' · ' + mode + ': former font settings are available in the original export.');
+        disclosures.push(origin + ' · ' + id + ' · ' + mode + ': former font settings are available in the original settings backup.');
       }
       const value = old?.intensity;
       if (value !== undefined && value !== baseline[id]?.[mode]?.intensity) {

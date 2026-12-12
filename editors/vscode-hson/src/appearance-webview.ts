@@ -118,23 +118,20 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
       <div class="menu bar">
         <button id="activate">Use This Palette</button><button id="native">Use VS Code Theme</button>
         <button id="new">New</button><button id="duplicate">Duplicate</button><button id="rename">Rename</button>
-        <button id="delete">Remove Palette</button><button id="restore-house">Restore House</button>
+        <button id="delete">Remove Palette</button><button id="restore-house">Restore House Defaults</button>
         <button id="import">Import Palette</button><button id="export">Export Palette</button>
         <button id="revert">Discard Changes</button><button id="copy-user">Copy User Palettes</button>
         <button id="remove-workspace">Use User Settings</button><button id="export-original">Export Settings</button>
-        <button id="export-conversion" hidden>Export Conversion Details</button>
+        <button id="export-backup">Export Original Settings…</button><button id="restore-backup">Restore Original Settings…</button>
         <label>Scratchpad <select id="comparison"><option value="working">Working Colors</option><option value="saved">Saved Colors</option></select></label>
       </div>
     </details>
     </div>
   </div>
-  <div class="notice bar" id="conversion" hidden>
-    <span>Use your converted colors or start with House defaults. Both export your original settings first.</span>
-    <button id="use-converted">Use Converted Colors</button><button id="use-defaults">Use House Defaults</button>
-  </div>
   <p class="line" id="assignment"></p>
   <p class="line" id="status" role="status"></p>
   <p class="line error" id="error" role="alert"></p>
+  <div class="bar" id="backup-recovery" hidden><p class="line error" id="backup-error" role="alert"></p><button id="retry-backup">Retry Backup</button></div>
   <div class="bar" id="scratchpad-recovery" hidden><p class="line error" id="scratchpad-error" role="alert"></p><button id="retry-scratchpads">Retry Scratchpad Save</button></div>
   <div class="notice bar" id="conflict" hidden><span>Settings changed elsewhere.</span><button id="preview-external">Export External Settings</button><button id="reload">Reload Settings</button></div>
 </header>
@@ -318,7 +315,7 @@ function paintDetail(entry) {
     example.append(document.createTextNode(sample.text.slice(cursor)));
   }
 }
-function unavailable() { return state.conversion || !!state.configurationError || state.saving; }
+function unavailable() { return !!state.configurationError || state.saving; }
 function paintRows() {
   for (const data of state.rows) {
     let entry = rows.get(data.id);
@@ -358,11 +355,8 @@ for (const id of ['palette','scope','mode','comparison']) el(id).onchange = () =
   send(id === 'palette' ? 'select-palette' : id,el(id).value);
 };
 for (const id of ['undo','redo','save','activate','native','new','duplicate','rename','delete','export','import','restore-house',
-  'copy-user','remove-workspace','export-original','export-conversion','open-scratchpad','preview-external','revert','reload','use-converted','use-defaults','retry-scratchpads']) {
+  'copy-user','remove-workspace','export-original','export-backup','restore-backup','open-scratchpad','preview-external','revert','reload','retry-backup','retry-scratchpads']) {
   el(id).onclick = () => {
-    if (id === 'use-converted' || id === 'use-defaults') {
-      el('use-converted').disabled = el('use-defaults').disabled = true;
-    }
     if (el(id).closest('.menu')) el('more').open = false;
     send(id === 'reload' ? 'revert' : id);
   };
@@ -416,19 +410,19 @@ window.addEventListener('message', ({data}) => {
   el('assignment').textContent = state.masked ? 'Workspace colors are active here.' :
     state.active === state.palette ? '' : 'Active: ' + (state.palettes.find(p => p.id === state.active)?.name ?? 'VS Code Theme');
   el('save').textContent = 'Save to ' + (state.scope === 'user' ? 'User' : 'Workspace');
-  el('save').disabled = unavailable() || !state.dirty || state.conflict || !!state.draftError;
+  el('save').disabled = unavailable() || !state.canSave || state.conflict || !!state.draftError;
   el('undo').disabled = state.saving || !state.canUndo && !state.draftError;
   el('redo').disabled = state.saving || !state.canRedo;
   el('conflict').hidden = !state.conflict;
-  el('conversion').hidden = !state.conversion;
-  el('use-converted').disabled = el('use-defaults').disabled = state.saving || state.conflict;
   el('status').textContent = state.saving ? 'Saving…' : state.status;
   el('error').textContent = state.configurationError || state.draftError || state.error;
+  el('backup-error').textContent = state.backupError;
+  el('backup-recovery').hidden = !state.backupError;
+  el('retry-backup').disabled = state.saving;
   el('scratchpad-error').textContent = state.scratchpadError;
   el('scratchpad-recovery').hidden = !state.scratchpadError;
   el('copy-user').hidden = !state.canCopyUser;
   el('remove-workspace').hidden = state.scope !== 'workspace' || !state.hasWorkspace;
-  el('export-conversion').hidden = !state.conversion;
   el('revert').disabled = !state.dirty && !state.conflict && !state.draftError;
   for (const id of ['activate','native','new','duplicate','rename','delete','import','export','restore-house']) el(id).disabled = unavailable();
   el('delete').disabled ||= state.palette === 'house' || state.palette === state.active;

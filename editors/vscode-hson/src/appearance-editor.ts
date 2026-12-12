@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
 import type { IGrammar } from 'vscode-textmate';
 import type { HsonBindingCache } from './binding-intelligence.js';
 import { appearanceHtml } from './appearance-webview.js';
@@ -7,14 +8,15 @@ import { buildAppearanceExamples } from './appearance-examples.js';
 import { AppearanceSpanCache } from './appearance-spans.js';
 import { AppearanceRenderer, currentMode, type SavedAppearance } from './appearance-renderer.js';
 import { readAppearance, type Family } from './appearance-model.js';
-import { proposeConversion, type AppearanceConversion } from './appearance-conversion.js';
+import { proposeConversion } from './appearance-conversion.js';
+import { AppearanceBackups } from './appearance-backups.js';
 import { allowsOverride, constructIds, constructs, isConstruct, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
 import { duplicatePalette, editablePalette, initialPaletteState, isRecord, linkChoices, localRecipe, paletteById, palettes,
   readForeground, readPaletteState, readPreviousPaletteState, resolveConstruct, type Foreground, type Mode, type PaletteState } from './construct-palette.js';
 import { type AppearanceScratchpads } from './scratchpads.js';
 
 type Scope = 'user' | 'workspace';
-type History = { state: PaletteState; palette: string; converting: boolean };
+type History = { state: PaletteState; palette: string; newCollection: boolean };
 type EditSelection = { palette: string; construct: Construct; context: Context; mode: Mode };
 const setting = 'hson.appearance.state';
 const scopeLabel = { user: 'User', workspace: 'Workspace' } as const;
@@ -57,14 +59,16 @@ export class HsonAppearanceEditor implements vscode.Disposable {
   private status = '';
   private conflict = false;
   private saving = false;
-  private writeReviewedFormat = false;
-  private conversion?: AppearanceConversion;
+  private newCollection = false;
+  private backupError = '';
+  private readonly backups: Record<Scope, AppearanceBackups>;
   private examples?: ReturnType<typeof buildAppearanceExamples>;
   private undo: History[] = [];
   private redo: History[] = [];
 
-  constructor(_extensionRoot: string, grammar: Promise<IGrammar>, bindings: HsonBindingCache,
+  constructor(storage: Pick<vscode.ExtensionContext, 'globalStorageUri' | 'storageUri'>, grammar: Promise<IGrammar>, bindings: HsonBindingCache,
     private readonly scratchpads: AppearanceScratchpads, family: (document: vscode.TextDocument) => Family = () => 'all') {
+    this.backups = { user: new AppearanceBackups(storage.globalStorageUri), workspace: new AppearanceBackups(storage.storageUri) };
     this.renderer = new AppearanceRenderer(grammar, new AppearanceSpanCache(bindings), () => this.effective,
       document => scratchpads.context(document), document => scratchpads.isMixed(document) ? 'all' : family(document));
     void grammar.then(parsed => {
@@ -95,22 +99,37 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     this.undo = [];
     this.redo = [];
     this.conflict = false;
-    this.writeReviewedFormat = false;
+    this.newCollection = false;
     this.error = '';
     this.draftError = '';
     this.status = '';
-    this.conversion = undefined;
+    this.backupError = '';
     this.saved = this.draft = initialPaletteState();
     try {
       const state = readSaved(raw);
-      if (isRecord(raw) && raw.version !== 3) this.conversion = proposeConversion(raw);
-      this.saved = this.draft = this.conversion?.state ?? ('version' in state ? state : initialPaletteState());
+      this.saved = this.draft = this.hasOriginal ? proposeConversion(raw).state : 'version' in state ? state : initialPaletteState();
       this.configurationError = '';
     } catch (error) {
       this.configurationError = String(error);
     }
     this.palette = this.draft.active === 'native' ? 'house' : this.draft.active;
     this.updateEffective();
+    if (this.panel) void this.backUpOriginal();
+  }
+
+  private get hasOriginal(): boolean { return isRecord(this.raw) && this.raw.version !== 3; }
+
+  private async backUpOriginal(): Promise<boolean> {
+    if (!this.hasOriginal) return true;
+    const { raw, scope } = this;
+    let error = '';
+    try { await this.backups[scope].keep(raw); }
+    catch (cause) { error = 'Could not back up original ' + scopeLabel[scope] + ' Appearance settings. ' + String(cause); }
+    if (scope === this.scope && raw === this.raw) {
+      this.backupError = error;
+      this.present();
+    }
+    return error === '';
   }
 
   private assertPaletteCustody(before: SavedAppearance, after: SavedAppearance): void {
@@ -158,7 +177,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     this.present();
   }
 
-  private get dirty(): boolean { return this.writeReviewedFormat || signature(this.saved) !== signature(this.draft); }
+  private get dirty(): boolean { return this.newCollection || signature(this.saved) !== signature(this.draft); }
 
   open(): Promise<void> {
     return this.opening ??= this.openPanel().finally(() => { this.opening = undefined; });
@@ -188,6 +207,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       panel.webview.html = appearanceHtml();
     }
     this.panel.reveal(vscode.ViewColumn.One);
+    void this.backUpOriginal();
     this.present();
   }
 
@@ -197,7 +217,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     const next = readPaletteState(candidate);
     this.draftError = '';
     if (signature(next) === signature(this.draft)) return;
-    this.undo.push({ state: this.draft, palette: this.palette, converting: this.writeReviewedFormat });
+    this.undo.push({ state: this.draft, palette: this.palette, newCollection: this.newCollection });
     if (this.undo.length > 100) this.undo.shift();
     this.redo = [];
     this.draft = next;
@@ -228,10 +248,10 @@ export class HsonAppearanceEditor implements vscode.Disposable {
   }
 
   private confirmationGuard(): () => void {
-    const { raw, scope, draft, palette, conversion } = this;
+    const { raw, scope, draft, palette } = this;
     return () => {
       if (raw !== this.raw || scope !== this.scope || draft !== this.draft || palette !== this.palette
-        || conversion !== this.conversion || signature(configured()[scope]) !== signature(raw)) {
+        || signature(configured()[scope]) !== signature(raw)) {
         throw new Error('Appearance changed while confirmation was open. Review the current settings and try again.');
       }
     };
@@ -248,7 +268,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     if (!isRecord(message)) return;
     const { type, value } = message;
     this.error = '';
-    if (this.saving && ['scope', 'revert', 'save', 'undo', 'redo', 'remove-workspace', 'copy-user'].includes(String(type))) {
+    if (this.saving && type !== 'ready') {
       throw new Error('Wait for the current Appearance save to finish.');
     }
     if (type === 'ready') this.ready = true;
@@ -283,25 +303,21 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       if (this.conflict) await this.exportValue(configured()[this.scope], 'hson-appearance-external.json');
     } else if (type === 'export-original') {
       await this.exportValue(this.raw, 'hson-appearance-original.json');
-    } else if (type === 'export-conversion' && this.conversion) {
-      await this.exportValue(this.conversion, 'hson-appearance-conversion.json');
-    } else if ((type === 'use-converted' || type === 'use-defaults') && this.conversion && !this.writeReviewedFormat && !this.conflict) {
+    } else if (type === 'retry-backup') await this.backUpOriginal();
+    else if (type === 'export-backup' || type === 'restore-backup') {
       const unchanged = this.confirmationGuard();
-      const proposal = this.conversion.state;
-      if (await this.exportValue(this.raw, 'hson-appearance-original.json')) {
+      const original = await this.backups[this.scope].choose();
+      if (original !== undefined) {
         unchanged();
-        const prior = this.draft;
-        this.edit(next => Object.assign(next, type === 'use-converted' ? proposal : {
-          ...initialPaletteState(), active: 'house', palettes: proposal.palettes.filter(palette => palette.id !== 'house'),
-        }), type === 'use-converted' && proposal.active !== 'native' ? proposal.active : 'house');
-        if (this.draft === prior) {
-          this.undo.push({state: prior, palette: this.palette, converting: false});
-          this.redo = [];
+        if (type === 'export-backup') await this.exportValue(original, 'hson-appearance-original.json');
+        else if (!this.conflict && await vscode.window.showWarningMessage('Restore the original ' + scopeLabel[this.scope] + ' Appearance settings?', {
+          modal: true, detail: 'This replaces the current settings for this scope and discards working edits.',
+        }, 'Restore Settings') === 'Restore Settings') {
+          unchanged();
+          await this.write(original);
         }
-        this.writeReviewedFormat = true;
-        this.status = 'Original settings exported. Save to apply.';
       }
-    } else if (!this.configurationError && (!this.conversion || this.writeReviewedFormat || type === 'redo' || type === 'select-palette')) await this.receivePalette(type, value, message);
+    } else if (!this.configurationError) await this.receivePalette(type, value, message);
     this.present();
   }
 
@@ -341,10 +357,10 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         if (entry) {
           this.assertPaletteCustody(this.draft, entry.state);
           from.pop();
-          (type === 'undo' ? this.redo : this.undo).push({state: this.draft, palette: this.palette, converting: this.writeReviewedFormat});
+          (type === 'undo' ? this.redo : this.undo).push({state: this.draft, palette: this.palette, newCollection: this.newCollection});
           this.draft = entry.state;
           this.palette = entry.palette;
-          this.writeReviewedFormat = entry.converting;
+          this.newCollection = entry.newCollection;
         }
       }
     } else if (type === 'save') await this.save();
@@ -355,10 +371,11 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     else if (type === 'import') await this.importPalette();
     else if (type === 'restore-house') {
       const unchanged = this.confirmationGuard();
-      if (await vscode.window.showWarningMessage('Restore the original House palette in this draft?',
-        {modal: true, detail: 'Save applies the change to ' + scopeLabel[this.scope] + ' settings.'}, 'Restore House') === 'Restore House') {
+      if (await vscode.window.showWarningMessage('Restore House defaults in this palette collection?',
+        {modal: true, detail: 'Save applies the change to ' + scopeLabel[this.scope] + ' settings.'}, 'Restore House Defaults') === 'Restore House Defaults') {
         unchanged();
         this.edit(next => { next.palettes = next.palettes.filter(palette => palette.id !== 'house'); }, 'house');
+        this.palette = 'house';
       }
     } else if (type === 'delete') {
       if (this.palette === 'house' || this.draft.active === this.palette)
@@ -374,13 +391,16 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       }
     } else if (type === 'copy-user' && this.scope === 'workspace' && this.raw === undefined) {
       const unchanged = this.confirmationGuard();
-      const source = readSaved(configured().user);
-      if (!('version' in source)) throw new Error('Convert the User settings before copying them.');
+      const rawUser = configured().user;
+      const savedUser = readSaved(rawUser);
+      const source = isRecord(rawUser) && rawUser.version !== 3 ? proposeConversion(rawUser).state : savedUser;
+      if (!('version' in source)) return;
       if (await vscode.window.showWarningMessage('Copy User Appearance into this Workspace?',
         {modal: true, detail: 'After Save this workspace uses its own palette collection.'}, 'Copy') === 'Copy') {
         unchanged();
+        if (signature(configured().user) !== signature(rawUser)) throw new Error('User Appearance settings changed. Copy the current settings.');
         this.edit(next => Object.assign(next, source), source.active === 'native' ? 'house' : source.active);
-        this.writeReviewedFormat = true;
+        this.newCollection = true;
       }
     } else if (type === 'remove-workspace' && this.scope === 'workspace' && this.raw !== undefined && !this.dirty) {
       const unchanged = this.confirmationGuard();
@@ -399,7 +419,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
 
   private async exportValue(value: unknown, name: string): Promise<boolean> {
     if (value === undefined) return false;
-    const file = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(name), filters: {JSON: ['json']} });
+    const file = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.joinPath(vscode.Uri.file(homedir()), name), filters: {JSON: ['json']} });
     if (!file) return false;
     await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(value, null, 2) + '\n'));
     return true;
@@ -466,7 +486,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
   }
 
   private async save(): Promise<void> {
-    if (!this.dirty || this.conflict || this.configurationError || this.draftError) return;
+    if ((!this.dirty && !this.hasOriginal) || this.conflict || this.configurationError || this.draftError) return;
     this.assertPaletteCustody(this.saved, this.draft);
     const unchanged = this.confirmationGuard();
     if (this.scope === 'workspace' && this.raw === undefined && await vscode.window.showWarningMessage('Save an independent Workspace Appearance collection?',
@@ -475,21 +495,27 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     await this.write(this.draft);
   }
 
-  private async write(next: PaletteState | undefined): Promise<void> {
-    const observed = configured();
-    if (signature(observed[this.scope]) !== signature(this.raw)) {
-      this.conflict = true;
-      throw new Error(scopeLabel[this.scope] + ' Appearance changed externally. Reload or export both versions before continuing.');
-    }
-    const scope = this.scope;
-    if (scope === 'workspace' || observed.workspace === undefined) {
-      const outgoing = scope === 'workspace' && next === undefined ? observed.user : next;
-      this.assertPaletteCustody(this.effective, readSaved(outgoing));
-    }
-    const outgoingPalette = this.palette;
+  private async write(next: unknown): Promise<void> {
+    const { scope, raw, draft, palette } = this;
+    readSaved(next);
+    const assertCurrent = () => {
+      const observed = configured();
+      if (signature(observed[scope]) !== signature(raw)) {
+        this.conflict = true;
+        throw new Error(scopeLabel[scope] + ' Appearance changed externally. Reload or export both versions before continuing.');
+      }
+      return observed;
+    };
     this.saving = true;
     this.present();
     try {
+      assertCurrent();
+      if (!await this.backUpOriginal()) return;
+      const observed = assertCurrent();
+      if (scope === 'workspace' || observed.workspace === undefined) {
+        const outgoing = scope === 'workspace' && next === undefined ? observed.user : next;
+        this.assertPaletteCustody(this.effective, readSaved(outgoing));
+      }
       await vscode.workspace.getConfiguration().update(setting, next,
         scope === 'user' ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace);
       const actual = configured()[scope];
@@ -497,16 +523,19 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         this.conflict = true;
         throw new Error('The saved settings differ from the outgoing snapshot. Your working edits are retained.');
       }
-      if (next) {
+      if (next === draft) {
         this.raw = actual;
-        this.saved = next;
-        this.conversion = undefined;
-        this.writeReviewedFormat = false;
-        const boundary = this.undo.findIndex(entry => entry.state === next);
+        this.saved = draft;
+        this.backupError = '';
+        this.newCollection = false;
+        const boundary = this.undo.findIndex(entry => entry.state === draft);
         this.undo = boundary === -1 ? [] : this.undo.slice(boundary);
         this.redo = [];
-        this.status = 'Saved ' + (paletteById(next, outgoingPalette)?.name ?? 'Appearance') + ' · ' + scopeLabel[scope];
-      } else this.load(actual);
+        this.status = 'Saved ' + (paletteById(draft, palette)?.name ?? 'Appearance') + ' · ' + scopeLabel[scope];
+      } else {
+        this.load(actual);
+        if (actual !== undefined) this.status = 'Restored original ' + scopeLabel[scope] + ' settings';
+      }
       this.updateEffective();
     } finally {
       this.saving = false;
@@ -552,7 +581,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       dirty: this.dirty, saving: this.saving, canUndo: this.undo.length > 0, canRedo: this.redo.length > 0, conflict: this.conflict,
       error: this.error, draftError: this.draftError, configurationError: this.configurationError, status: this.status,
       scratchpadError: this.scratchpads.error || this.retentionError,
-      conversion: !!this.conversion && !this.writeReviewedFormat,
+      canSave: this.dirty || this.hasOriginal, backupError: this.backupError,
     });
   }
 

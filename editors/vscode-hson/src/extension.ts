@@ -618,7 +618,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Independent of Schema associations and completion providers.
   const grammar = load_hson_grammar(context.extensionPath);
-  const appearanceEditor = new HsonAppearanceEditor(context.extensionPath, grammar, bindingCache, scratchpads, document => {
+  const appearanceEditor = new HsonAppearanceEditor(context, grammar, bindingCache, scratchpads, document => {
     if (document.languageId !== 'hson') return 'all';
     const mode = authoringMode(document); return mode === 'canonical' ? 'all' : mode;
   });

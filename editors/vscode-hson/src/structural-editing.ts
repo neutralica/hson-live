@@ -29,6 +29,8 @@ export type StructuralRegion = Readonly<{
   baseIndentation: string;
   bodyStartsAtLineStart: boolean;
   authoredDocument?: boolean;
+  mixedScratchpad?: true;
+  mixedOrdinary?: true;
   authoringKind?: HsonEditorMode | "query";
   event?: Readonly<{ rootStart: number | undefined; hostIndentation: string }>;
   closedTemplate?: boolean;
@@ -92,17 +94,19 @@ function discoverStructuralRegions(
   if (languageId === "hson" && authoringMode === "mixed") {
     const regions: StructuralRegion[] = [];
     let previous = 0;
-    const push = (start: number, end: number, kind?: StructuralRegion["authoringKind"] | "event") => {
+    const push = (start: number, end: number, kind?: StructuralRegion["authoringKind"] | "event", mixedOrdinary?: true) => {
       const bodyRange = { start, end };
       const indentation = leadingWhitespaceAt(text, start);
-      regions.push({ kind: "standalone", bodyRange, protectedRanges: [], baseIndentation: indentation,
+      regions.push({ kind: "standalone", bodyRange, protectedRanges: [], baseIndentation: indentation, mixedScratchpad: true, mixedOrdinary,
         bodyStartsAtLineStart: start === lineStart(text, start),
         ...(kind === "event" ? { event: { rootStart: eventRootStart(text, bodyRange), hostIndentation: indentation } }
           : kind ? { authoringKind: kind, authoredDocument: kind === "document" } : {}) });
     };
-    for (const region of cachedRawRegions(text)) {
+    const editing = purpose === "editing";
+    for (const region of cachedRawRegions(text, editing)) {
       if (previous < region.start) push(previous, region.start);
-      push(region.start, region.end, region.kind === "part" ? "document" : region.kind === "common" ? undefined : region.kind);
+      push(region.start, region.end, region.kind === "part" ? "document" : region.kind === "common" ? undefined : region.kind,
+        editing && region.kind === "common" && text[region.start] === "<" ? true : undefined);
       previous = region.end;
     }
     if (!regions.length || previous < text.length) push(previous, text.length);
@@ -345,19 +349,24 @@ function templateInterpolationRole(text: string, region: StructuralRegion, targe
   return target >= 0 && roles[target] !== undefined && roles.every(role => role !== undefined);
 }
 
-/** Only compiler-proven template positions receive these bounded snippet gestures. */
+/** Bounded snippets use the production checkpoints for the local authored region. */
 export function structural_typing_snippet(
   evidence: StructuralDocumentEvidence,
   cursor: number,
   typed: "=" | "{",
 ): string | undefined {
   const region = structural_region_at_evidence(evidence, cursor);
-  if (region?.kind !== "template" || region.closedTemplate === false || region.authoringKind === undefined || (region.authoringKind === "schema" || region.authoringKind === "query")
-    || region.protectedRanges.some(range => cursor > range.start && cursor < range.end)) return undefined;
+  if (region === undefined) return undefined;
   const text = evidence.text;
+  const template = region.kind === "template";
+  if (template ? region.closedTemplate === false || region.authoringKind !== "document" && region.authoringKind !== "data"
+    && region.authoringKind !== "canonical" : !region.mixedScratchpad) return undefined;
+  const document = region.authoredDocument || region.mixedOrdinary
+    && angleMode(region, openFrames(editingLayout(text, region), cursor)) === "/>";
+  const interpolationValid = (insertion?: Readonly<{ offset: number; text: string }>) => !template
+    || templateInterpolationRoles(text, region, insertion).every(role => role !== undefined);
   if (typed === "=") {
-    if (templateInterpolationRoles(text, region).some(role => role === undefined)) return undefined;
-    if (!region.authoredDocument) return undefined;
+    if (!document || !interpolationValid()) return undefined;
     const body = maskProtectedSource(text, region);
     if (body === undefined) return undefined;
     const local = cursor - region.bodyRange.start;
@@ -377,7 +386,7 @@ export function structural_typing_snippet(
   while (escapeStart >= region.bodyRange.start && text[escapeStart] === "\\") escapeStart--;
   if ((cursor - 2 - escapeStart) % 2 !== 0) return undefined;
   if (sigil === "%" || sigil === "^") {
-    if (!region.authoredDocument) return undefined;
+    if (!document) return undefined;
     const body = maskProtectedSource(text, region);
     if (body === undefined) return undefined;
     const local = cursor - region.bodyRange.start;
@@ -398,11 +407,10 @@ export function structural_typing_snippet(
       const complete = part_reference_checkpoint(sigil + "{" + suffix, 2)?.complete === true;
       const insertion = complete ? suffix[0] === "}" ? "{hson_editor_probe" : "{" : "{hson_editor_probe}";
       const candidate = body.slice(0, local) + insertion + suffix;
-      if (!parses(candidate, true)
-        || templateInterpolationRoles(text, region, { offset: cursor, text: insertion }).some(role => role === undefined)) return undefined;
+      if (!parses(candidate, true) || !interpolationValid({ offset: cursor, text: insertion })) return undefined;
       return complete ? "{$0" : "{$0}";
     }
-    if (templateInterpolationRoles(text, region).some(role => role === undefined)) return undefined;
+    if (!interpolationValid()) return undefined;
     if (sigil === "^") {
       const probe = body.slice(0, local) + "{" + body.slice(local);
       const checkpoint = hson_grammar_checkpoint(probe, local + 1, "document");
@@ -461,6 +469,7 @@ export function structural_typing_snippet(
       return existingClose ? "{$0" : "{$0}";
     } catch { return undefined; }
   }
+  if (!template) return undefined;
   // Let the host compiler identify an already-authored expression and closer.
   // This covers arbitrary JavaScript (including nested braces), not just names.
   if (text.slice(cursor, region.bodyRange.end).includes("}")) {
@@ -634,7 +643,7 @@ function editingLayout(text: string, region: StructuralRegion): EditingLayout {
       const comment = char === "/";
       let closed = false;
       offset += comment ? 2 : 1;
-      const quoteFrames = char === '"' && region.authoredDocument ? [...stack] : undefined;
+      const quoteFrames = char === '"' && (region.authoredDocument || region.mixedOrdinary) ? [...stack] : undefined;
       let fragment = offset;
       const recordFragment = (finish: number) => {
         if (quoteFrames !== undefined && text.slice(fragment, finish).includes("?")) {
@@ -662,7 +671,7 @@ function editingLayout(text: string, region: StructuralRegion): EditingLayout {
       continue;
     }
     if (char === "?" && (region.authoringKind === "query"
-      || region.authoredDocument && documentReferencePosition(text, offset, stack, comments, false))) {
+      || (region.authoredDocument || region.mixedOrdinary) && documentReferencePosition(text, offset, stack, comments, false))) {
       maintainedSigils.add(offset);
       if (next === "{" && offset + 1 < limit) {
         const reference = editingReference(text, offset, limit);
@@ -683,7 +692,7 @@ function editingLayout(text: string, region: StructuralRegion): EditingLayout {
     }
     const parent = stack.at(-1);
     if (char === "=" && parent?.opener === "<") parent.attributeSyntax = true;
-    if (region.authoredDocument && stack.length === 1 && parent?.tag !== undefined
+    if ((region.authoredDocument || region.mixedOrdinary) && stack.length === 1 && parent?.tag !== undefined
       && char === "h" && text.startsWith("hson:part", offset) && /[ \t\r\n]/.test(text[offset - 1] ?? "")
       && !is_hson_bare_name_char(text[offset + 9] ?? "") && precedingAttribute(text, parent.start + 1, offset, comments) === undefined
       && text[afterEditingTrivia(text, offset + 9)] !== "=") parent.partDefinition = true;
@@ -770,6 +779,7 @@ function angleMode(region: StructuralRegion, frames: readonly EditingFrame[]): "
   for (let index = frames.length - 1; index >= 0; index--) {
     const frame = frames[index];
     if (frame.opener !== "<") continue;
+    if (region.mixedOrdinary && (frame.partDefinition || frame.tag?.toLowerCase() === "hson-part")) return "/>";
     if (frame.closer === "/>" || frame.closer === ">") return frame.closer;
     if (frame.attributeSyntax) return "/>";
   }

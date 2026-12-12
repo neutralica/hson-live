@@ -81,7 +81,7 @@ export async function checkNativeDurability(workspace: string, storage: vscode.M
     const pads = new AppearanceScratchpads(failing);
     const editor = await pads.open('Document', 'palette:house', 'dark', 'House');
     await vscode.window.showTextDocument(editor.document, vscode.ViewColumn.Two);
-    const controller = new HsonAppearanceEditor('', load_hson_grammar(vscode.extensions.getExtension('terminal-gothic.hson-language')!.extensionPath), new HsonBindingCache(), pads);
+    const controller = new HsonAppearanceEditor({globalStorageUri: vscode.Uri.file(join(workspace, 'durability-storage')), storageUri: undefined}, load_hson_grammar(vscode.extensions.getExtension('terminal-gothic.hson-language')!.extensionPath), new HsonBindingCache(), pads);
     await controller.open();
     await vscode.window.showTextDocument(editor.document,vscode.ViewColumn.Two);
     armed = true; await replace(editor, after); await started.promise;

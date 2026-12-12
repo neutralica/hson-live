@@ -11,7 +11,7 @@ import type { HostCompletion } from "./editor-completion.js";
 const heads = [AUTHORED_EVENT_TAG, QUERY_DECLARATION, DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION];
 
 export function scratchpadCompletions(text: string, offset: number): readonly HostCompletion[] {
-  const region = cachedRawRegions(text).find(item => item.start <= offset && offset <= item.end);
+  const region = cachedRawRegions(text, true).find(item => item.start <= offset && offset <= item.end);
   if (!region) return [];
   const source = text.slice(region.start, region.end);
   const cursor = offset - region.start;

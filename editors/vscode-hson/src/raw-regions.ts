@@ -59,19 +59,23 @@ function classify(source: string, closed: boolean): RegionalKind {
   return "common";
 }
 
-/** Editorial framing over the lexical cursor. Quotes and trivia establish
- * boundaries, while family admission always uses the existing readers. */
-export function rawRegions(text: string): readonly RawRegion[] {
-  const cursor = hson_lexical_cursor(text);
+/** Editorial framing over the lexical cursor. Only keyboard editing recovers
+ * at a later root when a preceding candidate runs out of delimiters. */
+export function rawRegions(text: string, editing = false): readonly RawRegion[] {
+  let base = 0;
+  let cursor = hson_lexical_cursor(text);
+  const offset = () => base + cursor.offset();
   const result: RawRegion[] = [];
   let start = 0;
   try {
-    while (cursor.offset() < text.length) {
+    while (offset() < text.length) {
       cursor.skipTrivia();
-      start = cursor.offset();
+      start = offset();
       if (start === text.length) break;
       const first = cursor.peek();
+      const declaration = editing && first === "<" && recognize_hson_declaration(text.slice(start)).kind === "recognized";
       const ends: string[] = [];
+      let recovery: number | undefined;
       let closed = true;
       do {
         const ch = cursor.peek();
@@ -89,20 +93,39 @@ export function rawRegions(text: string): readonly RawRegion[] {
         }
         else if (cursor.triviaAhead()) cursor.skipTrivia();
         else {
+          const at = offset();
+          if (editing && ch === "<" && ends.length && recovery === undefined) {
+            const line = text.lastIndexOf("\n", at - 1) + 1;
+            const firstLine = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+            const prefix = text.slice(line, at);
+            if (line > firstLine && /^[ \t]*$/.test(prefix) && prefix.length <= start - firstLine
+              && (recognize_hson_declaration(text.slice(at)).kind === "recognized"
+                || !declaration && line > 1 && /^[ \t\r]*$/.test(text.slice(text.lastIndexOf("\n", line - 2) + 1, line - 1)))) recovery = at;
+          }
           const expected = ch === "<" ? ">" : ch === "[" ? "]" : ch === "«" ? "»" : ch === "{" ? "}" : undefined;
           if (expected !== undefined) ends.push(expected);
           else if (ch === ends.at(-1)) ends.pop();
-          else if (ends.includes(ch)) closed = false;
+          else if (ends.includes(ch)) {
+            if (editing) ends.length = ends.lastIndexOf(ch);
+            else closed = false;
+          }
           cursor.consume(ch);
         }
         if (!closed) break;
         if (!ends.length && !'<>[«"\''.includes(first)) {
           while (cursor.peek() && !cursor.triviaAhead() && !'<[«"\''.includes(cursor.peek())) cursor.consume(cursor.peek());
         }
-      } while (ends.length && cursor.offset() < text.length);
-      const end = cursor.offset();
+      } while (ends.length && offset() < text.length);
+      const end = offset();
       closed &&= ends.length === 0;
-      result.push({ start, end: closed ? end : text.length, closed, kind: classify(text.slice(start, closed ? end : text.length), closed) });
+      const finish = closed ? end : recovery ?? text.length;
+      result.push({ start, end: finish, closed, kind: classify(text.slice(start, finish), closed) });
+      if (!closed && recovery !== undefined) {
+        // Resume at a root seen outside quotes and comments during framing.
+        base = recovery;
+        cursor = hson_lexical_cursor(text.slice(base));
+        continue;
+      }
       if (!closed) break;
     }
   } catch (error) {
@@ -113,11 +136,13 @@ export function rawRegions(text: string): readonly RawRegion[] {
 }
 
 const cache = new Map<string, readonly RawRegion[]>();
-export function cachedRawRegions(text: string): readonly RawRegion[] {
-  const found = cache.get(text);
+const editingCache = new Map<string, readonly RawRegion[]>();
+export function cachedRawRegions(text: string, editing = false): readonly RawRegion[] {
+  const entries = editing ? editingCache : cache;
+  const found = entries.get(text);
   if (found !== undefined) return found;
-  const regions = rawRegions(text);
-  cache.set(text, regions);
-  if (cache.size > 8) cache.delete(cache.keys().next().value!);
+  const regions = rawRegions(text, editing);
+  entries.set(text, regions);
+  if (entries.size > 8) entries.delete(entries.keys().next().value!);
   return regions;
 }

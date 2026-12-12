@@ -11,6 +11,7 @@ import { parse_authored_document_library } from "../../../src/api/livemap/livema
 import { hsonLiveMap } from "../../../src/api/livemap/livemap.public.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import { formatting_target_is_current } from "../src/formatting-target.js";
+import { scratchpadCompletions } from "../src/scratchpad-completion.js";
 import {
   StructuralDocumentEvidenceCache,
   structural_array_pair_for_bracket,
@@ -18,6 +19,7 @@ import {
   structural_document_evidence,
   structural_editing_evidence,
   structural_input_plan,
+  structural_generated_pair_at,
   structural_formatting_edits,
   structural_newline_plan,
   structural_newline_plan_from_evidence,
@@ -92,6 +94,54 @@ check("maintained reference navigation pairs while Query and Part source are inc
     const plan = structural_input_plan(evidence, offset, typed, { insertSpaces: true, tabSize: 2 });
     assert.deepEqual([plan?.beforeCursor, plan?.afterCursor], [before, after], body);
   }
+});
+
+check("mixed Scratchpad editing recovers local Document, Part and Query paths", () => {
+  const indentation = { insertSpaces: true, tabSize: 2 };
+  const input = (marked: string) => {
+    const at = marked.indexOf("|");
+    const text = marked.replace("|", "");
+    const evidence = structural_editing_evidence("scratchpad.hson", "hson", text, "mixed");
+    return { evidence, at, plan: (typed: string) => structural_input_plan(evidence, at, typed, indentation) };
+  };
+  for (const body of [
+    '<bad [>\n<hson:query ?{store |}>',
+    '<unfinished [\n<hson:query ?{store|',
+    '<hson:query\n\n<pick ?{store|',
+    '<broken [\n\n<article hson:part "?{store |}"/>',
+    '<main <invalid broken=> <hson-part at=parts/x row:data=?{store|}/>/ >',
+    '<article title="?{store|}" hson:part broken= />',
+    '<article hson:part "?{store |',
+  ]) {
+    const { plan } = input(body);
+    assert.deepEqual(plan("[")?.generated, { opener: "«", closer: "»" }, body);
+    const paired = input(body.replace("|", "«|»"));
+    assert.equal(structural_generated_pair_at(paired.evidence, paired.at, { opener: "«", closer: "»" }), true, body);
+    assert.equal(paired.plan("]")?.end, paired.at + 1, body);
+  }
+  for (const [body, before, after] of [
+    ['<article "literal ?{store |}"/>', "[", ""],
+    ['<article hson:part "literal \\u003f{store |}"/>', "[", ""],
+    ['<article hson:part <script "?{store |}"/>/>', "[", ""],
+    ['<hson:query "?{store |}">', "[", ""],
+    ['<bad [\n"<hson:query ?{store|}>"', "[", ""],
+    ['<hson:query // ?{store|\n>', "[", ""],
+    ['[1 |]', "[", "]"],
+  ]) {
+    const plan = input(body).plan("[");
+    assert.deepEqual([plan?.beforeCursor, plan?.afterCursor], [before, after], body);
+  }
+  const reused = input('<bad [>\n<hson:query ?{store |»}>');
+  assert.deepEqual(reused.plan("[")?.generated, { opener: "«", closer: "" });
+  const complete = input('<bad [>\n<hson:query ?{store«title|»}>');
+  assert.equal(complete.plan("]")?.end, complete.at + 1);
+  assert.equal(input('<bad [>\n<hson:query ?|>').plan("{")?.afterCursor, "}");
+  const header = input('<bad [>\n<hson:query <pi|>>');
+  assert.deepEqual(scratchpadCompletions(header.evidence.text, header.at).map(item => item.candidate.label), ["pick"]);
+  const attribute = input('<bad [>\n<section title|/>');
+  assert.equal(structural_typing_snippet(attribute.evidence, attribute.at, "="), '="$0"');
+  const placeholder = input('<bad [>\n<section hson:part "%|"/>');
+  assert.equal(structural_typing_snippet(placeholder.evidence, placeholder.at, "{"), "{$0}");
 });
 
 check("formatting preserves the exact LF/CRLF interpolation before a data closer", () => {

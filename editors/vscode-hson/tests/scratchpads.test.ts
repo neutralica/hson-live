@@ -199,21 +199,33 @@ async function run() {
     });
     return {value, external(next: PaletteState) { persisted = structuredClone(next); value.configurationChanged(); }, persisted: () => persisted};
   }
-  await check('accepting the converted colors after Undo drops the abandoned defaults', async () => {
+  await check('legacy colors edit and undo normally; Save first verifies the original backup', async () => {
     const retained = fixture([]), host = controller(retained.pads), live = host.value;
     const original = {version: 2, active: 'native', palettes: []};
-    configuration.inspect = () => ({globalValue: original});
+    let persisted: unknown = original;
+    configuration.inspect = () => ({globalValue: persisted});
+    configuration.update = async (_key, next) => { persisted = structuredClone(next); };
     live.load(original);
-    const exported: unknown[] = [];
-    live.exportValue = async (value: unknown) => {exported.push(structuredClone(value)); return true;};
-    await live.receive({type:'use-defaults'});
+    let attempts = 0;
+    live.backups = {user: {keep: async (raw: unknown) => {
+      assert.deepEqual(raw, original);
+      assert.deepEqual(persisted, original);
+      if (++attempts === 1) throw new Error('backup storage is read-only');
+    }}};
+    await live.receive({type:'activate'});
     assert.equal(live.draft.active,'house');
     await live.receive({type:'undo'});
     assert.equal(live.draft.active,'native');
-    await live.receive({type:'use-converted'});
     await live.receive({type:'redo'});
-    assert.equal(live.draft.active,'native');
-    assert.deepEqual(exported,[original,original]);
+    assert.equal(live.draft.active,'house');
+    await live.receive({type:'save'});
+    assert.deepEqual(persisted, original);
+    assert.match(live.backupError, /read-only/);
+    assert.equal(live.draft.active,'house');
+    await live.receive({type:'save'});
+    assert.deepEqual(persisted, {version: 3, active: 'house', palettes: []});
+    assert.equal(live.backupError, '');
+    assert.equal(attempts, 2);
     retained.pads.dispose();
   });
   await check('secondary move offers effective destinations and rejects a destination lost during the picker', async () => {

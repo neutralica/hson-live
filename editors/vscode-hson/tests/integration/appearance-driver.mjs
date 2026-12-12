@@ -76,6 +76,41 @@ export function monitor_appearance_ui(workspace, port) {
         return { id, label: option.getAttribute('aria-label')?.split(', ')[0] };
       })()`, await workbench());
     }
+    if (request.action === "dialog-choice") {
+      const sessionId = await workbench();
+      await focusWorkbench(send, evaluate, sessionId);
+      const chosen = await evaluate(`(() => {
+        const buttons = [...document.querySelectorAll('.monaco-dialog-box a, .monaco-dialog-box button')];
+        const labels = buttons.map(item => item.textContent.replaceAll('&', '').trim());
+        const button = buttons[labels.indexOf(${JSON.stringify(request.label)})];
+        if (!button) return labels;
+        button.focus();
+        return document.activeElement === button;
+      })()`, sessionId);
+      if (chosen !== true) throw new Error("Dialog choice unavailable: " + request.label + " " + JSON.stringify(chosen));
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
+      return {};
+    }
+    if (request.action === "export-path") {
+      const sessionId = await workbench();
+      const initial = await evaluate(`(() => {
+        const input = [...document.querySelectorAll('.quick-input-widget input')].find(item =>
+          item.getClientRects().length > 0 && item.value.endsWith('/hson-appearance-original.json'));
+        if (!input) return [...document.querySelectorAll('input:focus, .quick-input-widget input')].map(item =>
+          [item.getAttribute('aria-label'), item.value, item.getClientRects().length]);
+        input.focus();
+        const value = input.value;
+        input.select();
+        return value;
+      })()`, sessionId);
+      if (typeof initial !== "string") throw new Error("Save As input is unavailable: " + JSON.stringify(initial));
+      await send("Input.insertText", { text: request.path }, sessionId);
+      await pause();
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
+      return { initial };
+    }
     if (request.action === "editor-key") {
       const sessionId = await workbench();
       await focusWorkbench(send, evaluate, sessionId);
@@ -249,7 +284,8 @@ export function monitor_appearance_ui(workspace, port) {
         inputError: document.getElementById("error").textContent,
         scratchpadError: document.getElementById("scratchpad-error").textContent,
         conflict: !document.getElementById("conflict").hidden,
-        review: !document.getElementById("conversion").hidden,
+        review: document.getElementById("conversion")?.hidden === false,
+        backupError: document.getElementById("backup-error")?.textContent,
       };
     }.toString()})(${JSON.stringify(request)})`, sessionId, contextId);
   }
