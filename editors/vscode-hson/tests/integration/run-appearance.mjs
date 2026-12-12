@@ -58,7 +58,7 @@ await fs.writeFile(process.env.HSON_APPEARANCE_RESULT,JSON.stringify(result));aw
       const colors=monitor_binding_colors(workspace,port),ui=monitor_appearance_ui(workspace,port);
       try{await new Promise((accept, reject) => {
       const child = spawn(process.env.HSON_VSCODE_EXECUTABLE ?? "/Applications/Visual Studio Code.app/Contents/MacOS/Code", [
-        ...vscodeIsolationArgs, workspace, "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-updates", "--disable-workspace-trust",
+        ...vscodeIsolationArgs, "--shared-data-dir=" + join(alias, "shared"), workspace, "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-updates", "--disable-workspace-trust",
         "--user-data-dir=" + join(alias, "user"), "--extensions-dir=" + join(alias, "extensions"),
         "--remote-debugging-port=" + port, "--extensionDevelopmentPath=" + root,
         ...(persistent ? ["--extensionDevelopmentPath=" + driver] : ["--extensionTestsPath=" + join(root, ".test-dist/appearance-integration.cjs")]),
@@ -68,10 +68,10 @@ await fs.writeFile(process.env.HSON_APPEARANCE_RESULT,JSON.stringify(result));aw
       });
         if(persistent){const result=JSON.parse(await readFile(join(workspace,`result-${phase}.json`),'utf8'));if(!result.ok)throw new Error(result.error);}
         await assertEditorCompletion(receipt, { mode: persistent ? "scratchpads" : "appearance", extension: root });
-        await writeFile(join(workspace,`appearance-${phase}-colors.json`),await readFile(join(workspace,"binding-color-report.json")));
+        if (!persistent) await writeFile(join(workspace,`appearance-${phase}-colors.json`),await readFile(join(workspace,"binding-color-report.json")));
       }finally{colors.stop();ui.stop();await Promise.all([colors.done,ui.done]);}
     }
   } finally { if (alias !== testRoot) await unlink(alias).catch(() => {}); }
-  console.log(await readFile(join(workspace, "binding-color-report.json"), "utf8"));
+  if (!persistent) console.log(await readFile(join(workspace, "binding-color-report.json"), "utf8"));
 
 });

@@ -25,13 +25,14 @@ async function run() {
     fire() {for(const listener of this.listeners)listener();}
     dispose() {this.listeners.clear();}
   }
+  let choose: (items: readonly any[], options: {title:string}) => Promise<any>;
   let configuration: { inspect: () => unknown; update: (key: string, value: PaletteState) => Promise<void> };
   const api = {EventEmitter:Emitter,ConfigurationTarget: {Global: 1, Workspace: 2}, workspace: {textDocuments: [], getConfiguration: () => configuration,
     onDidChangeTextDocument: (fn: any) => { listeners.change = fn; return {dispose() {}}; },
     onDidOpenTextDocument: (fn: any) => { listeners.open = fn; return {dispose() {}}; },
     onDidCloseTextDocument: (fn: any) => { listeners.close = fn; return {dispose() {}}; }},
     commands: {getCommands: () => { const ack = deferred(); acknowledgements.push(ack); return ack.promise; }},
-    window: {showWarningMessage: async (_text: string, _options: unknown, action: string) => action, showErrorMessage: async (message: string) => { errors.push(message); return undefined; }}};
+    window: {showQuickPick: (...args: Parameters<typeof choose>) => choose(...args), showWarningMessage: async (_text: string, _options: unknown, action: string) => action, showErrorMessage: async (message: string) => { errors.push(message); return undefined; }}};
   const load = Reflect.get(Module, '_load');
   Reflect.set(Module, '_load', function(this: unknown, name: string, ...args: unknown[]) {
     return name === 'vscode' ? api : Reflect.apply(load, this, [name, ...args]);
@@ -194,10 +195,43 @@ async function run() {
     const value: any = Object.assign(Object.create(HsonAppearanceEditor.prototype), {
       scratchpads: pads, raw: persisted, saved: structuredClone(saved), draft: structuredClone(saved),
       effective: structuredClone(saved), palette: 'house', mode: 'dark', scope: 'user',
-      undo: [], redo: [], choices: new Map(), renderer: {refresh: async () => {}},
+      undo: [], redo: [], renderer: {refresh: async () => {}},
     });
     return {value, external(next: PaletteState) { persisted = structuredClone(next); value.configurationChanged(); }, persisted: () => persisted};
   }
+  await check('accepting the converted colors after Undo drops the abandoned defaults', async () => {
+    const retained = fixture([]), host = controller(retained.pads), live = host.value;
+    const original = {version: 2, active: 'native', palettes: []};
+    configuration.inspect = () => ({globalValue: original});
+    live.load(original);
+    const exported: unknown[] = [];
+    live.exportValue = async (value: unknown) => {exported.push(structuredClone(value)); return true;};
+    await live.receive({type:'use-defaults'});
+    assert.equal(live.draft.active,'house');
+    await live.receive({type:'undo'});
+    assert.equal(live.draft.active,'native');
+    await live.receive({type:'use-converted'});
+    await live.receive({type:'redo'});
+    assert.equal(live.draft.active,'native');
+    assert.deepEqual(exported,[original,original]);
+    retained.pads.dispose();
+  });
+  await check('secondary move offers effective destinations and rejects a destination lost during the picker', async () => {
+    const retained = fixture(), host = controller(retained.pads), live = host.value;
+    const effective = initialPaletteState();
+    effective.palettes = [{id:'source',name:'Source',constructs:{}},{id:'workspace',name:'Workspace',constructs:{}}];
+    live.effective = effective;
+    live.saved = {...effective,palettes:[{id:'user-only',name:'User only',constructs:{}}]};
+    choose = async (items, {title}) => {
+      if (title === 'Move Scratchpads from') return 'palette:source';
+      assert.deepEqual(items.map(item=>item.id),['workspace','house']);
+      live.effective = {...effective,palettes:[effective.palettes[0]]};
+      return items[0];
+    };
+    await assert.rejects(live.moveScratchpads(), /no longer available/);
+    assert.deepEqual(retained.durable(),seed());
+    retained.pads.dispose();
+  });
   await check('Undo, Redo, Delete and external replacement protect predecessor palette pins', async () => {
     const initial = initialPaletteState();
     initial.palettes.push({id: 'source', name: 'Source', constructs: {}});

@@ -1,0 +1,52 @@
+import type { IGrammar } from 'vscode-textmate';
+import { produce_document_diagnostics } from './document-diagnostics.js';
+import { AppearanceSpanCache, type ConstructSpan } from './appearance-spans.js';
+import type { Construct, Context } from './appearance-constructs.js';
+
+export type AppearanceExample = { text: string; range: ConstructSpan['range']; spans: readonly ConstructSpan[] };
+
+const sources = [
+  '<article "Hello"/>',
+  '<a meta:title="Intro" disabled/>',
+  '<catalog <title "Book" colors «1,2» enabled true nothing null>>',
+  '<hson:event on:click local:save qty:num="42">',
+  '<hson:event on:pointer:down local:deck.move once x:num=^{pointer.clientX} y:str=%{label} z:data={<label null>}>',
+  '<hson:event on:formdata host:save field:str=^{formdata:get("email")}>',
+  `<hson:schema:data <defs <'Age' <number int min="0"> 'User' <object <'age' <ref "Age">>>>> <ref "User">>`,
+  '<hson:schema:document any>',
+  '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»} <pick for::ix=^{slides} where={ix IS current}>>',
+  '<section @:deck hson:part part:optional data:user=%{who} "^{user.title?}"/>',
+  '<section <hson-part at=cards/slide id:num=?{state «ix»}/>/>',
+  '<a "^{row[0]}"/>',
+  '<ul hson:part data:items=%{items} <li for:item=^{items} "^{item}"/>/>',
+  '<a "one\\ntwo"/>',
+  '<a "one\\qtwo"/>',
+  '// A note',
+  '<a title="one\\ntwo"/>',
+  '<a title="one\\qtwo"/>',
+  '<entry "one\\ntwo">',
+  '<entry "one\\qtwo">',
+  '<article // A note\n "Hello"/>',
+  '<catalog < // A note\n title "Book">>',
+].sort((left, right) => left.length - right.length);
+
+/** Each sample and its highlight come from the same raw editor classifier. */
+export function buildAppearanceExamples(grammar: IGrammar) {
+  const cache = new AppearanceSpanCache();
+  const examples = new Map<string, AppearanceExample>();
+  for (const text of sources) {
+    const uri = 'untitled:Hson Appearance Example.hson';
+    const document = {text, fileName: 'sample.hson', languageId: 'hson'};
+    const invalid = produce_document_diagnostics({...document, mixedScratchpad: true}).length > 0;
+    const spans = cache.getConstructs(grammar, {...document, languageId: 'hson', uri, fileName: 'sample.hson', version: 1});
+    cache.clear();
+    for (const {construct, context, range} of spans) {
+      if (invalid !== (construct === 'invalid.character')) continue;
+      const example = {text, range, spans};
+      const key = construct + '/' + context;
+      if (!examples.has(key)) examples.set(key, example);
+      if (!examples.has(construct)) examples.set(construct, example);
+    }
+  }
+  return (id: Construct, context: Context) => examples.get(id + '/' + context) ?? examples.get(id);
+}

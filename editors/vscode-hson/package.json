@@ -2,7 +2,7 @@
   "name": "hson-language",
   "displayName": "Hson Language",
   "description": "Syntax highlighting and authoritative diagnostics for Hson files and supported embedded Hson regions.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "terminal-gothic",
   "repository": {
     "type": "git",
@@ -180,11 +180,11 @@
             "type": "object",
             "scope": "window",
             "default": {
-              "version": 2,
+              "version": 3,
               "active": "native",
               "palettes": []
             },
-            "description": "One active Hson appearance palette with construct colors, independent typography and applicable Document and Data overrides. Use Hson: Open Appearance to edit or review settings from an earlier version.",
+            "description": "One active Hson appearance palette with construct colors and applicable Document and Data overrides. Use Hson: Open Appearance to edit or convert existing settings.",
             "oneOf": [
               {
                 "required": [
@@ -195,7 +195,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "version": {
-                    "const": 2
+                    "enum": [2, 3]
                   },
                   "active": {
                     "type": "string"
@@ -337,6 +337,18 @@
       {
         "command": "hson.openScratchpad",
         "title": "Hson: Open Scratchpad"
+      },
+      {
+        "command": "hson.openRetainedScratchpad",
+        "title": "Hson: Open Retained Scratchpad"
+      },
+      {
+        "command": "hson.moveRetainedScratchpads",
+        "title": "Hson: Move Retained Scratchpads"
+      },
+      {
+        "command": "hson.retryScratchpadSave",
+        "title": "Hson: Retry Scratchpad Save"
       },
       {
         "command": "hson.checkScratchpadSelectionAsData",

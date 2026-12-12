@@ -624,6 +624,13 @@ export function activate(context: vscode.ExtensionContext): void {
   });
   context.subscriptions.push(appearanceEditor, vscode.commands.registerCommand("hson.openAppearance", () =>
     appearanceEditor.open().catch(error => { void vscode.window.showErrorMessage(`Hson Appearance: ${String(error)}`); })));
+  context.subscriptions.push(
+    vscode.commands.registerCommand("hson.openRetainedScratchpad", () => scratchpads.openRetained()),
+    vscode.commands.registerCommand("hson.moveRetainedScratchpads", () => appearanceEditor.moveScratchpads()
+      .catch(error => void vscode.window.showErrorMessage(String(error)))),
+    vscode.commands.registerCommand("hson.retryScratchpadSave", () => scratchpads.recover()
+      .catch(error => void vscode.window.showErrorMessage(String(error)))),
+  );
   context.subscriptions.push(start_workspace_diagnostics(host, publisher));
   const semanticRefresh = new NativeSemanticRefresh(bindingCache, document => { void appearanceEditor.refreshDecorations(document); });
   context.subscriptions.push(semanticRefresh,

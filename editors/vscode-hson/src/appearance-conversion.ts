@@ -2,9 +2,9 @@ import { allowsOverride, constructIds, constructs, type Construct, type Construc
 import { legacyDisposition, legacyOrigins } from './appearance-legacy-origins.js';
 import { housePalette, readAppearance, resolveStyle, type AppearanceState, type Family, type RoleStyle } from './appearance-model.js';
 import { factoryHouse, initialPaletteState, modes, normalizeHex, paletteById,
-  resolveConstruct, typography, validateForegrounds, type Mode, type Palette, type PaletteState, type Recipe } from './construct-palette.js';
+  readPaletteState, readPreviousPaletteState, resolveConstruct, validateForegrounds, type Mode, type Palette, type PaletteState, type Recipe } from './construct-palette.js';
 
-type ConflictOption = { origin: string; recipe: Recipe };
+type ConflictOption = { origin: string; recipe: Recipe; customized: boolean };
 export type ConversionConflict = {
   key: string; palette: string; construct: Construct; context: Context; mode: Mode; options: ConflictOption[];
 };
@@ -21,17 +21,6 @@ function setRecipe(palette: Palette, id: Construct, context: Context, mode: Mode
   values[mode] = recipe;
 }
 
-function convertRecipe(style: ReturnType<typeof resolveStyle>['style']): Recipe {
-  const recipe: Recipe = { color: normalizeHex(style.foreground) ?? 'theme' };
-  const flags = style.fontStyle?.split(/\s+/);
-  for (const flag of typography) {
-    const field = style[flag];
-    recipe[flag] = field === 'native' || field === undefined && flags === undefined
-      ? 'theme' : field ?? flags?.includes(flag);
-  }
-  return recipe;
-}
-
 function originContext(id: Construct, context: Context, legacyRole: string): Family {
   if (legacyRole.startsWith('event.')) return 'all';
   if (legacyRole.startsWith('schema.declaration')) return 'data';
@@ -46,8 +35,11 @@ function customStyle(state: AppearanceState, family: Family, role: string, mode:
   const id = state.assignments[family] ?? state.assignments.all;
   const custom = state.palettes.find(palette => palette.id === id)?.roles[role];
   const shipped = id === 'house' ? housePalette.roles[role] : undefined;
-  return (custom !== undefined && (!same(custom[mode], shipped?.[mode]) || custom.inherits !== shipped?.inherits))
-    || Boolean(state.overrides[family]?.[role] || state.overrides.all?.[role]);
+  const color = (entry: RoleStyle | undefined) => ({
+    foreground: entry?.[mode]?.foreground, intensity: entry?.[mode]?.intensity, inherits: entry?.inherits,
+  });
+  return custom !== undefined && !same(color(custom), color(shipped))
+    || [state.overrides[family]?.[role], state.overrides.all?.[role]].some(entry => !same(color(entry), color(undefined)));
 }
 
 function candidates(state: AppearanceState, id: Construct, context: Context, mode: Mode): ConflictOption[] {
@@ -56,7 +48,8 @@ function candidates(state: AppearanceState, id: Construct, context: Context, mod
     const family = originContext(id, context, role);
     return {
       origin: role + ' · ' + family,
-      recipe: convertRecipe(resolveStyle(state, family, role, mode).style),
+      recipe: {color: normalizeHex(resolveStyle(state, family, role, mode).style.foreground) ?? 'theme'},
+      customized: customStyle(state, family, role, mode),
     };
   });
 }
@@ -67,16 +60,12 @@ function convertPalette(state: AppearanceState, palette: Palette, conflicts: Con
     for (const context of contexts) {
       if (context !== 'base' && !allowsOverride(id, context)) continue;
       const values = candidates(state, id, context, mode);
-      const chosen = values[0];
+      const chosen = values.find(candidate => candidate.customized) ?? values[0];
       if (!chosen) continue;
       if (context === 'base') baseRecipe = chosen.recipe;
       if (context === 'base' || !same(baseRecipe, chosen.recipe)) setRecipe(palette, id, context, mode, chosen.recipe);
-      const disagree = values.filter((candidate, index) => {
-        const role = candidate.origin.split(' · ')[0]!;
-        const selected = legacyOrigins[id].preferred;
-        return !same(candidate.recipe, chosen.recipe) && (customStyle(state, originContext(id, context, role), role, mode)
-          || index > 0 && typeof selected === 'string' && customStyle(state, originContext(id, context, selected), selected, mode));
-      });
+      const disagree = values.filter(candidate => !same(candidate.recipe, chosen.recipe)
+        && (chosen.customized || candidate.customized));
       if (disagree.length) conflicts.push({
         key: [palette.id, id, context, mode].join('/'), palette: palette.name, construct: id,
         context, mode, options: [chosen, ...disagree],
@@ -87,6 +76,10 @@ function convertPalette(state: AppearanceState, palette: Palette, conflicts: Con
 
 /** The old calculator is confined to predecessor settings and this one-time proposal. */
 export function proposeConversion(input: unknown): AppearanceConversion {
+  if (input && typeof input === 'object' && 'version' in input && input.version === 2) {
+    return {state: readPreviousPaletteState(input), conflicts: [],
+      disclosures: ['Former font settings are retained in the original settings export. VS Code supplies typography.']};
+  }
   const legacy = readAppearance(input);
   const state = initialPaletteState(), conflicts: ConversionConflict[] = [], disclosures: string[] = [];
   const convert = (id: string, name: string, source: AppearanceState) => {
@@ -120,7 +113,7 @@ export function proposeConversion(input: unknown): AppearanceConversion {
   } else state.active = legacy.assignments.all;
   for (const [family, roles] of Object.entries(legacy.overrides)) recordLegacyPreferences(roles, family + ' overrides', disclosures);
   disclosures.push('Existing values equal to shipped House defaults cannot be distinguished from deliberate pins. Save the original settings for downgrade or to recover these choices.');
-  return { state, conflicts, disclosures: [...new Set(disclosures)] };
+  return { state: readPaletteState(state), conflicts, disclosures: [...new Set(disclosures)] };
 }
 
 function sparsifyHouse(palette: Palette, conflicts: readonly ConversionConflict[]): void {
@@ -129,7 +122,6 @@ function sparsifyHouse(palette: Palette, conflicts: readonly ConversionConflict[
     if (!entry || conflicts.some(conflict => conflict.key === [palette.id, id, 'base', mode].join('/'))) continue;
     const baseline = resolveConstruct(factoryHouse, id, 'base', mode);
     if (entry.color === (baseline.color ?? 'theme')) delete entry.color;
-    for (const flag of typography) if (entry[flag] === (baseline.emphasis[flag] ?? 'theme')) delete entry[flag];
   }
 }
 
@@ -173,7 +165,7 @@ function recordLegacyPreferences(roles: Record<string, RoleStyle>, origin: strin
     if (mapped.length === 0) disclosures.push(origin + ' · ' + id + ': this control has retired.');
     if (recipe.inherits !== undefined && recipe.inherits !== baseline[id]?.inherits) {
       disclosures.push(origin + ' · ' + id + ' followed ' + recipe.inherits
-        + '. Typography is copied independently. Review whether the foreground link remains in the converted recipe.');
+        + '. The converted settings retain the foreground link where possible.');
     }
     if (origin.endsWith(' overrides')) {
       const family = origin.slice(0, -' overrides'.length);
@@ -185,24 +177,15 @@ function recordLegacyPreferences(roles: Record<string, RoleStyle>, origin: strin
       })) disclosures.push(origin + ' · ' + id + ': this contextual preference has no matching occurrence.');
     }
     for (const mode of modes) {
-      const value = recipe[mode]?.intensity;
+      const old = recipe[mode], shipped = baseline[id]?.[mode];
+      if ((['fontStyle', 'bold', 'italic', 'underline', 'strikethrough'] as const).some(key =>
+        old && Object.hasOwn(old, key) && !same(old[key], shipped?.[key]))) {
+        disclosures.push(origin + ' · ' + id + ' · ' + mode + ': former font settings are available in the original export.');
+      }
+      const value = old?.intensity;
       if (value !== undefined && value !== baseline[id]?.[mode]?.intensity) {
         disclosures.push(origin + ' · ' + id + ' · ' + mode + ': the previous blend is baked into the effective hexadecimal color where available. It no longer responds to the blend background or inherited colors.');
       }
     }
   }
-}
-
-export function acceptConversion(proposal: AppearanceConversion, choices: ReadonlyMap<string, number>): PaletteState {
-  const state = structuredClone(proposal.state);
-  for (const conflict of proposal.conflicts) {
-    const choice = choices.get(conflict.key);
-    const recipe = choice === undefined ? undefined : conflict.options[choice]?.recipe;
-    if (!recipe) throw new Error('Choose a value for ' + constructs[conflict.construct].label + ' (' + conflict.context + ', ' + conflict.mode + ').');
-    const palette = state.palettes.find(item => item.id === conflict.key.split('/')[0]);
-    if (!palette) throw new Error('The conversion palette was removed.');
-    setRecipe(palette, conflict.construct, conflict.context, conflict.mode, recipe);
-  }
-  for (const palette of state.palettes) validateForegrounds(palette);
-  return state;
 }

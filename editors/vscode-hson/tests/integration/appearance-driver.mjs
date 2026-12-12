@@ -62,7 +62,7 @@ export function monitor_appearance_ui(workspace, port) {
     await targets();
     for (const [sessionId, ids] of contexts) for (const contextId of ids) {
       try {
-        if (await evaluate("!!document.getElementById('roles') && !!document.getElementById('open-scratchpad') && !!document.getElementById('hex')", sessionId, contextId)) return { sessionId, contextId };
+        if (await evaluate("!!document.getElementById('roles') && !!document.getElementById('open-scratchpad') && !!document.querySelector('.hex')", sessionId, contextId)) return { sessionId, contextId };
       } catch {}
     }
     throw new Error("Appearance controls unavailable");
@@ -195,17 +195,26 @@ export function monitor_appearance_ui(workspace, port) {
         node.scrollIntoView({block: "nearest"});
       }
       if (request.action === "construct-cell") {
-        const row = document.querySelector('tr[data-construct=' + JSON.stringify(request.construct) + ']');
-        if (request.context !== "base" && row && !row.classList.contains("contexts-expanded")) {
-          const contextToggle = row.querySelector(".context-toggle");
-          if (contextToggle?.getClientRects().length) contextToggle.click();
+        const row = document.getElementById('row-' + request.construct);
+        reveal(row);
+        if (request.expand && row.getAttribute('aria-expanded') !== 'true') row.click();
+        const add = document.getElementById('add-' + request.context + '-' + request.construct);
+        if (add && !add.hidden) add.click();
+        if (request.expand && request.context !== 'base') {
+          const context = document.getElementById('context-' + request.construct);
+          context.value = request.context;
+          context.dispatchEvent(new Event('change', {bubbles:true}));
         }
-        const cell = row?.children[["base", "document", "data"].indexOf(request.context) + 1]?.querySelector("button");
-        reveal(cell);
-        cell.click();
+      } else if (request.action === "scroll-end") {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      } else if (request.action === "scroll-top") {
+        window.scrollTo(0, 0);
       } else if (request.action === "input") {
         const input = document.getElementById(request.control);
         reveal(input);
+        if (input.disabled || (input.tagName === 'SELECT' && ![...input.options].some(option=>option.value===request.value && !option.disabled))) {
+          throw new Error("Input value unavailable " + request.control + " " + request.value);
+        }
         input.value = request.value;
         input.dispatchEvent(new Event("input", {bubbles: true}));
         input.dispatchEvent(new Event("change", {bubbles: true}));
@@ -215,18 +224,29 @@ export function monitor_appearance_ui(workspace, port) {
         control.click();
       }
       return {
-        rows: [...document.querySelectorAll("#roles tr")].map(row => ({
+        rows: [...document.querySelectorAll("#roles tr.construct")].map(row => ({
           id: row.dataset.construct,
-          label: row.querySelector("th").firstChild.textContent,
-          cells: [...row.querySelectorAll("td")].map(cell => cell.querySelector("button")?.ariaLabel ?? null),
+          label: row.querySelector(".row-title").lastChild.textContent,
+          cells: [...row.querySelectorAll("td")].map(cell => cell.dataset.context
+            ? {hex:cell.querySelector(".hex").value, swatch:cell.querySelector("input[type=color]").value,
+              add:!cell.querySelector(".add").hidden, remove:!cell.querySelector(".row-action").hidden}
+            : null),
         })),
         titles: [...document.querySelectorAll("thead th")].map(header => header.textContent),
-        detail: document.getElementById("detail-title").textContent,
-        foreground: document.getElementById("foreground-result").textContent,
+        expanded: document.querySelector("#roles tr.open")?.dataset.construct,
+        example: document.querySelector("#roles tr.details:not([hidden]) .example")?.textContent,
+        geometry: {
+          width: innerWidth, height: innerHeight, scrollHeight: document.scrollingElement.scrollHeight,
+          top: document.querySelector("thead").getBoundingClientRect().top,
+          nestedScrollers: [...document.querySelectorAll("main *")].filter(node =>
+            ["auto","scroll"].includes(getComputedStyle(node).overflowY) && node.scrollHeight>node.clientHeight
+            && node.tagName !== "SELECT" && node.tagName !== "INPUT").length,
+          lastVisible: [...document.querySelectorAll("tr.construct")].at(-1)?.getBoundingClientRect().bottom <= innerHeight,
+        },
         saveDisabled: document.getElementById("save").disabled,
         status: document.getElementById("status").textContent,
         error: document.getElementById("error").textContent,
-        inputError: document.getElementById("input-error").textContent,
+        inputError: document.getElementById("error").textContent,
         scratchpadError: document.getElementById("scratchpad-error").textContent,
         conflict: !document.getElementById("conflict").hidden,
         review: !document.getElementById("conversion").hidden,

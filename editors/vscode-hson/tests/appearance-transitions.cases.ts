@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { acceptConversion, proposeConversion } from "../src/appearance-conversion.js";
+import { proposeConversion } from "../src/appearance-conversion.js";
 import { constructIds, constructs, type ConstructDefinition } from "../src/appearance-constructs.js";
 import { legacyDisposition } from "../src/appearance-legacy-origins.js";
 import { duplicatePalette, editablePalette, factoryHouse, initialPaletteState, paletteById, readPaletteState,
   resolveConstruct } from "../src/construct-palette.js";
+import { produce_document_diagnostics } from "../src/document-diagnostics.js";
+import { buildAppearanceExamples } from "../src/appearance-examples.js";
+import { load_hson_grammar } from "../src/highlighting.js";
+import { resolve } from "node:path";
 import { initialAppearance, roleCatalog } from "../src/appearance-model.js";
 
 export async function checkAppearanceTransitions(): Promise<void> {
@@ -17,12 +21,12 @@ export async function checkAppearanceTransitions(): Promise<void> {
   const state = initialPaletteState();
   const palette = editablePalette(state, "house");
   palette.constructs["value.string"] = {
-    base: {light: {color: "#112233"}, dark: {color: "#10203080", italic: true}},
+    base: {light: {color: "#112233"}, dark: {color: "#10203080"}},
     document: {dark: {color: "#abc8"}},
     data: {dark: {color: "#345678"}},
   };
-  palette.constructs["value.attributeString"] = {base: {dark: {color: {follow: "value.string"}, bold: false}}};
-  palette.constructs["event.argument"] = {base: {dark: {color: {follow: "value.attributeString"}, underline: true}}};
+  palette.constructs["value.attributeString"] = {base: {dark: {color: {follow: "value.string"}}}};
+  palette.constructs["event.argument"] = {base: {dark: {color: {follow: "value.attributeString"}}}};
   palette.constructs["reference.address"] = {base: {dark: {color: {follow: "value.string"}}}};
   const stored = readPaletteState(state);
   const house = paletteById(stored, "house");
@@ -30,8 +34,6 @@ export async function checkAppearanceTransitions(): Promise<void> {
   assert.equal(attribute.color, "#AABBCC88", "exclusive receiver follows its own context");
   assert.equal(attribute.source, "value.string");
   assert.equal(attribute.context, "document");
-  assert.equal(attribute.emphasis.bold, false);
-  assert.notEqual(attribute.emphasis.italic, true);
   assert.equal(resolveConstruct(house, "event.argument", "base", "dark").color, "#AABBCC88", "cross-context chain copies final alpha color");
   assert.equal(resolveConstruct(house, "reference.address", "document", "dark").color, "#AABBCC88");
   assert.equal(resolveConstruct(house, "reference.address", "base", "dark").color, "#10203080");
@@ -49,8 +51,8 @@ export async function checkAppearanceTransitions(): Promise<void> {
   palette.constructs["schema.declaration"] = {data: {dark: {color: "#555"}}};
   assert.throws(() => readPaletteState(state), /has no data override/);
   assert.throws(() => readPaletteState({ ...original, assignments: {all: "native"} }), /Unknown appearance property/);
-  assert.throws(() => readPaletteState({ version: 2, active: "x", palettes: [] }), /Unknown active palette/);
-  assert.throws(() => readPaletteState({ version: 2, active: "house", palettes: [
+  assert.throws(() => readPaletteState({ version: 3, active: "x", palettes: [] }), /Unknown active palette/);
+  assert.throws(() => readPaletteState({ version: 3, active: "house", palettes: [
     {id: "house", name: "House", constructs: {"value.string": {base: {dark: {intensity: .5}}}}},
   ] }), /Unknown appearance property/);
 
@@ -80,15 +82,34 @@ export async function checkAppearanceTransitions(): Promise<void> {
   assert.ok(conversion.disclosures.some(item => item.includes("no longer propagate")));
   const conflict = conversion.conflicts.find(item => item.construct === "structure.angle" && item.mode === "dark");
   assert.ok(conflict);
-  assert.throws(() => acceptConversion(conversion, new Map()), /Choose a value/);
-  const choices = new Map(conversion.conflicts.map(item => [item.key, 0]));
-  choices.set(conflict.key, 1);
-  const converted = readPaletteState(acceptConversion(conversion, choices));
+  const converted = readPaletteState(conversion.state);
+  assert.deepEqual(proposeConversion(legacy), conversion, "conflicting legacy colors convert deterministically");
+  assert.equal(conflict.options[0]!.recipe.color, resolveConstruct(paletteById(converted, "custom"), "structure.angle", "base", "dark").color);
+  assert.ok(conversion.disclosures.some(item => item.includes("former font settings")));
   const custom = paletteById(converted, "custom");
   assert.equal(resolveConstruct(custom, "value.string", "base", "dark").color, "#80808080");
   assert.equal(resolveConstruct(custom, "value.attributeString", "document", "dark").color, "#80808080");
-  assert.equal(resolveConstruct(custom, "value.attributeString", "document", "dark").emphasis.underline, true);
-  assert.equal(resolveConstruct(custom, "value.string", "base", "dark").emphasis.italic, false);
   assert.equal(resolveConstruct(paletteById(converted, converted.active), "data.member", "data", "dark").color, "#22AAEE");
-  assert.doesNotMatch(JSON.stringify(converted), /"intensity"|"blendBackground"|"assignments"|"overrides"/);
+  assert.doesNotMatch(JSON.stringify(converted), /"intensity"|"blendBackground"|"assignments"|"overrides"|"fontStyle"|"underline"|"italic"/);
+  const previous = {
+    version: 2, active: "house", palettes: [{id: "house", name: "House", constructs: {
+      "value.string": {base: {dark: {color: "#122334", bold: true}}, data: {dark: {italic: false}}},
+      "value.attributeString": {base: {dark: {color: {follow: "value.string"}, underline: true}}},
+    }}],
+  };
+  const snapshot = structuredClone(previous);
+  const colors = proposeConversion(previous).state;
+  assert.deepEqual(previous, snapshot);
+  assert.equal(colors.version, 3);
+  assert.deepEqual(paletteById(colors, "house")?.constructs["value.string"], {base: {dark: {color: "#122334"}}});
+  assert.equal(resolveConstruct(paletteById(colors, "house"), "value.attributeString", "base", "dark").color, "#122334");
+  assert.throws(() => readPaletteState({...previous, version: 3}), /Unknown appearance property bold/);
+  const examples = buildAppearanceExamples(await load_hson_grammar(resolve(__dirname, "..")));
+  const missing = constructIds.filter(id => !examples(id, "base")?.range);
+  assert.deepEqual(missing, [], "every construct has a mapped raw Scratchpad example");
+  for (const id of constructIds) for (const context of ["base", ...constructs[id].overrides] as const) {
+    const sample = examples(id, context)!;
+    const diagnostics = produce_document_diagnostics({languageId: "hson", fileName: "sample.hson", text: sample.text, mixedScratchpad: true});
+    assert.equal(diagnostics.length > 0, id === "invalid.character", id + " in " + context);
+  }
 }

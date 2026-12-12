@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { IGrammar } from 'vscode-textmate';
 import { AppearanceSpanCache } from './appearance-spans.js';
-import { initialAppearance, resolveStyle, roleCatalog, type AppearanceState, type Family, type Style } from './appearance-model.js';
+import { initialAppearance, resolveStyle, roleCatalog, type AppearanceState, type Family } from './appearance-model.js';
 import { constructs, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
 import { initialPaletteState, paletteById, resolveConstruct, type Mode, type PaletteState } from './construct-palette.js';
 import type { ScratchpadContext } from './scratchpads.js';
@@ -13,24 +13,8 @@ export function currentMode(): Mode {
   return theme === vscode.ColorThemeKind.Light || theme === vscode.ColorThemeKind.HighContrastLight ? 'light' : 'dark';
 }
 
-type RenderStyle = { foreground?: string } & Partial<Record<'bold' | 'italic' | 'underline' | 'strikethrough', boolean | 'theme'>>;
-function renderStyle(style: RenderStyle): vscode.DecorationRenderOptions {
-  const options: vscode.DecorationRenderOptions = {rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed};
-  if (style.foreground) options.color = style.foreground;
-  if (typeof style.bold === 'boolean') options.fontWeight = style.bold ? 'bold' : 'normal';
-  if (typeof style.italic === 'boolean') options.fontStyle = style.italic ? 'italic' : 'normal';
-  if (typeof style.underline === 'boolean' || typeof style.strikethrough === 'boolean') {
-    options.textDecoration = [style.underline === true ? 'underline' : '', style.strikethrough === true ? 'line-through' : '']
-      .filter(Boolean).join(' ') || 'none';
-  }
-  return options;
-}
-
-function legacyStyle(style: Style): RenderStyle {
-  const list = style.fontStyle?.split(/\s+/);
-  const flag = (key: 'bold' | 'italic' | 'underline' | 'strikethrough') => style[key] === 'native' ? 'theme' as const
-    : style[key] ?? list?.includes(key);
-  return { foreground: style.foreground, bold: flag('bold'), italic: flag('italic'), underline: flag('underline'), strikethrough: flag('strikethrough') };
+function renderColor(color: string | undefined): vscode.DecorationRenderOptions {
+  return {color, rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed};
 }
 
 /** The controller owns saved settings. Working colors apply only to the mixed preview. */
@@ -88,7 +72,7 @@ export class AppearanceRenderer implements vscode.Disposable {
         version: document.version, text: document.getText() };
       const family = retained?.family ?? this.family(document);
       const add = (range: {start: number; end: number}, style: vscode.DecorationRenderOptions) => {
-        if (Object.keys(style).length === 1) return;
+        if (!style.color) return;
         const key = JSON.stringify(style);
         styles.set(key, style);
         const group = ranges.get(key) ?? [];
@@ -105,7 +89,7 @@ export class AppearanceRenderer implements vscode.Disposable {
             const old = resolved.get(key);
             if (old) return old;
             const view = resolveConstruct(palette, id, context, mode);
-            const options = renderStyle({ foreground: view.color, ...view.emphasis });
+            const options = renderColor(view.color);
             resolved.set(key, options);
             return options;
           };
@@ -119,7 +103,7 @@ export class AppearanceRenderer implements vscode.Disposable {
         const predecessor = selected ? { ...initialAppearance(), palettes: state.palettes, assignments: {all: selected} } : state;
         for (const span of this.cache.get(grammar, description, family)) {
           if (nativeBrackets && roleCatalog[span.role]?.nativeBrackets) continue;
-          add(span.range, renderStyle(legacyStyle(resolveStyle(predecessor, span.family, span.role, mode).style)));
+          add(span.range, renderColor(resolveStyle(predecessor, span.family, span.role, mode).style.foreground));
         }
       }
       for (const [key, style] of styles) if (!this.decorations.has(key)) this.decorations.set(key, vscode.window.createTextEditorDecorationType(style));

@@ -15,8 +15,10 @@ const appearanceRoles = ["value.attributeString", "value.string", "punctuation.a
 const pause = () => new Promise(resolve => setTimeout(resolve, 100));
 let sequence = 0;
 type AppearanceView = {
-  rows: { id: string; label: string; cells: (string | null)[] }[];
-  titles: string[]; detail: string; foreground: string; saveDisabled: boolean; status: string; inputError: string;
+  rows: { id: string; label: string; cells: ({hex:string;swatch:string;add:boolean;remove:boolean} | null)[] }[];
+  titles: string[]; expanded?: string; example?: string;
+  geometry: {width:number;height:number;scrollHeight:number;top:number;nestedScrollers:number;lastVisible:boolean};
+  saveDisabled: boolean; status: string; inputError: string;
   scratchpadError: string; conflict: boolean; review: boolean;
 };
 export async function ui<T = AppearanceView>(workspace: string, request: Record<string, unknown>): Promise<T> {
@@ -128,44 +130,19 @@ async function checkNativeCompatibility(workspace: string, extension: vscode.Ext
     ...native.map((sample, i) => ({ ...sample, expected: before[i] })),
   ]);
   const editorSettings = vscode.workspace.getConfiguration('editor');
-  const decoration = () => ui<{textDecoration:string}>(workspace,{action:'text-style',needle:'content text'});
-  const decorations: Record<string, string> = {};
-  for (const [label, underline, strikethrough, nativeUnderline, nativeStrike, foreground] of [
-    ['both Native', 'native', 'native', true, true, '#124447'],
-    ['authored underline', true, 'native', false, true, '#334447'],
-    ['authored strikethrough', 'native', true, true, false, '#554447'],
-    ['both authored', true, true, false, false, '#774447'],
-  ] as const) {
-    predecessor = initialAppearance();
-    await renderer.refresh(document);
-    await editorSettings.update('semanticTokenColorCustomizations', { rules: {
-      hsonString: { foreground: '#223344', underline: nativeUnderline, strikethrough: nativeStrike }, hsonQuote: '#334455',
-    } }, vscode.ConfigurationTarget.Workspace);
-    const nativeLine = [nativeUnderline ? 'underline' : '', nativeStrike ? 'line-through' : ''].filter(Boolean).join(' ') || 'none';
-    let baselineLine: string | undefined;
-    for (let attempt = 0; attempt < 15 && baselineLine !== nativeLine; attempt++) {
-      baselineLine = (await decoration()).textDecoration;
-    }
-    assert.equal(baselineLine, nativeLine, label + ' native baseline');
-    preview.overrides.all!['value.string'] = {dark:{underline,strikethrough,foreground}};
-    predecessor = preview;
+  await editorSettings.update('semanticTokenColorCustomizations', {rules: {
+    hsonString: {foreground: '#223344', underline: true, strikethrough: true}, hsonQuote: '#334455',
+  }}, vscode.ConfigurationTarget.Workspace);
+  preview.overrides.all!['value.string'] = {dark:{foreground:'#334447',underline:false,strikethrough:false}};
   await renderer.refresh(document);
-    await rendered(workspace,document,label + ' with native styling',[
-      {needle:'content text',expected:rgb(foreground)},
-    ]);
-    decorations[label] = (await decoration()).textDecoration;
+  await rendered(workspace,document,"Foreground preserves native typography",[
+    {needle:'content text',expected:rgb('#334447')},
+  ]);
+  let nativeDecoration;
+  for(let attempt=0;attempt<15 && nativeDecoration!=='underline line-through';attempt++) {
+    nativeDecoration = (await ui<{textDecoration:string}>(workspace,{action:'text-style',needle:'content text'})).textDecoration;
   }
-  console.log('Rendered text-decoration ownership', JSON.stringify(decorations));
-  // VS Code exposes one CSS text-decoration value for the entire range. These
-  // probes expose the mixed-ownership limitation without masking either case.
-  assert.equal(decorations['both Native'], 'underline line-through');
-  assert.equal(decorations['both authored'], 'underline line-through');
-  assert.ok(decorations['authored underline']!.includes('underline'));
-  assert.ok(decorations['authored strikethrough']!.includes('line-through'));
-  if (decorations['authored underline'] !== 'underline line-through'
-    || decorations['authored strikethrough'] !== 'underline line-through') {
-    console.log('VS Code limitation: an authored text-decoration line replaces the Native line in mixed cases');
-  }
+  assert.equal(nativeDecoration,'underline line-through');
   preview.overrides.all!['value.string'] = {dark:{foreground:'#00ff00'}};
   predecessor = preview;
   await renderer.refresh(document);

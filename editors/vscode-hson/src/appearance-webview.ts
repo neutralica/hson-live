@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 export function appearanceHtml(): string {
   const nonce = randomBytes(18).toString('base64');
-  return `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -10,400 +10,417 @@ export function appearanceHtml(): string {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'">
 <title>Hson Appearance</title>
 <style nonce="${nonce}">
-:root { color-scheme: light dark; }
-body { color:var(--vscode-foreground); background:var(--vscode-editor-background); margin:0; padding:14px; font:var(--vscode-font-size)/1.5 var(--vscode-font-family); }
-h1 {font-size:1.25em;margin:0} h2 {font-size:1.07em;margin:.6em 0}
-button,select,input {font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border, var(--vscode-panel-border));border-radius:3px;padding:3px 6px;min-width:0}
-button {cursor:pointer} button.primary {background:var(--vscode-button-background);color:var(--vscode-button-foreground);border-color:transparent}
-button:disabled {cursor:default;opacity:.55}
-:focus-visible {outline:2px solid var(--vscode-focusBorder);outline-offset:1px}
-.bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0}
-fieldset {border:1px solid var(--vscode-panel-border);margin:10px 0;padding:9px;min-width:0}
-summary {cursor:pointer}
-p {margin:5px 0}
-.muted {color:var(--vscode-descriptionForeground)}
-.error {color:var(--vscode-errorForeground);white-space:pre-wrap}
-.scroll {max-height:48vh;overflow:auto;border-block:1px solid var(--vscode-panel-border)}
-table {border-collapse:collapse;table-layout:fixed;width:100%}
-thead {position:sticky;top:0;background:var(--vscode-editor-background);z-index:1}
-th {text-align:left}
-th,td {padding:4px;overflow-wrap:anywhere}
-th:first-child {width:34%}
-tr {border-bottom:1px solid var(--vscode-panel-border)}
-tbody th {font-weight:normal}
-td button {max-width:100%;text-align:left}
-td.selected button:first-child {border-color:var(--vscode-focusBorder)}
-.remove {margin-left:3px}
-.context-toggle {display:none}
-.swatch {display:inline-block;width:.7em;height:.7em;border:1px solid var(--vscode-panel-border);margin-right:.35em;border-radius:50%}
-.native {padding:.25em .5em;border:1px solid var(--vscode-panel-border)}
-.settings-menu .bar {padding:3px 0}
-.preview {display:block;padding:7px 9px;background:var(--vscode-textCodeBlock-background);border-radius:3px;white-space:pre-wrap}
-[hidden] {display:none!important}
-@media(max-width:480px){
-  .scroll {max-height:42vh}
-  th:first-child {width:40%}
-  th,td {padding:2px}
-  .swatch {display:none}
-  td button {border-width:0 0 1px}
-  .context-toggle {display:block;margin-top:4px}
-  thead th:nth-child(n+3), tr:not(.contexts-expanded) .context-cell {display:none}
-  tbody tr.contexts-expanded {display:table-row}
-  tbody tr.contexts-expanded td.context-cell::before {content:attr(data-context);display:block;color:var(--vscode-descriptionForeground)}
+:root {
+  color-scheme: light dark;
+  --rule: var(--vscode-panel-border, #80808050);
+  --control: var(--vscode-input-border, var(--rule));
+  --surface: var(--vscode-editor-background);
+  --strong: var(--vscode-foreground);
+  --muted: var(--vscode-descriptionForeground);
+}
+body { margin: 0; color: var(--strong); background: var(--surface); font: var(--vscode-font-size)/1.4 var(--vscode-font-family); }
+main { padding: 0 12px 16px; }
+button, select, input { box-sizing: border-box; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--control); border-radius: 4px; min-width: 0; height: 25px; padding: 2px 6px; }
+button { cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled), summary:hover { background: var(--vscode-list-hoverBackground); }
+button:disabled, select:disabled, input:disabled { opacity: .65; cursor: default; }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border-color: transparent; }
+.primary:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
+[hidden] { display: none !important; }
+.toolbar { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 8px 0 5px; }
+.bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+h1 { margin: 0 4px 0 0; font-size: 1.18em; }
+#palette { max-width: 156px; }
+#search { min-width: 90px; width: clamp(108px, 18vw, 186px); }
+#undo, #redo { font-size: 16px; width: 27px; padding: 0; }
+#more { position: relative; }
+summary { list-style: none; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+summary::-webkit-details-marker { display: none; }
+.menu { position: absolute; right: 0; top: 100%; width: min(260px, 88vw); padding: 7px; border: 1px solid var(--rule); border-radius: 4px; background: var(--vscode-menu-background, var(--surface)); box-shadow: 0 3px 12px var(--vscode-widget-shadow, #0005); z-index: 2; }
+.notice { margin: 5px 0 1px; padding: 4px 6px; border-left: 2px solid var(--vscode-focusBorder); background: var(--vscode-editorWidget-background, var(--surface)); }
+.notice span { margin-right: 4px; }
+.line { margin: 3px 0 0; color: var(--muted); }
+.line:empty { display: none; }
+.error { color: var(--vscode-errorForeground); overflow-wrap: anywhere; }
+table { width: 100%; border-spacing: 0; table-layout: fixed; }
+col:first-child { width: 36%; }
+col { width: 21.333%; }
+th, td { padding: 2px 6px; text-align: left; border-bottom: 1px solid var(--rule); }
+thead th { position: sticky; top: var(--toolbar-height, 42px); z-index: 1; background: var(--vscode-editorWidget-background, var(--surface)); padding-top: 5px; padding-bottom: 5px; }
+tr.construct { cursor: pointer; }
+tr.construct:hover { background: var(--vscode-list-hoverBackground); }
+tr.open { background: var(--vscode-list-inactiveSelectionBackground); }
+tr.construct th { font-weight: normal; overflow-wrap: anywhere; }
+.row-title { display: flex; width: 100%; height: auto; min-height: 23px; align-items: baseline; padding: 0; text-align: left; color: inherit; border: 0; background: transparent; white-space: normal; }
+.row-title:hover:not(:disabled) { background: transparent; }
+.arrow { display: inline-block; text-align: center; inline-size: 13px; flex: 0 0 13px; margin-right: 4px; color: var(--muted); }
+tr.open .arrow { transform: rotate(90deg); }
+.color-cell { display: flex; align-items: center; gap: 3px; min-height: 23px; }
+.color-field { display: flex; align-items: center; min-width: 0; border: 1px solid var(--control); background: var(--vscode-input-background); border-radius: 4px; }
+.color-field:focus-within { border-color: var(--vscode-focusBorder); }
+.color-field > input { height: 20px; border: 0; border-radius: 0; background: transparent; }
+input[type=color] { flex: 0 0 24px; width: 24px; padding: 2px 3px; cursor: pointer; }
+input[type=color][disabled] { cursor: default; }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type=color]::-webkit-color-swatch { border: 0; border-radius: 3px; }
+input[type=color].theme::-webkit-color-swatch { background: transparent !important; border: 1px dashed var(--muted); }
+.hex { width: 78px; padding: 0 3px; font: 11px/1.3 var(--vscode-editor-font-family, monospace); }
+.hex[aria-invalid=true] { color: var(--vscode-errorForeground); }
+.row-action { width: 21px; padding: 0; height: 21px; flex: 0 0 21px; }
+.add { height: 22px; }
+.linked { color: var(--vscode-textLink-foreground); }
+.details > td { background: var(--vscode-editorWidget-background, var(--surface)); padding: 6px 12px 7px 22px; }
+.description { margin: 0 0 5px; color: var(--muted); }
+.example { padding: 4px 7px; margin: 0; border-radius: 3px; background: var(--surface); font: 11px/1.4 var(--vscode-editor-font-family, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+.details-content { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 6px 10px; align-items: start; }
+.source-controls select { max-width: 100%; }
+.details-actions { margin-top: 5px; }
+@media (max-width: 590px) {
+  main { padding-inline: 7px; }
+  th, td { padding-inline: 3px; }
+  .details-content { grid-template-columns: minmax(0, 1fr); }
+  .color-field { max-width: 100%; }
+  .hex { width: 65px; }
+  input[type=color] { flex-basis: 19px; width: 19px; padding-inline: 2px; }
+  .color-cell { gap: 2px; }
+  .row-action { width: 16px; flex-basis: 16px; }
+  .add { padding-inline: 4px; }
+}
+@media (max-width: 490px) {
+  .color-cell { flex-wrap: wrap; }
+  .color-field { flex: 1 0 100%; }
+  .hex { flex: 1; }
+}
+@media (max-width: 350px) {
+  .toolbar { position: static; }
+  thead th { top: 0; }
+  .add-word { display: none; }
+  .details > td { padding-inline: 6px; }
 }
 </style>
 </head>
 <body>
-<div class="bar">
-  <h1>Appearance</h1>
-  <select id="palette" aria-label="Edited palette"></select>
-  <select id="mode" aria-label="Appearance mode"><option value="dark">Dark</option><option value="light">Light</option></select>
-  <select id="scope" aria-label="Settings scope"><option value="user">User</option><option value="workspace">Workspace</option></select>
-</div>
-<p id="assignment" class="muted"></p>
-<div class="bar">
-  <button id="undo">Undo</button><button id="redo">Redo</button><button id="revert">Revert Draft</button>
-  <button id="save" class="primary">Save</button>
-  <details class="settings-menu"><summary>Palette Actions</summary>
-    <div class="bar">
-      <button id="activate">Use This Palette</button><button id="native">Use VS Code Theme</button>
-      <button id="new">New</button><button id="duplicate">Duplicate</button><button id="rename">Rename</button><button id="delete">Remove</button>
-      <button id="export">Export</button><button id="import">Import</button><button id="restore-house">Restore Original House</button>
-      <button id="copy-user">Copy User Collection</button><button id="remove-workspace">Use User Settings in Workspace</button>
-      <button id="export-original">Export Current Settings</button>
-    </div>
-  </details>
-</div>
-<p id="status" role="status"></p>
-<p id="error" class="error" role="alert"></p>
-<p id="conflict" class="error" hidden>Appearance settings changed outside this panel. Export the external version or revert to load it.</p>
-<button id="preview-external" hidden>Export External Settings</button>
-<section id="conversion" hidden>
-  <h2>Review Existing Appearance</h2>
-  <p>Choose a value for each affected setting. Export the original collection to recover it or use it with an earlier extension.</p>
-  <div class="bar"><button id="export-legacy">Export Original Settings</button><button id="review-conversion">Use Reviewed Conversion</button></div>
-  <details><summary>Changes to existing preferences</summary><ul id="disclosures"></ul></details>
-  <div id="conflicts"></div>
-</section>
-<div class="bar">
-  <input type="search" id="search" aria-label="Find a construct" placeholder="Find a construct">
-  <select id="filter" aria-label="Filter constructs"><option value="all">All</option><option value="changed">Changed</option><option value="overrides">Overrides</option><option value="linked">Linked</option></select>
-</div>
-<div class="scroll" tabindex="0" aria-label="Appearance constructs">
-<table><thead><tr><th scope="col">Construct</th><th scope="col">Base</th><th scope="col">Document</th><th scope="col">Data</th></tr></thead><tbody id="roles"></tbody></table>
-</div>
-<fieldset id="detail">
-  <legend id="detail-title">Construct</legend>
-  <p id="description" class="muted"></p>
+<main>
+<header class="toolbar" id="toolbar">
   <div class="bar">
-    <label>Foreground <select id="source"><option value="color">Color</option><option value="link">Follow Color</option><option value="theme">VS Code Theme</option></select></label>
-    <label id="literal">Hexadecimal <input id="hex" type="text" spellcheck="false" size="10" placeholder="#AABBCC"></label>
-    <input id="picker" type="color" aria-label="Pick foreground color">
-    <label id="link-label" hidden>Follow <select id="links"></select></label>
-    <button id="jump" hidden>Go to Source</button>
-    <button id="copy-link" hidden>Copy Link to Both Modes</button>
-    <button id="reset-color">Clear Local Foreground</button>
+    <h1>Appearance</h1>
+    <select id="palette" aria-label="Edited palette"></select>
+    <select id="mode" aria-label="Appearance mode"><option value="dark">Dark</option><option value="light">Light</option></select>
+    <select id="scope" aria-label="Settings scope"><option value="user">User</option><option value="workspace">Workspace</option></select>
+    <button id="undo" title="Undo" aria-label="Undo">↶</button>
+    <button id="redo" title="Redo" aria-label="Redo">↷</button>
+    <button id="save" class="primary">Save</button>
+    <input type="search" id="search" aria-label="Find a construct" placeholder="Find a construct">
+    <button id="open-scratchpad">Open Scratchpad</button>
+    <details id="more"><summary aria-label="More Appearance actions" title="More actions">•••</summary>
+      <div class="menu bar">
+        <button id="activate">Use This Palette</button><button id="native">Use VS Code Theme</button>
+        <button id="new">New</button><button id="duplicate">Duplicate</button><button id="rename">Rename</button>
+        <button id="delete">Remove Palette</button><button id="restore-house">Restore House</button>
+        <button id="import">Import Palette</button><button id="export">Export Palette</button>
+        <button id="revert">Discard Changes</button><button id="copy-user">Copy User Palettes</button>
+        <button id="remove-workspace">Use User Settings</button><button id="export-original">Export Settings</button>
+        <button id="export-conversion" hidden>Export Conversion Details</button>
+        <label>Scratchpad <select id="comparison"><option value="working">Working Colors</option><option value="saved">Saved Colors</option></select></label>
+      </div>
+    </details>
   </div>
-  <p id="foreground-result" class="muted"></p>
-  <p id="input-error" class="error" role="alert"></p>
-  <button id="cancel-input" hidden>Discard Rejected Input</button>
-  <div id="typography" class="bar"></div>
-  <p class="muted">VS Code applies underline and strikethrough together. Either authored value can replace a theme line.</p>
-  <button id="restore-recipe">Restore Saved Cell</button>
-</fieldset>
-<fieldset>
-  <legend>Preview</legend>
-  <div class="bar">
-    <label>Colors <select id="comparison"><option value="working">Working</option><option value="saved">Last Saved</option></select></label>
-    <label>Sample context <select id="sample"><option value="base">Base</option><option value="document">Document</option><option value="data">Data</option></select></label>
+  <div class="notice bar" id="conversion" hidden>
+    <span>Use your converted colors or start with House defaults. Both export your original settings first.</span>
+    <button id="use-converted">Use Converted Colors</button><button id="use-defaults">Use House Defaults</button>
   </div>
-  <p id="compare-note" class="muted" hidden>Showing saved colors in the Scratchpad. Edits apply to Working.</p>
-  <p id="bracket-note" class="muted" hidden>Bracket pair colorization supplies the foreground for these delimiters in editors where it is enabled.</p>
-  <code id="example" class="preview"></code>
-  <div class="bar">
-    <button id="open-scratchpad">Open Scratchpad</button><button id="retained">Open Retained Scratchpad</button>
-    <label>Example <select id="examples"><option value="Document">Document and Part</option><option value="Data">Data</option><option value="Mixed">Mixed</option></select></label>
-    <button id="insert-example">Append Example</button><button id="move-scratchpads">Move Retained Scratchpads</button>
-    <button id="retry-scratchpads" hidden>Retry Scratchpad Save</button>
-  </div>
-  <p id="scratchpad-error" class="error" role="alert"></p>
-</fieldset>
+  <p class="line" id="assignment"></p>
+  <p class="line" id="status" role="status"></p>
+  <p class="line error" id="error" role="alert"></p>
+  <div class="bar" id="scratchpad-recovery" hidden><p class="line error" id="scratchpad-error" role="alert"></p><button id="retry-scratchpads">Retry Scratchpad Save</button></div>
+  <div class="notice bar" id="conflict" hidden><span>Settings changed elsewhere.</span><button id="preview-external">Export External Settings</button><button id="reload">Reload Settings</button></div>
+</header>
+<table aria-label="Appearance colors">
+  <colgroup><col><col><col><col></colgroup>
+  <thead><tr><th scope="col">Construct</th><th scope="col">Base</th><th scope="col">Document</th><th scope="col">Data</th></tr></thead>
+  <tbody id="roles"></tbody>
+</table>
+<p class="line" id="empty" hidden>No matching constructs.</p>
+</main>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 const el = id => document.getElementById(id);
-const send = (type, value, extra = {}) => vscode.postMessage({type, value, ...extra});
-const families = ['base', 'document', 'data'];
-const flags = ['bold', 'italic', 'underline', 'strikethrough'];
-const title = text => text[0].toUpperCase() + text.slice(1);
+const node = (tag, text) => { const output = document.createElement(tag); if (text !== undefined) output.textContent = text; return output; };
+const button = (label, action) => { const output = node('button', label); output.type = 'button'; output.onclick = action; return output; };
+const option = (value, label) => new Option(label, value);
+const scopes = {base: 'Base', document: 'Document', data: 'Data'};
 const rows = new Map();
-let state, currentKey, sourceChoice, pending = false, choosingLink = false;
+let state, expanded, context = 'base', linkMenu = false, nextFocus, lastInput;
+const send = (type, value, targets = {}) => vscode.postMessage({type,value,...targets});
 
-function node(tag, text) {
-  const item = document.createElement(tag);
-  if (text !== undefined) item.textContent = text;
-  return item;
+function target(id, cell) { return { construct:id, context:cell, palette:state.palette, mode:state.mode, scope:state.scope }; }
+function edit(type, id, cell, value) {
+  lastInput = type === 'edit' ? rows.get(id).cells[cell].hex : undefined;
+  send(type,value,target(id,cell));
 }
-function option(value, label) {
-  const item = node('option', label);
-  item.value = value;
-  return item;
+function clickRow(id) {
+  const previous = expanded;
+  expanded = expanded === id ? undefined : id;
+  context = 'base';
+  linkMenu = false;
+  if (previous) paintDetail(rows.get(previous));
+  if (expanded) paintDetail(rows.get(expanded));
 }
-function schedule(type, value, extra) {
-  pending = true;
-  el('save').disabled = true;
-  send(type, value, extra);
-}
-function selectOptions(id, values, selected) {
-  const control = el(id);
-  const signature = JSON.stringify(values);
-  if (control.dataset.signature !== signature) {
-    control.replaceChildren(...values.map(([value, label]) => option(value, label)));
-    control.dataset.signature = signature;
-  }
-  control.value = selected;
-}
-const selection = (construct = state.selection.construct, context = state.selection.context) => ({
-  construct, context, mode: state.mode, palette: state.palette
-});
-function swatch(container, color, text) {
-  container.replaceChildren();
-  if (color) {
-    const dot = node('span');
-    dot.className = 'swatch';
-    dot.ariaHidden = 'true';
-    dot.style.backgroundColor = color;
-    container.append(dot);
-  }
-  container.append(document.createTextNode(text));
-}
-function filter() {
+function filterRows() {
   if (!state) return;
   const query = el('search').value.trim().toLowerCase();
-  const filter = el('filter').value;
-  for (const row of state.rows) {
-    const override = row.cells.some(cell => cell.context !== 'base' && Object.keys(cell.recipe).length);
-    const linked = row.cells.some(cell => typeof cell.recipe.color === 'object');
-    rows.get(row.id).row.hidden = ![row.label, row.id, row.example].join(' ').toLowerCase().includes(query)
-      || filter === 'changed' && !row.cells.some(cell => cell.changed)
-      || filter === 'overrides' && !override || filter === 'linked' && !linked;
+  let found = 0;
+  for (const entry of rows.values()) {
+    entry.row.hidden = !entry.data.label.toLowerCase().includes(query);
+    entry.details.hidden = entry.row.hidden || expanded !== entry.data.id;
+    if (!entry.row.hidden) found++;
   }
+  el('empty').hidden = found > 0;
 }
-function paintRows() {
-  const readOnly = !!state.configurationError;
-  for (const construct of state.rows) {
-    let entry = rows.get(construct.id);
-    if (!entry) {
-      const row = node('tr');
-      row.dataset.construct = construct.id;
-      const label = node('th', construct.label);
-      label.scope = 'row';
-      if (construct.cells.length > 1) {
-        const toggle = node('button', 'Context overrides');
-        toggle.className = 'context-toggle';
-        toggle.ariaExpanded = 'false';
-        toggle.ariaLabel = 'Context overrides for ' + construct.label;
-        toggle.addEventListener('click', () => {
-          toggle.ariaExpanded = String(row.classList.toggle('contexts-expanded'));
-        });
-        label.append(toggle);
-      }
-      row.append(label);
-      const cells = new Map();
-      for (const context of families) {
-        const cell = node('td');
-        if (context !== 'base') { cell.className = 'context-cell'; cell.dataset.context = title(context); }
-        row.append(cell);
-        if (!construct.cells.some(item => item.context === context)) continue;
-        const button = node('button');
-        button.addEventListener('click', () => send('select-cell', undefined, selection(construct.id, context)));
-        cell.append(button);
-        const clear = node('button', '×');
-        clear.className = 'remove';
-        clear.ariaLabel = 'Remove ' + title(context) + ' override for ' + construct.label;
-        clear.addEventListener('click', () => schedule('clear-context', undefined, selection(construct.id, context)));
-        cell.append(clear);
-        cells.set(context, {cell, button, clear});
-      }
-      el('roles').append(row);
-      rows.set(construct.id, entry = {row, cells});
-    }
-    for (const cell of construct.cells) {
-      const {button, clear, cell: column} = entry.cells.get(cell.context);
-      const local = Object.keys(cell.recipe).length !== 0;
-      const label = cell.context !== 'base' && !local ? 'Use Base' : cell.resolved.color ?? 'VS Code Theme';
-      const linked = typeof cell.recipe.color === 'object';
-      swatch(button, cell.resolved.color, (linked ? '↳ ' : '') + label);
-      button.ariaLabel = construct.label + ', ' + title(cell.context) + (construct.family ? ', ' + title(construct.family) + ' only' : '') + ', ' + label;
-      button.disabled = readOnly;
-      clear.hidden = cell.context === 'base' || !local;
-      clear.disabled = readOnly;
-      column.classList.toggle('selected', state.selection.construct === construct.id && state.selection.context === cell.context);
-    }
-  }
-  filter();
-}
-function showForegroundControls() {
-  el('literal').hidden = sourceChoice !== 'color';
-  el('picker').hidden = sourceChoice !== 'color';
-  el('link-label').hidden = sourceChoice !== 'link';
-}
-function paintDetail() {
-  const construct = state.rows.find(row => row.id === state.selection.construct);
-  const cell = construct.cells.find(item => item.context === state.selection.context);
-  const key = [state.palette, state.mode, construct.id, cell.context].join('/');
-  const recipe = cell.recipe;
-  const source = typeof recipe.color === 'object' ? recipe.color.follow : '';
-  const sourceRow = state.rows.find(row => row.id === source);
-  el('detail').disabled = !!state.conversion || !!state.configurationError || state.saving;
-  el('detail-title').textContent = construct.label + ' · ' + title(cell.context) + (construct.family ? ' · ' + title(construct.family) + ' only' : '');
-  el('description').textContent = construct.help;
-  el('example').textContent = construct.example;
-  el('example').style.color = construct.sample.color ?? '';
-  for (const [flag, field] of [['bold', 'fontWeight'], ['italic', 'fontStyle']]) {
-    el('example').style[field] = construct.sample.emphasis[flag] === true ? flag : '';
-  }
-  el('example').style.textDecoration = [construct.sample.emphasis.underline === true ? 'underline' : '',
-    construct.sample.emphasis.strikethrough === true ? 'line-through' : ''].filter(Boolean).join(' ');
-  el('bracket-note').hidden = !state.brackets || !construct.nativeBrackets;
-  el('foreground-result').textContent = (sourceRow ? 'Following ' + sourceRow.label + ' · ' + title(cell.resolved.context) + ' · ' : '')
-    + (cell.resolved.color ?? 'VS Code Theme');
-  el('jump').hidden = !sourceRow;
-  el('copy-link').hidden = !sourceRow;
-  el('jump').onclick = sourceRow ? () => send('select-cell', undefined, selection(sourceRow.id, 'base')) : null;
-  if (key !== currentKey || !state.draftError) {
-    sourceChoice = choosingLink && key === currentKey ? 'link' : source ? 'link' : recipe.color === 'theme' || !recipe.color && !cell.resolved.color ? 'theme' : 'color';
-    el('source').value = sourceChoice;
-    if (document.activeElement !== el('hex') || key !== currentKey) el('hex').value = cell.resolved.color ?? '';
-    el('picker').value = (cell.resolved.color ?? '#000000').slice(0, 7);
-  }
-  currentKey = key;
-  showForegroundControls();
-  const available = new Map((state.linkChoices ?? []).map(item => [item.id, item.unavailable]));
-  selectOptions('links', [['', 'Select a construct'], ...state.rows.filter(row => row.id !== construct.id)
-    .map(row => [row.id, row.label + (row.family ? ' · ' + title(row.family) + ' only' : '')
-      + (available.get(row.id) ? ' · Foreground unavailable' : '')])], source);
-  for (const option of el('links').options) {
-    const reason = available.get(option.value);
-    option.disabled = !!reason;
-    option.title = reason ?? '';
-  }
-  if (state.linkChoices && choosingLink) choosingLink = false;
-  for (const flag of flags) {
-    const value = recipe[flag];
-    el(flag).value = value === undefined ? '' : String(value);
-  }
-}
-function paintConversion() {
-  const data = state.conversion;
-  el('conversion').hidden = !data;
-  if (!data) return;
-  const choices = new Map(data.choices);
-  const container = el('conflicts');
-  const signature = JSON.stringify(data.conflicts);
-  if (container.dataset.signature !== signature) {
-    container.dataset.signature = signature;
-    container.replaceChildren(...data.conflicts.map(conflict => {
-      const row = state.rows.find(item => item.id === conflict.construct);
-      const label = node('label', conflict.palette + ' · ' + row.label + ' · ' + title(conflict.context) + ' · ' + title(conflict.mode) + ' ');
-      const select = node('select');
-      select.dataset.key = conflict.key;
-      select.append(option('', 'Choose a previous recipe'), ...conflict.options.map((item, index) => option(index,
-        item.origin + ' · ' + (item.recipe.color ?? 'VS Code Theme') + ' · ' + flags.map(flag => flag + ' ' + (item.recipe[flag] === 'theme' ? 'theme' : item.recipe[flag] ? 'on' : 'off')).join(', '))));
-      select.addEventListener('change', () => { if (select.value !== '') send('choice', Number(select.value), {key: conflict.key}); });
-      label.append(select);
-      return node('p').appendChild(label).parentNode;
-    }));
-  }
-  for (const choice of container.querySelectorAll('select')) choice.value = choices.get(choice.dataset.key) ?? '';
-  el('review-conversion').disabled = data.conflicts.some(item => !choices.has(item.key)) || state.conflict;
-  el('disclosures').replaceChildren(...data.disclosures.map(text => node('li', text)));
-}
-for (const flag of flags) {
-  const label = node('label', title(flag) + ' ');
-  const select = node('select');
-  select.id = flag;
-  select.append(option('', 'Use inherited value'), option('true', 'On'), option('false', 'Off'), option('theme', 'VS Code Theme'));
-  select.addEventListener('change', () => {
-    const value = select.value === 'theme' ? 'theme' : select.value ? select.value === 'true' : null;
-    schedule('edit', value, {...selection(), property: flag});
+function makeCell(id, key, label) {
+  const cell = node('td');
+  cell.dataset.context = key;
+  const area = node('div'); area.className = 'color-cell';
+  const group = node('div'); group.className = 'color-field';
+  const swatch = node('input'); swatch.type = 'color'; swatch.id = 'swatch-' + key + '-' + id;
+  swatch.setAttribute('aria-label', label + ' · ' + scopes[key] + ' color picker');
+  const hex = node('input');
+  hex.type = 'text'; hex.id = 'hex-' + key + '-' + id; hex.className = 'hex'; hex.maxLength = 9; hex.spellcheck = false;
+  hex.setAttribute('aria-label', label + ' · ' + scopes[key] + ' hexadecimal color');
+  hex.onchange = () => edit('edit', id, key, hex.value.trim());
+  hex.onkeydown = event => {
+    if (event.key === 'Enter') { event.preventDefault(); hex.blur(); }
+    if (event.key === 'Escape') { hex.value = hex.dataset.color; send('cancel-input'); hex.blur(); }
+  };
+  swatch.onchange = () => edit('edit', id, key, swatch.value + (hex.dataset.color?.slice(7) ?? ''));
+  group.append(swatch, hex);
+  const add = button('+', () => {
+    nextFocus = hex;
+    edit('add-context', id, key);
   });
-  label.append(select);
-  el('typography').append(label);
+  add.className = 'add'; add.id = 'add-' + key + '-' + id;
+  const addWord = node('span', ' Add'); addWord.className = 'add-word'; add.append(addWord);
+  add.setAttribute('aria-label', 'Add ' + scopes[key] + ' override for ' + label);
+  add.title = add.getAttribute('aria-label');
+  const remove = button('×', () => {
+    nextFocus = add;
+    edit('clear-context', id, key);
+  });
+  remove.className = 'row-action'; remove.id = 'remove-' + key + '-' + id;
+  remove.setAttribute('aria-label', 'Remove ' + scopes[key] + ' override for ' + label);
+  remove.title = remove.getAttribute('aria-label');
+  area.append(group, add, remove); cell.append(area);
+  return { cell, swatch, group, hex, add, remove };
 }
-el('source').addEventListener('change', () => {
-  sourceChoice = el('source').value;
-  showForegroundControls();
-  if (sourceChoice === 'theme') schedule('edit', 'theme', {...selection(), property:'color'});
-  else if (sourceChoice === 'link') { choosingLink = true; send('link-options'); el('links').focus(); }
-  else {
-    if (/^#(?:[a-f\\d]{3,4}|[a-f\\d]{6}|[a-f\\d]{8})$/i.test(el('hex').value)) schedule('edit', el('hex').value, {...selection(), property:'color'});
-    el('hex').focus();
+function createRow(data) {
+  const {id, label} = data;
+  const row = node('tr'); row.dataset.construct = id; row.className = 'construct';
+  const header = node('th'); header.scope = 'row';
+  const toggle = button('', () => clickRow(id)); toggle.className = 'row-title'; toggle.id = 'row-' + id;
+  const arrow = node('span', '›'); arrow.className = 'arrow'; arrow.setAttribute('aria-hidden','true');
+  toggle.append(arrow, node('span', label));
+  const details = node('tr'); details.className = 'details'; details.id = 'details-' + id; details.hidden = true;
+  toggle.setAttribute('aria-controls', details.id); toggle.setAttribute('aria-expanded','false');
+  header.append(toggle); row.append(header);
+  row.onclick = event => { if (!event.target.closest('button, input, a, label, select')) clickRow(id); };
+  const cells = {};
+  for (const key of Object.keys(scopes)) {
+    const item = data.cells.find(cell => cell.context === key);
+    if (!item) { row.append(node('td')); continue; }
+    const ui = cells[key] = makeCell(id, key, label);
+    row.append(ui.cell);
   }
-});
-for (const id of ['hex', 'picker']) el(id).addEventListener('change', () => schedule('edit', el(id).value.trim(), {...selection(), property:'color'}));
-el('links').addEventListener('change', () => {
-  if (el('links').value) { choosingLink = false; schedule('edit', {follow: el('links').value}, {...selection(), property:'color'}); }
-});
-el('reset-color').onclick = () => schedule('edit', null, {...selection(), property:'color'});
-for (const type of ['restore-recipe', 'copy-link']) el(type).onclick = () => schedule(type, undefined, selection());
-for (const id of ['scope','mode','comparison','sample','palette']) {
-  el(id).addEventListener('change', () => send(id === 'palette' ? 'select-palette' : id, el(id).value));
+  const cell = node('td'); cell.colSpan = 4;
+  const description = node('p', data.help); description.className = 'description';
+  const contents = node('div'); contents.className = 'details-content';
+  const example = node('pre'); example.className = 'example';
+  const controls = node('div');
+  const sources = node('div'); sources.className = 'bar source-controls';
+  const chosenContext = node('select');
+  chosenContext.id = 'context-' + id;
+  chosenContext.setAttribute('aria-label','Color context for ' + label);
+  for (const item of data.cells) chosenContext.append(option(item.context,scopes[item.context]));
+  chosenContext.onchange = () => { context = chosenContext.value; linkMenu = false; paintDetail(rows.get(id)); };
+  const source = node('select'); source.id = 'source-' + id; source.setAttribute('aria-label','Color source for ' + label);
+  source.append(option('default','Default'), option('color','Direct Color'), option('link','Follow Color'), option('theme','VS Code Theme'));
+  const chooseLink = () => {
+    linkMenu = true;
+    const selection = target(id, context);
+    links.hidden = false; links.replaceChildren(option('','Choose a color'));
+    send('link-options',undefined,selection);
+  };
+  source.onchange = () => {
+    if (source.value === 'link') { chooseLink(); return; }
+    linkMenu = false;
+    links.hidden = true;
+    if (source.value === 'color') {
+      const item = rows.get(id).data.cells.find(cell => cell.context === context);
+      const control = cells[context];
+      if (context !== 'base' && item.color === undefined) control.add.click();
+      else { control.hex.focus(); control.hex.select(); }
+    } else edit('edit', id, context, source.value === 'theme' ? 'theme' : null);
+  };
+  const links = node('select'); links.id = 'links-' + id; links.hidden = true; links.setAttribute('aria-label','Follow color from');
+  links.onchange = () => { if (links.value) { linkMenu = false; edit('edit',id,context,{follow:links.value}); } };
+  const changeLink = button('Change Link', chooseLink);
+  sources.append(chosenContext,source,changeLink,links);
+  const actions = node('div'); actions.className = 'bar details-actions';
+  const restore = button('Restore', () => edit('restore-color', id, context));
+  const append = button('Add to Scratchpad', () => send('add-example',id,{context}));
+  const copyLink = button('Link Both Modes', () => edit('copy-link', id, context));
+  restore.id = 'restore-' + id; append.id = 'example-' + id;
+  actions.append(restore,append,copyLink);
+  controls.append(sources,actions); contents.append(example,controls); cell.append(description,contents); details.append(cell);
+  el('roles').append(row,details);
+  return {data,row,toggle,cells,details,example,chosenContext,source,links,restore,append,copyLink,changeLink};
 }
-el('hex').addEventListener('keydown', event => {
-  if (event.key === 'Enter') { event.preventDefault(); el('hex').blur(); }
-});
-window.addEventListener('keydown', event => {
-  const target = event.target;
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z'
-    && !(target instanceof HTMLInputElement && (target.type === 'text' || target.type === 'search'))) {
+function paintDetail(entry) {
+  if (!entry) return;
+  const open = expanded === entry.data.id;
+  entry.row.classList.toggle('open', open);
+  entry.toggle.setAttribute('aria-expanded', String(open));
+  entry.details.hidden = !open || entry.row.hidden;
+  if (!open) return;
+  const {example, chosenContext,source,links,restore,append,copyLink,changeLink} = entry;
+  const item = entry.data.cells.find(item => item.context === context) ?? entry.data.cells[0];
+  const label = entry.data.label;
+  chosenContext.hidden = entry.data.cells.length === 1;
+  chosenContext.value = item.context;
+  chosenContext.options[0].textContent = 'Base';
+  source.options[0].textContent = item.context === 'base' ? 'Default' : 'Use Base';
+  const linked = typeof item.color === 'object';
+  if (!linkMenu) {
+    source.value = linked ? 'link' : item.color === 'theme' ? 'theme' : item.color ? 'color' : 'default';
+    links.hidden = true;
+  }
+  if (linked && !linkMenu) source.options[2].textContent = 'Follows ' + (rows.get(item.color.follow)?.data.label ?? 'Color');
+  else source.options[2].textContent = 'Follow Color';
+  source.disabled = unavailable();
+  changeLink.hidden = !linked || linkMenu; changeLink.disabled = unavailable();
+  restore.disabled = unavailable() || !item.changed;
+  restore.setAttribute('aria-label','Restore ' + label + ' · ' + scopes[item.context]);
+  append.disabled = !item.example;
+  copyLink.hidden = !linked; copyLink.disabled = unavailable();
+  example.replaceChildren();
+  const sample = item.example;
+  if (sample) {
+    let cursor = 0;
+    for (const {range,color} of sample.colors) {
+      if (range.start < cursor) continue;
+      const fragment = node('span',sample.text.slice(range.start,range.end));
+      fragment.style.color = color ?? '';
+      example.append(document.createTextNode(sample.text.slice(cursor,range.start)),fragment);
+      cursor = range.end;
+    }
+    example.append(document.createTextNode(sample.text.slice(cursor)));
+  }
+}
+function unavailable() { return state.conversion || !!state.configurationError || state.saving; }
+function paintRows() {
+  for (const data of state.rows) {
+    let entry = rows.get(data.id);
+    if (!entry) { entry = createRow(data); rows.set(data.id,entry); }
+    entry.data = data;
+    for (const item of data.cells) {
+      const ui = entry.cells[item.context];
+      const absent = item.context !== 'base' && item.color === undefined;
+      ui.group.hidden = absent;
+      ui.add.hidden = !absent;
+      ui.remove.hidden = item.context === 'base' || absent;
+      const color = item.resolved.color ?? '';
+      ui.hex.dataset.color = color;
+      const invalid = ui.hex === lastInput && !!state.draftError;
+      ui.hex.setAttribute('aria-invalid', String(invalid));
+      if (!invalid && document.activeElement !== ui.hex) ui.hex.value = color;
+      if (invalid && document.activeElement !== ui.hex && !ui.hex.value) ui.hex.value = color;
+      ui.hex.placeholder = typeof item.color === 'object' ? 'Linked' : 'Theme';
+      ui.hex.classList.toggle('linked',typeof item.color === 'object');
+      ui.group.title = typeof item.color === 'object' ? 'Follows ' + (rows.get(item.color.follow)?.data.label ?? 'another construct') : '';
+      ui.swatch.value = color ? color.slice(0,7) : getComputedStyle(document.body).color.match(/\\d+/g)?.slice(0,3)
+        .reduce((hex, digit) => hex + Number(digit).toString(16).padStart(2,'0'),'#') ?? '#808080';
+      ui.swatch.classList.toggle('theme', !color);
+      for (const control of [ui.hex,ui.swatch,ui.add,ui.remove]) control.disabled = unavailable();
+    }
+  }
+  filterRows();
+  if (expanded) paintDetail(rows.get(expanded));
+  if (nextFocus && !nextFocus.closest('[hidden]') && !nextFocus.disabled) {
+    nextFocus.focus();
+    if (nextFocus.type === 'text') { nextFocus.value = nextFocus.dataset.color; nextFocus.select(); }
+    nextFocus = undefined;
+  }
+}
+for (const id of ['palette','scope','mode','comparison']) el(id).onchange = () => {
+  linkMenu = false;
+  send(id === 'palette' ? 'select-palette' : id,el(id).value);
+};
+for (const id of ['undo','redo','save','activate','native','new','duplicate','rename','delete','export','import','restore-house',
+  'copy-user','remove-workspace','export-original','export-conversion','open-scratchpad','preview-external','revert','reload','use-converted','use-defaults','retry-scratchpads']) {
+  el(id).onclick = () => {
+    if (id === 'use-converted' || id === 'use-defaults') {
+      el('use-converted').disabled = el('use-defaults').disabled = true;
+    }
+    if (el(id).closest('.menu')) el('more').open = false;
+    send(id === 'reload' ? 'revert' : id);
+  };
+}
+el('search').addEventListener('input',filterRows);
+document.addEventListener('click', event => { if (!event.target.closest('#more')) el('more').open = false; });
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') el('more').open = false;
+  if (event.target.matches('input,textarea,select')) return;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.altKey) {
     event.preventDefault();
     send(event.shiftKey ? 'redo' : 'undo');
   }
 });
-el('search').addEventListener('input', filter);
-el('filter').addEventListener('change', filter);
-el('insert-example').onclick = () => send('insert-example', el('examples').value);
-el('export-legacy').onclick = () => send('export-original');
-for (const type of ['undo','redo','revert','save','activate','native','new','duplicate','rename','delete','export','import',
-  'restore-house','copy-user','remove-workspace','export-original','cancel-input','preview-external','open-scratchpad',
-  'retained','move-scratchpads','retry-scratchpads','review-conversion']) el(type).onclick = () => send(type);
+new ResizeObserver(() => document.documentElement.style.setProperty('--toolbar-height', el('toolbar').offsetHeight + 'px')).observe(el('toolbar'));
 window.addEventListener('message', ({data}) => {
-  if (data?.type !== 'state') return;
+  if (data.type === 'links' && state && expanded === data.selection.construct && context === data.selection.context
+      && data.selection.palette === state.palette && data.selection.mode === state.mode && data.scope === state.scope && linkMenu) {
+    const links = rows.get(expanded).links;
+    links.replaceChildren(option('','Choose a color'));
+    for (const item of data.choices) {
+      const choice = option(item.id, rows.get(item.id).data.label);
+      choice.disabled = Boolean(item.unavailable);
+      choice.title = item.unavailable ?? '';
+      links.append(choice);
+    }
+    links.focus();
+    return;
+  }
+  if (data.type !== 'state') return;
+  const changed = state && (data.mode !== state.mode || data.scope !== state.scope || data.palette !== state.palette);
+  if (changed) { linkMenu = false; nextFocus = undefined; lastInput = undefined; }
   state = data;
-  pending = false;
-  selectOptions('palette', state.palettes.map(palette => [palette.id, palette.name]), state.palette);
-  for (const id of ['scope','mode','sample']) el(id).value = state[id];
+  el('palette').replaceChildren(...state.palettes.map(p => option(p.id,p.name)));
+  for (const id of ['palette','mode','scope']) el(id).value = state[id];
   el('scope').querySelector('[value=workspace]').disabled = !state.workspaceAvailable;
   el('comparison').value = state.comparison ? 'saved' : 'working';
-  const active = state.palettes.find(palette => palette.id === state.active)?.name ?? 'VS Code Theme';
-  const scope = title(state.scope);
-  el('assignment').textContent = (state.active === state.palette ? 'Active palette' : 'Active: ' + active + ' · Editing preview') + ' · ' + scope
-    + (state.masked ? ' · Workspace settings override this collection' : '');
-  el('save').textContent = 'Save to ' + scope;
-  el('save').disabled = pending || !state.dirty || state.conflict || state.saving || !!state.draftError || !!state.configurationError || !!state.conversion;
-  el('undo').disabled = !state.canUndo && !state.draftError;
-  el('redo').disabled = !state.canRedo;
-  el('revert').disabled = !state.dirty && !state.conflict && !state.draftError && !state.conversion;
+  el('assignment').textContent = state.masked ? 'Workspace colors are active here.' :
+    state.active === state.palette ? '' : 'Active: ' + (state.palettes.find(p => p.id === state.active)?.name ?? 'VS Code Theme');
+  el('save').textContent = 'Save to ' + (state.scope === 'user' ? 'User' : 'Workspace');
+  el('save').disabled = unavailable() || !state.dirty || state.conflict || !!state.draftError;
+  el('undo').disabled = state.saving || !state.canUndo && !state.draftError;
+  el('redo').disabled = state.saving || !state.canRedo;
   el('conflict').hidden = !state.conflict;
-  el('preview-external').hidden = !state.conflict;
-  el('cancel-input').hidden = !state.draftError;
-  el('compare-note').hidden = !state.comparison;
+  el('conversion').hidden = !state.conversion;
+  el('use-converted').disabled = el('use-defaults').disabled = state.saving || state.conflict;
   el('status').textContent = state.saving ? 'Saving…' : state.status;
-  el('error').textContent = state.configurationError || state.error;
-  el('input-error').textContent = state.draftError;
+  el('error').textContent = state.configurationError || state.draftError || state.error;
   el('scratchpad-error').textContent = state.scratchpadError;
-  el('retry-scratchpads').hidden = !state.scratchpadError;
+  el('scratchpad-recovery').hidden = !state.scratchpadError;
   el('copy-user').hidden = !state.canCopyUser;
   el('remove-workspace').hidden = state.scope !== 'workspace' || !state.hasWorkspace;
-  for (const id of ['activate','native','new','duplicate','rename','delete','export','import','restore-house']) {
-    el(id).disabled = !!state.conversion || !!state.configurationError || state.saving;
-  }
+  el('export-conversion').hidden = !state.conversion;
+  el('revert').disabled = !state.dirty && !state.conflict && !state.draftError;
+  for (const id of ['activate','native','new','duplicate','rename','delete','import','export','restore-house']) el(id).disabled = unavailable();
   el('delete').disabled ||= state.palette === 'house' || state.palette === state.active;
   paintRows();
-  paintDetail();
-  paintConversion();
 });
 send('ready');
 </script>
-</body></html>`;
+</body>
+</html>`;
 }

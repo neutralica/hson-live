@@ -3,15 +3,13 @@ import { houseRecipes } from './appearance-house.js';
 
 export type Mode = 'light' | 'dark';
 export const modes = ['light', 'dark'] as const;
-export const typography = ['bold', 'italic', 'underline', 'strikethrough'] as const;
-export type Typography = typeof typography[number];
 export type Foreground = string | { follow: Construct };
-export type Recipe = Partial<Record<Typography, boolean | 'theme'>> & { color?: Foreground };
+export type Recipe = { color?: Foreground };
 export type ConstructRecipes = Partial<Record<Context, Partial<Record<Mode, Recipe>>>>;
 export type Palette = { id: string; name: string; constructs: Partial<Record<Construct, ConstructRecipes>> };
-export type PaletteState = { version: 2; active: string; palettes: Palette[] };
+export type PaletteState = { version: 3; active: string; palettes: Palette[] };
 export const factoryHouse: Palette = { id: 'house', name: 'House', constructs: {} };
-export function initialPaletteState(): PaletteState { return { version: 2, active: 'native', palettes: [] }; }
+export function initialPaletteState(): PaletteState { return { version: 3, active: 'native', palettes: [] }; }
 
 export function paletteById(state: PaletteState, id: string): Palette | undefined {
   return state.palettes.find(palette => palette.id === id) ?? (id === 'house' ? factoryHouse : undefined);
@@ -70,21 +68,20 @@ export function readForeground(value: unknown): Foreground {
   throw new Error('Enter a hexadecimal color or choose a construct with a concrete foreground.');
 }
 
-function readRecipe(value: unknown): Recipe {
-  if (!isRecord(value)) throw new Error('Expected a color and typography recipe.');
-  keys(value, ['color', ...typography]);
-  const recipe: Recipe = {};
-  if (Object.hasOwn(value, 'color')) recipe.color = readForeground(value.color);
-  for (const flag of typography) {
-    if (!Object.hasOwn(value, flag)) continue;
-    const setting = value[flag];
-    if (typeof setting !== 'boolean' && setting !== 'theme') throw new Error('Invalid typography setting ' + flag + '.');
-    recipe[flag] = setting;
+const previousTypography = ['bold', 'italic', 'underline', 'strikethrough'] as const;
+
+function readRecipe(value: unknown, previous: boolean): Recipe {
+  if (!isRecord(value)) throw new Error('Expected a color setting.');
+  keys(value, previous ? ['color', ...previousTypography] : ['color']);
+  if (previous) for (const flag of previousTypography) {
+    if (Object.hasOwn(value, flag) && typeof value[flag] !== 'boolean' && value[flag] !== 'theme') {
+      throw new Error('Invalid previous Appearance setting.');
+    }
   }
-  return recipe;
+  return Object.hasOwn(value, 'color') ? {color: readForeground(value.color)} : {};
 }
 
-export function readPalette(value: unknown): Palette {
+function readPalette(value: unknown, previous: boolean): Palette {
   if (!isRecord(value)) throw new Error('Expected a palette.');
   keys(value, ['id', 'name', 'constructs']);
   const { id, name } = value;
@@ -107,7 +104,7 @@ export function readPalette(value: unknown): Palette {
       recipes[context] = {};
       for (const mode of modes) {
         if (!Object.hasOwn(values, mode)) continue;
-        const recipe = readRecipe(values[mode]);
+        const recipe = readRecipe(values[mode], previous);
         if (Object.keys(recipe).length) recipes[context][mode] = recipe;
       }
       if (!Object.keys(recipes[context]).length) delete recipes[context];
@@ -117,15 +114,20 @@ export function readPalette(value: unknown): Palette {
   return palette;
 }
 
-export function readPaletteState(value: unknown): PaletteState {
+export function readPaletteState(value: unknown): PaletteState { return readState(value, false); }
+
+/** Read an existing 0.1.2 snapshot without changing or rewriting its saved values. */
+export function readPreviousPaletteState(value: unknown): PaletteState { return readState(value, true); }
+
+function readState(value: unknown, previous: boolean): PaletteState {
   if (value === undefined) return initialPaletteState();
   if (!isRecord(value)) throw new Error('Expected Appearance settings.');
   keys(value, ['version', 'active', 'palettes']);
-  if (value.version !== 2 || typeof value.active !== 'string' || !Array.isArray(value.palettes)) throw new Error('Invalid Appearance settings format.');
-  const state: PaletteState = { version: 2, active: value.active, palettes: [] };
+  if (value.version !== (previous ? 2 : 3) || typeof value.active !== 'string' || !Array.isArray(value.palettes)) throw new Error('Invalid Appearance settings format.');
+  const state: PaletteState = { version: 3, active: value.active, palettes: [] };
   const ids = new Set<string>();
   for (const entry of value.palettes) {
-    const palette = readPalette(entry);
+    const palette = readPalette(entry, previous);
     if (ids.has(palette.id)) throw new Error('Duplicate palette ID ' + palette.id + '.');
     ids.add(palette.id);
     validateForegrounds(palette);
@@ -149,7 +151,7 @@ function effectiveRecipe(palette: Palette | undefined, id: Construct, context: C
 
 export type ForegroundResolution = Readonly<{ color?: string; source: Construct; context: Context }>;
 
-function resolveForeground(palette: Palette | undefined, id: Construct, context: Context, mode: Mode,
+export function resolveConstruct(palette: Palette | undefined, id: Construct, context: Context, mode: Mode,
   path: readonly { id: Construct; context: Context }[] = []): ForegroundResolution {
   context = constructContext(id, context);
   const index = path.findIndex(step => step.id === id && step.context === context);
@@ -160,7 +162,7 @@ function resolveForeground(palette: Palette | undefined, id: Construct, context:
   const selected = effectiveRecipe(palette, id, context, mode).color;
   if (!selected || selected === 'theme') return { source: id, context };
   if (typeof selected === 'string') return { color: normalizeHex(selected), source: id, context };
-  const resolved = resolveForeground(palette, selected.follow, context, mode, [...path, {id, context}]);
+  const resolved = resolveConstruct(palette, selected.follow, context, mode, [...path, {id, context}]);
   if (resolved.color === undefined) {
     throw new Error(constructs[id].label + ' follows ' + constructs[selected.follow].label
       + ' in ' + mode + ' (' + context + '). The source delegates its color to VS Code.');
@@ -168,15 +170,9 @@ function resolveForeground(palette: Palette | undefined, id: Construct, context:
   return resolved;
 }
 
-export function resolveConstruct(palette: Palette | undefined, id: Construct, context: Context, mode: Mode) {
-  const effectiveContext = constructContext(id, context);
-  const { color: _color, ...emphasis } = effectiveRecipe(palette, id, effectiveContext, mode);
-  return { ...resolveForeground(palette, id, effectiveContext, mode), emphasis };
-}
-
 export function validateForegrounds(palette: Palette): void {
   for (const mode of modes) for (const context of ['base', 'document', 'data'] as const) {
-    for (const id of constructIds) resolveForeground(palette, id, context, mode);
+    for (const id of constructIds) resolveConstruct(palette, id, context, mode);
   }
 }
 
@@ -191,7 +187,7 @@ export function linkChoices(palette: Palette | undefined, id: Construct, context
       } },
     } };
     try {
-      for (const occurrence of ['base', 'document', 'data'] as const) resolveForeground(candidate, id, occurrence, mode);
+      for (const occurrence of ['base', 'document', 'data'] as const) resolveConstruct(candidate, id, occurrence, mode);
       return { id: source };
     } catch (error) {
       return { id: source, unavailable: error instanceof Error ? error.message : String(error) };
