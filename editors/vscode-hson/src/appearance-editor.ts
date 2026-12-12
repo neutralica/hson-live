@@ -435,14 +435,18 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     const choices = this.scratchpads.targets().filter(target => target !== 'mixed');
     const source = await vscode.window.showQuickPick([...choices], {title: 'Move Scratchpads from'});
     if (!source) return;
-    const available = () => [ ...this.effective.palettes,
-      ...(this.effective.palettes.some(palette => palette.id === 'house') ? [] : [{ id: 'house', name: 'House' }]),
-    ];
+    const available = () => {
+      const current = configured();
+      const palettes = readSaved(current.workspace === undefined ? current.user : current.workspace).palettes;
+      return palettes.some(palette => palette.id === 'house') ? palettes : [...palettes, {id: 'house', name: 'House'}];
+    };
     const destinations = available().filter(palette => 'palette:' + palette.id !== source);
     const destination = await vscode.window.showQuickPick(destinations.map(palette => ({label: palette.name, id: palette.id})), {title: 'Move Scratchpads to'});
     if (!destination) return;
     if (!available().some(palette => palette.id === destination.id)) throw new Error('That palette is no longer available here.');
     await this.scratchpads.reassign(source, 'palette:' + destination.id);
+    this.updateEffective();
+    this.present();
   }
 
   private appends = Promise.resolve();
@@ -537,7 +541,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         }))};
         return { context, color, resolved, changed: signature(color) !== signature(saved), example };
       });
-      return { id, label: definition.label, help: definition.help, cells };
+      return { id, label: definition.label, help: definition.help.split(/(?<=[.!?])\s+/, 1)[0], cells };
     });
     const settings = configured();
     void this.panel.webview.postMessage({

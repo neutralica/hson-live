@@ -118,7 +118,7 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   const expanded = await inspect();
   if (expanded.expanded !== "event.head") await click("row-event.head");
   const example = (await inspect()).example;
-  assert.ok(example?.includes("<hson:event"), "Event row has a raw example");
+  assert.ok(example && example.includes("<hson:event"), "Event row has a raw example");
   await click("example-event.head");
   await eventually(async () => pad.document.getText() !== initial, "Add to Scratchpad did not append");
   assert.ok(pad.document.getText().startsWith(initial));

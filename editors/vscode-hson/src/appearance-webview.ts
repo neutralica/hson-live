@@ -18,7 +18,7 @@ export function appearanceHtml(): string {
   --strong: var(--vscode-foreground);
   --muted: var(--vscode-descriptionForeground);
 }
-body { margin: 0; color: var(--strong); background: var(--surface); font: var(--vscode-font-size)/1.4 var(--vscode-font-family); }
+body { margin: 0; padding: 0; color: var(--strong); background: var(--surface); font: var(--vscode-font-size)/1.4 var(--vscode-font-family); }
 main { padding: 0 12px 16px; }
 button, select, input { box-sizing: border-box; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--control); border-radius: 4px; min-width: 0; height: 25px; padding: 2px 6px; }
 button { cursor: pointer; white-space: nowrap; }
@@ -32,7 +32,7 @@ button:disabled, select:disabled, input:disabled { opacity: .65; cursor: default
 .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 h1 { margin: 0 4px 0 0; font-size: 1.18em; }
 #palette { max-width: 156px; }
-#search { min-width: 90px; width: clamp(108px, 18vw, 186px); }
+#search { min-width: 112px; width: clamp(108px, 18vw, 186px); }
 #undo, #redo { font-size: 16px; width: 27px; padding: 0; }
 #more { position: relative; }
 summary { list-style: none; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
@@ -111,7 +111,7 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
     <button id="undo" title="Undo" aria-label="Undo">↶</button>
     <button id="redo" title="Redo" aria-label="Redo">↷</button>
     <button id="save" class="primary">Save</button>
-    <input type="search" id="search" aria-label="Find a construct" placeholder="Find a construct">
+    <input type="search" id="search" aria-label="Find a construct" placeholder="Find construct">
     <button id="open-scratchpad">Open Scratchpad</button>
     <details id="more"><summary aria-label="More Appearance actions" title="More actions">•••</summary>
       <div class="menu bar">

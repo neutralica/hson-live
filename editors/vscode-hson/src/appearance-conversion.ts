@@ -105,7 +105,7 @@ export function proposeConversion(input: unknown): AppearanceConversion {
   if (composed) {
     let id = 'converted-active', suffix = 2;
     while (paletteById(state, id)) id = 'converted-active-' + suffix++;
-    const composite = convert(id, 'Converted active appearance', legacy);
+    const composite = convert(id, 'Converted Colors', legacy);
     preservePaletteLinks(legacy, legacy.overrides.all ?? {}, composite, conflicts, disclosures);
     for (const context of ['document', 'data'] as const) preservePaletteLinks(legacy, legacy.overrides[context] ?? {}, composite, conflicts, disclosures, context);
     state.active = id;

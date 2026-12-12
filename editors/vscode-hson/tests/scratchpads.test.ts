@@ -220,12 +220,14 @@ async function run() {
     const retained = fixture(), host = controller(retained.pads), live = host.value;
     const effective = initialPaletteState();
     effective.palettes = [{id:'source',name:'Source',constructs:{}},{id:'workspace',name:'Workspace',constructs:{}}];
-    live.effective = effective;
+    live.effective = {...effective,palettes:[effective.palettes[0],{id:'held',name:'Held previous',constructs:{}}]};
     live.saved = {...effective,palettes:[{id:'user-only',name:'User only',constructs:{}}]};
+    let configuredWorkspace = effective;
+    configuration.inspect = () => ({globalValue: live.saved, workspaceValue: configuredWorkspace});
     choose = async (items, {title}) => {
       if (title === 'Move Scratchpads from') return 'palette:source';
       assert.deepEqual(items.map(item=>item.id),['workspace','house']);
-      live.effective = {...effective,palettes:[effective.palettes[0]]};
+      configuredWorkspace = {...effective,palettes:[effective.palettes[0]]};
       return items[0];
     };
     await assert.rejects(live.moveScratchpads(), /no longer available/);
