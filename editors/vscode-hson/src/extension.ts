@@ -330,27 +330,24 @@ export function activate(context: vscode.ExtensionContext): void {
   ): vscode.TextEdit[] => {
     const language = formattingLanguage(document);
     if (language === undefined) return [];
+    let text = document.getText(), offset = 0;
+    let sourceRange = range && { start: document.offsetAt(range.start), end: document.offsetAt(range.end) };
+    let mode = document.languageId === "hson" ? authoringMode(document) : undefined;
     if (scratchpads.isMixed(document)) {
-      if (!range) return [];
-      const text = document.getText();
-      const start = document.offsetAt(range.start), end = document.offsetAt(range.end);
+      if (!sourceRange) return [];
+      const { start, end } = sourceRange;
       const region = cachedRawRegions(text).find(item => item.start <= start && end <= item.end && item.closed);
-      const family = region?.kind === "part" || region?.kind === "document" ? "document" : region?.kind === "data" ? "data" : undefined;
-      if (!region || !family) return [];
-      return structural_formatting_edits(document.fileName, "hson", text.slice(region.start, region.end), options,
-        { start: start - region.start, end: end - region.start }, family).map(edit => vscode.TextEdit.replace(
-        new vscode.Range(document.positionAt(region.start + edit.start), document.positionAt(region.start + edit.end)), edit.text));
+      if (region?.kind === "data" || region?.kind === "document" || region?.kind === "part") {
+        offset = region.start;
+        text = text.slice(offset, region.end);
+        sourceRange = { start: start - offset, end: end - offset };
+        mode = region.kind === "data" ? "data" : "document";
+      } else return [];
     }
-    return structural_formatting_edits(
-      document.fileName,
-      language,
-      document.getText(),
-      options,
-      range === undefined ? undefined : { start: document.offsetAt(range.start), end: document.offsetAt(range.end) },
-      document.languageId === 'hson' ? authoringMode(document) : undefined,
-    ).map(edit => vscode.TextEdit.replace(
-      new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text,
-    ));
+    return structural_formatting_edits(document.fileName, language, text, options, sourceRange, mode)
+      .map(edit => vscode.TextEdit.replace(
+        new vscode.Range(document.positionAt(offset + edit.start), document.positionAt(offset + edit.end)), edit.text,
+      ));
   };
   const formattingSelector: vscode.DocumentSelector = ["markdown", "hson"].flatMap(language =>
     [{ language, scheme: "file" }, { language, scheme: "untitled" }]);

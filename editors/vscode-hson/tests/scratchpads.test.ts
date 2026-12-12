@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from 'node:assert/strict';
 import Module from 'node:module';
+import type { PaletteState } from '../src/construct-palette.js';
 import type { AppearanceScratchpads as Pads } from '../src/scratchpads.js';
 
 function deferred() {
@@ -24,19 +25,20 @@ async function run() {
     fire() {for(const listener of this.listeners)listener();}
     dispose() {this.listeners.clear();}
   }
-  const api = {EventEmitter:Emitter,ConfigurationTarget: {Global: 1, Workspace: 2}, workspace: {textDocuments: [],
+  let configuration: { inspect: () => unknown; update: (key: string, value: PaletteState) => Promise<void> };
+  const api = {EventEmitter:Emitter,ConfigurationTarget: {Global: 1, Workspace: 2}, workspace: {textDocuments: [], getConfiguration: () => configuration,
     onDidChangeTextDocument: (fn: any) => { listeners.change = fn; return {dispose() {}}; },
     onDidOpenTextDocument: (fn: any) => { listeners.open = fn; return {dispose() {}}; },
     onDidCloseTextDocument: (fn: any) => { listeners.close = fn; return {dispose() {}}; }},
     commands: {getCommands: () => { const ack = deferred(); acknowledgements.push(ack); return ack.promise; }},
-    window: {showErrorMessage: async (message: string) => { errors.push(message); return undefined; }}};
+    window: {showWarningMessage: async (_text: string, _options: unknown, action: string) => action, showErrorMessage: async (message: string) => { errors.push(message); return undefined; }}};
   const load = Reflect.get(Module, '_load');
   Reflect.set(Module, '_load', function(this: unknown, name: string, ...args: unknown[]) {
     return name === 'vscode' ? api : Reflect.apply(load, this, [name, ...args]);
   });
   const {AppearanceScratchpads} = await import('../src/scratchpads.js');
   const {HsonAppearanceEditor} = await import('../src/appearance-editor.js');
-  const {initialAppearance} = await import('../src/appearance-model.js');
+  const {initialPaletteState} = await import('../src/construct-palette.js');
   Reflect.set(Module, '_load', load);
   async function ack() {
     await tick();
@@ -141,12 +143,12 @@ async function run() {
         assert.ok(f.pads.references('palette:destination').length); assert.ok(f.pads.references('palette:source').length);
         assert.match(f.pads.error, /ownership recovery/);
         await assert.rejects(f.pads.reassign('palette:source','palette:another'), /Retry Scratchpad Save/);
-        const config = initialAppearance();
-        config.palettes = ['source','destination'].map(id => ({id, name: id, roles: {}, blendBackground: {dark:'#000000',light:'#ffffff'}}));
+        const config = initialPaletteState();
+        config.palettes = ['source','destination'].map(id => ({id, name: id, constructs: {}}));
         const protectedController = controller(f.pads, config).value;
         for (const id of ['source','destination']) {
-          protectedController.editTarget = 'palette:' + id;
-          await assert.rejects(protectedController.receive({type:'delete'}), /Retained scratchpads/);
+          protectedController.palette = id;
+          await assert.rejects(protectedController.receive({type:'delete'}), /retained Scratchpads/i);
         }
         const restarted = new AppearanceScratchpads(f.storage);
         assert.ok(restarted.targets().includes(f.durable()[0]!.target), 'restart retains the durable owner'); restarted.dispose();
@@ -161,10 +163,10 @@ async function run() {
       assert.equal(f.durable()[0]!.text, newer); assert.equal(f.durable()[0]!.target, target);
       assert.deepEqual(f.pads.references(target === 'palette:source' ? 'palette:destination' : 'palette:source'), []);
       assert.equal(f.pads.error, '');
-      const config = initialAppearance();
-      config.palettes = ['source','destination'].map(id => ({id, name:id, roles:{}, blendBackground:{dark:'#000000',light:'#ffffff'}}));
+      const config = initialPaletteState();
+      config.palettes = ['source','destination'].map(id => ({id, name:id, constructs:{}}));
       const deletion = controller(f.pads, config);
-      deletion.value.editTarget = target === 'palette:source' ? 'palette:destination' : 'palette:source';
+      deletion.value.palette = target === 'palette:source' ? 'destination' : 'source';
       await deletion.value.receive({type:'delete'}); await deletion.value.receive({type:'save'});
       assert.ok(deletion.persisted().palettes.some(palette => 'palette:' + palette.id === target));
       f.pads.dispose();
@@ -183,44 +185,52 @@ async function run() {
     assert.equal(f.durable()[0]!.text, newer); assert.equal(f.durable()[0]!.target, 'palette:source');
     assert.deepEqual(f.pads.references('palette:destination'), []); f.pads.dispose();
   });
-  function controller(pads: Pads, saved = initialAppearance()) {
+  function controller(pads: Pads, saved = initialPaletteState()) {
     let persisted = structuredClone(saved);
-    const result: any = Object.assign(Object.create(HsonAppearanceEditor.prototype), {
-      scratchpads: pads, saved: structuredClone(saved), draft: structuredClone(saved), editTarget: 'palette:house',
-      role: 'value.string', activeExample: 'Document', mode: 'dark', destination: 'user',
-      undoStack: [], redoStack: [], revision: 0, draftRevision: 0, rejectedInputs: [], inputRevision: 0,
-      inputSequence: 0, confirmRevert: async () => true, renderer: {refresh: async () => {}, setAppearance: async () => {}},
-      configuration: () => ({inspect: () => ({globalValue: persisted}), update: async (_key: string, value: typeof saved) => { persisted = structuredClone(value); }}),
+    configuration = {
+      inspect: () => ({ globalValue: persisted }),
+      update: async (_key, value) => { persisted = structuredClone(value); },
+    };
+    const value: any = Object.assign(Object.create(HsonAppearanceEditor.prototype), {
+      scratchpads: pads, raw: persisted, saved: structuredClone(saved), draft: structuredClone(saved),
+      effective: structuredClone(saved), palette: 'house', mode: 'dark', scope: 'user',
+      undo: [], redo: [], choices: new Map(), renderer: {refresh: async () => {}},
     });
-    return {value: result, external(value: typeof saved) { persisted = structuredClone(value); result.configurationChanged(); }, persisted: () => persisted};
+    return {value, external(next: PaletteState) { persisted = structuredClone(next); value.configurationChanged(); }, persisted: () => persisted};
   }
-  await check('unsaved creation, Revert, Undo/Redo, Delete and external replacement preserve reachability', async () => {
-    const f = fixture([]), c = controller(f.pads).value;
-    await c.receive({type: 'new', name: 'Unsaved'});
-    await assert.rejects(c.receive({type: 'open-scratchpad'}), /Save this palette/);
-    assert.equal(f.attempts.length, 0); await c.receive({type: 'save'});
-    assert.doesNotThrow(() => c.requireDurablePalette('Document'));
-    const config = initialAppearance(); config.palettes.push({id: 'source', name: 'Source', blendBackground: {dark: '#000000', light: '#ffffff'}, roles: {}});
-    const retained = fixture(), host = controller(retained.pads, config), live = host.value;
-    live.editTarget = 'palette:source';
-    await assert.rejects(live.receive({type: 'delete'}), /Retained scratchpads/);
+  await check('Undo, Redo, Delete and external replacement protect predecessor palette pins', async () => {
+    const initial = initialPaletteState();
+    initial.palettes.push({id: 'source', name: 'Source', constructs: {}});
+    const retained = fixture(), host = controller(retained.pads, initial), live = host.value;
+    live.palette = 'source';
+    await assert.rejects(live.receive({type: 'delete'}), /retained Scratchpads/i);
     for (const type of ['undo', 'redo']) {
-      const stack = live[type + 'Stack']; stack.push({state: initialAppearance(), target: 'palette:house', revision: 0});
-      await assert.rejects(live.receive({type}), /Retained scratchpads/); assert.equal(stack.length, 1); stack.pop();
+      live[type].push({state: initialPaletteState(), palette: 'house'});
+      await assert.rejects(live.receive({type}), /retained Scratchpads/i);
+      assert.equal(live[type].length, 1);
+      live[type].pop();
     }
-    host.external(initialAppearance());
-    assert.equal(live.draft.palettes[0].id, 'source'); assert.equal(live.conflict, true);
-    await assert.rejects(live.receive({type: 'revert'}), /Retained scratchpads/);
-    const startup = controller(retained.pads);
-    const available = initialAppearance(); available.palettes.push({id:'other',name:'Other',roles:{'value.string':{dark:{foreground:'#123456'}}},blendBackground:{dark:'#000000',light:'#ffffff'}});
-    startup.external(available);
-    assert.deepEqual(startup.value.draft,available,'missing retained IDs cannot suppress other saved palettes at startup');
-    const fresh = controller(retained.pads, initialAppearance()).value;
-    assert.equal(fresh.validTarget('palette:source'), true, 'retained identity selectable after restart');
+    host.external(initialPaletteState());
+    assert.equal(live.draft.palettes[0].id, 'source');
+    assert.equal(live.effective.palettes[0].id, 'source');
+    assert.equal(live.conflict, true);
+    await assert.rejects(live.receive({type: 'revert'}), /retained Scratchpads/i);
     await retained.pads.reassign('palette:source', 'palette:house');
-    await live.receive({type: 'revert'}); assert.deepEqual(live.draft.palettes, []);
-    live.editTarget = 'palette:house'; await live.receive({type: 'restore'}); // built-in identity remains valid
-    retained.pads.dispose(); f.pads.dispose();
+    await live.receive({type: 'revert'});
+    assert.deepEqual(live.effective.palettes, []);
+    assert.deepEqual(live.draft.palettes, []);
+    retained.pads.dispose();
+  });
+  await check('Missing predecessor palette remains recoverable without masking available palettes', async () => {
+    const retained = fixture(), host = controller(retained.pads);
+    const available = initialPaletteState();
+    available.palettes.push({id:'other',name:'Other',constructs:{}});
+    host.external(available);
+    assert.deepEqual(host.value.draft, available);
+    assert.equal(retained.pads.context(retained.document)?.target, 'palette:source');
+    await retained.pads.reassign('palette:source', 'palette:house');
+    assert.equal(retained.pads.context(retained.document)?.target, 'palette:house');
+    retained.pads.dispose();
   });
   assert.ok(errors.length, 'failures are reported visibly');
   console.log(`ok - ${checks} deterministic scratchpad durability and palette ownership checks passed`);

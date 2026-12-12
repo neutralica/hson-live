@@ -53,6 +53,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
   private followsTheme = true;
   private error = '';
   private configurationError = '';
+  private retentionError = '';
   private draftError = '';
   private status = '';
   private conflict = false;
@@ -110,12 +111,31 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     this.updateEffective();
   }
 
+  private assertPaletteCustody(before: SavedAppearance, after: SavedAppearance): void {
+    const beforeIds = new Set(before.palettes.map(palette => palette.id));
+    const afterIds = new Set(after.palettes.map(palette => palette.id));
+    for (const target of this.scratchpads.targets()) {
+      if (!target.startsWith('palette:')) continue;
+      const id = target.slice(8);
+      if (id !== 'house' && beforeIds.has(id) && !afterIds.has(id)) {
+        throw new Error('Move retained Scratchpads before removing their palette ' + id + '.');
+      }
+    }
+  }
+
   private updateEffective(): void {
     const values = configured();
+    let next: SavedAppearance;
+    try { next = readSaved(values.workspace === undefined ? values.user : values.workspace); }
+    catch { return; } // Keep the last valid window configuration.
     try {
-      this.effective = readSaved(values.workspace === undefined ? values.user : values.workspace);
-    } catch { /* Retain the last valid window configuration for rendering. */ }
-    void this.renderer.refresh();
+      this.assertPaletteCustody(this.effective, next);
+      this.effective = next;
+      this.retentionError = '';
+      void this.renderer.refresh();
+    } catch (error) {
+      this.retentionError = String(error);
+    }
   }
 
   private configurationChanged(): void {
@@ -124,11 +144,11 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     const values = configured();
     const incoming = values[this.scope];
     if (signature(incoming) !== signature(this.raw)) {
-      if (this.dirty || this.draftError || this.choices.size) this.conflict = true;
+      if (this.dirty || this.draftError || this.choices.size || this.retentionError) this.conflict = true;
       else this.load(incoming);
     } else if (!this.panel && !this.dirty) {
       const scope = values.workspace !== undefined ? 'workspace' : 'user';
-      if (scope !== this.scope) {
+      if (scope !== this.scope && !this.retentionError) {
         this.scope = scope;
         this.load(values[scope]);
       }
@@ -255,7 +275,13 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         this.load(configured()[value]);
       }
     } else if (type === 'revert') {
-      if (await this.discard()) this.load(configured()[this.scope]);
+      if (await this.discard()) {
+        const incoming = configured()[this.scope];
+        let next: SavedAppearance | undefined;
+        try { next = readSaved(incoming); } catch { /* load presents the invalid input. */ }
+        if (next) this.assertPaletteCustody(this.saved, next);
+        this.load(incoming);
+      }
     } else if (type === 'cancel-input') this.draftError = '';
     else if (type === 'preview-external') {
       if (this.conflict) await this.exportValue(configured()[this.scope], 'hson-appearance-external.json');
@@ -322,8 +348,10 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       if (this.draftError) this.draftError = '';
       else {
         const from = type === 'undo' ? this.undo : this.redo;
-        const entry = from.pop();
+        const entry = from.at(-1);
         if (entry) {
+          this.assertPaletteCustody(this.draft, entry.state);
+          from.pop();
           (type === 'undo' ? this.redo : this.undo).push({state: this.draft, palette: this.palette});
           this.draft = entry.state;
           this.palette = entry.palette;
@@ -371,13 +399,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       }, 'Use User Settings') === 'Use User Settings') {
         unchanged();
         const user = readSaved(configured().user);
-        for (const target of this.scratchpads.targets()) {
-          if (!target.startsWith('palette:')) continue;
-          const id = target.slice(8);
-          if (paletteById(this.saved, id) && id !== 'house' && !user.palettes.some(palette => palette.id === id)) {
-            throw new Error('Move Scratchpads pinned to ' + (paletteById(this.saved, id)?.name ?? id) + ' before removing the Workspace collection.');
-          }
-        }
+        this.assertPaletteCustody(this.saved, user);
         await this.write(undefined);
       }
     }
@@ -428,11 +450,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
 
   private async save(): Promise<void> {
     if (!this.dirty || this.conflict || this.configurationError || this.draftError) return;
-    for (const target of this.scratchpads.targets()) {
-      if (target.startsWith('palette:') && paletteById(this.saved, target.slice(8)) && !paletteById(this.draft, target.slice(8))) {
-        throw new Error('Move retained Scratchpads before removing their palette.');
-      }
-    }
+    this.assertPaletteCustody(this.saved, this.draft);
     const unchanged = this.confirmationGuard();
     if (this.scope === 'workspace' && this.raw === undefined && await vscode.window.showWarningMessage('Save an independent Workspace Appearance collection?',
       {modal: true, detail: 'This workspace will use these settings instead of the User collection.'}, 'Save to Workspace') !== 'Save to Workspace') return;
@@ -509,7 +527,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       hasWorkspace: settings.workspace !== undefined, canCopyUser: this.scope === 'workspace' && settings.workspace === undefined,
       dirty: this.dirty, saving: this.saving, canUndo: this.undo.length > 0, canRedo: this.redo.length > 0, conflict: this.conflict,
       error: this.error, draftError: this.draftError, configurationError: this.configurationError, status: this.status, brackets,
-      scratchpadError: this.scratchpads.error,
+      scratchpadError: this.scratchpads.error || this.retentionError,
       conversion: this.conversion && { conflicts: this.conversion.conflicts, disclosures: this.conversion.disclosures, choices: [...this.choices] },
     });
   }
